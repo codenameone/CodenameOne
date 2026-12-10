@@ -19,6 +19,8 @@
 package com.codenameone.examples.reel.repository;
 
 import com.codename1.orm.repository.CrudRepository;
+import com.codename1.orm.repository.Param;
+import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.reel.domain.Invoice;
 import java.time.Instant;
@@ -34,4 +36,10 @@ public interface InvoiceRepository extends CrudRepository<Invoice, String> {
     int deleteByUsername(String username);
 
     List<Invoice> findByTitleIdAndCreatedAtGreaterThan(String titleId, Instant since);
+
+    /// The total of a title's invoices in a status created after `since`;
+    /// null when there are none.
+    @Query("select sum(i.amountCents) from Invoice i where i.titleId = :t and i.createdAt > :since "
+            + "and i.status = :status")
+    Long totalSince(@Param("t") String titleId, @Param("since") Instant since, @Param("status") String status);
 }

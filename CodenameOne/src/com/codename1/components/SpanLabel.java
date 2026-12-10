@@ -22,6 +22,8 @@
  */
 package com.codename1.components;
 
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Font;
@@ -66,6 +68,8 @@ public class SpanLabel extends Container implements IconHolder, TextHolder {
     private final Label icon;
     private final Container iconWrapper;
     private final TextArea text;
+    private ActionListener linkHandler;
+    private ActionListener linkListener;
     private int gap;
     private boolean shouldLocalize = true;
     private int preferredW = -1;
@@ -208,6 +212,105 @@ public class SpanLabel extends Container implements IconHolder, TextHolder {
     @Override
     public Component getIconStyleComponent() {
         return icon.getIconStyleComponent();
+    }
+
+    /// Makes the web addresses, email addresses and phone numbers in the
+    /// text tappable, as `Linkify` finds them. Tapping the label opens its
+    /// link, or offers its links in an action `Sheet` when it has several. A
+    /// link listener, when set, is called instead of opening the link; the
+    /// event's source is the `Linkify.Link`.
+    ///
+    /// ```java
+    /// SpanLabel about = new SpanLabel("Questions? Write to help@example.com");
+    /// about.setAutoLink(true);
+    /// ```
+    ///
+    /// #### Parameters
+    ///
+    /// - `autoLink`: true to make links tappable
+    public void setAutoLink(boolean autoLink) {
+        if (autoLink && linkHandler == null) {
+            linkHandler = new AutoLink(this);
+            text.addPointerReleasedListener(linkHandler);
+            addPointerReleasedListener(linkHandler);
+        } else if (!autoLink && linkHandler != null) {
+            text.removePointerReleasedListener(linkHandler);
+            removePointerReleasedListener(linkHandler);
+            linkHandler = null;
+        }
+    }
+
+    /// True when links in the text are tappable.
+    public boolean isAutoLink() {
+        return linkHandler != null;
+    }
+
+    /// Sets the listener called with a tapped link instead of opening it; its
+    /// event's source is the `com.codename1.util.Linkify.Link`. Null opens
+    /// links with `Display.execute`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener, or null
+    public void setLinkListener(ActionListener l) {
+        linkListener = l;
+    }
+
+    // Opens a link: through the listener when there is one.
+    void openLink(com.codename1.util.Linkify.Link link) {
+        if (linkListener != null) {
+            linkListener.actionPerformed(new ActionEvent(link));
+        } else {
+            link.open();
+        }
+    }
+
+    // The links in the text, for a tap on the label.
+    void linkTapped() {
+        java.util.List<com.codename1.util.Linkify.Link> links = com.codename1.util.Linkify.find(getText());
+        if (links.isEmpty()) {
+            return;
+        }
+        if (links.size() == 1) {
+            openLink(links.get(0));
+            return;
+        }
+        com.codename1.ui.Sheet sheet = new com.codename1.ui.Sheet(null, "");
+        for (int i = 0; i < links.size(); i++) {
+            sheet.addAction(links.get(i).getText(), new OpenLink(this, links.get(i)));
+        }
+        sheet.show();
+    }
+
+    private static final class AutoLink implements ActionListener {
+        private final SpanLabel owner;
+
+        AutoLink(SpanLabel owner) {
+            this.owner = owner;
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+            if (!evt.isConsumed()) {
+                evt.consume();
+                owner.linkTapped();
+            }
+        }
+    }
+
+    private static final class OpenLink implements ActionListener {
+        private final SpanLabel owner;
+        private final com.codename1.util.Linkify.Link link;
+
+        OpenLink(SpanLabel owner, com.codename1.util.Linkify.Link link) {
+            this.owner = owner;
+            this.link = link;
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+            owner.openLink(link);
+        }
     }
 
     /// Returns the TextArea holding the actual text

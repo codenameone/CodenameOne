@@ -150,7 +150,8 @@ public final class Html {
         if (value != null
                 && value.length() > 0
                 && !"application/x-www-form-urlencoded".equalsIgnoreCase(value)
-                && !"multipart/form-data".equalsIgnoreCase(value)) {
+                && !"multipart/form-data".equalsIgnoreCase(value)
+                && !"text/plain".equalsIgnoreCase(value)) {
             throw new IllegalArgumentException("Unsupported form encoding: " + value);
         }
         return value;
@@ -162,11 +163,15 @@ public final class Html {
                 parameters == null || parameters.length() == 0 || "unset".equals(parameters)
                         ? "*"
                         : parameters;
-        CsrfToken token = (CsrfToken) model.getAttribute("_csrf");
-        if (!urlParameters || token == null || "none".equals(filter)) {
+        if (!urlParameters || "none".equals(filter)) {
             return filter;
         }
-        String name = token.getParameterName();
+        // The name alone: making the token here would start a session on a
+        // visitor's page that has nothing to protect.
+        String name = model.csrfParameterName();
+        if (name == null) {
+            return filter;
+        }
         // htmx's comma-separated syntax cannot represent these names safely.
         if (name.indexOf(',') >= 0 || !name.equals(name.trim())) {
             return "none";
@@ -203,8 +208,13 @@ public final class Html {
 
     /// htmx headers work for standalone controls and methods that serialize fields in URLs.
     public static String htmxHeaders(Model model, boolean mutation, String headers) {
+        if (!mutation) {
+            // Asked first: the token is made on demand, and a control that
+            // changes nothing must not start a session for it.
+            return headers;
+        }
         CsrfToken token = (CsrfToken) model.getAttribute("_csrf");
-        if (!mutation || token == null) {
+        if (token == null) {
             return headers;
         }
         Map<String, Object> merged = new LinkedHashMap<String, Object>();

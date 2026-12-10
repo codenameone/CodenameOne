@@ -4008,10 +4008,31 @@ public class JavaSEPort extends CodenameOneImplementation {
     private Rectangle rotationHinge;
     private BufferedImage rotationBack;
     private javax.swing.Timer rotationTimer;
-    /// The last frame the canvas drew in 3D and its zoom, reused by the
-    /// recorder so a frame is never rendered twice.
-    private BufferedImage lastAnimatedFrame;
-    private double lastAnimatedZoom = 1;
+    /// The last frame the canvas drew in 3D, reused by the recorder so a frame
+    /// is never rendered twice. The image, the hinge angle it shows and its
+    /// zoom are written on the AWT thread and read on the recorder's, so they
+    /// travel together in one immutable holder: read apart, a new angle could
+    /// pair with an old frame. A frame left over from an earlier fold was
+    /// captured once into a later one, so the recording showed the device open
+    /// again mid-fold; a frame is reused only for the angle it shows.
+    private final java.util.concurrent.atomic.AtomicReference<AnimatedFrame> lastAnimated =
+            new java.util.concurrent.atomic.AtomicReference<AnimatedFrame>();
+
+    private static final class AnimatedFrame {
+        final BufferedImage image;
+        final double angle;
+        final double zoom;
+
+        AnimatedFrame(BufferedImage image, double angle, double zoom) {
+            this.image = image;
+            this.angle = angle;
+            this.zoom = zoom;
+        }
+    }
+
+    private void setLastAnimated(BufferedImage image, double angle, double zoom) {
+        lastAnimated.set(image == null ? null : new AnimatedFrame(image, angle, zoom));
+    }
 
     boolean isRotationAnimating() {
         return rotationFrom != null && AnimationClock.now() - rotationStart < ROTATION_MS;
@@ -4132,7 +4153,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                     if (!isRotationAnimating()) {
                         rotationTimer.stop();
                         rotationFrom = null;
-                        lastAnimatedFrame = null;
+                        lastAnimated.set(null);
                         removeRotationOverlay();
                     } else if (rotationOverlay != null && rotationOverlay.getParent() != null) {
                         rotationOverlay.repaint();
@@ -4223,8 +4244,7 @@ public class JavaSEPort extends CodenameOneImplementation {
         if (turned == null) {
             return;
         }
-        lastAnimatedFrame = turned;
-        lastAnimatedZoom = rotationScale;
+        setLastAnimated(turned, -1, rotationScale);
         java.awt.Point origin = SwingUtilities.convertPoint(canvas, 0, 0, overlay);
         // The canvas draws the skin at (x, y) * zoom in raster pixels.
         double cx = origin.x * cs + (canvas.x + skin.getWidth() / 2.0) * zoomLevel;
@@ -5546,8 +5566,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                             double up = zoomLevel / rotationScale;
                             g.drawImage(turned, (int) (x * zoomLevel), (int) (y * zoomLevel),
                                     (int) (turned.getWidth() * up), (int) (turned.getHeight() * up), null);
-                            lastAnimatedFrame = turned;
-                            lastAnimatedZoom = rotationScale;
+                            setLastAnimated(turned, -1, rotationScale);
                             foldedPaint = true;
                         }
                     }
@@ -5555,8 +5574,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                         // The skin and screen are drawn together, folded in 3D.
                         double q = motionScale(zoomLevel, isFoldInputBlocked());
                         BufferedImage folded = renderFoldedSkin(presented, zoomLevel * q);
-                        lastAnimatedFrame = folded;
-                        lastAnimatedZoom = zoomLevel * q;
+                        setLastAnimated(folded, foldController.getExactAngle(), zoomLevel * q);
                         if (folded != null) {
                             BufferedImage sk = getSkin();
                             ((Graphics2D) g).setRenderingHint(RenderingHints.KEY_INTERPOLATION,
@@ -12535,6 +12553,16 @@ public class JavaSEPort extends CodenameOneImplementation {
         // com.codename1.mcp.MCP.
         MCPStdioTransport.register();
         MCPSocketTransport.register();
+
+        // OidcClient.setLoopbackRedirectUri: sign in through the default
+        // browser with a loopback redirect instead of an in-app window.
+        com.codename1.io.oidc.SystemBrowser.setLoopbackProvider(new JavaSEOidcLoopbackRedirect(
+                new JavaSEOidcLoopbackRedirect.Browser() {
+                    @Override
+                    public void open(String url) {
+                        execute(url);
+                    }
+                }));
         // The simulator's own tools (keyboard, real-path touches, recording) sit
         // beside the core ui_* tools on the shared server.
         getKeyboardController();
@@ -13136,6 +13164,69 @@ public class JavaSEPort extends CodenameOneImplementation {
      */
     public void vibrate(int duration) {
         System.out.println("vibrate(" + duration + ")");
+    }
+
+    // Simulator stand-ins for the device services: haptics are logged, the
+    // brightness is remembered, the battery reads full and every permission
+    // reads granted, so application code paths run in the simulator.
+    private float simulatedBrightness = -1f;
+
+    private TrayIcon appTray;
+    private String[] appTrayLabels = new String[0];
+
+    private final Map<Integer, int[]> hotkeys = new HashMap<Integer, int[]>();
+    private KeyEventDispatcher hotkeyDispatcher;
+
+    // set when a hotkey consumed a KEY_PRESSED: the KEY_TYPED that follows it
+    // (Shift+A types "A") must not reach the focused text field either
+    private boolean swallowHotkeyTyped;
+
+    private boolean dispatchHotkey(java.awt.event.KeyEvent e) {
+        if (e.getID() == java.awt.event.KeyEvent.KEY_TYPED) {
+            if (swallowHotkeyTyped) {
+                swallowHotkeyTyped = false;
+                return true;
+            }
+            return false;
+        }
+        if (e.getID() != java.awt.event.KeyEvent.KEY_PRESSED) {
+            if (e.getID() == java.awt.event.KeyEvent.KEY_RELEASED) {
+                swallowHotkeyTyped = false;
+            }
+            return false;
+        }
+        swallowHotkeyTyped = false;
+        int mods = 0;
+        if (e.isControlDown()) {
+            mods |= com.codename1.desktop.GlobalHotkeys.MOD_CTRL;
+        }
+        if (e.isShiftDown()) {
+            mods |= com.codename1.desktop.GlobalHotkeys.MOD_SHIFT;
+        }
+        if (e.isAltDown()) {
+            mods |= com.codename1.desktop.GlobalHotkeys.MOD_ALT;
+        }
+        if (e.isMetaDown()) {
+            mods |= com.codename1.desktop.GlobalHotkeys.MOD_META;
+        }
+        // VK_A..VK_Z and VK_0..VK_9 equal their upper case ASCII codes
+        int code = e.getKeyCode();
+        synchronized (hotkeys) {
+            for (Map.Entry<Integer, int[]> en : hotkeys.entrySet()) {
+                int[] v = en.getValue();
+                if (v[0] == code && v[1] == mods) {
+                    final int id = en.getKey().intValue();
+                    Display.getInstance().callSerially(new Runnable() {
+                        public void run() {
+                            com.codename1.desktop.GlobalHotkeys.fireHotkey(id);
+                        }
+                    });
+                    swallowHotkeyTyped = true;
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -13743,16 +13834,14 @@ public class JavaSEPort extends CodenameOneImplementation {
                         int small = (int) Math.ceil(Math.max(skin.getWidth(), skin.getHeight()) * rotationScale);
                         BufferedImage turned = renderRotationFrame(rotationIncoming(), small, small);
                         if (turned != null) {
-                            lastAnimatedFrame = turned;
-                            lastAnimatedZoom = rotationScale;
+                            setLastAnimated(turned, -1, rotationScale);
                         }
                     } else if (canvas.buffer != null) {
                         BufferedImage presented = composeSimulatorOverlays(accessibilityFilteredImage(canvas.buffer), false);
                         double q = motionScale(zoomLevel, isFoldInputBlocked());
                         BufferedImage folded = renderFoldedSkin(presented, zoomLevel * q);
                         if (folded != null) {
-                            lastAnimatedFrame = folded;
-                            lastAnimatedZoom = zoomLevel * q;
+                            setLastAnimated(folded, foldController.getExactAngle(), zoomLevel * q);
                         }
                     }
                 }
@@ -14203,7 +14292,8 @@ public class JavaSEPort extends CodenameOneImplementation {
     /// otherwise make a 5k video nobody can play smoothly.
     static final int STAGE_MAX_HEIGHT = 1440;
 
-    /// A skin recording is staged: every frame is a 16:9 backdrop with the
+    /// A skin recording is staged: every frame is a 16:9 backdrop (square for a
+    /// foldable) with the
     /// device centered at one constant size, tall enough for the device's
     /// longer side. Folding, moving to the cover display and turning between
     /// portrait and landscape then never rescale or letterbox the device,
@@ -14219,10 +14309,13 @@ public class JavaSEPort extends CodenameOneImplementation {
         if (fold != null) {
             longest = Math.max(longest, Math.max(fold.width, fold.height));
         }
-        double stageH = longest * 1.12;
+        // A book-style foldable opens nearly square, so a 16:9 stage left most
+        // of the video empty beside it: its stage is square instead, fitting
+        // the device in either orientation with a narrow margin.
+        double stageH = longest * (fold != null ? 1.06 : 1.12);
         double k = Math.min(1.0, STAGE_MAX_HEIGHT / stageH);
         int h = 2 * (int) Math.round(stageH * k / 2);
-        int w = 2 * (int) Math.round(stageH * k * 16 / 9 / 2);
+        int w = fold != null ? h : 2 * (int) Math.round(stageH * k * 16 / 9 / 2);
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = out.createGraphics();
         com.codename1.impl.javase.record.SimulatorRecorder.paintBackdrop(g, w, h);
@@ -14263,12 +14356,34 @@ public class JavaSEPort extends CodenameOneImplementation {
             return screen;
         }
         boolean skinFrame = frame == com.codename1.impl.javase.record.RecordingOptions.Frame.SKIN;
-        BufferedImage animated = lastAnimatedFrame;
-        if (skinFrame && animated != null && (isRotationAnimating() || isFoldVisualActive())) {
+        AnimatedFrame animated = lastAnimated.get();
+        boolean current = animated != null && (isRotationAnimating()
+                || isFoldVisualActive() && foldController.getExactAngle() == animated.angle);
+        if (skinFrame && current) {
             // The canvas already rendered this motion in 3D; rendering it
             // again here at full resolution, on this thread, held the canvas
             // up and dropped frames from both.
-            return stageFrame(animated, lastAnimatedZoom);
+            return stageFrame(animated.image, animated.zoom);
+        }
+        boolean rendererReady;
+        synchronized (this) {
+            rendererReady = foldRenderer != null;
+        }
+        // Never the first to create the renderer: its GL context is realized
+        // on the AWT thread's terms, and creating it here, holding the port's
+        // lock, deadlocked the canvas waiting for that lock.
+        if (skinFrame && rendererReady && isFoldVisualActive() && foldController.isAnimating()) {
+            // The canvas has not drawn this angle yet. Render it here at the
+            // canvas's motion size, not full resolution: a full-size frame per
+            // capture took long enough that a real-time recording skipped most
+            // of the hinge's travel and the fold looked like a jump.
+            // The size the canvas renders at, so the shared GL target is not
+            // resized back and forth between the two.
+            double q = motionScale(zoomLevel, isFoldInputBlocked());
+            BufferedImage folded = renderFoldedSkin(screen, zoomLevel * q);
+            if (folded != null) {
+                return stageFrame(folded, zoomLevel * q);
+            }
         }
         if (skinFrame && getSkin() != null) {
             if (foldableSkin != null) {
@@ -20462,6 +20577,23 @@ public class JavaSEPort extends CodenameOneImplementation {
         return webRtc;
     }
 
+    private com.codename1.impl.javase.taptopay.SimulatedTapToPay tapToPay;
+
+    /// The simulator's simulated phone: see
+    /// [com.codename1.impl.javase.taptopay.SimulatedTapToPay]. A desktop
+    /// build has no NFC reader to pay with, so it answers null; a desktop
+    /// point of sale uses a network terminal instead.
+    @Override
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        if (!isSimulator()) {
+            return null;
+        }
+        if (tapToPay == null) {
+            tapToPay = new com.codename1.impl.javase.taptopay.SimulatedTapToPay();
+        }
+        return tapToPay;
+    }
+
     /// The VPN bridge for the simulator and desktop builds: a simulated
     /// configuration store that tunnels nothing.
     ///
@@ -26504,6 +26636,202 @@ public class JavaSEPort extends CodenameOneImplementation {
             return ka.generateSecret();
         } catch (java.security.GeneralSecurityException e) {
             throw new RuntimeException("ECDH failed: " + e.getMessage());
+        }
+    }
+
+    @Override
+    protected com.codename1.impl.FeaturePlatforms createFeaturePlatforms() {
+        return new com.codename1.impl.FeaturePlatforms(new JavaSEDeviceServicesPlatform(), new JavaSEDesktopIntegrationPlatform(), null, null);
+    }
+
+    private final class JavaSEDeviceServicesPlatform extends com.codename1.impl.DeviceServicesPlatform {
+
+        @Override
+        public boolean isHapticsSupported() {
+            return true;
+        }
+
+        @Override
+        public void hapticFeedback(int type) {
+            System.out.println("haptic(" + type + ")");
+        }
+
+        @Override
+        public boolean isScreenBrightnessSupported() {
+            return true;
+        }
+
+        @Override
+        public float getScreenBrightness() {
+            return simulatedBrightness;
+        }
+
+        @Override
+        public boolean setScreenBrightness(float level) {
+            simulatedBrightness = level < 0f ? -1f : level;
+            return true;
+        }
+
+        @Override
+        public int getBatteryLevel() {
+            return 100;
+        }
+
+        @Override
+        public boolean isMediaLibrarySupported() {
+            return true;
+        }
+
+        // The simulator's gallery is a "gallery" folder in the app home, with the
+        // album as a subfolder, so a developer can see what an app saved.
+        @Override
+        public void saveToMediaLibrary(String path, String album, boolean video,
+                com.codename1.util.SuccessCallback<Boolean> callback) {
+            com.codename1.io.FileSystemStorage fs = com.codename1.io.FileSystemStorage.getInstance();
+            String dir = fs.getAppHomePath() + "gallery";
+            if (album != null && album.length() > 0) {
+                dir += "/" + album;
+            }
+            InputStream in = null;
+            OutputStream out = null;
+            boolean ok = false;
+            try {
+                fs.mkdir(fs.getAppHomePath() + "gallery");
+                fs.mkdir(dir);
+                in = fs.openInputStream(path);
+                out = fs.openOutputStream(dir + "/" + path.substring(path.lastIndexOf('/') + 1));
+                com.codename1.io.Util.copyNoClose(in, out, 8192);
+                ok = true;
+                System.out.println("MediaLibrary: saved " + path + " to " + dir);
+            } catch (IOException err) {
+                com.codename1.io.Log.e(err);
+            } finally {
+                com.codename1.io.Util.cleanup(in);
+                com.codename1.io.Util.cleanup(out);
+            }
+            callback.onSucess(Boolean.valueOf(ok));
+        }
+
+        @Override
+        public int getBatteryState() {
+            return com.codename1.system.Battery.STATE_FULL;
+        }
+
+        @Override
+        public int checkPermission(String permission) {
+            return com.codename1.system.Permissions.GRANTED;
+        }
+    }
+
+    private final class JavaSEDesktopIntegrationPlatform extends com.codename1.impl.DesktopIntegrationPlatform {
+
+        @Override
+        public boolean isSystemTraySupported() {
+            return !GraphicsEnvironment.isHeadless() && SystemTray.isSupported();
+        }
+
+        @Override
+        public boolean isDesktopNotificationSupported() {
+            return isSystemTraySupported();
+        }
+
+        /// The tray icon is an application tray (com.codename1.desktop.SystemTray). It is kept
+        /// apart from the notification tray so the notification click routing is unchanged.
+        @Override
+        public void setSystemTray(final com.codename1.ui.Image icon, final String tooltip, final String[] menuLabels) {
+            EventQueue.invokeLater(new Runnable() {
+                public void run() {
+                    try {
+                        SystemTray sys = SystemTray.getSystemTray();
+                        if (icon == null) {
+                            if (appTray != null) {
+                                sys.remove(appTray);
+                                appTray = null;
+                            }
+                            return;
+                        }
+                        Object nat = icon.getImage();
+                        java.awt.Image awt = nat instanceof java.awt.Image ? (java.awt.Image) nat
+                                : new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+                        if (appTray == null) {
+                            appTray = new TrayIcon(awt, tooltip);
+                            appTray.setImageAutoSize(true);
+                            appTray.addActionListener(new ActionListener() {
+                                @Override
+                                public void actionPerformed(ActionEvent e) {
+                                    Display.getInstance().callSerially(new Runnable() {
+                                        public void run() {
+                                            com.codename1.desktop.SystemTray.fireClicked();
+                                        }
+                                    });
+                                }
+                            });
+                            sys.add(appTray);
+                        } else {
+                            appTray.setImage(awt);
+                            appTray.setToolTip(tooltip);
+                        }
+                        if (!java.util.Arrays.equals(appTrayLabels, menuLabels)) {
+                            appTrayLabels = menuLabels;
+                            PopupMenu menu = new PopupMenu();
+                            for (int i = 0; i < menuLabels.length; i++) {
+                                final int index = i;
+                                MenuItem item = new MenuItem(menuLabels[i]);
+                                item.addActionListener(new ActionListener() {
+                                    @Override
+                                    public void actionPerformed(ActionEvent e) {
+                                        Display.getInstance().callSerially(new Runnable() {
+                                            public void run() {
+                                                com.codename1.desktop.SystemTray.fireMenuItem(index);
+                                            }
+                                        });
+                                    }
+                                });
+                                menu.add(item);
+                            }
+                            appTray.setPopupMenu(menuLabels.length == 0 ? null : menu);
+                        }
+                    } catch (Exception ex) {
+                        Log.e(ex);
+                    }
+                }
+            });
+        }
+
+        @Override
+        public boolean isHotkeySupported() {
+            return !GraphicsEnvironment.isHeadless();
+        }
+
+        /// Java SE has no system wide hotkey API without natives: the hotkeys
+        /// registered here fire while any window of the application has the focus.
+        @Override
+        public boolean isHotkeyGlobal() {
+            return false;
+        }
+
+        @Override
+        public boolean registerHotkey(int id, int key, int modifiers) {
+            synchronized (hotkeys) {
+                hotkeys.put(Integer.valueOf(id), new int[]{key, modifiers});
+                if (hotkeyDispatcher == null) {
+                    hotkeyDispatcher = new KeyEventDispatcher() {
+                        @Override
+                        public boolean dispatchKeyEvent(java.awt.event.KeyEvent e) {
+                            return dispatchHotkey(e);
+                        }
+                    };
+                    KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(hotkeyDispatcher);
+                }
+            }
+            return true;
+        }
+
+        @Override
+        public void unregisterHotkey(int id) {
+            synchronized (hotkeys) {
+                hotkeys.remove(Integer.valueOf(id));
+            }
         }
     }
 }

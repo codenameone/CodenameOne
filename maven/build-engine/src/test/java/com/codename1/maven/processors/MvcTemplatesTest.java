@@ -2373,6 +2373,40 @@ public class MvcTemplatesTest {
     }
 
     @Test
+    public void canonicalLinkMayBeDynamic() throws Exception {
+        setup();
+        String declaration = "<!-- cn1:model url java.lang.String -->";
+        template("canonical", declaration + "<link rel=\"canonical\" th:href=\"${url}\">");
+        compile();
+        assertTrue(
+                render("canonical", new Model().addAttribute("url", "https://example.test/pricing"))
+                        .contains("href=\"https://example.test/pricing\""));
+        try {
+            render("canonical", new Model().addAttribute("url", "javascript:alert(1)"));
+            fail("Rendered an unsafe canonical URL");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("Unsafe URL"));
+        }
+        // Only a rel that is canonical alone, and static, qualifies.
+        for (String link :
+                Arrays.asList(
+                        "<link rel=\"canonical stylesheet\" th:href=\"${url}\">",
+                        "<link rel=\"canon\u0131cal\" th:href=\"${url}\">",
+                        "<link rel=\"canonical\u000bstylesheet\" th:href=\"${url}\">",
+                        "<link rel=\"canonical\" th:attr=\"rel=${url},href=${url}\">")) {
+            template("canonical", declaration + link);
+            try {
+                new MvcTemplates(context).sources();
+                fail("Accepted dynamic link resource URL: " + link);
+            } catch (IllegalArgumentException expected) {
+                assertTrue(
+                        expected.getMessage(),
+                        expected.getMessage().contains("Dynamic link resource URLs"));
+            }
+        }
+    }
+
+    @Test
     public void nativeGetSubmitOverridesCannotDiscloseCsrfTokens() throws Exception {
         setup();
         String declaration = "<!-- cn1:model method java.lang.String -->";
@@ -2477,9 +2511,9 @@ public class MvcTemplatesTest {
         setup();
         for (String element :
                 Arrays.asList(
-                        "<form method=\"post\" enctype=\"text/plain\"></form>",
-                        "<button formenctype=\"text/plain\">Save</button>",
-                        "<input type=\"submit\" formenctype=\"TEXT/PLAIN\">")) {
+                        "<form method=\"post\" enctype=\"application/json\"></form>",
+                        "<button formenctype=\"application/json\">Save</button>",
+                        "<input type=\"submit\" formenctype=\"TEXT/XML\">")) {
             template("encoding", element);
             try {
                 new MvcTemplates(context).sources();
@@ -2506,7 +2540,7 @@ public class MvcTemplatesTest {
                     + " type=\"submit\" th:attr=\"formenctype=${encoding}\"></form>");
         compile();
         for (String view : Arrays.asList("encoding", "buttonEncoding", "inputEncoding")) {
-            for (String encoding : Arrays.asList("text/plain", "TEXT/PLAIN", "application/json")) {
+            for (String encoding : Arrays.asList("text/xml", "TEXT/HTML", "application/json")) {
                 try {
                     render(view, csrfModel().addAttribute("encoding", encoding));
                     fail("Accepted dynamic encoding: " + encoding);
@@ -2521,6 +2555,8 @@ public class MvcTemplatesTest {
                             "application/x-www-form-urlencoded",
                             "multipart/form-data",
                             "MULTIPART/FORM-DATA",
+                            "text/plain",
+                            "TEXT/PLAIN",
                             "",
                             null)) {
                 String html = render(view, csrfModel().addAttribute("encoding", encoding));

@@ -9,6 +9,7 @@ name: Agent kit (create-app on every OS)
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'scripts/agent-kit/**'
       - 'scripts/website/build_agent_kit.py'
@@ -24,13 +25,14 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   create-app:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -143,3 +145,28 @@ jobs:
           "$JAVA_HOME/bin/java" -Djava.awt.headless=true .agent-skills/codename-one/tools/MakeIcon.java \
               --glyph check_circle --bg 1f5eff --out common/icon.png
           test -s common/icon.png
+
+      - name: Store promo tools run on the generated project
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/HabitTracker"
+          T=.agent-skills/codename-one/tools
+          J="$JAVA_HOME/bin/java -Djava.awt.headless=true"
+          # A stand-in capture: the icon is enough to exercise framing, warping and checks.
+          $J $T/PromoImage.java compose --screen common/icon.png --skin none --layout tilt \
+              --caption "Build *habits* daily" --size google-phone --out store-test/1.png
+          $J $T/PromoImage.java feature-graphic --name HabitTracker --tagline "Small steps" \
+              --icon common/icon.png --out store-test/fg.png
+          $J $T/StoreScreenshots.java --check store-test/1.png store-test/fg.png
+          if [ "$RUNNER_OS" = Windows ]; then
+            cmd //c "mvnw.cmd -B -q cn1:metadata-init -Dmaven.repo.local=$RUNNER_TEMP\\m2"
+          else
+            ./mvnw -B -q cn1:metadata-init "-Dmaven.repo.local=$RUNNER_TEMP/m2"
+          fi
+          META=$(find . -maxdepth 2 -type d -name cn1-metadata | head -1)
+          printf 'HabitTracker' > "$META/google/en-US/name.txt"
+          printf 'Build habits that stick' > "$META/google/en-US/subtitle.txt"
+          printf 'Track a habit a day.' > "$META/google/en-US/description.txt"
+          $J $T/ListingCopy.java "$META" || { echo "ListingCopy failed on a clean listing"; exit 1; }
+          printf 'BEST habit app - FREE and #1 for everyone today' > "$META/google/en-US/name.txt"
+          if $J $T/ListingCopy.java "$META"; then echo "ListingCopy missed an over-long title"; exit 1; fi

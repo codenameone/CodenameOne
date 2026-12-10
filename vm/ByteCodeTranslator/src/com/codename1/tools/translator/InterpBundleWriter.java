@@ -566,8 +566,156 @@ public class InterpBundleWriter {
         mainClass = internalName;
     }
 
+    /// The indexes cn1:process-annotations generates, in the order a built
+    /// application's stub creates them (Executor's bootstrap fragment, then the
+    /// route table).
+    private static final String[] GENERATED_BOOTSTRAPS = {
+        "cn1app/MapperBootstrap",
+        "cn1app/BinderBootstrap",
+        "cn1app/DaoBootstrap",
+        "cn1app/RestClientBootstrap",
+        "cn1app/ProtoBootstrap",
+        "cn1app/GrpcClientBootstrap",
+        "cn1app/GraphQLClientBootstrap",
+        "cn1app/IntentBootstrap",
+        "cn1app/TelemetryBootstrap",
+        "com/codename1/router/generated/Routes",
+    };
+
+    /**
+     * Creates the generated indexes before the program's own code runs.
+     *
+     * <p>A built application's stub calls `new cn1app.RestClientBootstrap()`
+     * and its siblings before `Display.init`; that is how
+     * `RestClients.create`, the mappers, the DAOs and the routes find what
+     * the annotation processor generated. A pushed program's main class is
+     * the runtime's, so no stub runs, and every generated index was empty:
+     * Ledge failed on its first REST client. The calls go at the start of the
+     * entry class's static initializer, which the runtime runs before it
+     * enters the class, so the device needs no change for them.</p>
+     */
+    private void runGeneratedBootstraps() {
+        if (mainClass == null || mainClass.length() == 0) {
+            return;
+        }
+        ClassNode entry = null;
+        for (ClassNode cn : interpreted) {
+            if (cn.name.equals(mainClass)) {
+                entry = cn;
+            }
+        }
+        if (entry == null) {
+            return;
+        }
+        List<String> present = new ArrayList<String>();
+        for (String b : GENERATED_BOOTSTRAPS) {
+            if (interpretedNames.contains(b)) {
+                present.add(b);
+            }
+        }
+        if (present.isEmpty()) {
+            return;
+        }
+        MethodNode clinit = null;
+        for (MethodNode m : entry.methods) {
+            if ("<clinit>".equals(m.name)) {
+                clinit = m;
+            }
+        }
+        if (clinit == null) {
+            clinit = new MethodNode(Opcodes.ACC_STATIC, "<clinit>", "()V");
+            clinit.instructions.add(new InsnNode(Opcodes.RETURN));
+            entry.methods.add(clinit);
+        }
+        for (int i = present.size() - 1; i >= 0; i--) {
+            String b = present.get(i);
+            clinit.instructions.addFirst(new InsnNode(Opcodes.POP));
+            clinit.instructions.addFirst(new MethodInsnNode(Opcodes.INVOKESPECIAL, b, "<init>", "()V", false));
+            clinit.instructions.addFirst(new InsnNode(Opcodes.DUP));
+            clinit.instructions.addFirst(new TypeInsnNode(Opcodes.NEW, b));
+        }
+        clinit.maxStack = Math.max(clinit.maxStack, 2);
+    }
+
+    /// The callbacks a port looks for on the application's main class with
+    /// `main instanceof ...`: purchases, restores, push, local notifications
+    /// and background fetch.
+    private static final String[] MAIN_CLASS_CALLBACKS = {
+        "com/codename1/payment/PurchaseCallback",
+        "com/codename1/payment/PendingPurchaseCallback",
+        "com/codename1/payment/RestoreCallback",
+        "com/codename1/push/PushCallback",
+        "com/codename1/notifications/LocalNotificationCallback",
+        "com/codename1/background/BackgroundFetch",
+    };
+
+    /**
+     * Drops the main-class callbacks from a pushed Lifecycle subclass.
+     *
+     * <p>On the device the main class is Codename One Instant's own, never the
+     * pushed program, so no port ever asks the program whether it implements
+     * one of these, and the store, push and notification identities are the
+     * app's anyway. Kept, they make the class extend a host class and implement
+     * a host interface at once, which the runtime cannot give a peer, and
+     * every store-enabled application (a Lifecycle that implements
+     * PurchaseCallback) was refused outright. The methods stay as ordinary
+     * methods; only the declaration goes, with a note saying so.</p>
+     */
+    private void dropMainClassCallbacks() {
+        java.util.Map<String, ClassNode> byName = new java.util.HashMap<String, ClassNode>();
+        for (ClassNode cn : interpreted) {
+            byName.put(cn.name, cn);
+        }
+        for (ClassNode cn : interpreted) {
+            // The whole chain, as DevicePush.findEntryPoint walks it: a bound
+            // here once left a deep hierarchy's callbacks in place, and the
+            // class was refused. The visited set stops a malformed cycle.
+            String sup = cn.superName;
+            java.util.Set<String> visited = new java.util.HashSet<String>();
+            while (sup != null && byName.containsKey(sup) && visited.add(sup)) {
+                sup = byName.get(sup).superName;
+            }
+            if (!"com/codename1/system/Lifecycle".equals(sup) || cn.interfaces == null) {
+                continue;
+            }
+            for (String callback : MAIN_CLASS_CALLBACKS) {
+                if (cn.interfaces.remove(callback)) {
+                    System.out.println("note: " + cn.name.replace('/', '.') + " implements "
+                            + callback.substring(callback.lastIndexOf('/') + 1)
+                            + ", which Codename One Instant does not deliver to a pushed program");
+                }
+            }
+        }
+    }
+
+    private boolean prepared;
+
+    /// The rewrites a pushed program needs before it is encoded: main-class
+    /// callbacks dropped, generated bootstraps prepended to the entry class's
+    /// static initializer. Runs once, however often the bundle is written --
+    /// a second pass would create every index twice.
+    void prepare() {
+        if (prepared) {
+            return;
+        }
+        prepared = true;
+        dropMainClassCallbacks();
+        runGeneratedBootstraps();
+    }
+
+    /// The interpreted class with this internal name, or null. For tests.
+    ClassNode classNamed(String internalName) {
+        for (ClassNode cn : interpreted) {
+            if (cn.name.equals(internalName)) {
+                return cn;
+            }
+        }
+        return null;
+    }
+
     /** Writes the bundle. */
     public void write(OutputStream rawOut) throws IOException {
+        prepare();
         // Lambdas become real classes before anything is encoded. Neither
         // target can spin one at run time, and the ahead-of-time pass that
         // handles this for a compiled application never sees a pushed bundle.

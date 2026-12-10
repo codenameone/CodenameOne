@@ -43,7 +43,7 @@ on:
   # No paths filter: a deleted golden needs a capture as much as a new test,
   # and the detector costs seconds.
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -54,7 +54,7 @@ concurrency:
 
 jobs:
   detect:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: ${{ github.event.pull_request.draft != true && (github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -85,7 +85,7 @@ jobs:
 
   capture:
     needs: detect
-    if: needs.detect.outputs.tests != ''
+    if: ${{ github.event.pull_request.draft != true && (needs.detect.outputs.tests != '') }}
     runs-on: ubuntu-24.04
     # Dispatching only; golden-harvest.yml collects. golden-capture.sh
     # dispatches every workflow, then waits up to 40 minutes in all for GitHub

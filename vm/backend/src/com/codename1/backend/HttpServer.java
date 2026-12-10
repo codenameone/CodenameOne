@@ -151,6 +151,11 @@ public final class HttpServer {
         int peerFd = -1;
         /// Whether this server terminated TLS for the connection.
         boolean overTls;
+        // The connection's TLS session, for the client certificate; 0 in plaintext.
+        long tlsSession;
+        private boolean certificateResolved;
+        private byte[] peerCertificate;
+        private boolean peerCertificateVerified;
         /// Whose word is taken for the forwarding headers; null for nobody's.
         ForwardedHeaders forwarded;
         /// The peer's address once asked for; see [#getPeerAddress].
@@ -657,6 +662,10 @@ public final class HttpServer {
             this.sessions = null;
             this.peerFd = -1;
             this.overTls = false;
+            this.tlsSession = 0;
+            this.certificateResolved = false;
+            this.peerCertificate = null;
+            this.peerCertificateVerified = false;
             this.forwarded = null;
             this.peerBytes = null;
             this.peerResolved = false;
@@ -709,6 +718,50 @@ public final class HttpServer {
                 return ForwardedHeaders.format(peer);
             }
             return ForwardedHeaders.format(forwarded.client(peer, getHeader("X-Forwarded-For")));
+        }
+
+        /// The certificate the client authenticated the connection with, as
+        /// DER, or null when it presented none.
+        ///
+        /// With TLS terminated here, that is the handshake's (see
+        /// `cn1.server.tls.clientAuth`). Behind a TLS-terminating proxy, it is
+        /// what a trusted proxy forwarded in the header
+        /// `cn1.server.clientCertificateHeader` names; from any other peer
+        /// that header is ignored, because it is the client's own claim.
+        public byte[] getPeerCertificate() {
+            resolveCertificate();
+            return peerCertificate == null ? null : (byte[]) peerCertificate.clone();
+        }
+
+        /// Whether [#getPeerCertificate] chained to a trusted certificate
+        /// authority: `cn1.server.tls.clientCa` here, or the proxy's own
+        /// check, which it reports in `cn1.server.clientCertificateVerifyHeader`.
+        public boolean isPeerCertificateVerified() {
+            resolveCertificate();
+            return peerCertificateVerified;
+        }
+
+        private void resolveCertificate() {
+            if (certificateResolved) {
+                return;
+            }
+            certificateResolved = true;
+            if (tlsSession != 0) {
+                peerCertificate = Tls.peerCertificate(tlsSession);
+                peerCertificateVerified = peerCertificate != null && Tls.peerVerified(tlsSession);
+                return;
+            }
+            if (forwarded == null || forwarded.certificateHeader() == null || !forwarded.trusts(peer())) {
+                return;
+            }
+            String header = getHeader(forwarded.certificateHeader());
+            if (header == null) {
+                return;
+            }
+            peerCertificate = ForwardedHeaders.certificate(header);
+            String verify = forwarded.certificateVerifyHeader() == null ? null
+                    : getHeader(forwarded.certificateVerifyHeader());
+            peerCertificateVerified = peerCertificate != null && "SUCCESS".equals(verify);
         }
 
         /// Whether the client reached this request's server over TLS: this
@@ -899,6 +952,10 @@ public final class HttpServer {
             this.sessions = null;
             this.peerFd = -1;
             this.overTls = false;
+            this.tlsSession = 0;
+            this.certificateResolved = false;
+            this.peerCertificate = null;
+            this.peerCertificateVerified = false;
             this.forwarded = null;
             this.peerBytes = null;
             this.peerResolved = false;
@@ -1373,8 +1430,9 @@ public final class HttpServer {
 
         /// A request parameter, as `@RequestParam` reads it and as a servlet
         /// container does: the query string first, then the fields of a form body
-        /// -- `application/x-www-form-urlencoded`, or the parts of a
-        /// `multipart/form-data` one that are not files. Null when neither has it.
+        /// -- `application/x-www-form-urlencoded`, the parts of a
+        /// `multipart/form-data` one that are not files, or the `name=value`
+        /// lines of a `text/plain` one. Null when neither has it.
         ///
         /// @throws IllegalArgumentException when the body says it is multipart and
         /// is not well formed, as [#getParts] does; read as "no such field", a
@@ -1394,6 +1452,8 @@ public final class HttpServer {
             String type = getHeader("Content-Type");
             if (Multipart.isForm(type)) {
                 out.addAll(Multipart.formValues(getBody(), name));
+            } else if (Multipart.isTextPlain(type)) {
+                out.addAll(Multipart.textPlainValues(getBody(), name));
             } else if (Multipart.isMultipart(type)) {
                 for (Object each : getParts()) {
                     Part p = (Part) each;
@@ -1413,6 +1473,10 @@ public final class HttpServer {
             String type = getHeader("Content-Type");
             if (Multipart.isForm(type)) {
                 return Multipart.formValue(getBody(), name);
+            }
+            if (Multipart.isTextPlain(type)) {
+                List<String> values = Multipart.textPlainValues(getBody(), name);
+                return values.isEmpty() ? null : values.get(0);
             }
             if (Multipart.isMultipart(type)) {
                 Part p = getPart(name);
@@ -6940,6 +7004,7 @@ public final class HttpServer {
 
             request.peerFd = fd;
             request.overTls = tls != null;
+            request.tlsSession = session;
             request.forwarded = forwardedHeaders;
             boolean keepAlive = wantsKeepAlive(request);
             // BEFORE the handler, or the generated router answers 404 for a path
@@ -7457,6 +7522,7 @@ public final class HttpServer {
                 }
                 request.peerFd = fd;
                 request.overTls = tls != null;
+                request.tlsSession = session;
                 request.forwarded = forwardedHeaders;
                 Response response;
                 inFlightRequests.incrementAndGet();

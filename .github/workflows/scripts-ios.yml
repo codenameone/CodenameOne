@@ -571,6 +571,20 @@ jobs:
 
       # The watch and tvOS suites build the same project (same env), so one
       # build serves both.
+      # Upload what the capture holds so far before the next suite starts: a
+      # macOS runner lost mid-suite ("lost communication with the server", seen
+      # in tvOS) ends the job without running any later step, the end-of-job
+      # upload included, and every image the earlier suites rendered was lost
+      # with it. The harvest collects every cn1ss-capture-* artifact.
+      - name: Upload golden capture so far (metal)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cn1ss-capture-apple-metal
+          path: artifacts/cn1ss-capture
+          if-no-files-found: ignore
+          overwrite: true
+
       # ---- watchOS + tvOS build ----
       # The Metal build above generates this same project (build-ios-app.sh with
       # the same inputs: ios.themeGeneration's default is 27) and it already
@@ -648,6 +662,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      # Upload what the capture holds so far before the next suite starts: a
+      # macOS runner lost mid-suite ("lost communication with the server", seen
+      # in tvOS) ends the job without running any later step, the end-of-job
+      # upload included, and every image the earlier suites rendered was lost
+      # with it. The harvest collects every cn1ss-capture-* artifact.
+      - name: Upload golden capture so far (watch)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cn1ss-capture-apple-watch
+          path: artifacts/cn1ss-capture
+          if-no-files-found: ignore
+          overwrite: true
+
       # ---- tvOS ----
       # The tvOS half of the private-API gate, and the tvOS compile gate. A tvOS slice compiles
       # the port with whatever switches the iOS app turned on, and the iOS jobs compile it only
@@ -670,6 +698,24 @@ jobs:
               --project-dir "$(dirname "${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}")"/*-src
           done
         timeout-minutes: 20
+
+      # The runner was lost ("lost communication with the server") inside the
+      # tvOS suite on two runs in a row, about 3.5 h into the job, and a lost
+      # runner leaves no log at all. The watch suite's cleanup terminates its
+      # app but leaves the watch simulator booted, so the tvOS build (about 32
+      # minutes of xcodebuild) ran beside every simulator booted so far. Shut
+      # them all down (run-tv-ui-tests.sh boots its own again), drop the
+      # finished suites' scratch output, and print disk and memory, so the next
+      # loss at least shows what was left.
+      - name: Free the finished suites before tvOS
+        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.tv == 'true') }}
+        run: |
+          xcrun simctl shutdown all >/dev/null 2>&1 || true
+          rm -rf "${TMPDIR:-/tmp}"/cn1-ios-tests-* "${TMPDIR:-/tmp}"/cn1-watch-* 2>/dev/null || true
+          df -h / "${TMPDIR:-/tmp}" || true
+          vm_stat | head -8 || true
+          memory_pressure -Q 2>/dev/null | tail -1 || true
+        timeout-minutes: 5
 
       - name: Ensure tvOS simulator runtime
         if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
@@ -704,7 +750,10 @@ jobs:
           ./scripts/run-tv-ui-tests.sh \
             "${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}" \
             "${{ steps.build-metal.outputs.scheme || steps.build-watchtv.outputs.scheme }}"
-        timeout-minutes: 45
+        # The step builds the tvOS app (about 32 minutes on xcode-27) and then runs
+        # the whole suite (about 35 more). At 45 it was killed a third of the way
+        # through every run, and the runner was then lost before the later suites.
+        timeout-minutes: 100
 
       - name: Upload tvOS port status
         if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-watchtv.outcome == 'failure' || steps.tv-tests.outcome == 'success' || steps.tv-tests.outcome == 'failure') }}
@@ -729,6 +778,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      # Upload what the capture holds so far before the next suite starts: a
+      # macOS runner lost mid-suite ("lost communication with the server", seen
+      # in tvOS) ends the job without running any later step, the end-of-job
+      # upload included, and every image the earlier suites rendered was lost
+      # with it. The harvest collects every cn1ss-capture-* artifact.
+      - name: Upload golden capture so far (tv)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cn1ss-capture-apple-tv
+          path: artifacts/cn1ss-capture
+          if-no-files-found: ignore
+          overwrite: true
+
       # ---- macOS (AppKit) ----
       - name: Build sample macOS app and compile workspace
         if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
@@ -744,7 +807,9 @@ jobs:
       # got it, and JDK 25 is fetched privately so no later step sees a different JDK.
       - name: ParparVM vs JDK 25 (performance gate)
         id: perf-gate
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
+        # Golden capture renders screenshots and nothing else; the gate ran 26+
+        # minutes there ahead of the macOS suite and its verdict is never read.
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.macos == 'true') && inputs.cn1ss_capture == '' }}
         # Names this pull request's overlay (perf-baseline/pr/<number>.json) in the
         # comment. A workflow_dispatch run carries no pull request, so the gate asks gh.
         env:
@@ -995,6 +1060,7 @@ jobs:
           name: cn1ss-capture-apple
           path: artifacts/cn1ss-capture
           if-no-files-found: ignore
+          overwrite: true
 
   native:
     needs: [select, build-port]

@@ -35,9 +35,17 @@ abstract class GridRows {
     GridColumn[] sortColumns = new GridColumn[0];
     boolean[] sortAscending = new boolean[0];
     GridFilter filter;
+    // Rows per page, 0 for no paging, and the page shown.
+    int pageSize;
+    int page;
     final GridRow probe = new GridRow();
 
     abstract int size();
+
+    /// How many rows there are on every page together.
+    int totalSize() {
+        return size();
+    }
 
     abstract int columnCount();
 

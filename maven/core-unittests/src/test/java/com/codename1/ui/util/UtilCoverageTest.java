@@ -54,8 +54,6 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Hashtable;
 import java.util.Vector;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -88,39 +86,28 @@ class UtilCoverageTest extends UITestBase {
         tutorial.addHint(east, destination, BorderLayout.EAST);
         tutorial.addHint(west, destination, BorderLayout.WEST);
 
-        CountDownLatch shown = new CountDownLatch(1);
-        CountDownLatch disposed = new CountDownLatch(1);
-
+        // showOn blocks in a modal dialog until something closes it. Waiting on
+        // latches here blocked the EDT, so showOn only ran after this test had
+        // returned and its dialog stayed open over the next test, which then
+        // timed out. Poll through invokeAndBlock instead: the dialog opens,
+        // a press outside it and a dispose close it, and showOn returns here.
+        final boolean[] finished = new boolean[1];
         CN.callSerially(new Runnable() {
             public void run() {
                 tutorial.showOn(CN.getCurrentForm());
-                shown.countDown();
+                finished[0] = true;
             }
         });
-
-        try {
-            shown.await(2, TimeUnit.SECONDS);
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-        }
-
-        implementation.dispatchPointerPressAndRelease(Display.getInstance().getDisplayWidth() + 10, Display.getInstance().getDisplayHeight() + 10);
-
+        // Queued, never waited for first: the first wait enters showOn's modal
+        // loop, which returns only once something already queued closes it.
         CN.callSerially(new Runnable() {
             public void run() {
-                Form current = Display.getInstance().getCurrent();
-                if (current instanceof Dialog) {
-                    ((Dialog) current).dispose();
-                }
-                disposed.countDown();
+                implementation.dispatchPointerPressAndRelease(Display.getInstance().getDisplayWidth() + 10,
+                        Display.getInstance().getDisplayHeight() + 10);
             }
         });
-
-        try {
-            disposed.await(2, TimeUnit.SECONDS);
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-        }
+        closeDialogUntil(finished);
+        assertTrue(finished[0], "showOn returned once its dialog closed");
     }
 
     @FormTest
@@ -144,24 +131,8 @@ class UtilCoverageTest extends UITestBase {
             }
         });
 
-        // showOn blocks in a modal dialog. A single dispose queued up front can
-        // run before that dialog is current and then nothing ever closes it, so
-        // the test hung until its timeout on a loaded runner. Ask again on every
-        // poll until showOn has returned.
-        Runnable disposeDialog = new Runnable() {
-            public void run() {
-                Form current = Display.getInstance().getCurrent();
-                if (current instanceof Dialog) {
-                    ((Dialog) current).dispose();
-                }
-            }
-        };
-        int attempts = 0;
-        while (!finished[0] && attempts < 60) {
-            CN.callSerially(disposeDialog);
-            TestUtils.waitFor(50);
-            attempts++;
-        }
+        // showOn blocks in a modal dialog; see closeDialogUntil.
+        closeDialogUntil(finished);
 
         assertTrue(finished[0]);
         assertEquals(originalTint, form.getTintColor());
@@ -477,6 +448,70 @@ class UtilCoverageTest extends UITestBase {
             paintedY = getY();
             paintedW = getWidth();
             paintedH = getHeight();
+        }
+    }
+
+    /// Close showOn's modal dialog and wait until showOn has returned.
+    ///
+    /// The test thread is the EDT, so the first wait enters showOn's modal loop
+    /// and gets control back only once that dialog closes. A dispose queued
+    /// once -- or re-queued by a loop out here -- can run before the dialog is
+    /// current and then nothing ever closes it. The closer therefore re-queues
+    /// ITSELF, so it keeps firing from inside the modal loop until showOn has
+    /// returned. It has no wall-clock deadline: a 4 s deadline inside the 5 s
+    /// test timeout made a slow runner stop closing just before the dialog was
+    /// current, and the test hung (build-test (21) on master). It stops when
+    /// showOn returns, or when the test abandons it through `stop`.
+    private static void closeDialogUntil(final boolean[] finished) {
+        // A dialog backed by a native window is never Display.getCurrent(), so
+        // the closer below could not find it; a test that leaves the default
+        // native mode on would hang this one. Pin it off for the showing.
+        final boolean nativeMode = Dialog.isDefaultNativeWindowMode();
+        Dialog.setDefaultNativeWindowMode(false);
+        final boolean[] stop = new boolean[1];
+        // Polled from a thread of its own, one callSerially per tick, never a
+        // runnable that re-queues itself. A self re-queuing closer keeps the
+        // serial queue non-empty forever, and Display.flushEdt() loops until that
+        // queue is empty: when any flush ran above the modal loop (DisplayTest's
+        // flushEdt did, in CI) the flush never returned, the modal loop under it
+        // could not unwind, and the EDT livelocked with pendingSerialCalls=1.
+        // Between these ticks the queue is empty, so a flush can finish.
+        final Runnable closeOnce = new Runnable() {
+            public void run() {
+                Form current = Display.getInstance().getCurrent();
+                if (current instanceof Dialog) {
+                    ((Dialog) current).dispose();
+                }
+            }
+        };
+        Thread closer = new Thread(new Runnable() {
+            public void run() {
+                while (!finished[0] && !stop[0]) {
+                    CN.callSerially(closeOnce);
+                    try {
+                        Thread.sleep(20);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
+            }
+        }, "glass-tutorial-dialog-closer");
+        closer.setDaemon(true);
+        closer.start();
+        try {
+            // Bounded: a dialog the closer cannot reach used to spin here
+            // forever and hold the EDT, failing every later test in the JVM.
+            long deadline = System.currentTimeMillis() + 4000;
+            while (!finished[0]) {
+                if (System.currentTimeMillis() > deadline) {
+                    throw new AssertionError("The modal showOn never returned; current form: "
+                            + Display.getInstance().getCurrent());
+                }
+                TestUtils.waitFor(20);
+            }
+        } finally {
+            stop[0] = true;
+            Dialog.setDefaultNativeWindowMode(nativeMode);
         }
     }
 }

@@ -962,6 +962,7 @@ artboard
 artboards
 leaderstat
 Papercut
+Ledge
 Gochi
 Pillow
 ffmpeg
@@ -993,3 +994,23 @@ supertypes
 Travellers
 Poppler
 Laza
+# Feature-gap components and cloud clients: product, algorithm and class names.
+Luhn
+Paginator
+Linkify
+clusterer
+Firestore
+Supabase
+upserts
+Realtime
+Hollowdeep
+Aseprite
+nexo
+Swedbank
+Westpay
+Epson
+Mettler
+Sunmi
+royale
+throwables
+Royale

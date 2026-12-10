@@ -5,6 +5,7 @@ permissions:
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'scripts/extract-javadoc-java-snippets.sh'
       - 'scripts/java-snippet-to-playground-uri.sh'
@@ -23,13 +24,14 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   validate-snippets:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6

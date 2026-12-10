@@ -479,6 +479,29 @@ public abstract class CodenameOneImplementation {
     public void vibrate(int duration) {
     }
 
+    // ---- Device services, desktop integration, platform pay and casting
+    // live in their own classes, grouped by FeaturePlatforms, so this base
+    // class stays small.
+
+    private FeaturePlatforms featurePlatforms;
+
+    /// Returns the per-feature platform objects (device services, desktop
+    /// integration, platform pay, casting), never `null`. Ports supply their
+    /// own by overriding `createFeaturePlatforms()`.
+    public final FeaturePlatforms getFeaturePlatforms() {
+        if (featurePlatforms == null) {
+            FeaturePlatforms p = createFeaturePlatforms();
+            featurePlatforms = p != null ? p : new FeaturePlatforms(null, null, null, null);
+        }
+        return featurePlatforms;
+    }
+
+    /// Ports override to return their feature platform objects; `null`
+    /// selects the unsupported defaults.
+    protected FeaturePlatforms createFeaturePlatforms() {
+        return null;
+    }
+
     /// Rumbles game controller `index`; motors are 0 to 1. A port with
     /// controller force feedback overrides this, the rest ignore it.
     public void rumbleGamepad(int index, float strong, float weak, int durationMillis) {
@@ -7310,6 +7333,29 @@ public abstract class CodenameOneImplementation {
         return null;
     }
 
+    /// Returns the platform bridge used by the smart-POS peripherals in `com.codename1.pos`
+    /// (Sunmi printer, broadcast scanners) and by
+    /// `com.codename1.payment.terminal.intent.IntentPaymentTerminal`. The default answers
+    /// `null`, which those classes read as unsupported.
+    ///
+    /// #### Returns
+    ///
+    /// the POS bridge, or null when unsupported
+    public com.codename1.pos.spi.PosBridge getPosBridge() {
+        return null;
+    }
+
+    /// Returns the platform bridge used by `com.codename1.payment.terminal.tap.TapToPay`: the
+    /// Stripe Terminal SDK on a device, or the simulator's simulated phone. The default answers
+    /// `null`, which `TapToPay.isSupported()` reads as unsupported.
+    ///
+    /// #### Returns
+    ///
+    /// the Tap to Pay bridge, or null when unsupported
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        return null;
+    }
+
     /// Returns the platform bridge used by the `com.codename1.vpn` API to install and control VPN
     /// configurations. Ports supporting VPN management override this; the default answers `null`.
     ///
@@ -13258,6 +13304,24 @@ public abstract class CodenameOneImplementation {
         result.error(new UnsupportedOperationException(
                 "Device integrity attestation is not supported on this platform. On Android enable the "
                 + "android.playIntegrity build hint, on iOS enable the ios.appAttest build hint."));
+        return result;
+    }
+
+    /// Requests a Google Play Integrity token through the Standard request flow, bound to the given
+    /// request hash. Only Android implements it; everywhere else the result completes with an error.
+    ///
+    /// #### Parameters
+    ///
+    /// - `requestHash`: a digest of the action being protected, bound into the verdict
+    ///
+    /// #### Returns
+    ///
+    /// an `AsyncResource` that completes with the opaque integrity token, or with an error
+    public AsyncResource<String> requestStandardIntegrityToken(String requestHash) {
+        AsyncResource<String> result = new AsyncResource<String>();
+        result.error(new UnsupportedOperationException(
+                "Standard Play Integrity requests are only supported on Android, with the "
+                + "android.playIntegrity and android.playIntegrity.cloudProjectNumber build hints."));
         return result;
     }
 

@@ -397,3 +397,45 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 
 NOTE: On the Java SE build desktop notifications require an OS with system-tray support
 (`java.awt.SystemTray`); where it's unavailable the notification is logged and skipped.
+
+To show a notification right away, `com.codename1.desktop.DesktopNotifications` is a shortcut
+over the same API. It answers false from `isSupported()` on mobile platforms:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DesktopServicesSnippets.java[tag=desktop-show-notification,indent=0]
+----
+
+[[desktop-system-tray]]
+=== System tray icon
+
+`com.codename1.desktop.SystemTray` puts an icon in the system tray. That's the menu bar on
+macOS and the notification area on Windows and Linux. The icon has a tooltip, a menu and a
+click listener. Every listener runs on the EDT:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DesktopServicesSnippets.java[tag=desktop-system-tray,indent=0]
+----
+
+Call `hide()` to remove the icon. The menu and the listeners stay registered for the next
+`show()`. On mobile platforms `isSupported()` answers false and the other calls do nothing.
+
+On Linux the icon needs an XEmbed tray. KDE, Xfce, MATE and Cinnamon have one. A Wayland
+session has none, so `isSupported()` answers false there. Stock GNOME on X11 shows nothing
+without an AppIndicator extension, and the app can't detect that.
+
+[[desktop-global-hotkeys]]
+=== Keyboard shortcuts
+
+`com.codename1.desktop.GlobalHotkeys` registers a shortcut made of a letter or digit and at
+least one modifier. Check `isGlobal()` to learn whether the shortcut also fires while another
+application has the focus:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DesktopServicesSnippets.java[tag=desktop-global-hotkey,indent=0]
+----
+
+NOTE: Java has no system wide shortcut API. On the Java SE desktop build a shortcut fires while
+any window of the app has the focus, and `isGlobal()` answers false.

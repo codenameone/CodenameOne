@@ -43,12 +43,9 @@ import com.codenameone.examples.reel.api.SubtitleDto;
 import com.codenameone.examples.reel.api.SubtitleUploadDto;
 import com.codenameone.examples.reel.api.TitleAnalyticsDto;
 import com.codenameone.examples.reel.billing.Entitlements;
-import com.codenameone.examples.reel.domain.Answer;
 import com.codenameone.examples.reel.domain.Chapter;
 import com.codenameone.examples.reel.domain.Interaction;
-import com.codenameone.examples.reel.domain.Invoice;
 import com.codenameone.examples.reel.domain.Playback;
-import com.codenameone.examples.reel.domain.Progress;
 import com.codenameone.examples.reel.domain.Title;
 import com.codenameone.examples.reel.domain.Video;
 import com.codenameone.examples.reel.domain.VideoKey;
@@ -409,48 +406,27 @@ public class Studio {
             Integer n = countries.get(c);
             countries.put(c, Integer.valueOf(n == null ? 1 : n.intValue() + 1));
         }
-        List<Progress> marks = progress.findByTitleId(id);
-        int[] reached = new int[10];
-        int completed = 0;
-        for (int iter = 0; iter < marks.size(); iter++) {
-            Progress p = marks.get(iter);
-            if (p.isCompleted()) {
-                completed++;
-            }
-            int pct = p.isCompleted() ? 100 : p.getDurationSeconds() <= 0 ? 0
-                    : p.getPositionSeconds() * 100 / p.getDurationSeconds();
-            for (int d = 0; d < 10; d++) {
-                if (pct >= d * 10) {
-                    reached[d]++;
-                }
-            }
-        }
+        // Retention buckets are counted by the database, one count per
+        // decile, instead of reading every progress row of the title.
+        int markCount = (int) progress.countByTitleId(id);
+        int completed = (int) progress.countByTitleIdAndCompletedTrue(id);
         List<Integer> retention = new ArrayList<Integer>();
         for (int d = 0; d < 10; d++) {
-            retention.add(Integer.valueOf(marks.isEmpty() ? 0 : reached[d] * 100 / marks.size()));
+            int reached = markCount == 0 ? 0 : (int) Rows.number(d == 0 ? progress.reachedStart(id)
+                    : progress.reachedAtLeast(id, d * 10));
+            retention.add(Integer.valueOf(markCount == 0 ? 0 : reached * 100 / markCount));
         }
-        List<Answer> quiz = answers.findByTitleId(id);
-        int right = 0;
-        for (int iter = 0; iter < quiz.size(); iter++) {
-            if (quiz.get(iter).isCorrect()) {
-                right++;
-            }
-        }
-        long revenue = 0;
-        List<Invoice> paid = invoices.findByTitleIdAndCreatedAtGreaterThan(id, since);
-        for (int iter = 0; iter < paid.size(); iter++) {
-            if ("PAID".equals(paid.get(iter).getStatus())) {
-                revenue += paid.get(iter).getAmountCents();
-            }
-        }
+        int quizCount = (int) answers.countByTitleId(id);
+        int right = (int) answers.countByTitleIdAndCorrectTrue(id);
+        long revenue = Rows.number(invoices.totalSince(id, since, "PAID"));
         List<NameCountDto> where = new ArrayList<NameCountDto>();
         for (Map.Entry<String, Integer> e : countries.entrySet()) {
             where.add(new NameCountDto(e.getKey(), e.getValue().intValue()));
         }
         double average = t.getRatingCount() == 0 ? 0 : (double) t.getRatingSum() / t.getRatingCount();
         return new TitleAnalyticsDto(id, t.getName(), plays.size(), viewers.size(), seconds / 60L,
-                marks.isEmpty() ? 0 : completed * 100 / marks.size(), average, revenue, quiz.size(),
-                quiz.isEmpty() ? 0 : right * 100 / quiz.size(), (int) certificates.countByTitleId(id), retention,
+                markCount == 0 ? 0 : completed * 100 / markCount, average, revenue, quizCount,
+                quizCount == 0 ? 0 : right * 100 / quizCount, (int) certificates.countByTitleId(id), retention,
                 where);
     }
 

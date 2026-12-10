@@ -105,6 +105,12 @@ cutout. Foldables take `--foldable`, `--fold-orientation vertical|horizontal`
 density. Load the result with `CN1_SIMULATOR_SKIN` (section 1), take a screenshot and
 look at it before using it in a video.
 
+## Still images for the stores
+
+For store screenshots and promo images framed in these same skins (tilted, 3D, several
+devices, foldables bent along the hinge, a storyboard per locale), see `store-launch.md` and
+`tools/PromoImage.java`.
+
 ## What to hand back
 
 The video or screenshot paths, the skin file if you built one, and a frame or two you

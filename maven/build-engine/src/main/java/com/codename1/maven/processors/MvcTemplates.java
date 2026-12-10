@@ -543,7 +543,8 @@ final class MvcTemplates {
                 String encoding = e.attr(attribute);
                 if (!encoding.isEmpty()
                         && !encoding.equalsIgnoreCase("application/x-www-form-urlencoded")
-                        && !encoding.equalsIgnoreCase("multipart/form-data"))
+                        && !encoding.equalsIgnoreCase("multipart/form-data")
+                        && !encoding.equalsIgnoreCase("text/plain"))
                     throw new IllegalArgumentException("Unsupported form encoding: " + encoding);
             }
             String code = value == null ? q(e.attr(attribute)) : value.code;
@@ -552,7 +553,12 @@ final class MvcTemplates {
             if (value == null) out.append(checked).append(";\n");
             else dynamic.put(attribute, new MvcExpression.Value(checked, "java.lang.String"));
         }
-        if (tag.equals("link") && dynamic.containsKey("href"))
+        // A link's href is usually a resource the browser fetches (stylesheet, preload, icon),
+        // so it must be static. rel="canonical" fetches nothing -- it names the page's own URL,
+        // which a page served at many URLs has to compute -- so it alone may be dynamic. The
+        // rel has to be static for that to hold, and Html.attribute still applies safeUrl to
+        // the rendered href.
+        if (tag.equals("link") && dynamic.containsKey("href") && !canonicalLink(e, dynamic))
             throw new IllegalArgumentException("Dynamic link resource URLs are not supported");
         if (tag.equals("script")
                 && (dynamic.containsKey("src")
@@ -943,6 +949,22 @@ final class MvcTemplates {
             }
         }
         return parser.parse(value);
+    }
+
+    /// True for a link whose static rel is exactly "canonical". Any other token (or a dynamic
+    /// rel) could make the browser fetch the href, so it does not qualify.
+    private static boolean canonicalLink(Element e, Map<String, MvcExpression.Value> dynamic) {
+        if (dynamic.containsKey("rel") || !e.hasAttr("rel")) return false;
+        // Tokenize and compare the way browsers do: split on HTML (ASCII) whitespace only and
+        // fold ASCII case only. equalsIgnoreCase would also accept "canonical" spelled with a
+        // dotless i.
+        String rel = e.attr("rel").trim();
+        if (rel.isEmpty()) return false;
+        for (String token : rel.split("[ \\t\\n\\f\\r]+")) {
+            if (!token.toLowerCase(java.util.Locale.ROOT).equals("canonical")
+                    || !token.matches("[A-Za-z]+")) return false;
+        }
+        return true;
     }
 
     private MvcExpression.Value url(

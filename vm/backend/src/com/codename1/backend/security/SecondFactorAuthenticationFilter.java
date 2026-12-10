@@ -156,6 +156,9 @@ public final class SecondFactorAuthenticationFilter implements SecurityFilter, S
         // Whatever the session held of an earlier user is not this one's, and
         // an id handed out before a password was accepted is not kept either.
         session.removeAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        if (signIn != null) {
+            signIn.forgetSession(session.getId());
+        }
         session.changeSessionId();
         session.setAttribute(PENDING, pending);
         if (mailed && !app) {
@@ -298,8 +301,14 @@ public final class SecondFactorAuthenticationFilter implements SecurityFilter, S
             throw new IllegalStateException("The second factor filter was not given the "
                     + "chain's sign-in; it is installed by http.mfa(...)");
         }
-        return complete.complete(request, authentication,
-                Boolean.TRUE.equals(pending.get("remember")), successHandler, true);
+        try {
+            return complete.complete(request, authentication,
+                    Boolean.TRUE.equals(pending.get("remember")), successHandler, true);
+        } catch (SessionAuthenticationException refused) {
+            // maxSessionsPreventsLogin, found once both factors are in.
+            complete.failure(request);
+            return Responses.redirect(page + "?error");
+        }
     }
 
     private static HttpServer.Response tooMany(long wait) {

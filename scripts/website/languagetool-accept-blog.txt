@@ -160,3 +160,5 @@ Riru
 passthrough
 seccomp
 podman
+Nanode
+scrypt

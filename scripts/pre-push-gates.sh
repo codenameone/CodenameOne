@@ -196,7 +196,20 @@ need_snapshots() {
 gate "source-gates.yml (all steps)" $RUN $WF/source-gates.yml --job source-gates \
   --all-run-steps --keep-going --base "$BASE"
 
-if changed '^\.github/|^scripts/ci/'; then
+# pr.yml's first step is a source check that needs no build: classic /**
+# javadoc in the core or CLDC11 fails build-test before Java is even set up.
+# Missing here, it let a PR through every local gate and failed CI in a minute.
+if selected pr; then
+  gate "pr.yml markdown docs" $RUN $WF/pr.yml --job build-test --keep-going --base "$BASE" \
+    --step "Validate Java 25 markdown docs style (CodenameOne + CLDC11)"
+fi
+
+# Not only workflow changes: its golden-plan tests check the CURRENT tree's
+# screenshot tests against docs/website/data/port_status.json, so a new
+# hellocodenameone test or a manifest edit can fail it with no file under
+# .github/ touched -- a test without a screenshot_mappings entry reached CI that
+# way, and failed golden-plan, detect and check-workflows together.
+if changed '^\.github/|^scripts/ci/|^scripts/hellocodenameone/|^docs/website/data/port_status'; then
   gate "check-workflows.yml (all steps)" $RUN $WF/check-workflows.yml --job check-workflows \
     --all-run-steps --keep-going --base "$BASE"
 fi
@@ -299,6 +312,17 @@ if selected pr; then
       cd maven && mvn -B -q -DskipTests=true -Dcn1.binaries="$CN1BIN" -Pcompile-android -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model -am verify &&
       mvn -B -q -DunitTests -DskipTests=true -pl core-unittests verify &&
       mvn -B -q -DskipTests=true -f ../vm/ByteCodeTranslator/pom.xml verify'
+    # The report script reads only the directories in QUALITY_REPORT_TARGET_DIRS
+    # and falls back to <root>/target, where nothing is written: run bare, it
+    # found no report, judged nothing and passed while core-unittests' pmd.xml
+    # held live findings. Read pr.yml's own list so the two cannot drift, and
+    # require a report from every project built above -- the stale ones were
+    # deleted first, so a project that stopped producing one fails here.
+    QUALITY_REPORT_TARGET_DIRS="$(sed -n 's/^ *QUALITY_REPORT_TARGET_DIRS: *//p' .github/workflows/pr.yml | head -1)"
+    [ -n "$QUALITY_REPORT_TARGET_DIRS" ] || { echo "pr.yml names no QUALITY_REPORT_TARGET_DIRS" >&2; exit 1; }
+    export QUALITY_REPORT_TARGET_DIRS
+    export QUALITY_REPORT_REQUIRED_SPOTBUGS=core-unittests:android:ios:ByteCodeTranslator:codenameone-maven-plugin:build-engine:project-model:codenameone-gradle-plugin:javac:code-model:android-res-compiler:android-compat
+    export QUALITY_REPORT_REQUIRED_PMD=core-unittests
     gate "quality report (zero SpotBugs/PMD findings)" python3 .github/scripts/generate-quality-report.py
     gate "build hint catalog" scripts/check-build-hint-catalog.sh
     gate "cast semantics" scripts/check-cast-semantics.sh

@@ -44,6 +44,16 @@ public interface ProfileRepository extends CrudRepository<Profile, String> {
 
     long countByFlaggedTrue();
 
+    /// Every player, a page at a time in username order: pass the last
+    /// username of the previous page ("" for the first). Keyset paging, so a
+    /// sweep over the whole table holds one page and never rescans skipped rows.
+    @Query("select p from Profile p where p.username > :after order by p.username asc")
+    List<Profile> after(@Param("after") String after, PageRequest page);
+
+    /// Which of these usernames are players (the rest are bots or gone).
+    @Query("select p.username from Profile p where p.username in :names")
+    List<String> existing(@Param("names") List<String> names);
+
     @Query("select count(p) from Profile p where p.banned = true or p.suspendedUntil > :now")
     Long suspended(@Param("now") Instant now);
 
@@ -57,4 +67,8 @@ public interface ProfileRepository extends CrudRepository<Profile, String> {
 
     @Query("select count(p) from Profile p where p.banned = false and p.lastSeen < :seen and p.createdAt > :joined")
     Long audienceSize(@Param("seen") Instant seenBefore, @Param("joined") Instant joinedAfter);
+
+    /// Suspended, not banned, and due to be lifted by `now`.
+    @Query("select p from Profile p where p.banned = false and p.suspendedUntil > :epoch and p.suspendedUntil <= :now")
+    List<Profile> expiredSuspensions(@Param("epoch") Instant epoch, @Param("now") Instant now);
 }

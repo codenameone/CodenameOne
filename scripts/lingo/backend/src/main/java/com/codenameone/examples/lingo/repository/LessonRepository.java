@@ -19,6 +19,8 @@
 package com.codenameone.examples.lingo.repository;
 
 import com.codename1.orm.repository.CrudRepository;
+import com.codename1.orm.repository.Param;
+import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.lingo.domain.Lesson;
 import java.util.List;
@@ -27,4 +29,9 @@ import java.util.List;
 public interface LessonRepository extends CrudRepository<Lesson, String> {
     List<Lesson> findByCourseIdOrderByPositionAsc(String courseId);
     long countByCourseId(String courseId);
+
+    /// `{courseId, lessons, minutes}` for the given courses, in one query.
+    @Query("select l.courseId, count(l), coalesce(sum(l.minutes), 0) from Lesson l "
+            + "where l.courseId in :ids group by l.courseId")
+    List<Object[]> sizes(@Param("ids") List<String> courseIds);
 }

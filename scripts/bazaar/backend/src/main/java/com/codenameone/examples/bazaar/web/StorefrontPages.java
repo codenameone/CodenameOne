@@ -533,13 +533,15 @@ public class StorefrontPages {
         }
         // Frequently bought together first, then the store's best rated to fill four.
         List<ProductCardDto> picks = new java.util.ArrayList<ProductCardDto>(
-                catalog.together(p.id(), 4));
+                catalog.togetherVisible(p.id(), 4));
         view.together = !picks.isEmpty();
         if (picks.size() < 4) {
-            ProductPageDto more = catalog.browse(store.getHandle(), null, null, "rating", 0, 5,
+            // The best rated five, as browse(..., "rating", 0, 5, locale)
+            // would list them, without reading the store's whole catalog.
+            List<ProductCardDto> more = catalog.topRated(store.getHandle(), 5,
                     market.locale == null ? "" : market.locale);
-            for (int iter = 0; iter < more.items().size(); iter++) {
-                ProductCardDto c = more.items().get(iter);
+            for (int iter = 0; iter < more.size(); iter++) {
+                ProductCardDto c = more.get(iter);
                 boolean dup = false;
                 for (int j = 0; j < picks.size() && !dup; j++) {
                     dup = picks.get(j).id().equals(c.id());

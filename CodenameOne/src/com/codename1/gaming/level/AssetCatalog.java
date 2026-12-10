@@ -188,7 +188,7 @@ public class AssetCatalog {
                     || sheets.containsKey(d.getId()) || meshes.containsKey(d.getId())) {
                 continue;
             }
-            InputStream in = openResource(src);   //NOPMD CloseResource - closed in the finally below (no try-with-resources at -source 1.5)
+            InputStream in = openResource(src);   //NOPMD CloseResource - closed in the finally below
             if (in == null) {
                 continue;
             }

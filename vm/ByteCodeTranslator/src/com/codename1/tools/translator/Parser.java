@@ -698,6 +698,15 @@ public class Parser extends ClassVisitor {
      * to JVM form for JDWP wire compatibility.
      */
     public static String jvmDescriptorOf(ByteCodeField bf) {
+        // The descriptor the class file declared, whenever there is one. The
+        // reconstruction below is lossy: the mangled name has already folded
+        // '$' and '/' into '_', so a nested type such as
+        // Toolbar$BackCommandPolicy came back as Toolbar/BackCommandPolicy and
+        // a pushed GETSTATIC naming the real descriptor found no field.
+        String declared = bf.getDescriptor();
+        if (declared != null && !declared.isEmpty()) {
+            return declared;
+        }
         StringBuilder sb = new StringBuilder();
         String rd = bf.getRuntimeDescriptor();
         // getRuntimeDescriptor returns either a JVM single-char (I/J/...)
@@ -1953,15 +1962,19 @@ public class Parser extends ClassVisitor {
                 // once, so every gate downstream (getArrayClazz, the array
                 // struct emission loop, the extern block, the vtable
                 // initializer, the id-to-clazz registration) sees a matching
-                // arrayTypes entry. No-op outside interp-host. It must run before
-                // generateClassAndMethodIndexHeader: that header writes the
-                // cn1_array_N_id_X defines from arrayTypes, and seeding after it
-                // emitted array clazzes naming ids nothing defined.
+                // arrayTypes entry. No-op outside interp-host.
+                //
+                // It must run BEFORE generateClassAndMethodIndexHeader: that
+                // header defines cn1_array_N_id_X only where emitsArrayClass
+                // says the array exists, and emitsArrayClass reads arrayTypes.
+                // Seeded after it, every class file emitted a class_arrayN__X
+                // descriptor naming an id the header never defined, and an
+                // interp-host build failed in the C compiler
+                // (InterpHostVtableSynthesisIntegrationTest).
                 ByteCodeClass.seedInterpHostArrayTypes(classes);
 
                 generateClassAndMethodIndexHeader(outputDirectory);
                 RuntimeLowering.pruneCulledSynthetics(outputDirectory);
-
 
                 boolean concatenate = "true".equals(Util.getProperty("concatenateFiles", "false"));
                 ConcatenatingFileOutputStream cos = concatenate ? new ConcatenatingFileOutputStream(outputDirectory) : null;

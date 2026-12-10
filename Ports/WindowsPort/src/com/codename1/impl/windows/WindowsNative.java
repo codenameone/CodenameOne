@@ -822,6 +822,27 @@ public final class WindowsNative {
      */
     public static native String notificationPollClicked();
 
+    /* ------------------------------------------- tray icon and global hotkeys */
+
+    /**
+     * Adds, updates or (null {@code argb}) removes the application tray icon
+     * (cn1_windows_systray.c). {@code labels} are the context menu items joined
+     * with a newline, or null for none. A left click queues
+     * CN1_EVENT_TRAY_CLICK, a chosen item CN1_EVENT_TRAY_MENU with its index.
+     * The UWP build stubs it out.
+     */
+    public static native void traySet(int[] argb, int width, int height, String tooltip, String labels);
+
+    /**
+     * Registers a system wide hotkey with RegisterHotKey; a press queues
+     * CN1_EVENT_HOTKEY carrying {@code id}. False when the combination is taken,
+     * the key is not a letter or digit, or the build is UWP.
+     */
+    public static native boolean hotkeyRegister(int id, int key, int modifiers);
+
+    /** Removes a hotkey registered with {@link #hotkeyRegister}. */
+    public static native void hotkeyUnregister(int id);
+
     /* ------------------------------------------------ floating widget windows */
 
     /**

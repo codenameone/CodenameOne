@@ -24,7 +24,12 @@ import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codename1.backend.test.MockResponse;
 import com.codenameone.examples.bazaar.account.Accounts;
+import com.codename1.backend.ResponseStatusException;
 import com.codenameone.examples.bazaar.api.CartLineChangeDto;
+import com.codenameone.examples.bazaar.api.ClubDto;
+import com.codenameone.examples.bazaar.api.ClubItemDto;
+import com.codenameone.examples.bazaar.api.CollectionDto;
+import com.codenameone.examples.bazaar.club.Clubs;
 import com.codenameone.examples.bazaar.api.ProductCardDto;
 import com.codenameone.examples.bazaar.api.ProfitLossDto;
 import com.codenameone.examples.bazaar.cart.Carts;
@@ -41,6 +46,7 @@ import static com.codename1.backend.test.MockMvcRequestBuilders.get;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /// The profit and loss statement, "frequently bought together" and the
 /// accessibility markers of the server-rendered product page.
@@ -66,6 +72,8 @@ class StoreInsightsTest {
     private Reports reports;
     @Autowired
     private Catalog catalog;
+    @Autowired
+    private Clubs clubs;
 
     private Shop shop(String name) throws Exception {
         return new Shop(name, 300, accounts, stores, pricing, db, inventory, carts, checkouts, mvc);
@@ -124,6 +132,38 @@ class StoreInsightsTest {
         ProfitLossDto empty = reports.profitLoss(s.owner, s.storeId, "2001-01-01", "2001-01-31");
         assertEquals(0, empty.orders());
         assertEquals(0, empty.marginBp());
+    }
+
+    /// "Frequently bought together" reads only the products it ranks, so it
+    /// must still find a smart collection's neighbours and still apply a
+    /// members-only rule (here through a collection) to each of them.
+    @Test
+    void togetherKeepsSmartNeighboursAndHidesMembersOnlyProducts() throws Exception {
+        Shop s = shop("si-tog");
+        String[] saucer = lines(saucer(s, "si-tog"));
+        String[] plate = lines(saucer(s, "si-tog-plate"));
+        catalog.createCollection(s.owner, s.storeId, new CollectionDto(null, "si-tog-all",
+                "Everything", "", "", "price>0", 0, true, new java.util.ArrayList<String>(), 0));
+        CollectionDto vip = catalog.createCollection(s.owner, s.storeId, new CollectionDto(null,
+                "si-tog-vip", "VIP", "", "", "", 1, true, java.util.Arrays.asList(plate[0]), 0));
+        ClubDto club = clubs.write(s.storeId, null, new ClubDto(null, "Inner circle", "", 500, 30,
+                0, 48, "#000000", true, 0));
+        clubs.add(s.storeId, club.id(), new ClubItemDto(null, "", vip.id(), true, 0, 0));
+
+        List<ProductCardDto> picks = catalog.together(s.productId, 4);
+        boolean sawSaucer = false;
+        for (int iter = 0; iter < picks.size(); iter++) {
+            sawSaucer |= saucer[0].equals(picks.get(iter).id());
+            assertFalse(plate[0].equals(picks.get(iter).id()), "members-only product leaked");
+        }
+        assertTrue(sawSaucer, "smart collection neighbour missing");
+        try {
+            catalog.together(plate[0], 4);
+            fail("a guest opened a members-only product");
+        } catch (ResponseStatusException expected) {
+            assertEquals(404, expected.getStatus());
+        }
+        assertEquals(404, visit("/s/si-tog/products/si-tog-plate-saucer").getStatus());
     }
 
     @Test

@@ -1,0 +1,9 @@
+<!-- cn1:model page com.codenameone.examples.plaza.web.Page -->
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"><head th:replace="~{layout :: head}"></head>
+<body><header th:replace="~{layout :: header}"></header>
+<main id="main" class="wrap"><form class="auth" method="post" action="/web/signin" hx-boost="false"><h1>Sign in</h1><p class="err" role="alert" th:unless="${page.problem.empty}" th:text="${page.problem}">Problem</p>
+<label for="username">Email</label><input id="username" name="username" type="email" autocomplete="username" required autofocus>
+<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+<button class="btn" type="submit">Sign in</button></form></main>
+<footer th:replace="~{layout :: footer}"></footer></body></html>

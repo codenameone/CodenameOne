@@ -96,6 +96,30 @@ class PlatformFeatureCatalogTest {
     }
 
     @Test
+    void onlyTheTapPackageBuysTheStripeTerminalSdk() {
+        // The network terminals are plain HTTPS; a desktop point-of-sale app
+        // that drives an Adyen or Stripe reader must not get a native SDK.
+        assertTrue(PlatformFeatureCatalog.matchesFor(
+                "com/codename1/payment/terminal/PaymentTerminal").isEmpty());
+        assertTrue(PlatformFeatureCatalog.matchesFor(
+                "com/codename1/payment/terminal/stripe/StripeReaderTerminal").isEmpty());
+        assertTrue(PlatformFeatureCatalog.matchesFor(
+                "com/codename1/payment/terminal/adyen/AdyenCloudTerminal").isEmpty());
+        // Display names the port interface in every application.
+        assertTrue(PlatformFeatureCatalog.matchesFor(
+                "com/codename1/payment/terminal/spi/TapToPayBridge").isEmpty());
+
+        List<PlatformFeatureCatalog.Entry> hits = PlatformFeatureCatalog.matchesFor(
+                "com/codename1/payment/terminal/tap/TapToPay");
+        assertEquals(1, hits.size(), "expected one entry to fire");
+        PlatformFeatureCatalog.Entry e = hits.get(0);
+        assertTrue(e.androidGradleDeps().contains("com.stripe:stripeterminal-taptopay:6.1.0"));
+        assertEquals(26, e.androidMinimumSdk());
+        assertTrue(e.iosPods().contains("StripeTerminal"));
+        assertEquals("16.0", e.iosMinimumDeploymentTarget());
+    }
+
+    @Test
     void callSessionBuysCallKitAndTheTelecomFloor() {
         List<PlatformFeatureCatalog.Entry> hits =
                 PlatformFeatureCatalog.matchesFor(
@@ -765,7 +789,11 @@ class PlatformFeatureCatalogTest {
         // The meta-data field is new; make sure the existing entries did not
         // accidentally gain one.
         for (PlatformFeatureCatalog.Entry e : PlatformFeatureCatalog.entries()) {
-            if (!e.classPrefix().startsWith("com/codename1/ar/")) {
+            // Google Pay and Google Cast declare theirs on purpose: the
+            // wallet API switch and the Cast OptionsProvider class name.
+            if (!e.classPrefix().startsWith("com/codename1/ar/")
+                    && !"com/codename1/payment/PlatformPay".equals(e.classPrefix())
+                    && !"com/codename1/media/GoogleCast".equals(e.classPrefix())) {
                 assertTrue(e.androidMetaDataEntries().isEmpty(),
                         e.classPrefix() + " should carry no manifest meta-data");
             }

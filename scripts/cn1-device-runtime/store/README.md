@@ -18,8 +18,21 @@ and the review notes link to it; change it whenever the app starts using
 something new.
 
 The app is built and submitted through the Codename One build cloud, like a
-customer app, with the organization's stored signing credentials. Releasing a
-build is a human decision in App Store Connect.
+customer app. Every Codename One release does it: once a tag is published to
+the repository, the `instant-testflight` job of `.github/workflows/release.yml`
+runs `release-testflight.py <version>`, which builds the iOS app against that
+release with the release as its version and the run attempt as its build
+number, lets the
+build cloud upload it (`ios.testFlight=true`), and fails unless the upload
+itself succeeded -- not merely the archive. Releasing a build to testers or the
+store is a human decision in App Store Connect.
+
+The job needs these repository secrets: `CN1_INSTANT_EMAIL` and
+`CN1_INSTANT_PASSWORD` (the build cloud account that owns the app; the build
+token is minted per run, as the starter canary does), `CN1_INSTANT_IOS_P12_BASE64`
+and `CN1_INSTANT_IOS_P12_PASSWORD` (distribution certificate), and
+`CN1_INSTANT_IOS_PROVISION_BASE64` (App Store profile). Its offline tests:
+`python3 -m unittest discover -s scripts/cn1-device-runtime/store`.
 
 ## Before every submission
 

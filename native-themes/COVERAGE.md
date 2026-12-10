@@ -78,8 +78,8 @@ SwitchMorph (droplet stretch/squash).
 | UIDatePicker (wheels) | Picker (date/time spinner) | partially themed (DateSpinner UIIDs), not in suite |
 | UIDatePicker (calendar) | Calendar | themed (`Calendar*` UIIDs, today marker through `calendarTodayUIID`), not in suite |
 | Calendar app day/week/month | Scheduler | themed (`Scheduler*` UIIDs), not in suite |
-| UIMenu / context menu | ActionSheet / Command menu | not started |
-| Action sheet (bottom) | Sheet / ActionSheet | not started |
+| UIMenu / context menu | Sheet actions / Command menu | not started |
+| Action sheet (bottom) | Sheet (addAction) | not started |
 | Bottom sheet (detents) | Sheet | not started |
 | UITableView cell chrome | MultiButton / list rows | not started |
 | Toast / HUD | ToastBar | not started |

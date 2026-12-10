@@ -120,3 +120,54 @@ jobs:
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
           KNOWN_HOSTS: ${{ secrets.KNOWN_HOSTS }}   # ssh-keyscan app.example.com, checked once by hand
 // end::deploy-github-actions[]
+
+// tag::deploy-shared-unit[]
+# /etc/systemd/system/cn1app@.service -- one file for every app on the server.
+# "systemctl enable --now cn1app@shop" runs /opt/shop/current/shop.
+[Unit]
+Description=%i backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=%i
+WorkingDirectory=/opt/%i/current
+EnvironmentFile=/etc/%i/env
+ExecStart=/opt/%i/current/%i
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=20
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+// end::deploy-shared-unit[]
+
+// tag::deploy-shared-env[]
+# /etc/shop/env -- one per app, each on its own port and database file
+PORT=8081
+DATABASE_URL=sqlite:/var/lib/shop/shop.db
+CN1_SERVER_ADDRESS=127.0.0.1
+CN1_SERVER_FORWARDHEADERS=true
+CN1_SERVER_TRUSTEDPROXIES=127.0.0.1
+CN1_SESSION_SECURE=true
+CN1_MANAGEMENT_TOKEN=CHANGE-ME
+// end::deploy-shared-env[]
+
+// tag::deploy-shared-caddyfile[]
+# /etc/caddy/Caddyfile -- one block per app, each with its own certificate
+shop.example.com {
+    reverse_proxy 127.0.0.1:8081 {
+        health_uri /manage/health/readiness
+    }
+}
+notes.example.com {
+    reverse_proxy 127.0.0.1:8082 {
+        health_uri /manage/health/readiness
+    }
+}
+// end::deploy-shared-caddyfile[]

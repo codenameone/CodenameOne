@@ -846,6 +846,72 @@ public class DataGrid extends ScrollSurface {
 
     // --------------------------------------------------------------- rows
 
+    /// Shows the rows a page at a time: only the rows of the current page
+    /// are in the grid, after filtering, sorting and grouping. 0, the
+    /// default, shows every row. A tree grid is never paged.
+    ///
+    /// ```java
+    /// DataGrid grid = new DataGrid(new DefaultTableModel(new String[] {"Name"}, new Object[][] {{"A"}, {"B"}, {"C"}}));
+    /// grid.setPageSize(2);
+    /// Paginator pages = new Paginator(grid.getPageCount());
+    /// pages.addActionListener(e -> grid.setPage(pages.getPage()));
+    /// ```
+    ///
+    /// #### Parameters
+    ///
+    /// - `rows`: the rows on a page, or 0 for no paging
+    public void setPageSize(int rows) {
+        if (flat == null) {
+            return;
+        }
+        cancelEdit();
+        rows = Math.max(0, rows);
+        if (rows != flat.pageSize) {
+            flat.pageSize = rows;
+            flat.page = 0;
+            refreshRows();
+        }
+    }
+
+    /// The rows on a page, or 0 when the grid is not paged.
+    public int getPageSize() {
+        return flat == null ? 0 : flat.pageSize;
+    }
+
+    /// Shows a page of the rows, counted from 0. A page past the last shows
+    /// the last one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `page`: the page, from 0
+    public void setPage(int page) {
+        if (flat == null || flat.pageSize <= 0 || page == flat.page) {
+            return;
+        }
+        cancelEdit();
+        flat.page = Math.max(0, page);
+        refreshRows();
+    }
+
+    /// The page shown, counted from 0.
+    public int getPage() {
+        return flat == null ? 0 : flat.page;
+    }
+
+    /// How many pages the rows fill; 1 when the grid is not paged.
+    public int getPageCount() {
+        int size = getPageSize();
+        if (size <= 0) {
+            return 1;
+        }
+        return Math.max(1, (rows.totalSize() + size - 1) / size);
+    }
+
+    /// How many rows there are on all the pages together.
+    public int getTotalRowCount() {
+        return rows.totalSize();
+    }
+
     /// How many rows are shown, group rows included.
     public int getRowCount() {
         return rows.size();

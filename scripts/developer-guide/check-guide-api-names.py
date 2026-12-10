@@ -92,6 +92,8 @@ IDENTIFIER_ROOTS = [os.path.join(ROOT, d)
                               os.path.join('scripts', 'dash'),
                               os.path.join('scripts', 'splat'),
                               os.path.join('scripts', 'papercut'),
+                              os.path.join('scripts', 'plaza'),
+                              os.path.join('scripts', 'ledge'),
                               os.path.join('scripts', 'fieldline'),
                               os.path.join('scripts', 'bazaar'))]
 # '.py' because the Python support ships real Python packages under maven/

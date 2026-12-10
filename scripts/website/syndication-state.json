@@ -3690,6 +3690,150 @@
         "url": "https://dev.to/codenameone/flowcharts-node-editors-and-kanban-boards-are-now-standard-components-46g5",
         "syndicated_at": "2026-12-02T11:46:56+00:00"
       }
+    },
+    "build-a-game-platform-with-luau-scripting": {
+      "hashnode": {
+        "url": "https://debugagent.com/brickyard-launch-your-own-game-platform-with-the-studio-inside-the-app",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b10bfb789b3e8421f4a0d75",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-03T01:09:24+00:00"
+      },
+      "devto": {
+        "id": 5176714,
+        "url": "https://dev.to/codenameone/brickyard-launch-your-own-game-platform-with-the-studio-inside-the-app-1ak5",
+        "syndicated_at": "2026-12-03T14:41:09+00:00"
+      }
+    },
+    "full-shopify-clone-in-three-days": {
+      "hashnode": {
+        "url": "https://debugagent.com/we-built-a-full-shopify-clone-in-three-days",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b12109f26429305d61798ac",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-04T01:01:09+00:00"
+      },
+      "foojay": {
+        "id": 527,
+        "url": "https://github.com/foojayio/website/pull/527",
+        "pull_request_url": "https://github.com/foojayio/website/pull/527",
+        "status": "submitted",
+        "published": false,
+        "syndicated_at": "2026-12-04T01:01:41+00:00"
+      },
+      "devto": {
+        "id": 5184388,
+        "url": "https://dev.to/codenameone/we-built-a-full-shopify-clone-in-three-days-2j48",
+        "syndicated_at": "2026-12-04T14:01:00+00:00"
+      }
+    },
+    "word-documents-and-presentations-in-your-app": {
+      "hashnode": {
+        "url": "https://debugagent.com/open-edit-spell-check-and-present-word-and-powerpoint-files-inside-your-app",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b13621fb9cd64997c5fb7b9",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-05T01:01:10+00:00"
+      },
+      "devto": {
+        "id": 5191317,
+        "url": "https://dev.to/codenameone/open-edit-spell-check-and-present-word-and-powerpoint-files-inside-your-app-1c0o",
+        "syndicated_at": "2026-12-05T14:01:03+00:00"
+      }
+    },
+    "photoshop-sketch-figma-and-rive-in-your-app": {
+      "hashnode": {
+        "url": "https://debugagent.com/open-photoshop-sketch-and-figma-files-in-your-app-and-play-rive-animations",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b14b39bc5cf131b5f43eeb8",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-06T01:01:06+00:00"
+      },
+      "devto": {
+        "id": 5198175,
+        "url": "https://dev.to/codenameone/open-photoshop-sketch-and-figma-files-in-your-app-and-play-rive-animations-dbn",
+        "syndicated_at": "2026-12-06T14:01:01+00:00"
+      }
+    },
+    "sixteen-components-and-charts-you-can-touch": {
+      "hashnode": {
+        "url": "https://debugagent.com/sixteen-new-components-and-charts-you-can-touch",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b16051f5fcdcedd67db9124",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-07T01:01:09+00:00"
+      },
+      "devto": {
+        "id": 5206652,
+        "url": "https://dev.to/codenameone/sixteen-new-components-and-charts-you-can-touch-2mid",
+        "syndicated_at": "2026-12-07T14:30:37+00:00"
+      }
+    },
+    "stop-debuggers-hooks-and-keyloggers": {
+      "hashnode": {
+        "url": "https://debugagent.com/stop-debuggers-hooking-tools-and-keyloggers-before-they-reach-your-users-money",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b1690f18203f3552ac50acc",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-08T01:01:24+00:00"
+      },
+      "devto": {
+        "id": 5210305,
+        "url": "https://dev.to/codenameone/stop-debuggers-hooking-tools-and-keyloggers-before-they-reach-your-users-money-3hc5",
+        "syndicated_at": "2026-12-08T02:58:05+00:00"
+      }
+    },
+    "oracle-sql-server-and-your-own-map-server": {
+      "devto": {
+        "id": 5218192,
+        "url": "https://dev.to/codenameone/oracle-sql-server-and-your-own-map-server-from-one-java-backend-4pd8",
+        "syndicated_at": "2026-12-09T00:35:16+00:00"
+      },
+      "hashnode": {
+        "url": "https://debugagent.com/oracle-sql-server-and-your-own-map-server-from-one-java-backend",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b18a81eade78ca11120c502",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-09T01:01:09+00:00"
+      }
+    },
+    "agents-that-freeze-time-and-on-device-ai": {
+      "hashnode": {
+        "url": "https://debugagent.com/let-your-agent-freeze-time-in-the-simulator-and-run-the-phone-s-own-ai-model",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b19f9a0ac4533b94a5858c4",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-10T01:01:11+00:00"
+      },
+      "devto": {
+        "id": 5227831,
+        "url": "https://dev.to/codenameone/let-your-agent-freeze-time-in-the-simulator-and-run-the-phones-own-ai-model-2l4m",
+        "syndicated_at": "2026-12-10T04:12:46+00:00"
+      }
     }
   }
 }

@@ -138,6 +138,10 @@ public class LinuxImplementation extends CodenameOneImplementation {
     private static final int EVENT_GAMEPAD_DISCONNECTED = 26;
     private static final int EVENT_GAMEPAD_BUTTON = 27;
     private static final int EVENT_GAMEPAD_AXIS = 28;
+    /// The application tray icon. Must match CN1_EVENT_TRAY_CLICK and
+    /// CN1_EVENT_TRAY_MENU in cn1_linux.h.
+    private static final int EVENT_TRAY_CLICK = 29;
+    private static final int EVENT_TRAY_MENU = 30;
     /// CN1_GAMEPAD_FIXED: the fixed-point scale of an axis value.
     private static final float GAMEPAD_FIXED = 10000f;
     private static final int EVENT_ROTATE = 11;
@@ -1241,6 +1245,12 @@ public class LinuxImplementation extends CodenameOneImplementation {
                     break;
                 case EVENT_GAMEPAD_AXIS:
                     com.codename1.gaming.Gamepads.reportAxis(x, y, key / GAMEPAD_FIXED);
+                    break;
+                case EVENT_TRAY_CLICK:
+                    com.codename1.desktop.SystemTray.fireClicked();
+                    break;
+                case EVENT_TRAY_MENU:
+                    com.codename1.desktop.SystemTray.fireMenuItem(key);
                     break;
                 case EVENT_KEY_PRESSED:
                     windowKeyPressed(windowId, keyCodeOf(key));
@@ -4700,5 +4710,49 @@ public class LinuxImplementation extends CodenameOneImplementation {
             return databaseName;
         }
         return resolveDatabasePath(databaseName);
+    }
+
+
+    @Override
+    protected com.codename1.impl.FeaturePlatforms createFeaturePlatforms() {
+        return new com.codename1.impl.FeaturePlatforms(null, new LinuxDesktopIntegrationPlatform(), null, null);
+    }
+
+    private final class LinuxDesktopIntegrationPlatform extends com.codename1.impl.DesktopIntegrationPlatform {
+
+        /// GtkStatusIcon, which needs an XEmbed tray: present on KDE (through its
+        /// proxy), Xfce, MATE and Cinnamon, not on stock GNOME or a pure Wayland
+        /// session, where the icon silently does not appear. A Wayland session
+        /// (XDG_SESSION_TYPE or WAYLAND_DISPLAY) therefore answers false; stock
+        /// GNOME on X11 without an AppIndicator extension still shows nothing,
+        /// which no API can detect. Hotkeys stay
+        /// unsupported: a global grab needs libX11 linked directly and has no
+        /// Wayland equivalent.
+        @Override
+        public boolean isSystemTraySupported() {
+            return LinuxNative.trayAvailable();
+        }
+
+        /// @inheritDoc
+        @Override
+        public void setSystemTray(com.codename1.ui.Image icon, String tooltip, String[] menuLabels) {
+            if (icon == null) {
+                LinuxNative.traySet(null, 0, 0, null, null);
+                return;
+            }
+            String labels = null;
+            if (menuLabels != null && menuLabels.length > 0) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < menuLabels.length; i++) {
+                    if (i > 0) {
+                        sb.append('\n');
+                    }
+                    String l = menuLabels[i];
+                    sb.append(l == null ? "" : l.replace('\n', ' '));
+                }
+                labels = sb.toString();
+            }
+            LinuxNative.traySet(icon.getRGB(), icon.getWidth(), icon.getHeight(), tooltip, labels);
+        }
     }
 }

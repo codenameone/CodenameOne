@@ -379,6 +379,21 @@ the `changeSessionId()` call that the sessions chapter asks you to make by
 hand. `sessionFixation` chooses otherwise: `newSession()` starts an empty
 session, and `none()` leaves the session as it is.
 
+`maximumSessions(n)` limits how many sessions one user can have, counted by the
+authentication's name, so names must be unique across every sign-in method. A sign-in past
+the limit expires the user's least recently used session. That session's next
+request is signed out and redirected to `expiredUrl`, or answered 401 when no
+URL is set. With `maxSessionsPreventsLogin(true)` the new sign-in is refused
+instead, as a wrong password is, until an earlier session signs out or times
+out. As in Spring, the count is kept in memory by each server instance. Pass a
+`SessionRegistry` to `sessionRegistry` to list or expire sessions from your
+own code.
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/security/SessionLimitConfig.java[tag=backend-security-max-sessions,indent=0]
+----
+
 ==== Security headers
 
 Every chain puts these on its responses:
@@ -476,9 +491,36 @@ What the build can't compile, it refuses with the reason and the fix:
 include::../demos/common/src/main/snippets/developer-guide/backend-security.txt[tag=backend-security-build-errors,indent=0]
 ----
 
-The build also refuses `returnObject`, `T(...)`, `@PostAuthorize`, `@PreFilter`
-and `@PostFilter`, two security annotations on one element, and an annotation
+The build also refuses `T(...)`, a property chain on a parameter such as
+`#order.owner.id`, two security annotations on one element, and an annotation
 on an interface method or an abstract method.
+
+==== Permissions, results and filters
+
+`hasPermission(target, 'read')` and `hasPermission(#id, 'Doc', 'read')` ask the
+application's `PermissionEvaluator` bean, which has Spring's two methods. With
+no such bean every check is denied, as Spring's `DenyAllPermissionEvaluator`
+does. Two evaluator beans are a build error.
+
+`@PostAuthorize` runs after the method and reads its result as `returnObject`.
+A failed check throws `AccessDeniedException`, so the caller never sees the
+value. The method still ran, so keep it free of side effects.
+
+`@PreFilter` removes elements from a `Collection` or array argument, and
+`@PostFilter` removes them from the result. Each element is `filterObject`. A
+method with more than one collection argument names it with `filterTarget`. A
+mutable collection is filtered in place, and an array is replaced by a shorter
+copy. A `Map` or a stream is refused.
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/security/SharedDocuments.java[tag=backend-security-post-filter,indent=0]
+----
+
+`returnObject` and `filterObject` take property chains, such as
+`returnObject.owner`. The build resolves each step from the declared type to a
+public getter or field. ACL storage isn't provided: a `PermissionEvaluator`
+over your own tables is the replacement.
 
 Because the build rewrites the method itself instead of wrapping the object in
 a proxy, the check runs however the method is called: from another bean, from
@@ -577,6 +619,25 @@ include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/s
 
 A token that names an issuer not on the list is refused without a request
 being made anywhere.
+
+=== An opaque-token resource server
+
+A resource server whose authorization server issues opaque tokens can't read
+them, so it asks that server about each one at its introspection endpoint
+(RFC 7662). `oauth2ResourceServer(r -> r.opaqueToken(...))` turns that on in
+place of `jwt(...)`. Give `introspectionUri(...)` the endpoint and
+`introspectionClientCredentials(...)` the client id and secret this server
+introspects as. To authenticate with `private_key_jwt` instead of a secret,
+build a `RemoteOpaqueTokenIntrospector` with `withPrivateKeyJwt(...)` and pass
+it to `introspector(...)`.
+
+A token the authorization server calls inactive is refused with `401`. One it
+calls active becomes the request's authentication, with a `SCOPE_` authority
+for each scope it carries, as a JWT's would. Each request costs a round trip
+to the authorization server; in exchange, revoking a grant takes effect on the
+next request rather than when the token expires. `setCacheSeconds(...)` on the
+introspection client keeps answers for a while to save those trips, and a cached
+answer outlives a revocation by up to that long.
 
 === API keys
 
@@ -1455,6 +1516,140 @@ the numbers with
 `cn1.security.authorizationserver.device.verificationWindowSeconds`. See
 <<backend-security-builtin-limits>> for where the tries are counted.
 
+==== How clients authenticate
+
+A confidential client proves its identity at the token, revocation,
+introspection, device and pushed authorization endpoints. The server accepts
+three methods:
+
+* `client_secret_basic` and `client_secret_post`, a shared secret in the
+`Authorization` header or the form.
+* `private_key_jwt` (RFC 7523): the client signs a short-lived JWT with its own
+private key and sends it as `client_assertion`. Register the client with
+`ClientAuthenticationMethod.PRIVATE_KEY_JWT` and its public keys, either
+inline with `jwks(...)` in its `ClientSettings` or with `jwkSetUrl(...)`, an
+`https` address the server fetches them from. The assertion's
+`iss` and `sub` must both be the client id, its `aud` must name the issuer or
+the token endpoint, it must expire within five minutes, and each `jti` is
+accepted once.
+* `none`, for a public client, which then has to use PKCE.
+
+No client secret ever leaves the server, so `private_key_jwt` is the method
+to ask of a client that handles money or health data. `client_secret_jwt` isn't
+supported: the server keeps only a hash of each secret, and that method needs
+the secret itself. A client that registers itself can't choose
+`private_key_jwt`, because the server would then fetch whatever address the
+registration named.
+
+==== Opaque tokens and introspection
+
+An access token is a signed JWT unless the client's `TokenSettings` sets
+`referenceAccessTokens(true)`. A reference token is a random string that means
+nothing outside this server: a resource server learns what it stands for by
+asking the introspection endpoint, `/oauth2/introspect` (RFC 7662). Revoking
+the grant behind a reference token ends it at once, where a JWT stays valid
+until it expires.
+
+The caller authenticates as a client. It learns about a token it was issued,
+or one whose audience names it; any other token comes back `"active": false`,
+as does an expired, revoked or unknown one. A resource server that needs to
+introspect every token is registered as a client with
+`introspectAnyToken` set in its `ClientSettings`.
+
+==== Pushed authorization requests
+
+A client can post its authorization request to `/oauth2/par` (RFC 9126)
+instead of putting it in the browser's address bar. The server checks it there,
+answers `201` with a `request_uri`, and the client then sends the browser to
+the authorization endpoint with only `client_id` and that `request_uri`. The
+parameters never pass through the browser, so it can't change them, and a
+confidential client is authenticated before the user sees anything. A
+`request_uri` lasts sixty seconds. `requirePushedAuthorizationRequests` in a
+client's `ClientSettings` refuses that client's requests that don't arrive this
+way.
+
+==== Tokens bound to a key with DPoP
+
+A client that sends a DPoP proof (RFC 9449) with its token request gets tokens
+bound to the proof's key. The access token names the key's thumbprint in
+`cnf.jkt` and has the token type `DPoP`, and a refresh token issued with a
+proof is refreshed only with a proof made by the same key. A stolen token is
+then useless without the private key that never left the client.
+`requireDPoP` in a client's `ClientSettings` refuses that client's token
+requests that carry no proof.
+
+A resource server accepts `Authorization: DPoP <token>` and, for a token that
+names a key, demands a proof made by that key for this method, this address
+and this token. Used proofs are remembered by the process that saw them, so
+behind a load balancer a proof replayed to another node is stopped only by its
+one-minute window. The server sends no `DPoP-Nonce`.
+
+==== Mutual TLS
+
+A client can prove its identity with a TLS client certificate (RFC 8705) instead
+of a secret. Register it with one of two methods:
+
+* `ClientAuthenticationMethod.TLS_CLIENT_AUTH`: the certificate comes from a
+certificate authority this server trusts, and names the client. Its
+`ClientSettings` names what to match, one of `tlsClientAuthSubjectDn(...)`
+(compared as a name, so spacing and case in the attribute types don't matter),
+`tlsClientAuthSanDns(...)` or `tlsClientAuthSanUri(...)`.
+* `ClientAuthenticationMethod.SELF_SIGNED_TLS_CLIENT_AUTH`: no authority is
+involved, and the certificate's public key has to be one of the client's
+registered keys, set with `jwks(...)` or `jwkSetUrl(...)`.
+
+`x509CertificateBoundAccessTokens(true)` in a client's `TokenSettings` binds
+its access tokens to the certificate: each carries the certificate's
+thumbprint in `cnf.x5t#S256`, and a resource server accepts it only on a
+connection authenticated with that certificate, so a stolen token is useless
+without the private key behind it. A token request with no certificate is
+then refused.
+
+The certificate reaches the server in one of two ways:
+
+* The server terminates TLS itself and asks for one. `cn1.server.tls.clientAuth`
+is `want` or `need`, and `cn1.server.tls.clientCa` names a PEM bundle of the
+authorities `tls_client_auth` trusts. The handshake accepts a self-signed
+certificate too, which the second method needs; whether the certificate
+chained to an authority is checked afterward. This works in the native
+binary only, because the JavaSE runtime terminates no TLS.
+* A TLS-terminating proxy forwards it. `cn1.server.clientCertificateHeader`
+names the header the proxy puts the URL-encoded PEM in, and
+`cn1.server.clientCertificateVerifyHeader` the one where it reports
+`SUCCESS` for a certificate it verified. The header is believed only from a
+proxy listed in `cn1.server.trustedProxies`, with
+`cn1.server.forwardHeaders` on; from anyone else it's the client's own
+claim, and ignored. With nginx, those are `$ssl_client_escaped_cert` and
+`$ssl_client_verify`. The proxy must set both headers on every request,
+replacing any copy the client sent, and URL-encode the PEM so a `+` in
+it survives. A proxy that passes a client's own header through lets anyone
+holding a client's public certificate sign in as that client.
+
+Handlers see the same certificate through `Request.getPeerCertificate()` and
+`isPeerCertificateVerified()`.
+
+==== Signing out
+
+`/connect/logout` is the end-session endpoint of OpenID Connect RP-Initiated
+Logout. A client sends the browser there with the ID token it holds as
+`id_token_hint`, and may add a `post_logout_redirect_uri` registered in its
+`ClientSettings` and a `state`. The server ends the session the ID token was
+issued in, then sends the browser to that address or shows its own page. An
+address the client didn't register is refused.
+
+Ending a session there or at `/logout` also tells every client that signed in
+under it and registered a `backChannelLogoutUri`: the server posts each one a
+signed logout token (OpenID Connect Back-Channel Logout) naming the user and
+the session. The post happens once, in the background, with no retry.
+
+An application that signs users in with another provider takes part from the
+other side with `oidcLogout(...)`. `clientInitiated(...)` sends a user who
+signs out locally on to the provider's end-session endpoint, and
+`backChannel(...)` accepts the provider's logout tokens at
+`/logout/connect/back-channel/<registrationId>` and ends the sessions they
+name on their next request. That record belongs to the process: behind a load
+balancer, each node has to receive the logout.
+
 ==== What a resource server sees
 
 An access token is a JWT of type `at+jwt`. Its payload looks like this:
@@ -2074,8 +2269,19 @@ stored hash, so the old store's hashes can stay as they are:
   (`pbkdf2_sha256$...`), passlib (`$pbkdf2-sha256$...`) and Werkzeug
   (`pbkdf2:sha256:...`) hashes, with the digest and the round count taken from
   each stored value. Register it under an id of your choosing.
+* `{argon2}` and `{scrypt}` read what Spring Security's `Argon2PasswordEncoder`
+  and `SCryptPasswordEncoder` store. `Argon2PasswordEncoder` also reads the
+  PHC strings of passlib and argon2-cffi and Django's `argon2$...`;
+  `SCryptPasswordEncoder` also reads Django (`scrypt$...`), Werkzeug
+  (`scrypt:...`) and passlib (`$scrypt$...`). A stored value that asks for more
+  memory, passes or lanes than the encoder's limits isn't verified.
 * Any other algorithm is a `PasswordEncoder` you write and register under its
   own id.
+
+One framework's table can mix schemes. Django keeps `pbkdf2_sha256$` and
+`argon2$` rows side by side, so `IdentityMigration.addPasswordPrefix("argon2$",
+"django-argon2")` files the argon2 rows under their own id, ahead of the
+prefix `setPasswordPrefix` gives everything else.
 
 [source,java,role=cn1-no-try]
 ----
@@ -2485,24 +2691,24 @@ read by the build, because it decides what's linked into the server.
 
 ==== What isn't supported
 
-* **In expressions:** `hasPermission` and ACLs, `returnObject`, `T(...)`,
-  property chains such as `#order.owner.id`, and `@PostAuthorize`,
-  `@PreFilter` and `@PostFilter`. Put the decision in a bean method and call
-  it.
+* **In expressions:** ACL storage, `T(...)`, and property chains on a
+  parameter such as `#order.owner.id`. Put the decision in a bean method or a
+  `PermissionEvaluator` and call it.
 * **Method security on an interface method or an abstract method,** and two
   security annotations on one element.
 * **Replaying a request after sign-in.** Only the address of a `GET` is
   remembered.
-* **Concurrent-session control.** `sessionManagement` sets the creation policy
-  and the fixation strategy, and nothing else.
+* **Concurrent-session control across servers.** `maximumSessions` counts the
+  sessions each instance served.
 * **Ways of signing in beyond this chapter's.** Form, HTTP Basic, OAuth2 and
   OpenID Connect, SAML 2.0, LDAP and Active Directory, passkeys, API keys,
   bearer tokens (JWTs) and `remember-me` are covered. Anything else is a filter
   or an `AuthenticationProvider` of your own.
 * **Other password schemes.** The delegating encoder knows `{pbkdf2-sha256}`,
-  `{bcrypt}`, the two Spring PBKDF2 schemes and `{noop}`. A password stored
-  under another id, such as `{argon2}` or `{scrypt}`, is refused unless you register
-  an encoder for it.
+  `{bcrypt}`, the two Spring PBKDF2 schemes, `{argon2}`, `{scrypt}` and
+  `{noop}`. A password stored under another id is refused unless you register
+  an encoder for it. Argon2 and `scrypt` are computed in Java, one lane at a
+  time, so they cost a sign-in more than the default.
 * **Opaque access tokens and token introspection.** A resource server verifies
   JWTs, and the authorization server issues them.
 * **In the authorization server:** remembered consent, the RFC 7592

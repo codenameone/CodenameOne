@@ -2906,7 +2906,22 @@ public final class Backend {
                 }
                 return null;
             }
-            return Tls.create(certificate, key, config.getBoolean(Config.TLS_HTTP2, true));
+            Tls created = Tls.create(certificate, key, config.getBoolean(Config.TLS_HTTP2, true));
+            String clientAuth = blankToNull(config.get(Config.TLS_CLIENT_AUTH));
+            if (clientAuth != null && !"none".equals(clientAuth)) {
+                int mode = "want".equals(clientAuth) ? 1 : "need".equals(clientAuth) ? 2 : 0;
+                if (mode == 0) {
+                    created.close();
+                    throw new IOException(Config.TLS_CLIENT_AUTH + " is none, want or need, not " + clientAuth);
+                }
+                try {
+                    created.requestClientCertificates(mode, blankToNull(config.get(Config.TLS_CLIENT_CA)));
+                } catch (IOException err) {
+                    created.close();
+                    throw err;
+                }
+            }
+            return created;
         }
 
         /// The pool, or null when this server has no database.

@@ -148,6 +148,9 @@ public class AndroidGradleBuilder extends Executor {
     public boolean PREFER_MANAGED_GRADLE=true;
 
     private boolean rootCheck = false;
+    // SunmiPrinter binds the printer service of a Sunmi device by package; from
+    // API 30 that package is invisible unless <queries> names it.
+    private boolean sunmiPrinter = false;
 
     private boolean fridaDetection = false;
 
@@ -511,6 +514,10 @@ public class AndroidGradleBuilder extends Executor {
     private boolean usesAppleSignIn;
     private boolean usesWebauthn;
     private boolean usesAppReview;
+    private boolean usesAppUpdates;
+    private boolean usesGoogleCast;
+    private boolean usesPlatformPay;
+    private boolean usesPictureInPicture;
     private boolean vibratePermission;
     private boolean smsPermission;
     private boolean gpsPermission;
@@ -783,6 +790,29 @@ public class AndroidGradleBuilder extends Executor {
     /// #### Returns
     ///
     /// the same value with precise location left effective on every version
+    /// Whether a Google Cast receiver application id is safe to splice into a
+    /// Java string literal: Cast ids are short runs of letters and digits.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id from the build hint
+    ///
+    /// #### Returns
+    ///
+    /// true when every character is an ASCII letter or digit
+    static boolean isCastReceiverAppId(String id) {
+        if (id == null || id.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < id.length(); i++) {
+            char c = id.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static String uncapFineLocation(String xPermissions) {
         if (xPermissions == null
                 || xPermissions.indexOf("ACCESS_FINE_LOCATION") < 0) {
@@ -918,6 +948,70 @@ public class AndroidGradleBuilder extends Executor {
     }
 
     /// Whether a compile SDK can express `onlyForLocationButton` at all.
+    /// Deletes the source package of each optional Google Play provider the
+    /// application does not use. Each compiles only against a dependency the
+    /// platform feature catalog adds for its API class (`PlatformPay`,
+    /// `AppUpdates`, `GoogleCast`), so a package kept without its dependency
+    /// would fail the Gradle compile.
+    ///
+    /// #### Parameters
+    ///
+    /// - `srcDir`: the generated project's Java source root
+    /// - `pay`: whether the application references `PlatformPay`
+    /// - `updates`: whether it references `AppUpdates`
+    /// - `cast`: whether it references `GoogleCast`
+    static void pruneOptionalPlayProviders(File srcDir, boolean pay, boolean updates, boolean cast) {
+        if (!pay) {
+            deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/wallet"));
+        }
+        if (!updates) {
+            deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/appupdate"));
+        }
+        if (!cast) {
+            deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/cast"));
+        }
+    }
+
+    private static void deleteProviderPackage(File dir) {
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                f.delete();
+            }
+        }
+        dir.delete();
+    }
+
+    /// The statements the generated stub runs to install each optional Google
+    /// Play provider the application uses.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pay`: whether the application references `PlatformPay`
+    /// - `updates`: whether it references `AppUpdates`
+    /// - `cast`: whether it references `GoogleCast`
+    ///
+    /// #### Returns
+    ///
+    /// Java statements, empty when none is used
+    static String optionalPlayProviderRegistrations(boolean pay, boolean updates, boolean cast) {
+        StringBuilder out = new StringBuilder();
+        if (pay) {
+            out.append("            com.codename1.payment.PlatformPay.setProvider(new "
+                    + "com.codename1.impl.android.wallet.GooglePayProvider());\n");
+        }
+        if (updates) {
+            out.append("            com.codename1.system.AppUpdates.setProvider(new "
+                    + "com.codename1.impl.android.appupdate.PlayAppUpdateProvider());\n");
+        }
+        if (cast) {
+            out.append("            com.codename1.media.GoogleCast.setProvider(new "
+                    + "com.codename1.impl.android.cast.GoogleCastProvider());\n");
+        }
+        return out.toString();
+    }
+
+
     static boolean compileSdkSupportsExclusiveLocation(int compileSdk) {
         return compileSdk >= EXCLUSIVE_LOCATION_MIN_COMPILE_SDK;
     }
@@ -1609,6 +1703,14 @@ public class AndroidGradleBuilder extends Executor {
     /// org.webrtc-backed impl package (deleted otherwise). The dependency,
     /// permissions and minSdk come from the catalog entry.
     private boolean webRtcSupport;
+
+    /// Whether the app referenced com.codename1.payment.terminal.tap, which
+    /// keeps the Stripe Terminal-backed impl package (deleted otherwise). The
+    /// SDK dependency, permissions and minSdk come from the catalog entry.
+    private boolean tapToPaySupport;
+    /// The package whose reference earns Tap to Pay: the catalog entry's key,
+    /// and the prefix the class and library scans look for.
+    static final String TAP_TO_PAY_PACKAGE = "com/codename1/payment/terminal/tap/";
     /** The catalog entry that carries the SQLCipher dependencies and their minimum SDK. */
     private static final String DATABASE_CIPHER_CATALOG_CLASS = "com/codename1/db/DatabaseConfig";
 
@@ -1647,6 +1749,34 @@ public class AndroidGradleBuilder extends Executor {
     private boolean usesDatabase;
     private boolean visionSupport;
     private boolean inferenceSupport;
+    /// The repositories every generated block lists after the application's own.
+    ///
+    /// whisper.cpp / llama.cpp AARs (PlatformFeatureCatalog) live only in the
+    /// Codename One repository, listed only when one is used so every other
+    /// project resolves exactly as before. Order cannot protect them: the root
+    /// build.gradle's allprojects block and the lines ahead of this one already
+    /// list mavenCentral() (or jcenter()), and Gradle stops at an error that is
+    /// not "not found", so a throttled Central (a 429) failed the build without
+    /// ever asking the one repository that has the artifact. exclusiveContent
+    /// makes Gradle look the group up there and nowhere else, whatever the order,
+    /// across every repository of the project. It needs Gradle 6.2, and the
+    /// version here is the major alone, so 7 and later; older builds keep the
+    /// plain listing.
+    static String defaultRepositories(boolean cn1Natives, String nativesUrl, int gradleVersionInt) {
+        String out = "";
+        if (cn1Natives) {
+            out += gradleVersionInt >= 7
+                    ? "      exclusiveContent {\n"
+                            + "        forRepository { maven { url '" + nativesUrl + "' } }\n"
+                            + "        filter { includeGroup '" + PlatformFeatureCatalog.AI_NATIVES_GROUP + "' }\n"
+                            + "      }\n"
+                    : "      maven { url '" + nativesUrl + "' }\n";
+        }
+        return out + "      google()\n"
+                + "     mavenLocal()\n"
+                + "      mavenCentral()\n";
+    }
+
     /// Default home of the `com.codenameone.natives` artifacts.
     static final String CN1_NATIVES_REPOSITORY = "https://repo.codenameone.com/maven2";
     /// A catalog hit names an artifact in `com.codenameone.natives`.
@@ -1841,6 +1971,22 @@ public class AndroidGradleBuilder extends Executor {
         // R8 remains the sole renamer on Android; the engine only encrypts strings here and
         // exports its keep rules to the generated proguard.cfg.
         return false;
+    }
+
+    /// Adds the main activity attributes PictureInPicture.enter needs, each only
+    /// when `android.xactivity` does not set it already: a second
+    /// `android:resizeableActivity` on the element fails the manifest parse.
+    /// The activity's configChanges already include screenSize,
+    /// smallestScreenSize and screenLayout, so entering does not restart it.
+    static String addPictureInPictureAttributes(String xActivity) {
+        String out = xActivity;
+        if (!out.contains("android:supportsPictureInPicture")) {
+            out += " android:supportsPictureInPicture=\"true\"";
+        }
+        if (!out.contains("android:resizeableActivity")) {
+            out += " android:resizeableActivity=\"true\"";
+        }
+        return out;
     }
 
     @Override
@@ -2116,7 +2262,15 @@ public class AndroidGradleBuilder extends Executor {
 
         int maxPlatformVersionInt = 0;
         String maxPlatformVersion = "0";
-        for (String ver : installedPlatforms) {
+        // The compile SDK is taken from this maximum, so it must come from
+        // platforms that are really installed: once sdkmanager began offering
+        // android-38.0, every machine with 37 installed compiled against 38
+        // and failed with "Failed to find Platform SDK with path:
+        // platforms;android-38.0" (flutter-bench, nightly). The offered list
+        // is used only when nothing at all is installed, as before.
+        List<String> platformCandidates = installedPlatformNames.isEmpty()
+                ? installedPlatforms : installedPlatformNames;
+        for (String ver : platformCandidates) {
             int verInt = parseVersionStringAsInt(ver);
             if (verInt > maxPlatformVersionInt) {
                 maxPlatformVersionInt = verInt;
@@ -2618,6 +2772,7 @@ public class AndroidGradleBuilder extends Executor {
         }
 
         String googlePlayAdsMetaData = "";
+        String playIntegrityMetaData = "";
         String googlePlayAdsActivity = "";
         String googlePlayObfuscation = "";
         String googleAdUnitId = request.getArg("android.googleAdUnitId", request.getArg("google.adUnitId", null));
@@ -2716,11 +2871,29 @@ public class AndroidGradleBuilder extends Executor {
         if (playServicesAds) {
             minSDK = maxInt("21", minSDK);
         }
+        if (!playIntegrity && request.getArg("android.playIntegrity.cloudProjectNumber", "").trim().length() > 0) {
+            // Without the SDK the meta-data would be useless and the run-time error
+            // ("needs the cloudProjectNumber hint") would blame the hint that is set.
+            throw new BuildException("android.playIntegrity.cloudProjectNumber needs android.playIntegrity=true");
+        }
         if (playIntegrity) {
             // com.google.android.play:integrity declares minSdk 21 in its own manifest, so
             // an application left at the default floor of 19 failed the manifest merger
             // ("uses-sdk:minSdkVersion 19 cannot be smaller than version 21").
             minSDK = maxInt("21", minSDK);
+            // android.playIntegrity.cloudProjectNumber enables Standard requests
+            // (DeviceIntegrity.requestStandardIntegrityToken). The port reads it from
+            // application meta-data, prefixed with "p": a bare twelve digit value is
+            // parsed by the manifest as a number and overflows the int Android keeps.
+            String cloudProject = request.getArg("android.playIntegrity.cloudProjectNumber", "").trim();
+            if (cloudProject.length() > 0) {
+                if (!cloudProject.matches("[0-9]+")) {
+                    throw new BuildException("android.playIntegrity.cloudProjectNumber must be the numeric "
+                            + "Google Cloud project number, got: " + cloudProject);
+                }
+                playIntegrityMetaData = "<meta-data android:name=\"codename1.playIntegrity.cloudProjectNumber\" "
+                        + "android:value=\"p" + cloudProject + "\"/>";
+            }
         }
         if (rootCheck) {
             // rootbeer-lib 0.1.0 ships 4 KB aligned arm64/x86_64 natives, which Play
@@ -2866,6 +3039,9 @@ public class AndroidGradleBuilder extends Executor {
                     if ("com/codename1/ai/inference/InferenceSession".equals(cls)) {
                         inferenceSupport = true;
                     }
+                    if ("com/codename1/pos/SunmiPrinter".equals(cls)) {
+                        sunmiPrinter = true;
+                    }
                     if (aiAdapter != null
                             && cls.indexOf("com/codename1/ai/language/") == 0) {
                         languageSupport = true;
@@ -2883,6 +3059,9 @@ public class AndroidGradleBuilder extends Executor {
                     }
                     if (cls.indexOf("com/codename1/webrtc/") == 0) {
                         webRtcSupport = true;
+                    }
+                    if (cls.indexOf(TAP_TO_PAY_PACKAGE) == 0) {
+                        tapToPaySupport = true;
                     }
                     if (cls.indexOf("com/codename1/notifications") == 0) {
                         recieveBootCompletedPermission = true;
@@ -2974,7 +3153,13 @@ public class AndroidGradleBuilder extends Executor {
                         }
                     }
                     contactsScan.usesClass(cls);
-                    if (cls.indexOf("com/codename1/payment") > -1) {
+                    // PlatformPay (Google Pay through play-services-wallet) shares
+                    // the payment package but is not in-app billing: it needs no
+                    // billing library, BILLING permission or android.licenseKey.
+                    // Without this exclusion an app that only calls PlatformPay
+                    // failed the build demanding a license key.
+                    if (cls.indexOf("com/codename1/payment") > -1
+                            && !cls.startsWith("com/codename1/payment/PlatformPay")) {
                         purchasePermissions = true;
                     }
                     // App review API -> pull in the Play In-App Review library
@@ -2982,6 +3167,23 @@ public class AndroidGradleBuilder extends Executor {
                     // actual usage so apps that never review stay lean.
                     if (!usesAppReview && cls.indexOf("com/codename1/appreview") == 0) {
                         usesAppReview = true;
+                    }
+                    // AppUpdates keeps the Play in-app update provider (its
+                    // dependency comes from PlatformFeatureCatalog); PictureInPicture
+                    // adds supportsPictureInPicture to the main activity.
+                    if ("com/codename1/system/AppUpdates".equals(cls)) {
+                        usesAppUpdates = true;
+                    }
+                    // GoogleCast keeps the Cast framework provider; Cast alone
+                    // (AirPlay on iOS) does not.
+                    if ("com/codename1/media/GoogleCast".equals(cls)) {
+                        usesGoogleCast = true;
+                    }
+                    if ("com/codename1/payment/PlatformPay".equals(cls)) {
+                        usesPlatformPay = true;
+                    }
+                    if ("com/codename1/media/PictureInPicture".equals(cls)) {
+                        usesPictureInPicture = true;
                     }
                     if (cls.indexOf("com/codename1/location/Geofence") > -1) {
                         if (!"true".equals(playServicesValue)) {
@@ -3576,6 +3778,14 @@ public class AndroidGradleBuilder extends Executor {
             webRtcSupport = true;
             aiAcc.consume("com/codename1/webrtc/");
         }
+        // Tap to Pay, for the same reason: a library-only caller would
+        // otherwise lose the impl package and the Stripe Terminal SDK together.
+        if (!LibraryClassPrefixScan.prefixesFound(libsDir,
+                new String[] {TAP_TO_PAY_PACKAGE}).isEmpty()) {
+            debug("Tap to Pay usage found inside a submitted library");
+            tapToPaySupport = true;
+            aiAcc.consume(TAP_TO_PAY_PACKAGE);
+        }
         NearbyManifestFragments.NearbyUsage libraryNearby =
                 NearbyManifestFragments.scanForNearbyUsage(libsDir);
         if (!libraryNearby.isEmpty()) {
@@ -3619,6 +3829,11 @@ public class AndroidGradleBuilder extends Executor {
         // additionalDependencies is written to build.gradle below.
         StringBuilder aiExtraGradleDependencies = new StringBuilder();
         String aiApplicationMetaData = "";
+        // MediaLibrary writes through MediaStore from Android 10, which needs no
+        // permission; older versions copy into the public folder and need
+        // WRITE_EXTERNAL_STORAGE. The base permissions below already declare it
+        // up to API 32 (unless android.blockExternalStoragePermission), so it is
+        // not added here: a second declaration fails the manifest merger.
         for (PlatformFeatureCatalog.Entry entry : aiAcc.hits()) {
             for (String perm : entry.androidPermissions()) {
                 String addString = "    <uses-permission android:name=\"" + perm + "\" />\n";
@@ -5355,6 +5570,7 @@ public class AndroidGradleBuilder extends Executor {
                     // device would skip Push Kit.
                     + (useHMS ? "<package android:name=\"com.huawei.hwid\" />\n" : "")
                     + request.getArg("android.manifest.queries", "")
+                    + (sunmiPrinter ? "<package android:name=\"woyou.aidlservice.jiuiv5\" />\n" : "")
                     // android.rootCheck asks DebugEnvironmentDetector to look the root
                     // managers up by name; from API 30 an undeclared package is invisible.
                     + (rootCheck ? "<package android:name=\"com.topjohnwu.magisk\" />\n"
@@ -5500,6 +5716,22 @@ public class AndroidGradleBuilder extends Executor {
             webRtcPackage.delete();
         }
 
+        if (!tapToPaySupport) {
+            // Compiles against the Stripe Terminal SDK, which the catalog adds
+            // only for an app that referenced com.codename1.payment.terminal.tap.
+            // AndroidImplementation reaches it by name, so deleting it costs
+            // other apps nothing -- and keeps the SDK, its native libraries and
+            // its minSdk 26 out of every app that never takes a card.
+            File tapPackage = new File(srcDir, "com/codename1/impl/android/taptopay");
+            File[] tapFiles = tapPackage.listFiles();
+            if (tapFiles != null) {
+                for (File f : tapFiles) {
+                    f.delete();
+                }
+            }
+            tapPackage.delete();
+        }
+
         if (!dbCipherSupport) {
             // The SQLCipher-backed database impl compiles against net.zetetic, which is only on
             // the classpath when the catalog has added the dependency. AndroidImplementation
@@ -5513,6 +5745,25 @@ public class AndroidGradleBuilder extends Executor {
                 }
             }
             cipherPackage.delete();
+        }
+
+        pruneOptionalPlayProviders(srcDir, usesPlatformPay, usesAppUpdates, usesGoogleCast);
+        File castPackage = new File(srcDir, "com/codename1/impl/android/cast");
+        if (usesGoogleCast) {
+            String receiver = request.getArg("android.googleCastReceiverAppId", "").trim();
+            File options = new File(castPackage, "CastOptionsProvider.java");
+            if (receiver.length() > 0 && options.exists()) {
+                if (!isCastReceiverAppId(receiver)) {
+                    throw new BuildException("android.googleCastReceiverAppId must be letters and digits, got "
+                            + receiver);
+                }
+                try {
+                    replaceInFile(options, "\"CC1AD845\"; // CN1_CAST_RECEIVER_APP_ID",
+                            "\"" + receiver + "\"; // CN1_CAST_RECEIVER_APP_ID");
+                } catch (IOException ex) {
+                    throw new BuildException("Failed to set the Google Cast receiver id", ex);
+                }
+            }
         }
 
         if (!usesInvites) {
@@ -6705,6 +6956,9 @@ public class AndroidGradleBuilder extends Executor {
 
         String launchMode = request.getArg("android.activity.launchMode", "singleTop");
         String xActivity = request.getArg("android.xactivity", "");
+        if (usesPictureInPicture) {
+            xActivity = addPictureInPictureAttributes(xActivity);
+        }
         if (!xActivity.contains("android:exported")) {
             xActivity += " android:exported=\"true\"";
         }
@@ -6739,6 +6993,7 @@ public class AndroidGradleBuilder extends Executor {
                 + providerTag
                 + usesLibrary
                 + googlePlayAdsMetaData
+                + playIntegrityMetaData
                 + "        <activity android:name=\"" + request.getMainClass() + "Stub\"\n"
                 + xActivity
                 + "                  android:theme=\""+activityTheme+"\"\n"
@@ -7140,6 +7395,8 @@ public class AndroidGradleBuilder extends Executor {
                     + ".registerInstallReferrerSource(new "
                     + "com.codename1.impl.android.referrer.AndroidInstallReferrer());\n";
         }
+        inviteRegisterInstall += optionalPlayProviderRegistrations(usesPlatformPay, usesAppUpdates,
+                usesGoogleCast);
 
         String consumableCode;
         consumableCode = "public boolean isConsumable(String sku) {\n"
@@ -8070,6 +8327,11 @@ public class AndroidGradleBuilder extends Executor {
                 || localLlmSupport || systemLlmSupport
                 ? "-keep class com.codename1.impl.android.ai.** { *; }\n\n"
                 : "";
+        // The port reaches Play Integrity only by reflection (GoogleServices), so R8
+        // sees no reference and would strip or rename every class it looks up.
+        String keepIntegrity = playIntegrity
+                ? "-keep class com.google.android.play.core.integrity.** { *; }\n\n"
+                : "";
         String keepInferenceRuntime =
                 androidInferenceProguardRules(inferenceSupport);
         // workaround broken optimizer in proguard
@@ -8082,6 +8344,7 @@ public class AndroidGradleBuilder extends Executor {
                 + "\n"
                 + "-dontwarn com.google.android.gms.**\n"
                 + keepFirebase
+                + keepIntegrity
                 + keepAi
                 + keepInferenceRuntime
                 + "-keep class com.codename1.impl.android.AndroidBrowserComponentCallback {\n"
@@ -8647,16 +8910,8 @@ public class AndroidGradleBuilder extends Executor {
                         "     mavenLocal()\n" +
                         "      mavenCentral()\n";
 
-        injectRepo += "      google()\n" +
-                "     mavenLocal()\n" +
-                "      mavenCentral()\n";
-        if (usesCodenameOneNatives) {
-            // whisper.cpp / llama.cpp AARs (PlatformFeatureCatalog) live only
-            // in the Codename One repository. Listed only when one is used,
-            // so every other project resolves exactly as before.
-            injectRepo += "      maven { url '" + request.getArg("android.cn1NativesRepository",
-                    CN1_NATIVES_REPOSITORY) + "' }\n";
-        }
+        injectRepo += defaultRepositories(usesCodenameOneNatives,
+                request.getArg("android.cn1NativesRepository", CN1_NATIVES_REPOSITORY), gradleVersionInt);
         if(!androidAppBundle && gradleVersionInt < 6 && buildToolsVersionInt < 30){
             gradlePropertiesObject.put("android.enableAapt2", "false");
         }

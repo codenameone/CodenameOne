@@ -84,12 +84,15 @@ public class PracticeTest extends E2e {
         // opposite: the feature failing (a gap in the recorded history), and it
         // fails the test, as does never seeing a replay at all.
         boolean replayed = false;
-        for (int attempt = 0; attempt < 3 && !replayed && !view.driver().match().over(); attempt++) {
-            onEdt(() -> view.setAutopilot(new Rng(7)));
+        for (int attempt = 0; attempt < 5 && !replayed && !view.driver().match().over(); attempt++) {
+            final int seed = 7 + attempt;
+            onEdt(() -> view.setAutopilot(new Rng(seed)));
             until(() -> view.replayQueued() || view.driver().match().over(), 90000, "a hit");
             onEdt(() -> view.setAutopilot(null));
             if (!view.replayQueued()) {
-                break;
+                // Hit, then wiped in the poll before the autopilot stopped: the
+                // replay was dropped by design (above), so get painted again.
+                continue;
             }
             until(() -> view.replayingShooter() >= 0 || !view.replayQueued(), 8000, "the instant replay");
             replayed = view.replayingShooter() >= 0;

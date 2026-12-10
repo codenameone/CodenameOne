@@ -111,6 +111,13 @@ final class BackendSettings {
             }
         }
         for (AnnotatedClass cls : ctx.getClassIndex().values()) {
+            // Only a class carrying @OpenTelemetry has anything to read, so ask
+            // that first: the backing-source check below can walk the whole
+            // source tree (once per class when a source is not where its package
+            // says), and doing it for every class of a large module cost minutes.
+            if (cls.getClassAnnotation(RestControllerAnnotationProcessor.OPEN_TELEMETRY) == null) {
+                continue;
+            }
             // The orphan rule every other annotation gets: a class whose source
             // was deleted left its .class behind and must not keep a setting.
             if (!BuildHintAnnotationProcessor.hasBackingSource(cls, ctx.getCompileSourceRoots(),

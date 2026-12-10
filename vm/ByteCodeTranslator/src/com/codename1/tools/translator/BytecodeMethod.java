@@ -1869,7 +1869,41 @@ public class BytecodeMethod implements SignatureSet {
         }
     }
 
+    /// Is this an `Iterator iterator()` body, i.e. a possible direct callee of the call a
+    /// for-each site makes while it offers its stack buffer (markStackIterators,
+    /// NativeTraversal)?
+    private boolean isIteratorFactory() {
+        return !staticMethod && "iterator".equals(methodName) && "()Ljava/util/Iterator;".equals(desc);
+    }
+
+    /// Where the current appendMethodC body starts in its builder, or -1.
+    private int iteratorFactoryBodyStart = -1;
+
     public void appendMethodC(StringBuilder b) {
+        iteratorFactoryBodyStart = -1;
+        appendMethodCBody(b);
+        if (iteratorFactoryBodyStart < 0) {
+            return;
+        }
+        // The stack-iterator offer belongs to the object the offering iterator() call
+        // RETURNS: that is the only object IteratorEscape's proof covers. The offer used
+        // to sit in thread state for the whole call, so the first cleared CN1_ITER_NEW
+        // ANYWHERE below it took the buffer -- for ImmutableSet.iterator() that was the
+        // HashMap iterator `elements.iterator()` makes, which the returned wrapper then
+        // keeps in a heap field. The wrapper outlives the loop's frame, and the GC
+        // (GC-VERIFY: ESCAPED STACK OBJECT, ImmutableCollections.ImmutableSet.1, every
+        // full bulk run on linux x86_64) traces it into a dead C stack frame. So every
+        // iterator() body withdraws the offer on entry and only its OWN direct NEW may
+        // take it. A body that merely delegates (`return listIterator();`) now gets a
+        // heap iterator: a performance cost, never a correctness one.
+        String region = b.substring(iteratorFactoryBodyStart);
+        b.setLength(iteratorFactoryBodyStart);
+        b.append("    void* __cn1OfferedIter = threadStateData->pendingStackIter; (void)__cn1OfferedIter;\n");
+        b.append("    threadStateData->pendingStackIter = 0;\n");
+        b.append(region.replace("CN1_ITER_NEW(", "CN1_ITER_NEW_OFFERED("));
+    }
+
+    private void appendMethodCBody(StringBuilder b) {
         if(nativeMethod) {
             return;
         }
@@ -1878,6 +1912,9 @@ public class BytecodeMethod implements SignatureSet {
         }
         appendCMethodPrefix(b, "");
         b.append(" {\n");
+        if (isIteratorFactory()) {
+            iteratorFactoryBodyStart = b.length();
+        }
         if(eliminated || bodyCulled) {
             // A culled method of a surviving class is still emitted, because dispatch
             // tables name it -- and a stub that returns 0 turns a wrong cull into a silent

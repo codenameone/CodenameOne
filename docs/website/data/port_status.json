@@ -184,6 +184,18 @@
       ]
     },
     {
+      "id": "fold-layout",
+      "category": "Animation and navigation",
+      "name": "Fold-aware layouts",
+      "description": "Checks layouts adapting with animation as a book, table-top or flip foldable changes posture.",
+      "tests": [
+        "FoldAvoidingGridScreenshotTest",
+        "FoldBookOpenScreenshotTest",
+        "FoldFlipGridScreenshotTest",
+        "FoldTableTopScreenshotTest"
+      ]
+    },
+    {
       "id": "layout-animation",
       "category": "Animation and navigation",
       "name": "Animated layout changes",
@@ -261,11 +273,12 @@
       "id": "graphics-text-images",
       "category": "2D graphics",
       "name": "Text and image drawing",
-      "description": "Checks text decoration, glyph rendering, TrueType fonts loaded from bytes, image rectangles, and tiled images.",
+      "description": "Checks text decoration, glyph rendering (including glyphs hundreds of pixels tall), TrueType fonts loaded from bytes, image rectangles, and tiled images.",
       "tests": [
         "DrawImage",
         "DrawString",
         "DrawStringDecorated",
+        "LargeGlyphScreenshotTest",
         "TileImage",
         "TrueTypeFontFromDataTest"
       ]
@@ -623,6 +636,14 @@
         "LoadingPlaceholdersScreenshotTest",
         "PickersAndInputsScreenshotTest",
         "ProgressAndMediaScreenshotTest",
+        "StepFlowScreenshotTest",
+        "InputComponentsScreenshotTest",
+        "DisplayComponentsScreenshotTest",
+        "GestureComponentsScreenshotTest",
+        "BarcodesAndCalendarRangeScreenshotTest",
+        "ToolbarLargeTitleScreenshotTest",
+        "ToolbarCollapsingHeaderScreenshotTest",
+        "HalfDetentSheetScreenshotTest",
         "MasonryGridScreenshotTest",
         "EmojiAndMentionScreenshotTest",
         "DialogThemeScreenshotTest",
@@ -878,6 +899,34 @@
         "BackendTokenRefreshTest",
         "BackendDeviceGrantTest",
         "BackendTotpTest"
+      ]
+    },
+    {
+      "id": "device-services",
+      "category": "Device APIs",
+      "name": "Device services",
+      "description": "Checks haptics, battery, brightness, dynamic colors and permission status: each answers a valid value where the port supports it and a safe default where it does not.",
+      "tests": [
+        "DeviceServicesApiTest"
+      ]
+    },
+    {
+      "id": "cloud-rest-clients",
+      "category": "Application runtime",
+      "name": "Cloud REST clients",
+      "description": "Checks the Firebase, Supabase and storage REST clients against a fake transport: request shapes, response parsing, resumable uploads and error handling.",
+      "tests": [
+        "CloudAndDataApiTest",
+        "CloudServicesApiTest"
+      ]
+    },
+    {
+      "id": "component-behaviour",
+      "category": "Rich components",
+      "name": "Component behaviour",
+      "description": "Checks swipe deck, icon morph, zoom container and circular slider behaviour: listener events, clamping and pointer pass-through.",
+      "tests": [
+        "ComponentBehaviourApiTest"
       ]
     },
     {
@@ -1266,6 +1315,22 @@
     {
       "pattern": "AnimateUnlayoutScreenshotTest",
       "test": "AnimateUnlayoutScreenshotTest"
+    },
+    {
+      "pattern": "FoldAvoidingGridScreenshotTest",
+      "test": "FoldAvoidingGridScreenshotTest"
+    },
+    {
+      "pattern": "FoldBookOpenScreenshotTest",
+      "test": "FoldBookOpenScreenshotTest"
+    },
+    {
+      "pattern": "FoldFlipGridScreenshotTest",
+      "test": "FoldFlipGridScreenshotTest"
+    },
+    {
+      "pattern": "FoldTableTopScreenshotTest",
+      "test": "FoldTableTopScreenshotTest"
     },
     {
       "pattern": "SmoothScrollScreenshotTest",
@@ -1880,6 +1945,10 @@
       "test": "ProgressAndMediaScreenshotTest"
     },
     {
+      "pattern": "StepFlow*",
+      "test": "StepFlowScreenshotTest"
+    },
+    {
       "pattern": "MasonryGrid*",
       "test": "MasonryGridScreenshotTest"
     },
@@ -1890,6 +1959,10 @@
     {
       "pattern": "AppReviewDialog",
       "test": "AppReviewDialogScreenshotTest"
+    },
+    {
+      "pattern": "LargeGlyph",
+      "test": "LargeGlyphScreenshotTest"
     },
     {
       "pattern": "FloatingActionButtonTheme_*",
@@ -2178,6 +2251,34 @@
     {
       "pattern": "KmpCompatState",
       "test": "KmpCompatStateScreenshotTest"
+    },
+    {
+      "pattern": "InputComponents*",
+      "test": "InputComponentsScreenshotTest"
+    },
+    {
+      "pattern": "DisplayComponents*",
+      "test": "DisplayComponentsScreenshotTest"
+    },
+    {
+      "pattern": "BarcodesAndCalendarRange*",
+      "test": "BarcodesAndCalendarRangeScreenshotTest"
+    },
+    {
+      "pattern": "GestureComponents*",
+      "test": "GestureComponentsScreenshotTest"
+    },
+    {
+      "pattern": "ToolbarLargeTitle",
+      "test": "ToolbarLargeTitleScreenshotTest"
+    },
+    {
+      "pattern": "ToolbarCollapsingHeader",
+      "test": "ToolbarCollapsingHeaderScreenshotTest"
+    },
+    {
+      "pattern": "HalfDetentSheet",
+      "test": "HalfDetentSheetScreenshotTest"
     }
   ]
 }

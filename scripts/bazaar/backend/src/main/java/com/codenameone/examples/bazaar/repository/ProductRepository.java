@@ -34,6 +34,12 @@ public interface ProductRepository extends CrudRepository<Product, String> {
 
     List<Product> findByStoreIdAndStatusOrderByTitleAsc(String storeId, String status);
 
+    /// As above with id breaking title ties, so the catalog's whole-store
+    /// snapshot and its subset/SQL reads order equal titles the same way.
+    List<Product> findByStoreIdOrderByTitleAscIdAsc(String storeId);
+
+    List<Product> findByStoreIdAndStatusOrderByTitleAscIdAsc(String storeId, String status);
+
     Product findByStoreIdAndHandle(String storeId, String handle);
 
     List<Product> findByIdIn(List<String> ids);

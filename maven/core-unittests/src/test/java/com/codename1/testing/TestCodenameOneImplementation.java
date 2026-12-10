@@ -170,6 +170,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     private LocationManager locationManager;
     private com.codename1.bluetooth.Bluetooth bluetooth;
     private com.codename1.webrtc.spi.WebRtcBridge webRtcBridge;
+    private com.codename1.payment.terminal.spi.TapToPayBridge tapToPayBridge;
     private com.codename1.health.Health health;
     private L10NManager localizationManager;
     private ImageIO imageIO;
@@ -1566,8 +1567,56 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         super.repaint(cmp);
     }
 
+    private boolean foldable;
+    private int devicePosture = com.codename1.ui.DevicePosture.POSTURE_UNKNOWN;
+    private int foldOrientation = com.codename1.ui.DevicePosture.FOLD_ORIENTATION_NONE;
+    private Rectangle foldBounds;
+
+    /// Makes this implementation report a fold. A null `bounds` clears it back to a device that
+    /// does not fold.
+    public void setFold(int posture, int orientation, Rectangle bounds) {
+        foldable = bounds != null;
+        devicePosture = posture;
+        foldOrientation = orientation;
+        foldBounds = bounds;
+    }
+
+    @Override
+    public boolean isFoldable() {
+        return foldable;
+    }
+
+    @Override
+    public int getDevicePosture() {
+        return devicePosture;
+    }
+
+    @Override
+    public int getFoldOrientation() {
+        return foldOrientation;
+    }
+
+    @Override
+    public boolean isPostureSeparating() {
+        return foldBounds != null;
+    }
+
+    @Override
+    public Rectangle getFoldBounds(Rectangle rect) {
+        if (foldBounds == null) {
+            return null;
+        }
+        if (rect == null) {
+            rect = new Rectangle();
+        }
+        rect.setBounds(foldBounds.getX(), foldBounds.getY(), foldBounds.getWidth(), foldBounds.getHeight());
+        return rect;
+    }
+
     public void reset() {
         dipScale = 1f;
+        setFold(com.codename1.ui.DevicePosture.POSTURE_UNKNOWN,
+                com.codename1.ui.DevicePosture.FOLD_ORIENTATION_NONE, null);
         shapeSupported = false;
         drawCalls = null;
         drawnStrings = null;
@@ -1649,6 +1698,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         locationManager = null;
         bluetooth = null;
         webRtcBridge = null;
+        tapToPayBridge = null;
         health = null;
         localizationManager = null;
         imageIO = null;
@@ -1835,6 +1885,16 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     @Override
     public com.codename1.webrtc.spi.WebRtcBridge getWebRtcBridge() {
         return webRtcBridge;
+    }
+
+    @Override
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        return tapToPayBridge;
+    }
+
+    /** Scripts the bridge {@link #getTapToPayBridge()} returns; cleared by {@link #reset()}. */
+    public void setTapToPayBridge(com.codename1.payment.terminal.spi.TapToPayBridge bridge) {
+        this.tapToPayBridge = bridge;
     }
 
     /** Scripts the bridge {@link #getWebRtcBridge()} returns; cleared by {@link #reset()}. */
@@ -6545,5 +6605,51 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         cancelledNativeDrags = 0;
         nativeDragSourceRegistrations = 0;
         nativeDropTargetRegistrations = 0;
+    }
+
+    // Platform pay hooks; PlatformPayCompleteTest drives them.
+    private boolean platformPaySupported;
+    private String platformPayAnswer = "ok:tok";
+    private final java.util.List<Boolean> platformPayCompletions = new java.util.ArrayList<Boolean>();
+
+    public void setPlatformPaySupported(boolean supported) {
+        platformPaySupported = supported;
+    }
+
+    public void setPlatformPayAnswer(String answer) {
+        platformPayAnswer = answer;
+    }
+
+    public java.util.List<Boolean> getPlatformPayCompletions() {
+        return platformPayCompletions;
+    }
+
+
+    @Override
+    protected com.codename1.impl.FeaturePlatforms createFeaturePlatforms() {
+        return new com.codename1.impl.FeaturePlatforms(null, null, new TestPayPlatform(), null);
+    }
+
+    private final class TestPayPlatform extends com.codename1.impl.PayPlatform {
+
+        @Override
+        public boolean isPlatformPaySupported() {
+            return platformPaySupported;
+        }
+
+        @Override
+        public void requestPlatformPayment(String merchantId, String countryCode, String currencyCode,
+                String label, String amount, String networks, com.codename1.util.SuccessCallback<String> callback) {
+            if (!platformPaySupported) {
+                super.requestPlatformPayment(merchantId, countryCode, currencyCode, label, amount, networks, callback);
+                return;
+            }
+            callback.onSucess(platformPayAnswer);
+        }
+
+        @Override
+        public void completePlatformPayment(boolean success) {
+            platformPayCompletions.add(Boolean.valueOf(success));
+        }
     }
 }

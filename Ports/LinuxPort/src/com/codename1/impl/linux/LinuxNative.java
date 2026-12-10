@@ -120,6 +120,9 @@ public final class LinuxNative {
      */
     public static native boolean faultSelfTestEnabled();
 
+    /** False on a Wayland session or without GTK, where a tray icon cannot appear. */
+    public static native boolean trayAvailable();
+
     /* ----------------------------------------- crash protection */
     // Pairs with cn1_linux_crash_protection.{h,c}. crashProtectionInstall
     // is idempotent; sigaction-installs handlers for SIGSEGV/SIGABRT/SIGBUS/
@@ -1440,6 +1443,14 @@ public final class LinuxNative {
     public static native byte[] nfcTransmit(long card, byte[] apdu);
     /** Releases a card handle returned by nfcWaitCard(). */
     public static native void nfcDisconnect(long card);
+
+    /**
+     * Shows, updates or (null {@code argb}) removes the application tray icon
+     * through GtkStatusIcon (cn1_linux_systray.c). {@code labels} are the menu
+     * items joined with a newline, or null. Activation queues
+     * CN1_EVENT_TRAY_CLICK, a chosen item CN1_EVENT_TRAY_MENU with its index.
+     */
+    public static native void traySet(int[] argb, int width, int height, String tooltip, String labels);
     // SQL functions written in Java (Database.createFunction). The engine calls back into
     // sqlFunctionCall below, which hands the call to the port's database class; that reads the
     // arguments and sets the result through these while sqlite3_step waits.

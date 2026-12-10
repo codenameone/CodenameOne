@@ -56,6 +56,16 @@ final class BuildHintsAndroid {
                         + "it computes or reads from configuration, which no build-time scan can see; "
                         + "the iOS equivalent is `ios.nativeThemes.keepAll`."));
 
+        h.add(new Hint("android.googleCastReceiverAppId")
+                .group(HintGroup.ANDROID)
+                .type(HintType.STRING)
+                .def("CC1AD845")
+                .platform("android")
+                .doc("The Google Cast receiver application id `GoogleCast` connects to. Defaults to Google's "
+                        + "Default Media Receiver, which plays a media URL with no registration. Set it to a "
+                        + "custom or styled receiver registered in the Google Cast SDK Developer Console. Letters "
+                        + "and digits only."));
+
         h.add(new Hint("android.call.video")
                 .group(HintGroup.ANDROID)
                 .type(HintType.BOOLEAN)
@@ -845,6 +855,11 @@ final class BuildHintsAndroid {
                 .platform("android"));
 
         h.add(new Hint("android.playIntegrity.verifyUrl")
+                .group(HintGroup.ANDROID)
+                .type(HintType.STRING)
+                .platform("android"));
+
+        h.add(new Hint("android.playIntegrity.cloudProjectNumber")
                 .group(HintGroup.ANDROID)
                 .type(HintType.STRING)
                 .platform("android"));

@@ -97,6 +97,10 @@ final class InterpLambdaDesugar {
                             // The captured values are already on the stack in
                             // the order the factory takes them, so replacing the
                             // instruction in place is the whole rewrite.
+                        } else if (isRecordMethod(cn, indy)) {
+                            MethodNode helper = recordHelper(cn, indy, concatHelpers);
+                            mn.instructions.set(insn, new MethodInsnNode(Opcodes.INVOKESTATIC,
+                                    cn.name, helper.name, helper.desc, false));
                         } else if (isStringConcat(indy)) {
                             MethodNode helper = concatHelper(cn, indy,
                                     cn.methods.size() + concatHelpers.size());
@@ -109,8 +113,235 @@ final class InterpLambdaDesugar {
                 }
             }
             cn.methods.addAll(concatHelpers);
+            if ("java/lang/Record".equals(cn.superName)) {
+                // Nothing in a record needs java.lang.Record once its three
+                // methods are rewritten above, and Android has no such class
+                // before API 34: the record becomes a plain final class.
+                cn.superName = "java/lang/Object";
+                for (MethodNode mn : cn.methods) {
+                    if (mn.instructions == null) {
+                        continue;
+                    }
+                    for (AbstractInsnNode i = mn.instructions.getFirst(); i != null; i = i.getNext()) {
+                        if (i instanceof MethodInsnNode && i.getOpcode() == Opcodes.INVOKESPECIAL
+                                && "java/lang/Record".equals(((MethodInsnNode) i).owner)
+                                && "<init>".equals(((MethodInsnNode) i).name)) {
+                            ((MethodInsnNode) i).owner = "java/lang/Object";
+                        }
+                    }
+                }
+            }
         }
         return generated;
+    }
+
+    private static final String OBJECT_METHODS = "java/lang/runtime/ObjectMethods";
+
+    /// A record's equals, hashCode or toString, which javac writes as an
+    /// invokedynamic of ObjectMethods.bootstrap: the class, the component
+    /// names, then one getter handle per component.
+    private static boolean isRecordMethod(ClassNode cn, InvokeDynamicInsnNode indy) {
+        if (!OBJECT_METHODS.equals(indy.bsm.getOwner()) || !"bootstrap".equals(indy.bsm.getName())
+                || indy.bsmArgs == null || indy.bsmArgs.length < 2 || !(indy.bsmArgs[0] instanceof Type)
+                || !cn.name.equals(((Type) indy.bsmArgs[0]).getInternalName())) {
+            return false;
+        }
+        for (int i = 2; i < indy.bsmArgs.length; i++) {
+            if (!(indy.bsmArgs[i] instanceof Handle)
+                    || ((Handle) indy.bsmArgs[i]).getTag() != Opcodes.H_GETFIELD) {
+                return false;
+            }
+        }
+        String owner = cn.name;
+        return ("equals".equals(indy.name) && ("(L" + owner + ";Ljava/lang/Object;)Z").equals(indy.desc))
+                || ("hashCode".equals(indy.name) && ("(L" + owner + ";)I").equals(indy.desc))
+                || ("toString".equals(indy.name) && ("(L" + owner + ";)Ljava/lang/String;").equals(indy.desc));
+    }
+
+    /**
+     * The static method that does what ObjectMethods would build for a record,
+     * the same as the translator's own (Parser.recordMethod), so a record
+     * behaves alike pushed and compiled: components compared, hashed as
+     * 31 * h + each, and printed as Name[a=1, b=x]. A float or double is
+     * compared and hashed by its bits with every NaN made the canonical one,
+     * which is the JDK's answer. One helper per method and record, added to
+     * the pending list so a second call site reuses it.
+     */
+    private static MethodNode recordHelper(ClassNode cn, InvokeDynamicInsnNode indy, List<MethodNode> pending) {
+        String name = "cn1$interpRecord$" + indy.name;
+        for (MethodNode m : pending) {
+            if (m.name.equals(name)) {
+                return m;
+            }
+        }
+        String owner = cn.name;
+        List<Handle> getters = new ArrayList<Handle>();
+        for (int i = 2; i < indy.bsmArgs.length; i++) {
+            getters.add((Handle) indy.bsmArgs[i]);
+        }
+        MethodNode mn = new MethodNode(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
+                name, indy.desc);
+        InsnList il = mn.instructions;
+        if ("equals".equals(indy.name)) {
+            LabelNode no = new LabelNode(new com.codename1.tools.translator.classfile.Label());
+            il.add(new VarInsnNode(Opcodes.ALOAD, 1));
+            il.add(new TypeInsnNode(Opcodes.INSTANCEOF, owner));
+            il.add(new JumpInsnNode(Opcodes.IFEQ, no));
+            for (Handle g : getters) {
+                if ("F".equals(g.getDesc()) || "D".equals(g.getDesc())) {
+                    recordBits(cn, il, g, 0, pending);
+                    recordBits(cn, il, g, 1, pending);
+                    if ("D".equals(g.getDesc())) {
+                        il.add(new InsnNode(Opcodes.LCMP));
+                        il.add(new JumpInsnNode(Opcodes.IFNE, no));
+                    } else {
+                        il.add(new JumpInsnNode(Opcodes.IF_ICMPNE, no));
+                    }
+                } else {
+                    recordComponent(il, owner, g, 0);
+                    recordComponent(il, owner, g, 1);
+                    il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/util/Objects", "equals",
+                            "(Ljava/lang/Object;Ljava/lang/Object;)Z", false));
+                    il.add(new JumpInsnNode(Opcodes.IFEQ, no));
+                }
+            }
+            il.add(new InsnNode(Opcodes.ICONST_1));
+            il.add(new InsnNode(Opcodes.IRETURN));
+            il.add(no);
+            il.add(new InsnNode(Opcodes.ICONST_0));
+            il.add(new InsnNode(Opcodes.IRETURN));
+            mn.maxLocals = 2;
+        } else if ("hashCode".equals(indy.name)) {
+            il.add(new InsnNode(Opcodes.ICONST_0));
+            for (Handle g : getters) {
+                il.add(new IntInsnNode(Opcodes.BIPUSH, 31));
+                il.add(new InsnNode(Opcodes.IMUL));
+                if ("Z".equals(g.getDesc())) {
+                    // Boolean.hashCode without a branch: 1237 - 6 * value.
+                    il.add(new IntInsnNode(Opcodes.SIPUSH, 1237));
+                    il.add(new VarInsnNode(Opcodes.ALOAD, 0));
+                    il.add(new FieldInsnNode(Opcodes.GETFIELD, owner, g.getName(), "Z"));
+                    il.add(new IntInsnNode(Opcodes.BIPUSH, 6));
+                    il.add(new InsnNode(Opcodes.IMUL));
+                    il.add(new InsnNode(Opcodes.ISUB));
+                } else if ("F".equals(g.getDesc())) {
+                    recordBits(cn, il, g, 0, pending);
+                } else if ("D".equals(g.getDesc())) {
+                    recordBits(cn, il, g, 0, pending);
+                    il.add(new InsnNode(Opcodes.DUP2));
+                    il.add(new IntInsnNode(Opcodes.BIPUSH, 32));
+                    il.add(new InsnNode(Opcodes.LUSHR));
+                    il.add(new InsnNode(Opcodes.LXOR));
+                    il.add(new InsnNode(Opcodes.L2I));
+                } else {
+                    recordComponent(il, owner, g, 0);
+                    il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/util/Objects", "hashCode",
+                            "(Ljava/lang/Object;)I", false));
+                }
+                il.add(new InsnNode(Opcodes.IADD));
+            }
+            il.add(new InsnNode(Opcodes.IRETURN));
+            mn.maxLocals = 1;
+        } else {
+            String simple = owner.substring(owner.lastIndexOf('/') + 1);
+            for (InnerClassNode ic : cn.innerClasses) {
+                if (owner.equals(ic.name) && ic.innerName != null) {
+                    simple = ic.innerName;
+                }
+            }
+            il.add(new TypeInsnNode(Opcodes.NEW, "java/lang/StringBuilder"));
+            il.add(new InsnNode(Opcodes.DUP));
+            il.add(new LdcInsnNode(simple + "["));
+            il.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, "java/lang/StringBuilder", "<init>",
+                    "(Ljava/lang/String;)V", false));
+            boolean first = true;
+            for (Handle g : getters) {
+                il.add(new LdcInsnNode((first ? "" : ", ") + g.getName() + "="));
+                il.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                        "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false));
+                recordComponent(il, owner, g, 0);
+                il.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                        "(Ljava/lang/Object;)Ljava/lang/StringBuilder;", false));
+                first = false;
+            }
+            il.add(new LdcInsnNode("]"));
+            il.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
+                    "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false));
+            il.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "toString",
+                    "()Ljava/lang/String;", false));
+            il.add(new InsnNode(Opcodes.ARETURN));
+            mn.maxLocals = 1;
+        }
+        mn.maxStack = 8;
+        pending.add(mn);
+        return mn;
+    }
+
+    /// Pushes a record component, boxed when it is a primitive, read from local `local`.
+    private static void recordComponent(InsnList il, String owner, Handle getter, int local) {
+        il.add(new VarInsnNode(Opcodes.ALOAD, local));
+        if (local != 0) {
+            // Guarded by the INSTANCEOF the equals helper starts with.
+            il.add(new TypeInsnNode(Opcodes.CHECKCAST, owner));
+        }
+        il.add(new FieldInsnNode(Opcodes.GETFIELD, owner, getter.getName(), getter.getDesc()));
+        String wrapper;
+        switch (getter.getDesc().charAt(0)) {
+            case 'Z': wrapper = "Boolean"; break;
+            case 'B': wrapper = "Byte"; break;
+            case 'C': wrapper = "Character"; break;
+            case 'S': wrapper = "Short"; break;
+            case 'I': wrapper = "Integer"; break;
+            case 'J': wrapper = "Long"; break;
+            case 'F': wrapper = "Float"; break;
+            case 'D': wrapper = "Double"; break;
+            default: return;
+        }
+        il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/lang/" + wrapper, "valueOf",
+                "(" + getter.getDesc() + ")Ljava/lang/" + wrapper + ";", false));
+    }
+
+    /// Pushes a float or double component's canonical bits, an int or a long.
+    private static void recordBits(ClassNode cn, InsnList il, Handle getter, int local, List<MethodNode> pending) {
+        boolean isDouble = "D".equals(getter.getDesc());
+        String bitsName = isDouble ? "cn1$interpRecordDoubleBits" : "cn1$interpRecordFloatBits";
+        String bitsDesc = isDouble ? "(D)J" : "(F)I";
+        boolean have = false;
+        for (MethodNode m : pending) {
+            have |= m.name.equals(bitsName);
+        }
+        if (!have) {
+            MethodNode bits = new MethodNode(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC,
+                    bitsName, bitsDesc);
+            InsnList b = bits.instructions;
+            LabelNode notNaN = new LabelNode(new com.codename1.tools.translator.classfile.Label());
+            int load = isDouble ? Opcodes.DLOAD : Opcodes.FLOAD;
+            b.add(new VarInsnNode(load, 0));
+            b.add(new VarInsnNode(load, 0));
+            b.add(new InsnNode(isDouble ? Opcodes.DCMPL : Opcodes.FCMPL));
+            b.add(new JumpInsnNode(Opcodes.IFEQ, notNaN));
+            if (isDouble) {
+                b.add(new LdcInsnNode(Long.valueOf(0x7ff8000000000000L)));
+                b.add(new InsnNode(Opcodes.LRETURN));
+            } else {
+                b.add(new LdcInsnNode(Integer.valueOf(0x7fc00000)));
+                b.add(new InsnNode(Opcodes.IRETURN));
+            }
+            b.add(notNaN);
+            b.add(new VarInsnNode(load, 0));
+            b.add(new MethodInsnNode(Opcodes.INVOKESTATIC, isDouble ? "java/lang/Double" : "java/lang/Float",
+                    isDouble ? "doubleToLongBits" : "floatToIntBits", bitsDesc, false));
+            b.add(new InsnNode(isDouble ? Opcodes.LRETURN : Opcodes.IRETURN));
+            bits.maxStack = 4;
+            bits.maxLocals = 2;
+            pending.add(bits);
+        }
+        il.add(new VarInsnNode(Opcodes.ALOAD, local));
+        if (local != 0) {
+            il.add(new TypeInsnNode(Opcodes.CHECKCAST, cn.name));
+        }
+        il.add(new FieldInsnNode(Opcodes.GETFIELD, cn.name, getter.getName(), getter.getDesc()));
+        il.add(new MethodInsnNode(Opcodes.INVOKESTATIC, cn.name, bitsName, bitsDesc, false));
     }
 
     private static final String CONCAT_FACTORY = "java/lang/invoke/StringConcatFactory";

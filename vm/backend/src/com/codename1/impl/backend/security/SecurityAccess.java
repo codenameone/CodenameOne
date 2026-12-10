@@ -107,6 +107,9 @@ public abstract class SecurityAccess {
     /// The CSRF token of `request`, or null when its chain has none.
     public abstract CsrfToken csrfToken(HttpServer.Request request);
 
+    /// The name the request's CSRF token is sent under, without making a token.
+    public abstract String csrfParameterName(HttpServer.Request request);
+
     /// The context a test put in place for this thread's requests, or null.
     public abstract SecurityContext testContext();
 

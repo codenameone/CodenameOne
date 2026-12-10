@@ -73,6 +73,34 @@ public class OrmAnnotationProcessorTest {
         generatedRepository(false);
         generatedRepository(true);
     }
+    /// The analysis pass reports the mapping the build would use and writes
+    /// nothing: no dao, no bootstrap, no repository.
+    @Test
+    public void analyzeReportsTheMappingAndWritesNothing() throws Exception {
+        File classes=tmp.newFolder();
+        Map<String,String> sources=new java.util.LinkedHashMap<String,String>();
+        sources.put("shop.Customer","package shop; import com.codename1.annotations.*; import com.codename1.annotations.db.*; @Entity public class Customer { @Id public long id; public String name; @OneToMany(mappedBy=\"customer\") public java.util.List<Order> orders; }");
+        sources.put("shop.Order","package shop; import com.codename1.annotations.*; import com.codename1.annotations.db.*; @Entity(table=\"orders\") public class Order { @Id public long id; @ManyToOne public Customer customer; public double total; }");
+        sources.put("shop.Orders","package shop; import com.codename1.orm.repository.*; import java.util.List; @Repository(entity=Order.class,key=Long.class) public interface Orders extends CrudRepository<Order,Long> { List<Order> findByNosuch(String value); }");
+        JavaSourceCompiler.compile(sources,classes,Arrays.asList(testClassesDir()));
+        Map<String, AnnotatedClass> index = ClassScanner.scan(classes);
+        ProcessorContext ctx = new ProcessorContext(classes, tmp.newFolder(), index, new SystemStreamLog(),
+                null, null, null, Collections.<String>emptyList(), "UTF-8", Collections.<String>emptyList());
+        OrmMappingSnapshot snapshot = new OrmAnnotationProcessor().analyze(ctx, false);
+        assertEquals(2, snapshot.getEntities().size());
+        OrmMappingSnapshot.Entity customer = snapshot.getEntities().get(0);
+        OrmMappingSnapshot.Entity order = snapshot.getEntities().get(1);
+        assertEquals("shop.Customer", customer.binaryName);
+        assertEquals("orders", order.tableName);
+        boolean fk=false;
+        for (OrmMappingSnapshot.Field f : order.fields) fk |= "customer".equals(f.relationField);
+        assertTrue("the to-one relation stores a column: " + order.fields.size(), fk);
+        assertEquals("customer", customer.relations.get(0).mappedBy);
+        assertTrue("the repository query error is reported: " + ctx.getErrors(), ctx.getErrors().toString().contains("nosuch"));
+        assertFalse(new File(classes, "cn1app/DaoBootstrap.class").exists());
+        assertFalse(new File(classes, "shop/OrderCn1Dao.class").exists());
+    }
+
     private void generatedRepository(boolean backend) throws Exception {
         File classes=tmp.newFolder();
         Map<String,String> sources=new java.util.LinkedHashMap<String,String>();

@@ -358,9 +358,17 @@
                                      time from the iPhoneX.skin theme. -->
                                 <echo>Generating foldable skins</echo>
                                 <mkdir dir="${project.build.directory}/foldable-skins-classes"/>
+                                <!-- Java 8 class files whatever JDK compiles them: this
+                                     module is built on JDK 8 and on JDK 17 (the guide
+                                     snippets), and ant skips an up-to-date class, so a
+                                     JDK 17 compile followed by a JDK 8 build ran the
+                                     generator from version-61 class files and failed
+                                     with UnsupportedClassVersionError. -->
                                 <javac srcdir="${project.basedir}/../../tools/foldable-skins"
                                        destdir="${project.build.directory}/foldable-skins-classes"
                                        includeantruntime="false"
+                                       source="1.8"
+                                       target="1.8"
                                        fork="true"
                                        nowarn="true"/>
                                 <java classname="GenerateFoldableSkins" fork="true" failonerror="true">

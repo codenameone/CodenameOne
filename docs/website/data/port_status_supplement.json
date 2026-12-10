@@ -43,6 +43,20 @@
       ]
     },
     {
+      "test": "TabsThemeScreenshotTest",
+      "reason": "A bottom tab bar is a phone and tablet pattern. On the round watch screen the glass tab bar has no room to lay out its tabs, so there is no meaningful baseline to capture.",
+      "platform_support": "Tabs has no watchOS-specific restriction; watch apps navigate with swipeable pages rather than a tab bar.",
+      "verification": "Every phone, desktop and browser leg renders the screen in both light and dark themes and compares it against stored goldens.",
+      "reason_codes": [
+        {
+          "prefix": "tabs-on-watch",
+          "ports": [
+            "watchos"
+          ]
+        }
+      ]
+    },
+    {
       "test": "LoadingPlaceholdersScreenshotTest",
       "reason": "The loading placeholders baseline is a phone-sized screen of skeletons, carousel and empty state. The watch form factor has no comparable layout to capture.",
       "platform_support": "Skeleton, Carousel, PageIndicator and EmptyState have no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
@@ -896,6 +910,20 @@
       ]
     },
     {
+      "test": "StepFlowScreenshotTest",
+      "reason": "The step flow baseline is a phone-sized screen with a horizontal checkout flow above a vertical setup flow. The watch form factor has no comparable layout to capture.",
+      "platform_support": "StepFlow has no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
+      "verification": "Every phone, desktop and browser leg renders the screen in both light and dark themes and compares it against stored goldens.",
+      "reason_codes": [
+        {
+          "prefix": "phone-layout-on-watch",
+          "ports": [
+            "watchos"
+          ]
+        }
+      ]
+    },
+    {
       "test": "MasonryGridScreenshotTest",
       "reason": "The masonry baseline is a phone-width grid of tiles packed into columns. The watch form factor has no comparable layout to capture.",
       "platform_support": "MasonryLayout has no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
@@ -913,6 +941,104 @@
       "test": "EmojiAndMentionScreenshotTest",
       "reason": "The emoji and mention baseline is a phone-sized emoji picker and mention field. The watch form factor has no comparable layout to capture.",
       "platform_support": "EmojiPicker and MentionField have no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
+      "verification": "Every phone, desktop and browser leg renders the screen in both light and dark themes and compares it against stored goldens.",
+      "reason_codes": [
+        {
+          "prefix": "phone-layout-on-watch",
+          "ports": [
+            "watchos"
+          ]
+        }
+      ]
+    },
+    {
+      "test": "ToolbarLargeTitleScreenshotTest",
+      "reason": "The large title baseline is a phone-sized form with a scrolling toolbar. The watch form factor has no comparable layout to capture.",
+      "platform_support": "The feature has no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
+      "verification": "Every phone, desktop and browser leg renders the screen and compares it against stored goldens.",
+      "reason_codes": [
+        {
+          "prefix": "phone-layout-on-watch",
+          "ports": [
+            "watchos"
+          ]
+        }
+      ]
+    },
+    {
+      "test": "ToolbarCollapsingHeaderScreenshotTest",
+      "reason": "The collapsing header baseline is a phone-sized form with a scrolling toolbar. The watch form factor has no comparable layout to capture.",
+      "platform_support": "The feature has no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
+      "verification": "Every phone, desktop and browser leg renders the screen and compares it against stored goldens.",
+      "reason_codes": [
+        {
+          "prefix": "phone-layout-on-watch",
+          "ports": [
+            "watchos"
+          ]
+        }
+      ]
+    },
+    {
+      "test": "HalfDetentSheetScreenshotTest",
+      "reason": "The half detent sheet baseline is a phone-sized form with a scrolling toolbar. The watch form factor has no comparable layout to capture.",
+      "platform_support": "The feature has no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
+      "verification": "Every phone, desktop and browser leg renders the screen and compares it against stored goldens.",
+      "reason_codes": [
+        {
+          "prefix": "phone-layout-on-watch",
+          "ports": [
+            "watchos"
+          ]
+        }
+      ]
+    },
+    {
+      "test": "InputComponentsScreenshotTest",
+      "reason": "The input components baseline is a phone-sized screen of components. The watch form factor has no comparable layout to capture.",
+      "platform_support": "These components have no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
+      "verification": "Every phone, desktop and browser leg renders the screen in both light and dark themes and compares it against stored goldens.",
+      "reason_codes": [
+        {
+          "prefix": "phone-layout-on-watch",
+          "ports": [
+            "watchos"
+          ]
+        }
+      ]
+    },
+    {
+      "test": "DisplayComponentsScreenshotTest",
+      "reason": "The display components baseline is a phone-sized screen of components. The watch form factor has no comparable layout to capture.",
+      "platform_support": "These components have no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
+      "verification": "Every phone, desktop and browser leg renders the screen in both light and dark themes and compares it against stored goldens.",
+      "reason_codes": [
+        {
+          "prefix": "phone-layout-on-watch",
+          "ports": [
+            "watchos"
+          ]
+        }
+      ]
+    },
+    {
+      "test": "GestureComponentsScreenshotTest",
+      "reason": "The gesture components baseline is a phone-sized screen of components. The watch form factor has no comparable layout to capture.",
+      "platform_support": "These components have no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
+      "verification": "Every phone, desktop and browser leg renders the screen in both light and dark themes and compares it against stored goldens.",
+      "reason_codes": [
+        {
+          "prefix": "phone-layout-on-watch",
+          "ports": [
+            "watchos"
+          ]
+        }
+      ]
+    },
+    {
+      "test": "BarcodesAndCalendarRangeScreenshotTest",
+      "reason": "The barcodes and calendar range baseline is a phone-sized screen of components. The watch form factor has no comparable layout to capture.",
+      "platform_support": "These components have no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
       "verification": "Every phone, desktop and browser leg renders the screen in both light and dark themes and compares it against stored goldens.",
       "reason_codes": [
         {

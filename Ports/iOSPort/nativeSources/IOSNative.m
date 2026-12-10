@@ -4700,6 +4700,198 @@ void com_codename1_impl_ios_IOSNative_vibrate___int(CN1_THREAD_STATE_MULTI_ARG J
     vibrateDevice();
 }
 
+// ---- Device services: com.codename1.ui.Haptics, com.codename1.system.Battery
+// and ScreenBrightness. iOS only; watchOS, tvOS and the macOS port answer
+// "unsupported" and the Java side falls back. The type constants mirror
+// com.codename1.ui.Haptics.
+#define CN1_HAPTIC_LIGHT 1
+#define CN1_HAPTIC_MEDIUM 2
+#define CN1_HAPTIC_HEAVY 3
+#define CN1_HAPTIC_SOFT 4
+#define CN1_HAPTIC_RIGID 5
+#define CN1_HAPTIC_SELECTION 10
+#define CN1_HAPTIC_SUCCESS 20
+#define CN1_HAPTIC_WARNING 21
+#define CN1_HAPTIC_ERROR 22
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isHapticsSupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    return JAVA_TRUE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_hapticFeedback___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT type) {
+#if TARGET_OS_IOS
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (type == CN1_HAPTIC_SELECTION) {
+            UISelectionFeedbackGenerator *g = [[UISelectionFeedbackGenerator alloc] init];
+            [g selectionChanged];
+#ifndef CN1_USE_ARC
+            [g release];
+#endif
+            return;
+        }
+        if (type >= CN1_HAPTIC_SUCCESS && type <= CN1_HAPTIC_ERROR) {
+            UINotificationFeedbackGenerator *g = [[UINotificationFeedbackGenerator alloc] init];
+            UINotificationFeedbackType t = UINotificationFeedbackTypeSuccess;
+            if (type == CN1_HAPTIC_WARNING) {
+                t = UINotificationFeedbackTypeWarning;
+            } else if (type == CN1_HAPTIC_ERROR) {
+                t = UINotificationFeedbackTypeError;
+            }
+            [g notificationOccurred:t];
+#ifndef CN1_USE_ARC
+            [g release];
+#endif
+            return;
+        }
+        UIImpactFeedbackStyle style = UIImpactFeedbackStyleMedium;
+        if (type == CN1_HAPTIC_LIGHT) {
+            style = UIImpactFeedbackStyleLight;
+        } else if (type == CN1_HAPTIC_HEAVY) {
+            style = UIImpactFeedbackStyleHeavy;
+        } else if (type == CN1_HAPTIC_SOFT || type == CN1_HAPTIC_RIGID) {
+            if (@available(iOS 13.0, *)) {
+                style = type == CN1_HAPTIC_SOFT ? UIImpactFeedbackStyleSoft : UIImpactFeedbackStyleRigid;
+            }
+        }
+        UIImpactFeedbackGenerator *g = [[UIImpactFeedbackGenerator alloc] initWithStyle:style];
+        [g impactOccurred];
+#ifndef CN1_USE_ARC
+        [g release];
+#endif
+    });
+#endif
+}
+
+JAVA_FLOAT com_codename1_impl_ios_IOSFeatureNative_getScreenBrightness___R_float(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    return (JAVA_FLOAT)[UIScreen mainScreen].brightness;
+#else
+    return -1;
+#endif
+}
+
+#if TARGET_OS_IOS
+static CGFloat cn1SystemBrightness = -1;
+#endif
+
+void com_codename1_impl_ios_IOSFeatureNative_setScreenBrightness___float(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_FLOAT level) {
+#if TARGET_OS_IOS
+    dispatch_async(dispatch_get_main_queue(), ^{
+        // iOS has no per-window brightness: remember the system value the
+        // first time so a negative level can restore it.
+        if (level < 0) {
+            if (cn1SystemBrightness >= 0) {
+                [UIScreen mainScreen].brightness = cn1SystemBrightness;
+                cn1SystemBrightness = -1;
+            }
+            return;
+        }
+        if (cn1SystemBrightness < 0) {
+            cn1SystemBrightness = [UIScreen mainScreen].brightness;
+        }
+        [UIScreen mainScreen].brightness = level;
+    });
+#endif
+}
+
+#if TARGET_OS_IOS
+@interface CN1PhotoSaveTarget : NSObject
+@property (nonatomic, assign) int requestId;
+@end
+
+@implementation CN1PhotoSaveTarget
+- (void)saved:(id)item didFinishSavingWithError:(NSError *)error contextInfo:(void *)ctx {
+    com_codename1_impl_ios_IOSImplementation_mediaLibrarySaved___int_boolean(CN1_THREAD_GET_STATE_PASS_ARG self.requestId, error == nil ? JAVA_TRUE : JAVA_FALSE);
+    CFRelease((BRIDGE_CAST CFTypeRef)self);
+}
+@end
+#endif
+
+// UIKit's camera roll save functions need only the
+// NSPhotoLibraryAddUsageDescription string that PlatformFeatureCatalog adds
+// for com.codename1.media.MediaLibrary, and no framework beyond UIKit. The
+// catalog's string turns on INCLUDE_PHOTOLIBRARYADD_USAGE; without it the calls
+// are not compiled, so an app that never saves to the library does not
+// reference the API with no purpose string (ITMS-90683).
+void com_codename1_impl_ios_IOSFeatureNative_saveToPhotoLibrary___java_lang_String_boolean_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path, JAVA_BOOLEAN video, JAVA_INT requestId) {
+#if TARGET_OS_IOS && defined(INCLUDE_PHOTOLIBRARYADD_USAGE)
+    NSString *file = toNSString(CN1_THREAD_STATE_PASS_ARG path);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        CN1PhotoSaveTarget *target = [[CN1PhotoSaveTarget alloc] init];
+        target.requestId = requestId;
+        // Held until the completion selector releases it.
+        CFRetain((BRIDGE_CAST CFTypeRef)target);
+#if !__has_feature(objc_arc)
+        [target release];
+#endif
+        if (video) {
+            if (file == nil || !UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(file)) {
+                com_codename1_impl_ios_IOSImplementation_mediaLibrarySaved___int_boolean(CN1_THREAD_GET_STATE_PASS_ARG requestId, JAVA_FALSE);
+                CFRelease((BRIDGE_CAST CFTypeRef)target);
+                return;
+            }
+            UISaveVideoAtPathToSavedPhotosAlbum(file, target, @selector(saved:didFinishSavingWithError:contextInfo:), NULL);
+        } else {
+            UIImage *img = file == nil ? nil : [UIImage imageWithContentsOfFile:file];
+            if (img == nil) {
+                com_codename1_impl_ios_IOSImplementation_mediaLibrarySaved___int_boolean(CN1_THREAD_GET_STATE_PASS_ARG requestId, JAVA_FALSE);
+                CFRelease((BRIDGE_CAST CFTypeRef)target);
+                return;
+            }
+            UIImageWriteToSavedPhotosAlbum(img, target, @selector(saved:didFinishSavingWithError:contextInfo:), NULL);
+        }
+    });
+#else
+    com_codename1_impl_ios_IOSImplementation_mediaLibrarySaved___int_boolean(CN1_THREAD_GET_STATE_PASS_ARG requestId, JAVA_FALSE);
+#endif
+}
+
+JAVA_INT com_codename1_impl_ios_IOSFeatureNative_getBatteryLevel___R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    UIDevice *d = [UIDevice currentDevice];
+    if (!d.batteryMonitoringEnabled) {
+        d.batteryMonitoringEnabled = YES;
+    }
+    float level = d.batteryLevel;
+    if (level < 0) {
+        return -1;
+    }
+    return (JAVA_INT)(level * 100 + 0.5f);
+#else
+    return -1;
+#endif
+}
+
+JAVA_INT com_codename1_impl_ios_IOSFeatureNative_getBatteryState___R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    UIDevice *d = [UIDevice currentDevice];
+    if (!d.batteryMonitoringEnabled) {
+        d.batteryMonitoringEnabled = YES;
+    }
+    // Values mirror com.codename1.system.Battery.STATE_*.
+    switch (d.batteryState) {
+        case UIDeviceBatteryStateUnplugged: return 1;
+        case UIDeviceBatteryStateCharging: return 2;
+        case UIDeviceBatteryStateFull: return 3;
+        default: return 0;
+    }
+#else
+    return 0;
+#endif
+}
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isLowPowerMode___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    return [NSProcessInfo processInfo].lowPowerModeEnabled ? JAVA_TRUE : JAVA_FALSE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
 // ---- CoreMotion backed motion sensors (com.codename1.sensors) ----
 // These constants mirror MotionSensorManager.TYPE_*. iOS exposes the raw
 // accelerometer, gyroscope and magnetometer natively; the core derives the
@@ -12544,7 +12736,7 @@ void com_codename1_impl_ios_IOSNative_registerPush__(CN1_THREAD_STATE_MULTI_ARG 
                     [invocation getReturnValue:&settingsInstance];
 
                     // Retain an instance so it can live after quitting method and prevent crash :-)
-                    CFRetain((__bridge CFTypeRef)(settingsInstance));
+                    CFRetain((BRIDGE_CAST CFTypeRef)(settingsInstance));
 
                     // Finally call the desired method with proper settings
                     if (settingsInstance) {
@@ -14012,9 +14204,9 @@ SKPayment *paymentInstance = nil;
 NSObject *paymentDiscountInstance = nil;
 #endif
 
-#if defined(CN1_USE_STOREKIT) && (TARGET_OS_TV || TARGET_OS_OSX)
+#if defined(CN1_USE_STOREKIT) && (TARGET_OS_TV || TARGET_OS_OSX || TARGET_OS_WATCH)
 /*
- * Shared by the native macOS port, where the SDK marks the same selector unavailable.
+ * Shared by the native macOS port and the watch slice, where the SDK marks the same selector unavailable.
  * tvOS has no +[SKPayment paymentWithProductIdentifier:]: a payment can only be built from an
  * SKProduct, so the product is looked up first. A product the store does not return is reported
  * through the same itemPurchaseError callback a failed transaction uses. The request keeps this
@@ -14165,7 +14357,7 @@ void com_codename1_impl_ios_IOSNative_purchase___java_lang_String(CN1_THREAD_STA
         }
         
     }
-#if TARGET_OS_TV || TARGET_OS_OSX
+#if TARGET_OS_TV || TARGET_OS_OSX || TARGET_OS_WATCH
     NSString *tvSku = nsSku;
     NSObject *tvDiscount = paymentDiscountInstance;
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -24515,4 +24707,543 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isFairPlaySupported___R_boolean(CN
 JAVA_LONG com_codename1_impl_ios_IOSNative_createFairPlayVideoComponent___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_int_R_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT url, JAVA_OBJECT certificateUrl, JAVA_OBJECT licenseUrl, JAVA_OBJECT contentId, JAVA_OBJECT licenseHeaders, JAVA_INT onCompletionCallbackId) {
     return 0;
 }
+#endif
+
+// ---- Device services: SystemBars, Permissions, Apple Pay and AirPlay.
+
+// SystemBars. The style and the hidden flag are read by
+// CodenameOne_GLViewController's preferredStatusBarStyle and
+// prefersStatusBarHidden. A project that set ios.statusBarFG turns
+// view-controller based appearance off, so the legacy application call is
+// made instead.
+extern int cn1StatusBarStyle;
+extern BOOL cn1UserStatusBarHidden;
+
+#if TARGET_OS_IOS
+static BOOL cn1ViewControllerStatusBarAppearance() {
+    id v = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"UIViewControllerBasedStatusBarAppearance"];
+    return v == nil || [v boolValue];
+}
+#endif
+
+void com_codename1_impl_ios_IOSFeatureNative_setStatusBarStyleNative___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT style) {
+#if TARGET_OS_IOS
+    dispatch_async(dispatch_get_main_queue(), ^{
+        cn1StatusBarStyle = style;
+        if (cn1ViewControllerStatusBarAppearance()) {
+            [[CodenameOne_GLViewController instance] setNeedsStatusBarAppearanceUpdate];
+        } else {
+            UIStatusBarStyle s = UIStatusBarStyleDefault;
+            if (style == 1) {
+                s = UIStatusBarStyleLightContent;
+            } else if (style == 2) {
+                if (@available(iOS 13, *)) {
+                    s = UIStatusBarStyleDarkContent;
+                }
+            }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            [[UIApplication sharedApplication] setStatusBarStyle:s animated:YES];
+#pragma clang diagnostic pop
+        }
+    });
+#endif
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_setStatusBarHiddenNative___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN hidden) {
+#if TARGET_OS_IOS
+    dispatch_async(dispatch_get_main_queue(), ^{
+        cn1UserStatusBarHidden = hidden ? YES : NO;
+        if (cn1ViewControllerStatusBarAppearance()) {
+            [[CodenameOne_GLViewController instance] setNeedsStatusBarAppearanceUpdate];
+        } else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            [[UIApplication sharedApplication] setStatusBarHidden:(hidden ? YES : NO) withAnimation:UIStatusBarAnimationFade];
+#pragma clang diagnostic pop
+        }
+    });
+#endif
+}
+
+// Permissions. kind: 0 camera, 1 microphone, 2 photos, 3 location,
+// 4 location always, 5 notifications, 6 contacts. The answer is a
+// com.codename1.system.Permissions status: 0 unknown, 1 not determined,
+// 2 granted, 3 denied, 4 denied permanently, 5 limited. Only frameworks
+// every app links are called unconditionally; photos and notifications
+// compile in only under the feature defines that link their frameworks.
+#define CN1_PERM_UNKNOWN 0
+#define CN1_PERM_NOT_DETERMINED 1
+#define CN1_PERM_GRANTED 2
+#define CN1_PERM_DENIED 3
+#define CN1_PERM_DENIED_PERMANENTLY 4
+#define CN1_PERM_LIMITED 5
+
+#if defined(INCLUDE_PHOTOLIBRARY_USAGE) && defined(ENABLE_GALLERY_MULTISELECT) && defined(USE_PHOTOKIT_FOR_MULTIGALLERY)
+#define CN1_PERM_PHOTOS 1
+#endif
+#if defined(CN1_INCLUDE_NOTIFICATIONS2) || (defined(INCLUDE_CN1_PUSH2) && !TARGET_OS_WATCH)
+#define CN1_PERM_NOTIFICATIONS 1
+#endif
+
+// Each kind below is compiled only when the build declared its usage description
+// (the INCLUDE_*_USAGE defines IPhoneBuilder sets from the ios.NS*UsageDescription
+// hints), like the rest of this file. App Store Connect rejects a binary that
+// references the camera, microphone, location or contacts API without the matching
+// purpose string (ITMS-90683), whether or not the call is ever reached.
+#if TARGET_OS_IOS && defined(INCLUDE_CAMERA_USAGE)
+#define CN1_PERM_CAMERA 1
+#endif
+#if TARGET_OS_IOS && defined(INCLUDE_MICROPHONE_USAGE)
+#define CN1_PERM_MICROPHONE 1
+#endif
+#if TARGET_OS_IOS && defined(INCLUDE_LOCATION_USAGE)
+#define CN1_PERM_LOCATION 1
+#endif
+#if TARGET_OS_IOS && defined(INCLUDE_CONTACTS_USAGE)
+#define CN1_PERM_CONTACTS 1
+// The permission calls below are Contacts.framework (CNContactStore), not the
+// AddressBook API the rest of the contacts natives use. The import at the top of
+// the file is only there for the contact picker, so import it here under this
+// define; IPhoneBuilder links Contacts.framework with the same usage description.
+#import <Contacts/Contacts.h>
+#endif
+#ifdef CN1_PERM_LOCATION
+static CLLocationManager *cn1PermissionLocationManager = nil;
+#endif
+
+#if defined(CN1_PERM_CAMERA) || defined(CN1_PERM_MICROPHONE)
+static JAVA_INT cn1AvStatus(AVMediaType type) {
+    switch ([AVCaptureDevice authorizationStatusForMediaType:type]) {
+        case AVAuthorizationStatusNotDetermined: return CN1_PERM_NOT_DETERMINED;
+        case AVAuthorizationStatusAuthorized: return CN1_PERM_GRANTED;
+        default: return CN1_PERM_DENIED_PERMANENTLY;
+    }
+}
+#endif
+
+JAVA_INT com_codename1_impl_ios_IOSFeatureNative_permissionStatus___int_R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
+#if TARGET_OS_IOS
+    switch (kind) {
+        case 0:
+#ifdef CN1_PERM_CAMERA
+            return cn1AvStatus(AVMediaTypeVideo);
+#else
+            return CN1_PERM_UNKNOWN;
+#endif
+        case 1:
+#ifdef CN1_PERM_MICROPHONE
+            return cn1AvStatus(AVMediaTypeAudio);
+#else
+            return CN1_PERM_UNKNOWN;
+#endif
+        case 2:
+#ifdef CN1_PERM_PHOTOS
+            if (@available(iOS 14, *)) {
+                switch ([PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite]) {
+                    case PHAuthorizationStatusNotDetermined: return CN1_PERM_NOT_DETERMINED;
+                    case PHAuthorizationStatusAuthorized: return CN1_PERM_GRANTED;
+                    case PHAuthorizationStatusLimited: return CN1_PERM_LIMITED;
+                    default: return CN1_PERM_DENIED_PERMANENTLY;
+                }
+            }
+#endif
+            return CN1_PERM_UNKNOWN;
+        case 3:
+        case 4: {
+#ifndef CN1_PERM_LOCATION
+            return CN1_PERM_UNKNOWN;
+#else
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            CLAuthorizationStatus s = [CLLocationManager authorizationStatus];
+#pragma clang diagnostic pop
+            if (s == kCLAuthorizationStatusNotDetermined) {
+                return CN1_PERM_NOT_DETERMINED;
+            }
+            if (s == kCLAuthorizationStatusAuthorizedAlways) {
+                return CN1_PERM_GRANTED;
+            }
+            if (s == kCLAuthorizationStatusAuthorizedWhenInUse) {
+                return kind == 3 ? CN1_PERM_GRANTED : CN1_PERM_DENIED;
+            }
+            return CN1_PERM_DENIED_PERMANENTLY;
+#endif
+        }
+        case 5: {
+#ifdef CN1_PERM_NOTIFICATIONS
+            __block JAVA_INT result = CN1_PERM_UNKNOWN;
+            dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+            [[UNUserNotificationCenter currentNotificationCenter] getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings * _Nonnull settings) {
+                switch (settings.authorizationStatus) {
+                    case UNAuthorizationStatusNotDetermined: result = CN1_PERM_NOT_DETERMINED; break;
+                    case UNAuthorizationStatusDenied: result = CN1_PERM_DENIED_PERMANENTLY; break;
+                    case UNAuthorizationStatusProvisional: result = CN1_PERM_LIMITED; break;
+                    default: result = CN1_PERM_GRANTED; break;
+                }
+                dispatch_semaphore_signal(sem);
+            }];
+            dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5 * NSEC_PER_SEC)));
+            return result;
+#else
+            return CN1_PERM_UNKNOWN;
+#endif
+        }
+        case 6:
+#ifdef CN1_PERM_CONTACTS
+            switch ([CNContactStore authorizationStatusForEntityType:CNEntityTypeContacts]) {
+                case CNAuthorizationStatusNotDetermined: return CN1_PERM_NOT_DETERMINED;
+                case CNAuthorizationStatusAuthorized: return CN1_PERM_GRANTED;
+                case CNAuthorizationStatusDenied:
+                case CNAuthorizationStatusRestricted: return CN1_PERM_DENIED_PERMANENTLY;
+                default: return CN1_PERM_LIMITED;
+            }
+#else
+            return CN1_PERM_UNKNOWN;
+#endif
+        default:
+            return CN1_PERM_UNKNOWN;
+    }
+#else
+    return CN1_PERM_UNKNOWN;
+#endif
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_requestPermissionNative___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
+#if TARGET_OS_IOS
+    dispatch_async(dispatch_get_main_queue(), ^{
+        switch (kind) {
+            case 0:
+#ifdef CN1_PERM_CAMERA
+                [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo completionHandler:^(BOOL granted) {}];
+#endif
+                break;
+            case 1:
+#ifdef CN1_PERM_MICROPHONE
+                [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {}];
+#endif
+                break;
+            case 2:
+#ifdef CN1_PERM_PHOTOS
+                if (@available(iOS 14, *)) {
+                    [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite handler:^(PHAuthorizationStatus status) {}];
+                }
+#endif
+                break;
+            case 3:
+            case 4:
+#ifdef CN1_PERM_LOCATION
+                if (cn1PermissionLocationManager == nil) {
+                    cn1PermissionLocationManager = [[CLLocationManager alloc] init];
+                }
+                if (kind == 4) {
+                    [cn1PermissionLocationManager requestAlwaysAuthorization];
+                } else {
+                    [cn1PermissionLocationManager requestWhenInUseAuthorization];
+                }
+#endif
+                break;
+            case 5:
+#ifdef CN1_PERM_NOTIFICATIONS
+                [[UNUserNotificationCenter currentNotificationCenter] requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge) completionHandler:^(BOOL granted, NSError * _Nullable error) {}];
+#endif
+                break;
+            case 6: {
+#ifdef CN1_PERM_CONTACTS
+                CNContactStore *store = [[CNContactStore alloc] init];
+                [store requestAccessForEntityType:CNEntityTypeContacts completionHandler:^(BOOL granted, NSError * _Nullable error) {}];
+#ifndef CN1_USE_ARC
+                [store release];
+#endif
+#endif
+                break;
+            }
+            default:
+                break;
+        }
+    });
+#endif
+}
+
+// Whether requestPermissionNative can put a prompt on screen at all. iOS shows
+// none (and for the camera, microphone and contacts terminates the app) when
+// the Info.plist lacks the usage description, and none for a feature this
+// build did not compile in. IOSImplementation then answers at once instead of
+// polling for an answer that cannot come.
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_canPromptPermission___int_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
+#if TARGET_OS_IOS
+    NSString *key = nil;
+    switch (kind) {
+        case 0:
+#ifdef CN1_PERM_CAMERA
+            key = @"NSCameraUsageDescription"; break;
+#else
+            return JAVA_FALSE;
+#endif
+        case 1:
+#ifdef CN1_PERM_MICROPHONE
+            key = @"NSMicrophoneUsageDescription"; break;
+#else
+            return JAVA_FALSE;
+#endif
+        case 2:
+#ifdef CN1_PERM_PHOTOS
+            key = @"NSPhotoLibraryUsageDescription"; break;
+#else
+            return JAVA_FALSE;
+#endif
+#ifdef CN1_PERM_LOCATION
+        case 3: key = @"NSLocationWhenInUseUsageDescription"; break;
+        case 4: key = @"NSLocationAlwaysAndWhenInUseUsageDescription"; break;
+#else
+        case 3:
+        case 4: return JAVA_FALSE;
+#endif
+        case 5:
+#ifdef CN1_PERM_NOTIFICATIONS
+            return JAVA_TRUE;
+#else
+            return JAVA_FALSE;
+#endif
+        case 6:
+#ifdef CN1_PERM_CONTACTS
+            key = @"NSContactsUsageDescription"; break;
+#else
+            return JAVA_FALSE;
+#endif
+        default: return JAVA_FALSE;
+    }
+    id v = [[NSBundle mainBundle] objectForInfoDictionaryKey:key];
+    return ([v isKindOfClass:[NSString class]] && [(NSString *)v length] > 0) ? JAVA_TRUE : JAVA_FALSE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
+// AirPlay route picker for com.codename1.media.Cast. AVRoutePickerView has
+// no call that opens it, so the picker's own button is sent a tap.
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isAirPlaySupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS && defined(CN1_USE_AVKIT)
+    return JAVA_TRUE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_showAirPlayPicker___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS && defined(CN1_USE_AVKIT)
+    // Best effort: AVRoutePickerView has no public call that opens it, so the
+    // button it hosts is sent a tap. The answer is whether such a button was
+    // found; a future iOS that changes the view's insides answers false
+    // instead of claiming a picker that never appeared.
+    __block BOOL found = NO;
+    void (^work)(void) = ^{
+        UIView *host = [[CodenameOne_GLViewController instance] view];
+        AVRoutePickerView *picker = [[AVRoutePickerView alloc] initWithFrame:CGRectMake(0, 0, 1, 1)];
+        picker.alpha = 0.01;
+        [host addSubview:picker];
+        for (UIView *v in picker.subviews) {
+            if ([v isKindOfClass:[UIButton class]]) {
+                [(UIButton *)v sendActionsForControlEvents:UIControlEventTouchUpInside];
+                found = YES;
+                break;
+            }
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [picker removeFromSuperview];
+#ifndef CN1_USE_ARC
+            [picker release];
+#endif
+        });
+    };
+    if ([NSThread isMainThread]) {
+        work();
+    } else {
+        // Parked running no Java; the block touches no Java object.
+        CN1_YIELD_THREAD;
+        dispatch_sync(dispatch_get_main_queue(), work);
+        CN1_RESUME_THREAD;
+    }
+    return found ? JAVA_TRUE : JAVA_FALSE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
+// Apple Pay for com.codename1.payment.PlatformPay. Compiled in only when
+// IPhoneBuilder sees the API, which also links PassKit and writes the
+// in-app-payments entitlement. The result reaches
+// IOSImplementation.applePayResult as "ok:" plus the base64 of the payment
+// token's paymentData, "cancel", or "error:" plus a message.
+//#define CN1_INCLUDE_APPLEPAY
+#if defined(CN1_INCLUDE_APPLEPAY) && TARGET_OS_IOS
+#import <PassKit/PassKit.h>
+
+static NSArray *cn1ApplePayNetworks(NSString *csv) {
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *raw in [csv componentsSeparatedByString:@","]) {
+        NSString *n = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+        if ([n caseInsensitiveCompare:@"VISA"] == NSOrderedSame) {
+            [out addObject:PKPaymentNetworkVisa];
+        } else if ([n caseInsensitiveCompare:@"MASTERCARD"] == NSOrderedSame) {
+            [out addObject:PKPaymentNetworkMasterCard];
+        } else if ([n caseInsensitiveCompare:@"AMEX"] == NSOrderedSame) {
+            [out addObject:PKPaymentNetworkAmex];
+        } else if ([n caseInsensitiveCompare:@"DISCOVER"] == NSOrderedSame) {
+            [out addObject:PKPaymentNetworkDiscover];
+        } else if ([n caseInsensitiveCompare:@"JCB"] == NSOrderedSame) {
+            [out addObject:PKPaymentNetworkJCB];
+        } else if ([n caseInsensitiveCompare:@"INTERAC"] == NSOrderedSame) {
+            [out addObject:PKPaymentNetworkInterac];
+        }
+    }
+    return out;
+}
+
+static void cn1ApplePayDeliver(NSString *result) {
+    com_codename1_impl_ios_IOSImplementation_applePayResult___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG result));
+}
+
+// The sheet stays up, spinning, until the application reports whether it
+// charged the token (PlatformPay.Result.complete -> completeApplePay). The
+// completion block is kept until then; if no answer arrives within 30
+// seconds the sheet is completed as a failure, never as a success, because
+// nothing was charged that we know of. The port is built without ARC, so
+// every object here is retained and released by hand.
+@interface CN1ApplePayDelegate : NSObject <PKPaymentAuthorizationControllerDelegate> {
+    void (^pendingCompletion)(PKPaymentAuthorizationResult *result);
+}
+@property (nonatomic, assign) BOOL delivered;
+- (BOOL)completeWithSuccess:(BOOL)success;
+@end
+
+static CN1ApplePayDelegate *cn1ApplePayDelegate = nil;
+static PKPaymentAuthorizationController *cn1ApplePayController = nil;
+
+@implementation CN1ApplePayDelegate
+- (BOOL)completeWithSuccess:(BOOL)success {
+    if (pendingCompletion == nil) {
+        return NO;
+    }
+    void (^completion)(PKPaymentAuthorizationResult *result) = pendingCompletion;
+    pendingCompletion = nil;
+    PKPaymentAuthorizationResult *r = [[PKPaymentAuthorizationResult alloc]
+            initWithStatus:(success ? PKPaymentAuthorizationStatusSuccess : PKPaymentAuthorizationStatusFailure) errors:nil];
+    completion(r);
+#ifndef CN1_USE_ARC
+    [r release];
+    [completion release];
+#endif
+    return YES;
+}
+
+- (void)paymentAuthorizationController:(PKPaymentAuthorizationController *)controller
+                   didAuthorizePayment:(PKPayment *)payment
+                               handler:(void (^)(PKPaymentAuthorizationResult *result))completion {
+    self.delivered = YES;
+    [self completeWithSuccess:NO];
+    pendingCompletion = [completion copy];
+    // The copied block retains the delegate until the timeout has fired.
+    CN1ApplePayDelegate *me = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [me completeWithSuccess:NO];
+    });
+    NSString *token = [payment.token.paymentData base64EncodedStringWithOptions:0];
+    cn1ApplePayDeliver([@"ok:" stringByAppendingString:(token != nil ? token : @"")]);
+}
+
+- (void)paymentAuthorizationControllerDidFinish:(PKPaymentAuthorizationController *)controller {
+    [self completeWithSuccess:NO];
+    [controller dismissWithCompletion:nil];
+    if (!self.delivered) {
+        self.delivered = YES;
+        cn1ApplePayDeliver(@"cancel");
+    }
+    if (cn1ApplePayController == controller) {
+        cn1ApplePayController.delegate = nil;
+#ifndef CN1_USE_ARC
+        [cn1ApplePayController autorelease];
+        [cn1ApplePayDelegate autorelease];
+#endif
+        cn1ApplePayController = nil;
+        cn1ApplePayDelegate = nil;
+    }
+}
+
+#ifndef CN1_USE_ARC
+- (void)dealloc {
+    [pendingCompletion release];
+    [super dealloc];
+}
+#endif
+@end
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isApplePayAvailable___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT networks) {
+    if (networks == JAVA_NULL) {
+        return [PKPaymentAuthorizationController canMakePayments] ? JAVA_TRUE : JAVA_FALSE;
+    }
+    NSArray *n = cn1ApplePayNetworks(toNSString(CN1_THREAD_STATE_PASS_ARG networks));
+    return [PKPaymentAuthorizationController canMakePaymentsUsingNetworks:n] ? JAVA_TRUE : JAVA_FALSE;
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_requestApplePay___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT merchantId, JAVA_OBJECT country, JAVA_OBJECT currency, JAVA_OBJECT label, JAVA_OBJECT amount, JAVA_OBJECT networks) {
+    PKPaymentRequest *req = [[PKPaymentRequest alloc] init];
+    req.merchantIdentifier = toNSString(CN1_THREAD_STATE_PASS_ARG merchantId);
+    req.countryCode = toNSString(CN1_THREAD_STATE_PASS_ARG country);
+    req.currencyCode = toNSString(CN1_THREAD_STATE_PASS_ARG currency);
+    req.supportedNetworks = cn1ApplePayNetworks(toNSString(CN1_THREAD_STATE_PASS_ARG networks));
+    req.merchantCapabilities = PKMerchantCapability3DS;
+    NSDecimalNumber *total = [NSDecimalNumber decimalNumberWithString:toNSString(CN1_THREAD_STATE_PASS_ARG amount)];
+    req.paymentSummaryItems = @[[PKPaymentSummaryItem summaryItemWithLabel:toNSString(CN1_THREAD_STATE_PASS_ARG label) amount:total]];
+    // The block dispatch_async copies retains req; our own reference is
+    // released below.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (cn1ApplePayController != nil) {
+            // IOSImplementation refuses a second request while one is
+            // pending, so this is a stale pair; release it, never leak it.
+            cn1ApplePayController.delegate = nil;
+#ifndef CN1_USE_ARC
+            [cn1ApplePayController release];
+            [cn1ApplePayDelegate release];
+#endif
+            cn1ApplePayController = nil;
+            cn1ApplePayDelegate = nil;
+        }
+        CN1ApplePayDelegate *delegate = [[CN1ApplePayDelegate alloc] init];
+        PKPaymentAuthorizationController *controller = [[PKPaymentAuthorizationController alloc] initWithPaymentRequest:req];
+        cn1ApplePayDelegate = delegate;
+        cn1ApplePayController = controller;
+        controller.delegate = delegate;
+        [controller presentWithCompletion:^(BOOL presented) {
+            if (!presented && !delegate.delivered) {
+                delegate.delivered = YES;
+                cn1ApplePayDeliver(@"error:The Apple Pay sheet could not be shown");
+            }
+        }];
+    });
+#ifndef CN1_USE_ARC
+    [req release];
+#endif
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_completeApplePay___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN success) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [cn1ApplePayDelegate completeWithSuccess:(success ? YES : NO)];
+    });
+}
+
+#else
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSFeatureNative_isApplePayAvailable___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT networks) {
+    return JAVA_FALSE;
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_requestApplePay___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT merchantId, JAVA_OBJECT country, JAVA_OBJECT currency, JAVA_OBJECT label, JAVA_OBJECT amount, JAVA_OBJECT networks) {
+    // Mention keeps IOSImplementation.applePayResult alive for the
+    // dead-code pass: com_codename1_impl_ios_IOSImplementation_applePayResult___java_lang_String
+}
+
+void com_codename1_impl_ios_IOSFeatureNative_completeApplePay___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN success) {
+}
+
 #endif

@@ -158,9 +158,9 @@ with GET or an invalid value that defaults to GET. This restriction also applies
 to controls in fragments or controls linked to a form by its ID. Use a separate
 GET form for searches and previews. POST and dialog overrides remain supported.
 Form `enctype` and submit-control `formenctype` support
-`application/x-www-form-urlencoded` and `multipart/form-data`. Unsupported static
-encodings fail the build; unsupported dynamic values fail rendering. In particular,
-`text/plain` isn't supported by form binding.
+`application/x-www-form-urlencoded`, `multipart/form-data` and `text/plain`.
+Unsupported static encodings fail the build; unsupported dynamic values fail
+rendering.
 For requests outside forms, supply the existing token header explicitly. Defining
 HTML controllers doesn't enable a security chain automatically.
 

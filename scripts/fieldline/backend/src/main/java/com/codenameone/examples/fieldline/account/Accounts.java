@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.fieldline.account;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.appkit.server.Grants;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
@@ -298,8 +299,9 @@ public class Accounts {
     /// Every account, newest first, for the admin's list.
     @Transactional(readOnly = true)
     public List<UserDto> all() throws IOException {
-        List<Profile> everyone = new ArrayList<Profile>(profiles.findAll());
-        Collections.sort(everyone, (a, b) -> Long.compare(b.getCreatedAt(), a.getCreatedAt()));
+        // Sorted and capped by the database: each row costs a user-store read.
+        // Intentional cap: the admin list shows the newest 500 accounts (createdAt desc, username asc).
+        List<Profile> everyone = profiles.newest(new PageRequest(0, 500));
         List<UserDto> out = new ArrayList<UserDto>();
         for (Profile profile : everyone) {
             // One sign-in read per account: the user store answers for one

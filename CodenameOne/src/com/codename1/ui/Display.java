@@ -26,6 +26,8 @@ package com.codename1.ui;
 import com.codename1.analytics.Analytics;
 import com.codename1.annotations.Async;
 import com.codename1.annotations.JavaScriptDetached;
+import com.codename1.background.ForegroundService;
+import com.codename1.background.WorkRequest;
 import com.codename1.capture.VideoCaptureConstraints;
 import com.codename1.codescan.CodeScanner;
 import com.codename1.contacts.Contact;
@@ -36,20 +38,14 @@ import com.codename1.impl.PushDispatcher;
 import com.codename1.impl.CodenameOneThread;
 import com.codename1.impl.ImplementationFactory;
 import com.codename1.impl.VirtualKeyboardInterface;
-import com.codename1.io.filechooser.FileDialogResult;
-import com.codename1.io.filechooser.OpenFileRequest;
-import com.codename1.io.filechooser.SaveFileRequest;
 import com.codename1.io.Log;
 import com.codename1.io.Preferences;
 import com.codename1.io.Util;
+import com.codename1.io.filechooser.FileDialogResult;
+import com.codename1.io.filechooser.OpenFileRequest;
+import com.codename1.io.filechooser.SaveFileRequest;
 import com.codename1.l10n.L10NManager;
 import com.codename1.location.LocationManager;
-import com.codename1.printing.PrintResult;
-import com.codename1.printing.PrintResultListener;
-import com.codename1.security.Biometrics;
-import com.codename1.security.SecureStorage;
-import com.codename1.share.ShareResult;
-import com.codename1.share.ShareResultListener;
 import com.codename1.media.Media;
 import com.codename1.media.MediaRecorderBuilder;
 import com.codename1.media.VideoIO;
@@ -58,12 +54,16 @@ import com.codename1.notifications.LocalNotification;
 import com.codename1.notifications.NotificationChannelBuilder;
 import com.codename1.notifications.NotificationPermissionCallback;
 import com.codename1.notifications.NotificationPermissionRequest;
-import com.codename1.background.ForegroundService;
-import com.codename1.background.WorkRequest;
 import com.codename1.payment.Purchase;
 import com.codename1.plugin.PluginSupport;
 import com.codename1.plugin.event.IsGalleryTypeSupportedEvent;
 import com.codename1.plugin.event.OpenGalleryEvent;
+import com.codename1.printing.PrintResult;
+import com.codename1.printing.PrintResultListener;
+import com.codename1.security.Biometrics;
+import com.codename1.security.SecureStorage;
+import com.codename1.share.ShareResult;
+import com.codename1.share.ShareResultListener;
 import com.codename1.system.CrashReport;
 import com.codename1.ui.accessibility.AccessibilityManager;
 import com.codename1.ui.animations.Animation;
@@ -81,8 +81,8 @@ import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.util.EventDispatcher;
 import com.codename1.ui.util.ImageIO;
 import com.codename1.util.AsyncResource;
-import com.codename1.util.Simd;
 import com.codename1.util.RunnableWithResultSync;
+import com.codename1.util.Simd;
 import com.codename1.util.SuccessCallback;
 
 import java.io.IOException;
@@ -90,13 +90,13 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.Vector;
 import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.LinkedList;
 import java.util.Map;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.Vector;
 
 /// Central class for the API that manages rendering/events and is used to place top
 /// level components (`Form`) on the "display".
@@ -621,6 +621,17 @@ public final class Display extends CN1Constants {
             INSTANCE.dragPathTime = new long[INSTANCE.PATHLENGTH];
             com.codename1.util.StringUtil.setImplementation(impl);
             Util.setImplementation(impl);
+            com.codename1.desktop.DesktopNotifications.setImplementation(impl);
+            com.codename1.desktop.GlobalHotkeys.setImplementation(impl);
+            com.codename1.desktop.SystemTray.setImplementation(impl);
+            com.codename1.media.Cast.setImplementation(impl);
+            com.codename1.media.MediaLibrary.setImplementation(impl);
+            com.codename1.media.PictureInPicture.setImplementation(impl);
+            com.codename1.payment.PlatformPay.setImplementation(impl);
+            com.codename1.system.Battery.setImplementation(impl);
+            com.codename1.system.Permissions.setImplementation(impl);
+            com.codename1.system.ScreenBrightness.setImplementation(impl);
+            com.codename1.ui.plaf.DynamicColors.setImplementation(impl);
 
             // this can happen on some cases where an application was restarted etc...
             // generally its probably a bug but we can let it slide...
@@ -6696,6 +6707,11 @@ public final class Display extends CN1Constants {
     /// delivered `com.codename1.ui.events.ActionEvent` has the type `PostureChange`; query the new
     /// posture from `com.codename1.ui.DevicePosture#getInstance()`.
     ///
+    /// The current form already responds to these changes by itself, laying out again or
+    /// animating as its layouts ask (see `com.codename1.ui.layouts.Layout#getFoldBehavior()` and
+    /// `com.codename1.ui.Form#onFoldChanged(FoldState)`), so a listener is only needed for
+    /// changes a layout cannot express.
+    ///
     /// #### Parameters
     ///
     /// - `l`: the listener to add
@@ -6828,6 +6844,28 @@ public final class Display extends CN1Constants {
     /// the WebRTC bridge, or null
     public com.codename1.webrtc.spi.WebRtcBridge getWebRtcBridge() {
         return impl.getWebRtcBridge();
+    }
+
+    /// Returns the platform bridge used by the smart-POS peripherals in `com.codename1.pos` and by
+    /// `com.codename1.payment.terminal.intent.IntentPaymentTerminal`, or null when unsupported.
+    /// Internal -- application code uses those classes rather than this bridge directly.
+    ///
+    /// #### Returns
+    ///
+    /// the POS bridge, or null
+    public com.codename1.pos.spi.PosBridge getPosBridge() {
+        return impl.getPosBridge();
+    }
+
+    /// Returns the platform bridge used by `com.codename1.payment.terminal.tap.TapToPay` to read
+    /// a card with the device, or null when unsupported. Internal -- application code uses
+    /// `TapToPay` rather than this bridge directly.
+    ///
+    /// #### Returns
+    ///
+    /// the Tap to Pay bridge, or null
+    public com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
+        return impl.getTapToPayBridge();
     }
 
     /// Returns the platform bridge used by the `com.codename1.vpn` API to manage VPN
@@ -9477,6 +9515,20 @@ public final class Display extends CN1Constants {
     /// nonce. See `com.codename1.security.DeviceIntegrity#requestIntegrityToken(String)`.
     public AsyncResource<String> requestIntegrityToken(String nonce) {
         return impl.requestIntegrityToken(nonce);
+    }
+
+    /// Requests a Play Integrity token through the Standard request flow. See
+    /// `com.codename1.security.DeviceIntegrity#requestStandardIntegrityToken(String)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `requestHash`: a digest of the action being protected
+    ///
+    /// #### Returns
+    ///
+    /// an `AsyncResource` completing with the token or an error
+    public AsyncResource<String> requestStandardIntegrityToken(String requestHash) {
+        return impl.requestStandardIntegrityToken(requestHash);
     }
 
     /// Returns true if device-attestation (Play Integrity / App Attest) is supported and bundled.

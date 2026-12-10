@@ -29,11 +29,9 @@ import com.codename1.io.NetworkManager;
 import com.codename1.io.RequestAuthorizer;
 import com.codename1.io.Util;
 import com.codename1.security.Jwt;
-import com.codename1.security.SecureRandom;
 import com.codename1.ui.CN;
 import com.codename1.ui.Display;
 import com.codename1.util.AsyncResource;
-import com.codename1.util.Base64;
 import com.codename1.util.StringUtil;
 import com.codename1.util.SuccessCallback;
 import com.codename1.util.regex.StringReader;
@@ -119,6 +117,20 @@ public final class OidcClient {
     private String clientId;
     private String clientSecret;
     private String redirectUri;
+    /// The IPv4 loopback address a loopback redirect URI may name (RFC 8252, section 7.3).
+    private static final String LOOPBACK_ADDRESS = "127.0.0.1"; // NOPMD AvoidUsingHardCodedIP - the loopback interface, by definition
+    /// The loopback redirect URI used by default when the redirect URI is a
+    /// custom scheme and [#setLoopbackRedirectUri(String)] was not called.
+    public static final String DEFAULT_LOOPBACK_REDIRECT_URI = "http://127.0.0.1/oauth2redirect";
+    private static final String DEFAULT_LOOPBACK_PATH = "/oauth2redirect";
+    private String loopbackRedirectUri;
+    /// Whether [#setLoopbackRedirectUri(String)] was called, `null` included.
+    private boolean loopbackChosen;
+    private String loopbackHost;
+    private int loopbackPort;
+    private String loopbackPath;
+    /// How long a loopback sign-in waits for the browser to come back. A test shortens it.
+    long loopbackTimeoutMillis = 10L * 60L * 1000L;
     private String[] scopes;
     private String[] additionalAuthParams = new String[0];
     private String[] additionalTokenParams = new String[0];
@@ -242,6 +254,73 @@ public final class OidcClient {
         return this;
     }
 
+    /// Signs in through the user's default browser on platforms that can
+    /// listen on the loopback interface -- JavaSE, so the simulator and
+    /// desktop apps -- instead of an in-app window, as command-line tools do
+    /// (RFC 8252 section 7.3). [#authorize()] listens on `127.0.0.1`, opens
+    /// the browser, and the provider redirects it back to this URI with the
+    /// port the listener bound. Elsewhere, and where
+    /// [SystemBrowser#isLoopbackAvailable()] is `false`, [#setRedirectUri(String)]
+    /// is used as before.
+    ///
+    /// The provider must accept a loopback redirect for this client, on any
+    /// port when the URI names none.
+    ///
+    /// When this is never called, a client whose [#setRedirectUri(String)]
+    /// is a custom scheme (`com.example.app:/oauth2redirect`) signs in this way
+    /// with [#DEFAULT_LOOPBACK_REDIRECT_URI]: an embedded window cannot be
+    /// sent to a custom scheme. A client with an `http` or `https` redirect
+    /// URI keeps the in-app window unless this is called.
+    ///
+    /// #### Parameters
+    ///
+    /// - `loopbackRedirectUri`: `http://127.0.0.1/<path>` or
+    ///   `http://localhost/<path>`, optionally with a port, and with no
+    ///   query or fragment. `null` turns the loopback sign-in off, the default
+    ///   for a custom-scheme redirect URI included.
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: if the URI is not such an address.
+    public OidcClient setLoopbackRedirectUri(String loopbackRedirectUri) {
+        if (loopbackRedirectUri == null) {
+            this.loopbackRedirectUri = null;
+            this.loopbackChosen = true;
+            return this;
+        }
+        String prefix = "http://";
+        if (!loopbackRedirectUri.startsWith(prefix) || loopbackRedirectUri.indexOf('?') >= 0
+                || loopbackRedirectUri.indexOf('#') >= 0) {
+            throw new IllegalArgumentException("A loopback redirect URI is http://127.0.0.1/<path> "
+                    + "or http://localhost/<path>, with no query or fragment: " + loopbackRedirectUri);
+        }
+        String rest = loopbackRedirectUri.substring(prefix.length());
+        int slash = rest.indexOf('/');
+        String authority = slash < 0 ? rest : rest.substring(0, slash);
+        String path = slash < 0 ? "/" : rest.substring(slash);
+        int colon = authority.indexOf(':');
+        String host = colon < 0 ? authority : authority.substring(0, colon);
+        int port = 0;
+        if (colon >= 0) {
+            try {
+                port = Integer.parseInt(authority.substring(colon + 1));
+            } catch (NumberFormatException e) {
+                port = -1;
+            }
+        }
+        if (!(LOOPBACK_ADDRESS.equals(host) || "localhost".equalsIgnoreCase(host)) || port < 0 || port > 65535
+                || (colon >= 0 && port == 0)) {
+            throw new IllegalArgumentException("A loopback redirect URI is http://127.0.0.1/<path> "
+                    + "or http://localhost/<path>, with no query or fragment: " + loopbackRedirectUri);
+        }
+        this.loopbackRedirectUri = loopbackRedirectUri;
+        this.loopbackChosen = true;
+        this.loopbackHost = host;
+        this.loopbackPort = port;
+        this.loopbackPath = path;
+        return this;
+    }
+
     public OidcClient setScopes(String... scopes) {
         if (scopes == null) {
             this.scopes = null;
@@ -344,12 +423,31 @@ public final class OidcClient {
     /// the token set or errors with [OidcException] (e.g. `USER_CANCELLED`,
     /// `STATE_MISMATCH`).
     public AsyncResource<OidcTokens> authorize() {
+        boolean useLoopback;
+        String host = loopbackHost;
+        int port = loopbackPort;
+        String path = loopbackPath;
+        if (loopbackChosen) {
+            useLoopback = loopbackRedirectUri != null;
+        } else {
+            useLoopback = isCustomScheme(redirectUri);
+            host = LOOPBACK_ADDRESS;
+            port = 0;
+            path = DEFAULT_LOOPBACK_PATH;
+        }
+        if (useLoopback) {
+            OidcLoopbackRedirect loopback = SystemBrowser.getLoopbackProvider();
+            if (loopback != null && loopback.isSupported()) {
+                requireClient();
+                return authorizeLoopback(loopback, host, port, path);
+            }
+        }
         requireConfigured();
         final AsyncResource<OidcTokens> out = new AsyncResource<OidcTokens>();
         final PkceChallenge pkce = PkceChallenge.generate();
-        final String state = randomToken(16);
-        final String nonce = randomToken(16);
-        String authUrl = buildAuthorizationUrl(state, nonce, pkce);
+        final String state = Util.randomToken(16);
+        final String nonce = Util.randomToken(16);
+        String authUrl = buildAuthorizationUrl(redirectUri, state, nonce, pkce);
         SystemBrowser.authenticate(authUrl, redirectUri)
                 .ready(new SuccessCallback<String>() {
                     @Override
@@ -364,6 +462,105 @@ public final class OidcClient {
                     }
                 });
         return out;
+    }
+
+    /// [#authorize()] through the default browser: listen, send the browser
+    /// to the provider, wait for it to come back, then exchange the code
+    /// with the redirect URI the listener answered.
+    private AsyncResource<OidcTokens> authorizeLoopback(final OidcLoopbackRedirect loopback, final String host,
+                                                        final int port, final String path) {
+        final LoopbackSignIn out = new LoopbackSignIn();
+        final PkceChallenge pkce = PkceChallenge.generate();
+        final String state = Util.randomToken(16);
+        final String nonce = Util.randomToken(16);
+        final long timeout = loopbackTimeoutMillis;
+        Runnable task = new Runnable() {
+            @Override
+            public void run() {
+                final OidcLoopbackRedirect.Listener listener;
+                try {
+                    listener = loopback.listen(host, port, path);
+                } catch (Throwable t) {
+                    out.error(new OidcException(OidcException.TRANSPORT_ERROR,
+                            "Couldn't listen for the sign-in on " + host + ": " + t.getMessage(), t));
+                    return;
+                }
+                if (!out.attach(listener)) {
+                    return;
+                }
+                final String redirect = listener.getRedirectUri();
+                String result;
+                try {
+                    result = listener.await(buildAuthorizationUrl(redirect, state, nonce, pkce), timeout);
+                } catch (Throwable t) {
+                    out.error(new OidcException(OidcException.TRANSPORT_ERROR,
+                            "The sign-in in the browser failed: " + t.getMessage(), t));
+                    return;
+                } finally {
+                    listener.close();
+                }
+                if (out.isDone()) {
+                    return;
+                }
+                if (result == null) {
+                    out.error(new OidcException(OidcException.USER_CANCELLED,
+                            "The sign-in in the browser didn't finish"));
+                    return;
+                }
+                final String redirectUrl = result;
+                CN.callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        handleRedirect(redirectUrl, redirect, state, nonce, pkce, out);
+                    }
+                });
+            }
+        };
+        new Thread(task, "OidcLoopback").start();
+        return out;
+    }
+
+    /// Whether `uri` names a scheme other than `http` and `https`, as a mobile
+    /// app's redirect URI does.
+    static boolean isCustomScheme(String uri) {
+        if (uri == null || uri.indexOf(':') <= 0) {
+            return false;
+        }
+        String scheme = SystemBrowser.schemeOf(uri);
+        return !"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme);
+    }
+
+    /// A loopback sign-in's result. Cancelling it stops its listener, which
+    /// ends the wait for the browser: [AsyncResource#cancel(boolean)] runs no
+    /// callbacks, so the listener is closed here.
+    private static final class LoopbackSignIn extends AsyncResource<OidcTokens> {
+        private OidcLoopbackRedirect.Listener listener;
+
+        /// Keeps `l` to close on cancel. Returns `false`, having closed it,
+        /// when the sign-in was cancelled before it started listening.
+        boolean attach(OidcLoopbackRedirect.Listener l) {
+            synchronized (this) {
+                if (!isCancelled()) {
+                    listener = l;
+                    return true;
+                }
+            }
+            l.close();
+            return false;
+        }
+
+        @Override
+        public boolean cancel(boolean mayInterruptIfRunning) {
+            boolean cancelled = super.cancel(mayInterruptIfRunning);
+            OidcLoopbackRedirect.Listener l;
+            synchronized (this) {
+                l = listener;
+            }
+            if (l != null) {
+                l.close();
+            }
+            return cancelled;
+        }
     }
 
     /// Exchanges a stored refresh token for a fresh access token. Pass the
@@ -892,11 +1089,15 @@ public final class OidcClient {
     // internals
 
     private void requireConfigured() {
-        if (clientId == null) {
-            throw new IllegalStateException("clientId is required");
-        }
+        requireClient();
         if (redirectUri == null) {
             throw new IllegalStateException("redirectUri is required");
+        }
+    }
+
+    private void requireClient() {
+        if (clientId == null) {
+            throw new IllegalStateException("clientId is required");
         }
         if (configuration.getAuthorizationEndpoint() == null) {
             throw new IllegalStateException("authorizationEndpoint missing from configuration");
@@ -914,12 +1115,12 @@ public final class OidcClient {
         return issuer + "|" + clientId;
     }
 
-    private String buildAuthorizationUrl(String state, String nonce, PkceChallenge pkce) {
+    private String buildAuthorizationUrl(String redirect, String state, String nonce, PkceChallenge pkce) {
         StringBuilder b = new StringBuilder(configuration.getAuthorizationEndpoint());
         b.append(configuration.getAuthorizationEndpoint().indexOf('?') >= 0 ? '&' : '?');
         appendParam(b, "response_type", "code");
         appendParam(b, "client_id", clientId);
-        appendParam(b, "redirect_uri", redirectUri);
+        appendParam(b, "redirect_uri", redirect);
         if (scopes != null && scopes.length > 0) {
             appendParam(b, "scope", join(scopes));
         }
@@ -947,6 +1148,18 @@ public final class OidcClient {
     }
 
     void handleRedirect(String redirectUrl,
+                                String expectedState,
+                                String expectedNonce,
+                                PkceChallenge pkce,
+                                final AsyncResource<OidcTokens> out) {
+        handleRedirect(redirectUrl, redirectUri, expectedState, expectedNonce, pkce, out);
+    }
+
+    /// Reads the authorization response that arrived at `redirect`, and
+    /// exchanges its code with that same redirect URI, as the token endpoint
+    /// requires (RFC 6749 section 4.1.3).
+    void handleRedirect(String redirectUrl,
+                                String redirect,
                                 String expectedState,
                                 String expectedNonce,
                                 PkceChallenge pkce,
@@ -994,10 +1207,11 @@ public final class OidcClient {
                     "Authorization redirect was missing the 'code' parameter"));
             return;
         }
-        exchangeCode(code, expectedNonce, pkce, out);
+        exchangeCode(code, redirect, expectedNonce, pkce, out);
     }
 
     private void exchangeCode(String code,
+                              String redirect,
                               final String expectedNonce,
                               PkceChallenge pkce,
                               final AsyncResource<OidcTokens> out) {
@@ -1009,7 +1223,7 @@ public final class OidcClient {
         Map<String, String> args = new HashMap<String, String>();
         args.put("grant_type", "authorization_code");
         args.put("code", code);
-        args.put("redirect_uri", redirectUri);
+        args.put("redirect_uri", redirect);
         args.put("code_verifier", pkce.getVerifier());
         appendBaseTokenArgs(args);
         postToTokenEndpoint(args, null, expectedNonce, out);
@@ -1393,21 +1607,6 @@ public final class OidcClient {
                 b.append(' ');
             }
             b.append(items[i]);
-        }
-        return b.toString();
-    }
-
-    private static String randomToken(int byteLength) {
-        byte[] bytes = SecureRandom.bytes(byteLength);
-        String s = Base64.encodeUrlSafe(bytes);
-        StringBuilder b = new StringBuilder(s.length());
-        int len = s.length();
-        for (int i = 0; i < len; i++) {
-            char c = s.charAt(i);
-            if (c == '=' || c == '\n' || c == '\r') {
-                continue;
-            }
-            b.append(c);
         }
         return b.toString();
     }

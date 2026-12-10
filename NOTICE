@@ -89,6 +89,19 @@ Duke was created by Joe Palrang and open-sourced by Sun Microsystems, Inc. on
   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
+ZXing
+================================================================================
+
+CodenameOne/src/com/codename1/qrcode/Pdf417Encoder.java and AztecEncoder.java
+are rewrites for Codename One of the PDF417 and Aztec encoders of ZXing
+(https://github.com/zxing/zxing), Copyright 2006 Jeremias Maerki in part and
+ZXing authors in part. The PDF417 codeword pattern table is ZXing's. The
+original copyright and license notices are retained in each source file.
+
+ZXing is distributed under the Apache License, Version 2.0:
+http://www.apache.org/licenses/LICENSE-2.0
+
+================================================================================
 ASM
 ================================================================================
 
@@ -164,6 +177,22 @@ Papercut sample fonts (GochiHand-Regular.ttf, PatrickHand-Regular.ttf)
   Gochi Hand by Juan Pablo del Peral (Huerta Tipografica) and Patrick Hand
   by Patrick Wagesreiter, licensed under the SIL Open Font License 1.1; the
   licence text is in scripts/papercut/common/src/main/css/fonts/OFL.txt.
+
+Ledge sample font (LilitaOne-Regular.ttf)
+  Lilita One, Copyright (c) 2011 Juan Montoreano, with Reserved Font Name
+  Lilita, licensed under the SIL Open Font License 1.1; the licence text is in
+  scripts/ledge/common/src/main/css/fonts/OFL.txt. Every image and sound in
+  the Ledge sample is drawn or synthesised by scripts/ledge/tools/make-art.py.
+
+Platformer gallery assets (scripts/platformer-gallery)
+  model_knight.glb, model_skeleton_minion.glb and model_skeleton_warrior.glb
+  are from KayKit Character Pack: Adventurers and Character Pack: Skeletons by
+  Kay Lousberg (www.kaylousberg.com), released under CC0 1.0, repacked by
+  scripts/platformer-gallery/tools/pack-models.py. LilitaOne-Regular.ttf is
+  Lilita One, Copyright (c) 2011 Juan Montoreano, with Reserved Font Name
+  Lilita, under the SIL Open Font License 1.1; the licence text is in
+  scripts/platformer-gallery/common/src/main/css/fonts/OFL.txt. The other
+  images are drawn by the scripts in scripts/platformer-gallery/tools.
 
 ================================================================================
 .NET Standard reference assembly

@@ -4652,10 +4652,29 @@ int keyboardHeight;
 
 
 BOOL prefersStatusBarHidden = NO;
+// com.codename1.ui.SystemBars: the hidden flag the application asked for, kept
+// apart from prefersStatusBarHidden, which the keyboard code resets, and the
+// SystemBars.STYLE_* constant (0 default, 1 light content, 2 dark content).
+BOOL cn1UserStatusBarHidden = NO;
+int cn1StatusBarStyle = 0;
 
 - (BOOL) prefersStatusBarHidden {
-    return prefersStatusBarHidden;
+    return prefersStatusBarHidden || cn1UserStatusBarHidden;
 }
+
+#if !TARGET_OS_TV
+- (UIStatusBarStyle) preferredStatusBarStyle {
+    if (cn1StatusBarStyle == 1) {
+        return UIStatusBarStyleLightContent;
+    }
+    if (cn1StatusBarStyle == 2) {
+        if (@available(iOS 13, *)) {
+            return UIStatusBarStyleDarkContent;
+        }
+    }
+    return UIStatusBarStyleDefault;
+}
+#endif
 
 
 - (void)keyboardWillShow:(NSNotification *)n

@@ -41,12 +41,20 @@
 //  API_UNAVAILABLE(watchos). Exclude watchOS explicitly as well as checking
 //  for the header; watchOS retains the "no hinge" answers.
 //
+//  tvOS is excluded the same way, and for a worse reason: @available(iOS 27.1, *)
+//  is TRUE on tvOS -- the `*` matches every other platform at any version -- so
+//  the fences below do not stop a tvOS slice, and the Apple TV runtime does not
+//  implement -[UIView reservedRegionsOfKind:options:]. The app died at launch
+//  with NSInvalidArgumentException (unrecognized selector). The runtime checks
+//  in cn1HingeStart and cn1HingeRefreshRegionOnMain are the second line for any
+//  other platform where the availability fence answers yes and the API is absent.
+//
 
 #import "CodenameOne_GLViewController.h"
 #import "CN1Hinge.h"
 #import <TargetConditionals.h>
 
-#if !TARGET_OS_WATCH && __has_include(<UIKit/UIHingeInteraction.h>)
+#if !TARGET_OS_WATCH && !TARGET_OS_TV && __has_include(<UIKit/UIHingeInteraction.h>)
 #define CN1_HAS_HINGE_SDK 1
 #import <UIKit/UIKit.h>
 #import <UIKit/UIHinge.h>
@@ -199,6 +207,13 @@ static void cn1HingeRefreshRegionOnMain(void) API_AVAILABLE(ios(27.1)) {
         cn1HingePublishRegion(0, 0, 0, 0, 0);
         return;
     }
+    if (NSClassFromString(@"UIViewReservedRegionKind") == nil
+            || ![view respondsToSelector:@selector(reservedRegionsOfKind:options:)]) {
+        // The availability fence passed but this runtime lacks the API (see the
+        // file header): no division region, never an exception.
+        cn1HingePublishRegion(0, 0, 0, 0, 0);
+        return;
+    }
     CGFloat scale = cn1HingeScale(view);
     UIViewReservedRegionKind *division = [UIViewReservedRegionKind divisionRegionKind];
     // Including inactive regions answers "does this display divide at all",
@@ -246,6 +261,13 @@ void cn1HingeStart(void) {
         // fence here would pass on 27.0 and then message a class that does
         // not exist there.
         if (@available(iOS 27.1, *)) {
+            if (NSClassFromString(@"UIHingeInteraction") == nil) {
+                // Fence passed, class absent: a platform with no hinges.
+                // Installed means "nothing more to do", so later calls stay a
+                // load and a branch.
+                cn1HingeInstalled = true;
+                return;
+            }
             UIView *view = cn1HingeRootView();
             if (view == nil) {
                 return;

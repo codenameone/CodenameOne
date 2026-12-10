@@ -13,6 +13,7 @@ name: Initializr downloads (released framework)
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/initializr-e2e.yml'
       - 'scripts/initializr/**'
@@ -24,6 +25,8 @@ on:
       - 'scripts/bazaar/common/src/test/**'
       - 'scripts/skirmish/common/src/test/**'
       - 'scripts/papercut/common/src/test/**'
+      - 'scripts/ledge/common/src/test/**'
+      - 'scripts/tells/common/src/test/**'
       - 'scripts/dash/common/src/test/**'
       - 'scripts/parley/common/src/test/**'
       - 'scripts/reel/common/src/test/**'
@@ -49,20 +52,21 @@ jobs:
   # fail as a whole, so nothing here runs until Golden capture
   # (golden-capture.yml) has committed them.
   golden-plan:
+    if: github.event.pull_request.draft != true
     uses: ./.github/workflows/golden-plan.yml
     permissions:
       contents: read
 
   download:
     needs: golden-plan
-    if: needs.golden-plan.outputs.run == 'true'
+    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
     name: ${{ matrix.template }} (JDK ${{ matrix.java }})
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        template: [BAREBONES, KOTLIN, WAYLINE, SAVOR, SKIRMISH, DASH, SPLAT, PAPERCUT, PARLEY, BASTION, REEL, PULSE, SLATE, FIELDLINE, BAZAAR]
+        template: [BAREBONES, KOTLIN, WAYLINE, SAVOR, SKIRMISH, DASH, SPLAT, PAPERCUT, PARLEY, BASTION, REEL, PULSE, SLATE, FIELDLINE, BAZAAR, LEDGE, TELLS]
         java: ['17']
         # Developers download on current JDKs too: Kotlin 1.6.0 crashed on 25
         # ("IllegalArgumentException: 25") while every 17 leg was green.

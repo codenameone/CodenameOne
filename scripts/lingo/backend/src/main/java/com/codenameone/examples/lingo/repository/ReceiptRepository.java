@@ -19,6 +19,8 @@
 package com.codenameone.examples.lingo.repository;
 
 import com.codename1.orm.repository.CrudRepository;
+import com.codename1.orm.repository.Param;
+import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.lingo.domain.Receipt;
 import java.util.List;
@@ -28,4 +30,8 @@ public interface ReceiptRepository extends CrudRepository<Receipt, String> {
     List<Receipt> findByUsernameOrderByCreatedAtDesc(String username);
     List<Receipt> findByCreatorOrderByCreatedAtDesc(String creator);
     boolean existsByUsernameAndKindAndTargetId(String username, String kind, String targetId);
+
+    /// The ids of everything of `kind` a user bought.
+    @Query("select r.targetId from Receipt r where r.username = :u and r.kind = :k")
+    List<String> targetsOf(@Param("u") String username, @Param("k") String kind);
 }

@@ -183,6 +183,12 @@ Scaffold a scene with `mvn cn1:create-game-scene -DclassName=com.example.Level1 
 `mvn cn1:gamebuilder` (the standalone level/map editor; Java-17 CN1 projects only). In a Gradle
 project the editor is `./gradlew gameBuilder`; the scene scaffold is a Maven goal only for now.
 
+## Platformers
+
+For a platformer use the engine in `com.codename1.gaming.platformer` instead of
+building one on `GameView`: see `platformer.md`, `platformer-levels.md` and
+`platformer-art.md`, and the Ledge template (`scripts/ledge`).
+
 ## Platform support
 
 The gaming API is part of `codenameone-core` — no extra dependency, no build hint. Rendering uses the platform GPU backend (OpenGL ES on Android, Metal on iOS, WebGL on web, OpenGL/software on the simulator) and degrades gracefully where 3D is unavailable. Box2D physics is pure Java and identical everywhere.

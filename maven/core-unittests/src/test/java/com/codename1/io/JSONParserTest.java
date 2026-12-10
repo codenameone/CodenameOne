@@ -134,4 +134,22 @@ class JSONParserTest {
         assertEquals(5L, result.get("count"));
         assertEquals(Boolean.TRUE, result.get("on"));
     }
+
+    @Test
+    void numberValueSeesEveryNumberAsWrittenAndStoresWhatItAnswers() throws IOException {
+        final List<String> seen = new java.util.ArrayList<String>();
+        JSONParser parser = new JSONParser() {
+            @Override
+            protected Object numberValue(String text) {
+                seen.add(text);
+                return text.indexOf('.') >= 0 ? "exact:" + text : null;
+            }
+        };
+        parser.setUseLongsInstance(true);
+        Map<String, Object> m = parser.parseJSON(new StringReader("{\"a\":0.1,\"b\":[7,2.50],\"c\":3}"));
+        assertEquals("exact:0.1", m.get("a"));
+        assertEquals(java.util.Arrays.asList(Long.valueOf(7), "exact:2.50"), m.get("b"));
+        assertEquals(Long.valueOf(3), m.get("c"));
+        assertEquals(java.util.Arrays.asList("0.1", "7", "2.50", "3"), seen);
+    }
 }

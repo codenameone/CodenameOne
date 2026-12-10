@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Keep an Initializr full-stack template aligned with its sample (--write to update).
 
-    python3 scripts/sync-initializr-template.py wayline|savor|bazaar|skirmish|dash|splat|papercut|parley|bastion|reel|pulse|slate|fieldline|lingo [--write]
+    python3 scripts/sync-initializr-template.py wayline|savor|bazaar|skirmish|dash|splat|papercut|ledge|tells|parley|bastion|reel|pulse|slate|fieldline|lingo|plaza [--write]
 
 scripts/<name> is the project CI builds and tests. The Initializr offers the same
 project as a template, from five resources this script derives from it:
@@ -48,7 +48,7 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 # The samples the Initializr offers as full-stack templates. Each is a project
 # under scripts/ whose Java package is com.codenameone.examples.<name>.
-SAMPLES = ('wayline', 'savor', 'bazaar', 'skirmish', 'dash', 'splat', 'papercut', 'parley', 'bastion', 'reel', 'pulse', 'slate', 'fieldline', 'lingo')
+SAMPLES = ('wayline', 'savor', 'bazaar', 'skirmish', 'dash', 'splat', 'papercut', 'ledge', 'tells', 'parley', 'bastion', 'reel', 'pulse', 'slate', 'fieldline', 'lingo', 'plaza')
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 if len(args) != 1 or args[0] not in SAMPLES:
     raise SystemExit('usage: sync-initializr-template.py ' + '|'.join(SAMPLES) + ' [--write]')
@@ -121,7 +121,10 @@ def expected():
     # Server scripts stay in the sample, where this tree's plugin builds them,
     # and join the template once a release reads those directories.
     modules.update(tree(sample / 'backend', 'backend/', skip=(
-        'target', 'src/main/resources/db/migration/oracle',
+        # data is what a backend run writes (the database, uploaded media);
+        # it is never committed, and a template built from a checkout that
+        # had run the server carried it.
+        'target', 'data', 'src/main/resources/db/migration/oracle',
         'src/main/resources/db/migration/sqlserver',
         # Bazaar's end-to-end test of its sample third-party app; it builds
         # only beside ../sample-app, which the template does not carry.

@@ -127,7 +127,6 @@ port|Ports/iOSPort/nativeSources/NetworkConnectionImpl.m|-Wshorten-64-to-32|impl
 port|Ports/iOSPort/nativeSources/Renderer.c|-Wunused-function|unused function ?|4 instance(s) when the baseline was written; not yet triaged
 port|Ports/iOSPort/nativeSources/ResetAffine.m|-Wobjc-designated-initializers|designated initializer missing a ? call to a designated initializer of the super class|2 instance(s) when the baseline was written; not yet triaged
 port|Ports/iOSPort/nativeSources/SocketImpl.m|-Wshorten-64-to-32|implicit conversion loses integer precision: ? (aka ?) to ?|2 instance(s) when the baseline was written; not yet triaged
-port|Ports/iOSPort/nativeSources/SocketImpl.m|-Wunused-variable|unused variable ?|2 instance(s) when the baseline was written; not yet triaged
 port|Ports/iOSPort/nativeSources/UIWebViewEventDelegate.m|-Wdeprecated-declarations|? is deprecated: first deprecated in iOS ? - Provide a custom network activity UI in your app if desired.|3 instance(s) when the baseline was written; not yet triaged
 port|Ports/iOSPort/nativeSources/UIWebViewEventDelegate.m|-Wshorten-64-to-32|implicit conversion loses integer precision: ? (aka ?) to ? (aka ?)|1 instance(s) when the baseline was written; not yet triaged
 port|Ports/iOSPort/nativeSources/UIWebViewEventDelegate.m|-Wunused-variable|unused variable ?|1 instance(s) when the baseline was written; not yet triaged

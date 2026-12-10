@@ -22,6 +22,7 @@ import com.codename1.appkit.server.Grants;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.backend.security.GrantedAuthority;
 import com.codename1.backend.security.core.userdetails.JdbcUserDetailsManager;
 import com.codename1.backend.security.core.userdetails.User;
@@ -42,7 +43,6 @@ import com.codenameone.examples.lingo.repository.ProfileRepository;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 
@@ -279,11 +279,16 @@ public class Accounts {
         }
     }
 
-    /// Every account, newest first, for the admin's list.
+    /// The most accounts the admin's list shows.
+    static final int ADMIN_LIST = 500;
+
+    /// The newest accounts, newest first, for the admin's list.
     @Transactional(readOnly = true)
     public List<UserDto> all() throws IOException {
-        List<Profile> everyone = new ArrayList<Profile>(profiles.findAll());
-        Collections.sort(everyone, (a, b) -> Long.compare(b.getCreatedAt(), a.getCreatedAt()));
+        // Sorted and capped in SQL: the sign-in read below is one per row, so
+        // the list costs ADMIN_LIST rows, not every account ever made.
+        // Intentional cap: the admin list shows the newest ADMIN_LIST accounts (createdAt desc, username asc).
+        List<Profile> everyone = profiles.newest(new PageRequest(0, ADMIN_LIST));
         List<UserDto> out = new ArrayList<UserDto>();
         for (Profile profile : everyone) {
             // One sign-in read per account: the user store answers for one

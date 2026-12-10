@@ -219,6 +219,15 @@ class HttpBodiesTest {
     }
 
     @Test
+    @DisplayName("a text/plain form's name=value lines are read by param(), unescaped")
+    void textPlainFormFieldsAreParameters() throws Exception {
+        start(null);
+        HttpURLConnection c = post("/param", "text/plain; charset=UTF-8",
+                "a=one+two%21=x\r\nnoise\r\nb=fromForm\r\n".getBytes("UTF-8"), null);
+        assertEquals("one+two%21=x,fromForm", new String(read(c.getInputStream()), "UTF-8"));
+    }
+
+    @Test
     @DisplayName("CORS answers an allowed origin's preflight and tags its responses")
     void corsPreflightAndResponses() throws Exception {
         Properties p = new Properties();

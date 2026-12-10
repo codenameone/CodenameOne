@@ -831,8 +831,12 @@ public final class Database {
         return rendered;
     }
 
-    /// False only for a statement that cannot be CREATE or DROP: one starting,
-    /// after blanks, with neither verb nor a comment that could precede one.
+    /// False only for a statement Dialect.conditionalDdl cannot rewrite: one
+    /// starting, after blanks, with none of CREATE, DROP or ALTER, nor a comment
+    /// that could precede one. ALTER is there for "ALTER TABLE t ADD COLUMN c",
+    /// which SQL Server and Oracle accept only without the COLUMN: leaving it
+    /// out sent the security schema's V10 to both engines as written, and every
+    /// server on them failed its migrations.
     private static boolean mayBeConditionalDdl(String sql) {
         int i = 0;
         int n = sql.length();
@@ -845,7 +849,8 @@ public final class Database {
         char c = sql.charAt(i);
         return c == '-' || c == '/' || c == '#'
                 || sql.regionMatches(true, i, "CREATE", 0, 6)
-                || sql.regionMatches(true, i, "DROP", 0, 4);
+                || sql.regionMatches(true, i, "DROP", 0, 4)
+                || sql.regionMatches(true, i, "ALTER", 0, 5);
     }
 
     /// True when `sql` holds no `;`, or exactly one as its last character
