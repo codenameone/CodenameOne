@@ -199,6 +199,6 @@ public class OpenedFileJourneyTest {
         UserInput.click(UserInput.centre(page)[0], UserInput.centre(page)[1]);
         UserInput.key('H');
         UserInput.settle();
-        assertEquals("— Edited", status(), "an edit says so");
+        assertEquals("\u2014 Edited", status(), "an edit says so");
     }
 }
