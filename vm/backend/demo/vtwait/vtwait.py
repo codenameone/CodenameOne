@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Drives VtWait: N concurrent requests on each of "/" (Semaphore), "/latch",
-"/queue", "/lock" and "/monitor";
+"/queue", "/lock", "/monitor" and "/timed";
 exit 1 unless every one answers 200 within the timeout.
 Usage: vtwait.py BINARY [requests] [concurrency]"""
 import socket, subprocess, sys, time, urllib.request, concurrent.futures as cf
@@ -23,7 +23,7 @@ def go(path):
         return type(e).__name__
 t0 = time.time()
 with cf.ThreadPoolExecutor(conc) as ex:
-    paths = ["/", "/latch", "/queue", "/lock", "/monitor"]
+    paths = ["/", "/latch", "/queue", "/lock", "/monitor", "/timed"]
     res = list(ex.map(go, [p for p in paths for _ in range(total)]))
 alive = proc.poll() is None
 proc.kill()

@@ -28,6 +28,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -83,6 +84,44 @@ public class VtWait {
                     }).start();
                     done.await();
                     return HttpServer.Response.text(200, "latched");
+                }
+                if (target.startsWith("/timed")) {
+                    // A one-shot timed wait must wait its whole timeout when not
+                    // signalled (Condition.await reads any return as "timed out"),
+                    // and return promptly when it is.
+                    final ReentrantLock own = new ReentrantLock();
+                    final Condition cond = own.newCondition();
+                    long t0 = System.currentTimeMillis();
+                    boolean signalled;
+                    own.lock();
+                    try {
+                        signalled = cond.await(300, TimeUnit.MILLISECONDS);
+                    } finally {
+                        own.unlock();
+                    }
+                    long unsignalled = System.currentTimeMillis() - t0;
+                    new Thread(new Runnable() {
+                        public void run() {
+                            own.lock();
+                            try {
+                                cond.signalAll();
+                            } finally {
+                                own.unlock();
+                            }
+                        }
+                    }).start();
+                    long t1 = System.currentTimeMillis();
+                    boolean woke;
+                    own.lock();
+                    try {
+                        woke = cond.await(5, TimeUnit.SECONDS);
+                    } finally {
+                        own.unlock();
+                    }
+                    long signalledMs = System.currentTimeMillis() - t1;
+                    boolean ok = !signalled && unsignalled >= 295 && signalledMs < 4000;
+                    return HttpServer.Response.text(ok ? 200 : 500, "unsignalled=" + signalled + "/"
+                            + unsignalled + "ms signalled=" + woke + "/" + signalledMs + "ms");
                 }
                 if (target.startsWith("/queue")) {
                     final LinkedBlockingQueue<String> handoff = new LinkedBlockingQueue<String>();
