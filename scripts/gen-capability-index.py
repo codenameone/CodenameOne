@@ -32,7 +32,9 @@ Two halves:
   * curated   -- scripts/capability-index/aliases.txt, the synonyms. Every
     target named there must resolve to a generated entry, or the run fails.
 
-The output is COMMITTED inside the skill directory, because the skill ships
+The output is a directory of small files (references/capabilities/, each under
+MAX_FILE_BYTES so an agent that reads one instead of grepping does not flood its
+context), COMMITTED inside the skill directory, because the skill ships
 raw (archetype resource copy, Initializr zip, tools/UpdateSkills.java pulls it
 from GitHub). `--check` fails when the committed file differs from a fresh
 render, or when the behavioural self-test (scripts/capability-index/queries.txt)
@@ -52,7 +54,16 @@ CORE = os.path.join(ROOT, "CodenameOne", "src")
 PLUGIN = os.path.join(ROOT, "maven", "codenameone-maven-plugin", "src", "main", "java")
 SKILL = os.path.join(ROOT, "scripts", "initializr", "common", "src", "main", "resources", "skill")
 TOOLS = os.path.join(SKILL, "tools")
-OUT = os.path.join(SKILL, "references", "capability-index.md")
+OUT_DIR = os.path.join(SKILL, "references", "capabilities")
+MCP_JSON = os.path.join(ROOT, "scripts", "initializr", "common", "src", "main", "resources",
+                        "agent-mcp-json.json")
+CLOUD_DOC = os.path.join(SKILL, "references", "cloud-agent.md")
+BACKEND_DOC = os.path.join(SKILL, "references", "backend.md")
+SIM_MENU = os.path.join(ROOT, "Ports", "JavaSE", "src", "com", "codename1", "impl", "javase",
+                        "MCPDesktopMenu.java")
+# Each file stays small enough that an agent which Reads one instead of grepping
+# does not flood its context; an over-limit package is split by subpackage.
+MAX_FILE_BYTES = 40000
 ALIASES = os.path.join(ROOT, "scripts", "capability-index", "aliases.txt")
 QUERIES = os.path.join(ROOT, "scripts", "capability-index", "queries.txt")
 
@@ -243,6 +254,50 @@ def tool_entries():
     return entries
 
 
+def mcp_entries():
+    """The MCP servers an agent meets, each checked against the file that defines it."""
+    import json
+    errors, entries = [], {}
+    servers = json.loads(read(MCP_JSON)).get("mcpServers", {})
+    if len(servers) != 1:
+        errors.append("%s: expected exactly one server (BuildCloud)" % MCP_JSON)
+    for name, spec in servers.items():
+        entries["mcp:" + name] = {
+            "name": name, "kind": "mcp server", "target": "mcp:" + name,
+            "purpose": "BuildCloud (%s, %s transport, browser sign-in): native iOS/Android/"
+                       "desktop/web cloud builds, signing, push credentials, store submission."
+                       % (spec.get("url"), spec.get("type"))}
+    if "cn1-backend" not in read(BACKEND_DOC) or "127.0.0.1:8080/mcp" not in read(BACKEND_DOC):
+        errors.append("%s no longer names cn1-backend at 127.0.0.1:8080/mcp" % BACKEND_DOC)
+    entries["mcp:cn1-backend"] = {
+        "name": "cn1-backend", "kind": "mcp server", "target": "mcp:cn1-backend",
+        "purpose": "The project's own backend while it runs locally (http://127.0.0.1:8080/mcp): "
+                   "inspect and exercise endpoints. Cannot build or ship the app."}
+    if '"cn1-" +' not in read(SIM_MENU):
+        errors.append("%s no longer prefixes simulator servers with cn1-" % SIM_MENU)
+    entries["mcp:cn1-<app>"] = {
+        "name": "cn1-<app>", "kind": "mcp server", "target": "mcp:cn1-<app>",
+        "purpose": "The running simulator (cn1:agent, or the simulator's MCP menu): read the "
+                   "screen, tap, type. Cannot build or ship the app."}
+    # BuildCloud's tools, from the bullet list under "## Tools" in cloud-agent.md.
+    doc = read(CLOUD_DOC)
+    sec = doc.split("\n## Tools", 1)[1].split("\n## ", 1)[0] if "\n## Tools" in doc else ""
+    for bullet in re.split(r"\n- ", "\n" + sec)[1:]:
+        text = " ".join(bullet.split())
+        head = text.split(" -- ")[0]
+        while re.search(r"\([^()]*\)", head):          # argument lists name args, not tools
+            head = re.sub(r"\([^()]*\)", "", head)
+        names = re.findall(r"`([a-z_]+)`", head)
+        purpose = clean_doc([text.split(" -- ", 1)[1]]) if " -- " in text else clean_doc([text])
+        for n in names:
+            key = "mcp:codenameone-cloud/" + n
+            entries[key] = {"name": n, "kind": "BuildCloud MCP tool", "target": key,
+                            "purpose": purpose}
+    if not any(k.endswith("/get_build_log") for k in entries):
+        errors.append("%s: could not read the BuildCloud tool list" % CLOUD_DOC)
+    return entries, errors
+
+
 def resolve_member(target, known):
     """`com.x.Type#method`: an entry for a public method, documented from its source."""
     owner, _, member = target.partition("#")
@@ -278,7 +333,7 @@ def load_aliases(known, members):
                 known[target] = members[target] = m
         if target not in known:
             errors.append("%s:%d: target `%s` is not a public core type, Type#publicMethod, "
-                          "package, cn1: goal or skill tool" % (ALIASES, n, target))
+                          "package, cn1: goal, skill tool or mcp: server/tool" % (ALIASES, n, target))
             continue
         ref = parts[2] if len(parts) > 2 else ""
         if ref and not os.path.exists(os.path.join(SKILL, ref)):
@@ -293,7 +348,7 @@ def load_aliases(known, members):
                           "and leave one `legacy ... (use X)` alias" % (ALIASES, n, target))
         a = aliases.setdefault(target, {"aliases": [], "ref": "", "purpose": ""})
         if len(parts) > 3 and parts[3]:
-            if known[target]["purpose"]:
+            if known[target]["purpose"] and "mcp" not in known[target]["kind"].lower():
                 errors.append("%s:%d: `%s` is documented in its source; drop the purpose column"
                               % (ALIASES, n, target))
             a["purpose"] = parts[3]
@@ -306,42 +361,102 @@ def load_aliases(known, members):
     return aliases, errors
 
 
-HEADER = """# Codename One capability index
+COLUMNS = "`name | also known as | where (import / goal / tool / MCP server) | what it does | see`"
 
-**Before concluding Codename One lacks something, grep this file** -- for the
-word you would use AND its synonyms (`grep -i -E 'toast|snackbar' capability-index.md`).
-Every public API type, package, `cn1:` Maven goal and skill tool is one line:
+README = """# Codename One capabilities
 
-`name | also known as | where (import / goal / tool) | what it does | see`
+**Before concluding Codename One lacks something, grep this directory** for the
+word you would use AND its synonyms from other stacks:
+
+    grep -ri -E 'toast|snackbar' references/capabilities/
+
+Do not read these files whole -- grep them, then open the reference a hit names.
+Every public API type, package, notable one-call method, `cn1:` goal, skill tool
+and MCP server is one line:
+
+""" + COLUMNS + """
 
 The "also known as" column holds the names other stacks use (Android, iOS,
-React/web, Flutter, Swing, Spring). Lines are generated from the sources by
-`scripts/gen-capability-index.py`; synonyms live in
-`scripts/capability-index/aliases.txt`. Do not edit this file by hand.
+React/web, Flutter, Swing, Spring). Generated by `scripts/gen-capability-index.py`
+from the sources plus `scripts/capability-index/aliases.txt`; never edit by hand.
+Also see `references/component-catalog.md` (pub.dev / npm package names). Not
+here: build hints (`references/build-hints.md`), CSS (`references/css.md`), the
+JDK subset (`references/java-api-subset.md`).
 
-Also read `references/component-catalog.md` for pub.dev / npm package names.
-Not here: build hints (`references/build-hints.md`), CSS properties
-(`references/css.md`), the supported JDK subset (`references/java-api-subset.md`).
+## Files
 """
 
 
-def render(sections, aliases):
-    out = [HEADER]
-    for title, entries in sections:
-        out.append("\n## %s\n" % title)
-        for key in sorted(entries, key=lambda k: (entries[k]["name"].lower(), k)):
-            e = entries[key]
-            a = aliases.get(key, {"aliases": [], "ref": "", "purpose": ""})
-            out.append("%s | %s | %s | %s | %s" % (
-                e["name"], ", ".join(a["aliases"]), e["target"],
-                e["purpose"] or a["purpose"] or "(" + e["kind"] + ")", a["ref"]))
-    return "\n".join(out) + "\n"
+def row(e, a):
+    return "%s | %s | %s | %s | %s" % (
+        e["name"], ", ".join(a["aliases"]), e["target"],
+        (a["purpose"] if "mcp" in e["kind"].lower() else "") or e["purpose"] or a["purpose"]
+        or "(" + e["kind"] + ")", a["ref"])
 
 
-def self_test(text):
+def render_rows(entries, aliases):
+    empty = {"aliases": [], "ref": "", "purpose": ""}
+    return [row(entries[k], aliases.get(k, empty))
+            for k in sorted(entries, key=lambda k: (entries[k]["name"].lower(), k))]
+
+
+def page(title, blurb, rows):
+    return "# %s\n\n%s\n\n%s\n\n%s\n" % (title, blurb, COLUMNS, "\n".join(rows))
+
+
+def bucket_files(entries, aliases, prefix):
+    """Groups core entries by package under `prefix`, splitting any file over the limit."""
+    groups = {}
+    for k, e in entries.items():
+        pkg = e["target"] if e["kind"] == "package" else e["target"].rsplit(".", 1)[0]
+        if pkg != prefix and not pkg.startswith(prefix + "."):
+            continue
+        rest = pkg[len(prefix):].lstrip(".")
+        head = rest.split(".", 1)[0] if rest else ""
+        groups.setdefault(head, {})[k] = e
+    files = {}
+    for head in sorted(groups):
+        sub = prefix + "." + head if head else prefix
+        rows = render_rows(groups[head], aliases)
+        text = page(sub, "Public API in `%s`%s." % (sub, " and its subpackages" if head else ""), rows)
+        nested = any(e["target"].count(".") > sub.count(".") + 1 for e in groups[head].values())
+        if len(text.encode("utf-8")) > MAX_FILE_BYTES and head and nested:
+            files.update(bucket_files(groups[head], aliases, sub))
+        else:
+            files[sub.replace("com.codename1.", "").replace("com.codename1", "core") + ".md"] = text
+    return files
+
+
+def render(goals_tools, mcp, members, core, aliases, descriptions):
+    files = {
+        "mcp-servers.md": page(
+            "MCP servers",
+            "Which MCP server does what. Native builds, signing, push setup and App Store / "
+            "Google Play submission go through `codenameone-cloud` (BuildCloud) and nothing "
+            "else; see `references/cloud-agent.md` for connecting it.",
+            render_rows(mcp, aliases)),
+        "tools-and-goals.md": page("Build goals and skill tools",
+                                   "Every `cn1:` Maven goal and every `tools/` utility.",
+                                   render_rows(goals_tools, aliases)),
+        "methods.md": page("Methods that are a capability of their own",
+                           "One-call features that live on a class, not in one of their own.",
+                           render_rows(members, aliases)),
+    }
+    files.update(bucket_files(core, aliases, "com.codename1"))
+    lines = [README]
+    for fn in sorted(files):
+        title = files[fn].split("\n", 1)[0][2:]
+        desc = descriptions.get(title, "")
+        lines.append("- `%s` -- %s%s" % (fn, title, (": " + desc) if desc else ""))
+    files["README.md"] = "\n".join(lines) + "\n"
+    return files
+
+
+def self_test(files):
     """queries.txt: `search words -> expected target`. Each must hit a line naming it."""
     errors = []
-    rows = [l.lower().split(" | ") for l in text.splitlines() if l.count(" | ") >= 4]
+    rows = [l.lower().split(" | ") for t in files.values()
+            for l in t.splitlines() if l.count(" | ") >= 4]
     for n, raw in enumerate(read(QUERIES).splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -360,27 +475,40 @@ def main():
     check = "--check" in sys.argv[1:]
     types, packages = core_entries()
     goals, tools = goal_entries(), tool_entries()
+    mcp, errors = mcp_entries()
     known = {}
-    for d in (types, packages, goals, tools):
+    for d in (types, packages, goals, tools, mcp):
         known.update(d)
     members = {}
-    aliases, errors = load_aliases(known, members)
-    text = render([("Tools and Maven goals", dict(goals, **tools)),
-                   ("Methods that are a capability of their own", members),
-                   ("API types", types),
-                   ("Packages", packages)], aliases)
-    errors += self_test(text)
+    aliases, alias_errors = load_aliases(known, members)
+    errors += alias_errors
+    core = dict(types, **packages)
+    descriptions = {p: e["purpose"] for p, e in packages.items()}
+    files = render(dict(goals, **tools), mcp, members, core, aliases, descriptions)
+    errors += self_test(files)
+    for fn, text in sorted(files.items()):
+        if len(text.encode("utf-8")) > MAX_FILE_BYTES:
+            errors.append("capabilities/%s is %d bytes, over the %d limit" % (
+                fn, len(text.encode("utf-8")), MAX_FILE_BYTES))
+    existing = set(os.listdir(OUT_DIR)) if os.path.isdir(OUT_DIR) else set()
+    rel = os.path.relpath(OUT_DIR, ROOT)
     if check:
-        current = read(OUT) if os.path.exists(OUT) else ""
-        if current != text:
-            errors.append("%s is stale: run scripts/gen-capability-index.py and commit it"
-                          % os.path.relpath(OUT, ROOT))
+        stale = [fn for fn in sorted(set(files) | existing)
+                 if fn not in files or fn not in existing
+                 or read(os.path.join(OUT_DIR, fn)) != files[fn]]
+        if stale:
+            errors.append("%s is stale (%s): run scripts/gen-capability-index.py and commit it"
+                          % (rel, ", ".join(stale[:5])))
     else:
-        with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-            f.write(text)
-        print("wrote %s: %d types, %d packages, %d goals, %d tools, %d with synonyms"
-              % (os.path.relpath(OUT, ROOT), len(types), len(packages), len(goals),
-                 len(tools), len(aliases)))
+        os.makedirs(OUT_DIR, exist_ok=True)
+        for fn in existing - set(files):
+            os.remove(os.path.join(OUT_DIR, fn))
+        for fn, text in files.items():
+            with open(os.path.join(OUT_DIR, fn), "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        print("wrote %s: %d files, largest %d bytes; %d types, %d goals, %d tools, %d MCP, "
+              "%d with synonyms" % (rel, len(files), max(len(t) for t in files.values()),
+                                   len(types), len(goals), len(tools), len(mcp), len(aliases)))
     for e in errors:
         print("ERROR: " + e, file=sys.stderr)
     return 1 if errors else 0

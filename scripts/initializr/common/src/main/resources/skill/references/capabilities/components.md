@@ -1,0 +1,90 @@
+# com.codename1.components
+
+Public API in `com.codename1.components` and its subpackages.
+
+`name | also known as | where (import / goal / tool / MCP server) | what it does | see`
+
+Accordion | accordion, expandable section, collapsible panel, ExpansionPanel, disclosure group, details/summary | com.codename1.components.Accordion | The Accordion ui pattern is a vertically stacked list of items. | 
+ActivityTimeline | timeline, activity feed, event history list | com.codename1.components.ActivityTimeline | A list of events joined by a line: order tracking ("Placed", "Packed", "Out for delivery"), an activity feed or a history. | 
+Ads |  | com.codename1.components.Ads | (deprecated) This is an Ads Component, this Component can displays banner/text ads on a Form. | 
+AnimatedNumber | animated counter, count up number | com.codename1.components.AnimatedNumber | A label showing a number that counts up or down to each new value. | 
+AudioRecorderComponent |  | com.codename1.components.AudioRecorderComponent | A component for recording Audio from the device microphone. | 
+AudioWaveform |  | com.codename1.components.AudioWaveform | The bars of an audio clip's loudness, with the played part in the accent colour: the waveform of a voice message, a recording or a podcast scrubber. | 
+Avatar | avatar, profile picture, user icon, CircleAvatar | com.codename1.components.Avatar | A round picture of a person, or their initials on a coloured circle when there is no picture, with an optional presence dot. | 
+AvatarGroup |  | com.codename1.components.AvatarGroup | A row of overlapping avatars -- the people in a chat, the members of a team -- showing at most a few and a "+N" for the rest. | 
+Banner | banner, alert strip, info bar, MaterialBanner | com.codename1.components.Banner | A strip of important information inside the page, with optional actions and a close button: the Material banner. | 
+Breadcrumbs | breadcrumbs, path navigation | com.codename1.components.Breadcrumbs | A trail of the places above the current one, such as folders in a path, each of which goes back there when tapped. | 
+ButtonList |  | com.codename1.components.ButtonList | An abstract base class for a list of buttons. | 
+Carousel | carousel, image slider, ViewPager, PageView, slideshow, gallery swipe | com.codename1.components.Carousel | A carousel (also called an image slider, view pager, banner rotator or onboarding pager): pages the user swipes between, with page dots under them and optional auto play. | 
+ChatBubble |  | com.codename1.components.ChatBubble | One row in a ChatView. | 
+ChatInput |  | com.codename1.components.ChatInput | The input strip at the bottom of a ChatView. | 
+ChatView | chat UI, messenger view, conversation view, chat screen, chat bubbles list | com.codename1.components.ChatView | A scrollable, theme-aware chat surface. | references/ai-and-speech.md
+CheckBoxList |  | com.codename1.components.CheckBoxList | A list of checkboxes. | 
+Chip | chip, tag, pill, badge label, filter chip | com.codename1.components.Chip | A small rounded label for a tag, a filter or a choice: Material's input, filter and choice chips. | 
+ChipInput | tag input, chips input, token field, multi-select tags | com.codename1.components.ChipInput | A text field that turns each entry into a removable Chip: a tag input, a recipient field or a list of keywords. | 
+CircularProgress | circular progress, progress ring, radial progress, donut progress | com.codename1.components.CircularProgress | A ring that fills clockwise to show how far something has got, with the percentage (or any short text) in the middle -- a "percent indicator", "progress ring" or "donut" progress. | 
+CircularSlider |  | com.codename1.components.CircularSlider | A round slider: a value picked by dragging a thumb along an arc, as on a thermostat or a volume knob. | 
+ClearableTextField | search field with clear button, clearable input, x button text field | com.codename1.components.ClearableTextField | Wraps a text field so it will have an X to clear its content on the right hand side | 
+CoachMarks | onboarding tour, walkthrough, feature highlight, showcase view, intro overlay, product tour | com.codename1.components.CoachMarks | Coach marks (also called a feature tour, product walkthrough, onboarding overlay, spotlight or showcase view): the screen is dimmed, one component at a time is lit through a cut-out, and a bubble next to it says what... | 
+ColorPicker | color picker, color chooser, JColorChooser, UIColorPickerViewController | com.codename1.components.ColorPicker | Picks a colour: a saturation and brightness square over a hue strip, with a swatch and the hex value of the result, and optionally a row of preset swatches. | 
+com.codename1.components |  | com.codename1.components | Generic elaborate components that make use of both UI elements and storage. | 
+Confetti | confetti, celebration animation, particle burst | com.codename1.components.Confetti | A burst of confetti over the whole form, for celebrating a finished task. | 
+CountryPicker | country picker, country selector, country code dropdown | com.codename1.components.CountryPicker | A searchable Picker (Picker#setSearchable(boolean)) of countries: each row shows the flag, the English name and the international dialing code, and typing filters on any of them. | 
+CreditCardField | credit card input, card number field, payment form field | com.codename1.components.CreditCardField | A text field for a payment card number. | 
+EmojiPicker | emoji picker, emoji keyboard | com.codename1.components.EmojiPicker | An emoji keyboard: a grid of emoji by category, with a search field and a row of recently used ones. | 
+EmptyState | empty view, no results view, placeholder screen, zero state | com.codename1.components.EmptyState | An empty state (also called a zero state, blank slate or "no results" view): an icon, a title, a line of explanation and an optional action, centred where a list or a screen would otherwise be blank. | 
+ExpandableText | read more, expandable text, show more text | com.codename1.components.ExpandableText | Long text shown as its first few lines, ending in "...", with a "Read more" link that expands it in place and a "Show less" link that collapses it again. | 
+FileEncodedImage |  | com.codename1.components.FileEncodedImage | An encoded image that stores the actual data of the encoded image in a disk file or resource and loads it only when necessary. | 
+FileEncodedImageAsync |  | com.codename1.components.FileEncodedImageAsync | This class is identical to FileEncodedImage with the difference of using asynchronous loading for files (and the animation framework) which will not work for all cases (e.g. | 
+FileTree | file browser tree, folder tree | com.codename1.components.FileTree | Simple class showing off the filesystem as a tree component | 
+FileTreeModel |  | com.codename1.components.FileTreeModel | A tree model representing the file system as a whole, notice that this class returns absolute file names which would result in an unreadable tree. | 
+FloatingActionButton | FAB, floating action button, speed dial | com.codename1.components.FloatingActionButton | Floating action buttons are a material design element used to promote a special action in a Form. | references/ui-components.md
+FloatingHint |  | com.codename1.components.FloatingHint | A floating hint is similar to a text field with a hint. | 
+GroupBox | group box, fieldset, titled border panel | com.codename1.components.GroupBox | A titled frame around a group of related controls. | 
+IconMorph |  | com.codename1.components.IconMorph | A tappable icon that morphs between two material glyphs -- menu and back arrow, play and pause, add and close. | 
+ImageViewer | image viewer, photo gallery, pinch zoom image, swipe between images, lightbox | com.codename1.components.ImageViewer | ImageViewer allows zooming/panning an image and potentially flicking between multiple images within a list of images. | 
+InfiniteProgress | spinner, loading indicator, activity indicator, ProgressBar indeterminate, CircularProgressIndicator, busy indicator, loading overlay, ProgressDialog | com.codename1.components.InfiniteProgress | Shows a "Washing Machine" infinite progress indication animation, to customize the image you can either use the infiniteImage theme constant or the setAnimation method. | references/ui-components.md
+InfiniteScrollAdapter | infinite scroll adapter, load more on scroll, pagination on scroll | com.codename1.components.InfiniteScrollAdapter | Allows adapting a scroll container to scroll indefinitely (or at least until running out of data), this effectively works by showing an infinite progress indicator when reaching scroll end then allowing code to fetch... | 
+InteractionDialog | non-modal dialog, floating panel, popover, tooltip dialog, inline popup | com.codename1.components.InteractionDialog | Unlike a regular dialog the interaction dialog only looks like a dialog, it resides in the layered pane and can be used to implement features where interaction with the background form is still required. | references/ui-components.md
+InviteButton |  | com.codename1.components.InviteButton | A ShareButton that mints an invite and shares it, so the whole invite funnel is wired with one component. | 
+MasterDetail | legacy master detail (use SplitPane or an adaptive layout) | com.codename1.components.MasterDetail | Master-detail utility class simplifying the process of defining a master/detail | 
+MediaPlayer | video player component, VideoView, AVPlayerViewController, embedded video | com.codename1.components.MediaPlayer | Video playback component with control buttons for back, play/pause and forward buttons. | 
+MentionField | @mention input, user tagging field, mentions autocomplete | com.codename1.components.MentionField | A text field that suggests people (or tags, or channels) as the user types an @ mention, and completes the name when one is tapped. | 
+MultiButton | list item, ListTile, two-line list row, table view cell, UITableViewCell, row with icon and subtitle | com.codename1.components.MultiButton | A powerful button like component that allows multiple rows/and an icon to be added every row/icon can have its own UIID. | references/ui-components.md
+OnOffSwitch | legacy toggle switch, on off switch | com.codename1.components.OnOffSwitch | The on/off switch is a checkbox of sort (although it derives container) that represents its state as a switch each of which has a short label associated with it. | 
+OtpField | OTP input, PIN code field, verification code input, one-time code boxes | com.codename1.components.OtpField | Segmented one-time-code input -- one box per digit, with a caret that walks from box to box as the code is typed. | 
+PageIndicator | page dots, page control, UIPageControl, dots indicator | com.codename1.components.PageIndicator | A row of page dots (a dots indicator or pager indicator) that shows which page of a pager, carousel or onboarding flow is on screen. | 
+Paginator | pagination control, page numbers, pager | com.codename1.components.Paginator | A row of page numbers with previous and next arrows, for moving through results a page at a time. | 
+PhoneNumberField | phone number input, international phone field, tel input | com.codename1.components.PhoneNumberField | A phone number entry field: a country selector holding the calling code and a field for the rest of the number, producing one E.164 string. | 
+PhoneVerification |  | com.codename1.components.PhoneVerification | The two stages of verifying that a user holds a phone number: enter the number, then enter the code that arrives by SMS. | 
+Progress | progress dialog, progress bar dialog, download progress | com.codename1.components.Progress | Displays a progress dialog with the ability to cancel an ongoing operation | 
+RadioButtonList |  | com.codename1.components.RadioButtonList | A list of Radio buttons that can be managed as a single component. | 
+RangeSlider | range slider, two-thumb slider, RangeSlider, min max slider | com.codename1.components.RangeSlider | A slider with two thumbs that selects a range, such as a price filter or a time window. | 
+RatingBar | rating, star rating, RatingBar, review stars | com.codename1.components.RatingBar | A row of stars that shows a rating and lets the user pick one by tapping or dragging across it. | 
+ReplaceableImage |  | com.codename1.components.ReplaceableImage | Allows the image data to be replaced at runtime when a different image is available. | 
+RSSReader |  | com.codename1.components.RSSReader | A List implementing an RSS reader that automatically populates itself with content from the RSS chanel. | 
+ScaleImageButton |  | com.codename1.components.ScaleImageButton | Button that simplifies the usage of scale to fill/fit. | 
+ScaleImageLabel |  | com.codename1.components.ScaleImageLabel | Label that simplifies the usage of scale to fill/fit. | 
+Separator | divider, separator, hr, Divider widget | com.codename1.components.Separator | A rule that divides one group of controls from the next. | 
+ShareButton | share button, share intent, UIActivityViewController, Share.share, navigator.share, share sheet | com.codename1.components.ShareButton | The share button allows sharing a String or an image either thru the defined sharing services or thru the native OS sharing support. | 
+SignatureComponent | signature pad, draw signature, sign here, handwriting capture | com.codename1.components.SignatureComponent | A component to allow a user to enter their signature. | 
+Skeleton | shimmer, skeleton loader, placeholder loading, content placeholder | com.codename1.components.Skeleton | A skeleton screen placeholder (also called a shimmer loader, content placeholder or ghost element): the grey outline of content that is still loading, with a light band sweeping across it. | 
+SliderBridge |  | com.codename1.components.SliderBridge | Binds a com.codename1.ui.Slider to network progress events so it shows the progress of the current com.codename1.io.ConnectionRequest | 
+SlideToConfirm | slide to unlock, swipe to confirm | com.codename1.components.SlideToConfirm | A track with a knob the user drags to the end to confirm an action, so a stray tap cannot trigger it. | 
+SpanButton | multi-line button, wrapping button text | com.codename1.components.SpanButton | A complex button similar to MultiButton that breaks lines automatically and looks like a regular button (more or less). | 
+SpanLabel | multi-line label, wrapping text, TextView, paragraph, Text widget, JTextPane read-only | com.codename1.components.SpanLabel | A multi line label component that can be easily localized, this is simply based on a text area combined with a label. | references/ui-components.md
+SpanMultiButton |  | com.codename1.components.SpanMultiButton | A powerful button like component that allows multiple rows/and an icon to be added every row/icon can have its own UIID. | 
+SplitButton | split button, dropdown button, menu button | com.codename1.components.SplitButton | A button with a main action and an arrow beside it that opens more actions. | 
+SplitPane | split pane, resizable divider, JSplitPane | com.codename1.components.SplitPane | A Split Pane component. | 
+StepFlow | wizard, multi-step form, step indicator, checkout steps, onboarding steps | com.codename1.components.StepFlow | A multi-step flow: a checkout, a sign-up or a setup wizard. | 
+Stepper | stepper, quantity picker, UIStepper, increment decrement, number spinner | com.codename1.components.Stepper | A numeric field with increment and decrement controls: NSStepper, WinUI's NumberBox with its spin buttons, GtkSpinButton. | 
+StickyHeaderContainer | sticky header, section header, pinned header | com.codename1.components.StickyHeaderContainer | A scrollable container that pins the most recently scrolled-past section header to the top of its viewport, in the style of the iOS contacts list or sectioned material lists. | 
+StorageImage |  | com.codename1.components.StorageImage | An encoded image that stores the actual data of the encoded image in storage. | 
+StorageImageAsync |  | com.codename1.components.StorageImageAsync | Asynchronous storage image that loads in the background and not during the paint cycle effectively not blocking the EDT drawing speed. | 
+SwipeDeck | swipe cards, tinder cards, card stack | com.codename1.components.SwipeDeck | A stack of cards the user swipes away one at a time, left or right (and optionally up), as in a dating or flash card app. | 
+Switch | toggle, switch, UISwitch, SwitchCompat, Switch widget, on/off toggle, JToggleButton | com.codename1.components.Switch | The on/off switch is a checkbox of sort (although it derives container) that represents its state as a switch When using the Android native theme, this implementation follows the Material Design Switch guidelines: htt... | references/ui-components.md
+SwitchList |  | com.codename1.components.SwitchList | A list of switches. | 
+ToastBar | toast, snackbar, Toast.makeText, status message, notification bar, flash message, alert banner, in-app notification | com.codename1.components.ToastBar | An API to present status messages to the user in an unobtrusive manner. | references/ui-components.md
+TypewriterLabel | typewriter effect, typing animation text | com.codename1.components.TypewriterLabel | A label that types its text out a character at a time. | 
+WebBrowser |  | com.codename1.components.WebBrowser | A simple browser view that encapsulates a usable version of HTMLComponent or BrowserComponent and automatically picks the right component for the platform preferring BrowserComponent whenever it is supported. | 
+ZoomContainer | pinch to zoom, zoomable container, InteractiveViewer, scale gesture view | com.codename1.components.ZoomContainer | Shows one component that the user can zoom with a pinch or a double tap and pan with a drag while it is zoomed: a chart, a map drawn as a component, a page of a document. | 

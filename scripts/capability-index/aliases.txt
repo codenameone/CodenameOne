@@ -427,3 +427,20 @@ com.codename1.ui.Display#scheduleLocalNotification | schedule notification, remi
 com.codename1.ui.Display#getUdid | device id, unique device identifier, UDID, ANDROID_ID, identifierForVendor
 com.codename1.ui.Display#capturePhoto | take picture, capture photo, camera shot
 com.codename1.ui.Display#setBadgeNumber | app icon badge, launcher badge count, applicationIconBadgeNumber, ShortcutBadger
+
+# ---- MCP servers: which one serves which goal -----------------------------------
+# BuildCloud is `codenameone-cloud`. Agents asked to "connect Codename One" have
+# tried other names and the local servers; the synonyms below are the goals that
+# mean BuildCloud.
+mcp:codenameone-cloud | BuildCloud, Codename One cloud, Codename One MCP, connect Codename One, cloud.codenameone.com, build server, native build, cloud build, build for iOS without a Mac, build IPA, build APK, build AAB, release build, TestFlight, App Store submission, App Store Connect, Google Play upload, Play Console, publish to the store, ship the app, code signing, iOS certificate, provisioning profile, p12, Android keystore, push credentials, APNs key, FCM server key, crash reports, build quota | references/cloud-agent.md
+mcp:cn1-<app> | simulator MCP, drive the app, tap and type in the app, read the screen, UI automation | references/mcp-agent-control.md
+mcp:cn1-backend | backend MCP, local server MCP, exercise endpoints, inspect the backend | references/backend.md
+mcp:codenameone-cloud/whoami | account, plan, remaining builds, build credits, am I logged in | references/cloud-agent.md | The signed-in account, its plan and remaining builds; the first call to make.
+mcp:codenameone-cloud/list_builds | list builds, build history, recent builds | references/cloud-agent.md | Lists cloud builds, filtered by platform and status.
+mcp:codenameone-cloud/get_build | build status, is the build done, build progress | references/cloud-agent.md | One build by id; its done field tells you it finished.
+mcp:codenameone-cloud/cancel_build | stop build, abort build | references/cloud-agent.md | Cancels a queued or running cloud build.
+mcp:codenameone-cloud/get_build_log | build failed, build error, why did the build fail, cloud build log | references/cloud-agent.md | The error log of a failed build (the last 64KB).
+mcp:codenameone-cloud/await_approval | approval, approvalRequired, waiting for the developer to allow | references/cloud-agent.md | Waits for the developer to allow or deny a call_api request in the browser, then runs it once.
+mcp:codenameone-cloud/list_api_endpoints | console API, what can BuildCloud do, find an endpoint | references/cloud-agent.md | Lists the console API endpoints call_api can reach, filtered by a word in the path.
+mcp:codenameone-cloud/call_api | create certificate, provisioning profile, App ID, register device, push setup, submit to App Store, submit to Google Play, analytics setup, crash reporting setup | references/cloud-agent.md | Calls any console endpoint: Apple signing, push, store submission, analytics, crash reporting; sensitive ones go through the approval page.
+mcp:codenameone-cloud/start_build | start cloud build from a bundle, browser IDE build | references/cloud-agent.md | Starts a cloud build from a prepared bundle; with a local project build with the Maven/Gradle wrapper instead.

@@ -16,9 +16,43 @@ need its final HTTPS address, and store review runs against it.
 
 ## Connect
 
-Generated projects carry a `.mcp.json` naming the server `codenameone-cloud`
-(`https://cloud.codenameone.com/api/v1/mcp`, HTTP transport). Claude Code asks the developer to
-approve project MCP servers the first time; other clients take the same URL.
+The server is **`codenameone-cloud`** at **`https://cloud.codenameone.com/api/v1/mcp`**, HTTP
+transport, browser sign-in (OAuth). It is the only Codename One MCP server that builds or ships
+anything. Get these right:
+
+- **The name is `codenameone-cloud`**, not `codenameone`, `codename-one` or "Codename One". The
+  skill, the scripts and other agents look it up by that name.
+- **It is not the simulator's server** (`cn1-<app>`, from `cn1:agent`) and **not the backend's**
+  (`cn1-backend`, `http://127.0.0.1:8080/mcp`). Those drive a local run and cannot build, sign or
+  submit. A request to build natively, sign, set up push or publish always means this server.
+- **No API key, no token in a header.** Never ask the developer for one and never put one in the
+  config. The sign-in below is the authentication.
+
+Generated projects carry it in `.mcp.json`, and Claude Code asks the developer to approve project
+servers the first time. When `.mcp.json` is missing (an older project, a project from elsewhere,
+no project yet), add it rather than inventing another entry:
+
+```json
+{ "mcpServers": { "codenameone-cloud": { "type": "http", "url": "https://cloud.codenameone.com/api/v1/mcp" } } }
+```
+
+or, in Claude Code, `claude mcp add --transport http --scope project codenameone-cloud
+https://cloud.codenameone.com/api/v1/mcp` (which writes that file). Other clients that support
+remote HTTP MCP servers with OAuth take the same name and URL. The client loads servers when it
+starts, so after adding one tell the developer to restart it or run `/mcp`, then call `whoami`
+to confirm the connection.
+
+Match the request to the server:
+
+| The developer asks to... | Use |
+|---|---|
+| Build for iOS / Android / desktop / web, get an IPA, APK or AAB, a release build | `codenameone-cloud` (build with the wrapper, then `get_build`, `get_build_log`) |
+| Sign: certificates, provisioning profiles, App IDs, devices, Android keystore | `codenameone-cloud` (`call_api`, "Apple signing" checkbox) |
+| Set up push (APNs, FCM) | `codenameone-cloud` (`call_api`, "Push setup" checkbox) |
+| Submit to TestFlight / the App Store / Google Play | `codenameone-cloud` (`call_api`, "Store submission" checkbox) |
+| Read crashes, build history, the account or remaining builds | `codenameone-cloud` |
+| Try the app, tap, type, read the screen | the simulator's `cn1-<app>` (`references/mcp-agent-control.md`) |
+| Exercise the running server | `cn1-backend` (`references/backend.md`) |
 
 The first call answers `401` with a `WWW-Authenticate` header. Your MCP client handles that:
 it registers itself, opens the developer's browser, the developer signs in and approves you, and

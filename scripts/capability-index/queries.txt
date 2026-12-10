@@ -57,3 +57,9 @@ keep screen on -> com.codename1.ui.CN#setScreenSaverEnabled
 search bar -> com.codename1.ui.Toolbar#addSearchCommand
 Gson -> com.codename1.mapping.Mapper
 analytics -> com.codename1.analytics.Analytics
+connect Codename One -> mcp:codenameone-cloud
+TestFlight -> mcp:codenameone-cloud
+provisioning profile -> mcp:codenameone-cloud
+Google Play upload -> mcp:codenameone-cloud
+build failed -> mcp:codenameone-cloud/get_build_log
+drive the app -> mcp:cn1-<app>

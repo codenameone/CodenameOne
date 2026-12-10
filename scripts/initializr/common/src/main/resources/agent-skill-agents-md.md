@@ -74,10 +74,10 @@ kill %1                                           # stop the simulator when done
   packaged on Linux or in a container.
 
 - **Before concluding Codename One lacks a feature, grep
-  `.agent-skills/codename-one/references/capability-index.md`** for the word you
-  would use and its synonyms from other stacks (`toast|snackbar`,
+  `.agent-skills/codename-one/references/capabilities/`** (`grep -ri`, never read
+  it whole) for the word you would use and its synonyms from other stacks (`toast|snackbar`,
   `SharedPreferences|UserDefaults`, `RecyclerView|FlatList`). Every public API,
-  `cn1:` goal and skill tool is one line there, with the names Android, iOS, web,
+  `cn1:` goal and skill tool is one line there, as is each MCP server, with the names Android, iOS, web,
   Flutter and Swing developers use for it.
 
 When in doubt, open `.agent-skills/codename-one/SKILL.md` and follow the
@@ -87,8 +87,10 @@ reference table at the bottom.
 
 Native builds, iOS and Android signing, push and App Store / Google Play
 submission run on cloud.codenameone.com from any OS -- never tell the user to
-install Xcode or Android Studio. `.mcp.json` registers its MCP server
-(`codenameone-cloud`); the whole flow, and the few steps only the user can do,
+install Xcode or Android Studio. `.mcp.json` registers its MCP server as
+**`codenameone-cloud`** (`https://cloud.codenameone.com/api/v1/mcp`, browser
+sign-in, no API key) -- not `codenameone`, and not the simulator or backend
+servers, which cannot build or ship. If it is missing, add exactly that entry; the whole flow, and the few steps only the user can do,
 are in `.agent-skills/codename-one/references/cloud-agent.md`. Make the store
 icon with `.agent-skills/codename-one/tools/MakeIcon.java`.
 Store screenshots, promo images and the listing text: follow
