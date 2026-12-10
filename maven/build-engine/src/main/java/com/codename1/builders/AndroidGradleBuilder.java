@@ -1930,12 +1930,6 @@ public class AndroidGradleBuilder extends Executor {
     }
 
     /**
-     * R8 keep rules contributed by app hardening, appended to the generated {@code proguard.cfg}.
-     * On Android the engine does not rename, so the user's {@code harden.keep} rules and the
-     * name-bound property-object rule (renaming a {@code PropertyBusinessObject}'s members silently
-     * changes JSON/DB schema) must be handed to R8 here. Empty when hardening is off.
-     */
-    /**
      * The line the generated {@code proguard.cfg} carries to keep R8 from optimizing: empty by
      * default, {@code -dontoptimize} only when {@code android.dontOptimize=true}.
      */
@@ -1943,7 +1937,12 @@ public class AndroidGradleBuilder extends Executor {
         return "true".equals(request.getArg("android.dontOptimize", "false")) ? "-dontoptimize\n" : "";
     }
 
-
+    /**
+     * R8 keep rules contributed by app hardening, appended to the generated {@code proguard.cfg}.
+     * On Android the engine does not rename, so the user's {@code harden.keep} rules and the
+     * name-bound property-object rule (renaming a {@code PropertyBusinessObject}'s members silently
+     * changes JSON/DB schema) must be handed to R8 here. Empty when hardening is off.
+     */
     private String hardeningR8Keep(BuildRequest request) {
         // Gate on the VERIFIED cn1.hardened output (set only after a successful, entitled engine run),
         // not harden.level: an Android opt-out (harden.and.enabled=off/0/false, or a level whose
