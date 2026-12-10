@@ -13290,6 +13290,7 @@ final class Infer {
         List<String> out = new ArrayList<String>();
         out.addAll(reflective);
         refusals(body, out);
+        rebinds(body, false, out);
         for (Map.Entry<ClassDef, String> r : layouts.refused.entrySet()) {
             if (protocol(r.getKey())) {
                 // A typing protocol: instantiating one raises, so no
@@ -13307,6 +13308,53 @@ final class Infer {
             out.add(moduleName + ":" + r.getKey().line + " class " + r.getKey().name + " has no layout: " + why);
         }
         return out;
+    }
+
+    /// Names whose store the runtime does not honour: an object's class is
+    /// fixed when it is made, and a function's defaults are bound into its
+    /// signature. Storing one would be silently ignored, so it is refused.
+    private static final Set<String> FIXED_ATTRS = new HashSet<String>(java.util.Arrays.asList(
+            "__class__", "__defaults__", "__kwdefaults__"));
+
+    /// Every store to a [#FIXED_ATTRS] name: an assignment target, or
+    /// setattr with that literal name. `target` is whether `o` is a target.
+    private void rebinds(Object o, boolean target, List<String> out) {
+        if (o == null) {
+            return;
+        }
+        if (target && o instanceof Attribute && FIXED_ATTRS.contains(((Attribute) o).attr)) {
+            out.add(moduleName + ":" + ((Node) o).line + " assignment to " + ((Attribute) o).attr
+                    + ", which is fixed once the object is made; build a new object instead");
+        } else if (o instanceof Call && ((Call) o).func instanceof Name
+                && ("setattr".equals(((Name) ((Call) o).func).id) || "delattr".equals(((Name) ((Call) o).func).id))
+                && ((Call) o).args.size() >= 2 && ((Call) o).args.get(1) instanceof Constant
+                && ((Constant) ((Call) o).args.get(1)).kind == Constant.Kind.STR
+                && FIXED_ATTRS.contains(((Constant) ((Call) o).args.get(1)).text)) {
+            out.add(moduleName + ":" + ((Node) o).line + " " + ((Name) ((Call) o).func).id + " of "
+                    + ((Constant) ((Call) o).args.get(1)).text + ", which is fixed once the object is made");
+        }
+        if (o instanceof Assign) {
+            for (Expr t : ((Assign) o).targets) {
+                rebinds(t, true, out);
+            }
+            rebinds(((Assign) o).value, false, out);
+            return;
+        }
+        if (o instanceof AugAssign || o instanceof AnnAssign) {
+            rebinds(o instanceof AugAssign ? ((AugAssign) o).target : ((AnnAssign) o).target, true, out);
+            rebinds(o instanceof AugAssign ? ((AugAssign) o).value : ((AnnAssign) o).value, false, out);
+            return;
+        }
+        if (o instanceof Delete) {
+            for (Expr t : ((Delete) o).targets) {
+                rebinds(t, true, out);
+            }
+            return;
+        }
+        // Inside a tuple or list target the elements are targets too; an
+        // attribute's receiver or a subscript is read, not stored.
+        boolean keep = target && (o instanceof TupleExpr || o instanceof ListExpr || o instanceof Starred);
+        children(o, x -> rebinds(x, keep, out));
     }
 
     /// The refusals a lowering marked on the tree (Node#refusal).
