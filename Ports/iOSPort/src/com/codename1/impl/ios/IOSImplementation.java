@@ -16279,6 +16279,19 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
     
     @Override
+    public boolean isSocketTlsAvailable() {
+        return !isWatch();
+    }
+
+    @Override
+    public boolean startSocketTls(Object socket, String host) {
+        if (noSocketHandle(socket)) {
+            return false;
+        }
+        return nativeInstance.startSocketTls(((Long)socket).longValue(), host);
+    }
+
+    @Override
     public void writeToSocketStream(Object socket, byte[] data) {
         if (noSocketHandle(socket)) {
             return;

@@ -3132,6 +3132,23 @@ public class WindowsImplementation extends CodenameOneImplementation {
         return ((WindowsSocket) socket).getErrorCode();
     }
 
+    @Override
+    public boolean isSocketTlsAvailable() {
+        return true;
+    }
+
+    @Override
+    public boolean startSocketTls(Object socket, String host) {
+        return socket instanceof WindowsSocket && ((WindowsSocket) socket).startTls(host);
+    }
+
+    @Override
+    public void setSocketReadTimeout(Object socket, int millis) {
+        if (socket instanceof WindowsSocket) {
+            ((WindowsSocket) socket).setReadTimeout(millis);
+        }
+    }
+
     /* ---------------------------------------------------------- websocket */
 
     @Override

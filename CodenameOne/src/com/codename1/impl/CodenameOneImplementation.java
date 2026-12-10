@@ -12251,6 +12251,46 @@ public abstract class CodenameOneImplementation {
         writeToSocketStream(socket, arr);
     }
 
+    /// True if [#startSocketTls(Object, String)] is implemented by this port.
+    ///
+    /// #### Returns
+    ///
+    /// false by default
+    public boolean isSocketTlsAvailable() {
+        return false;
+    }
+
+    /// Upgrades a connected client socket to TLS in place, verifying the
+    /// server certificate against the platform trust store and `host`. After
+    /// it returns true every read and write on the socket is encrypted. On
+    /// failure the port records the reason for [#getSocketErrorMessage(Object)].
+    ///
+    /// #### Parameters
+    ///
+    /// - `socket`: a socket returned by [#connectSocket(String, int, int)]
+    ///
+    /// - `host`: the name the server certificate must match
+    ///
+    /// #### Returns
+    ///
+    /// true if the handshake was started (or completed) successfully
+    public boolean startSocketTls(Object socket, String host) {
+        return false;
+    }
+
+    /// Bounds how long [#readFromSocketStream(Object)] may block. When the time
+    /// passes with no data the port returns an empty array (not null, which
+    /// means the stream ended) and the socket stays usable. Ports whose read
+    /// never blocks may ignore it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `socket`: the socket
+    ///
+    /// - `millis`: the timeout, 0 for none
+    public void setSocketReadTimeout(Object socket, int millis) {
+    }
+
     private void mkdirs(FileSystemStorage fs, String path) {
         int lastPos = path.lastIndexOf('/');
         if (lastPos >= 0) {

@@ -47,7 +47,8 @@ public final class GuideFigures {
         FigureVariant[] slides = PresentationFigures.variants();
         FigureVariant[] mediaEdit = MediaEditFigures.variants();
         FigureVariant[] newComponents = NewComponentFigures.variants();
-        FigureVariant[][] parts = {general, scheduling, graph, grid, kanban, charts, secureKeyboard, art, slides, newComponents, mediaEdit};
+        FigureVariant[] messaging = MessagingFigures.variants();
+        FigureVariant[][] parts = {general, scheduling, graph, grid, kanban, charts, secureKeyboard, art, slides, newComponents, mediaEdit, messaging};
         int count = 0;
         for (FigureVariant[] part : parts) {
             count += part.length;

@@ -32,37 +32,12 @@ import com.codename1.impl.backend.CivilTime;
 /// the process's default time zone, which is how Last-Modified ends up hours off on
 /// a machine that is not in UTC.
 public final class Http1Date {
-    private static final String[] DAYS = {"Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"};
-    private static final String[] MONTHS = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 
     private Http1Date() {
     }
 
-    private static long floorDiv(long x, long y) {
-        return CivilTime.floorDiv(x, y);
-    }
-
-    private static long floorMod(long x, long y) {
-        return x - floorDiv(x, y) * y;
-    }
-
     public static String format(long millis) {
-        long seconds = floorDiv(millis, 1000L);
-        long days = floorDiv(seconds, 86400L);
-        int secondOfDay = (int) floorMod(seconds, 86400L);
-        // 1970-01-01 was a Thursday, which is why DAYS starts there.
-        int dayOfWeek = (int) floorMod(days, 7L);
-        int[] civil = new int[3];
-        CivilTime.civilFromDays(days, civil);
-        StringBuilder out = new StringBuilder(29);
-        out.append(DAYS[dayOfWeek]).append(", ");
-        two(out, civil[2]).append(' ').append(MONTHS[civil[1] - 1]).append(' ');
-        out.append(civil[0]).append(' ');
-        two(out, secondOfDay / 3600).append(':');
-        two(out, (secondOfDay / 60) % 60).append(':');
-        two(out, secondOfDay % 60).append(" GMT");
-        return out.toString();
+        return CivilTime.formatRfc1123(millis);
     }
 
     /// Epoch millis, or -1 when the value is not a date this understands.
@@ -90,13 +65,7 @@ public final class Http1Date {
         try {
             int day = digits(v, 5, 2);
             String monthName = v.substring(8, 11);
-            int month = -1;
-            for (int iter = 0 ; iter < MONTHS.length ; iter++) {
-                if (MONTHS[iter].equals(monthName)) {
-                    month = iter + 1;
-                    break;
-                }
-            }
+            int month = CivilTime.rfc1123Month(monthName);
             if (month < 0) {
                 return -1;
             }
@@ -136,7 +105,7 @@ public final class Http1Date {
             // response rather than a 304, and every date this file emits is
             // consistent by construction, so a client echoing our own
             // Last-Modified back can never trip it.
-            if (!DAYS[(int) (((days % 7) + 7) % 7)].equals(v.substring(0, 3))) {
+            if (!CivilTime.rfc1123DayName(days).equals(v.substring(0, 3))) {
                 return -1;
             }
             return ((days * 86400L) + hour * 3600L + minute * 60L + second) * 1000L;
@@ -165,10 +134,4 @@ public final class Http1Date {
         return out;
     }
 
-    private static StringBuilder two(StringBuilder out, int value) {
-        if (value < 10) {
-            out.append('0');
-        }
-        return out.append(value);
-    }
 }

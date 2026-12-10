@@ -22,9 +22,12 @@
  */
 package com.codename1.backend.mail;
 
+import com.codename1.mail.MailException;
+import com.codename1.mail.MailReceiver;
+import com.codename1.mail.MailServerSettings;
 import com.codename1.backend.Config;
-import com.codename1.backend.mail.store.ImapStore;
-import com.codename1.backend.mail.store.Pop3Store;
+import com.codename1.mail.store.ImapStore;
+import com.codename1.mail.store.Pop3Store;
 import java.io.IOException;
 
 /// Opens the [MailReceiver] a configuration names.
@@ -54,12 +57,48 @@ public final class MailReceivers {
     public static MailReceiver fromConfig(Config config) throws IOException {
         String protocol = config.get("cn1.mail.store.protocol");
         if ("imap".equalsIgnoreCase(protocol)) {
-            return ImapStore.open(config);
+            return ImapStore.open(settings(config, "login"));
         }
         if ("pop3".equalsIgnoreCase(protocol)) {
-            return Pop3Store.open(config);
+            return Pop3Store.open(settings(config, null));
         }
         throw new MailException("cn1.mail.store.protocol=" + protocol
                 + " is not a protocol this client has; it has imap and pop3");
+    }
+
+    /// The `cn1.mail.store.*` settings, read and checked.
+    static MailServerSettings settings(Config config, String defaultAuth) throws IOException {
+        String host = config.get("cn1.mail.store.host");
+        if (host == null || host.length() == 0) {
+            throw new MailException("cn1.mail.store.host is not set");
+        }
+        String s = config.get("cn1.mail.store.security", "tls");
+        MailServerSettings.Security security;
+        if ("tls".equalsIgnoreCase(s)) {
+            security = MailServerSettings.Security.TLS;
+        } else if ("starttls".equalsIgnoreCase(s)) {
+            security = MailServerSettings.Security.STARTTLS;
+        } else if ("none".equalsIgnoreCase(s)) {
+            security = MailServerSettings.Security.NONE;
+        } else {
+            throw new MailException("cn1.mail.store.security=" + s + " is not one of tls, "
+                    + "starttls and none");
+        }
+        MailServerSettings out = new MailServerSettings(host,
+                new TcpConnector(config.get("cn1.mail.store.caFile")))
+                .setSecurity(security)
+                .setPort(config.getInt("cn1.mail.store.port", 0))
+                .setConnectTimeout(config.getInt("cn1.mail.store.connectTimeout", 10000))
+                .setReadTimeout(config.getInt("cn1.mail.store.readTimeout", 60000))
+                .setAllowInsecureAuth(config.getBoolean("cn1.mail.store.allowInsecureAuth", false))
+                .setMaxMessageSize(config.getInt("cn1.mail.store.maxMessageSize", 52428800))
+                .setAuthMechanism(config.get("cn1.mail.store.auth", defaultAuth));
+        String user = config.get("cn1.mail.store.username");
+        String token = config.get("cn1.mail.store.accessToken");
+        out.setCredentials(user, config.get("cn1.mail.store.password", ""));
+        if (token != null) {
+            out.setAccessToken(user, token);
+        }
+        return out;
     }
 }

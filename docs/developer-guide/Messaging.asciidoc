@@ -1,0 +1,162 @@
+== Messaging: Email, Chat and Team Apps
+
+[[messaging-section,Messaging Section]]
+The `com.codename1.messaging` package is one API for apps that read and
+send messages, whatever carries them: an email client, a team chat, a
+customer support inbox or a chatbot. A _provider_ connects to one
+service and turns what it says into a common model. The components show
+that model, and they work the same whichever provider fills them.
+
+The pieces are:
+
+* `MessagingAccount` -- one signed-in account. Its methods list folders
+  and conversations, page through history, send, react, edit, delete and
+  mark as read. Each returns an `AsyncResource`; the network work runs on the
+  account's own thread and events reach your listeners on the EDT.
+* The model -- `Conversation`, `ConversationMessage`, `Participant`,
+  `Attachment`, `Reaction`, `Folder` and `Draft`.
+* Providers -- `MailAccount` for IMAP and SMTP email, and the chat
+  providers described at the end of this chapter.
+* Components -- `ConversationList` (an inbox), `MailReader` (one email),
+  `MailComposer` (a new mail or a reply) and `ChatView` (a conversation).
+* `MessageStore` -- a local copy of history with search, and a queue that
+  sends what was written offline once a connection returns.
+
+NOTE: An account only advertises what its service can do. Check
+`account.supports(Capability.REACTIONS)` and similar before showing an
+action; a call the service doesn't support fails with an
+`UnsupportedOperationException`.
+
+=== An email inbox
+
+`MailAccount` reads a mailbox over IMAP and sends through SMTP. Each
+server gets a `MailServerSettings`: the host, how to connect, and the
+credentials. TLS is the default; a password is never sent over a
+connection that isn't encrypted unless the settings say so explicitly.
+For Gmail and Outlook, pass an OAuth access token with
+`setAccessToken(user, token)` instead of a password, from
+`com.codename1.io.Oauth2`.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/MessagingJava001Snippet.java[tag=messaging-java-001,indent=0]
+----
+
+`ConversationList.bind` loads the folder and follows the account's events,
+so new mail moves its thread to the top and updates the unread badge.
+It shows placeholder rows while the folder loads and an empty state when
+there is nothing in it, and an unread thread swipes open to mark it read.
+While connected, `MailAccount` checks the inbox for new mail every two
+minutes; change that with `setPollInterval`, or call `checkNow()` when the
+app returns to the foreground or a push notification says mail arrived.
+Mail is grouped into threads by the `References` and `In-Reply-To`
+headers, so a reply joins the thread it answers.
+
+image::img/generated/messaging-inbox.png["An inbox in ConversationList: each thread shows its sender's avatar, subject, a preview of the latest mail, its date and an unread count",scaledwidth=40%]
+
+=== Reading and replying
+
+`MailReader` shows one mail: who sent it and to whom, the subject, the
+body and the attachments. An HTML body is shown in a locked-down browser:
+scripts never run, remote images load only after
+`setLoadRemoteImages(true)` (they tell the sender that the mail was
+opened), images the mail carries inline are shown, and a link opens
+outside the app. Plain text bodies are shown as text.
+
+`MailReader` shows Reply, Reply all and Forward once a listener is
+attached with `addReplyListener`; `getReplyKind()` says which was pressed.
+`MailComposer` writes a new mail, or with `replyTo(message, all)` and
+`forward(message)` a reply that quotes the original and threads with it.
+Each recipient is a chip: an address typed, pasted or picked from the
+suggestions that `setAddressBook(people)` supplies becomes a chip with the
+person's name, and an invalid address is marked so the user
+can fix it. Attachments are chips too; the paperclip button calls the
+listener from `addAttachListener`, which picks the file. `getDraft()` gives
+the `Draft` to send.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/MessagingJava002Snippet.java[tag=messaging-java-002,indent=0]
+----
+
+image::img/generated/messaging-mail-reader.png["MailReader showing a mail's sender, recipients, subject, body text and two attachments",scaledwidth=40%]
+
+image::img/generated/messaging-mail-composer.png["MailComposer replying to all: the recipients shown as chips, the subject prefixed, the reply over the quoted original, an attachment chip, and the attach and send buttons",scaledwidth=40%]
+
+Sent mail goes out with a `Message-ID` and is filed in the account's Sent
+folder. Deleting a message moves it to the trash.
+
+=== Conversations in ChatView
+
+`ChatView` shows one conversation. `MessagingBinding` connects it to an
+account: it loads the newest page of history, appends what arrives,
+applies edits, reactions and receipts as they come, sends what the user
+types, and loads older history when the reader scrolls to the top.
+A long press or a right-click on a message opens a menu of what the
+account can do with it: Copy always, a few reactions when the account
+supports reactions, and Delete on your own messages when it supports
+deletion. `ChatView.setMessageCommands` replaces that menu.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/MessagingJava003Snippet.java[tag=messaging-java-003,indent=0]
+----
+
+For messaging entries the view adds what a chat app needs:
+
+* a separator above the first message of each day;
+* the sender's name and avatar beside the first of several messages in a
+  row from one person;
+* the quoted message a reply answers;
+* attachments, with images shown in the bubble and other files as buttons
+  reported to `addAttachmentListener`;
+* reactions, the time, an edited mark and, for your own messages,
+  delivery ticks.
+
+image::img/generated/messaging-chat.png["A group chat in ChatView with a day separator, names and avatars, a quoted reply, a reaction and read ticks",scaledwidth=40%]
+
+A long conversation doesn't need a component for every message.
+`setMaxRows` bounds how many bubbles exist at once: older ones are
+released as messages arrive and rebuilt when the reader scrolls back.
+AI conversations from `LlmChatBinding` use the same view; see
+<<ai-and-speech-section>>.
+
+=== Offline history and sending
+
+`MessageStore` keeps messages in the app's database through the ORM. It
+pages through a conversation with `load`, searches with `search`, and
+`queue` saves a message written offline as pending and sends it with
+`flush` once the account is connected again. The queue survives a
+restart. When the service echoes the message back, the store and the view
+match the echo to the pending copy, so it's never shown twice.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/MessagingJava004Snippet.java[tag=messaging-java-004,indent=0]
+----
+
+=== Writing a provider
+
+A provider is a subclass of `MessagingAccount`. Its `do` methods run on
+the account's worker thread, so they may block on the network. Implement
+`doConnect`, `doDisconnect`, `doListConversations`, `doLoadMessages` and
+`doSend`, and override the optional ones the service supports. Report
+incoming messages with `fireMessageReceived` and changes with
+`fireMessageUpdated`; the base class delivers them on the EDT.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/MessagingJava005Snippet.java[tag=messaging-java-005,indent=0]
+----
+
+Copy the draft's client id onto the message the service accepted.
+Components use it to replace the pending bubble with that message.
+
+=== Platform notes
+
+Email and the providers that use a socket need raw TCP and TLS. A browser
+can't offer either, so they're not available in the JavaScript port. Apple
+allows them on watchOS only to audio streaming and VoIP apps, so a watch app
+should reach mail through an HTTP service or the paired phone. Every other
+port, desktop and embedded Linux included, supports them. Providers that use
+HTTP and WebSockets work everywhere.

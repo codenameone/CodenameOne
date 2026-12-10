@@ -1204,6 +1204,7 @@ public class IOSNative {
     public native int getSocketErrorCode(long socket);
     public native int getSocketAvailableInput(long socket);
     public native byte[] readFromSocketStream(long socket);
+    public native boolean startSocketTls(long socket, String host);
     public native void writeToSocketStream(long socket, byte[] data);
     public native void writeToSocketStream(long socket, byte[] data, int offset, int len);
 

@@ -3476,6 +3476,23 @@ public class LinuxImplementation extends CodenameOneImplementation {
         return socket instanceof LinuxSocket ? ((LinuxSocket) socket).getErrorCode() : -1;
     }
 
+    @Override
+    public boolean isSocketTlsAvailable() {
+        return true;
+    }
+
+    @Override
+    public boolean startSocketTls(Object socket, String host) {
+        return socket instanceof LinuxSocket && ((LinuxSocket) socket).startTls(host);
+    }
+
+    @Override
+    public void setSocketReadTimeout(Object socket, int millis) {
+        if (socket instanceof LinuxSocket) {
+            ((LinuxSocket) socket).setReadTimeout(millis);
+        }
+    }
+
     /* ---------------------------------------------------------- websocket */
 
     @Override
