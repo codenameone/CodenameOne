@@ -22,6 +22,8 @@
  */
 package com.codename1.gpu.scene;
 
+import com.codename1.util.MathUtil;
+
 /// Rotation angles in radians applied in X, then Y, then Z order, shaped like
 /// three.js `Euler` with its default `'XYZ'` order.
 public final class Euler {
@@ -68,5 +70,38 @@ public final class Euler {
         q[1] = (float) (c1 * s2 * c3 - s1 * c2 * s3);
         q[2] = (float) (c1 * c2 * s3 + s1 * s2 * c3);
         q[3] = (float) (c1 * c2 * c3 - s1 * s2 * s3);
+    }
+
+    /// Sets these angles (XYZ order) from a unit quaternion `{x, y, z, w}`,
+    /// as three.js `setFromQuaternion`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `q`: the quaternion
+    ///
+    /// #### Returns
+    ///
+    /// this euler
+    public Euler setFromQuaternion(float[] q) {
+        double qx = q[0];
+        double qy = q[1];
+        double qz = q[2];
+        double qw = q[3];
+        double m11 = 1 - 2 * (qy * qy + qz * qz);
+        double m12 = 2 * (qx * qy - qz * qw);
+        double m13 = 2 * (qx * qz + qy * qw);
+        double m22 = 1 - 2 * (qx * qx + qz * qz);
+        double m23 = 2 * (qy * qz - qx * qw);
+        double m32 = 2 * (qy * qz + qx * qw);
+        double m33 = 1 - 2 * (qx * qx + qy * qy);
+        y = (float) MathUtil.asin(Math.max(-1.0, Math.min(1.0, m13)));
+        if (Math.abs(m13) < 0.9999999) {
+            x = (float) MathUtil.atan2(-m23, m33);
+            z = (float) MathUtil.atan2(-m12, m11);
+        } else {
+            x = (float) MathUtil.atan2(m32, m22);
+            z = 0f;
+        }
+        return this;
     }
 }

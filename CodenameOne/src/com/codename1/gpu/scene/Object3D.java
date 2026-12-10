@@ -54,10 +54,10 @@ import java.util.Map;
 /// form.show();
 /// ```
 ///
-/// Orientation comes from `rotation` (Euler angles, radians) unless
-/// `setQuaternion` was called, after which the quaternion wins until
-/// `useEulerRotation()`. three.js keeps the two in sync on every write;
-/// Codename One has no property setters to hook, so it picks one source.
+/// Orientation is `rotation` (Euler angles, radians, XYZ order) and the
+/// quaternion kept in step with it, as in three.js: `setQuaternion` and
+/// `lookAt` also rewrite `rotation`, and an edit of `rotation` after them
+/// (`rotation.y += 0.01f` every frame) turns on from that orientation.
 /// All of this runs on the GPU thread, like the rest of `com.codename1.gpu`.
 public class Object3D {
     /// The position relative to the parent.
@@ -89,6 +89,9 @@ public class Object3D {
 
     private final float[] quaternion = Quaternion.identity();
     private boolean quaternionSet;
+    private float syncedX;
+    private float syncedY;
+    private float syncedZ;
     private final float[] matrix = Matrix4.identity();
     private final float[] matrixWorld = Matrix4.identity();
     private final float[] tmp = new float[16];
@@ -226,8 +229,9 @@ public class Object3D {
         return null;
     }
 
-    /// Sets the orientation from a unit quaternion `{x, y, z, w}`, which then
-    /// takes precedence over `rotation`.
+    /// Sets the orientation from a unit quaternion `{x, y, z, w}`. As in
+    /// three.js, `rotation` is updated to match, so changing `rotation`
+    /// afterwards turns the object on from this orientation.
     ///
     /// #### Parameters
     ///
@@ -238,8 +242,18 @@ public class Object3D {
     /// this object
     public Object3D setQuaternion(float[] q) {
         Quaternion.copy(q, quaternion);
-        quaternionSet = true;
+        adoptQuaternion();
         return this;
+    }
+
+    // The quaternion drives the orientation until rotation is edited; the
+    // Euler written here is remembered so an edit can be noticed.
+    private void adoptQuaternion() {
+        quaternionSet = true;
+        rotation.setFromQuaternion(quaternion);
+        syncedX = rotation.x;
+        syncedY = rotation.y;
+        syncedZ = rotation.z;
     }
 
     /// Returns orientation control to `rotation`.
@@ -258,6 +272,9 @@ public class Object3D {
     ///
     /// - `out`: a four element array to fill
     public void getQuaternion(float[] out) {
+        if (quaternionSet && (rotation.x != syncedX || rotation.y != syncedY || rotation.z != syncedZ)) {
+            quaternionSet = false;
+        }
         if (quaternionSet) {
             Quaternion.copy(quaternion, out);
         } else {
@@ -267,7 +284,7 @@ public class Object3D {
 
     /// Turns this object so its local -Z axis faces a point in world space,
     /// whatever its parents' transforms; cameras look down -Z, as in three.js. Like three.js it sets the
-    /// quaternion, so `rotation` stops applying until `useEulerRotation()`.
+    /// quaternion and updates `rotation` to match.
     ///
     /// #### Parameters
     ///
@@ -322,7 +339,7 @@ public class Object3D {
         float[] qy = Quaternion.fromAxisAngle(yaw, 0f, 1f, 0f);
         float[] qx = Quaternion.fromAxisAngle(pitch, 1f, 0f, 0f);
         Quaternion.multiply(qy, qx, quaternion);
-        quaternionSet = true;
+        adoptQuaternion();
         return this;
     }
 

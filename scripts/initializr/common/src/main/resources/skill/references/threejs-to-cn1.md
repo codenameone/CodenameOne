@@ -45,7 +45,7 @@ JavaScript and desktop.
 | `scene.background = new THREE.Color(c)` | `scene.background = c` |
 | `scene.fog = new THREE.FogExp2(c, d)` | the same; `Fog(near, far)` becomes `FogExp2(c, 1.5f / far)` |
 | `mesh.rotation.x += 0.01` | the same (add `f`) |
-| `mesh.quaternion.setFromAxisAngle(...)` | `mesh.setQuaternion(q)`; the last of rotation/quaternion set wins |
+| `mesh.quaternion.setFromAxisAngle(...)` | `mesh.setQuaternion(Quaternion.fromAxisAngle(angle, x, y, z))`; `rotation` follows it, and `lookAt` then `rotation.y += ...` works as in three.js |
 | `obj.clone()` | `copy()` where it exists; Codename One has no `Object.clone()` |
 | `new GLTFLoader().load(url, gltf => ...)` | `GLTFLoader.Result gltf = GLTFLoader.parse(bytes)`; read the bytes with Codename One (resources, `Storage`, `ConnectionRequest`) |
 | `new TextureLoader().load(url)` | `material.mapImage = Image.createImage(stream)`; uploaded on first draw |

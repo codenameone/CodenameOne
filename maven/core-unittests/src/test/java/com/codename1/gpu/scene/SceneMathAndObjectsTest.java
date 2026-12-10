@@ -146,4 +146,35 @@ class SceneMathAndObjectsTest {
         child.name = "c";
         assertSame(child, sk.getBoneByName("c"));
     }
+
+    @Test
+    void rotationFollowsQuaternionAndTakesOverWhenEdited() {
+        Euler e = new Euler().set(0.3f, -0.7f, 1.1f);
+        float[] q = new float[4];
+        e.toQuaternion(q);
+        Euler back = new Euler().setFromQuaternion(q);
+        assertEquals(0.3f, back.x, 1e-5f);
+        assertEquals(-0.7f, back.y, 1e-5f);
+        assertEquals(1.1f, back.z, 1e-5f);
+
+        Group o = new Group();
+        o.position.set(3, 2, 5);
+        o.lookAt(0, 0, 0);
+        float[] looked = new float[4];
+        o.getQuaternion(looked);
+        float[] fromEuler = new float[4];
+        o.rotation.toQuaternion(fromEuler);
+        assertEquals(1f, Math.abs(dot(looked, fromEuler)), 1e-5f, "rotation matches lookAt");
+        o.rotation.y += 0.25f;
+        float[] turned = new float[4];
+        o.getQuaternion(turned);
+        float[] expected = new float[4];
+        o.rotation.toQuaternion(expected);
+        assertEquals(1f, Math.abs(dot(turned, expected)), 1e-6f, "the edit applies on top");
+        assertTrue(Math.abs(dot(turned, looked)) < 0.9999f);
+    }
+
+    private static float dot(float[] a, float[] b) {
+        return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    }
 }
