@@ -53,13 +53,16 @@ JavaScript and desktop.
 | `raycaster.setFromCamera(pointer, camera)` | the same; `pointer` is NDC (-1..1), compute it from the view's pointer coordinates |
 | `pointermove` / `click` listeners | `view.addPointerPressedListener` / `addPointerDraggedListener`; keep the work tiny, see threading |
 | `geometry.dispose()`, `material.dispose()` | the same; GPU objects are freed with the device too |
-| `Math.PI`, `Math.sin` | `(float) Math.PI`, `(float) Math.sin(x)` |
+| `Math.PI`, `Math.sin` | `(float) Math.PI`, `(float) Math.sin(x)`; `MathUtil.atan2(y, x)` for the inverse functions |
 | `MathUtils.degToRad(d)` | `(float) Math.toRadians(d)` |
 
 ## JavaScript -> Java pitfalls
 
 - **Every number is a `float`.** `0.5` is a `double` in Java and does not
   assign to a `float` field: write `0.5f`. `Math.*` returns `double`; cast.
+- **`Math.atan2`, `asin`, `acos`, `atan`, `pow`, `exp` and `log` are not on
+  the device**: use `com.codename1.util.MathUtil`, which has all of them. The
+  simulator runs on a desktop JDK and would not tell you.
 - **Optional arguments are overloads.** The common three.js arities exist
   (`new TorusKnotGeometry(1, 0.3f, 128, 16)`, `new PointLight(0xffffff)`); a
   rare one may not -- pass the default explicitly.

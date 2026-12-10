@@ -22,6 +22,8 @@
  */
 package com.codename1.gpu.scene;
 
+import com.codename1.util.MathUtil;
+
 /// A twelve sided solid of pentagons, as three.js `DodecahedronGeometry`. It
 /// is built as the dual of the icosahedron: one vertex per icosahedron face,
 /// one pentagon per icosahedron vertex.
@@ -86,7 +88,7 @@ public class DodecahedronGeometry extends PolyhedronGeometry {
             double[] ang = new double[5];
             for (int i = 0; i < 5; i++) {
                 float[] d = sub(centers, ring[i], ax, ay, az);
-                ang[i] = Math.atan2(dot(d, side), dot(d, ref));
+                ang[i] = MathUtil.atan2(dot(d, side), dot(d, ref));
             }
             for (int i = 1; i < 5; i++) {
                 for (int j = i; j > 0 && ang[j] < ang[j - 1]; j--) {

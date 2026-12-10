@@ -22,6 +22,8 @@
  */
 package com.codename1.gpu.scene;
 
+import com.codename1.util.MathUtil;
+
 import com.codename1.gpu.Camera;
 
 /// A camera with perspective, as three.js `PerspectiveCamera`.
@@ -113,7 +115,7 @@ public class PerspectiveCamera extends SceneCamera {
     protected void applyProjection(Camera camera, float viewAspect) {
         float f = fov;
         if (zoom > 0f && zoom != 1f) {
-            f = (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(fov) / 2) / zoom));
+            f = (float) Math.toDegrees(2 * MathUtil.atan(Math.tan(Math.toRadians(fov) / 2) / zoom));
         }
         camera.setPerspective(f, near, far);
         camera.setAspect(aspect > 0f ? aspect : viewAspect);

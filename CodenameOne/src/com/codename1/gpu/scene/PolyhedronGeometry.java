@@ -22,6 +22,8 @@
  */
 package com.codename1.gpu.scene;
 
+import com.codename1.util.MathUtil;
+
 /// A convex polyhedron projected onto a sphere, optionally subdivided, as
 /// three.js `PolyhedronGeometry`. Faces are flat shaded: every triangle has
 /// its own vertices.
@@ -53,8 +55,8 @@ public class PolyhedronGeometry extends BufferGeometry {
             float x = p[i * 3];
             float y = p[i * 3 + 1];
             float z = p[i * 3 + 2];
-            uv[i * 2] = (float) (Math.atan2(x, z) / (Math.PI * 2) + 0.5);
-            uv[i * 2 + 1] = (float) (Math.asin(Math.max(-1f, Math.min(1f, y / radius))) / Math.PI + 0.5);
+            uv[i * 2] = (float) (MathUtil.atan2(x, z) / (Math.PI * 2) + 0.5);
+            uv[i * 2 + 1] = (float) (MathUtil.asin(Math.max(-1f, Math.min(1f, y / radius))) / Math.PI + 0.5);
         }
         // Outward test per triangle, using the centroid as the normal.
         for (int t = 0; t < idx.length; t += 3) {

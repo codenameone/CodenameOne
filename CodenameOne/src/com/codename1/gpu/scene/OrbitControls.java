@@ -22,6 +22,8 @@
  */
 package com.codename1.gpu.scene;
 
+import com.codename1.util.MathUtil;
+
 import com.codename1.ui.Component;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
@@ -57,13 +59,21 @@ public class OrbitControls {
     public float maxPolarAngle = (float) Math.PI;
     /// Spins the camera around the target by itself.
     public boolean autoRotate;
-    /// Speed of `autoRotate`; 2 is one turn in 30 seconds at 60 fps.
+    /// Speed of `autoRotate`; 2 is one turn in 30 seconds, as in three.js.
     public float autoRotateSpeed = 2f;
 
     private final Object3D camera;
-    private float pendingTheta;
-    private float pendingPhi;
-    private float pendingScale = 1f;
+    // Input arrives on the EDT and update() runs on the GPU thread. The EDT
+    // only ever adds to these running totals and update() only remembers how
+    // much of each it has applied, so neither thread writes a field the other
+    // writes and no drag is lost between a read and a reset.
+    private float totalTheta;
+    private float totalPhi;
+    private float totalScale = 1f;
+    private float appliedTheta;
+    private float appliedPhi;
+    private float appliedScale = 1f;
+    private long lastUpdate;
     private float velocityTheta;
     private float velocityPhi;
     private int lastX;
@@ -89,8 +99,8 @@ public class OrbitControls {
         if (!enabled || !enableRotate) {
             return;
         }
-        pendingTheta -= dxPixels * 0.005f * rotateSpeed;
-        pendingPhi -= dyPixels * 0.005f * rotateSpeed;
+        totalTheta -= dxPixels * 0.005f * rotateSpeed;
+        totalPhi -= dyPixels * 0.005f * rotateSpeed;
     }
 
     /// Moves toward (scale below 1) or away from (above 1) the target.
@@ -102,7 +112,7 @@ public class OrbitControls {
         if (!enabled || !enableZoom || scale <= 0f) {
             return;
         }
-        pendingScale *= scale;
+        totalScale *= scale;
     }
 
     /// Applies the input since the last call; call once per frame. Returns
@@ -112,12 +122,32 @@ public class OrbitControls {
     ///
     /// true if the camera moved
     public boolean update() {
-        float dTheta = pendingTheta;
-        float dPhi = pendingPhi;
-        float scale = pendingScale;
-        pendingTheta = 0f;
-        pendingPhi = 0f;
-        pendingScale = 1f;
+        long now = System.currentTimeMillis();
+        float delta = lastUpdate == 0L ? 1f / 60f : Math.min(0.1f, (now - lastUpdate) / 1000f);
+        lastUpdate = now;
+        return update(delta);
+    }
+
+    /// Applies the input since the last call, with `autoRotate` advanced by
+    /// the given time, as three.js `update(deltaTime)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deltaSeconds`: time since the previous update
+    ///
+    /// #### Returns
+    ///
+    /// true if the camera moved
+    public boolean update(float deltaSeconds) {
+        float theta0 = totalTheta;
+        float phi0 = totalPhi;
+        float scale0 = totalScale;
+        float dTheta = theta0 - appliedTheta;
+        float dPhi = phi0 - appliedPhi;
+        float scale = scale0 / appliedScale;
+        appliedTheta = theta0;
+        appliedPhi = phi0;
+        appliedScale = scale0;
         if (enableDamping) {
             velocityTheta = velocityTheta * (1f - dampingFactor) + dTheta;
             velocityPhi = velocityPhi * (1f - dampingFactor) + dPhi;
@@ -125,7 +155,7 @@ public class OrbitControls {
             dPhi = velocityPhi * dampingFactor * 4f;
         }
         if (autoRotate) {
-            dTheta -= (float) (2 * Math.PI / 60 / 60 * autoRotateSpeed);
+            dTheta -= (float) (2 * Math.PI / 60 * autoRotateSpeed * deltaSeconds);
         }
         Vector3 p = camera.position;
         float ox = p.x - target.x;
@@ -135,8 +165,8 @@ public class OrbitControls {
         if (radius == 0f) {
             return false;
         }
-        double theta = Math.atan2(ox, oz) + dTheta;
-        double phi = Math.acos(Math.max(-1f, Math.min(1f, oy / radius))) + dPhi;
+        double theta = MathUtil.atan2(ox, oz) + dTheta;
+        double phi = MathUtil.acos(Math.max(-1f, Math.min(1f, oy / radius))) + dPhi;
         phi = Math.max(Math.max(minPolarAngle, 0.000001), Math.min(Math.min(maxPolarAngle, Math.PI - 0.000001), phi));
         radius = Math.max(minDistance, Math.min(maxDistance, radius * scale));
         float sp = (float) Math.sin(phi);

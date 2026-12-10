@@ -26,7 +26,9 @@ import com.codename1.gpu.GltfScene;
 import com.codename1.gpu.Quaternion;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /// Plays animation clips on a model, as three.js `AnimationMixer`. Call
 /// `update` once per frame with the time since the last frame.
@@ -51,13 +53,17 @@ import java.util.List;
 /// view.setAnimationLoop(t -> mixer.update(clock.getDelta()));
 /// ```
 ///
-/// Actions playing on the same objects blend by `weight`, so `crossFadeTo`
-/// eases from one clip to the next.
+/// Actions playing on the same objects blend by their effective weight, as
+/// three.js does: a weighted average of the clips, with whatever weight is
+/// missing below 1 taken from the pose the model had before it was animated.
+/// So `crossFadeTo` eases from one clip to the next, and `fadeIn` on a lone
+/// action eases in from the rest pose.
 public class AnimationMixer {
     private final Object3D root;
     private final List<AnimationAction> actions = new ArrayList<AnimationAction>();
     private final float[] sample = new float[4];
-    private final float[] q = new float[4];
+    private final float[] tmp = new float[4];
+    private final Map<Object3D[], Pose> poses = new HashMap<Object3D[], Pose>();
     /// Overall speed of every action.
     public float timeScale = 1f;
 
@@ -113,85 +119,133 @@ public class AnimationMixer {
     /// - `deltaSeconds`: time since the previous update
     public void update(float deltaSeconds) {
         float dt = deltaSeconds * timeScale;
-        // Pass 1: total weight per target per path, so poses normalize.
+        // Advance everything first, so every blend this frame sees this
+        // frame's weights.
+        for (int i = 0; i < actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
+            actions.get(i).advance(dt);
+        }
+        for (Pose p : poses.values()) {
+            p.clear();
+        }
         for (int i = 0; i < actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             AnimationAction a = actions.get(i);
-            if (!a.isRunning() && a.weight <= 0f) {
-                continue;
+            float w = a.getEffectiveWeight();
+            if (w > 0f) {
+                accumulate(pose(a.clip.targets), a, w);
             }
-            float t = a.isRunning() ? a.advance(dt) : a.time;
-            if (!a.isRunning() || a.weight <= 0f) {
-                continue;
-            }
-            apply(a, t, normalizer(a));
+        }
+        for (Pose p : poses.values()) {
+            p.write();
         }
     }
 
-    /// Weight of `a` relative to every running action that shares its first
-    /// target, so two actions at full weight average rather than add.
-    private float normalizer(AnimationAction a) {
-        float total = 0f;
-        for (int i = 0; i < actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
-            AnimationAction o = actions.get(i);
-            if (o.isRunning() && o.weight > 0f && sharesTargets(o.clip, a.clip)) {
-                total += o.weight;
-            }
+    private Pose pose(Object3D[] targets) {
+        Pose p = poses.get(targets);
+        if (p == null) {
+            p = new Pose(targets);
+            poses.put(targets, p);
         }
-        return total <= 0f ? 0f : a.weight / total;
+        return p;
     }
 
-    private static boolean sharesTargets(AnimationClip x, AnimationClip y) {
-        return x == y || x.targets == y.targets; // NOPMD CompareObjectsWithEquals - identity is the intent
-    }
-
-    private boolean first(AnimationAction a) {
-        for (int i = 0; i < actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
-            AnimationAction o = actions.get(i);
-            if (o.isRunning() && o.weight > 0f && sharesTargets(o.clip, a.clip)) {
-                return o == a; // NOPMD CompareObjectsWithEquals - identity is the intent
-            }
-        }
-        return true;
-    }
-
-    private void apply(AnimationAction a, float t, float w) {
-        boolean overwrite = first(a);
+    private void accumulate(Pose p, AnimationAction a, float w) {
         GltfScene.Channel[] channels = a.clip.source.getChannels();
         for (GltfScene.Channel c : channels) {
             int node = c.getNode();
-            if (node < 0 || node >= a.clip.targets.length) {
+            int path = c.getPath() == GltfScene.Channel.TRANSLATION ? 0
+                    : c.getPath() == GltfScene.Channel.ROTATION ? 1
+                    : c.getPath() == GltfScene.Channel.SCALE ? 2 : -1;
+            if (node < 0 || node >= p.targets.length || path < 0) {
                 continue;
             }
-            Object3D o = a.clip.targets[node];
-            c.sample(t, sample);
-            switch (c.getPath()) {
-                case GltfScene.Channel.TRANSLATION:
-                    blend(o.position, sample, w, overwrite);
-                    break;
-                case GltfScene.Channel.SCALE:
-                    blend(o.scale, sample, w, overwrite);
-                    break;
-                case GltfScene.Channel.ROTATION:
-                    if (overwrite) {
-                        o.setQuaternion(sample);
-                    } else {
-                        o.getQuaternion(q);
-                        float[] r = new float[4];
-                        Quaternion.slerp(q, sample, w, r);
-                        o.setQuaternion(r);
-                    }
-                    break;
-                default:
-                    break;
+            c.sample(a.sampleTime, sample);
+            int k = node * 3 + path;
+            float total = p.weight[k];
+            float[] acc = p.value[k];
+            if (total == 0f) {
+                System.arraycopy(sample, 0, acc, 0, 4);
+            } else if (path == 1) {
+                Quaternion.slerp(acc, sample, w / (total + w), tmp);
+                System.arraycopy(tmp, 0, acc, 0, 4);
+            } else {
+                float f = w / (total + w);
+                for (int j = 0; j < 3; j++) {
+                    acc[j] += (sample[j] - acc[j]) * f;
+                }
             }
+            p.weight[k] = total + w;
         }
     }
 
-    private static void blend(Vector3 v, float[] s, float w, boolean overwrite) {
-        if (overwrite) {
-            v.set(s[0], s[1], s[2]);
-        } else {
-            v.lerp(new Vector3(s[0], s[1], s[2]), w);
+    /// Per set of targets: the rest pose captured before the first write, and
+    /// this frame's accumulated value and weight per node and path.
+    private static final class Pose {
+        final Object3D[] targets;
+        final float[] weight;
+        final float[][] value;
+        final float[][] rest;
+        private final float[] out = new float[4];
+
+        Pose(Object3D[] targets) {
+            this.targets = targets;
+            int n = targets.length * 3;
+            weight = new float[n];
+            value = new float[n][4];
+            rest = new float[n][];
+        }
+
+        void clear() {
+            for (int i = 0; i < weight.length; i++) {
+                weight[i] = 0f;
+            }
+        }
+
+        void write() {
+            for (int k = 0; k < weight.length; k++) {
+                float w = weight[k];
+                Object3D o = targets[k / 3];
+                if (w <= 0f || o == null) {
+                    continue;
+                }
+                int path = k % 3;
+                if (rest[k] == null) {
+                    rest[k] = read(o, path);
+                }
+                float[] v = value[k];
+                if (w < 1f) {
+                    if (path == 1) {
+                        Quaternion.slerp(rest[k], v, w, out);
+                    } else {
+                        for (int j = 0; j < 3; j++) {
+                            out[j] = rest[k][j] + (v[j] - rest[k][j]) * w;
+                        }
+                    }
+                    v = out;
+                }
+                if (path == 0) {
+                    o.position.set(v[0], v[1], v[2]);
+                } else if (path == 2) {
+                    o.scale.set(v[0], v[1], v[2]);
+                } else {
+                    o.setQuaternion(v);
+                }
+            }
+        }
+
+        private static float[] read(Object3D o, int path) {
+            float[] r = new float[4];
+            if (path == 0) {
+                r[0] = o.position.x;
+                r[1] = o.position.y;
+                r[2] = o.position.z;
+            } else if (path == 2) {
+                r[0] = o.scale.x;
+                r[1] = o.scale.y;
+                r[2] = o.scale.z;
+            } else {
+                o.getQuaternion(r);
+            }
+            return r;
         }
     }
 }

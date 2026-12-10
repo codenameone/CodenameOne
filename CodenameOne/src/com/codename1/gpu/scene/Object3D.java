@@ -22,6 +22,8 @@
  */
 package com.codename1.gpu.scene;
 
+import com.codename1.util.MathUtil;
+
 import com.codename1.gpu.Matrix4;
 import com.codename1.gpu.Quaternion;
 
@@ -242,8 +244,8 @@ public class Object3D {
         }
     }
 
-    /// Turns this object so its local -Z axis faces a point in its parent's
-    /// space; cameras look down -Z, as in three.js. Like three.js it sets the
+    /// Turns this object so its local -Z axis faces a point in world space,
+    /// whatever its parents' transforms; cameras look down -Z, as in three.js. Like three.js it sets the
     /// quaternion, so `rotation` stops applying until `useEulerRotation()`.
     ///
     /// #### Parameters
@@ -258,9 +260,29 @@ public class Object3D {
     ///
     /// this object
     public Object3D lookAt(float x, float y, float z) {
-        float fx = position.x - x;
-        float fy = position.y - y;
-        float fz = position.z - z;
+        float ex = position.x;
+        float ey = position.y;
+        float ez = position.z;
+        float[] pw = null;
+        if (parent != null) {
+            pw = parent.freshWorldMatrix();
+            ex = pw[0] * position.x + pw[4] * position.y + pw[8] * position.z + pw[12];
+            ey = pw[1] * position.x + pw[5] * position.y + pw[9] * position.z + pw[13];
+            ez = pw[2] * position.x + pw[6] * position.y + pw[10] * position.z + pw[14];
+        }
+        float fx = ex - x;
+        float fy = ey - y;
+        float fz = ez - z;
+        if (pw != null) {
+            // Into the parent's space: the transpose of its rotation, with
+            // any scale divided out of each axis.
+            float lx = axisDot(pw, 0, fx, fy, fz);
+            float ly = axisDot(pw, 4, fx, fy, fz);
+            float lz = axisDot(pw, 8, fx, fy, fz);
+            fx = lx;
+            fy = ly;
+            fz = lz;
+        }
         if (!lookAtFlipsForward()) {
             fx = -fx;
             fy = -fy;
@@ -274,13 +296,33 @@ public class Object3D {
         fy /= len;
         fz /= len;
         // Local +Z must land on (fx, fy, fz): yaw about Y, then pitch about X.
-        float pitch = (float) -Math.asin(Math.max(-1f, Math.min(1f, fy)));
-        float yaw = (float) Math.atan2(fx, fz);
+        float pitch = (float) -MathUtil.asin(Math.max(-1f, Math.min(1f, fy)));
+        float yaw = (float) MathUtil.atan2(fx, fz);
         float[] qy = Quaternion.fromAxisAngle(yaw, 0f, 1f, 0f);
         float[] qx = Quaternion.fromAxisAngle(pitch, 1f, 0f, 0f);
         Quaternion.multiply(qy, qx, quaternion);
         quaternionSet = true;
         return this;
+    }
+
+    private static float axisDot(float[] m, int col, float x, float y, float z) {
+        float ax = m[col];
+        float ay = m[col + 1];
+        float az = m[col + 2];
+        float l = (float) Math.sqrt(ax * ax + ay * ay + az * az);
+        return l == 0f ? 0f : (ax * x + ay * y + az * z) / l;
+    }
+
+    /// This object's world matrix from the current transforms of it and its
+    /// ancestors, without touching its descendants.
+    private float[] freshWorldMatrix() {
+        updateMatrix();
+        if (parent == null) {
+            return matrix;
+        }
+        float[] out = new float[16];
+        Matrix4.multiply(parent.freshWorldMatrix(), matrix, out);
+        return out;
     }
 
     /// Turns this object toward a point; see `lookAt(float, float, float)`.

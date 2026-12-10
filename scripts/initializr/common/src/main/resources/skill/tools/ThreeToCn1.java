@@ -197,7 +197,10 @@ public class ThreeToCn1 {
         s = s.replaceAll("new\\s+Fog\\s*\\(\\s*([^,]+),\\s*([^,]+),\\s*([^)]+)\\)", "new FogExp2($1, 1.5f / ($3))");
         s = s.replaceAll("\\.clone\\s*\\(\\s*\\)", ".copy()");
         s = s.replaceAll("\\bMath\\.PI\\b", "PI");
-        s = s.replaceAll("\\bMath\\.(sin|cos|tan|sqrt|atan2|atan|asin|acos|abs|random|floor|ceil|pow|exp|log|hypot)\\s*\\(", "(float) Math.$1(");
+        // The device's java.lang.Math has no atan2/asin/acos/atan/pow/exp/log;
+        // com.codename1.util.MathUtil does.
+        s = s.replaceAll("\\bMath\\.(atan2|atan|asin|acos|pow|exp|log)\\s*\\(", "(float) com.codename1.util.MathUtil.$1(");
+        s = s.replaceAll("\\bMath\\.(sin|cos|tan|sqrt|abs|random|floor|ceil|hypot)\\s*\\(", "(float) Math.$1(");
         s = s.replaceAll("\\bMathUtils\\.degToRad\\s*\\(", "(float) Math.toRadians(");
         s = s.replaceAll("\\bnew\\s+Clock\\s*\\(\\s*\\)", "new Clock()");
         s = s.replaceAll("\\bperformance\\.now\\s*\\(\\s*\\)", "System.currentTimeMillis()");

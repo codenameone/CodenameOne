@@ -37,14 +37,19 @@ public final class AnimationAction {
     public float time;
     /// Playback speed; negative plays backward.
     public float timeScale = 1f;
-    /// Blend weight, 0 to 1. Actions on the same objects blend by weight.
+    /// Blend weight, 0 to 1. Actions on the same objects blend by weight; a
+    /// fade scales it rather than replacing it, as in three.js.
     public float weight = 1f;
     /// Whether the action is paused in place.
     public boolean paused;
-    /// Whether a `LOOP_ONCE` action holds its last frame when done.
-    public boolean clampWhenFinished = true;
+    /// Whether a finished action holds its last frame. When false, as in
+    /// three.js, a finished action stops and stops contributing to the pose.
+    public boolean clampWhenFinished;
     private int loop = LOOP_REPEAT;
+    private int repetitions = Integer.MAX_VALUE;
     private boolean running;
+    private float fade = 1f;
+    float sampleTime;
     private float fadeFrom;
     private float fadeTo;
     private float fadeLeft;
@@ -93,17 +98,33 @@ public final class AnimationAction {
     ///
     /// - `mode`: `LOOP_ONCE`, `LOOP_REPEAT` or `LOOP_PING_PONG`
     ///
-    /// - `repetitions`: ignored; kept for the three.js signature
+    /// - `repetitions`: how many passes before the action finishes; 0 or less
+    ///   is unlimited, as three.js `Infinity`. Ignored by `LOOP_ONCE`. In
+    ///   `LOOP_PING_PONG` each direction is one pass, as in three.js.
     ///
     /// #### Returns
     ///
     /// this action
     public AnimationAction setLoop(int mode, int repetitions) {
         loop = mode;
+        this.repetitions = repetitions <= 0 ? Integer.MAX_VALUE : repetitions;
         return this;
     }
 
-    /// Ramps the weight from 0 to its value over some seconds.
+    /// Sets the loop mode with unlimited repetitions.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mode`: `LOOP_ONCE`, `LOOP_REPEAT` or `LOOP_PING_PONG`
+    ///
+    /// #### Returns
+    ///
+    /// this action
+    public AnimationAction setLoop(int mode) {
+        return setLoop(mode, 0);
+    }
+
+    /// Ramps the action in from nothing to its `weight` over some seconds.
     ///
     /// #### Parameters
     ///
@@ -113,7 +134,7 @@ public final class AnimationAction {
     ///
     /// this action
     public AnimationAction fadeIn(float seconds) {
-        return fade(0f, 1f, seconds);
+        return fadeTo(0f, 1f, seconds);
     }
 
     /// Ramps the weight to 0 over some seconds, then stops.
@@ -126,7 +147,7 @@ public final class AnimationAction {
     ///
     /// this action
     public AnimationAction fadeOut(float seconds) {
-        return fade(weight, 0f, seconds);
+        return fadeTo(fade, 0f, seconds);
     }
 
     /// Fades this action out and another in over the same time.
@@ -145,13 +166,23 @@ public final class AnimationAction {
         return fadeOut(seconds);
     }
 
-    private AnimationAction fade(float from, float to, float seconds) {
+    private AnimationAction fadeTo(float from, float to, float seconds) {
         fadeFrom = from;
         fadeTo = to;
         fadeLength = Math.max(0.0001f, seconds);
         fadeLeft = fadeLength;
-        weight = from;
+        fade = from;
         return this;
+    }
+
+    /// The weight this action contributes now: `weight` scaled by any fade,
+    /// and 0 when it is not running, as three.js `getEffectiveWeight`.
+    ///
+    /// #### Returns
+    ///
+    /// the effective weight
+    public float getEffectiveWeight() {
+        return running ? Math.max(0f, weight * fade) : 0f;
     }
 
     /// Whether the action is playing.
@@ -172,40 +203,44 @@ public final class AnimationAction {
         return clip;
     }
 
-    /// Advances time and the fade; returns the sample time in the clip.
-    float advance(float dt) {
+    /// Advances time and the fade, and stores the sample time in the clip in
+    /// `sampleTime`. Paused actions keep their pose and their fade.
+    void advance(float dt) {
+        if (!running || paused) {
+            return;
+        }
         if (fadeLeft > 0f) {
             fadeLeft = Math.max(0f, fadeLeft - dt);
             float k = 1f - fadeLeft / fadeLength;
-            weight = fadeFrom + (fadeTo - fadeFrom) * k;
+            fade = fadeFrom + (fadeTo - fadeFrom) * k;
             if (fadeLeft == 0f && fadeTo == 0f) {
                 running = false;
+                fade = 1f;
+                return;
             }
         }
+        time += dt * timeScale;
         float d = clip.getDuration();
-        if (!paused) {
-            time += dt * timeScale;
-        }
         if (d <= 0f) {
-            return 0f;
+            sampleTime = 0f;
+            return;
         }
-        if (loop == LOOP_ONCE) {
-            if (time >= d || time < 0f) {
-                time = Math.max(0f, Math.min(d, time));
-                if (!clampWhenFinished) {
-                    running = false;
-                }
+        int passes = loop == LOOP_ONCE ? 1 : repetitions;
+        float end = passes == Integer.MAX_VALUE ? Float.MAX_VALUE : passes * d;
+        if (time >= end || time < 0f) {
+            time = time < 0f ? 0f : end;
+            boolean backward = loop == LOOP_PING_PONG && passes % 2 == 0;
+            sampleTime = time == 0f || backward ? 0f : d;
+            if (!clampWhenFinished) {
+                running = false;
             }
-            return time;
+            return;
         }
         if (loop == LOOP_PING_PONG) {
             float t = time % (2 * d);
-            if (t < 0f) {
-                t += 2 * d;
-            }
-            return t > d ? 2 * d - t : t;
+            sampleTime = t > d ? 2 * d - t : t;
+        } else {
+            sampleTime = loop == LOOP_ONCE ? time : time % d;
         }
-        float t = time % d;
-        return t < 0f ? t + d : t;
     }
 }
