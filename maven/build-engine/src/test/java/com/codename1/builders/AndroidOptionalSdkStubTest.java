@@ -97,7 +97,7 @@ public class AndroidOptionalSdkStubTest {
         String pom = read(new File("../android/pom.xml"));
         assertFalse(pom.contains("<exclude>com/codename1/impl/android/taptopay/"),
                 "The stub must be compiled by the port build; that compile is the proof it needs no SDK");
-        assertTrue(pom.contains("com/codename1/android/optional/taptopay/AndroidTapToPay.java.txt"));
+        assertTrue(pom.contains("<fileset dir=\"${project.basedir}/../../Ports/Android/optional\" includes=\"**/*.java\"/>"));
         String builder = read(new File("src/main/java/com/codename1/builders/AndroidGradleBuilder.java"));
         assertTrue(builder.contains("installOptionalPortSource(srcDir, \"taptopay/AndroidTapToPay.java\""));
     }

@@ -40,7 +40,10 @@ import re
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCE_ROOT = "Ports/Android/src"
+# Ports/Android/optional holds the classes the builder copies into an app only
+# with their library (see AndroidGradleBuilder.installLibraryProviders); they
+# run on the same devices, so the same rule holds for them.
+SOURCE_ROOTS = ("Ports/Android/src", "Ports/Android/optional")
 ALLOWLIST = "scripts/android-gms-isolation-allowlist.txt"
 
 # A qualified name under one of the Google Play namespaces with at least one
@@ -119,8 +122,8 @@ def main():
 
     findings = []
     used = set()
-    source_root = os.path.join(root, SOURCE_ROOT)
-    for directory, _, files in os.walk(source_root):
+    walked = [d for r in SOURCE_ROOTS for d in os.walk(os.path.join(root, r))]
+    for directory, _, files in walked:
         for name in sorted(files):
             if not name.endswith(".java"):
                 continue

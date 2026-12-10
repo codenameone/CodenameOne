@@ -26,7 +26,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Collections;
@@ -36,26 +38,30 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 /// The optional port packages that call a library directly
-/// (`AndroidGradleBuilder.LIBRARY_PROVIDERS`): each survives exactly when the
-/// build keeps it, is registered in the stub exactly then, names a provider class
-/// that exists in the port, and is excluded from the port's own compile.
+/// (`AndroidGradleBuilder.LIBRARY_PROVIDERS`): each is installed exactly when the
+/// build keeps it, is registered in the stub exactly then, and names a provider
+/// class that lives in `Ports/Android/optional` -- never in the port's sources,
+/// which every generated project compiles whatever builder unpacks them.
 class AndroidLibraryProvidersTest {
 
-    private static final String PORT = "../../Ports/Android/src/com/codename1/impl/android/";
+    private static final String OPTIONAL = "../../Ports/Android/optional/";
+    private static final String PORT_SRC = "../../Ports/Android/src/com/codename1/impl/android/";
 
     @TempDir
     File src;
 
     @Test
-    void eachPackageIsKeptAndRegisteredOnlyWhenKept() throws IOException {
+    void eachPackageIsInstalledAndRegisteredOnlyWhenKept() throws IOException {
         for (String[] row : AndroidGradleBuilder.LIBRARY_PROVIDERS) {
+            String cls = AndroidGradleBuilder.libraryProviderClass(row);
             for (boolean keep : new boolean[] {false, true}) {
-                File dir = new File(src, "com/codename1/impl/android/" + row[0]);
-                dir.mkdirs();
-                Files.write(new File(dir, "X.java").toPath(), "class X {}".getBytes(StandardCharsets.UTF_8));
+                File out = new File(src, (keep ? "kept/" : "dropped/")
+                        + "com/codename1/impl/android/" + row[0] + "/" + cls + ".java");
                 Set<String> kept = keep ? Collections.singleton(row[0]) : Collections.<String>emptySet();
-                AndroidGradleBuilder.pruneLibraryProviders(src, kept);
-                assertEquals(keep, dir.exists(), row[0] + " kept=" + keep);
+                AndroidGradleBuilder.installLibraryProviders(new File(src, keep ? "kept" : "dropped"), kept,
+                        path -> path.equals("/com/codename1/android/optional/" + row[0] + "/" + cls + ".java.txt")
+                                ? new ByteArrayInputStream("class X {}".getBytes(StandardCharsets.UTF_8)) : null);
+                assertEquals(keep, out.isFile(), row[0] + " kept=" + keep);
                 assertEquals(keep, AndroidGradleBuilder.libraryProviderRegistrations(kept).contains(row[1]),
                         row[0] + " registration, kept=" + keep);
             }
@@ -63,19 +69,26 @@ class AndroidLibraryProvidersTest {
     }
 
     @Test
-    void registeredProviderClassesExistAndAreExcludedFromThePortJar() throws IOException {
-        String pom = new String(Files.readAllBytes(new File("../android/pom.xml").toPath()),
-                StandardCharsets.UTF_8);
+    void aKeptProviderMissingFromThePortJarFailsTheBuild() {
+        assertThrows(IOException.class, () -> AndroidGradleBuilder.installLibraryProviders(src,
+                Collections.singleton(AndroidGradleBuilder.LIBRARY_PROVIDERS[0][0]), path -> null));
+    }
+
+    @Test
+    void providerClassesLiveOutsideThePortSourcesAndShipInThePortJar() throws IOException {
         Set<String> seen = new HashSet<String>();
         for (String[] row : AndroidGradleBuilder.LIBRARY_PROVIDERS) {
             assertTrue(seen.add(row[0]), "duplicate package " + row[0]);
-            String prefix = "new com.codename1.impl.android." + row[0] + ".";
-            int at = row[1].indexOf(prefix);
-            assertTrue(at > -1, row[0] + " registers a class outside its own package: " + row[1]);
-            String cls = row[1].substring(at + prefix.length(), row[1].indexOf('(', at));
-            assertTrue(new File(PORT + row[0] + "/" + cls + ".java").isFile(), "missing " + row[0] + "/" + cls);
-            assertTrue(pom.contains("<exclude>com/codename1/impl/android/" + row[0] + "/**</exclude>"),
-                    row[0] + " must be excluded from the port jar, which lacks its library");
+            assertTrue(row[1].contains("new com.codename1.impl.android." + row[0] + "."),
+                    row[0] + " registers a class outside its own package: " + row[1]);
+            String cls = AndroidGradleBuilder.libraryProviderClass(row);
+            assertTrue(new File(OPTIONAL + row[0] + "/" + cls + ".java").isFile(), "missing optional/" + row[0] + "/" + cls);
+            assertFalse(new File(PORT_SRC + row[0]).exists(),
+                    row[0] + " must not be in Ports/Android/src: every generated project compiles that tree");
+            try (InputStream in = AndroidLibraryProvidersTest.class.getResourceAsStream(
+                    "/com/codename1/android/optional/" + row[0] + "/" + cls + ".java.txt")) {
+                assertNotNull(in, "the codenameone-android jar does not package " + row[0] + "/" + cls);
+            }
         }
     }
 

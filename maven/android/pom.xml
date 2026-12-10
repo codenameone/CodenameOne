@@ -176,28 +176,11 @@
                                 <exclude>com/codename1/impl/android/cast/**</exclude>
                                 <!-- Google Pay for PlatformPay, kept only when the app uses it. -->
                                 <exclude>com/codename1/impl/android/wallet/**</exclude>
-                                <!-- Play Integrity for DeviceIntegrity: compiled in the
-                                     generated app only for the android.playIntegrity
-                                     hint, which also adds the integrity dependency;
-                                     the stub registers it with GoogleServices. -->
-                                <exclude>com/codename1/impl/android/integrity/**</exclude>
-                                <!-- Play In-App Review: compiled in the generated app
-                                     only when the app uses the app-review API, which
-                                     also adds the review dependency. -->
-                                <exclude>com/codename1/impl/android/review/**</exclude>
-                                <!-- androidx.window for DevicePosture: compiled in the
-                                     generated app only for android.foldableSupport=true,
-                                     which also adds window-java. -->
-                                <exclude>com/codename1/impl/android/window/**</exclude>
-                                <!-- androidx.credentials for WebAuthn: compiled in the
-                                     generated app only when it references
-                                     com.codename1.io.webauthn, which also adds the
-                                     credentials dependency. -->
-                                <exclude>com/codename1/impl/android/credentials/**</exclude>
-                                <!-- CameraX for com.codename1.camera: compiled in the
-                                     generated app only when the build bundles CameraX
-                                     (the camera feature catalog entries). -->
-                                <exclude>com/codename1/impl/android/camerax/**</exclude>
+                                <!-- Play Integrity, In-App Review, androidx.window,
+                                     androidx.credentials and CameraX are not excluded:
+                                     their classes live in Ports/Android/optional, ship
+                                     as resources (below) and are copied into an app
+                                     only by the builder that adds their library. -->
                                 <!-- BillingSupport is written against the Play
                                      Billing ProductDetails API, which needs
                                      billing 8 or newer; cn1-binaries carries
@@ -255,8 +238,10 @@
                                              AndroidGradleBuilder only when the app
                                              uses the feature. The .txt suffix keeps
                                              them out of every source set. -->
-                                        <copy file="${project.basedir}/../../Ports/Android/optional/taptopay/AndroidTapToPay.java"
-                                              tofile="${project.build.outputDirectory}/com/codename1/android/optional/taptopay/AndroidTapToPay.java.txt"/>
+                                        <copy todir="${project.build.outputDirectory}/com/codename1/android/optional">
+                                            <fileset dir="${project.basedir}/../../Ports/Android/optional" includes="**/*.java"/>
+                                            <globmapper from="*" to="*.txt"/>
+                                        </copy>
                                         <zip destfile="${project.build.outputDirectory}/com/codename1/android/android_port_sources.jar">
                                             <fileset dir="${real.src.dir}" />
                                             <fileset dir="${codename1.src.dir}"/>

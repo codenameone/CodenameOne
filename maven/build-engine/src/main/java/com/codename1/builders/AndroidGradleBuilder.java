@@ -960,29 +960,25 @@ public class AndroidGradleBuilder extends Executor {
     /// - `pay`: whether the application references `PlatformPay`
     /// - `updates`: whether it references `AppUpdates`
     /// - `cast`: whether it references `GoogleCast`
-    /// Copies an implementation that names an optional SDK over the stub of the
-    /// same name in the port's sources. `resource` is relative to the port jar's
-    /// `com/codename1/android/optional/`, where it is stored with a `.txt` suffix
-    /// so no source set ever picks it up. Called only when the SDK is added, so a
-    /// missing resource is a broken port jar, and fails the build rather than
-    /// shipping the stub to an app that asked for the feature.
-    private void installOptionalPortSource(File srcDir, String resource, String target)
-            throws BuildException {
+    /// Copies an implementation that names an optional SDK into the generated
+    /// project, over a stub of the same name where the port has one. `resource` is
+    /// relative to the port jar's `com/codename1/android/optional/`, where it is
+    /// stored with a `.txt` suffix so no source set ever picks it up. Called only
+    /// when the SDK is added, so a missing resource is a broken port jar, and fails
+    /// the build rather than leaving out a feature the app asked for.
+    static void installOptionalPortSource(File srcDir, String resource, String target,
+            java.util.function.Function<String, InputStream> resources) throws IOException {
         String path = "/com/codename1/android/optional/" + resource + ".txt";
-        InputStream in = getResourceAsStream(path);
+        InputStream in = resources.apply(path);
         if (in == null) {
-            throw new BuildException("The Android port is missing " + path);
+            throw new IOException("The Android port is missing " + path);
         }
         File dest = new File(srcDir, target);
         try {
-            try {
-                dest.getParentFile().mkdirs();
-                copy(in, new FileOutputStream(dest));
-            } finally {
-                in.close();
-            }
-        } catch (IOException ex) {
-            throw new BuildException("Failed to install " + target, ex);
+            dest.getParentFile().mkdirs();
+            copy(in, new FileOutputStream(dest));
+        } finally {
+            in.close();
         }
     }
 
@@ -1076,16 +1072,35 @@ public class AndroidGradleBuilder extends Executor {
                 && dependencies.contains("androidx.camera:camera-video");
     }
 
-    /// Deletes every [#LIBRARY_PROVIDERS] package not in `kept`.
+    /// The provider class a [#LIBRARY_PROVIDERS] row registers, without its package.
+    static String libraryProviderClass(String[] row) {
+        String prefix = "new com.codename1.impl.android." + row[0] + ".";
+        int at = row[1].indexOf(prefix) + prefix.length();
+        return row[1].substring(at, row[1].indexOf('(', at));
+    }
+
+    /// Copies each kept [#LIBRARY_PROVIDERS] class into the generated project.
+    ///
+    /// The classes are not in the port's sources: they live in
+    /// `Ports/Android/optional` and ship in the port jar as
+    /// `com/codename1/android/optional/<package>/<Class>.java.txt`. So the port's
+    /// sources compile in every project whatever builder unpacks them -- a builder
+    /// that knows nothing of a provider simply leaves it out, and the feature
+    /// falls back as if its library were absent. A builder that deleted packages
+    /// instead failed every app the moment it ran against a newer port.
     ///
     /// #### Parameters
     ///
     /// - `srcDir`: the generated project's Java source root
     /// - `kept`: the packages whose library the build bundles
-    static void pruneLibraryProviders(File srcDir, java.util.Set<String> kept) {
+    /// - `resources`: opens a port resource by absolute path, null when absent
+    static void installLibraryProviders(File srcDir, java.util.Set<String> kept,
+            java.util.function.Function<String, InputStream> resources) throws IOException {
         for (String[] row : LIBRARY_PROVIDERS) {
-            if (!kept.contains(row[0])) {
-                deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/" + row[0]));
+            if (kept.contains(row[0])) {
+                String cls = libraryProviderClass(row);
+                installOptionalPortSource(srcDir, row[0] + "/" + cls + ".java",
+                        "com/codename1/impl/android/" + row[0] + "/" + cls + ".java", resources);
             }
         }
     }
@@ -5878,8 +5893,12 @@ public class AndroidGradleBuilder extends Executor {
             // referenced com.codename1.payment.terminal.tap -- the same decision
             // that adds the Stripe Terminal SDK to the Gradle project -- gets the
             // real implementation copied over the stub.
-            installOptionalPortSource(srcDir, "taptopay/AndroidTapToPay.java",
-                    "com/codename1/impl/android/taptopay/AndroidTapToPay.java");
+            try {
+                installOptionalPortSource(srcDir, "taptopay/AndroidTapToPay.java",
+                        "com/codename1/impl/android/taptopay/AndroidTapToPay.java", this::getResourceAsStream);
+            } catch (IOException ex) {
+                throw new BuildException("Failed to install the Tap to Pay implementation", ex);
+            }
         }
 
         if (!dbCipherSupport) {
@@ -5929,7 +5948,11 @@ public class AndroidGradleBuilder extends Executor {
                 + request.getArg("gradleDependencies", ""))) {
             libraryProviders.add("camerax");
         }
-        pruneLibraryProviders(srcDir, libraryProviders);
+        try {
+            installLibraryProviders(srcDir, libraryProviders, this::getResourceAsStream);
+        } catch (IOException ex) {
+            throw new BuildException("Failed to install the Android library providers", ex);
+        }
         File castPackage = new File(srcDir, "com/codename1/impl/android/cast");
         if (usesGoogleCast) {
             String receiver = request.getArg("android.googleCastReceiverAppId", "").trim();
