@@ -596,41 +596,79 @@ The method follows Laurence Tratt's "Adapting CPython for yk" (2026):
   built with PGO and LTO), run with and without `PYTHON_JIT=1`.
 
 The figures below are from a Linux arm64 container (12 CPUs) running CPython
-3.14.6, PyPy 3.11.11 and Codename One's native executable:
+3.14.6, PyPy 3.11.11 and Codename One's native executable, five process
+executions of ten iterations for every program:
+
+image::img/python-awfy-time.svg["AWFY run time of each program relative to CPython, for CPython's JIT, PyPy and Codename One"]
 
 [cols="2,1,1,1",options="header"]
 |===
 | Program | CPython's JIT | PyPy 3.11 | Codename One
-| Bounce | 1.80 | 0.03 | 0.04
-| CD | 1.28 | 0.16 | 0.12
-| DeltaBlue | 1.50 | 0.22 | 0.23
-| Json | 1.45 | 0.25 | 0.16
-| List | 1.86 | 0.37 | 0.17
-| Mandelbrot | 1.55 | 0.07 | 0.05
-| NBody | 2.10 | 0.09 | 0.02
-| Permute | 1.40 | 0.14 | 0.12
-| Queens | 1.33 | 0.13 | 0.06
-| Richards | 1.36 | 0.05 | 0.06
-| Sieve | 2.27 | 0.07 | 0.06
-| Storage | 1.10 | 0.25 | 0.25
-| Towers | 1.00 | 0.19 | 0.18
-| *Geometric mean* | *1.50* | *0.13* | *0.09*
+| Bounce | 1.80 | 0.03 | 0.03
+| CD | 1.26 | 0.17 | 0.12
+| DeltaBlue | 1.50 | 0.22 | 0.22
+| Json | 1.70 | 0.37 | 0.16
+| List | 1.56 | 0.35 | 0.16
+| Mandelbrot | 1.35 | 0.09 | 0.06
+| NBody | 1.86 | 0.09 | 0.02
+| Permute | 1.33 | 0.14 | 0.12
+| Queens | 1.33 | 0.13 | 0.07
+| Richards | 1.34 | 0.06 | 0.05
+| Sieve | 2.30 | 0.08 | 0.07
+| Storage | 1.20 | 0.35 | 0.25
+| Towers | 0.90 | 0.16 | 0.15
+| *Geometric mean* | *1.46* | *0.13* | *0.09*
 |===
 
 Codename One runs the suite in about a tenth of CPython's time, and its
-geometric mean is about 30% below PyPy's. It's faster than PyPy on nine
-programs, level on Storage, and a hair behind on Bounce, DeltaBlue and
-Richards. Bounce and Richards are tiny dispatch loops, which PyPy's JIT
-compiles well once it has warmed up. Codename One has no warm-up: its native code is compiled before the
-program starts, so the first iteration runs as fast as the last.
+geometric mean is about 30% below PyPy's. It's ahead of PyPy on eleven
+programs, though on Mandelbrot, Richards and Towers the confidence intervals
+overlap, and level with it on Bounce and DeltaBlue. The two runtimes get
+there differently. PyPy's JIT compiles a program while it runs, so its first
+iterations are slower: its first CD iteration takes 554 ms and its tenth
+137 ms. Codename One's code is compiled before the program starts, so the
+first iteration runs as fast as the last: 145 ms and 132 ms.
 
-The JIT in CPython 3.14 is experimental, and on this workload it doesn't beat
-CPython's interpreter on any program. It's in the table because
-it's the comparison people ask about.
+The JIT in CPython 3.14 is experimental. On this suite it's slower than
+CPython's interpreter on every program but Towers. It's in the
+table because it's the comparison people ask about.
+
+Peak resident memory of each process, in MB, from one more execution of
+every program:
+
+image::img/python-awfy-rss.svg["AWFY peak memory of each program on CPython, CPython's JIT, PyPy and Codename One"]
+
+[cols="2,1,1,1",options="header"]
+|===
+| Program | CPython 3.14 | PyPy 3.11 | Codename One
+| Bounce | 15.1 | 54.1 | 91.7
+| CD | 20.4 | 94.9 | 165.8
+| DeltaBlue | 49.5 | 90.5 | 239.6
+| Json | 15.1 | 89.6 | 93.5
+| List | 15.1 | 83.8 | 41.6
+| Mandelbrot | 15.1 | 52.0 | 16.2
+| NBody | 15.1 | 53.0 | 16.6
+| Permute | 15.1 | 75.2 | 18.0
+| Queens | 15.1 | 59.8 | 57.4
+| Richards | 15.1 | 56.9 | 20.6
+| Sieve | 15.1 | 73.6 | 69.0
+| Storage | 15.1 | 86.1 | 197.6
+| Towers | 15.1 | 83.3 | 21.2
+| *Geometric mean* | *16.9* | *71.6* | *52.6*
+|===
+
+CPython uses the least memory by far: reference counting frees each object
+the moment it's unreachable, and its interpreter is small. Codename One's
+geometric mean is about a quarter below PyPy's, and it uses less memory than
+PyPy on eight programs. The programs that allocate the most, CD, DeltaBlue and
+Storage, are where its heap is largest. There the collector, which runs on
+threads of its own, lets the heap grow rather than slow the program down
+(see <<One binary, two trade-offs>>), and a memory budget trades that speed
+back for a smaller heap.
 
 To run it yourself, `scripts/python-bench/container/awfy.sh` builds the native
 executable and runs the suite in the benchmark container; its arguments go to
-`awfy.py`, for example `--rounds 5`.
+`awfy.py`, for example `--rounds 5 --rss`.
 
 ==== A Flask server
 

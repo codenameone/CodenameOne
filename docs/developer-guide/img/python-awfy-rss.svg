@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="764" viewBox="0 0 760 764" font-family="Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="150" y="24" font-size="16" font-weight="bold" fill="#202124">AWFY: peak memory (lower is better)</text>
+<rect x="150" y="36" width="12" height="12" fill="#9aa0a6"/>
+<text x="168" y="47" font-size="12" fill="#202124">CPython</text>
+<rect x="350" y="36" width="12" height="12" fill="#dadce0"/>
+<text x="368" y="47" font-size="12" fill="#202124">CPython JIT</text>
+<rect x="550" y="36" width="12" height="12" fill="#f9ab00"/>
+<text x="568" y="47" font-size="12" fill="#202124">PyPy</text>
+<rect x="150" y="58" width="12" height="12" fill="#1a73e8"/>
+<text x="168" y="69" font-size="12" fill="#202124">Codename One Python</text>
+<line x1="150.0" y1="80" x2="150.0" y2="734" stroke="#e8eaed"/>
+<text x="150.0" y="750" font-size="11" fill="#5f6368" text-anchor="middle">0 MB</text>
+<line x1="326.7" y1="80" x2="326.7" y2="734" stroke="#e8eaed"/>
+<text x="326.7" y="750" font-size="11" fill="#5f6368" text-anchor="middle">100 MB</text>
+<line x1="503.3" y1="80" x2="503.3" y2="734" stroke="#e8eaed"/>
+<text x="503.3" y="750" font-size="11" fill="#5f6368" text-anchor="middle">200 MB</text>
+<line x1="680.0" y1="80" x2="680.0" y2="734" stroke="#e8eaed"/>
+<text x="680.0" y="750" font-size="11" fill="#5f6368" text-anchor="middle">300 MB</text>
+<text x="142" y="106" font-size="12" fill="#202124" text-anchor="end">Bounce</text>
+<rect x="150" y="84" width="26.7" height="8" fill="#9aa0a6"/>
+<text x="180.7" y="91" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="93" width="26.7" height="8" fill="#dadce0"/>
+<text x="180.7" y="100" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="102" width="95.6" height="8" fill="#f9ab00"/>
+<text x="249.6" y="109" font-size="9" fill="#5f6368">54</text>
+<rect x="150" y="111" width="162.0" height="8" fill="#1a73e8"/>
+<text x="316.0" y="118" font-size="9" fill="#5f6368">92</text>
+<text x="142" y="156" font-size="12" fill="#202124" text-anchor="end">CD</text>
+<rect x="150" y="134" width="36.1" height="8" fill="#9aa0a6"/>
+<text x="190.1" y="141" font-size="9" fill="#5f6368">20</text>
+<rect x="150" y="143" width="39.9" height="8" fill="#dadce0"/>
+<text x="193.9" y="150" font-size="9" fill="#5f6368">23</text>
+<rect x="150" y="152" width="167.6" height="8" fill="#f9ab00"/>
+<text x="321.6" y="159" font-size="9" fill="#5f6368">95</text>
+<rect x="150" y="161" width="292.9" height="8" fill="#1a73e8"/>
+<text x="446.9" y="168" font-size="9" fill="#5f6368">166</text>
+<text x="142" y="206" font-size="12" fill="#202124" text-anchor="end">DeltaBlue</text>
+<rect x="150" y="184" width="87.4" height="8" fill="#9aa0a6"/>
+<text x="241.4" y="191" font-size="9" fill="#5f6368">49</text>
+<rect x="150" y="193" width="93.7" height="8" fill="#dadce0"/>
+<text x="247.7" y="200" font-size="9" fill="#5f6368">53</text>
+<rect x="150" y="202" width="159.9" height="8" fill="#f9ab00"/>
+<text x="313.9" y="209" font-size="9" fill="#5f6368">91</text>
+<rect x="150" y="211" width="423.3" height="8" fill="#1a73e8"/>
+<text x="577.3" y="218" font-size="9" fill="#5f6368">240</text>
+<text x="142" y="256" font-size="12" fill="#202124" text-anchor="end">Json</text>
+<rect x="150" y="234" width="26.7" height="8" fill="#9aa0a6"/>
+<text x="180.7" y="241" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="243" width="26.7" height="8" fill="#dadce0"/>
+<text x="180.7" y="250" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="252" width="158.3" height="8" fill="#f9ab00"/>
+<text x="312.3" y="259" font-size="9" fill="#5f6368">90</text>
+<rect x="150" y="261" width="165.2" height="8" fill="#1a73e8"/>
+<text x="319.2" y="268" font-size="9" fill="#5f6368">93</text>
+<text x="142" y="306" font-size="12" fill="#202124" text-anchor="end">List</text>
+<rect x="150" y="284" width="26.7" height="8" fill="#9aa0a6"/>
+<text x="180.7" y="291" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="293" width="26.7" height="8" fill="#dadce0"/>
+<text x="180.7" y="300" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="302" width="148.1" height="8" fill="#f9ab00"/>
+<text x="302.1" y="309" font-size="9" fill="#5f6368">84</text>
+<rect x="150" y="311" width="73.5" height="8" fill="#1a73e8"/>
+<text x="227.5" y="318" font-size="9" fill="#5f6368">42</text>
+<text x="142" y="356" font-size="12" fill="#202124" text-anchor="end">Mandelbrot</text>
+<rect x="150" y="334" width="26.7" height="8" fill="#9aa0a6"/>
+<text x="180.7" y="341" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="343" width="26.7" height="8" fill="#dadce0"/>
+<text x="180.7" y="350" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="352" width="91.9" height="8" fill="#f9ab00"/>
+<text x="245.9" y="359" font-size="9" fill="#5f6368">52</text>
+<rect x="150" y="361" width="28.7" height="8" fill="#1a73e8"/>
+<text x="182.7" y="368" font-size="9" fill="#5f6368">16</text>
+<text x="142" y="406" font-size="12" fill="#202124" text-anchor="end">NBody</text>
+<rect x="150" y="384" width="26.7" height="8" fill="#9aa0a6"/>
+<text x="180.7" y="391" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="393" width="26.7" height="8" fill="#dadce0"/>
+<text x="180.7" y="400" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="402" width="93.6" height="8" fill="#f9ab00"/>
+<text x="247.6" y="409" font-size="9" fill="#5f6368">53</text>
+<rect x="150" y="411" width="29.3" height="8" fill="#1a73e8"/>
+<text x="183.3" y="418" font-size="9" fill="#5f6368">17</text>
+<text x="142" y="456" font-size="12" fill="#202124" text-anchor="end">Permute</text>
+<rect x="150" y="434" width="26.7" height="8" fill="#9aa0a6"/>
+<text x="180.7" y="441" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="443" width="26.7" height="8" fill="#dadce0"/>
+<text x="180.7" y="450" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="452" width="132.9" height="8" fill="#f9ab00"/>
+<text x="286.9" y="459" font-size="9" fill="#5f6368">75</text>
+<rect x="150" y="461" width="31.8" height="8" fill="#1a73e8"/>
+<text x="185.8" y="468" font-size="9" fill="#5f6368">18</text>
+<text x="142" y="506" font-size="12" fill="#202124" text-anchor="end">Queens</text>
+<rect x="150" y="484" width="26.7" height="8" fill="#9aa0a6"/>
+<text x="180.7" y="491" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="493" width="26.7" height="8" fill="#dadce0"/>
+<text x="180.7" y="500" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="502" width="105.6" height="8" fill="#f9ab00"/>
+<text x="259.6" y="509" font-size="9" fill="#5f6368">60</text>
+<rect x="150" y="511" width="101.3" height="8" fill="#1a73e8"/>
+<text x="255.3" y="518" font-size="9" fill="#5f6368">57</text>
+<text x="142" y="556" font-size="12" fill="#202124" text-anchor="end">Richards</text>
+<rect x="150" y="534" width="26.7" height="8" fill="#9aa0a6"/>
+<text x="180.7" y="541" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="543" width="26.7" height="8" fill="#dadce0"/>
+<text x="180.7" y="550" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="552" width="100.5" height="8" fill="#f9ab00"/>
+<text x="254.5" y="559" font-size="9" fill="#5f6368">57</text>
+<rect x="150" y="561" width="36.4" height="8" fill="#1a73e8"/>
+<text x="190.4" y="568" font-size="9" fill="#5f6368">21</text>
+<text x="142" y="606" font-size="12" fill="#202124" text-anchor="end">Sieve</text>
+<rect x="150" y="584" width="26.7" height="8" fill="#9aa0a6"/>
+<text x="180.7" y="591" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="593" width="26.7" height="8" fill="#dadce0"/>
+<text x="180.7" y="600" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="602" width="130.0" height="8" fill="#f9ab00"/>
+<text x="284.0" y="609" font-size="9" fill="#5f6368">74</text>
+<rect x="150" y="611" width="121.9" height="8" fill="#1a73e8"/>
+<text x="275.9" y="618" font-size="9" fill="#5f6368">69</text>
+<text x="142" y="656" font-size="12" fill="#202124" text-anchor="end">Storage</text>
+<rect x="150" y="634" width="26.7" height="8" fill="#9aa0a6"/>
+<text x="180.7" y="641" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="643" width="26.7" height="8" fill="#dadce0"/>
+<text x="180.7" y="650" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="652" width="152.0" height="8" fill="#f9ab00"/>
+<text x="306.0" y="659" font-size="9" fill="#5f6368">86</text>
+<rect x="150" y="661" width="349.1" height="8" fill="#1a73e8"/>
+<text x="503.1" y="668" font-size="9" fill="#5f6368">198</text>
+<text x="142" y="706" font-size="12" fill="#202124" text-anchor="end">Towers</text>
+<rect x="150" y="684" width="26.7" height="8" fill="#9aa0a6"/>
+<text x="180.7" y="691" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="693" width="26.7" height="8" fill="#dadce0"/>
+<text x="180.7" y="700" font-size="9" fill="#5f6368">15</text>
+<rect x="150" y="702" width="147.2" height="8" fill="#f9ab00"/>
+<text x="301.2" y="709" font-size="9" fill="#5f6368">83</text>
+<rect x="150" y="711" width="37.5" height="8" fill="#1a73e8"/>
+<text x="191.5" y="718" font-size="9" fill="#5f6368">21</text>
+</svg>
