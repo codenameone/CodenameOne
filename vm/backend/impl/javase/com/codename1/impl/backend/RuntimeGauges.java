@@ -34,6 +34,23 @@ import java.util.List;
 /// figure that is not measured here from one that is measured and zero; see
 /// [com.codename1.backend.metrics.MetricSchema].
 public final class RuntimeGauges {
+    /// 1 when file I/O goes through `io_uring`, 0 when it goes to the pool.
+    public static final int IO_URING = 0;
+    /// Calls run on an `io_uring` ring since start.
+    public static final int IO_URING_OPERATIONS = 1;
+    /// Calls handed to the pool since start.
+    public static final int IO_POOL_OPERATIONS = 2;
+    /// The pool's threads (`CN1_BACKEND_IO_THREADS`).
+    public static final int IO_POOL_THREADS = 3;
+    /// Pool threads running a call now.
+    public static final int IO_POOL_BUSY = 4;
+    /// Calls waiting for a pool thread now.
+    public static final int IO_POOL_QUEUED = 5;
+    /// Calls since start that found every pool thread taken.
+    public static final int IO_POOL_WAITED = 6;
+    /// Microseconds calls have spent queued, since start.
+    public static final int IO_POOL_WAIT_MICROS = 7;
+
     private RuntimeGauges() {
     }
 
@@ -87,5 +104,12 @@ public final class RuntimeGauges {
             }
         }
         return any ? sum : Double.NaN;
+    }
+
+    /// NaN for every reading: on the JVM a blocking file call holds a platform
+    /// thread, not a virtual-thread host, so there is no offload path or pool to
+    /// report. The packaged server's twin reads them from its native side.
+    public static double ioStat(int which) {
+        return Double.NaN;
     }
 }

@@ -53,7 +53,7 @@ c.close();
 db.close();
 ```
 
-That's the API you already use for SQLite on the device, so your query code moves between local and remote without a rewrite. It opens a category of apps that used to need a native SDK per platform: a database admin tool for the desktop, a reporting app for the operations team, a migration tool that reads one engine and writes another. Calls run off the EDT and parameters use `?` on every engine. The client connects over plain TCP, so point it at a database on your own network or through a tunnel. For an app on strangers' phones, put your backend in between, which is what the backend is for.
+That's the API you already use for SQLite on the device, so your query code moves between local and remote without a rewrite. It opens a category of apps that used to need a native SDK per platform: a database admin tool for the desktop, a reporting app for the operations team, a migration tool that reads one engine and writes another. Calls run off the EDT and parameters use `?` on every engine. The client connects over plain TCP, so point it at a database on your own network or through a tunnel. The login travels inside the app, and anyone who installs it can read it out, so connect directly only from desktop tools and internal apps whose users may hold that login anyway, and never expose the database to the internet. For an app on strangers' phones, put your backend in between, which is what the backend is for. The [developer guide](/developer-guide/#sql-server-databases) spells out the threat model.
 
 ## Your own map server
 
@@ -101,7 +101,7 @@ sequenceDiagram
     Host->>VT: resume with the result
 {{< /mermaid >}}
 
-Where the kernel or a container's seccomp profile refuses `io_uring` (Docker and podman do by default), the backend falls back to the pool and says so once in the log. `CN1_BACKEND_IO_THREADS` sizes the pool, four threads by default. Small read-only queries still run inline, because handing a 10,000 row select to another thread would cost more than it saves.
+Where the kernel or a container's seccomp profile refuses `io_uring` (Docker and podman do by default), the backend falls back to the pool. `CN1_BACKEND_IO_THREADS` sizes the pool, four threads by default. The `cn1.io.*` metrics and the health endpoint report which path the server is on and whether the pool is keeping up, and a saturated pool logs a warning every minute it stays that way; the [developer guide](/developer-guide/#backend-blocking-io) has the queries. Small read-only queries still run inline, because handing a 10,000 row select to another thread would cost more than it saves.
 
 ## JPQL catches up
 

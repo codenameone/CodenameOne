@@ -22,6 +22,7 @@
  */
 package com.codename1.backend.metrics;
 
+import com.codename1.impl.backend.RuntimeGauges;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -535,6 +536,24 @@ public final class Metrics {
                 "Garbage collections since start", "{collection}");
         runtimeMetric("cn1.jvm.gc.time", RUNTIME_GC_TIME, "Time spent collecting since start",
                 "ms");
+        ioMetric("cn1.io.uring", RuntimeGauges.IO_URING, 1,
+                "1 while local file I/O runs on io_uring, 0 on the thread pool", "1");
+        ioMetric("cn1.io.uring.operations", RuntimeGauges.IO_URING_OPERATIONS, 1,
+                "Local file calls run on io_uring since start", "{operation}");
+        ioMetric("cn1.io.pool.operations", RuntimeGauges.IO_POOL_OPERATIONS, 1,
+                "Blocking local I/O calls handed to the thread pool since start", "{operation}");
+        ioMetric("cn1.io.pool.threads", RuntimeGauges.IO_POOL_THREADS, 1,
+                "Threads in the blocking I/O pool", "{thread}");
+        ioMetric("cn1.io.pool.busy", RuntimeGauges.IO_POOL_BUSY, 1,
+                "Blocking I/O pool threads running a call", "{thread}");
+        ioMetric("cn1.io.pool.queued", RuntimeGauges.IO_POOL_QUEUED, 1,
+                "Blocking I/O calls waiting for a pool thread", "{operation}");
+        ioMetric("cn1.io.pool.waited", RuntimeGauges.IO_POOL_WAITED, 1,
+                "Blocking I/O calls since start that found every pool thread taken",
+                "{operation}");
+        ioMetric("cn1.io.pool.wait_time", RuntimeGauges.IO_POOL_WAIT_MICROS, 0.001,
+                "Time blocking I/O calls have spent queued for a pool thread, since start",
+                "ms");
         gauge("process.uptime", "Seconds since the process started", "s", new Gauge.Source() {
             @Override
             public double read() {
@@ -705,6 +724,21 @@ public final class Metrics {
             @Override
             public double read() {
                 return runtimeReading(which);
+            }
+        });
+    }
+
+    /// A gauge over one reading of the blocking local I/O path, registered only
+    /// where the runtime has that path: the packaged server, not the JVM.
+    private static void ioMetric(String name, final int which, final double scale,
+                                 String description, String unit) {
+        if (Double.isNaN(RuntimeGauges.ioStat(which))) {
+            return;
+        }
+        gauge(name, description, unit, new Gauge.Source() {
+            @Override
+            public double read() {
+                return RuntimeGauges.ioStat(which) * scale;
             }
         });
     }

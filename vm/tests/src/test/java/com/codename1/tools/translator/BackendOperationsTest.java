@@ -96,6 +96,8 @@ class BackendOperationsTest {
         env.put("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:" + collector.getAddress().getPort());
         // Long enough that the shutdown flush is the export the test waits for.
         env.put("OTEL_METRIC_EXPORT_INTERVAL", "600000");
+        // Not the default, so the gauge is shown to read the setting.
+        env.put("CN1_BACKEND_IO_THREADS", "3");
         Path log = work.resolve("server.log");
         Process server = BackendTestSupport.start(binary, env, log);
         try {
@@ -139,6 +141,35 @@ class BackendOperationsTest {
                     + ", which the packaged server does not serve:\n" + scrape);
             assertTrue(scrape.contains("http_server_request_duration_count{"), scrape);
             assertTrue(scrape.contains("db_client_connection_max "), scrape);
+
+            // Which path blocking local I/O takes, and the pool's load, are
+            // metrics -- not only the one startup line a log rotation can eat.
+            java.util.regex.Matcher uring = java.util.regex.Pattern
+                    .compile("(?m)^cn1_io_uring ([01])(\\.0)?$").matcher(scrape);
+            assertTrue(uring.find(), "no cn1_io_uring gauge:\n" + scrape);
+            boolean onUring = "1".equals(uring.group(1));
+            boolean linux = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT)
+                    .contains("linux");
+            if (!linux) {
+                assertFalse(onUring, "io_uring reported off Linux");
+            }
+            assertTrue(java.util.regex.Pattern.compile("(?m)^cn1_io_pool_threads 3(\\.0)?$")
+                    .matcher(scrape).find(), "the pool size is not CN1_BACKEND_IO_THREADS:\n" + scrape);
+            for (String name : new String[] {"cn1_io_pool_busy", "cn1_io_pool_queued",
+                    "cn1_io_pool_operations", "cn1_io_uring_operations",
+                    "cn1_io_pool_waited", "cn1_io_pool_wait_time"}) {
+                assertTrue(scrape.contains("# TYPE " + name + " ") || scrape.contains("\n" + name + " "),
+                        name + " is not served:\n" + scrape);
+            }
+            String health = get(base + "/manage/health", null).body;
+            assertTrue(health.contains("\"io\":{\"path\":\"" + (onUring ? "io_uring" : "thread pool") + "\""),
+                    "the health body does not name the I/O path the gauge reports: " + health);
+            // And on Linux, where there is a choice to announce, the log line
+            // agrees with both. Elsewhere the pool is the only path and says nothing.
+            if (linux) {
+                assertTrue(read(log).contains(onUring ? "local file I/O: io_uring"
+                        : "local file I/O: thread pool"), read(log));
+            }
 
             // SIGTERM: the server drains and the exporter sends what it holds.
             assertEquals(0, exports.get(), "exported before the interval");
