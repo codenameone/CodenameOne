@@ -22691,8 +22691,10 @@ void cn1TracePinned(const char* what) {
  * the stacks without locks (a diagnostic; a frame may be torn while its thread
  * runs) and names frames from the C constant-pool table, so it allocates nothing
  * and cannot block the collector or be blocked by whatever has hung. */
-#include <signal.h>
 extern const char * const constantPool[];
+#if !defined(_WIN32)
+/* POSIX only: SIGQUIT, pipe() and sigaction have no Windows equivalent here. */
+#include <signal.h>
 extern struct ThreadLocalData** allThreads;
 static int cn1ThreadDumpPipe[2] = {-1, -1};
 static void cn1ThreadDumpSignal(int sig) {
@@ -22762,6 +22764,7 @@ __attribute__((constructor)) static void cn1ThreadDumpInstall(void) {
     sigemptyset(&sa.sa_mask);
     sigaction(SIGQUIT, &sa, 0);
 }
+#endif
 
 /* The C constant-pool string at `off`, for the GC skip report. */
 static const char* cn1ThreadDumpPoolName(int off) {
