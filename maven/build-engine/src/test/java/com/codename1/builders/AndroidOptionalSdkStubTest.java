@@ -30,7 +30,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -95,6 +100,49 @@ public class AndroidOptionalSdkStubTest {
         assertTrue(pom.contains("com/codename1/android/optional/taptopay/AndroidTapToPay.java.txt"));
         String builder = read(new File("src/main/java/com/codename1/builders/AndroidGradleBuilder.java"));
         assertTrue(builder.contains("installOptionalPortSource(srcDir, \"taptopay/AndroidTapToPay.java\""));
+    }
+
+    /// The packages the port build still leaves out because they name an SDK only
+    /// some apps bundle. Each depends on a builder deleting it, which is the
+    /// pattern that broke every app when a cloud builder was out of step with
+    /// the port. A RATCHET: delete an entry when its package moves behind a
+    /// stub; never add one. New optional-SDK code goes in Ports/Android/optional
+    /// with a stub in src, the way Tap to Pay does.
+    private static final Set<String> LEGACY_OPTIONAL_EXCLUDES = new TreeSet<String>(Arrays.asList(
+            "ar/**", "ai/**", "biometrics/**", "cipher/**", "nearby/**", "webrtc/**",
+            "unifiedpush/**", "referrer/**", "appupdate/**", "cast/**", "wallet/**",
+            "BillingSupport.java", "AmazonBillingSupport.java"));
+
+    @Test
+    public void noNewPortPackageDependsOnTheBuilderDeletingIt() throws IOException {
+        Matcher m = Pattern.compile("<exclude>com/codename1/impl/android/([^<]+)</exclude>")
+                .matcher(read(new File("../android/pom.xml")));
+        Set<String> found = new TreeSet<String>();
+        while (m.find()) {
+            found.add(m.group(1));
+        }
+        Set<String> added = new TreeSet<String>(found);
+        added.removeAll(LEGACY_OPTIONAL_EXCLUDES);
+        assertTrue(added.isEmpty(), "Port sources excluded from the port build: " + added
+                + ". Excluding code that names an optional SDK makes every app's compile depend on the"
+                + " builder deleting it. Put the SDK code in Ports/Android/optional and leave a stub in src"
+                + " (see AndroidTapToPay).");
+        Set<String> gone = new TreeSet<String>(LEGACY_OPTIONAL_EXCLUDES);
+        gone.removeAll(found);
+        assertTrue(gone.isEmpty(), "No longer excluded, remove from LEGACY_OPTIONAL_EXCLUDES: " + gone);
+    }
+
+    @Test
+    public void portJarCarriesTheRealImplementation() throws IOException {
+        // The Android port is on this module's test class path, as its jar is
+        // on a customer build's port path; Executor reads both the same way.
+        try (java.io.InputStream in = AndroidOptionalSdkStubTest.class.getResourceAsStream(
+                "/com/codename1/android/optional/taptopay/AndroidTapToPay.java.txt")) {
+            assertTrue(in != null, "codenameone-android does not package the Tap to Pay implementation");
+            byte[] b = new byte[8192];
+            int n = in.read(b);
+            assertTrue(new String(b, 0, Math.max(n, 0), StandardCharsets.UTF_8).contains("com.stripe.stripeterminal"));
+        }
     }
 
     private static String packageOf(String src) {
