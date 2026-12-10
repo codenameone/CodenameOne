@@ -1250,6 +1250,13 @@ public class SlideView extends Container {
 
     // ------------------------------------------------------------ thumbnails
 
+    /// The width of a navigator thumbnail: 40mm, as wide as Keynote's navigator draws one, so
+    /// the titles on it read, but never more than a fifth of the window on a narrow screen.
+    /// It was 22mm, where a slide's body text came out two pixels high.
+    static int navigatorWidth(int pixelsPerMm, int displayWidth) {
+        return Math.max(pixelsPerMm * 16, Math.min(pixelsPerMm * 40, displayWidth / 5));
+    }
+
     /// The slides as a column of thumbnails; tap one to edit it.
     private final class ThumbStrip extends Component {
         private int pressY;
@@ -1314,7 +1321,8 @@ public class SlideView extends Container {
         }
 
         private int thumbWidth() {
-            return Display.getInstance().convertToPixels(22);
+            return navigatorWidth(Display.getInstance().convertToPixels(1),
+                    Display.getInstance().getDisplayWidth());
         }
 
         private int thumbHeight() {
