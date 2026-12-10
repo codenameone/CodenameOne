@@ -47,7 +47,8 @@ Match the request to the server:
 | The developer asks to... | Use |
 |---|---|
 | Build for iOS / Android / desktop / web, get an IPA, APK or AAB, a release build | `codenameone-cloud` (build with the wrapper, then `get_build`, `get_build_log`) |
-| Sign: certificates, provisioning profiles, App IDs, devices, Android keystore | `codenameone-cloud` (`call_api`, "Apple signing" checkbox) |
+| Sign for iOS: certificates, provisioning profiles, App IDs, devices | `codenameone-cloud` (`call_api`, "Apple signing" checkbox) |
+| Sign for Android (upload keystore) | no server step: `keytool` locally, then the `codename1.android.keystore*` hints ("Sign for Android" below) |
 | Set up push (APNs, FCM) | `codenameone-cloud` (`call_api`, "Push setup" checkbox) |
 | Submit to TestFlight / the App Store / Google Play | `codenameone-cloud` (`call_api`, "Store submission" checkbox) |
 | Read crashes, build history, the account or remaining builds | `codenameone-cloud` |

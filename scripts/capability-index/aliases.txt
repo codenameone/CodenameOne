@@ -432,7 +432,7 @@ com.codename1.ui.Display#setBadgeNumber | app icon badge, launcher badge count, 
 # BuildCloud is `codenameone-cloud`. Agents asked to "connect Codename One" have
 # tried other names and the local servers; the synonyms below are the goals that
 # mean BuildCloud.
-mcp:codenameone-cloud | BuildCloud, Codename One cloud, Codename One MCP, connect Codename One, cloud.codenameone.com, build server, native build, cloud build, build for iOS without a Mac, build IPA, build APK, build AAB, release build, TestFlight, App Store submission, App Store Connect, Google Play upload, Play Console, publish to the store, ship the app, code signing, iOS certificate, provisioning profile, p12, Android keystore, push credentials, APNs key, FCM server key, crash reports, build quota | references/cloud-agent.md
+mcp:codenameone-cloud | BuildCloud, Codename One cloud, Codename One MCP, connect Codename One, cloud.codenameone.com, build server, native build, cloud build, build for iOS without a Mac, build IPA, build APK, build AAB, release build, TestFlight, App Store submission, App Store Connect, Google Play upload, Play Console, publish to the store, ship the app, code signing, iOS certificate, provisioning profile, p12, push credentials, APNs key, FCM server key, crash reports, build quota | references/cloud-agent.md
 mcp:cn1-<app> | simulator MCP, drive the app, tap and type in the app, read the screen, UI automation | references/mcp-agent-control.md
 mcp:cn1-backend | backend MCP, local server MCP, exercise endpoints, inspect the backend | references/backend.md
 mcp:codenameone-cloud/whoami | account, plan, remaining builds, build credits, am I logged in | references/cloud-agent.md | The signed-in account, its plan and remaining builds; the first call to make.
