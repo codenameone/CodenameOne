@@ -114,6 +114,34 @@ class TypedShapeTest {
     }
 
     @Test
+    void abstractMethodDispatchesTyped() throws Exception {
+        // No instance runs Shape.area's abstract body: the call is a typed
+        // virtual method, not the attribute site.
+        String j = main("from abc import abstractmethod\n\n"
+                + "class Shape:\n    def __init__(self, n):\n        self.n = n\n"
+                + "    @abstractmethod\n    def area(self):\n        pass\n\n"
+                + "class Sq(Shape):\n    def area(self):\n        return self.n * self.n\n\n"
+                + "class Tw(Shape):\n    def area(self):\n        return self.n + self.n\n\n"
+                + "def run(s):\n    s.n = s.n + 1\n    return s.area()\n\n"
+                + "def main():\n    print(run(Sq(2)) + run(Tw(3)))\n\nmain()\n");
+        assertTrue(j.contains(".tv_area_0_"), "the abstract method's call is a typed virtual call");
+    }
+
+    @Test
+    void constructedAbstractClassKeepsSiteCall() throws Exception {
+        // An instance of Shape itself runs the abstract body (None): the
+        // overrides alone are not every method the call may run.
+        String j = main("from abc import abstractmethod\n\n"
+                + "class Shape:\n    def __init__(self, n):\n        self.n = n\n"
+                + "    @abstractmethod\n    def area(self):\n        pass\n\n"
+                + "class Sq(Shape):\n    def area(self):\n        return self.n * self.n\n\n"
+                + "class Tw(Shape):\n    def area(self):\n        return self.n + self.n\n\n"
+                + "def run(s):\n    s.n = s.n + 1\n    return s.area()\n\n"
+                + "def main():\n    print(run(Sq(2)), run(Tw(3)), run(Shape(1)))\n\nmain()\n");
+        assertFalse(j.contains(".tv_area_0_"), "a constructed abstract class keeps the generic call");
+    }
+
+    @Test
     void runtimeBuiltClassKeepsPatchedTest() throws Exception {
         // type(name, bases, ns) may override a compiled method unseen.
         String j = main("class Ball:\n    def __init__(self, x):\n        self.x = x\n"

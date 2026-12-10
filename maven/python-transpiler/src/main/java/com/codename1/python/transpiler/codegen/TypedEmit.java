@@ -10316,6 +10316,9 @@ final class TypedEmit {
                         : new E(unbox(g, rt), rt);
             }
             List<FunctionDef> cand = in.candidates(r.t.cls, a.attr);
+            if (cand == null && c.keywords.isEmpty() && !Infer.hasStarred(c.args) && localRoot(r.t.cls)) {
+                cand = pastStubs(r.t.cls, a.attr, args);
+            }
             E xc = cand != null && cand.size() == 1 ? foreignCall(r, a.attr, cand.get(0), args, readOnly(a.value), c) : null;
             if (xc != null) {
                 return xc;
@@ -10430,9 +10433,49 @@ final class TypedEmit {
             patchedSite(a.attr);
             Infer.Fn f = g.get(0);
             String al = argList(f, 1, args);
-            return result(f, recv + "." + tvName(key) + "(" + al + ")");
+            String tvc = recv + "." + tvName(key) + "(" + al + ")";
+            String[] gb = giveBackAll(c, cand, args);
+            String rj = retJ(f);
+            if (gb != null && ("Object".equals(rj) || "double".equals(rj) || "boolean".equals(rj))) {
+                // The function this call borrowed goes back to its site once
+                // the method ran, as the dispatch helper of a generic call
+                // gives it back: through the virtual method it was made anew
+                // on every call (DeltaBlue's `satisfy` and `inputs_do`).
+                tvc = "KF" + gb[0] + "(" + tvc + ", " + gb[1] + ")";
+            }
+            return result(f, tvc);
         }
         return genericCall(box(expr(c.func)), c);
+    }
+
+    /// The methods a call `recv.m(args)` on a `k` runs when every def of
+    /// `m` an instance could otherwise resolve is an `@abstractmethod` no
+    /// instance reaches (Infer#candidates): the overrides, each of this
+    /// module's group of `m`, each taking every argument as it is lowered
+    /// (an object parameter, or the argument's own type), so the typed
+    /// virtual call converts nothing the pass did not prove. Null when not.
+    private List<FunctionDef> pastStubs(Layouts.Cls k, String m, List<E> args) {
+        List<FunctionDef> cand = in.candidates(k, m, true);
+        if (cand == null || cand.size() < 2) {
+            return null;
+        }
+        List<Infer.Fn> g = groups.get(groupKey(m, args.size(), k));
+        if (g == null) {
+            return null;
+        }
+        for (FunctionDef d : cand) {
+            Infer.Fn f = in.emitFns().get(d);
+            if (f == null || !g.contains(f) || f.params.length != args.size() + 1) {
+                return null;
+            }
+            for (int i = 0; i < args.size(); i++) {
+                Ty p = f.params[i + 1];
+                if (!p.isObject() && !p.equals(args.get(i).t)) {
+                    return null;
+                }
+            }
+        }
+        return cand;
     }
 
     /// The guard and the `Math` call of `math.fn(ds)` when its domain can be
@@ -11063,6 +11106,20 @@ final class TypedEmit {
             }
         }
         return null;
+    }
+
+    /// [#giveBack] for a call that may run any of `cand`: the give-back
+    /// when every one of them only calls the borrowed function, else null.
+    private String[] giveBackAll(Call c, List<FunctionDef> cand, List<E> args) {
+        String[] r = null;
+        for (FunctionDef m : cand) {
+            String[] x = giveBack(c, m, args);
+            if (x == null || r != null && !r[0].equals(x[0])) {
+                return null;
+            }
+            r = x;
+        }
+        return r;
     }
 
     /// A module dispatch helper for `attr` that gives back the borrowed

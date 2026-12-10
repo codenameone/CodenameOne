@@ -2754,6 +2754,18 @@ final class Layouts {
         return false;
     }
 
+    /// Whether `def` defines `name` as a plain method whose one decorator
+    /// is `@abstractmethod` (Infer#candidates).
+    static boolean abstractOnly(ClassDef def, String name) {
+        for (Stmt s : def.body) {
+            if (s instanceof FunctionDef && name.equals(((FunctionDef) s).name)) {
+                FunctionDef f = (FunctionDef) s;
+                return f.decorators.size() == 1 && abstractIn(def, name) && !f.isAsync;
+            }
+        }
+        return false;
+    }
+
     private static boolean decoratedAs(FunctionDef f, String name) {
         for (Expr d : f.decorators) {
             if (d instanceof Name && name.equals(((Name) d).id)) {

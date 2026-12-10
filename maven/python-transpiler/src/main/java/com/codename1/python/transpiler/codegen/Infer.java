@@ -8946,12 +8946,29 @@ final class Infer {
     }
 
     List<FunctionDef> candidates(Layouts.Cls k, String m) {
+        return candidates(k, m, false);
+    }
+
+    /// [#candidates], but past `@abstractmethod` defs no instance runs
+    /// ([#stubsUnreached]) when `pastStubs`. Only typed emission asks for
+    /// that (TypedEmit, a typed virtual call): the pass itself keeps such a
+    /// call's arguments escaping as before, so what it infers elsewhere is
+    /// unchanged.
+    List<FunctionDef> candidates(Layouts.Cls k, String m, boolean pastStubs) {
         Layouts home = p.home.get(k).layouts;
         if (home.fieldOwners.containsKey(m)) {
             return null;
         }
         List<FunctionDef> r = new ArrayList<FunctionDef>();
         Layouts.Cls res = Layouts.resolver(k, m);
+        boolean stubs = false;
+        if (pastStubs && res != null && res.typable.get(m) == null && res.home == home && Layouts.abstractOnly(res.def, m)) { //NOPMD CompareObjectsWithEquals - identity is meant
+            if (!stubsUnreached(k, m)) {
+                return null;
+            }
+            stubs = true;
+            res = null;
+        }
         if (res != null) {
             FunctionDef f = res.typable.get(m);
             if (f == null) {
@@ -8989,6 +9006,11 @@ final class Infer {
                     return null;
                 }
                 FunctionDef f = c.typable.get(m);
+                if (f == null && pastStubs && Layouts.abstractOnly(c.def, m) && (stubs || stubsUnreached(k, m))) {
+                    // An `@abstractmethod` override: no instance runs it.
+                    stubs = true;
+                    continue;
+                }
                 if (f == null) {
                     return null;
                 }
@@ -8998,6 +9020,26 @@ final class Infer {
             }
         }
         return r.isEmpty() ? null : r;
+    }
+
+    /// Whether no instance a call `recv.m(..)` on a `k` can see resolves
+    /// `m` to an `@abstractmethod` def: every class of `k`'s family below
+    /// it that does is never constructed, never let go and never held as a
+    /// class value ([#exactLive]). Such a def is then no candidate of the
+    /// call, and its `pass` body's None joins none of the call's results:
+    /// the overrides are what every instance runs (DeltaBlue's
+    /// `c.execute()` on an `_AbstractConstraint`). The pass widens as it
+    /// learns of constructions, so an answer of true is asked again on
+    /// the next round and only ever turns false.
+    private boolean stubsUnreached(Layouts.Cls k, String m) {
+        for (Layouts.Cls x : selfAndBelow(k)) {
+            Layouts.Cls rx = Layouts.resolver(x, m);
+            if (rx != null && rx.typable.get(m) == null && Layouts.abstractOnly(rx.def, m)
+                    && (exactLive(x) || p.clsId.containsKey(x))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// What `except K as e` binds `e` to: an instance of `K` when `K` is
