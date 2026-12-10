@@ -1337,7 +1337,8 @@ public class SlideView extends Container {
         @Override
         protected Dimension calcPreferredSize() {
             int n = getSlideCount();
-            return new Dimension(thumbWidth() + gap() * 3, n * (thumbHeight() + gap()) + gap());
+            // two more gaps on the right: the scroll bar draws there and covered the thumbnails
+            return new Dimension(thumbWidth() + gap() * 5, n * (thumbHeight() + gap()) + gap());
         }
 
         @Override
