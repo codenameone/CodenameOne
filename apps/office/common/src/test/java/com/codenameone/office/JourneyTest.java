@@ -25,6 +25,7 @@ package com.codenameone.office;
 import com.codename1.testing.junit.CodenameOneTest;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
+import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.edit.Presenting;
 import com.codenameone.office.ui.OfficeScreensTest;
 import org.junit.jupiter.api.AfterAll;
@@ -101,6 +102,48 @@ public class JourneyTest {
             }
         }
         assertTrue(new java.io.File(dir, "report.txt").length() > 0, "the report is written");
+    }
+
+    /// A Word file whose theme carries markup the writer cannot keep, renamed, saved and
+    /// reopened: the save asks before dropping that markup, and the journey once closed the
+    /// question unanswered, which cancelled the save, so the reopened file still had its
+    /// old name. The journey answers it as a person does; the new name survives the reopen.
+    @Test
+    public void aRenamedWordFileReopensUnderItsNewName() throws Exception {
+        java.io.File dir = java.nio.file.Files.createTempDirectory("office-journey-docx").toFile();
+        java.io.File docx = new java.io.File(dir, "journey.docx");
+        java.io.InputStream in = JourneyTest.class.getResourceAsStream("/journey-theme.docx");
+        try {
+            java.nio.file.Files.copy(in, docx.toPath());
+        } finally {
+            in.close();
+        }
+        String report = run("out " + dir.getAbsolutePath() + "\nopen " + docx.getAbsolutePath()
+                + "\nrename journey-renamed\nsave\nreopen\nquit\n");
+        assertTrue(report.indexOf("\tanswered\t") >= 0, "the save asked about the markup: " + report);
+        assertTrue(report.indexOf("CHECK\treopen\tPASS") >= 0, report);
+        assertTrue(new java.io.File(dir, "journey-renamed.docx").exists(), report);
+        UserInput.onEdt(() -> {
+            CommandSet c = app.journeyCommands();
+            if (c != null) {
+                c.run("file.close", null);
+            }
+        });
+        UserInput.settle();
+    }
+
+    private static String run(final String script) throws Exception {
+        final Journey[] j = new Journey[1];
+        UserInput.onEdt(() -> j[0] = Journey.start(app, script, false));
+        final boolean[] done = new boolean[1];
+        for (int i = 0; i < 400 && !done[0]; i++) {
+            Thread.sleep(250);
+            UserInput.onEdt(() -> done[0] = j[0].isFinished());
+        }
+        assertTrue(done[0], "the journey finishes");
+        final String[] report = new String[1];
+        UserInput.onEdt(() -> report[0] = j[0].getReport());
+        return report[0];
     }
 
     private static java.util.List<String> lines(String s) {

@@ -68,10 +68,17 @@ public class DocumentJourneyTest {
     @BeforeAll
     public static void start() throws Exception {
         OfficeScreensTest.installTheme();
+        // every run starts from an empty folder, so no name is taken by an earlier run
+        deleteTree(new File("target/journey-docs"));
         OfficeApp.saveDialogs = (req, done) -> {
             // the person picks the folder the file came from and keeps the suggested name
             EXPORTS.add(req);
-            File out = new File("target/journey-docs/" + req.getSuggestedName()).getAbsoluteFile();
+            // exports go to a folder of their own: a read-only source (a Keynote file) is saved
+            // as "<name>.pptx" beside itself and then renamed, which took an export of the
+            // same name in the same folder with it -- the "export opens" step failed whenever
+            // that happened, and leftovers of an earlier run changed which name was free
+            File out = new File("target/journey-docs/exports/" + req.getSuggestedName()).getAbsoluteFile();
+            out.getParentFile().mkdirs();
             FileDialogResult r = new FileDialogResult(req, new String[]{"file://" + out.getAbsolutePath()}, 0, null);
             try {
                 OutputStream o = new FileOutputStream(out);
@@ -382,7 +389,7 @@ public class DocumentJourneyTest {
         menu("File/Close");
         answer(s + "-08-close", "Don't save", "OK");
 
-        final String other = "file://" + new File("target/journey-docs/" + exported).getAbsolutePath();
+        final String other = "file://" + new File("target/journey-docs/exports/" + exported).getAbsolutePath();
         UserInput.onEdt(() -> problem[0] = app.openPath(other));
         UserInput.settle();
         assertNull(problem[0], "the export opens: " + other);
@@ -418,5 +425,17 @@ public class DocumentJourneyTest {
     @Test
     public void key() throws Exception {
         journey("Journey key", PartKind.DECK, "key", KeyFixture.write("Journey key.key", "Journey key"));
+    }
+
+    private static void deleteTree(File f) {
+        File[] kids = f.listFiles();
+        if (kids != null) {
+            for (File k : kids) {
+                deleteTree(k);
+            }
+        }
+        if (f.exists() && !f.delete()) {
+            throw new IllegalStateException("cannot delete " + f);
+        }
     }
 }

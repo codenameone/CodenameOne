@@ -38,6 +38,12 @@ launch() { # $1 script; runs the app until it quits or the timeout passes
     bin="$(find "$APP/Contents/MacOS" -maxdepth 1 -type f -perm -u+x | head -1)"
     CN1_OFFICE_JOURNEY="$script" "$bin" >"$script.log" 2>&1 &
     pid=$!
+    # A process started from a shell is not the active application, and macOS no longer
+    # lets it activate itself while someone works in another app, so no window of it
+    # could become key and the window-focused check judged the launch, not the show.
+    # Bring it forward the way the Dock does (System Events, by pid) once its window exists.
+    ( sleep 6; osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" \
+        >>"$script.log" 2>&1 ) &
   else
     local cp="$APP"
     [ "${APP%.jar}" = "$APP" ] && cp="$(cat "$APP")"

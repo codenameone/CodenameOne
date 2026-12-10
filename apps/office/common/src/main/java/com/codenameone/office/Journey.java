@@ -27,6 +27,7 @@ import com.codename1.io.Log;
 import com.codename1.io.Util;
 import com.codename1.presentation.SlideShow;
 import com.codename1.presentation.SlideView;
+import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -620,7 +621,43 @@ final class Journey implements Runnable {
         collectText(d.getContentPane(), text);
         dialogs.add(step + ": " + text);
         obs("dialog", text.toString());
+        // the save of a Word, Excel or PowerPoint file asks before it drops markup the format
+        // cannot keep; a person answers it, and closing it unanswered cancelled the save, so
+        // a rename (which saves under the new name) was lost on reopen -- in this journey,
+        // not the product. It is answered as a person would, by saving.
+        String title = String.valueOf(d.getTitle());
+        if (title.startsWith("Save as")) {
+            Button save = firstButton(d.getContentPane());
+            if (save == null) {
+                save = firstButton(d.getDialogComponent());
+            }
+            if (save != null) {
+                obs("answered", save.getText());
+                save.pressed();
+                save.released();
+                return;
+            }
+        }
         d.dispose();
+    }
+
+    // the dialog's affirmative button: the first that does not cancel or decline
+    private static Button firstButton(Container c) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            Component k = c.getComponentAt(i);
+            if (k instanceof Button) {
+                String t = String.valueOf(((Button) k).getText());
+                if (t.indexOf("Cancel") < 0 && t.indexOf("Don") < 0 && t.length() > 0) {
+                    return (Button) k;
+                }
+            } else if (k instanceof Container) {
+                Button b = firstButton((Container) k);
+                if (b != null) {
+                    return b;
+                }
+            }
+        }
+        return null;
     }
 
     private static void collectText(Container c, StringBuilder out) {
