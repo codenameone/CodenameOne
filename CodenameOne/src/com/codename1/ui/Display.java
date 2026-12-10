@@ -538,6 +538,10 @@ public final class Display extends CN1Constants {
         }
     }
 
+    /// Work waiting for `#init(Object)`, see `#callWhenInitialized(Runnable)`.
+    /// Start-up is single threaded until then, so it needs no lock.
+    private static final ArrayList<Runnable> WHEN_INITIALIZED = new ArrayList<Runnable>();
+
     public static void init(Object m) {
         boolean startNewGeneration;
         synchronized (lock) {
@@ -686,8 +690,66 @@ public final class Display extends CN1Constants {
             com.codename1.hardware.Hardware.install(impl.getHardware());
             com.codename1.realtime.Realtime.install(impl.getRealtime());
             INSTANCE.setCommandBehavior(commandBehaviour);
+            runWhenInitialized();
         } else {
             impl.confirmControlView();
+            // Work queued while a re-init was under way would otherwise wait
+            // for an init that never takes the path above.
+            if (isInitialized()) {
+                runWhenInitialized();
+            }
+        }
+    }
+
+    /// Runs `r` once the display is initialized: at once when it already is,
+    /// otherwise at the end of `#init(Object)`, on the thread that calls it and
+    /// before it returns -- so before the application's own `init` and `start`.
+    ///
+    /// The builders install the generated framework bootstraps before
+    /// `Display.init`, where storage and the implementation do not exist yet. A
+    /// bootstrap that needs them -- the settings bootstrap loads every
+    /// `@Preference` field from `com.codename1.io.Preferences` -- defers that work
+    /// through here. Reading `Preferences` earlier is not merely an error: with no
+    /// implementation every storage entry reads as absent, so it caches an empty
+    /// table, and its next write saves that table over the user's real file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the work to run
+    public static void callWhenInitialized(Runnable r) {
+        if (r == null) {
+            throw new NullPointerException();
+        }
+        if (isInitialized()) {
+            r.run();
+            return;
+        }
+        WHEN_INITIALIZED.add(r);
+    }
+
+    /// Runs on the thread that called `init`, after the EDT has started. The
+    /// work queued here is the framework bootstraps' set-up, and every stub calls
+    /// the application's `init`/`start` only after `Display.init` returns, so
+    /// nothing on the EDT reads what it writes before it is done.
+    private static void runWhenInitialized() {
+        if (WHEN_INITIALIZED.isEmpty()) {
+            return;
+        }
+        Object[] pending = WHEN_INITIALIZED.toArray();
+        WHEN_INITIALIZED.clear();
+        for (Object o : pending) {
+            // instanceof, not a cast: the catch below must not be read as
+            // handling a failed cast, which iOS would never throw.
+            if (!(o instanceof Runnable)) {
+                continue;
+            }
+            Runnable r = (Runnable) o;
+            try {
+                r.run();
+            } catch (RuntimeException e) {
+                // One failing bootstrap must not stop the others or the start-up.
+                Log.e(e);
+            }
         }
     }
 

@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package com.codename1.io;
 
 import com.codename1.io.PreferenceListener;
@@ -55,6 +77,30 @@ class PreferencesTest extends UITestBase {
         assertEquals(3.5d, Preferences.get("double", 0d));
         assertEquals(2.5f, Preferences.get("float", 0f));
         assertTrue(Preferences.get("bool", false));
+    }
+
+    @EdtTest
+    void rewritingTheSameTypedValueIsNotAChange() {
+        // The prior value used to be read as its toString(), so it never equalled
+        // the Boolean or Integer being stored and every write looked like a change.
+        final int[] fired = new int[1];
+        final Object[] prior = new Object[1];
+        Preferences.set("flag", true);
+        Preferences.set("count", 3);
+        PreferenceListener l = (pref, before, after) -> {
+            fired[0]++;
+            prior[0] = before;
+        };
+        Preferences.addPreferenceListener("flag", l);
+        Preferences.addPreferenceListener("count", l);
+        Preferences.set("flag", true);
+        Preferences.set("count", 3);
+        assertEquals(0, fired[0]);
+        Preferences.set("count", 4);
+        assertEquals(1, fired[0]);
+        assertEquals("3", prior[0], "listeners keep receiving the prior value as text");
+        Preferences.removePreferenceListener("flag", l);
+        Preferences.removePreferenceListener("count", l);
     }
 
     @EdtTest

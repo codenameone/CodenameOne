@@ -52,6 +52,17 @@ final class BuildHintsGeneral {
                 .doc("Whether video calls are offered, on both platforms. `ios.call.video` and "
                         + "`android.call.video` override it per platform."));
 
+        h.add(new Hint("settings.debug")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .def("")
+                .platform("general")
+                .doc("How the debug settings declared with `@Preference(visibility = "
+                        + "SettingVisibility.DEBUG)` reach the build. `strip` leaves them out of the "
+                        + "generated code, for a release that must not contain them; `unlocked` shows "
+                        + "them from the first launch, for a tester build. Unset, they're revealed "
+                        + "the way `com.codename1.settings.DebugUnlock` says."));
+
         h.add(new Hint("spellcheck.languages")
                 .group(HintGroup.GENERAL)
                 .type(HintType.STRING_LIST)

@@ -1,0 +1,69 @@
+== Application Settings
+
+[[app-settings-section,Application Settings]]
+Most applications grow a settings screen, and keeping it up to date is a chore. Each option needs a `Preferences` key, a component, code that loads the component from the stored value and saves it back, and a menu entry to open the screen. Testers also want switches that end users never see: a staging server, verbose logging, a button that crashes the app on purpose.
+
+The `com.codename1.settings` package handles that work. You declare each setting once. It's stored through the existing `Preferences` API, shown on a generated settings screen, kept in sync with your code and opened from the place each platform expects. Settings meant for developers stay hidden until someone unlocks them.
+
+=== Declare settings with annotations
+
+Annotate a class with `@PreferenceGroup` and its static fields with `@Preference`. The build generates the registration code, so the application doesn't call anything to make the settings exist:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/settings/DisplayPrefs.java[tag=settings-annotations,indent=0]
+----
+
+The fields always hold the current value. Read `DisplayPrefs.fontSize` anywhere, as you would any field. The field is loaded from `Preferences` when the application starts and updated whenever the value changes, whether through the settings screen or a `Preferences.set` call anywhere in the app. The value in the field's initializer is the default.
+
+A field can be a `boolean`, `int`, `double`, `String` or an `enum`. An `int` or `double` takes `min`, `max` or both, and a `String` with `choices` becomes a picker. An `enum` is always a picker over its constants. A static, no-argument method marked `@PreferenceAction` becomes a button. The build rejects what it can't bind, such as a private or final field, an instance field or an unsupported type, and names the member at fault.
+
+Each setting is stored under the key `ClassName.fieldName` unless `key` names another one. Set `key` when a setting should keep a value an older version of the app stored.
+
+=== Declare settings in code
+
+The same settings can be declared at run time with the builder that `Settings.group` returns. This suits settings that depend on the device or on a server response:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/screenshots/SettingsFigure.java[tag=settings-builder,indent=0]
+----
+
+Each call registers one setting. `describe` adds a line under the setting declared last, and `advanced()` and `debug()` apply to every setting declared after them in the group. A setting declared this way is read through its object, for example `((IntSetting) Settings.get("fontSize")).get()`, or watched with `addChangeListener`.
+
+=== Show the settings screen
+
+`Settings.install(form)` adds a settings command to a form. On a phone it goes in the overflow menu. On a desktop build with a native menu bar it carries the settings desktop role, so it appears as "Settings..." in the macOS application menu, under Tools on Windows and under Edit on Linux, the way native applications place it.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/settings/SettingsInstall.java[tag=settings-install,indent=0]
+----
+
+`Settings.createCommand()` returns the same command to place yourself, and `Settings.show()` opens the screen directly.
+
+The screen lists the settings by group, with a control for each type and a search command that filters by title, description, and group. A setting marked `requiresRestart` says so under its title. Advanced settings stay behind a "Show advanced settings" switch. The last row shows the application's name and version. Change that text with `Settings.setVersionText`.
+
+.The generated settings screen
+image::img/generated/settings-screen.png[The generated settings screen with Display and Sync groups,scaledwidth=30%]
+
+=== Hidden debug settings
+
+A setting with `SettingVisibility.DEBUG` (or declared after `debug()`) isn't shown until debug settings are unlocked. The `DebugUnlock` policy decides how:
+
+* `DebugUnlock.tapSequence(n)` unlocks after the user taps the version row `n` times, as Android's developer options do. This is the default, with seven taps. Add `withPasscode(code)` to also ask for a code.
+* `DebugUnlock.always()` shows the debug settings to everyone, which suits an internal build.
+* `DebugUnlock.never()` hides them for good.
+* `unlockedInSimulator(true)` on any tap policy shows them in the simulator without tapping.
+
+Once unlocked, the state is stored, so the settings stay visible after a restart until the user taps the Hide debug settings button.
+
+.The settings screen with the debug settings unlocked
+image::img/generated/settings-debug-unlocked.png[The settings screen showing the Developer group after unlocking,scaledwidth=30%]
+
+Hiding a setting doesn't remove it from the app. The `settings.debug` build hint changes what the build generates:
+
+* `codename1.arg.settings.debug=strip` leaves every debug setting and action out of the generated registrations, so nobody can unlock them. The annotated fields and methods stay in your classes, and the optimizer removes them only when nothing else in the app uses them.
+* `codename1.arg.settings.debug=unlocked` makes the generated code call `Settings.setDebugUnlock(DebugUnlock.always())` before the app starts. A `setDebugUnlock` call in your own code runs later and replaces it.
+
+The hint applies to every build that has it, the simulator included, so set it in the build that's meant for testers or for release, not in the project's shared settings. It affects annotated settings only. Settings declared in code are yours to leave out.

@@ -1,0 +1,262 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.settings;
+
+import com.codename1.io.Preferences;
+import com.codename1.io.Storage;
+import com.codename1.junit.EdtTest;
+import com.codename1.junit.UITestBase;
+import com.codename1.ui.Command;
+import com.codename1.ui.Form;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SettingsTest extends UITestBase {
+    private String originalLocation;
+
+    @BeforeEach
+    void setUpSettings() {
+        Storage.setStorageInstance(null);
+        Storage.getInstance().clearStorage();
+        originalLocation = Preferences.getPreferencesLocation();
+        Preferences.setPreferencesLocation("SettingsTest-" + System.nanoTime());
+        Preferences.clearAll();
+        for (Setting s : Settings.getAll()) {
+            Settings.remove(s.getKey());
+        }
+        Settings.setDebugUnlock(DebugUnlock.tapSequence(7).unlockedInSimulator(false));
+        Settings.setDebugUnlocked(false);
+    }
+
+    @AfterEach
+    void tearDownSettings() {
+        Preferences.clearAll();
+        if (originalLocation != null) {
+            Preferences.setPreferencesLocation(originalLocation);
+        }
+        for (Setting s : Settings.getAll()) {
+            Settings.remove(s.getKey());
+        }
+        Settings.setDebugUnlock(DebugUnlock.tapSequence(7));
+    }
+
+    @EdtTest
+    void valuesPersistThroughPreferences() {
+        BooleanSetting dark = new BooleanSetting("dark", "Dark", false);
+        assertFalse(dark.get());
+        assertFalse(dark.isSet());
+        dark.set(true);
+        assertTrue(dark.get());
+        assertTrue(Preferences.get("dark", false), "stored as a real boolean");
+        dark.reset();
+        assertFalse(dark.get());
+
+        IntSetting size = new IntSetting("size", "Size", 14, 10, 24);
+        size.set(99);
+        assertEquals(24, size.get(), "clamped to the range");
+        Preferences.set("size", 3);
+        assertEquals(10, size.get(), "a stored value outside the range is clamped too");
+
+        DoubleSetting scale = new DoubleSetting("scale", "Scale", 1.5, 1, 3);
+        scale.set(2.25);
+        assertEquals(2.25, scale.get(), 0);
+
+        TextSetting nick = new TextSetting("nick", "Nick", null);
+        assertNull(nick.get());
+        nick.set("ada");
+        assertEquals("ada", nick.get());
+        nick.set(null);
+        assertNull(nick.get());
+    }
+
+    @EdtTest
+    void aValueOfAnotherTypeDoesNotBreakTheGetter() {
+        // An older version stored "size" as text. Preferences' typed getter
+        // would cast it, which on iOS is a crash rather than an exception.
+        Preferences.set("size", "huge");
+        IntSetting size = new IntSetting("size", "Size", 14, 10, 24);
+        assertEquals(14, size.get());
+        Preferences.set("flag", 7);
+        assertFalse(new BooleanSetting("flag", "Flag", false).get());
+    }
+
+    @EdtTest
+    void aChoiceAnswersOnlyItsChoices() {
+        ChoiceSetting server = new ChoiceSetting("server", "Server", "prod",
+                new String[] {"prod", "staging"}, new String[] {"Production", "Staging"});
+        assertEquals("prod", server.get());
+        assertEquals("Production", server.getValueAsString());
+        server.set("staging");
+        assertEquals(1, server.getSelectedIndex());
+        Preferences.set("server", "retired");
+        assertEquals("prod", server.get(), "a value no longer offered answers the default");
+        assertThrows(IllegalArgumentException.class, () -> server.set("nope"));
+    }
+
+    @EdtTest
+    void listenersHearEveryWritePath() {
+        BooleanSetting dark = new BooleanSetting("dark", "Dark", false);
+        final List<Boolean> seen = new ArrayList<Boolean>();
+        SettingListener l = s -> seen.add(((BooleanSetting) s).get());
+        dark.addChangeListener(l);
+        dark.set(true);
+        Preferences.set("dark", false);
+        dark.set(false);
+        assertEquals(2, seen.size(), "an unchanged write is not a change: " + seen);
+        assertEquals(Boolean.TRUE, seen.get(0));
+        dark.removeChangeListener(l);
+        dark.set(true);
+        assertEquals(2, seen.size());
+    }
+
+    @EdtTest
+    void theBuilderRegistersAndReplacesByKey() {
+        Settings.group("Display").bool("dark", "Dark", false).describe("Dark colors")
+                .integer("size", "Size", 14, 10, 24)
+                .debug().choice("server", "Server", "prod", "prod", "staging");
+        assertEquals(3, Settings.getAll().size());
+        assertEquals("Display", Settings.get("dark").getGroup());
+        assertEquals("Dark colors", Settings.get("dark").getDescription());
+        assertEquals(Setting.VISIBILITY_DEBUG, Settings.get("server").getVisibility());
+        assertEquals(Setting.VISIBILITY_NORMAL, Settings.get("size").getVisibility());
+        Settings.add(new BooleanSetting("dark", "Dark again", true));
+        assertEquals(3, Settings.getAll().size(), "registering a key twice replaces it");
+        assertEquals("Dark again", Settings.get("dark").getTitle());
+    }
+
+    @EdtTest
+    void debugSettingsFollowThePolicy() {
+        BooleanSetting verbose = new BooleanSetting("verbose", "Verbose", false);
+        verbose.setVisibility(Setting.VISIBILITY_DEBUG);
+        BooleanSetting tuning = new BooleanSetting("tuning", "Tuning", false);
+        tuning.setVisibility(Setting.VISIBILITY_ADVANCED);
+
+        assertFalse(Settings.isVisible(verbose, true));
+        assertFalse(Settings.isVisible(tuning, false));
+        assertTrue(Settings.isVisible(tuning, true));
+
+        Settings.setDebugUnlocked(true);
+        assertTrue(Settings.isVisible(verbose, false), "unlocking is remembered");
+
+        Settings.setDebugUnlock(DebugUnlock.never());
+        assertFalse(Settings.isDebugUnlocked(), "never wins over a remembered unlock");
+        Settings.setDebugUnlock(DebugUnlock.always());
+        Settings.setDebugUnlocked(false);
+        assertTrue(Settings.isDebugUnlocked());
+        assertThrows(IllegalStateException.class, () -> DebugUnlock.always().withPasscode("1"));
+    }
+
+    @EdtTest
+    void tappingTheVersionUnlocksDebugSettings() {
+        Settings.setDebugUnlock(DebugUnlock.tapSequence(3).unlockedInSimulator(false));
+        Settings.group("Dev").debug().bool("verbose", "Verbose logging", false);
+        Settings.setVersionText("MyApp 1.0");
+        SettingsForm form = new SettingsForm(null);
+        assertNull(find(form, "Verbose logging"));
+        com.codename1.ui.Button version = (com.codename1.ui.Button) find(form, "MyApp 1.0");
+        assertNotNull(version);
+        version.released();
+        version.released();
+        assertFalse(Settings.isDebugUnlocked());
+        version.released();
+        assertTrue(Settings.isDebugUnlocked());
+        assertNotNull(find(form, "Verbose logging"), "the screen rebuilds with the debug settings");
+    }
+
+    @EdtTest
+    void theFormFiltersBySearchText() {
+        Settings.group("Display").bool("dark", "Dark mode", false);
+        Settings.group("Network").bool("cellular", "Use cellular data", true);
+        SettingsForm form = new SettingsForm(null);
+        assertNotNull(find(form, "Dark mode"));
+        form.setFilter("cellular");
+        assertNull(find(form, "Dark mode"));
+        assertNotNull(find(form, "Use cellular data"));
+    }
+
+    @EdtTest
+    void replacingASettingDetachesTheOldOne() {
+        final int[] oldCalls = new int[1];
+        BooleanSetting first = new BooleanSetting("replaced", "Replaced", false);
+        first.addChangeListener(s -> oldCalls[0]++);
+        Settings.add(first);
+        Settings.add(new BooleanSetting("replaced", "Replaced", false));
+        first.set(true);
+        assertEquals(0, oldCalls[0]);
+        Settings.remove("replaced");
+        com.codename1.io.Preferences.delete("replaced");
+    }
+
+    @EdtTest
+    void listenersStillReceiveThePriorValueAsText() {
+        final Object[] prior = new Object[1];
+        com.codename1.io.Preferences.set("priorText", true);
+        com.codename1.io.PreferenceListener l = (k, p, n) -> prior[0] = p;
+        com.codename1.io.Preferences.addPreferenceListener("priorText", l);
+        com.codename1.io.Preferences.set("priorText", false);
+        assertEquals("true", prior[0]);
+        com.codename1.io.Preferences.removePreferenceListener("priorText", l);
+        com.codename1.io.Preferences.delete("priorText");
+    }
+
+    @EdtTest
+    void deferredWorkRunsAtOnceWhenTheDisplayIsUp() {
+        // The generated registrations load their fields through this hook; the
+        // display is initialized here, so it must not queue the work for an init
+        // that already happened.
+        final boolean[] ran = new boolean[1];
+        com.codename1.ui.Display.callWhenInitialized(() -> ran[0] = true);
+        assertTrue(ran[0]);
+    }
+
+    @EdtTest
+    void theCommandCarriesTheSettingsRole() {
+        Command c = Settings.createCommand();
+        assertEquals(Command.DESKTOP_ROLE_SETTINGS, c.getDesktopRole());
+        Form f = new Form("Main");
+        Command installed = Settings.install(f);
+        assertTrue(f.getToolbar().getAllNativeMenuCommands().contains(installed));
+    }
+
+    private static com.codename1.ui.Component find(com.codename1.ui.Container root, String text) {
+        for (int i = 0; i < root.getComponentCount(); i++) {
+            com.codename1.ui.Component c = root.getComponentAt(i);
+            if (c instanceof com.codename1.ui.Label && text.equals(((com.codename1.ui.Label) c).getText())) {
+                return c;
+            }
+            if (c instanceof com.codename1.ui.Container) {
+                com.codename1.ui.Component inner = find((com.codename1.ui.Container) c, text);
+                if (inner != null) {
+                    return inner;
+                }
+            }
+        }
+        return null;
+    }
+}

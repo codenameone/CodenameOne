@@ -127,6 +127,8 @@ include::Annotation-JSON-XML-Mapping.asciidoc[]
 
 include::Annotation-Component-Binding.asciidoc[]
 
+include::App-Settings.asciidoc[]
+
 include::Annotation-SQLite-ORM.asciidoc[]
 
 include::Media-And-Audio.asciidoc[]

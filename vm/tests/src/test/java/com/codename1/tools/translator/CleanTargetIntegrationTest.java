@@ -1043,7 +1043,7 @@ class CleanTargetIntegrationTest {
     /** The annotation-framework bootstraps a build can generate, in Executor's order. */
     static final String[] ANNOTATION_BOOTSTRAPS = {"MapperBootstrap", "BinderBootstrap", "DaoBootstrap",
         "RestClientBootstrap", "ProtoBootstrap", "GrpcClientBootstrap", "GraphQLClientBootstrap",
-        "IntentBootstrap", "TelemetryBootstrap"};
+        "IntentBootstrap", "TelemetryBootstrap", "SettingsBootstrap"};
 
     /** hellocodenameone-common's compiled classes, which the suite launchers are built against. */
     static Path helloCommonClasses() {
