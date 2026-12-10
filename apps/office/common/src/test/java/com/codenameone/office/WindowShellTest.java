@@ -49,6 +49,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The window's shell, driven as a person drives it: the document's name in the title
@@ -268,6 +269,43 @@ public class WindowShellTest {
         shot("info-dark");
         dismissDialogs();
         UserInput.onEdt(() -> Appearance.setMode(Appearance.LIGHT));
+    }
+
+    static Component named(String name) {
+        for (Component c : UserInput.shown()) {
+            if (name.equals(c.getName())) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    public void getInfoSaysWhereOnceAndHidesUnknownRows() {
+        Form f = open(PartKind.DOCUMENT, "Unsaved info");
+        assertTrue(AppMenus.of(f).invoke("File/Get Info"));
+        UserInput.settle();
+        assertNotNull(named("info:Where"), "the file's place is one Where row");
+        assertNull(named("info:Path"), "no Path row beside it");
+        assertNull(named("info:Location"), "no Location row beside it");
+        assertNull(named("info:Modified"), "a file never saved has no Modified row");
+        assertNull(named("info:Created"), "nor a Created one");
+        for (Component c : UserInput.shown()) {
+            if (c instanceof Label) {
+                assertFalse("Unknown".equals(((Label) c).getText()), "nothing prints Unknown");
+            }
+        }
+        final Component w = named("info:Where");
+        com.codename1.ui.CN.callSerially(() -> w.longPointerPress(UserInput.centre(w)[0], UserInput.centre(w)[1]));
+        UserInput.settle();
+        Component all = named("info:menuCopyAll");
+        assertNotNull(all, "the context menu offers Copy All");
+        UserInput.click(UserInput.centre(all)[0], UserInput.centre(all)[1]);
+        UserInput.onEdt(() -> {
+            Object clip = Display.getInstance().getPasteDataFromClipboard();
+            assertTrue(clip instanceof String && ((String) clip).startsWith("Kind: Document"), "every row: " + clip);
+        });
+        dismissDialogs();
     }
 
     // ------------------------------------------------------------------ menus

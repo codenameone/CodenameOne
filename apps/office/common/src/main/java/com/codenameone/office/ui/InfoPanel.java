@@ -101,7 +101,7 @@ public final class InfoPanel {
                 "InfoSubtitle");
         String modified = value(rows, "Modified");
         Container names = BoxLayout.encloseY(title, sub);
-        if (modified != null && !"Unknown".equals(modified)) {
+        if (modified != null) {
             names.add(new Label("Modified " + modified, "InfoSubtitle"));
         }
         Container header = new Container(new BorderLayout(), "InfoHeader");
@@ -199,6 +199,24 @@ public final class InfoPanel {
             copy(row.value);
         });
         menu.add(copy);
+        // every row as "Label: value" lines, for pasting the whole sheet into a message
+        Button all = new Button("Copy All", "MenuItem");
+        all.setName("info:menuCopyAll");
+        all.addActionListener(e -> {
+            menu.dispose();
+            StringBuilder sb = new StringBuilder();
+            Container list = row.getParent();
+            for (Component c : list) {
+                if (c instanceof Row) {
+                    if (sb.length() > 0) {
+                        sb.append('\n');
+                    }
+                    sb.append(((Row) c).label.getText()).append(": ").append(((Row) c).value);
+                }
+            }
+            copy(sb.toString());
+        });
+        menu.add(all);
         menu.setDisposeWhenPointerOutOfBounds(true);
         menu.setTransitionInAnimator(CommonTransitions.createEmpty());
         menu.setTransitionOutAnimator(CommonTransitions.createEmpty());
