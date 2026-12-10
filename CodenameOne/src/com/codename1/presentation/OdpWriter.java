@@ -253,13 +253,7 @@ final class OdpWriter {
             return;
         }
         if (encrypted != null) {
-            final Picture clip = p;
-            encrypted.put(name, new com.codename1.impl.office.OdfCrypto.PackageWriter.Source() {
-                @Override
-                public InputStream open() throws IOException {
-                    return clip.openStream();
-                }
-            });
+            encrypted.put(name, new ClipStream(p));
             return;
         }
         // a clip left in its package goes straight from there into the zip, never whole in memory
@@ -276,6 +270,20 @@ final class OdpWriter {
             zip.closeEntry();
         } finally {
             in.close();
+        }
+    }
+
+    // a streamed clip, opened again for each pass of the encrypting writer
+    private static final class ClipStream implements com.codename1.impl.office.OdfCrypto.PackageWriter.Source {
+        private final Picture clip;
+
+        ClipStream(Picture clip) {
+            this.clip = clip;
+        }
+
+        @Override
+        public InputStream open() throws IOException {
+            return clip.openStream();
         }
     }
 

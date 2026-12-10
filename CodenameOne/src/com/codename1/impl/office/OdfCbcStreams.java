@@ -34,7 +34,7 @@ import java.util.zip.CRC32;
 /// AES-CBC over a stream, a chunk at a time, as an OpenDocument package encrypts one entry:
 /// the deflated entry, padded with 1 to 16 bytes of the pad length, chained from the entry's
 /// IV, and the SHA-256 of its first KiB of deflated bytes as the manifest checksum.
-final class OdfCbcStreams {
+final class OdfCbcStreams { //NOPMD MissingStaticMethodInNonInstantiatableClass - a holder of the two nested streams, which OdfCrypto and ClipSource construct
     private static final int CHUNK = 65536;
 
     private OdfCbcStreams() {

@@ -487,13 +487,21 @@ public final class OdfCrypto {
         /// #### Throws
         ///
         /// - `IOException`: when the stream fails
-        public void put(String name, final byte[] data) throws IOException {
-            put(name, new Source() {
-                @Override
-                public InputStream open() {
-                    return new ByteArrayInputStream(data);
-                }
-            }, 6);
+        public void put(String name, byte[] data) throws IOException {
+            put(name, new BytesSource(data), 6);
+        }
+
+        private static final class BytesSource implements Source {
+            private final byte[] data;
+
+            BytesSource(byte[] data) {
+                this.data = data;
+            }
+
+            @Override
+            public InputStream open() {
+                return new ByteArrayInputStream(data);
+            }
         }
 
         /// Encrypts a streamed entry, a buffer at a time.
@@ -514,14 +522,14 @@ public final class OdfCrypto {
         private void put(String name, Source source, int level) throws IOException {
             byte[] iv = SecureRandom.bytes(16);
             long[] size = new long[1];
-            OdfCbcStreams.Encrypting measured = run(source, null, iv, level, size);
+            OdfCbcStreams.Encrypting measured = run(source, null, iv, level, size); //NOPMD CloseResource - its close() is a no-op; finish() ended it
             ZipEntry e = new ZipEntry(name);
             e.setMethod(ZipArchiveOutputStream.STORED);
             e.setSize(measured.count());
             e.setCompressedSize(measured.count());
             e.setCrc(measured.crc());
             zip.putNextEntry(e);
-            OdfCbcStreams.Encrypting written = run(source, zip, iv, level, size);
+            OdfCbcStreams.Encrypting written = run(source, zip, iv, level, size); //NOPMD CloseResource - its close() is a no-op; the ZIP stays open
             zip.closeEntry();
             if (written.count() != measured.count() || written.crc() != measured.crc()) {
                 throw new IOException("The entry " + name + " changed while it was saved");
@@ -532,7 +540,7 @@ public final class OdfCrypto {
         private OdfCbcStreams.Encrypting run(Source source, OutputStream out, byte[] iv, int level, long[] size)
                 throws IOException {
             OdfCbcStreams.Encrypting c = new OdfCbcStreams.Encrypting(key, iv, out);
-            DeflaterOutputStream d = new DeflaterOutputStream(c, new Deflater(level, true));
+            DeflaterOutputStream d = new DeflaterOutputStream(c, new Deflater(level, true)); //NOPMD CloseResource - finished, not closed: closing would end the ZIP it writes into
             InputStream in = source.open();
             long total = 0;
             try {
