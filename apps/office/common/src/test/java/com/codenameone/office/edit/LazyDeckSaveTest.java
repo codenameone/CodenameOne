@@ -170,4 +170,66 @@ public class LazyDeckSaveTest {
         assertArrayEquals(clip(), onlyClip(ed.getModel().getPresentation()).data());
         assertArrayEquals(clip(), onlyClip(Presentation.read(d + "other.pptx", Presentation.Format.PPTX)).data());
     }
+
+    @Test
+    public void passwordSaveStreamsEncryptsAndKeepsTheClipPlaying() throws Exception {
+        String d = dir("lazy-locked");
+        String path = deckFile(d, "deck.pptx");
+        LocalStorageProvider device = new LocalStorageProvider(d);
+        OfficeFile f = Imports.readDeck(path);
+        PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(f);
+        SaveTarget t = new SaveTarget(device, path, PartKind.DECK, "pptx");
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        for (int round = 1; round <= 2; round++) {
+            edit(ed, "Locked " + round);
+            t.save(ed, "deck", "s3cret");
+            assertFalse(fs.exists(d + ".deck.pptx.saving"));
+            assertFalse(fs.exists(d + ".deck.pptx.replaced"));
+            java.io.InputStream in = fs.openInputStream(path);
+            byte[] saved;
+            try {
+                saved = com.codename1.io.Util.readInputStream(in);
+            } finally {
+                in.close();
+            }
+            assertTrue(com.codename1.impl.office.PackageCrypto.isEncryptedOoxml(saved), "round " + round);
+            Presentation back = Presentation.read(com.codename1.impl.office.PackageCrypto.unlock(saved, "s3cret"));
+            assertArrayEquals(clip(), onlyClip(back).data(), "saved round " + round);
+            assertEquals(round, back.getSlides().get(0).elements.size() - 1);
+            // the open deck plays its clip from the plain copy, not the encrypted file
+            Picture playing = onlyClip(ed.getModel().getPresentation());
+            assertTrue(playing.isStreamed());
+            assertFalse(path.equals(playing.streamFile()));
+            assertArrayEquals(clip(), playing.data(), "round " + round);
+        }
+        // and the app opens the unlocked package as a deck with its clip
+        OfficeFile reopened = Imports.read("deck.pptx",
+                com.codename1.impl.office.PackageCrypto.unlock(readAll(path), "s3cret"));
+        assertNotNull(reopened);
+    }
+
+    @Test
+    public void passwordSaveAsOdpIsStillRefused() throws Exception {
+        String d = dir("lazy-locked-odp");
+        String path = deckFile(d, "deck.pptx");
+        OfficeFile f = Imports.readDeck(path);
+        PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(f);
+        SaveTarget t = new SaveTarget(new LocalStorageProvider(d), null, PartKind.DECK, "odp");
+        boolean refused = false;
+        try {
+            t.save(ed, "copy", "pw");
+        } catch (java.io.IOException e) {
+            refused = e.getMessage().indexOf(".pptx") >= 0;
+        }
+        assertTrue(refused);
+    }
+
+    private static byte[] readAll(String path) throws Exception {
+        java.io.InputStream in = FileSystemStorage.getInstance().openInputStream(path);
+        try {
+            return com.codename1.io.Util.readInputStream(in);
+        } finally {
+            in.close();
+        }
+    }
 }

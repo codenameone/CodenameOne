@@ -339,19 +339,26 @@ public final class SaveTarget {
     // Nothing of the source package is carried: the source is not held (it would be the
     // whole file in memory), so what the writer cannot produce is not kept.
     private void saveStreamed(Presentation deck, String title, String password) throws IOException {
-        if (password != null && password.length() > 0) {
-            throw new IOException("A deck that streams its clips from its file cannot be saved with a "
-                    + "password; remove the password or save a copy without the clips");
-        }
         Presentation.Format f = "odp".equalsIgnoreCase(format) ? Presentation.Format.ODP
                 : "pptx".equalsIgnoreCase(format) ? Presentation.Format.PPTX : null;
         if (f == null) {
             throw new IOException("A deck that streams its clips is saved as .pptx or .odp, not ." + format);
         }
+        boolean locked = password != null && password.length() > 0;
+        if (locked && f != Presentation.Format.PPTX) {
+            // OpenDocument encryption deflates and encrypts each entry with its own checksum
+            // in the manifest; it is not streamed yet
+            throw new IOException("A deck that streams its clips from its file is saved with a password "
+                    + "as .pptx; save it as .pptx or remove the password");
+        }
         FileSystemStorage fs = FileSystemStorage.getInstance();
         String name = title + "." + ext;
         String target = provider instanceof LocalStorageProvider
                 ? provider.renameTarget(id, name) : null;
+        if (locked) {
+            saveLocked(deck, f, name, target, password);
+            return;
+        }
         if (target != null) {
             String old = provider.localPath(id);
             replaceWith(deck, f, target);
@@ -377,6 +384,80 @@ public final class SaveTarget {
         }
     }
 
+    // the plain copy a password-protected save was encrypted from, which the clips play
+    // from afterwards: the encrypted file cannot be streamed from
+    private String plainCopy;
+
+    // A password save of a deck that streams its clips: the deck is written plain to a
+    // private file in the app's home (never beside the target), encrypted from there in
+    // 4096-byte segments into a temporary file beside the target, and that is renamed over
+    // the target. The clips are moved onto the plain copy before the target is replaced, so
+    // nothing ever reads the file being replaced; the copy is kept while they play from it
+    // and removed by the next save that no longer needs it.
+    private void saveLocked(Presentation deck, Presentation.Format f, String name, String target, String password)
+            throws IOException {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String plain = fs.getAppHomePath() + "office-plain-" + System.currentTimeMillis() + "." + ext;
+        String encrypted = null;
+        boolean done = false;
+        try {
+            write(deck, f, plain);
+            if (target != null) {
+                String old = provider.localPath(id);
+                if (old != null && !old.equals(target)) {
+                    deck.reattach(old, plain, f);
+                }
+                deck.reattach(target, plain, f);
+                int slash = target.lastIndexOf('/');
+                encrypted = target.substring(0, slash + 1) + "." + target.substring(slash + 1) + ".saving";
+                encrypt(plain, encrypted, password);
+                swapIn(encrypted, target);
+                ((LocalStorageProvider) provider).remember(target);
+                if (!target.equals(old) && old != null && fs.exists(old) && !streamsFrom(deck, old)) {
+                    fs.delete(old);
+                    ((LocalStorageProvider) provider).forget(old);
+                }
+                id = target;
+            } else {
+                encrypted = fs.getAppHomePath() + "office-locked-" + System.currentTimeMillis() + "." + ext;
+                encrypt(plain, encrypted, password);
+                id = provider.saveAsFile(id, name, encrypted);
+            }
+            done = true;
+        } finally {
+            if (encrypted != null && fs.exists(encrypted)) {
+                fs.delete(encrypted);
+            }
+            boolean keep = done && streamsFrom(deck, plain);
+            if (!keep && fs.exists(plain)) {
+                fs.delete(plain);
+            }
+            if (keep) {
+                if (plainCopy != null && !plainCopy.equals(plain) && fs.exists(plainCopy)
+                        && !streamsFrom(deck, plainCopy)) {
+                    fs.delete(plainCopy);
+                }
+                plainCopy = plain;
+            }
+        }
+    }
+
+    // Agile encryption from one file into another, a segment at a time
+    static void encrypt(String plain, String encrypted, String password) throws IOException {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        java.io.InputStream in = fs.openInputStream(plain);
+        try {
+            java.io.OutputStream out = fs.openOutputStream(encrypted);
+            try {
+                com.codename1.impl.office.OoxmlCrypto.encrypt(in, fs.getLength(plain), out, password);
+            } finally {
+                out.close();
+            }
+        } finally {
+            in.close();
+        }
+    }
+
     // writes the deck beside `target` and renames it over `target`. The old file is moved
     // aside first and removed only after the new one is in place, so at no moment is there
     // no whole copy at `target` or beside it. FileSystemStorage has no fsync; closing the
@@ -387,7 +468,6 @@ public final class SaveTarget {
         String dir = target.substring(0, slash + 1);
         String base = target.substring(slash + 1);
         String temp = dir + "." + base + ".saving";
-        String aside = dir + "." + base + ".replaced";
         if (fs.exists(temp)) {
             fs.delete(temp);
         }
@@ -399,6 +479,16 @@ public final class SaveTarget {
             }
             throw e;
         }
+        swapIn(temp, target);
+    }
+
+    // renames a finished `temp` (beside `target`) over `target`, moving the old file aside
+    // first and removing it only once the new one is in place
+    static void swapIn(String temp, String target) throws IOException {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        int slash = target.lastIndexOf('/');
+        String base = target.substring(slash + 1);
+        String aside = target.substring(0, slash + 1) + "." + base + ".replaced";
         boolean had = fs.exists(target);
         if (had) {
             if (fs.exists(aside)) {
@@ -406,7 +496,7 @@ public final class SaveTarget {
             }
             fs.rename(target, aside.substring(slash + 1));
         }
-        fs.rename(temp, base);
+        fs.rename(temp, target.substring(slash + 1));
         if (!fs.exists(target)) {
             if (had) {
                 fs.rename(aside, base);

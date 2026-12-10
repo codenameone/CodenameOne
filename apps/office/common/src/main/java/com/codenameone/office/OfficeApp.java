@@ -345,6 +345,14 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     // a deck in a file on this device opens with its clips left in that file
                     String local = ext == null ? null : storage.localPath(fe.getId());
                     OfficeFile deck = local == null ? null : Imports.readDeck(local);
+                    if (deck == null && local == null && ("pptx".equalsIgnoreCase(ext) || "odp".equalsIgnoreCase(ext))
+                            && storage instanceof com.codenameone.office.storage.CloudProvider) {
+                        // a cloud deck streams to a cache file and opens from there, so a deck of
+                        // large clips is never a byte[]; a Google Slides file is exported whole
+                        String cached = ((com.codenameone.office.storage.CloudProvider) storage)
+                                .loadToFile(fe.getId(), ext);
+                        deck = cached == null ? null : Imports.readDeck(cached);
+                    }
                     if (deck != null) {
                         SaveTarget back = new SaveTarget(storage, fe.getId(), PartKind.DECK, ext);
                         targets.put(deck, back);

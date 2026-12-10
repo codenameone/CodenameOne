@@ -55,6 +55,22 @@ public final class ClipSource {
     private long crc;
     private long fileLength;
     private long fileModified;
+    private Fetch fetch;
+
+    /// Brings a clip that is not on this device yet into a file, the first time it is
+    /// played or saved: a clip a peer shares in a live session, downloaded to a cache file.
+    public interface Fetch {
+        /// Writes the whole clip to a file on this device.
+        ///
+        /// #### Returns
+        ///
+        /// the file, as `FileSystemStorage` names it
+        ///
+        /// #### Throws
+        ///
+        /// - `IOException`: when the clip cannot be fetched or does not match what was shared
+        String fetch() throws IOException;
+    }
 
     @SuppressWarnings("PMD.ExcessiveParameterList")
     ClipSource(String file, String name, long offset, int method, long compressed, long size,
@@ -114,6 +130,36 @@ public final class ClipSource {
         return new ClipSource(path, name, -1, 0, len, len, -1, len, fs.getLastModified(path));
     }
 
+    /// A clip that is fetched into a file the first time it is opened, and read from that
+    /// file from then on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the clip's name, for messages
+    /// - `length`: its size, which the fetched file must have
+    /// - `fetch`: brings it to this device
+    ///
+    /// #### Returns
+    ///
+    /// the source
+    public static ClipSource deferred(String name, long length, Fetch fetch) {
+        if (fetch == null) {
+            throw new IllegalArgumentException("A fetch is required");
+        }
+        ClipSource c = new ClipSource("", name, -1, 0, length, length, -1, length, 0);
+        c.fetch = fetch;
+        return c;
+    }
+
+    /// Whether the clip is still to be fetched.
+    ///
+    /// #### Returns
+    ///
+    /// true until the first open fetched it
+    public boolean isDeferred() {
+        return fetch != null;
+    }
+
     /// Whether an entry is a sound or movie, which a package reader leaves in the file.
     ///
     /// #### Parameters
@@ -168,6 +214,14 @@ public final class ClipSource {
     /// - `IOException`: when the file is gone, changed, or cannot be read
     public InputStream open() throws IOException {
         FileSystemStorage fs = FileSystemStorage.getInstance();
+        if (fetch != null) {
+            ClipSource got = file(fetch.fetch(), name);
+            if (got.size != size) {
+                throw new IOException("The media " + name + " arrived as " + got.size + " bytes, not " + size);
+            }
+            moveTo(got);
+            fetch = null;
+        }
         if (!fs.exists(file) || fs.getLength(file) != fileLength
                 || fs.getLastModified(file) != fileModified) {
             throw changed();

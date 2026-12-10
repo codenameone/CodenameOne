@@ -115,13 +115,59 @@ public final class DeckSync implements PartSync {
         return doc.getMap(prefix + "el");
     }
 
-    private String encode(Slide s) {
+    private ClipBlobs blobs;
+
+    /// Sends the deck's streamed clips as blobs beside the snapshot, referenced from it,
+    /// rather than inside it; a peer fetches each one when it is first played. Without
+    /// this a streamed clip is read whole into the slide it is on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blobs`: where the session keeps the clips, or null to send them inline
+    public void setClipBlobs(ClipBlobs blobs) {
+        this.blobs = blobs;
+    }
+
+    // the slide with its streamed clips as references (outgoing) or the references as
+    // clips (incoming); the elements keep their ids, so nothing reads as an edit
+    private static List<SlideElement> swapClips(ClipBlobs blobs, List<SlideElement> in, boolean outgoing)
+            throws IOException {
+        List<SlideElement> out = new ArrayList<SlideElement>(in.size());
+        for (SlideElement e : in) {
+            if (e instanceof com.codename1.presentation.PictureElement) {
+                com.codename1.presentation.PictureElement pe = (com.codename1.presentation.PictureElement) e;
+                if (outgoing && pe.media != null && pe.media.isStreamed()) {
+                    out.add(pe.withMedia(blobs.reference(pe.media)));
+                    continue;
+                }
+                if (!outgoing && ClipBlobs.isReference(pe.media)) {
+                    out.add(pe.withMedia(blobs.resolve(pe.media)));
+                    continue;
+                }
+            } else if (e instanceof com.codename1.presentation.GroupElement) {
+                com.codename1.presentation.GroupElement g = (com.codename1.presentation.GroupElement) e;
+                out.add(g.withChildren(swapClips(blobs, g.children, outgoing)));
+                continue;
+            }
+            out.add(e);
+        }
+        return out;
+    }
+
+    private String encode(Slide slide) {
+        Slide s = slide;
+        if (blobs != null) {
+            try {
+                s = slide.withElements(swapClips(blobs, slide.elements, true));
+            } catch (IOException e) {
+                throw new IllegalStateException("Cannot share the clips of slide " + slide.id, e);
+            }
+        }
         List<Slide> one = new ArrayList<Slide>();
         one.add(s);
-        // Limit: a slide travels as native bytes, so a clip a deck streams from its file is
-        // read whole and Base64 encoded here. That happens only once a live session is
-        // started on the deck (DeckSync is made by DeckEditor.collaborate, never on open,
-        // preview or save); a deck of large clips is shared at the cost of those clips.
+        // a slide travels as native bytes; a clip the deck streams from its file is read
+        // whole and Base64 encoded here unless the session keeps clips as blobs
+        // (setClipBlobs), when only a reference to it is
         try {
             return Base64.encodeNoNewline(model.getPresentation().withSlides(one).withoutRecording()
                     .toBytes(Presentation.Format.NATIVE));
@@ -141,6 +187,9 @@ public final class DeckSync implements PartSync {
         try {
             Presentation p = Presentation.read(Base64.decode(v.getBytes(StandardCharsets.UTF_8)));
             Slide s = p.slides.isEmpty() ? null : p.slides.get(0);
+            if (s != null && blobs != null) {
+                s = s.withElements(swapClips(blobs, s.elements, false));
+            }
             if (s != null) {
                 decoded.put(v, s);
             }

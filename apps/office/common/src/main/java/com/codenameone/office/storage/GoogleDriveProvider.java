@@ -214,6 +214,176 @@ public final class GoogleDriveProvider extends CloudProvider {
         return id;
     }
 
+    /// Saves a file written to a temporary file on this device, streaming it to Drive in a
+    /// resumable upload of [#chunk()]-sized pieces: the file is never held whole. A piece
+    /// that fails is retried from what Drive says it already holds, which may be part of
+    /// the piece. The file keeps the semantics of [#saveAs(String, String, byte[])]: the
+    /// version check, and a Google file staying a Google file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file, or null for a new one
+    /// - `name`: its name
+    /// - `temp`: the file to upload
+    ///
+    /// #### Returns
+    ///
+    /// the file's id
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the upload fails
+    @Override
+    public String saveAsFile(String id, String name, String temp) throws IOException {
+        String type = mime(name);
+        String meta;
+        if (id != null && natives.containsKey(id)) {
+            meta = "{\"name\":\"" + jsonText(title(name)) + "\"}";
+        } else {
+            meta = "{\"name\":\"" + jsonText(name) + "\",\"mimeType\":\"" + type + "\"}";
+        }
+        if (id != null) {
+            checkRevision(id);
+        }
+        long total = fileSize(temp);
+        java.util.Map<String, String> h = new java.util.LinkedHashMap<String, String>();
+        h.put("Content-Type", "application/json; charset=UTF-8");
+        h.put("X-Upload-Content-Type", type);
+        h.put("X-Upload-Content-Length", Long.toString(total));
+        Http.Reply init = id == null
+                ? raw("POST", UPLOAD + "?uploadType=resumable&fields=id,version", h, meta.getBytes("UTF-8"), true)
+                : raw("PATCH", UPLOAD + "/" + enc(id) + "?uploadType=resumable&fields=id,version", h,
+                        meta.getBytes("UTF-8"), true);
+        if (!init.ok()) {
+            if (init.getStatus() == 412) {
+                throw new RevisionConflictException(getName() + " refused the upload of " + name);
+            }
+            throw new CloudException(init.getStatus(), getName() + " answered " + init.getStatus()
+                    + " starting the upload of " + name);
+        }
+        String session = init.header("Location");
+        if (session == null) {
+            throw new IOException("Google Drive started no upload session for " + name);
+        }
+        byte[] done = upload(session, temp, total);
+        String created = str(json(done), "id");
+        if (id == null) {
+            if (created == null) {
+                throw new IOException("Google Drive returned no file id");
+            }
+            setRevision(created, str(json(done), "version"));
+            return created;
+        }
+        recordVersion(id, done);
+        return id;
+    }
+
+    // sends the file to a resumable session; answers the final reply's body
+    private byte[] upload(String session, String temp, long total) throws IOException {
+        byte[] buf = new byte[(int) Math.min(chunk(), Math.max(total, 1))];
+        long at = 0;
+        int failures = 0;
+        java.io.InputStream in = openAt(temp, 0);
+        long inAt = 0;
+        try {
+            while (true) {
+                java.util.Map<String, String> h = new java.util.LinkedHashMap<String, String>();
+                byte[] body;
+                if (total == 0) {
+                    h.put("Content-Range", "bytes */0");
+                    body = new byte[0];
+                } else {
+                    if (inAt != at) {
+                        in.close();
+                        in = openAt(temp, at);
+                        inAt = at;
+                    }
+                    int n = fill(in, buf, (int) Math.min(buf.length, total - at));
+                    inAt += n;
+                    if (n <= 0) {
+                        throw new IOException("The file " + temp + " ended at " + at + " of " + total);
+                    }
+                    body = piece(buf, n);
+                    h.put("Content-Range", "bytes " + at + "-" + (at + n - 1) + "/" + total);
+                }
+                Http.Reply r;
+                try {
+                    r = raw("PUT", session, h, body, true);
+                } catch (IOException e) {
+                    r = null;
+                }
+                if (r != null && (r.getStatus() == 200 || r.getStatus() == 201)) {
+                    return r.getBody();
+                }
+                if (r != null && r.getStatus() == 308) {
+                    failures = 0;
+                    at = committed(r.header("Range"));
+                    continue;
+                }
+                if (r != null && r.getStatus() >= 400 && r.getStatus() < 500 && r.getStatus() != 408
+                        && r.getStatus() != 429) {
+                    throw new CloudException(r.getStatus(), getName() + " answered " + r.getStatus()
+                            + " for a piece of the upload");
+                }
+                failures++;
+                if (failures > RETRIES) {
+                    throw new IOException("Google Drive kept failing the upload at byte " + at);
+                }
+                // ask how much arrived, then go on from there
+                java.util.Map<String, String> q = new java.util.LinkedHashMap<String, String>();
+                q.put("Content-Range", "bytes */" + total);
+                Http.Reply s;
+                try {
+                    s = raw("PUT", session, q, new byte[0], true);
+                } catch (IOException e) {
+                    continue;
+                }
+                if (s.getStatus() == 200 || s.getStatus() == 201) {
+                    return s.getBody();
+                }
+                if (s.getStatus() == 308) {
+                    at = committed(s.header("Range"));
+                } else if (s.getStatus() == 404 || s.getStatus() == 410) {
+                    throw new CloudException(s.getStatus(), "Google Drive dropped the upload session");
+                }
+            }
+        } finally {
+            in.close();
+        }
+    }
+
+    // "bytes=0-1234" is what Drive holds; no header means nothing yet
+    static long committed(String range) {
+        if (range == null) {
+            return 0;
+        }
+        int dash = range.lastIndexOf('-');
+        if (dash < 0) {
+            return 0;
+        }
+        try {
+            return Long.parseLong(range.substring(dash + 1).trim()) + 1;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    @Override
+    public String loadToFile(String id, String ext) throws IOException {
+        java.util.Map<String, Object> meta = json(call("GET", API + "/" + enc(id) + "?fields=id,mimeType,version",
+                null, null));
+        if (nativeType(str(meta, "mimeType")).length != 0) {
+            return null;
+        }
+        String version = str(meta, "version");
+        String target = cacheFile(id, version, ext);
+        if (!com.codename1.io.FileSystemStorage.getInstance().exists(target)) {
+            download(API + "/" + enc(id) + "?alt=media", true, target);
+        }
+        setRevision(id, version);
+        return target;
+    }
+
     /// A Drive folder as a relay for encrypted shared editing.
     ///
     /// #### Parameters
