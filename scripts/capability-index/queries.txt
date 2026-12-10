@@ -32,11 +32,11 @@ LinearLayout -> com.codename1.ui.layouts.BoxLayout
 SQLite -> com.codename1.db.Database
 Hibernate -> com.codename1.orm.EntityManager
 OpenAI -> com.codename1.ai.LlmClient
-QR -> com.codename1.codescan.CodeScanner
+QR scanner -> com.codename1.ai.vision.CodeScanner
 Crashlytics -> com.codename1.crash.CrashProtection
 StoreKit -> com.codename1.payment.Purchase
 JNI -> com.codename1.system.NativeInterface
-Gson -> com.codename1.io.JSONParser
+JSONObject -> com.codename1.io.JSONParser
 runOnUiThread -> com.codename1.ui.Display
 setTimeout -> com.codename1.ui.util.UITimer
 accelerometer -> com.codename1.sensors.MotionSensorManager
@@ -55,3 +55,5 @@ dark mode -> com.codename1.ui.CN#isDarkMode
 dp to px -> com.codename1.ui.CN#convertToPixels
 keep screen on -> com.codename1.ui.CN#setScreenSaverEnabled
 search bar -> com.codename1.ui.Toolbar#addSearchCommand
+Gson -> com.codename1.mapping.Mapper
+analytics -> com.codename1.analytics.Analytics

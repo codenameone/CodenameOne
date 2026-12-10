@@ -103,7 +103,7 @@ cn1:migrate-baseline |  | cn1:migrate-baseline | Marks an existing database as a
 cn1:migrate-build-hints | build hints migration, codenameone_settings | cn1:migrate-build-hints | Migrates legacy build hints to their current form. | references/build-hints.md
 cn1:migrate-info |  | cn1:migrate-info | Lists every schema migration of a backend module with its state in the configured database. | 
 cn1:migrate-repair |  | cn1:migrate-repair | Removes the rows of failed migrations from the schema history and realigns recorded checksums with the scripts in this build. | 
-cn1:migrate-undo |  | cn1:migrate-undo | Undoes the newest applied schema migration of a backend module by running its U__ script, or every applied one down to cn1.flyway.target, the target included. | 
+cn1:migrate-undo |  | cn1:migrate-undo | Undoes the newest applied schema migration of a backend module by running its U script, or every applied one down to cn1.flyway.target, the target included. | 
 cn1:migrate-validate |  | cn1:migrate-validate | Fails unless the configured database is exactly at this build's migrations: nothing pending, nothing edited, nothing missing. | 
 cn1:prepare-desktop-sources |  | cn1:prepare-desktop-sources | Brings the desktop sources of an application module into its build: src/main/desktop, holding a Swing or JavaFX application as its own project laid it out (see DesktopSources). | 
 cn1:prepare-simulator-classpath |  | cn1:prepare-simulator-classpath | A mojo that should be called sometime before simulator runs. | 
@@ -193,7 +193,7 @@ Abi |  | com.codename1.crypto.evm.Abi | The Solidity contract ABI: function sele
 Abilities |  | com.codename1.gaming.platformer.Abilities | Creates the stock abilities by name, as level files, power-ups and the editor refer to them. | 
 Ability |  | com.codename1.gaming.platformer.Ability | One thing a Actor can do -- walk, jump, dash, climb -- as a small, separately tunable unit, in the manner of Corgi Engine's character abilities. | 
 AbstractAnalyticsProvider |  | com.codename1.analytics.AbstractAnalyticsProvider | Convenience base class for AnalyticsProvider implementations. | 
-AbstractChart |  | com.codename1.charts.views.AbstractChart | An abstract class to be implemented by the chart rendering classes. | 
+AbstractChart |  | com.codename1.charts.views.AbstractChart | (deprecated) An abstract class to be implemented by the chart rendering classes. | 
 AbstractDialog |  | com.codename1.ui.AbstractDialog | Shared dialog contract for Dialog and InteractionDialog. | 
 AbstractEditorComponent |  | com.codename1.ui.AbstractEditorComponent | Base class for the pure Codename One visual editors (rich text and code). | 
 AbstractGraphModel |  | com.codename1.graph.AbstractGraphModel | The listener list, the lookups and the refusals every read-only model shares. | 
@@ -203,7 +203,7 @@ AbstractMedia |  | com.codename1.media.AbstractMedia | An abstract base class fo
 AbstractScheduleModel |  | com.codename1.scheduling.AbstractScheduleModel | The listener list and the refusals every read-only model shares. | 
 AbstractTableModel |  | com.codename1.ui.table.AbstractTableModel | This abstract class extends table model with various capabilities such as type information etc. | 
 AbstractTest | unit test, UI test, Espresso, XCTest, instrumentation test, test case | com.codename1.testing.AbstractTest | A unit test class that simplifies the process of writing test cases for Codename One. | references/testing-and-screenshots.md
-AC |  | com.codename1.ui.layouts.mig.AC | A constraint that holds the column **or** row constraints for the grid. | 
+AC |  | com.codename1.ui.layouts.mig.AC | A constraint that holds the column or row constraints for the grid. | 
 AccessibilityAction |  | com.codename1.ui.accessibility.AccessibilityAction | An action that assistive technology can invoke on a semantic node. | 
 AccessibilityAssertions |  | com.codename1.ui.accessibility.AccessibilityAssertions | Automated semantic-tree assertions suitable for unit tests and CI. | 
 AccessibilityCheckedState |  | com.codename1.ui.accessibility.AccessibilityCheckedState | Checked state for checkable semantic nodes. | 
@@ -243,13 +243,14 @@ Address |  | com.codename1.contacts.Address | This class represents a Contact Ad
 AdError |  | com.codename1.ads.AdError | Describes a failure delivered to AdListener#onFailedToLoad(AdError) or AdListener#onShowFailed(AdError). | 
 AdFormat |  | com.codename1.ads.AdFormat | The ad formats supported by the modern advertising API. | 
 AdjustmentNode |  | com.codename1.art.AdjustmentNode | An adjustment layer: changes the colors of everything painted below it in the same group, as Photoshop's levels, curves or hue/saturation layers do. | 
+Adler32 |  | com.codename1.io.gzip.Adler32 | (class) | 
 AdListener |  | com.codename1.ads.AdListener | Receives the lifecycle events of an ad. | 
 AdManager | ads, AdMob, banner ad, interstitial ad, rewarded ad, google_mobile_ads | com.codename1.ads.AdManager | The entry point of the Codename One advertising API. | 
 AdProvider |  | com.codename1.ads.spi.AdProvider | The service provider interface implemented by an ad network library (such as the Google AdMob library). | 
 AdRequest |  | com.codename1.ads.AdRequest | Optional targeting metadata attached to an ad load. | 
-Ads |  | com.codename1.components.Ads | This is an Ads Component, this Component can displays banner/text ads on a Form. | 
+Ads |  | com.codename1.components.Ads | (deprecated) This is an Ads Component, this Component can displays banner/text ads on a Form. | 
 AdSessionCallback |  | com.codename1.ads.spi.AdSessionCallback | The callback a AdProvider uses to report ad lifecycle events back to the Codename One ads layer. | 
-AdsService |  | com.codename1.ads.AdsService | This is an abstract Ads Service. | 
+AdsService |  | com.codename1.ads.AdsService | (deprecated) This is an abstract Ads Service. | 
 AdvertiseData |  | com.codename1.bluetooth.le.server.AdvertiseData | The payload to advertise via BluetoothLE.startAdvertising. | 
 AdvertisementData |  | com.codename1.bluetooth.le.AdvertisementData | The parsed payload of a BLE advertisement: local name, advertised service UUIDs, manufacturer data, service data and TX power. | 
 AdvertiseMode |  | com.codename1.bluetooth.le.server.AdvertiseMode | Advertising-interval trade-off, mirroring Android's advertise modes. | 
@@ -267,14 +268,14 @@ AlarmState |  | com.codename1.home.AlarmState | The state of a life-safety alarm
 Album |  | com.codename1.facebook.Album | This class represents a Facebook Photo Object http://developers.facebook.com/docs/reference/api/album | 
 AllocationAllowed |  | com.codename1.realtime.AllocationAllowed | Marks a method that a RealtimeTask's cycle() may call although it allocates. | 
 AnalyserNode |  | com.codename1.media.audio.AnalyserNode | Exposes the recent signal and its spectrum for visualisation, passing its input through unchanged: the Web Audio AnalyserNode. | 
-Analytics |  | com.codename1.analytics.Analytics | The application-facing entry point for analytics. | 
+Analytics | analytics, Firebase Analytics, Google Analytics, track event, logEvent, Mixpanel, Amplitude, Matomo, telemetry events | com.codename1.analytics.Analytics | The application-facing entry point for analytics. | 
 AnalyticsCapability |  | com.codename1.analytics.AnalyticsCapability | Enumerates the analytics features a provider (or a server-side subscription tier) may support. | 
 AnalyticsConsent |  | com.codename1.analytics.AnalyticsConsent | An immutable snapshot of the consent the user has granted, broken down by category so that an application can honour granular choices (for example allowing crash reporting while declining behavioural analytics). | 
 AnalyticsContext |  | com.codename1.analytics.AnalyticsContext | Immutable bundle of ambient information shared with every provider through AnalyticsProvider#init(AnalyticsContext). | 
 AnalyticsCrashReport |  | com.codename1.analytics.AnalyticsCrashReport | A crash / exception report routed to providers that advertise AnalyticsCapability#CRASH_REPORTING. | 
 AnalyticsEvent |  | com.codename1.analytics.AnalyticsEvent | An immutable analytics event: a named action with an optional category and an ordered set of parameters. | 
 AnalyticsProvider |  | com.codename1.analytics.AnalyticsProvider | The analytics service provider interface (SPI). | 
-AnalyticsService | analytics, Firebase Analytics, Google Analytics, track event, Matomo, telemetry events | com.codename1.analytics.AnalyticsService | The legacy analytics entry point, retained for backward compatibility. | 
+AnalyticsService | legacy analytics (use Analytics) | com.codename1.analytics.AnalyticsService | (deprecated) The legacy analytics entry point, retained for backward compatibility. | 
 Android |  | com.codename1.annotations.buildhints.Android | Android build hints, checked by the compiler. | 
 AndroidMinSdk |  | com.codename1.annotations.buildhints.AndroidMinSdk | The Android API level an app runs on at the lowest. | 
 AnimatedModel |  | com.codename1.gaming.AnimatedModel | One posed, animated instance of a GltfScene: a character, a creature, a door that swings. | 
@@ -306,7 +307,7 @@ ARAnchor |  | com.codename1.ar.ARAnchor | A fixed position and orientation in th
 ARAnchorEvent |  | com.codename1.ar.ARAnchorEvent | Describes a change to an ARAnchor, delivered to ARAnchorListeners on the EDT. | 
 ARAnchorListener |  | com.codename1.ar.ARAnchorListener | Observes anchor changes, including platform-recognized images and faces. | 
 ARCapabilities |  | com.codename1.ar.ARCapabilities | Describes which AR features the current device supports. | 
-AreaSeries |  | com.codename1.charts.models.AreaSeries | A series for the category charts like the radar ones. | 
+AreaSeries |  | com.codename1.charts.models.AreaSeries | (deprecated) A series for the category charts like the radar ones. | 
 ARFaceAnchor |  | com.codename1.ar.ARFaceAnchor | An anchor tracking a face in a ARTrackingMode#FACE session. | 
 ARFaceRegion |  | com.codename1.ar.ARFaceRegion | Named face regions whose poses can be queried from an ARFaceAnchor. | 
 ARHitResult |  | com.codename1.ar.ARHitResult | One intersection returned by ARSession#hitTest(float, float): the world pose where the ray from the screen point met real-world geometry. | 
@@ -388,7 +389,7 @@ BackgroundWorker |  | com.codename1.background.BackgroundWorker | Implemented by
 Banner | banner, alert strip, info bar, MaterialBanner | com.codename1.components.Banner | A strip of important information inside the page, with optional actions and a close button: the Material banner. | 
 BannerAd |  | com.codename1.ads.BannerAd | A banner ad that lives inside the Codename One component hierarchy. | 
 BannerAdSession |  | com.codename1.ads.spi.BannerAdSession | A provider's handle for a banner ad. | 
-BarChart |  | com.codename1.charts.views.BarChart | Renders a bar chart based on an XYMultipleSeriesDataset. | 
+BarChart |  | com.codename1.charts.views.BarChart | (deprecated) Renders a bar chart based on an XYMultipleSeriesDataset. | 
 Barcode |  | com.codename1.ai.vision.Barcode | Portable barcode observation with normalized geometry. | 
 BarcodeFormat |  | com.codename1.ai.vision.BarcodeFormat | The normalized symbology names Barcode#getFormat() reports, as constants instead of literals. | 
 BarcodeImage |  | com.codename1.qrcode.BarcodeImage | Generates 1D and 2D barcodes in pure Java and draws them as an Image. | 
@@ -401,7 +402,7 @@ Base58Check |  | com.codename1.crypto.encoding.Base58Check | Base58Check: Base58
 Base64 | Base64, encode base64, decode base64 | com.codename1.util.Base64 | This class implements Base64 encoding/decoding functionality as specified in RFC 2045 (http://www.ietf.org/rfc/rfc2045.txt). | 
 BaseAudioContext |  | com.codename1.media.audio.BaseAudioContext | What AudioContext (real time, to the speaker) and OfflineAudioContext (as fast as possible, to memory) share: the clock, the destination and the factory methods for every node, the Web Audio BaseAudioContext. | 
 BaseSpinner |  | com.codename1.ui.spinner.BaseSpinner | Base class for spinners | 
-BasicStroke |  | com.codename1.charts.renderers.BasicStroke | A descriptor for the stroke style. | 
+BasicStroke |  | com.codename1.charts.renderers.BasicStroke | (deprecated) A descriptor for the stroke style. | 
 Battery | battery level, charging state, BatteryManager, UIDevice battery | com.codename1.system.Battery | Battery level, charging state and low power mode. | 
 Bech32 |  | com.codename1.crypto.encoding.Bech32 | Bech32 (BIP-173) and Bech32m (BIP-350) encoding, bit regrouping and the SegWit address helpers built on them. | 
 Bidi |  | com.codename1.util.Bidi | The Unicode Bidirectional Algorithm (UAX #9): the embedding level of every character of a paragraph of mixed left-to-right and right-to-left text, and the order the characters are displayed in. | 
@@ -472,9 +473,9 @@ BroadcastScanner |  | com.codename1.pos.BroadcastScanner | A scanner that delive
 BroadPhase |  | com.codename1.gaming.physics.box2d.collision.broadphase.BroadPhase | The broad-phase is used for computing pairs and performing volume queries and ray casts. | 
 BroadPhaseStrategy |  | com.codename1.gaming.physics.box2d.collision.broadphase.BroadPhaseStrategy | (interface) | 
 BrowserComponent | WebView, WKWebView, webview_flutter, embedded browser, iframe, JEditorPane html, render html, javascript bridge | com.codename1.ui.BrowserComponent | The browser component is an interface to an embeddable native platform browser on platforms that support embedding the native browser in place, if you need wide compatibility and flexibility you should check out the H... | references/ui-components.md
-BrowserNavigationCallback |  | com.codename1.ui.events.BrowserNavigationCallback | **Important: Calls to this interface are always performed on a separate thread from the EDT! | 
+BrowserNavigationCallback |  | com.codename1.ui.events.BrowserNavigationCallback | Important: Calls to this interface are always performed on a separate thread from the EDT! | 
 BrowserWindow |  | com.codename1.ui.BrowserWindow | Encapsulates a WebView that is contained in its own separate window when run on a Desktop (e.g. | 
-BubbleChart |  | com.codename1.charts.views.BubbleChart | Displays series of XYValueSeries entries as proportional bubbles on top of an XYChart plot. | 
+BubbleChart |  | com.codename1.charts.views.BubbleChart | (deprecated) Displays series of XYValueSeries entries as proportional bubbles on top of an XYChart plot. | 
 BubbleTransition |  | com.codename1.ui.animations.BubbleTransition | A Transitions that animates the destination component as a growing window until the destination is displayed in place. | 
 BufferedInputStream |  | com.codename1.io.BufferedInputStream | Based on the buffered input stream from the JDK with some minor tweaks to allow external classes to monitor stream status and progress. | 
 BufferedOutputStream |  | com.codename1.io.BufferedOutputStream | Based on the buffered output stream from the JDK with some minor tweaks to allow external classes to monitor stream status and progress. | 
@@ -526,7 +527,7 @@ CalendarSyncEngine |  | com.codename1.calendar.CalendarSyncEngine | Opt-in local
 CalendarSyncResult |  | com.codename1.calendar.CalendarSyncResult | Outcome of a manual/background synchronization pass. | 
 CalendarTask |  | com.codename1.calendar.CalendarTask | A task/reminder in a task collection. | 
 CalendarTokenProvider |  | com.codename1.calendar.CalendarTokenProvider | Supplies app-owned OAuth tokens. | 
-CallAction |  | com.codename1.call.session.CallAction | Something the **system** is asking the app to do to a call: the user pressed answer on the lock screen, hung up from the car, or tapped the keypad. | 
+CallAction |  | com.codename1.call.session.CallAction | Something the system is asking the app to do to a call: the user pressed answer on the lock screen, hung up from the car, or tapped the keypad. | 
 CallActionAdapter |  | com.codename1.call.session.CallActionAdapter | A CallActionListener whose methods all do nothing, for overriding the few that matter. | 
 CallActionListener |  | com.codename1.call.session.CallActionListener | What the system asks of a call, and what it tells the app about one. | 
 CallAudioRoute |  | com.codename1.call.session.CallAudioRoute | Where a call's audio is going. | 
@@ -562,7 +563,7 @@ CameraView | camera preview view, live camera feed, viewfinder | com.codename1.c
 CanBus |  | com.codename1.hardware.CanBus | A CAN network interface, opened through Hardware#openCan(String). | 
 CandlestickSeries |  | com.codename1.ui.chart.series.CandlestickSeries | Open/high/low/close prices drawn as candlesticks, OHLC bars or Heikin-Ashi candles. | 
 CanFrame |  | com.codename1.hardware.CanFrame | One classic CAN frame: an identifier and up to eight data bytes. | 
-Canvas |  | com.codename1.charts.compat.Canvas | An internal compatibility class for use by the Charts library. | 
+Canvas |  | com.codename1.charts.compat.Canvas | (deprecated) An internal compatibility class for use by the Charts library. | 
 Capture | take photo, capture image, record video, record audio, image picker intent, UIImagePickerController, camera intent | com.codename1.capture.Capture | Capture can "capture" media files from the device e.g. | 
 CapturedPhoto |  | com.codename1.camera.CapturedPhoto | Result of a still-photo capture via CameraSession#takePhoto(). | 
 Car | CarPlay, Android Auto, car app | com.codename1.car.Car | The static entry point for Apple CarPlay and Google Android Auto support. | 
@@ -595,10 +596,10 @@ Cast |  | com.codename1.media.Cast | Sends media to a TV or speaker: discovers r
 CategoricalSeries |  | com.codename1.ui.chart.series.CategoricalSeries | Base of series made of named parts that fill the plot: pie slices, funnel stages. | 
 CategoryAxis |  | com.codename1.ui.chart.axis.CategoryAxis | An axis of named, evenly spaced categories. | 
 CategorySample |  | com.codename1.health.CategorySample | An enumerated observation with no natural unit -- menstrual flow, for example. | 
-CategorySeries |  | com.codename1.charts.models.CategorySeries | A series for the category charts like the pie ones. | 
+CategorySeries |  | com.codename1.charts.models.CategorySeries | (deprecated) A series for the category charts like the pie ones. | 
 CC |  | com.codename1.ui.layouts.mig.CC | A simple value holder for one component's constraint. | 
 CellError |  | com.codename1.spreadsheet.CellError | An error a cell holds instead of a value, such as #DIV/0!. | 
-CellRenderer |  | com.codename1.ui.list.CellRenderer | This class is geared to replace the ListCellRenderer in the long run to provide a more generic rendering API. | 
+CellRenderer |  | com.codename1.ui.list.CellRenderer | (deprecated) This class is geared to replace the ListCellRenderer in the long run to provide a more generic rendering API. | 
 CertificateRequest |  | com.codename1.security.CertificateRequest | A PKCS#10 certificate signing request (RFC 2986): what a device sends a certificate authority to get the client certificate it then presents over mutual TLS. | 
 ChainAndCircleContact |  | com.codename1.gaming.physics.box2d.dynamics.contacts.ChainAndCircleContact | (class) | 
 ChainAndPolygonContact |  | com.codename1.gaming.physics.box2d.dynamics.contacts.ChainAndPolygonContact | (class) | 
@@ -614,12 +615,12 @@ CharEntities |  | com.codename1.xml.CharEntities | The character entity tables o
 ChargingState |  | com.codename1.home.ChargingState | Whether an accessory's battery is charging, for Trait#BATTERY_CHARGING. | 
 CharProperty |  | com.codename1.properties.CharProperty | This is the char specific version of numeric property | 
 Chart | chart, graph, plot, MPAndroidChart, Charts (iOS), recharts, chart.js, fl_chart, line chart, bar chart, pie chart, candlestick, heatmap, sankey, treemap | com.codename1.ui.chart.Chart | An interactive, animated chart. | 
-ChartComponent | legacy chart, achartengine, line chart, bar chart, pie chart | com.codename1.charts.ChartComponent | The top level component for displaying charts | 
+ChartComponent | legacy chart, achartengine, line chart, bar chart, pie chart | com.codename1.charts.ChartComponent | (deprecated) The top level component for displaying charts | 
 ChartContext |  | com.codename1.ui.chart.ChartContext | Everything a series needs to paint one frame: graphics, the plot rectangle, the axes and how far the current animation has progressed. | 
 ChartElement |  | com.codename1.presentation.ChartElement | A chart on a slide: its data -- categories, named series of values, colors -- and its kind. | 
 ChartPoint |  | com.codename1.ui.chart.ChartPoint | A data point the user tapped, hovered or selected. | 
 ChartTheme |  | com.codename1.ui.chart.ChartTheme | Colours a chart is painted with. | 
-ChartUtil |  | com.codename1.charts.ChartUtil | A utility class for painting a chart onto a Graphics context. | 
+ChartUtil |  | com.codename1.charts.ChartUtil | (deprecated) A utility class for painting a chart onto a Graphics context. | 
 ChatBubble |  | com.codename1.components.ChatBubble | One row in a ChatView. | 
 ChatInput |  | com.codename1.components.ChatInput | The input strip at the bottom of a ChatView. | 
 ChatMessage |  | com.codename1.ai.ChatMessage | A single turn in a chat conversation. | 
@@ -644,7 +645,7 @@ ClassicDiscovery |  | com.codename1.bluetooth.classic.ClassicDiscovery | Live ha
 ClassicDiscoveryListener |  | com.codename1.bluetooth.classic.ClassicDiscoveryListener | Receives device sightings during a classic discovery started via BluetoothClassic#startDiscovery(ClassicDiscoveryListener). | 
 ClassicScanResult |  | com.codename1.bluetooth.classic.ClassicScanResult | One device sighting during a classic discovery, delivered to a ClassicDiscoveryListener. | 
 ClearableTextField | search field with clear button, clearable input, x button text field | com.codename1.components.ClearableTextField | Wraps a text field so it will have an X to clear its content on the right hand side | 
-ClickableArea |  | com.codename1.charts.views.ClickableArea | (class) | 
+ClickableArea |  | com.codename1.charts.views.ClickableArea | (deprecated)  | 
 ClipboardContent | clipboard, copy paste, ClipboardManager, UIPasteboard, navigator.clipboard | com.codename1.ui.ClipboardContent | A set of alternative clipboard representations keyed by MIME type. | 
 ClipboardDataProvider |  | com.codename1.ui.ClipboardDataProvider | Produces a clipboard or drag-and-drop representation on demand, so a payload that is expensive to build is only built if something actually asks for it. | 
 CloudHttp |  | com.codename1.cloud.CloudHttp | Helpers shared by the REST clients: JSON bodies and the response handlers. | 
@@ -661,8 +662,8 @@ CodeEditor | code editor, syntax highlighting editor, Monaco, CodeMirror | com.c
 CodeLineHighlight |  | com.codename1.ui.CodeLineHighlight | A band of whole lines painted behind the text of a CodeEditor: the lines a change touched, the body of a method being inspected, the lines a search found. | 
 CodenameOneAnalyticsProvider |  | com.codename1.analytics.CodenameOneAnalyticsProvider | The Codename One first-party analytics provider. | 
 CodePureEditor |  | com.codename1.ui.editor.CodePureEditor | The pure code editor backend. | 
-CodeScanner |  | com.codename1.ai.vision.CodeScanner | A ready-made full-screen barcode and QR scanner. | 
-CodeScanner | barcode scanner, QR scanner, scan QR code, zxing, ML Kit barcode, AVMetadataObject, mobile_scanner | com.codename1.codescan.CodeScanner | Deprecated!!: Please use the cn1-codescan library instead. | 
+CodeScanner | barcode scanner, QR scanner, scan QR code, zxing, ML Kit barcode, AVMetadataObject, mobile_scanner, DataScannerViewController | com.codename1.ai.vision.CodeScanner | A ready-made full-screen barcode and QR scanner. | references/ai-and-speech.md
+CodeScanner | legacy scanner (use ai.vision.CodeScanner) | com.codename1.codescan.CodeScanner | Deprecated!!: Please use the cn1-codescan library instead. | 
 CodeScannerOptions |  | com.codename1.ai.vision.CodeScannerOptions | Configuration for CodeScanner#scan(CodeScannerOptions). | 
 CodeView |  | com.codename1.ui.editor.CodeView | The pure code editor surface. | 
 CoinGeckoFeed |  | com.codename1.crypto.market.CoinGeckoFeed | Prices from CoinGecko's simple/price API. | 
@@ -676,7 +677,7 @@ Colors |  | com.codename1.art.Colors | Parses and formats CSS colors. |
 ColorScale |  | com.codename1.ui.chart.ColorScale | Maps numbers to colours for heatmaps: a sequence of colour stops interpolated linearly. | 
 ColorUtil |  | com.codename1.charts.util.ColorUtil | (class) | 
 Column |  | com.codename1.annotations.Column | Renames or constrains an @Entity field's column. | 
-CombinedXYChart |  | com.codename1.charts.views.CombinedXYChart | Aggregates multiple XYChart implementations into a single plot so different series can be visualised using different renderers (for example a line overlaid on top of a bar chart). | 
+CombinedXYChart |  | com.codename1.charts.views.CombinedXYChart | (deprecated) Aggregates multiple XYChart implementations into a single plot so different series can be visualised using different renderers (for example a line overlaid on top of a bar chart). | 
 ComboBox | dropdown, select, Spinner (Android), JComboBox, picker list, DropdownButton, <select> | com.codename1.ui.ComboBox | A ComboBox is a list that allows only one selection at a time, when a user clicks the ComboBox a popup button with the full list of elements allows the selection of a single element. | references/ui-components.md
 Command | action, menu item, toolbar action, MenuItem, UIBarButtonItem, Action (Swing) | com.codename1.ui.Command | The Command class provides a useful extension to the ActionListener interface in cases where the same functionality may be accessed by several controls. | 
 Comment |  | com.codename1.wordprocessing.Comment | A review comment anchored to a range of the document: from an offset in one paragraph to an offset in the same or a later one. | 
@@ -739,7 +740,7 @@ ContactsModel |  | com.codename1.contacts.ContactsModel | This Contacts model is
 ContactSolver |  | com.codename1.gaming.physics.box2d.dynamics.contacts.ContactSolver | (class) | 
 ContactVelocityConstraint |  | com.codename1.gaming.physics.box2d.dynamics.contacts.ContactVelocityConstraint | (class) | 
 Container | view group, ViewGroup, UIView container, div, panel, JPanel, Column, Row, Stack, box | com.codename1.ui.Container | A composite pattern with Component, allows nesting and arranging multiple components using a pluggable layout manager architecture. | references/ui-components.md
-ContainerList |  | com.codename1.ui.list.ContainerList | This is a "list component" implemented as a container with a layout manager which provides **some** of the ui advantages of a Container and some of a list while pulling out some of the drawbacks of both. | 
+ContainerList |  | com.codename1.ui.list.ContainerList | (deprecated) This is a "list component" implemented as a container with a layout manager which provides some of the ui advantages of a Container and some of a list while pulling out some of the drawbacks of both. | 
 ContainerTransformTransition |  | com.codename1.ui.animations.ContainerTransformTransition | A transition in which one component GROWS into the whole of the next form, the way Material's container transform does: a card or a button becomes the page it opens. | 
 ContainerWrapper |  | com.codename1.ui.layouts.mig.ContainerWrapper | A class that wraps a container that contains components. | 
 ContextMenu | context menu, right-click menu, long press menu, popup menu, PopupMenu, overflow menu | com.codename1.ui.ContextMenu | The right-click menu. | references/ui-components.md
@@ -757,6 +758,7 @@ CoordinateLayout |  | com.codename1.ui.layouts.CoordinateLayout | Allows laying 
 CountryPicker | country picker, country selector, country code dropdown | com.codename1.components.CountryPicker | A searchable Picker (Picker#setSearchable(boolean)) of countries: each row shows the flag, the English name and the international dialing code, and typing filters on any of them. | 
 CrashProtection | crash reporting, Crashlytics, Sentry, Bugsnag, uncaught exception handler | com.codename1.crash.CrashProtection | Crash protection: captures unhandled exceptions, scrubs PII, persists each crash to Storage immediately, and uploads to the Codename One cloud crash service when enabled. | 
 CrashReport |  | com.codename1.system.CrashReport | Invoked to indicate that an exception occurred, it is up to the developer to decide whether to send the device log to the server by invoking Log.sendLog(). | 
+CRC32 |  | com.codename1.io.gzip.CRC32 | (class) | 
 CreditCardField | credit card input, card number field, payment form field | com.codename1.components.CreditCardField | A text field for a payment card number. | 
 CrouchAbility |  | com.codename1.gaming.platformer.CrouchAbility | Crouching and crawling: holding down on the ground shrinks the body to crouchHeight, keeping its feet in place. | 
 CrudRepository | Spring Data repository, CrudRepository, DAO, repository pattern | com.codename1.orm.repository.CrudRepository | Base contract for generated repositories. | 
@@ -772,7 +774,7 @@ CSSThemeCompiler |  | com.codename1.ui.css.CSSThemeCompiler | Compiles a subset 
 CStringBuilder |  | com.codename1.util.CStringBuilder | This is generally the Apache String builder class refactored here so we can use it regardless of vm limitations/differences for increased performance. | 
 CSVParser | CSV parse, read csv | com.codename1.io.CSVParser | The CSVParser allows importing data into applications quickly from a CSV source. | 
 CSVWriter |  | com.codename1.io.CSVWriter | Writes rows of values as CSV, the counterpart of CSVParser. | 
-CubicLineChart |  | com.codename1.charts.views.CubicLineChart | Draws smooth curves through XY series values using cubic interpolation. | 
+CubicLineChart |  | com.codename1.charts.views.CubicLineChart | (deprecated) Draws smooth curves through XY series values using cubic interpolation. | 
 CupertinoPageTransition |  | com.codename1.ui.animations.CupertinoPageTransition | The iOS page push: two pages moving at different speeds, over different distances. | 
 Cursor |  | com.codename1.db.Cursor | Iterates over the results returned from a database query. | 
 CursorExt |  | com.codename1.db.CursorExt | Optional cursor capabilities, in the same spirit as RowExt. | 
@@ -813,12 +815,13 @@ DefaultKanbanCardRenderer |  | com.codename1.ui.kanban.DefaultKanbanCardRenderer
 DefaultKanbanModel |  | com.codename1.kanban.DefaultKanbanModel | A board kept in memory that accepts every edit. | 
 DefaultListCellRenderer |  | com.codename1.ui.list.DefaultListCellRenderer | Default implementation of the renderer based on a label see the ListCellRenderer for more information about the use and purpose of this class | 
 DefaultListModel |  | com.codename1.ui.list.DefaultListModel | Default implementation of the list model based on a List of elements. | 
-DefaultLookAndFeel |  | com.codename1.ui.plaf.DefaultLookAndFeel | Used to render the default look of Codename One | 
-DefaultRenderer |  | com.codename1.charts.renderers.DefaultRenderer | An abstract renderer to be extended by the multiple series classes. | 
+DefaultLookAndFeel |  | com.codename1.ui.plaf.DefaultLookAndFeel | (deprecated) Used to render the default look of Codename One | 
+DefaultRenderer |  | com.codename1.charts.renderers.DefaultRenderer | (deprecated) An abstract renderer to be extended by the multiple series classes. | 
 DefaultScheduleItemRenderer |  | com.codename1.ui.scheduler.DefaultScheduleItemRenderer | The renderer a Scheduler starts with: a rounded block in the item's colour with its title, and its time and detail where they fit. | 
 DefaultScheduleModel |  | com.codename1.scheduling.DefaultScheduleModel | A schedule held in memory, which accepts every edit. | 
 DefaultTableModel |  | com.codename1.ui.table.DefaultTableModel | A default implementation of the table model based on a two dimensional array. | 
 DefaultWorldPool |  | com.codename1.gaming.physics.box2d.pooling.normal.DefaultWorldPool | Provides object pooling for all objects used in the engine. | 
+Deflater |  | com.codename1.io.gzip.Deflater | (class) | 
 DeflaterOutputStream |  | com.codename1.io.gzip.DeflaterOutputStream | (class) | 
 DelayNode |  | com.codename1.media.audio.DelayNode | Delays its input by #getDelayTime(), the Web Audio DelayNode. | 
 DELETE |  | com.codename1.annotations.rest.DELETE | HTTP DELETE request. | 
@@ -837,10 +840,10 @@ DeviceProtection |  | com.codename1.security.vault.spi.DeviceProtection | How on
 DeviceRunner |  | com.codename1.testing.DeviceRunner | Runs the test cases from the test build of the app, notice that this class is abstract since device/app specific code can exist in the implementation | 
 DeviceType |  | com.codename1.bluetooth.DeviceType | The transport family a remote BluetoothDevice supports, mirroring Android's device-type classification. | 
 DiagramElement |  | com.codename1.presentation.DiagramElement | A diagram on a slide -- a process, a hierarchy, a cycle -- kept as what it means: nodes, the edges between them and how they are arranged. | 
-DialChart |  | com.codename1.charts.views.DialChart | Presents values from a CategorySeries as gauges on a dial. | 
+DialChart |  | com.codename1.charts.views.DialChart | (deprecated) Presents values from a CategorySeries as gauges on a dial. | 
 Dialect |  | com.codename1.db.sql.Dialect | What the three engines spell differently, in one place. | 
 Dialog | alert, AlertDialog, UIAlertController, modal, popup, confirm dialog, message box, JOptionPane, showDialog, prompt | com.codename1.ui.Dialog | A dialog is a form that occupies a part of the screen and appears as a modal entity to the developer. | references/ui-components.md
-DialRenderer |  | com.codename1.charts.renderers.DialRenderer | Dial chart renderer. | 
+DialRenderer |  | com.codename1.charts.renderers.DialRenderer | (deprecated) Dial chart renderer. | 
 DimConstraint |  | com.codename1.ui.layouts.mig.DimConstraint | A simple value holder for a constraint for one dimension. | 
 Dimension |  | com.codename1.ui.geom.Dimension | Utility class that holds a width and height that represents a dimension of a component or element | 
 Dimension2D |  | com.codename1.ui.geom.Dimension2D | Utility class that holds a width and height that represents a dimension of a component or element | 
@@ -876,7 +879,7 @@ DojoTerminal |  | com.codename1.payment.terminal.dojo.DojoTerminal | A Dojo card
 Door |  | com.codename1.gaming.platformer.Door | A locked door: solid until the player touches it holding the key it names, which is used up. | 
 DoorState |  | com.codename1.home.DoorState | The state of a door or garage door, for Trait#DOOR_STATE and Trait#TARGET_DOOR_STATE. | 
 DoubleProperty |  | com.codename1.properties.DoubleProperty | This is the double specific version of numeric property | 
-DoughnutChart |  | com.codename1.charts.views.DoughnutChart | Visualises a MultipleCategorySeries as concentric rings that share a common centre (also known as a doughnut chart). | 
+DoughnutChart |  | com.codename1.charts.views.DoughnutChart | (deprecated) Visualises a MultipleCategorySeries as concentric rings that share a common centre (also known as a doughnut chart). | 
 Downsample |  | com.codename1.ui.chart.series.Downsample | Largest-Triangle-Three-Buckets downsampling (Steinarsson, 2013): picks the points of a long series that keep its visual shape, so a million samples can be handed to a chart as a few thousand. | 
 DrmConfig |  | com.codename1.media.DrmConfig | How a StreamRequest obtains the keys of a protected stream: the scheme, the license server URL, and whatever that server needs to authorize the request. | 
 DrmScheme |  | com.codename1.media.DrmScheme | A content protection scheme a StreamRequest can ask the platform player to honour. | 
@@ -957,9 +960,9 @@ ExpandableText | read more, expandable text, show more text | com.codename1.comp
 Exposure |  | com.codename1.intents.Exposure | Which consumers an intent is offered to. | 
 Externalizable |  | com.codename1.io.Externalizable | Externalizable is similar to the Java SE Externalizable interface this interface. | 
 Face |  | com.codename1.ai.vision.Face | Portable face observation. | 
-FaceBookAccess |  | com.codename1.facebook.FaceBookAccess | This is the main access API to the facebook graph API http://developers.facebook.com/docs/reference/api/ This class encapsulates the Network access and provide simple methods to acess the Facebook servers. | 
+FaceBookAccess |  | com.codename1.facebook.FaceBookAccess | (deprecated) This is the main access API to the facebook graph API http://developers.facebook.com/docs/reference/api/ This class encapsulates the Network access and provide simple methods to acess the Facebook servers. | 
 FacebookConnect | Facebook login, Facebook SDK | com.codename1.social.FacebookConnect | Invokes the native bundled facebook SDK to login/logout of facebook, notice that in order for this to work server build arguments must indicate that you are using the facebook sdk! | 
-FacebookShare |  | com.codename1.share.FacebookShare | Facebook sharing service | 
+FacebookShare |  | com.codename1.share.FacebookShare | (deprecated) Facebook sharing service | 
 FaceDetector | face detection, ML Kit face | com.codename1.ai.vision.FaceDetector | Finds faces, their bounding boxes, their head angles, and -- where the backend supports it -- whether they are smiling. | references/ai-and-speech.md
 FaceLandmarks |  | com.codename1.ai.vision.FaceLandmarks | The keys Face#getLandmarks() uses, as constants instead of literals. | 
 FailureCallback |  | com.codename1.util.FailureCallback | Simple interface that allows asynchronous code to perform a parameterized callback in a similar way to GWT's callback interface. | 
@@ -1076,7 +1079,7 @@ GeneratedSVGImage |  | com.codename1.ui.GeneratedSVGImage | Base class for SVG i
 GeneratedValue |  | com.codename1.annotations.db.GeneratedValue | Overrides the legacy Id.autoIncrement strategy for this identifier. | 
 GenerateImageRequest |  | com.codename1.ai.GenerateImageRequest | Request payload for ImageGenerator#generate(GenerateImageRequest). | 
 GenerationType |  | com.codename1.annotations.db.GenerationType | Identifier generation strategies for a single identifier field. | 
-GenericListCellRenderer |  | com.codename1.ui.list.GenericListCellRenderer | The generic list cell renderer can display containers or arbitrary Codename One components as items in a list, **notice** that we strongly discourage usage of lists.. | 
+GenericListCellRenderer |  | com.codename1.ui.list.GenericListCellRenderer | The generic list cell renderer can display containers or arbitrary Codename One components as items in a list, notice that we strongly discourage usage of lists.. | 
 GenericSpinner |  | com.codename1.ui.spinner.GenericSpinner | A spinner class that allows arbitrary values, this is effectively a combo box replacement for platforms where a combo box is not available | 
 GeocodeCallback |  | com.codename1.maps.geocoding.GeocodeCallback | Receives the outcome of a geocoding request. | 
 Geofence |  | com.codename1.location.Geofence | Metadata for geofencing support that allows tracking user location in the background while the app is inactive. | 
@@ -1088,7 +1091,7 @@ GestureListener |  | com.codename1.sensors.GestureListener | Receives high level
 GET |  | com.codename1.annotations.rest.GET | HTTP GET request. | 
 GlassLensBlend |  | com.codename1.ui.plaf.GlassLensBlend | Reference implementation of Graphics.glassLensRegion: the optics of a raised Liquid Glass lens (the lifted iOS 27 tab selection) laid over what is already painted. | 
 GlassRecipe |  | com.codename1.ui.plaf.GlassRecipe | A typed, named recipe for the "Liquid Glass" backdrop materials (iOS 26). | 
-GlassTutorial | tutorial overlay, onboarding hints, glass pane hints | com.codename1.ui.util.GlassTutorial | A Glass Tutorial appears on top of the UI especially on a touch device but could be on any device and points to/circles components within the UI coupled with explanation of what they do and a tint of the screen. | 
+GlassTutorial | legacy tutorial overlay (use CoachMarks) | com.codename1.ui.util.GlassTutorial | A Glass Tutorial appears on top of the UI especially on a touch device but could be on any device and points to/circles components within the UI coupled with explanation of what they do and a tint of the screen. | 
 GlideAbility |  | com.codename1.gaming.platformer.GlideAbility | Gliding: holding Input#ALT (or jump, when holdJump) while falling caps the fall at glideFall. | 
 GlobalHotkeys |  | com.codename1.desktop.GlobalHotkeys | Keyboard shortcuts that fire while the application runs. | 
 GltfLoader |  | com.codename1.gpu.GltfLoader | Loads a Mesh from a glTF 2.0 model so applications can render real authored geometry rather than only the built in Primitives. | 
@@ -1105,7 +1108,7 @@ GpioListener |  | com.codename1.hardware.GpioListener | Receives edge events fro
 GpioPin |  | com.codename1.hardware.GpioPin | A claimed GPIO line, opened through Hardware#openGpioOutput(String, int, boolean) or Hardware#openGpioInput(String, int, int, int). | 
 GpuCapabilities |  | com.codename1.gpu.GpuCapabilities | Immutable description of the capabilities and limits of a GraphicsDevice. | 
 Gradient |  | com.codename1.ui.Gradient | Abstract description of a CSS-style gradient that can be used as a background or painted directly via Graphics#fillGradient. | 
-GradientDrawable |  | com.codename1.charts.compat.GradientDrawable | (class) | 
+GradientDrawable |  | com.codename1.charts.compat.GradientDrawable | (deprecated)  | 
 GradientPaint |  | com.codename1.art.GradientPaint | A linear, radial or conic gradient. | 
 GrammarChecker |  | com.codename1.spellcheck.GrammarChecker | Checks text against a list of grammar and style rules. | 
 GraphAdapter |  | com.codename1.ui.graph.GraphAdapter | A GraphListener that refuses nothing and ignores everything; override what you need. | 
@@ -1233,7 +1236,7 @@ HomeZone |  | com.codename1.home.HomeZone | A named grouping of rooms -- "upstai
 HostCardEmulationService |  | com.codename1.nfc.HostCardEmulationService | Application-supplied handler for Host Card Emulation (HCE) -- the mode where the device acts as a contactless smart card and answers APDUs from a nearby reader/terminal. | 
 HostPolicy |  | com.codename1.security.shield.HostPolicy | What the shield does for a given host: whether to attach an attestation token, whether to enforce certificate pins, and what to do when a token cannot be obtained. | 
 HTMLCallback |  | com.codename1.ui.html.HTMLCallback | HTMLCallback is used to dispatch document lifecycle events. | 
-HTMLComponent | lightweight html renderer, html view without webview | com.codename1.ui.html.HTMLComponent | HTMLComponent is a Codename One Component that renders HTML documents that conform to the XHTML Mobile Profile 1.0 | 
+HTMLComponent | legacy lightweight html renderer (use BrowserComponent) | com.codename1.ui.html.HTMLComponent | (deprecated) HTMLComponent is a Codename One Component that renders HTML documents that conform to the XHTML Mobile Profile 1.0 | 
 HTMLElement |  | com.codename1.ui.html.HTMLElement | The HTMLElement class defines a single HTML element with its attributes and children. | 
 HtmlImporter |  | com.codename1.ui.editor.HtmlImporter | Parses an HTML string into the pure rich text editor model (plain text plus per character TextStyle and per paragraph RichBlocks.BlockAttr). | 
 HTMLParser |  | com.codename1.ui.html.HTMLParser | The HTMLParser class is used to parse an XHTML-MP 1.0 document into a DOM object (Element). | 
@@ -1253,7 +1256,7 @@ Identifier |  | com.codename1.orm.session.Identifier | Immutable composite ident
 IDynamicStack |  | com.codename1.gaming.physics.box2d.pooling.IDynamicStack | Same functionality of a regular java.util stack. | 
 IIRFilterNode |  | com.codename1.media.audio.IIRFilterNode | A general infinite impulse response filter with fixed coefficients, the Web Audio IIRFilterNode. | 
 Image | image, bitmap, Bitmap, UIImage, BufferedImage, picture, scale image, resize image | com.codename1.ui.Image | Abstracts the underlying platform images allowing us to treat them as a uniform object. | 
-ImageDownloadService |  | com.codename1.io.services.ImageDownloadService | Simplifies the process of implementing an image link for labels and lists by binding a request to a component. | 
+ImageDownloadService |  | com.codename1.io.services.ImageDownloadService | (deprecated) Simplifies the process of implementing an image link for labels and lists by binding a request to a component. | 
 ImageFactory |  | com.codename1.ui.ImageFactory | A factory class for creating mutable images. | 
 ImageGenerator | image generation, DALL-E, text to image | com.codename1.ai.ImageGenerator | Cloud-first image generation. | references/ai-and-speech.md
 ImageIO | save image, compress jpeg, write png, encode image to file, resize image file | com.codename1.ui.util.ImageIO | Enable simple operations on image file & image objects such as dynamic scaling and storage to binary formats such as JPEG. | 
@@ -1275,11 +1278,12 @@ InferenceSession | TensorFlow Lite, TFLite, Core ML, ONNX, run ML model, inferen
 InfiniteContainer | infinite scroll, RecyclerView, lazy list, UITableView, FlatList, ListView.builder, endless list, paginated list, LazyColumn, virtualized list, load more | com.codename1.ui.InfiniteContainer | This abstract Container can scroll indefinitely (or at least until we run out of data). | references/ui-components.md
 InfiniteProgress | spinner, loading indicator, activity indicator, ProgressBar indeterminate, CircularProgressIndicator, busy indicator, loading overlay, ProgressDialog | com.codename1.components.InfiniteProgress | Shows a "Washing Machine" infinite progress indication animation, to customize the image you can either use the infiniteImage theme constant or the setAnimation method. | references/ui-components.md
 InfiniteScrollAdapter | infinite scroll adapter, load more on scroll, pagination on scroll | com.codename1.components.InfiniteScrollAdapter | Allows adapting a scroll container to scroll indefinitely (or at least until running out of data), this effectively works by showing an infinite progress indicator when reaching scroll end then allowing code to fetch... | 
+Inflater |  | com.codename1.io.gzip.Inflater | (class) | 
 InflaterInputStream |  | com.codename1.io.gzip.InflaterInputStream | (class) | 
 Inheritance |  | com.codename1.annotations.db.Inheritance | Stores an entity hierarchy in one table with an immutable discriminator. | 
 Inline |  | com.codename1.wordprocessing.Inline | Content that sits inside a paragraph's text and takes one character there, RichText.OBJECT: a Field, a Note reference, a Picture placed in the line, or an EmbeddedComponent. | 
 InlineStyles |  | com.codename1.ui.editor.InlineStyles | The per character inline style model for the pure rich text editor. | 
-InnerActive |  | com.codename1.ads.InnerActive | This is an Ad service implementation by InnerActive see: http://console.inner-active.com/iamp/publisher/register?ref_id=affiliate_CodenameOne | 
+InnerActive |  | com.codename1.ads.InnerActive | (deprecated) This is an Ad service implementation by InnerActive see: http://console.inner-active.com/iamp/publisher/register?ref_id=affiliate_CodenameOne | 
 Input |  | com.codename1.gaming.platformer.Input | The buttons an actor reads, as bits of one int per tick. | 
 InputComponent |  | com.codename1.ui.InputComponent | A base class for com.codename1.ui.TextComponent, com.codename1.ui.PickerComponent and potentially other components that wish to accept input in a dynamic way that matches iOS and Android native input guidelines. | 
 InputLog |  | com.codename1.gaming.platformer.InputLog | A recorded run: one Input value per tick, run-length encoded. | 
@@ -1355,7 +1359,7 @@ JsonIgnore |  | com.codename1.annotations.JsonIgnore | Excludes a @Mapped field 
 JsonOmitNull |  | com.codename1.annotations.JsonOmitNull | Leaves a member that is null out of the JSON instead of writing null. | 
 JSONParseCallback |  | com.codename1.io.JSONParseCallback | The event based parser allows parsing without creating an object tree by receiving callbacks to this class. | 
 JSONParseException |  | com.codename1.io.JSONParseException | Thrown by JSONParser#parseStrict(String) and its overloads for a document that is not JSON, carrying where in the text reading stopped. | 
-JSONParser | JSON parse, Gson, Jackson, JSONObject, JSON.parse, Codable, json_serializable, parse json | com.codename1.io.JSONParser | Fast and dirty parser for JSON content on the web, it essentially returns a java.util.Map object containing the object fields mapped to their values. | 
+JSONParser | JSON parse, JSONObject, JSON to Map, JSON.parse, Codable, json_serializable, parse json | com.codename1.io.JSONParser | Fast and dirty parser for JSON content on the web, it essentially returns a java.util.Map object containing the object fields mapped to their values. | 
 JsonPriceFeed |  | com.codename1.crypto.market.JsonPriceFeed | A feed over any HTTP API that answers one price in JSON. | 
 JsonProperty | JSON mapping, @SerializedName, @JsonProperty, CodingKeys, json annotation | com.codename1.annotations.JsonProperty | Names a field in the JSON form, and says how a body may spell it. | 
 JsonRpc |  | com.codename1.crypto.rpc.JsonRpc | JSON-RPC 2.0 over an RpcTransport: what Ethereum and Solana nodes speak. | 
@@ -1367,6 +1371,7 @@ JsonValues |  | com.codename1.mapping.JsonValues | Conversions the generated @Ma
 JSONWriter | JSON stringify, write json, toJson | com.codename1.io.JSONWriter | Convenience JSON writer to complement JSONParser. | 
 JumpAbility |  | com.codename1.gaming.platformer.JumpAbility | Jumping, with the forgiveness that makes a platformer feel right: | 
 Jwt | JWT, JSON web token, decode token, verify token | com.codename1.security.Jwt | JSON Web Token (RFC 7519) signing and verification. | 
+JZlib |  | com.codename1.io.gzip.JZlib | (class) | 
 KanbanAdapter |  | com.codename1.ui.kanban.KanbanAdapter | A KanbanListener that does nothing and allows every edit. | 
 KanbanBoard | kanban board, trello board, task board | com.codename1.ui.kanban.KanbanBoard | A Kanban board: columns of cards, dragged from one stage to the next. | 
 KanbanCard |  | com.codename1.kanban.KanbanCard | A card of a board: a task, a ticket, a lead. | 
@@ -1423,11 +1428,11 @@ LevelJson |  | com.codename1.gaming.platformer.LevelJson | A small JSON reader a
 LevelLight |  | com.codename1.gaming.level.LevelLight | A serializable directional light authored in a 3D GameLevel: a direction, a diffuse #getColor() and an #getAmbientColor(). | 
 Lifecycle | app lifecycle, onCreate, onResume, onPause, AppDelegate, applicationDidBecomeActive, main class, start stop | com.codename1.system.Lifecycle | Optional helper class that implements the Codename One lifecycle methods with reasonable default implementations to help keep sample code smaller. | 
 Light |  | com.codename1.gpu.Light | A single directional light plus a global ambient term, consumed by lit materials (Material.Type.LAMBERT and Material.Type.PHONG). | 
-LikeButton |  | com.codename1.facebook.ui.LikeButton | Generic "Like" button that enables us to submit a like to facebook, to get the post id required for the like functionality you will need to use a tool such as: https://developers.facebook.com/tools/explorer/?method=GE... | 
+LikeButton |  | com.codename1.facebook.ui.LikeButton | (deprecated) Generic "Like" button that enables us to submit a like to facebook, to get the post id required for the like functionality you will need to use a tool such as: https://developers.facebook.com/tools/explorer/?method=GE... | 
 LimitState |  | com.codename1.gaming.physics.box2d.dynamics.joints.LimitState | (enum) | 
 LinearGradient |  | com.codename1.ui.LinearGradient | Multi-stop linear gradient at an arbitrary angle. | 
 LinearGradientPaint |  | com.codename1.ui.LinearGradientPaint | LinearGradientPaint provides a way to fill a Shape with a linear gradient. | 
-LineChart |  | com.codename1.charts.views.LineChart | Plots series of X/Y points using straight line segments. | 
+LineChart |  | com.codename1.charts.views.LineChart | (deprecated) Plots series of X/Y points using straight line segments. | 
 LineSeries |  | com.codename1.ui.chart.series.LineSeries | A line, spline, step or area series. | 
 LinesLayer |  | com.codename1.maps.layers.LinesLayer | This is a Lines Layer | 
 LineStyle |  | com.codename1.presentation.LineStyle | How the outline of a shape, or a line or connector, is drawn. | 
@@ -1435,10 +1440,10 @@ LinkHandler |  | com.codename1.ui.layouts.mig.LinkHandler | (class) |
 Linkify |  | com.codename1.util.Linkify | Finds web addresses, email addresses and phone numbers in plain text. | 
 LinkScanner |  | com.codename1.pos.LinkScanner | A barcode scanner that sends each code as a line over a serial port, USB serial or TCP. | 
 Liquid |  | com.codename1.gpu.shaders.Liquid | Glowing and moving liquids, and the light water throws on what lies under it. | 
-List | JList, ListView (legacy), renderer list | com.codename1.ui.List | A set of elements that is rendered using a com.codename1.ui.list.ListCellRenderer and are extracted via the com.codename1.ui.list.ListModel, **notice** that we strongly discourage usage of lists. | 
+List | JList, ListView (legacy), renderer list | com.codename1.ui.List | A set of elements that is rendered using a com.codename1.ui.list.ListCellRenderer and are extracted via the com.codename1.ui.list.ListModel, notice that we strongly discourage usage of lists. | 
 ListCellRenderer |  | com.codename1.ui.list.ListCellRenderer | A "rubber stamp" tool that allows us to extract a component (often the same component instance for all invocations) that is initialized to the value of the current item extracted from the model, this component is draw... | 
 ListenerRegistration |  | com.codename1.cloud.firebase.ListenerRegistration | A running snapshot listener. | 
-ListModel |  | com.codename1.ui.list.ListModel | Represents the data structure of the list, thus allowing a list to represent any potential data source by referencing different implementations of this interface, **notice** that we strongly discourage usage of lists.. | 
+ListModel |  | com.codename1.ui.list.ListModel | Represents the data structure of the list, thus allowing a list to represent any potential data source by referencing different implementations of this interface, notice that we strongly discourage usage of lists.. | 
 ListProperty |  | com.codename1.properties.ListProperty | Base class for a property as a list which can contain multiple elements within | 
 LiveActivity |  | com.codename1.surfaces.LiveActivity | A running live activity: an ongoing-state surface (delivery, timer, ride, score) presented on the iOS lock screen and Dynamic Island, as an ongoing Android notification, or as a floating pill window on desktop. | 
 LiveActivityDescriptor |  | com.codename1.surfaces.LiveActivityDescriptor | Describes a live activity: an ongoing-state surface (delivery, timer, ride, score) that stays visible outside the app while it is in progress. | 
@@ -1454,7 +1459,7 @@ LocalNotificationCallback |  | com.codename1.notifications.LocalNotificationCall
 Location |  | com.codename1.location.Location | Represents a position and possible velocity returned from positioning API's. | 
 LocationButton |  | com.codename1.location.LocationButton | A button that asks for the device location once, for a single transaction. | 
 LocationListener |  | com.codename1.location.LocationListener | This is a Listener to the Locations events see LocationManager.setLocationListener | 
-LocationManager | GPS, geolocation, location, FusedLocationProviderClient, CLLocationManager, navigator.geolocation, geolocator, current position, location updates | com.codename1.location.LocationManager | The LocationManager is the main entry to retrieveLocation or to bind a LocationListener, **important:** in order to use location on iOS you will need to define the build argument ios.locationUsageDescription. | 
+LocationManager | GPS, geolocation, location, FusedLocationProviderClient, CLLocationManager, navigator.geolocation, geolocator, current position, location updates | com.codename1.location.LocationManager | The LocationManager is the main entry to retrieveLocation or to bind a LocationListener, important: in order to use location on iOS you will need to define the build argument ios.locationUsageDescription. | 
 LocationRequest |  | com.codename1.location.LocationRequest | This class is used when requesting to listen to location update. | 
 LocationSharedListener |  | com.codename1.location.LocationSharedListener | Receives the location a LocationButton obtained. | 
 Lock |  | com.codename1.orm.repository.Lock | Applies a lock to a findById lookup in the caller-owned transaction. | 
@@ -1467,7 +1472,7 @@ Login | social login base, OAuth login | com.codename1.social.Login | The Login 
 LoginCallback |  | com.codename1.social.LoginCallback | This class is used to indicate whether login was successful or not, it is an abstract class rather than an interface in order to allow additional features in the future. | 
 LongProperty |  | com.codename1.properties.LongProperty | This is the long specific version of numeric property | 
 LookAbility |  | com.codename1.gaming.platformer.LookAbility | Looking up and down: holding up, or down, while standing still for delayTicks sets a look direction that a camera pans by (see getLook()). | 
-LookAndFeel |  | com.codename1.ui.plaf.LookAndFeel | Allows a UI developer to completely customize the look of the application by overriding drawing/sizing methods appropriately. | 
+LookAndFeel |  | com.codename1.ui.plaf.LookAndFeel | (deprecated) Allows a UI developer to completely customize the look of the application by overriding drawing/sizing methods appropriately. | 
 Mac |  | com.codename1.annotations.buildhints.Mac | Native macOS build hints, checked by the compiler. | 
 MalformedURLException |  | com.codename1.io.MalformedURLException | Thrown when attempting to create a URL that doesn't conform to specification. | 
 Manifold |  | com.codename1.gaming.physics.box2d.collision.Manifold | A manifold for two touching convex shapes. | 
@@ -1476,14 +1481,14 @@ ManyToMany |  | com.codename1.annotations.db.ManyToMany | Maps entity collection
 ManyToOne |  | com.codename1.annotations.db.ManyToOne | Maps a single related entity using a foreign key on the owning table. | 
 MapAdapter |  | com.codename1.properties.MapAdapter | Instances of this class adapt an arbitrary object type so a property can appear differently when it's placed into a Map or initialized from a Map. | 
 MapBounds |  | com.codename1.maps.MapBounds | An immutable axis-aligned latitude/longitude rectangle delimited by its south-west and north-east corners. | 
-MapComponent | map component, tile map, OpenStreetMap | com.codename1.maps.MapComponent | All communication with the map and layers should be done in WGS84, it takes care of coordinates transformation. | 
+MapComponent | legacy tile map component (use MapView) | com.codename1.maps.MapComponent | (deprecated) All communication with the map and layers should be done in WGS84, it takes care of coordinates transformation. | 
 MapKey |  | com.codename1.annotations.db.MapKey | Uses a target attribute as the key of an entity relationship Map. | 
 MapKeyColumn |  | com.codename1.annotations.db.MapKeyColumn | Names the key column of a scalar element-collection Map. | 
 MapListener |  | com.codename1.maps.MapListener | Invoked when the map is panned or zoomed | 
 MapObject |  | com.codename1.maps.MapObject | Common base for objects placed on a map (Marker, Polyline, Polygon, Circle). | 
 Mapped |  | com.codename1.annotations.Mapped | Marks a POJO or PropertyBusinessObject as a target for the build-time JSON / XML mapping processor. | 
 MappedSuperclass |  | com.codename1.annotations.db.MappedSuperclass | Contributes inherited scalar and relationship mappings to concrete entities. | 
-Mapper | object mapping, JSON to object, ObjectMapper, data class mapping, serialize object to json | com.codename1.mapping.Mapper | Runtime contract a build-time-generated mapper implements for one @Mapped class. | 
+Mapper | Gson, Jackson, Moshi, kotlinx.serialization, object mapping, JSON to object, ObjectMapper, data class mapping, serialize object to json | com.codename1.mapping.Mapper | Runtime contract a build-time-generated mapper implements for one @Mapped class. | 
 Mappers |  | com.codename1.mapping.Mappers | Public entry point for the build-time JSON / XML mapping framework. | 
 MapProperty |  | com.codename1.properties.MapProperty | Base class for a property as a Map which can contain multiple elements within it | 
 MapProvider |  | com.codename1.maps.providers.MapProvider | This is a generic map provider. | 
@@ -1492,13 +1497,13 @@ MapProviderRegistry |  | com.codename1.maps.spi.MapProviderRegistry | The regist
 MapStyle |  | com.codename1.maps.vector.MapStyle | An ordered list of StyleLayer rules plus a background color, describing how a vector tile is painted. | 
 MapSurface |  | com.codename1.maps.MapSurface | The provider-agnostic map API shared by the pure-vector MapView and the native-peer NativeMap. | 
 MapTapListener |  | com.codename1.maps.MapTapListener | Receives tap and long-press notifications from a MapSurface. | 
-MapView | map, Google Maps, MapKit, MKMapView, leaflet, mapbox, google_maps_flutter, map view, markers on a map | com.codename1.maps.MapView | A pure-vector map component: it renders entirely through the Codename One Graphics API (the built-in VectorMapEngine) and never embeds a native peer, so it composes cleanly with the rest of the UI -- dialogs, lists an... | 
+MapView | map, OpenStreetMap, OSM, tile map, Google Maps, MapKit, MKMapView, leaflet, mapbox, google_maps_flutter, map view, markers on a map | com.codename1.maps.MapView | A pure-vector map component: it renders entirely through the Codename One Graphics API (the built-in VectorMapEngine) and never embeds a native peer, so it composes cleanly with the rest of the UI -- dialogs, lists an... | 
 Marker |  | com.codename1.maps.Marker | A marker pinned to a geographic location on a map. | 
 MarkerClusterer |  | com.codename1.maps.MarkerClusterer | Groups nearby markers into one cluster marker labeled with the count, and regroups them when the zoom level changes. | 
 MarkerOptions |  | com.codename1.maps.MarkerOptions | A fluent builder describing a Marker before it is added to a MapSurface. | 
 MasonryLayout | masonry, staggered grid, pinterest layout, StaggeredGridLayoutManager | com.codename1.ui.layouts.MasonryLayout | Arranges components in equal width columns, putting each one at the top of whichever column is shortest so far: a masonry, staggered or Pinterest-style grid, where tiles keep their own heights and the columns do not l... | 
 MassData |  | com.codename1.gaming.physics.box2d.collision.shapes.MassData | This holds the mass data computed for a shape. | 
-MasterDetail | master detail, split view, UISplitViewController, list-detail layout, two pane | com.codename1.components.MasterDetail | Master-detail utility class simplifying the process of defining a master/detail | 
+MasterDetail | legacy master detail (use SplitPane or an adaptive layout) | com.codename1.components.MasterDetail | Master-detail utility class simplifying the process of defining a master/detail | 
 Mat22 |  | com.codename1.gaming.physics.box2d.common.Mat22 | A 2-by-2 matrix. | 
 Mat33 |  | com.codename1.gaming.physics.box2d.common.Mat33 | A 3-by-3 matrix. | 
 Matcher |  | com.codename1.util.regex.Matcher | The same shape as java.util.regex.Matcher, over this package's Pattern. | 
@@ -1508,7 +1513,7 @@ Material |  | com.codename1.gpu.Material | A declarative description of how a su
 MaterialDatePicker | material date picker, calendar date dialog | com.codename1.ui.spinner.MaterialDatePicker | A date picker in the Material 3 style: the chosen date in large type over a month of days, a grid of years behind the month's name, and a text field for somebody who would sooner type. | 
 MaterialRegistry |  | com.codename1.gaming.level.MaterialRegistry | Process-wide registry of pluggable Materials, keyed by id. | 
 MaterialTimePicker |  | com.codename1.ui.spinner.MaterialTimePicker | A time picker in the Material 3 style: the hour and the minute in large type over a clock face. | 
-MathHelper |  | com.codename1.charts.util.MathHelper | Utility class for math operations. | 
+MathHelper |  | com.codename1.charts.util.MathHelper | (deprecated) Utility class for math operations. | 
 MathUtil |  | com.codename1.util.MathUtil | MathUtil for Java ME. | 
 MathUtils |  | com.codename1.gaming.physics.box2d.common.MathUtils | A few math methods that don't fit very well anywhere else. | 
 MatomoAnalyticsProvider |  | com.codename1.analytics.MatomoAnalyticsProvider | A privacy-first provider targeting Matomo (formerly Piwik) through its HTTP Tracking API. | 
@@ -1549,7 +1554,7 @@ MicrosoftCalendarSource |  | com.codename1.calendar.MicrosoftCalendarSource | Mi
 MicrosoftConnect |  | com.codename1.social.MicrosoftConnect | Sign-in with a Microsoft account (personal, work, or school) backed by Microsoft Entra ID (formerly Azure Active Directory). | 
 MifareClassic |  | com.codename1.nfc.MifareClassic | NXP MIFARE Classic 1K/4K technology view. | 
 MifareUltralight |  | com.codename1.nfc.MifareUltralight | NXP MIFARE Ultralight / Ultralight C / NTAG21x technology view. | 
-MigLayout | MigLayout, constraint layout strings | com.codename1.ui.layouts.mig.MigLayout | A very flexible layout manager. | 
+MigLayout | legacy MigLayout, constraint layout strings (prefer TableLayout or BoxLayout) | com.codename1.ui.layouts.mig.MigLayout | (deprecated) A very flexible layout manager. | 
 MigrateResult |  | com.codename1.migration.MigrateResult | What one Migrator#migrate() call did. | 
 Migration |  | com.codename1.annotations.db.Migration | Marks a com.codename1.migration.JavaMigration the build should register beside the project's SQL migration files. | 
 MigrationCallback |  | com.codename1.migration.MigrationCallback | Code run at a point of a migration run, as Flyway's Callback is: before and after migrate, each migration, validate, undo and the other commands. | 
@@ -1589,15 +1594,15 @@ MqttPacket |  | com.codename1.io.mqtt.MqttPacket | One MQTT 3.1.1 control packet
 MqttTopic |  | com.codename1.io.mqtt.MqttTopic | Topic names and topic filters: validation and the + / # matching rules of MQTT 3.1.1 section 4.7. | 
 MtSicsScale |  | com.codename1.pos.MtSicsScale | A scale that speaks MT-SICS, the command set of Mettler Toledo balances and many compatible scales, over a serial, USB serial or network link. | 
 MultiButton | list item, ListTile, two-line list row, table view cell, UITableViewCell, row with icon and subtitle | com.codename1.components.MultiButton | A powerful button like component that allows multiple rows/and an icon to be added every row/icon can have its own UIID. | references/ui-components.md
-MultiList | list with renderer, ListView, legacy list, adapter list | com.codename1.ui.list.MultiList | A list with a com.codename1.components.MultiButton renderer, **notice** that we strongly discourage usage of lists.. | 
+MultiList | list with renderer, ListView, legacy list, adapter list | com.codename1.ui.list.MultiList | A list with a com.codename1.components.MultiButton renderer, notice that we strongly discourage usage of lists.. | 
 MultipartRequest | file upload, multipart form, form-data upload, upload image | com.codename1.io.MultipartRequest | A multipart post request allows a developer to submit large binary data files to the server in a multipart mime post request. | 
-MultipleCategorySeries |  | com.codename1.charts.models.MultipleCategorySeries | A series for the multiple category charts like the doughnut. | 
+MultipleCategorySeries |  | com.codename1.charts.models.MultipleCategorySeries | (deprecated) A series for the multiple category charts like the doughnut. | 
 MultipleGradientPaint |  | com.codename1.ui.MultipleGradientPaint | A base class for Paints that use multiple gradients. | 
 MultipleSelectionListModel |  | com.codename1.ui.list.MultipleSelectionListModel | Events ListModel to support multiple selection. | 
-MutableResouce |  | com.codename1.ui.util.MutableResouce | Deprecated typo-preserving wrapper for MutableResource. | 
+MutableResouce |  | com.codename1.ui.util.MutableResouce | (deprecated) Deprecated typo-preserving wrapper for MutableResource. | 
 MutableResource |  | com.codename1.ui.util.MutableResource | Mutable variant of Resources intended for non-designer environments. | 
 MutableStack |  | com.codename1.gaming.physics.box2d.pooling.normal.MutableStack | (class) | 
-Mutation |  | com.codename1.annotations.graphql.Mutation | Declares a GraphQLClient method as a GraphQL **mutation**. | 
+Mutation |  | com.codename1.annotations.graphql.Mutation | Declares a GraphQLClient method as a GraphQL mutation. | 
 MvtDecoder |  | com.codename1.maps.vector.MvtDecoder | Decodes a Mapbox Vector Tile (MVT 2.1, application/x-protobuf) into the in-memory VectorTile model using the framework's protobuf reader (ProtoReader). | 
 MvtTileSource |  | com.codename1.maps.vector.MvtTileSource | A networked MVT (Mapbox Vector Tile) source. | 
 MySql |  | com.codename1.db.sql.MySql | A MySQL client speaking the client/server protocol directly, for the same reason as Postgres: a translated server binary has no JDBC. | 
@@ -1657,14 +1662,14 @@ NotificationPermissionCallback |  | com.codename1.notifications.NotificationPerm
 NotificationPermissionRequest |  | com.codename1.notifications.NotificationPermissionRequest | Describes which notification capabilities an app wants to request when calling com.codename1.ui.Display#requestNotificationPermission(NotificationPermissionRequest, NotificationPermissionCallback). | 
 NotificationPermissionResult |  | com.codename1.notifications.NotificationPermissionResult | The result of a notification permission request delivered to a NotificationPermissionCallback. | 
 NumberAxis |  | com.codename1.ui.chart.axis.NumberAxis | A linear numeric axis, the default for both directions of a cartesian chart. | 
-NumberFormat |  | com.codename1.charts.util.NumberFormat | this is an internal implementation class | 
+NumberFormat |  | com.codename1.charts.util.NumberFormat | (deprecated) this is an internal implementation class | 
 Numeric |  | com.codename1.annotations.Numeric | Requires the component value to parse as a number, optionally within a closed range. | 
 NumericConstraint |  | com.codename1.ui.validation.NumericConstraint | Forces the value to be a number potentially within specific bounds | 
 NumericProperty |  | com.codename1.properties.NumericProperty | This is the base class to all number properties, it introduces nullability and the ability to convert to all number types. | 
 NumericSpinner |  | com.codename1.ui.spinner.NumericSpinner | A spinner class that allows picking a number | 
 Nutrient |  | com.codename1.health.nutrition.Nutrient | A single nutrient that a NutritionSample can carry -- a macronutrient, a vitamin, a mineral. | 
 NutritionSample |  | com.codename1.health.nutrition.NutritionSample | A logged food or meal, carrying whichever nutrients are known about it. | 
-Oauth2 | OAuth2 login, OAuth web flow | com.codename1.io.Oauth2 | Legacy OAuth2 authentication helper. | 
+Oauth2 | legacy OAuth2 web flow (use OidcClient) | com.codename1.io.Oauth2 | (deprecated) Legacy OAuth2 authentication helper. | 
 OAuthCalendarSource |  | com.codename1.calendar.OAuthCalendarSource | Shared authenticated HTTP behavior for online calendar sources. | 
 OBBViewportTransform |  | com.codename1.gaming.physics.box2d.common.OBBViewportTransform | Orientated bounding box viewport transform | 
 Objects |  | com.codename1.compat.java.util.Objects | This is a compatibility class which supports the java.util.Objects API. | 
@@ -1712,7 +1717,7 @@ PageIndicator | page dots, page control, UIPageControl, dots indicator | com.cod
 PageRequest |  | com.codename1.orm.repository.PageRequest | An immutable offset and positive maximum row count. | 
 PageSpec |  | com.codename1.wordprocessing.PageSpec | Immutable page geometry in points: paper size and the four margins. | 
 Paginator | pagination control, page numbers, pager | com.codename1.components.Paginator | A row of page numbers with previous and next arrows, for moving through results a page at a time. | 
-Paint |  | com.codename1.charts.compat.Paint | DO NOT USE. | 
+Paint |  | com.codename1.charts.compat.Paint | (deprecated) DO NOT USE. | 
 Paint |  | com.codename1.ui.Paint | An interface for providing custom painting such as gradients. | 
 Painter |  | com.codename1.ui.Painter | Painter can be used to draw on components backgrounds. | 
 PainterChain |  | com.codename1.ui.painter.PainterChain | A painter chain allows us to chain together several painters to provide a "layer" effect where each painter only draws one element. | 
@@ -1729,7 +1734,7 @@ PATCH |  | com.codename1.annotations.rest.PATCH | HTTP PATCH request. |
 Path |  | com.codename1.annotations.rest.Path | Binds an interface method parameter to a {name} placeholder in the URL path declared on the verb annotation. | 
 PathData |  | com.codename1.art.PathData | Parses SVG path data (the d attribute) into a GeneralPath. | 
 PathIterator |  | com.codename1.ui.geom.PathIterator | This interface provides a directed path over the boundary of a shape. | 
-PathMeasure |  | com.codename1.charts.compat.PathMeasure | (class) | 
+PathMeasure |  | com.codename1.charts.compat.PathMeasure | (deprecated)  | 
 Pattern |  | com.codename1.util.regex.Pattern | java.util.regex.Pattern for the Codename One runtime: a backtracking matcher written for this module, with the JDK's syntax and the JDK's answers for the constructs it has. | 
 PatternSyntaxException |  | com.codename1.util.regex.PatternSyntaxException | The same shape as java.util.regex.PatternSyntaxException: a pattern that is not one, or that uses a construct this runtime does not have -- the description says which. | 
 Payload |  | com.codename1.nearby.transport.Payload | Something to send to a connected endpoint: either a block of bytes or a file. | 
@@ -1785,9 +1790,9 @@ Pickup |  | com.codename1.gaming.platformer.Pickup | A collectible: a coin or ge
 Picture |  | com.codename1.wordprocessing.Picture | An immutable picture block: the original encoded image bytes, kept as they were read so a document written back carries the same image, plus its displayed size in points. | 
 PictureElement |  | com.codename1.presentation.PictureElement | A picture on a slide, optionally cropped and outlined. | 
 PictureInPicture | picture in picture, PiP, floating video | com.codename1.media.PictureInPicture | Picture in picture: shrinks the app into a floating window while video keeps playing, so the user can work in another app. | 
-PieChart |  | com.codename1.charts.views.PieChart | Shows each value from a CategorySeries as a slice of a circle. | 
-PieMapper |  | com.codename1.charts.views.PieMapper | PieChart Segment Selection Management. | 
-PieSegment |  | com.codename1.charts.views.PieSegment | Holds A PieChart Segment | 
+PieChart |  | com.codename1.charts.views.PieChart | (deprecated) Shows each value from a CategorySeries as a slice of a circle. | 
+PieMapper |  | com.codename1.charts.views.PieMapper | (deprecated) PieChart Segment Selection Management. | 
+PieSegment |  | com.codename1.charts.views.PieSegment | (deprecated) Holds A PieChart Segment | 
 PieSeries |  | com.codename1.ui.chart.series.PieSeries | A pie or doughnut chart. | 
 PiiScrubber |  | com.codename1.crash.PiiScrubber | Default PII scrubber for CrashProtection uploads. | 
 PineLabsTerminal |  | com.codename1.payment.terminal.pinelabs.PineLabsTerminal | A Pine Labs Plutus terminal, driven through Pine Labs' Plutus Cloud integration. | 
@@ -1807,14 +1812,14 @@ PlatformWorld |  | com.codename1.gaming.platformer.PlatformWorld | The whole pla
 Plugin |  | com.codename1.plugin.Plugin | Interface that must be implemented by Codename One plugins. | 
 PluginEvent |  | com.codename1.plugin.event.PluginEvent | Parent class for all plugin events. | 
 PluginSupport |  | com.codename1.plugin.PluginSupport | Support class for implementing plugins in codename one. | 
-Point |  | com.codename1.charts.models.Point | A class to encapsulate the definition of a point. | 
+Point |  | com.codename1.charts.models.Point | (deprecated) A class to encapsulate the definition of a point. | 
 Point |  | com.codename1.ui.geom.Point | Utility class that holds x,y | 
 Point2D |  | com.codename1.ui.geom.Point2D | Utility class that holds x,y | 
 Point3D |  | com.codename1.ui.scene.Point3D | Encapsulates a point in 3D space. | 
 PointerEvent |  | com.codename1.ui.events.PointerEvent | Immutable snapshot describing the rich detail of a pointer interaction that goes beyond the simple x/y coordinates carried by the legacy pointer callbacks. | 
 PointLayer |  | com.codename1.maps.layers.PointLayer | Do not use this layer directly, you need to add this layer into a PointsLayer class instance in order for it to work as expected! | 
 PointsLayer |  | com.codename1.maps.layers.PointsLayer | This is a Points Layer | 
-PointStyle |  | com.codename1.charts.views.PointStyle | The chart point style enumerator. | 
+PointStyle |  | com.codename1.charts.views.PointStyle | (deprecated) The chart point style enumerator. | 
 Polygon |  | com.codename1.maps.Polygon | A filled, optionally stroked polygon drawn on a map. | 
 PolygonAndCircleContact |  | com.codename1.gaming.physics.box2d.dynamics.contacts.PolygonAndCircleContact | (class) | 
 PolygonContact |  | com.codename1.gaming.physics.box2d.dynamics.contacts.PolygonContact | (class) | 
@@ -1915,7 +1920,7 @@ PushBuilder |  | com.codename1.push.PushBuilder | A convenience class for buildi
 PushCallback | receive push, push handler, onMessageReceived, didReceiveRemoteNotification | com.codename1.push.PushCallback | This callback interface is invoked when a push notification is received by the application. | 
 PushClient |  | com.codename1.push.PushClient | Owns push registration and delivers typed push events to an application. | 
 PushContent |  | com.codename1.push.PushContent | Encapsulates the content of a Push message. | 
-PushedCall |  | com.codename1.call.voip.PushedCall | A call that **is already ringing** when the app finds out about it. | 
+PushedCall |  | com.codename1.call.voip.PushedCall | A call that is already ringing when the app finds out about it. | 
 PushError |  | com.codename1.push.PushError | Describes a push registration or envelope-processing error. | 
 PushListener |  | com.codename1.push.PushListener | Receives registration, message, and error events from a PushClient. | 
 PushMessage |  | com.codename1.push.PushMessage | Immutable typed push message used by clients and sending code. | 
@@ -1928,7 +1933,7 @@ QrCode | generate QR code, QR image, barcode generation | com.codename1.qrcode.Q
 QrCodeImage |  | com.codename1.qrcode.QrCodeImage | Draws a QrCode as an Image, with the four module quiet zone a scanner needs around it. | 
 QuantitySample |  | com.codename1.health.QuantitySample | A numeric measurement with a unit -- the most common kind of health sample. | 
 Quaternion |  | com.codename1.gpu.Quaternion | Portable quaternion math used by the 3D, AR and VR APIs. | 
-Query |  | com.codename1.annotations.graphql.Query | Declares a GraphQLClient method as a GraphQL **query**. | 
+Query |  | com.codename1.annotations.graphql.Query | Declares a GraphQLClient method as a GraphQL query. | 
 Query |  | com.codename1.annotations.rest.Query | Binds an interface method parameter to a URL query-string entry. | 
 Query |  | com.codename1.cloud.firebase.Query | Builds a Firestore structured query. | 
 Query |  | com.codename1.orm.repository.Query | Declares JPQL, or scalar native SQL when nativeSql is true. | 
@@ -1937,18 +1942,18 @@ QueryCallback |  | com.codename1.gaming.physics.box2d.callbacks.QueryCallback | 
 QueryRows |  | com.codename1.db.sql.QueryRows | Driver result rows with their physical projection width, before duplicate labels are collapsed into the row maps. | 
 QuerySnapshot |  | com.codename1.cloud.firebase.QuerySnapshot | The state of a listened document or query, with the changes since the previous delivery. | 
 Quote |  | com.codename1.crypto.market.Quote | A price: one unit of base costs price units of quote, as a source reported it at a time. | 
-RadarChart |  | com.codename1.charts.views.RadarChart | Draws multi-dimensional data as a web chart (also known as a radar or spider chart). | 
+RadarChart |  | com.codename1.charts.views.RadarChart | (deprecated) Draws multi-dimensional data as a web chart (also known as a radar or spider chart). | 
 RadarSeries |  | com.codename1.ui.chart.series.RadarSeries | A radar (spider) chart: one polygon per series over a shared set of spokes. | 
 RadialArrangement |  | com.codename1.graph.arrange.RadialArrangement | A tree on rings: the root at the centre and each level on a circle around it, every subtree in a wedge as wide as its share of the leaves. | 
 RadialGradient |  | com.codename1.ui.RadialGradient | Multi-stop radial gradient with CSS shape / extent / center / radius support. | 
 RadioButton | radio button, option button, JRadioButton, Radio | com.codename1.ui.RadioButton | RadioButton is a Button that maintains a selection state exclusively within a specific ButtonGroup. | 
 RadioButtonList |  | com.codename1.components.RadioButtonList | A list of Radio buttons that can be managed as a single component. | 
-RangeBarChart |  | com.codename1.charts.views.RangeBarChart | Extends BarChart to support values that represent ranges rather than single points. | 
+RangeBarChart |  | com.codename1.charts.views.RangeBarChart | (deprecated) Extends BarChart to support values that represent ranges rather than single points. | 
 RangeBarSeries |  | com.codename1.ui.chart.series.RangeBarSeries | Floating bars that span from a start value to an end value: schedules, temperature ranges, price ranges. | 
-RangeCategorySeries |  | com.codename1.charts.models.RangeCategorySeries | A series for the range category charts like the range bar. | 
+RangeCategorySeries |  | com.codename1.charts.models.RangeCategorySeries | (deprecated) A series for the range category charts like the range bar. | 
 RangeListener |  | com.codename1.ui.chart.RangeListener | Receives the range the user selects by dragging across a chart with brushing on. | 
 RangeSlider | range slider, two-thumb slider, RangeSlider, min max slider | com.codename1.components.RangeSlider | A slider with two thumbs that selects a range, such as a price filter or a time window. | 
-RangeStackedBarChart |  | com.codename1.charts.views.RangeStackedBarChart | (class) | 
+RangeStackedBarChart |  | com.codename1.charts.views.RangeStackedBarChart | (deprecated)  | 
 Ranging |  | com.codename1.nearby.ranging.Ranging | Precision ranging: how far away another device is, and in which direction. | 
 RangingAdapter |  | com.codename1.nearby.ranging.RangingAdapter | A RangingListener whose methods all do nothing, so a caller interested in one event overrides one method. | 
 RangingCapabilities |  | com.codename1.nearby.ranging.RangingCapabilities | What the current device can actually measure. | 
@@ -2052,7 +2057,7 @@ RopeJoint |  | com.codename1.gaming.physics.box2d.dynamics.joints.RopeJoint | A 
 RopeJointDef |  | com.codename1.gaming.physics.box2d.dynamics.joints.RopeJointDef | Rope joint definition. | 
 Rot |  | com.codename1.gaming.physics.box2d.common.Rot | Represents a rotation | 
 RoundBorder | circle border, pill shape, round button | com.codename1.ui.plaf.RoundBorder | A border that can either be a circle or a circular rectangle which is a rectangle whose sides are circles. | 
-RoundChart |  | com.codename1.charts.views.RoundChart | Base class for charts that render circular data representations such as pie charts, doughnut charts or gauges. | 
+RoundChart |  | com.codename1.charts.views.RoundChart | (deprecated) Base class for charts that render circular data representations such as pie charts, doughnut charts or gauges. | 
 RoundRectBorder | rounded corners, border radius, corner radius, shape drawable, cardview | com.codename1.ui.plaf.RoundRectBorder | Customizable rounded rectangle border that breaks down the border into customizable pieces. | 
 Route | route annotation, @Route, URL route to screen, deep link mapping | com.codename1.annotations.Route | Binds a Form class -- or a static method that returns a Form -- to a URL path so the framework can show it in response to a deep link. | 
 Route |  | com.codename1.maps.routing.Route | A road-following journey returned by a RouteService: the geometry that traces the actual roads, how long it is, how long it takes, and the legs and turn-by-turn steps that make it up. | 
@@ -2091,7 +2096,7 @@ ScanMode |  | com.codename1.bluetooth.le.ScanMode | Power/latency trade-off of a
 ScanResult |  | com.codename1.bluetooth.le.ScanResult | One advertisement sighting delivered to a ScanListener during a scan. | 
 ScanResult |  | com.codename1.codescan.ScanResult | Deprecated!!: Please use the cn1-codescan library instead. | 
 ScanSettings |  | com.codename1.bluetooth.le.ScanSettings | Options for a BLE scan started via BluetoothLE#startScan(ScanSettings, ScanListener). | 
-ScatterChart |  | com.codename1.charts.views.ScatterChart | Renders discrete X/Y points without connecting lines. | 
+ScatterChart |  | com.codename1.charts.views.ScatterChart | (deprecated) Renders discrete X/Y points without connecting lines. | 
 ScatterSeries |  | com.codename1.ui.chart.series.ScatterSeries | Unconnected points. | 
 Scene |  | com.codename1.gaming.Scene | A z-ordered collection of sprites with an optional camera offset. | 
 Scene |  | com.codename1.home.Scene | A named set of accessory states that can be applied in one go: HomeKit's HMActionSet, a Google Home scene. | 
@@ -2143,8 +2148,8 @@ SerialLink |  | com.codename1.io.link.SerialLink | A serial port: an RS-232 cabl
 SerialPort |  | com.codename1.hardware.SerialPort | A serial port in raw mode, opened through Hardware#openSerial(String, int, int, int, int). | 
 Series |  | com.codename1.ui.chart.Series | One data series. | 
 SeriesSample |  | com.codename1.health.SeriesSample | A run of measurements that share one record identity -- a beat-to-beat heart-rate trace, a cadence series. | 
-SeriesSelection |  | com.codename1.charts.models.SeriesSelection | (class) | 
-SeriesTransition |  | com.codename1.charts.transitions.SeriesTransition | A base class for series transitions of ChartComponent. | 
+SeriesSelection |  | com.codename1.charts.models.SeriesSelection | (deprecated)  | 
+SeriesTransition |  | com.codename1.charts.transitions.SeriesTransition | (deprecated) A base class for series transitions of ChartComponent. | 
 ServerDatabase |  | com.codename1.db.ServerDatabase | A Database on a database server rather than a local SQLite file: the base of PostgresDatabase, MySqlDatabase, SqlServerDatabase and OracleDatabase. | 
 ServerSession |  | com.codename1.db.sql.ServerSession | An open session with a database server: Postgres, MySql, SqlServer or Oracle. | 
 ServerSideVerificationOptions |  | com.codename1.ads.ServerSideVerificationOptions | Options for server side verification (SSV) of rewarded ads. | 
@@ -2187,13 +2192,13 @@ ShieldSignal |  | com.codename1.security.shield.ShieldSignal | One runtime self-
 ShieldSignals |  | com.codename1.security.shield.ShieldSignals | Collection point for runtime self-protection observations. | 
 ShieldStatus |  | com.codename1.security.shield.ShieldStatus | Outcome of a shield operation. | 
 ShieldToken |  | com.codename1.security.shield.ShieldToken | A short-lived attestation token, ready to be attached to a request. | 
-SideMenuBar |  | com.codename1.ui.SideMenuBar | This is Menu Bar that displays it's commands on a side bar navigation similar to Google+/Facbook apps navigation | 
+SideMenuBar |  | com.codename1.ui.SideMenuBar | (deprecated) This is Menu Bar that displays it's commands on a side bar navigation similar to Google+/Facbook apps navigation | 
 Signature |  | com.codename1.security.Signature | Digital signature creation and verification. | 
 SignatureComponent | signature pad, draw signature, sign here, handwriting capture | com.codename1.components.SignatureComponent | A component to allow a user to enter their signature. | 
 Signer |  | com.codename1.crypto.wallet.Signer | Everything that touches a wallet's private keys, behind one interface. | 
 Simd |  | com.codename1.util.Simd | Portable SIMD API with Java fallback implementations. | 
 SimpleDateFormat | SimpleDateFormat, DateFormatter, date formatting, parse date | com.codename1.l10n.SimpleDateFormat | A class for parsing and formatting dates with a given pattern, compatible with the Java 6 API, as in the examples here: https://docs.oracle.com/javase/6/docs/api/java/text/SimpleDateFormat.html | 
-SimpleSeriesRenderer |  | com.codename1.charts.renderers.SimpleSeriesRenderer | A simple series renderer. | 
+SimpleSeriesRenderer |  | com.codename1.charts.renderers.SimpleSeriesRenderer | (deprecated) A simple series renderer. | 
 SimulatorHookExecutor |  | com.codename1.system.SimulatorHookExecutor | Cross-platform registry of named actions that the JavaSE simulator exposes. | 
 Skeleton | shimmer, skeleton loader, placeholder loading, content placeholder | com.codename1.components.Skeleton | A skeleton screen placeholder (also called a shimmer loader, content placeholder or ghost element): the grey outline of content that is still loading, with a light band sweeping across it. | 
 SketchReader |  | com.codename1.art.SketchReader | Reads Sketch files (Sketch 43 and later: a ZIP of JSON) into an ArtDocument. | 
@@ -2282,7 +2287,7 @@ Style | style, CSS style, padding, margin, background color, font color, setStyl
 StyleLayer |  | com.codename1.maps.vector.StyleLayer | One rule of a MapStyle: it selects features from a named vector-tile source layer (optionally narrowed by a single attribute equality filter) within a zoom range, and describes how to paint them. | 
 StyleListener |  | com.codename1.ui.events.StyleListener | Invoked to indicate a change in a Style property | 
 StyleParser |  | com.codename1.ui.plaf.StyleParser | Parses Style strings into StyleInfo objects, which can be converted to Style objects at runtime. | 
-Subscription |  | com.codename1.annotations.graphql.Subscription | Declares a GraphQLClient method as a GraphQL **subscription**, streamed over a WebSocket using the graphql-transport-ws protocol. | 
+Subscription |  | com.codename1.annotations.graphql.Subscription | Declares a GraphQLClient method as a GraphQL subscription, streamed over a WebSocket using the graphql-transport-ws protocol. | 
 SubscriptionRequest |  | com.codename1.health.SubscriptionRequest | Describes a standing subscription to changes in the health store. | 
 SubscriptionRequest |  | com.codename1.home.SubscriptionRequest | Which traits to watch, and how often you are willing to hear about them. | 
 SuccessCallback |  | com.codename1.util.SuccessCallback | Simple interface that allows asynchronous code to perform a parameterized callback in a similar way to GWT's callback interface. | 
@@ -2343,7 +2348,7 @@ Table | table, JTable, grid of cells, HTML table | com.codename1.ui.table.Table 
 Table |  | com.codename1.wordprocessing.Table | An immutable table: a rectangular grid of cells, each holding its own blocks (paragraphs, pictures and nested tables), with optional merged ranges. | 
 TableBinding |  | com.codename1.wordprocessing.TableBinding | Keeps a table of a document and a live Sheet in step, so the table can be edited in a DataGrid with Excel formulas, sorting and a formula bar, and the document follows. | 
 TableElement |  | com.codename1.presentation.TableElement | A table on a slide. | 
-TableLayout | table layout, column spans, TableLayout android | com.codename1.ui.table.TableLayout | TableLayout is a very elaborate **constraint based** layout manager that can arrange elements in rows/columns while defining constraints to control complex behavior such as spanning, alignment/weight etc. | 
+TableLayout | table layout, column spans, TableLayout android | com.codename1.ui.table.TableLayout | TableLayout is a very elaborate constraint based layout manager that can arrange elements in rows/columns while defining constraints to control complex behavior such as spanning, alignment/weight etc. | 
 TableModel |  | com.codename1.ui.table.TableModel | The table and table model class are complimentry classes allowing the quick construction of tabular data controls. | 
 TableSheets |  | com.codename1.wordprocessing.TableSheets | Moves tables between documents and spreadsheets, so a table's numbers and formulas are calculated by the same engine as a Workbook's. | 
 Tabs | tabs, tab bar, TabLayout, UITabBarController, BottomNavigationView, bottom navigation, TabBar, JTabbedPane, ViewPager | com.codename1.ui.Tabs | A component that lets the user switch between a group of components by clicking on a tab with a given title and/or icon. | references/ui-components.md
@@ -2432,12 +2437,12 @@ TileLayer |  | com.codename1.gaming.level.TileLayer | An efficient, single-tiles
 TileLayerCollision |  | com.codename1.gaming.platformer.view.TileLayerCollision | Converts between a drawn com.codename1.gaming.level.TileLayer and the collision TileGrid the simulation reads. | 
 TileSource |  | com.codename1.maps.vector.TileSource | Supplies tile payloads to the VectorMapEngine given a slippy-map z/x/y address. | 
 TimeAxis |  | com.codename1.ui.chart.axis.TimeAxis | A time axis whose values are milliseconds since the epoch. | 
-TimeChart |  | com.codename1.charts.views.TimeChart | Specialised LineChart that formats the X axis as dates or times. | 
+TimeChart |  | com.codename1.charts.views.TimeChart | (deprecated) Specialised LineChart that formats the X axis as dates or times. | 
 TimedRecognitionCallback |  | com.codename1.media.TimedRecognitionCallback | Caption-aware SpeechRecognizer callback. | 
 Timeline | animated image, frame animation, timeline | com.codename1.ui.animations.Timeline | A timeline represents the motions of animation objects | 
 TimeMath |  | com.codename1.scheduling.TimeMath | Calendar arithmetic on epoch milliseconds in a time zone. | 
 TimeOfImpact |  | com.codename1.gaming.physics.box2d.collision.TimeOfImpact | Class used for computing the time of impact. | 
-TimeSeries |  | com.codename1.charts.models.TimeSeries | A series for the date / time charts. | 
+TimeSeries |  | com.codename1.charts.models.TimeSeries | (deprecated) A series for the date / time charts. | 
 TimeSpinner |  | com.codename1.ui.spinner.TimeSpinner | Allows selecting a time of day either in 24 hour batches or AM/PM format. | 
 TimeSpinner3D |  | com.codename1.ui.spinner.TimeSpinner3D | Hour and minute wheels selecting a time of day, in either 24 hour or AM/PM form according to #setShowMeridiem(boolean). | 
 TimeStep |  | com.codename1.gaming.physics.box2d.dynamics.TimeStep | This is an internal structure. | 
@@ -2684,19 +2689,19 @@ XMLParser | XML parse, DOM parser, SAX, XmlPullParser, NSXMLParser | com.codenam
 XmlRoot |  | com.codename1.annotations.XmlRoot | Names the root XML element produced for a @Mapped class. | 
 XmlTransient |  | com.codename1.annotations.XmlTransient | Excludes a @Mapped field from the XML projection. | 
 XMLWriter |  | com.codename1.xml.XMLWriter | XMLWriter writes an XML com.codename1.xml.Element into an XML string/file this allowing us to serialize previously parsed and modified XML. | 
-XYChart |  | com.codename1.charts.views.XYChart | The XY chart rendering class. | 
-XYMultipleSeriesDataset |  | com.codename1.charts.models.XYMultipleSeriesDataset | A series that includes 0 to many XYSeries. | 
-XYMultipleSeriesRenderer |  | com.codename1.charts.renderers.XYMultipleSeriesRenderer | Multiple XY series renderer. | 
-XYMultiSeriesTransition |  | com.codename1.charts.transitions.XYMultiSeriesTransition | A transition to animate the values of a MultipleSeriesDataset (used by BarChart). | 
-XYSeries |  | com.codename1.charts.models.XYSeries | An XY series encapsulates values for XY charts like line, time, area, scatter... | 
+XYChart |  | com.codename1.charts.views.XYChart | (deprecated) The XY chart rendering class. | 
+XYMultipleSeriesDataset |  | com.codename1.charts.models.XYMultipleSeriesDataset | (deprecated) A series that includes 0 to many XYSeries. | 
+XYMultipleSeriesRenderer |  | com.codename1.charts.renderers.XYMultipleSeriesRenderer | (deprecated) Multiple XY series renderer. | 
+XYMultiSeriesTransition |  | com.codename1.charts.transitions.XYMultiSeriesTransition | (deprecated) A transition to animate the values of a MultipleSeriesDataset (used by BarChart). | 
+XYSeries |  | com.codename1.charts.models.XYSeries | (deprecated) An XY series encapsulates values for XY charts like line, time, area, scatter... | 
 XYSeries |  | com.codename1.ui.chart.series.XYSeries | A series of (x, y) points in primitive arrays. | 
-XYSeriesRenderer |  | com.codename1.charts.renderers.XYSeriesRenderer | A renderer for the XY type series. | 
-XYSeriesTransition |  | com.codename1.charts.transitions.XYSeriesTransition | A transition for enabling animations between different values in an XYSeries. | 
-XYValueSeries |  | com.codename1.charts.models.XYValueSeries | An extension of the XY series which adds a third dimension. | 
-XYValueSeriesTransition |  | com.codename1.charts.transitions.XYValueSeriesTransition | A transition for enabling animations between different values in an XYSeries. | 
+XYSeriesRenderer |  | com.codename1.charts.renderers.XYSeriesRenderer | (deprecated) A renderer for the XY type series. | 
+XYSeriesTransition |  | com.codename1.charts.transitions.XYSeriesTransition | (deprecated) A transition for enabling animations between different values in an XYSeries. | 
+XYValueSeries |  | com.codename1.charts.models.XYValueSeries | (deprecated) An extension of the XY series which adds a third dimension. | 
+XYValueSeriesTransition |  | com.codename1.charts.transitions.XYValueSeriesTransition | (deprecated) A transition for enabling animations between different values in an XYSeries. | 
 ZipArchiveOutputStream | zip, create zip archive, compress files | com.codename1.io.zip.ZipArchiveOutputStream | Streaming ZIP writer with optional Unix permissions. | 
 ZoomContainer | pinch to zoom, zoomable container, InteractiveViewer, scale gesture view | com.codename1.components.ZoomContainer | Shows one component that the user can zoom with a pinch or a double tap and pan with a drag while it is zoomed: a chart, a map drawn as a component, a page of a document. | 
-ZStream |  | com.codename1.io.gzip.ZStream | ZStream | 
+ZStream |  | com.codename1.io.gzip.ZStream | (deprecated) ZStream | 
 ZvtTerminal |  | com.codename1.payment.terminal.zvt.ZvtTerminal | A card terminal that speaks ZVT, the till protocol of the German-speaking markets, over a serial cable, USB or the local network. | 
 
 ## Packages
@@ -2747,7 +2752,7 @@ com.codename1.charts.views |  | com.codename1.charts.views | Provides the classe
 com.codename1.cloud |  | com.codename1.cloud | Cloud services: remote configuration, and the legacy property-binding hook. | 
 com.codename1.cloud.firebase |  | com.codename1.cloud.firebase | Cloud Firestore over REST in pure Java: documents, structured queries, batched writes and live snapshot listeners. | 
 com.codename1.cloud.supabase |  | com.codename1.cloud.supabase | A Supabase client in pure Java: PostgREST queries, GoTrue email and password auth with a persisted session, Storage buckets and Realtime database changes over the core WebSocket client. | 
-com.codename1.codescan |  | com.codename1.codescan | **Deprecated!!**: Please use the cn1-codescan library instead. | 
+com.codename1.codescan |  | com.codename1.codescan | Deprecated!!: Please use the cn1-codescan library instead. | 
 com.codename1.compat.java.util |  | com.codename1.compat.java.util | Compatibility shims for java.util APIs that are not available on every Codename One target. | 
 com.codename1.components |  | com.codename1.components | Generic elaborate components that make use of both UI elements and storage. | 
 com.codename1.contacts |  | com.codename1.contacts | Provides access to the contacts list from the device address book | 
@@ -2820,7 +2825,7 @@ com.codename1.io.usb |  | com.codename1.io.usb | USB host-mode device access. |
 com.codename1.io.webauthn |  | com.codename1.io.webauthn | WebAuthn / passkey client. | 
 com.codename1.io.wifi |  | com.codename1.io.wifi | WiFi inspection, scanning, connection and peer-to-peer (WiFi Direct). | 
 com.codename1.io.zip |  | com.codename1.io.zip | Streaming ZIP archive creation with portable Unix file metadata. | 
-com.codename1.javascript |  | com.codename1.javascript | **NOTE:** The com.codename1.javascript package is now deprecated. | 
+com.codename1.javascript |  | com.codename1.javascript | NOTE: The com.codename1.javascript package is now deprecated. | 
 com.codename1.kanban |  | com.codename1.kanban | Boards as data: columns, the cards in them, and the swimlanes across them. | 
 com.codename1.l10n |  | com.codename1.l10n | The Localization API allows developers to adapt their applications to different geographic locales and conventions. | 
 com.codename1.location |  | com.codename1.location | Abstraction of location services (GPS/Geofencing etc.) providing user global positioning and monitoring over such changes both in the foreground and background. | 
@@ -2923,7 +2928,7 @@ com.codename1.ui.html |  | com.codename1.ui.html | This package is deprecated an
 com.codename1.ui.kanban |  | com.codename1.ui.kanban | A Kanban board: columns of cards that are dragged from one stage to the next. | 
 com.codename1.ui.layouts |  | com.codename1.ui.layouts | Layout managers allow a com.codename1.ui.Container to arrange its components by a set of rules that adapt to specific densities (ppi - pixels per inch). | 
 com.codename1.ui.layouts.mig |  | com.codename1.ui.layouts.mig | Codename One port of the MiG Layout manager. | 
-com.codename1.ui.list |  | com.codename1.ui.list | Lists are highly customizable and serve as the basis for com.codename1.ui.ComboBox and other components (such as carousels etc) they employ a similar MVC approach to Swing including the renderer pattern, **notice** th... | 
+com.codename1.ui.list |  | com.codename1.ui.list | Lists are highly customizable and serve as the basis for com.codename1.ui.ComboBox and other components (such as carousels etc) they employ a similar MVC approach to Swing including the renderer pattern, notice that w... | 
 com.codename1.ui.painter |  | com.codename1.ui.painter | com.codename1.ui.Painter allows us to draw arbitrary elements of graphics from plain/scaled/tiled images to gradients and pretty much any form of graphic drawing we can imagine. | 
 com.codename1.ui.plaf |  | com.codename1.ui.plaf | Look of the application can be fully customized via this package, it represents a rendering layer that can be plugged in separately in runtime and themed to provide any custom look. | 
 com.codename1.ui.scene |  | com.codename1.ui.scene | This package provides a light-weight scene graph for Codename One. | 

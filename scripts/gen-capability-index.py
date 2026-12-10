@@ -59,8 +59,9 @@ QUERIES = os.path.join(ROOT, "scripts", "capability-index", "queries.txt")
 # Internal packages: implementation detail, never something an app should use.
 EXCLUDED_PREFIXES = ("com.codename1.impl", "com.codename1.testing.junit.internal")
 
+# Modifiers in any order (`final public class Deflater` exists), `public` required.
 TYPE_RE = re.compile(
-    r"^public\s+(?:(?:abstract|final|static|sealed|strictfp)\s+)*"
+    r"^(?=(?:\w+\s+)*?public\s)(?:(?:public|abstract|final|static|sealed|non-sealed|strictfp)\s+)+"
     r"(class|interface|enum|@interface|record)\s+([A-Za-z_][A-Za-z0-9_]*)")
 MOJO_RE = re.compile(r'@Mojo\s*\(\s*name\s*=\s*"([^"]+)"')
 MAX_PURPOSE = 220
@@ -79,6 +80,7 @@ def clean_doc(lines):
     text = re.sub(r"\[([^\]]+)\]\[[^\]]*\]", r"\1", text)   # [label][ref]
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)     # [label](url)
     text = re.sub(r"\[([^\]]+)\]", r"\1", text)              # [Ref]
+    text = re.sub(r"\*\*|__", "", text)
     text = html.unescape(text).replace("`", "").replace("|", "/")
     text = re.sub(r"\s+", " ", text).strip()
     m = re.match(r"(.+?[.!?])(\s|$)", text)
@@ -125,6 +127,22 @@ def doc_before(lines, idx):
     return clean_doc(body)
 
 
+def is_deprecated(lines, idx):
+    """@Deprecated or an @deprecated tag in the annotations/comment above line idx."""
+    i = idx - 1
+    while i >= 0:
+        t = lines[i].strip()
+        if t.startswith("@Deprecated") or "@deprecated" in t:
+            return True
+        if not (t.startswith("@") or t.startswith("///") or t.startswith("*")
+                or t.startswith("/*") or t == ""):
+            return False
+        if t == "" and i < idx - 1:
+            return False
+        i -= 1
+    return False
+
+
 def package_doc(pkg_dir):
     p = os.path.join(pkg_dir, "package-info.java")
     if not os.path.exists(p):
@@ -156,8 +174,11 @@ def core_entries():
                 if m and m.group(2) == fn[:-5]:
                     fq = pkg + "." + m.group(2)
                     kind = m.group(1).replace("@interface", "annotation")
+                    purpose = doc_before(lines, i)
+                    if is_deprecated(lines, i):
+                        purpose = "(deprecated) " + purpose
                     entries[fq] = {"name": m.group(2), "kind": kind,
-                                   "target": fq, "purpose": doc_before(lines, i),
+                                   "target": fq, "purpose": purpose, "deprecated": is_deprecated(lines, i),
                                    "lines": lines}
                     has_public = True
                     break
@@ -262,6 +283,9 @@ def load_aliases(known, members):
         ref = parts[2] if len(parts) > 2 else ""
         if ref and not os.path.exists(os.path.join(SKILL, ref)):
             errors.append("%s:%d: reference `%s` does not exist in the skill" % (ALIASES, n, ref))
+        if known[target].get("deprecated") and "legacy" not in parts[1].lower():
+            errors.append("%s:%d: `%s` is deprecated; point the synonyms at its replacement "
+                          "or mark the entry `legacy`" % (ALIASES, n, target))
         a = aliases.setdefault(target, {"aliases": [], "ref": "", "purpose": ""})
         if len(parts) > 3 and parts[3]:
             if known[target]["purpose"]:
@@ -312,15 +336,16 @@ def render(sections, aliases):
 def self_test(text):
     """queries.txt: `search words -> expected target`. Each must hit a line naming it."""
     errors = []
-    lines = text.lower().splitlines()
+    rows = [l.lower().split(" | ") for l in text.splitlines() if l.count(" | ") >= 4]
     for n, raw in enumerate(read(QUERIES).splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
         query, _, expected = line.partition("->")
         query, expected = query.strip().lower(), expected.strip().lower()
-        hits = [l for l in lines if query in l]
-        if not any(expected in l for l in hits):
+        # The query must hit the name or synonym column of the row whose
+        # target column IS the expected target -- not a mention elsewhere.
+        if not any(r[2] == expected and (query in r[0] or query in r[1]) for r in rows):
             errors.append("%s:%d: grep -i '%s' finds no line naming %s"
                           % (QUERIES, n, query, expected))
     return errors

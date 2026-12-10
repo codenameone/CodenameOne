@@ -23,7 +23,7 @@ com.codename1.components.CircularProgress | circular progress, progress ring, ra
 com.codename1.components.Skeleton | shimmer, skeleton loader, placeholder loading, content placeholder
 com.codename1.components.EmptyState | empty view, no results view, placeholder screen, zero state
 com.codename1.components.CoachMarks | onboarding tour, walkthrough, feature highlight, showcase view, intro overlay, product tour
-com.codename1.ui.util.GlassTutorial | tutorial overlay, onboarding hints, glass pane hints
+com.codename1.ui.util.GlassTutorial | legacy tutorial overlay (use CoachMarks)
 com.codename1.components.Banner | banner, alert strip, info bar, MaterialBanner
 com.codename1.components.Confetti | confetti, celebration animation, particle burst
 
@@ -84,7 +84,7 @@ com.codename1.components.ImageViewer | image viewer, photo gallery, pinch zoom i
 com.codename1.components.ZoomContainer | pinch to zoom, zoomable container, InteractiveViewer, scale gesture view
 com.codename1.components.PageIndicator | page dots, page control, UIPageControl, dots indicator
 com.codename1.components.Paginator | pagination control, page numbers, pager
-com.codename1.components.MasterDetail | master detail, split view, UISplitViewController, list-detail layout, two pane
+com.codename1.components.MasterDetail | legacy master detail (use SplitPane or an adaptive layout)
 com.codename1.components.SplitPane | split pane, resizable divider, JSplitPane
 com.codename1.components.StickyHeaderContainer | sticky header, section header, pinned header
 com.codename1.components.Breadcrumbs | breadcrumbs, path navigation
@@ -106,7 +106,7 @@ com.codename1.ui.layouts.GridLayout | grid layout, GridView, LazyVGrid, CSS grid
 com.codename1.ui.layouts.LayeredLayout | stack layout, overlay, FrameLayout, ZStack, Stack widget, absolute positioning, position absolute, z-order | references/ui-components.md
 com.codename1.ui.table.TableLayout | table layout, column spans, TableLayout android
 com.codename1.ui.layouts.GridBagLayout | GridBagLayout, constraint grid
-com.codename1.ui.layouts.mig.MigLayout | MigLayout, constraint layout strings
+com.codename1.ui.layouts.mig.MigLayout | legacy MigLayout, constraint layout strings (prefer TableLayout or BoxLayout)
 com.codename1.ui.layouts.MasonryLayout | masonry, staggered grid, pinterest layout, StaggeredGridLayoutManager
 com.codename1.ui.layouts.TextModeLayout | form layout, labels and fields layout
 com.codename1.ui.layouts.FoldLayout | foldable layout, dual screen layout, hinge aware
@@ -136,7 +136,7 @@ com.codename1.ui.plaf.RoundRectBorder | rounded corners, border radius, corner r
 com.codename1.ui.plaf.RoundBorder | circle border, pill shape, round button
 com.codename1.ui.Haptics | haptic feedback, vibration, vibrate, impact feedback, UIFeedbackGenerator, HapticFeedback
 com.codename1.ui.BrowserComponent | WebView, WKWebView, webview_flutter, embedded browser, iframe, JEditorPane html, render html, javascript bridge | references/ui-components.md
-com.codename1.ui.html.HTMLComponent | lightweight html renderer, html view without webview
+com.codename1.ui.html.HTMLComponent | legacy lightweight html renderer (use BrowserComponent)
 com.codename1.ui.RichTextArea | rich text editor, WYSIWYG, formatted text input, contenteditable
 com.codename1.ui.CodeEditor | code editor, syntax highlighting editor, Monaco, CodeMirror
 com.codename1.ui.ClipboardContent | clipboard, copy paste, ClipboardManager, UIPasteboard, navigator.clipboard
@@ -164,9 +164,9 @@ com.codename1.io.MultipartRequest | file upload, multipart form, form-data uploa
 com.codename1.annotations.rest.RestClient | Retrofit interface, Feign client, declarative REST client, OpenAPI client, swagger client | references/api-clients.md
 com.codename1.annotations.graphql.GraphQLClient | GraphQL, Apollo client, graphql query | references/api-clients.md
 com.codename1.annotations.grpc.GrpcClient | gRPC, protobuf client, grpc-web | references/api-clients.md
-com.codename1.io.JSONParser | JSON parse, Gson, Jackson, JSONObject, JSON.parse, Codable, json_serializable, parse json
+com.codename1.io.JSONParser | JSON parse, JSONObject, JSON to Map, JSON.parse, Codable, json_serializable, parse json
 com.codename1.annotations.JsonProperty | JSON mapping, @SerializedName, @JsonProperty, CodingKeys, json annotation
-com.codename1.mapping.Mapper | object mapping, JSON to object, ObjectMapper, data class mapping, serialize object to json
+com.codename1.mapping.Mapper | Gson, Jackson, Moshi, kotlinx.serialization, object mapping, JSON to object, ObjectMapper, data class mapping, serialize object to json
 com.codename1.io.JSONWriter | JSON stringify, write json, toJson
 com.codename1.xml.XMLParser | XML parse, DOM parser, SAX, XmlPullParser, NSXMLParser
 com.codename1.io.CSVParser | CSV parse, read csv
@@ -174,7 +174,7 @@ com.codename1.io.WebSocket | WebSocket, socket.io (raw), ws, OkHttp WebSocket, U
 com.codename1.io.Socket | TCP socket, raw socket, client socket, server socket
 com.codename1.io.mqtt.MqttClient | MQTT, IoT messaging, paho, pub/sub broker
 com.codename1.io.oidc.OidcClient | OAuth, OIDC, OpenID Connect, AppAuth, login with Keycloak, Okta, Auth0 PKCE, SSO
-com.codename1.io.Oauth2 | OAuth2 login, OAuth web flow
+com.codename1.io.Oauth2 | legacy OAuth2 web flow (use OidcClient)
 com.codename1.io.webauthn.WebAuthnClient | passkeys, WebAuthn, FIDO2, passwordless login
 com.codename1.io.Util | utilities, copy stream, read input stream to bytes, url encode, download url to file
 com.codename1.io.NetworkGuard | offline detection, connectivity check, network reachability, is online
@@ -214,8 +214,8 @@ com.codename1.io.CacheMap | cache, LRU cache, memory cache
 # ---- Device: sensors, hardware, OS integration ---------------------------------
 com.codename1.location.LocationManager | GPS, geolocation, location, FusedLocationProviderClient, CLLocationManager, navigator.geolocation, geolocator, current position, location updates
 com.codename1.location.GeofenceManager | geofence, region monitoring, enter exit area
-com.codename1.maps.MapView | map, Google Maps, MapKit, MKMapView, leaflet, mapbox, google_maps_flutter, map view, markers on a map
-com.codename1.maps.MapComponent | map component, tile map, OpenStreetMap
+com.codename1.maps.MapView | map, OpenStreetMap, OSM, tile map, Google Maps, MapKit, MKMapView, leaflet, mapbox, google_maps_flutter, map view, markers on a map
+com.codename1.maps.MapComponent | legacy tile map component (use MapView)
 com.codename1.maps.geocoding.NominatimGeocoder | geocoding, reverse geocoding, address to coordinates, Geocoder
 com.codename1.maps.routing.Routing | directions, route planning, turn by turn, navigation route
 com.codename1.maps.places.PlacesAutocomplete | places autocomplete, address autocomplete, Google Places
@@ -255,7 +255,8 @@ com.codename1.nfc.Nfc | NFC, read NFC tag, NDEF, CoreNFC, nfc_manager
 com.codename1.bluetooth.le.BluetoothLE | Bluetooth Low Energy, BLE, CoreBluetooth, flutter_blue, GATT client, scan BLE devices
 com.codename1.bluetooth.classic.BluetoothClassic | Bluetooth classic, SPP, RFCOMM, serial over bluetooth
 com.codename1.hardware.Hardware | GPIO, I2C, SPI, serial port, Raspberry Pi, embedded hardware, CAN bus
-com.codename1.codescan.CodeScanner | barcode scanner, QR scanner, scan QR code, zxing, ML Kit barcode, AVMetadataObject, mobile_scanner
+com.codename1.codescan.CodeScanner | legacy scanner (use ai.vision.CodeScanner)
+com.codename1.ai.vision.CodeScanner | barcode scanner, QR scanner, scan QR code, zxing, ML Kit barcode, AVMetadataObject, mobile_scanner, DataScannerViewController | references/ai-and-speech.md
 com.codename1.ai.vision.BarcodeScanner | on-device barcode detection, ML Kit barcode scanning | references/ai-and-speech.md
 com.codename1.qrcode.QrCode | generate QR code, QR image, barcode generation
 com.codename1.share.ShareService | share sheet base, share target
@@ -292,7 +293,8 @@ com.codename1.payment.PlatformPay | Apple Pay, Google Pay, wallet payment
 com.codename1.payment.terminal.PaymentTerminal | card terminal, POS payment, card reader, Stripe Terminal, Square reader, tap to pay
 com.codename1.pos.ReceiptPrinter | receipt printer, ESC/POS, thermal printer
 com.codename1.ads.AdManager | ads, AdMob, banner ad, interstitial ad, rewarded ad, google_mobile_ads
-com.codename1.analytics.AnalyticsService | analytics, Firebase Analytics, Google Analytics, track event, Matomo, telemetry events
+com.codename1.analytics.AnalyticsService | legacy analytics (use Analytics)
+com.codename1.analytics.Analytics | analytics, Firebase Analytics, Google Analytics, track event, logEvent, Mixpanel, Amplitude, Matomo, telemetry events
 com.codename1.crash.CrashProtection | crash reporting, Crashlytics, Sentry, Bugsnag, uncaught exception handler
 com.codename1.telemetry.Telemetry | OpenTelemetry, tracing, spans, APM
 com.codename1.social.GoogleConnect | Google Sign-In, login with Google, GoogleSignIn

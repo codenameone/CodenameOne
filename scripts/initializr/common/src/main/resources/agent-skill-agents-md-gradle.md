@@ -75,7 +75,8 @@ kill %1                                           # stop the simulator when done
   `.agent-skills/codename-one/references/capability-index.md`** for the word you
   would use and its synonyms from other stacks (`toast|snackbar`,
   `SharedPreferences|UserDefaults`, `RecyclerView|FlatList`). Every public API,
-  `cn1:` goal and skill tool is one line there, with the names Android, iOS, web,
+  build goal (by its Maven `cn1:` name; SKILL.md lists the matching Gradle
+  tasks) and skill tool is one line there, with the names Android, iOS, web,
   Flutter and Swing developers use for it.
 
 When in doubt, open `.agent-skills/codename-one/SKILL.md` and follow the
