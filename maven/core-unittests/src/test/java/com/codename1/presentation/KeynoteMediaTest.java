@@ -189,4 +189,24 @@ class KeynoteMediaTest extends UITestBase {
         assertEquals(300, clip.x, 0.01);
         assertTrue(clip.isMediaLoop());
     }
+
+    @Test
+    void keynote09PicturePlacedTwiceFindsItsFileThroughTheRef() throws IOException {
+        String media = "<sf:media><sf:geometry><sf:size sfa:w=\"200\" sfa:h=\"100\"/>"
+                + "<sf:position sfa:x=\"30\" sfa:y=\"40\"/></sf:geometry><sf:content><sf:image-media>";
+        String xml = "<?xml version=\"1.0\"?><key:presentation xmlns:key=\"k\" xmlns:sf=\"s\" xmlns:sfa=\"a\">"
+                + "<key:size sfa:w=\"1024\" sfa:h=\"768\"/><key:slide-list><key:slide><key:page><sf:layers>"
+                + "<sf:layer><sf:drawables>" + media
+                + "<sf:filtered-image><sf:unfiltered sfa:ID=\"u1\"><sf:data sf:path=\"pic.png\"/></sf:unfiltered>"
+                + "</sf:filtered-image></sf:image-media></sf:content></sf:media>" + media
+                + "<sf:filtered-image><sf:unfiltered-ref sfa:IDREF=\"u1\"/></sf:filtered-image>"
+                + "</sf:image-media></sf:content></sf:media>"
+                + "</sf:drawables></sf:layer></sf:layers></key:page></key:slide></key:slide-list></key:presentation>";
+        Map<String, byte[]> e = new LinkedHashMap<String, byte[]>();
+        e.put("index.apxl", xml.getBytes("UTF-8"));
+        e.put("pic.png", IMAGE);
+        Presentation p = read(zip(e));
+        assertEquals(2, p.getSlides().get(0).elements.size(), "the second placement was dropped");
+        assertTrue(p.getWarnings().isEmpty(), p.getWarnings().toString());
+    }
 }

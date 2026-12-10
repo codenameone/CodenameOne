@@ -1375,6 +1375,12 @@ final class KeynoteReader {
             } else if (f == 24 && w == Protobuf.VARINT) {
                 loop = p.varint() != 0;
             }
+            // Volume and autoplay are deliberately not read. Compared across 1890 movies in
+            // 436 decks, no field behaves like a volume: the only per-movie float besides the
+            // trim (field 7) is 0 in 1828 movies and 1 in 60, where a volume would be 1 almost
+            // everywhere. Of the 0/1 flags (9, 23, 28), none can be tied to autoplay without a
+            // deck known to set it, and guessing would start clips the author meant to be
+            // clicked, or silence ones meant to be heard.
         }
         String clipName = dataFile(data);
         if (clipName == null) {

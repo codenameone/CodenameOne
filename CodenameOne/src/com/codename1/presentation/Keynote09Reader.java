@@ -53,6 +53,9 @@ final class Keynote09Reader {
     private final String base;
     private final List<String> warnings = new ArrayList<String>();
     private final Map<String, Picture> clips = new HashMap<String, Picture>();
+    // elements by sfa:ID, gathered on the first sfa:IDREF that needs one
+    private Map<String, Element> ids;
+    private Element document;
     private int counter;
 
     private Keynote09Reader(Map<String, byte[]> parts, String base) {
@@ -89,6 +92,7 @@ final class Keynote09Reader {
     }
 
     private Presentation build(Element root) {
+        document = root;
         float width = Presentation.WIDE_WIDTH;
         float height = Presentation.WIDE_HEIGHT;
         Element size = child(root, "key:size");
@@ -265,6 +269,12 @@ final class Keynote09Reader {
             return null;
         }
         Element unfiltered = descendant(image, "sf:unfiltered", 0);
+        if (unfiltered == null) {
+            // a picture placed more than once keeps its file in the first placement's
+            // sf:unfiltered; later ones point at it with an sf:unfiltered-ref
+            Element ref = descendant(image, "sf:unfiltered-ref", 0);
+            unfiltered = ref == null ? null : byId(ref.getAttribute("sfa:IDREF"));
+        }
         Element data = descendant(unfiltered != null ? unfiltered : image, "sf:data", 0);
         String name = data == null ? null : part(data.getAttribute("sf:path"));
         if (name == null) {
@@ -301,6 +311,31 @@ final class Keynote09Reader {
             }
         }
         return null;
+    }
+
+    // the element an sfa:IDREF names, or null
+    private Element byId(String id) {
+        if (id == null || document == null) {
+            return null;
+        }
+        if (ids == null) {
+            ids = new HashMap<String, Element>();
+            index(document, 0);
+        }
+        return ids.get(id);
+    }
+
+    private void index(Element e, int depth) {
+        if (depth > MAX_DEPTH) {
+            return;
+        }
+        String id = e.getAttribute("sfa:ID");
+        if (id != null && !ids.containsKey(id)) {
+            ids.put(id, e);
+        }
+        for (int i = 0; i < e.getNumChildren(); i++) {
+            index(e.getChildAt(i), depth + 1);
+        }
     }
 
     private static Element descendant(Element e, String tag, int depth) {
