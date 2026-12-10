@@ -152,6 +152,9 @@ rollback. Two points from it belong here.
 system's OpenSSL, nghttp2 and libcurl, so a server for Linux is packaged on
 Linux: a CI runner, a container, or the server itself.
 
+The static musl targets are the exception, described in
+<<backend-cross-compile>>.
+
 The fully static musl build is a single file with nothing underneath it, so the
 container that carries it can be empty:
 
@@ -169,6 +172,49 @@ one builder image per target.
 For AWS Lambda, `LambdaRuntime` implements the custom runtime loop. The Lambda
 Runtime API is a plaintext poll over loopback, so it needs no listening socket and
 no TLS, and what it does need is exactly what a translated binary is good at.
+
+[[backend-cross-compile]]
+==== Cross-compiling a static Linux binary
+
+`-Dcn1.backend.target=musl-x86_64` or `-Dcn1.backend.target=musl-arm64` makes
+`cn1:backend-package` build a static musl Linux binary on the developer's machine,
+a Mac included, with the host's clang and nothing emulated. Any other target name
+is refused. The result is one file that runs on any Linux distribution, glibc ones
+included; it has been run on Rocky 9, Debian 12 and Alpine 3.20.
+
+Setup is a one-time sysroot:
+
+----
+vm/backend/tools/musl-sysroot.sh x86_64 ~/.codenameone/sysroot/musl-x86_64
+----
+
+The script, in the Codename One repository, takes `x86_64` or `arm64` and an
+output directory. It runs a container of the host's own architecture, so nothing
+is emulated, and takes about two minutes. It cross-builds libcurl statically and
+fails if that libcurl lacks HTTP/2, which FCM and APNs require. The goal looks for
+the sysroot in `~/.codenameone/sysroot/<target>` unless `cn1.backend.sysroot`
+names another directory. Linking needs clang and lld: Apple's clang has no lld, so
+a Homebrew LLVM is used when one is installed, and the `CC` environment variable
+overrides both.
+
+When the CA bundle path libcurl was built with doesn't exist on the machine, the
+binary uses the host's bundle instead, so HTTPS verification works on
+distributions that keep it elsewhere.
+
+The target is musl rather than glibc because a static glibc binary loses NSS (and
+with it `getaddrinfo`'s configured lookups), `iconv` and `dlopen`, and a dynamic
+glibc binary is tied to the target's glibc version and needs matching shared
+libraries there. A glibc target may be added if there's demand for it.
+
+There are no macOS or Windows cross targets. The Apple SDK can't be
+redistributed and macOS binaries need signing, so a Mac server is built on a
+Mac. On Windows, the backend's virtual threads are compiled out and its native
+I/O layer is POSIX.
+
+musl has trade-offs of its own. Its allocator is slower for native allocation
+from many threads at once, and its resolver doesn't read `nsswitch.conf` and
+treats `search` and `ndots` in `resolv.conf` differently from glibc's. Soak-test
+the binary on the distribution it will run on before relying on it.
 
 === Limits worth knowing
 
@@ -201,13 +247,28 @@ no TLS, and what it does need is exactly what a translated binary is good at.
   Compiler arguments, including `--enable-preview`, are passed to application
   and test recompilation. Annotation processors on the class path run during those
   compilations unless disabled with the compiler's `proc` setting.
-* A virtual thread parks on sockets and on nothing else. A PostgreSQL or MySQL
-  query, a `Web` call and a TLS handshake all park it, and its host serves other
-  connections meanwhile. SQLite, file access, resolving a host name and
-  `Object.wait()` block the host thread that's running them, and with one host per
-  core, that many concurrent slow calls of that kind occupy every host while other
-  connections wait. A server whose handlers spend their time in SQLite should size
-  for that, or run the thread pool with `CN1_HTTP_POLL_MODE=0`.
+* A virtual thread parks, and its host serves other connections meanwhile, on a
+  PostgreSQL or MySQL query, a `Web` call, and a TLS connection, during the
+  handshake and after it. SQLite, file access and resolving a host name run on a
+  separate pool while the virtual thread is parked. `Thread.sleep`, the waits of
+  `java.util.concurrent` (`Semaphore`, `CountDownLatch`, a `Future`, a blocking
+  queue, `ReentrantLock`) and `Object.wait()` on the only monitor the thread holds
+  release the host too. A waiting thread naps and looks again every 1 to 20
+  milliseconds, so it can resume up to 20 milliseconds after the `notify`, release
+  or count-down that ended its wait; a sleep naps until its deadline.
++
+A virtual thread still blocks its host when it waits, sleeps or takes a lock while
+holding a monitor other than the one it waits on -- inside a `synchronized` block
+or method, typically -- and in a native call that blocks. With one host per core,
+that many such calls at once occupy every host while other connections wait.
+Keep blocking work out of `synchronized` sections, or run the thread pool with
+`CN1_HTTP_POLL_MODE=0`.
++
+`CN1_TRACE_PINNED=1` prints the Java stack, once per call site, where a virtual
+thread is about to block its host instead of parking -- the counterpart of the
+JVM's `-Djdk.tracePinnedThreads`. With `CN1_THREAD_DUMP=1`, `kill -QUIT <pid>`
+prints every thread's Java stack, platform and virtual, running or parked, to
+standard error, as the JVM's thread dump does.
 * Each virtual thread has 64KB of C stack. That holds a few hundred nested Java
   frames, well past what a handler usually needs, but deep recursion -- a
   recursive parser, a template nested many levels -- can run out, and an overflow ends
