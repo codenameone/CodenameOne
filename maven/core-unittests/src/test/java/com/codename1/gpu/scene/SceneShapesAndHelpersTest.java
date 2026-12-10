@@ -97,7 +97,7 @@ class SceneShapesAndHelpersTest {
             float cz = (p[v * 3 + 2] + p[v * 3 + 5] + p[v * 3 + 8]) / 3 - 1f;
             assertTrue(cx * n[v * 3] + cy * n[v * 3 + 1] + cz * n[v * 3 + 2] > 0f, "face " + v / 3);
         }
-        ExtrudeGeometry.Options o = new ExtrudeGeometry.Options();
+        ExtrudeGeometry.ExtrudeOptions o = new ExtrudeGeometry.ExtrudeOptions();
         ExtrudeGeometry beveled = new ExtrudeGeometry(square(1f), o);
         Box3 b = new Box3().setFromArray(beveled.getPositions());
         assertEquals(-0.2f, b.min.z, 1e-4f);

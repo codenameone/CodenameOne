@@ -82,6 +82,7 @@ public class SceneRenderer {
     ///
     /// - `timeSeconds`: animation time for shaders and post-processing
     public void render(GraphicsDevice device, Scene scene, SceneCamera camera, float timeSeconds) {
+        BufferGeometry.releaseRetired(device);
         scene.updateMatrixWorld();
         if (camera.getParent() == null) {
             camera.updateMatrixWorld();

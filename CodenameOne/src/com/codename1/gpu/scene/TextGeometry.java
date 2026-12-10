@@ -28,14 +28,14 @@ package com.codename1.gpu.scene;
 /// across meshes.
 public class TextGeometry extends ExtrudeGeometry {
     /// The three.js text settings.
-    public static class Options extends ExtrudeGeometry.Options {
+    public static class TextOptions extends ExtrudeGeometry.ExtrudeOptions {
         /// The font.
         public SceneFont font;
         /// The em size in world units.
         public float size = 100f;
 
         /// Creates settings with three.js defaults: depth 50, no bevel.
-        public Options() {
+        public TextOptions() {
             depth = 50f;
             bevelEnabled = false;
             bevelThickness = 10f;
@@ -65,12 +65,20 @@ public class TextGeometry extends ExtrudeGeometry {
     /// - `text`: the text
     ///
     /// - `options`: the settings; `font` is required
-    public TextGeometry(String text, Options options) {
-        super(options.font.generateShapes(text, options.size), options);
+    public TextGeometry(String text, TextOptions options) {
+        super(requireFont(options).generateShapes(text, options.size), options);
     }
 
-    private static Options options(SceneFont font, float size, float depth) {
-        Options o = new Options();
+    private static SceneFont requireFont(TextOptions options) {
+        SceneFont f = options.font;
+        if (f == null) {
+            throw new IllegalArgumentException("TextOptions.font is required");
+        }
+        return f;
+    }
+
+    private static TextOptions options(SceneFont font, float size, float depth) {
+        TextOptions o = new TextOptions();
         o.font = font;
         o.size = size;
         o.depth = depth;

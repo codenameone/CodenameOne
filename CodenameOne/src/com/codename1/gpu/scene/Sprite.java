@@ -26,7 +26,7 @@ package com.codename1.gpu.scene;
 /// particles drawn one by one, glows. It is a unit square; `scale` sets its
 /// size in world units and `center` the point that sits at `position`.
 public class Sprite extends MeshNode {
-    private static BufferGeometry quad;
+    private static final BufferGeometry QUAD = new PlaneGeometry(1f, 1f);
     /// The anchor in the square, (0.5, 0.5) being its middle and (0, 0) its
     /// lower left corner.
     public final Vector2 center = new Vector2(0.5f, 0.5f);
@@ -43,14 +43,7 @@ public class Sprite extends MeshNode {
     ///
     /// - `material`: usually a `SpriteMaterial`
     public Sprite(SceneMaterial material) {
-        super(sharedQuad(), material);
-    }
-
-    private static BufferGeometry sharedQuad() {
-        if (quad == null) {
-            quad = new PlaneGeometry(1f, 1f);
-        }
-        return quad;
+        super(QUAD, material);
     }
 
     @Override

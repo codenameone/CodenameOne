@@ -53,6 +53,7 @@ public class MeshPhysicalMaterial extends MeshStandardMaterial {
     /// Index of refraction; it sets the strength of reflections at normal
     /// incidence, as in three.js.
     public float ior = 1.5f;
+    private static final String EMISSIVE_MAP = "cn1EmissiveMap";
     private ShaderMaterial shader;
     private String builtKey;
 
@@ -93,12 +94,20 @@ public class MeshPhysicalMaterial extends MeshStandardMaterial {
     @Override
     protected void configure(Material m) {
         super.configure(m);
-        m.setShader(clearcoat > 0f || sheen > 0f ? shader() : null);
+        if (clearcoat > 0f || sheen > 0f) {
+            ShaderMaterial s = shader();
+            if (emissiveMap != null) {
+                s.setTexture(EMISSIVE_MAP, emissiveMap);
+            }
+            m.setShader(s);
+        } else {
+            m.setShader(null);
+        }
     }
 
     private ShaderMaterial shader() {
         String key = clearcoat + "/" + clearcoatRoughness + "/" + sheen + "/" + sheenColor + "/" + sheenRoughness
-                + "/" + ior;
+                + "/" + ior + "/" + (emissiveMap != null);
         if (shader == null || !key.equals(builtKey)) {
             builtKey = key;
             ShaderNode n = ShaderNode.worldNormal();
@@ -119,8 +128,15 @@ public class MeshPhysicalMaterial extends MeshStandardMaterial {
             ShaderNode rim = ShaderNode.pow(nv.oneMinus(), 1f + 4f * (1f - sheenRoughness))
                     .mul(nl.mul(0.5f).add(0.5f)).mul(sheen);
             ShaderNode sheenTerm = ShaderNode.color(sheenColor).mul(ShaderNode.sunColor()).mul(rim);
-            shader = new ShaderMaterial().set(ShaderMaterial.Hook.EMISSIVE,
-                    coat.add(sheenTerm).add(ShaderNode.color(emissive)));
+            // the hook replaces the engine's emissive term, so it carries the
+            // emissive colour and map itself
+            ShaderNode glow = ShaderNode.color(emissive);
+            shader = new ShaderMaterial();
+            if (emissiveMap != null) {
+                shader.declareTexture(EMISSIVE_MAP, emissiveMap);
+                glow = glow.mul(ShaderNode.sample(EMISSIVE_MAP, ShaderNode.uv()).rgb());
+            }
+            shader.set(ShaderMaterial.Hook.EMISSIVE, coat.add(sheenTerm).add(glow));
         }
         return shader;
     }

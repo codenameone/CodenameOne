@@ -78,7 +78,7 @@ public class DirectionalLightHelper extends Group {
             k = put(k, c[i], c[(i + 1) % 4]);
         }
         put(k, at, light.target);
-        lines.geometry.setPositions(p);
+        lines.geometry.updatePositions(p);
     }
 
     private int put(int k, Vector3 a, Vector3 b) {

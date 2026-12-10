@@ -57,6 +57,9 @@ public class LineLoop extends Line {
                 idx[i * 2] = i;
                 idx[i * 2 + 1] = (i + 1) % n;
             }
+            if (closed != null) {
+                closed.dispose();
+            }
             closed = new BufferGeometry().setPositions(geometry.getPositions()).setIndex(idx);
             if (geometry.getUvs() != null) {
                 closed.setUvs(geometry.getUvs());

@@ -49,12 +49,13 @@ public class LOD extends Object3D {
     ///
     /// this LOD
     public LOD addLevel(Object3D object, float distance) {
+        float d = Math.abs(distance);
         int i = 0;
-        while (i < distances.size() && distances.get(i) < distance) {
+        while (i < distances.size() && distances.get(i) < d) {
             i++;
         }
         levels.add(i, object);
-        distances.add(i, Math.abs(distance));
+        distances.add(i, d);
         add(object);
         return this;
     }

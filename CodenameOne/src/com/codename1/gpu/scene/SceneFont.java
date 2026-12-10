@@ -130,7 +130,7 @@ public final class SceneFont {
             }
         }
         for (int i = 0; i < n; i++) {
-            if (depth[i] % 2 == 1 && parent[i] >= 0 && byIndex[parent[i]] != null && pts.get(i).size() >= 3) {
+            if (depth[i] % 2 != 0 && parent[i] >= 0 && byIndex[parent[i]] != null && pts.get(i).size() >= 3) {
                 byIndex[parent[i]].holes.add(new Path(pts.get(i)));
             }
         }

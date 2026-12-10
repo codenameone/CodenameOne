@@ -28,6 +28,9 @@ public class BoxHelper extends LineSegments {
     private Object3D object;
     private final Box3 box = new Box3();
     private final float[] corners = new float[72];
+    private final float[] lo = new float[3];
+    private final float[] hi = new float[3];
+    private final float[] p = new float[3];
 
     /// Creates a yellow box around an object.
     ///
@@ -74,11 +77,18 @@ public class BoxHelper extends LineSegments {
         }
         box.setFromObject(object);
         if (box.isEmpty()) {
-            geometry.setPositions(new float[0]);
+            geometry.updatePositions(new float[0]);
             return;
         }
-        float[] lo = {box.min.x, box.min.y, box.min.z};
-        float[] hi = {box.max.x, box.max.y, box.max.z};
+        float[] lo = this.lo;
+        float[] hi = this.hi;
+        float[] p = this.p;
+        lo[0] = box.min.x;
+        lo[1] = box.min.y;
+        lo[2] = box.min.z;
+        hi[0] = box.max.x;
+        hi[1] = box.max.y;
+        hi[2] = box.max.z;
         int k = 0;
         // the 12 edges: 4 along each axis
         for (int axis = 0; axis < 3; axis++) {
@@ -86,7 +96,6 @@ public class BoxHelper extends LineSegments {
             int a2 = (axis + 2) % 3;
             for (int c = 0; c < 4; c++) {
                 for (int end = 0; end < 2; end++) {
-                    float[] p = new float[3];
                     p[axis] = end == 0 ? lo[axis] : hi[axis];
                     p[a1] = (c & 1) == 0 ? lo[a1] : hi[a1];
                     p[a2] = (c & 2) == 0 ? lo[a2] : hi[a2];
@@ -96,7 +105,7 @@ public class BoxHelper extends LineSegments {
                 }
             }
         }
-        geometry.setPositions(corners);
+        geometry.updatePositions(corners);
     }
 
     @Override

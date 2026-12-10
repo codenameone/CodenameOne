@@ -165,15 +165,15 @@ public class Color {
         float max = Math.max(r, Math.max(g, b));
         float min = Math.min(r, Math.min(g, b));
         float l = (min + max) / 2f;
-        if (min == max) {
+        float d = max - min;
+        if (d <= 0f) {
             return target.set(0f, 0f, l);
         }
-        float d = max - min;
         float s = l <= 0.5f ? d / (max + min) : d / (2f - max - min);
         float h;
-        if (max == r) {
+        if (r >= g && r >= b) {
             h = (g - b) / d + (g < b ? 6f : 0f);
-        } else if (max == g) {
+        } else if (g >= b) {
             h = (b - r) / d + 2f;
         } else {
             h = (r - g) / d + 4f;

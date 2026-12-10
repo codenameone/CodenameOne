@@ -72,7 +72,7 @@ public class CameraHelper extends LineSegments {
             System.arraycopy(near, i * 3, lines, k + 3, 3);
             k += 6;
         }
-        geometry.setPositions(lines);
+        geometry.updatePositions(lines);
     }
 
     private int put(int k, float[] a, int i, float[] b, int j) {

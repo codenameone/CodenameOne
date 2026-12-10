@@ -32,7 +32,7 @@ import java.util.List;
 /// instead, without bevels. Faces are flat shaded, as in three.js.
 public class ExtrudeGeometry extends BufferGeometry {
     /// The three.js extrude settings, with three.js defaults.
-    public static class Options {
+    public static class ExtrudeOptions {
         /// Length along +Z.
         public float depth = 1f;
         /// Whether the edges are rounded.
@@ -71,7 +71,7 @@ public class ExtrudeGeometry extends BufferGeometry {
     /// - `shape`: the shape
     ///
     /// - `options`: the settings
-    public ExtrudeGeometry(Shape shape, Options options) {
+    public ExtrudeGeometry(Shape shape, ExtrudeOptions options) {
         this(Collections.singletonList(shape), options);
     }
 
@@ -82,7 +82,7 @@ public class ExtrudeGeometry extends BufferGeometry {
     /// - `shapes`: the shapes
     ///
     /// - `options`: the settings
-    public ExtrudeGeometry(List<Shape> shapes, Options options) {
+    public ExtrudeGeometry(List<Shape> shapes, ExtrudeOptions options) {
         Builder b = new Builder();
         for (Shape s : shapes) {
             extrude(s, options, b);
@@ -92,8 +92,8 @@ public class ExtrudeGeometry extends BufferGeometry {
         computeFlatNormals();
     }
 
-    private static Options noBevel(float depth) {
-        Options o = new Options();
+    private static ExtrudeOptions noBevel(float depth) {
+        ExtrudeOptions o = new ExtrudeOptions();
         o.depth = depth;
         o.bevelEnabled = false;
         return o;
@@ -127,7 +127,7 @@ public class ExtrudeGeometry extends BufferGeometry {
         setNormals(n);
     }
 
-    private static void extrude(Shape shape, Options o, Builder b) {
+    private static void extrude(Shape shape, ExtrudeOptions o, Builder b) {
         List<Vector2> outer = shape.getPoints(o.curveSegments);
         if (outer.size() < 3) {
             return;

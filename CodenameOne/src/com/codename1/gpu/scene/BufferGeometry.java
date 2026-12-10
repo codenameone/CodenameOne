@@ -22,11 +22,15 @@
  */
 package com.codename1.gpu.scene;
 
+import com.codename1.gpu.GraphicsDevice;
 import com.codename1.gpu.IndexBuffer;
 import com.codename1.gpu.Mesh;
 import com.codename1.gpu.PrimitiveType;
 import com.codename1.gpu.VertexBuffer;
 import com.codename1.gpu.VertexFormat;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /// Vertex data on the CPU, shaped like three.js `BufferGeometry`: positions,
 /// normals and texture coordinates as flat float arrays, plus an optional
@@ -41,11 +45,41 @@ public class BufferGeometry {
     private float[] uvs;
     private int[] index;
     private Mesh mesh;
+    private boolean meshDirty;
+    // GPU meshes this layer replaced or dropped. A buffer has no finalizer, so
+    // one that is just forgotten keeps its native memory; the renderer frees
+    // these on the GPU thread at the start of the next frame.
+    private static final List<Mesh> RETIRED = new ArrayList<Mesh>();
     private PrimitiveType primitive = PrimitiveType.TRIANGLES;
     private float boundingRadius = -1f;
     private final Vector3 boundingCenter = new Vector3();
     private BufferGeometry wireframe;
     private int revision;
+
+    /// Copies `xyz` into this geometry's own positions, marking it changed
+    /// only when a value differs; for helpers that refresh every frame.
+    ///
+    /// #### Parameters
+    ///
+    /// - `xyz`: the positions; the geometry keeps a copy
+    void updatePositions(float[] xyz) {
+        if (positions == null || positions == xyz || positions.length != xyz.length) { // NOPMD CompareObjectsWithEquals - identity is the intent
+            float[] own = new float[xyz.length];
+            System.arraycopy(xyz, 0, own, 0, xyz.length);
+            setPositions(own);
+            return;
+        }
+        boolean same = true;
+        for (int i = 0; i < xyz.length; i++) {
+            if (positions[i] != xyz[i]) {
+                positions[i] = xyz[i];
+                same = false;
+            }
+        }
+        if (!same) {
+            setNeedsUpdate();
+        }
+    }
 
     /// Sets the positions, three floats per vertex (three.js
     /// `setAttribute('position', ...)`).
@@ -162,9 +196,11 @@ public class BufferGeometry {
     ///
     /// this geometry
     public BufferGeometry setNeedsUpdate() {
-        mesh = null;
+        // keep the mesh: toMesh() refills its buffers in place when the sizes
+        // still fit, so a geometry updated every frame allocates nothing
+        meshDirty = true;
         boundingRadius = -1f;
-        wireframe = null;
+        dropWireframe();
         revision++;
         return this;
     }
@@ -355,6 +391,7 @@ public class BufferGeometry {
     public BufferGeometry setPrimitiveType(PrimitiveType type) {
         if (type != primitive) {
             primitive = type;
+            retire(mesh);
             mesh = null;
         }
         return this;
@@ -366,9 +403,10 @@ public class BufferGeometry {
     ///
     /// the mesh
     public Mesh toMesh() {
-        if (mesh != null) {
+        if (mesh != null && !meshDirty) {
             return mesh;
         }
+        meshDirty = false;
         int vc = getVertexCount();
         if (normals == null && primitive == PrimitiveType.TRIANGLES && vc >= 3) {
             computeVertexNormals();
@@ -391,6 +429,18 @@ public class BufferGeometry {
                 v[o + 7] = uvs[i * 2 + 1];
             }
         }
+        if (mesh != null) {
+            IndexBuffer old = mesh.getIndices();
+            boolean sameIndex = index == null ? old == null : old != null && old.getIndexCount() == index.length;
+            if (sameIndex && mesh.getVertices().getVertexCount() == Math.max(1, vc)) {
+                mesh.getVertices().setData(v);
+                if (index != null) {
+                    old.setData(index);
+                }
+                return mesh;
+            }
+            retire(mesh);
+        }
         VertexBuffer vb = new VertexBuffer(VertexFormat.POSITION_NORMAL_TEXCOORD, Math.max(1, vc));
         vb.setData(v);
         if (index != null) {
@@ -406,7 +456,40 @@ public class BufferGeometry {
     /// Drops the GPU copy (three.js `dispose()`); it is rebuilt if the
     /// geometry is drawn again.
     public void dispose() {
+        retire(mesh);
         mesh = null;
+        dropWireframe();
+    }
+
+    private void dropWireframe() {
+        if (wireframe != null) {
+            wireframe.dispose();
+            wireframe = null;
+        }
+    }
+
+    private static void retire(Mesh m) {
+        if (m != null) {
+            RETIRED.add(m);
+        }
+    }
+
+    /// Frees the GPU buffers of meshes dropped since the last call. The
+    /// renderer calls it on the GPU thread once per frame.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the device that owns the buffers
+    static void releaseRetired(GraphicsDevice device) {
+        int n = RETIRED.size();
+        for (int i = 0; i < n; i++) {
+            Mesh m = RETIRED.get(i);
+            device.dispose(m.getVertices());
+            if (m.getIndices() != null) {
+                device.dispose(m.getIndices());
+            }
+        }
+        RETIRED.clear();
     }
 
     /// Fills this geometry from a parametric surface: `(u, v)` over a grid of
