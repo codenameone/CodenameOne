@@ -70,6 +70,8 @@ public final class Presenting {
     private Component controls;
     private long lastMove;
     private boolean hideScheduled;
+    // a clock frozen by tests through setClock; negative reads the system clock
+    private long fixedNow = -1;
 
     /// How long the control bar stays after the pointer last moved, in milliseconds.
     public static final int CONTROLS_IDLE_MS = 2500;
@@ -254,7 +256,7 @@ public final class Presenting {
         if (ended || controls == null) {
             return;
         }
-        lastMove = System.currentTimeMillis();
+        lastMove = now();
         if (!controls.isVisible()) {
             controls.setVisible(true);
             controls.getParent().repaint();
@@ -265,12 +267,28 @@ public final class Presenting {
         }
     }
 
+    private long now() {
+        return fixedNow >= 0 ? fixedNow : System.currentTimeMillis();
+    }
+
+    /// Freezes the clock the control bar's auto-hide reads at `millis`; a negative value
+    /// returns it to the system clock. While frozen, the pending timer only reschedules, so
+    /// the bar leaves exactly when `tickControls` runs at a time past the idle wait.
+    void setClock(long millis) {
+        fixedNow = millis;
+    }
+
+    /// Runs the auto-hide check now, against the current clock. Called on the EDT.
+    void tickControls() {
+        hideIfIdle();
+    }
+
     private void hideIfIdle() {
         hideScheduled = false;
         if (ended || controls == null || !controls.isVisible()) {
             return;
         }
-        long rest = lastMove + CONTROLS_IDLE_MS - System.currentTimeMillis();
+        long rest = lastMove + CONTROLS_IDLE_MS - now();
         if (rest > 0) {
             hideScheduled = true;
             CN.setTimeout((int) rest, () -> hideIfIdle());

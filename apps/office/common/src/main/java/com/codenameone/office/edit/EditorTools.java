@@ -378,7 +378,10 @@ public final class EditorTools {
                             try {
                                 index = Math.max(0, (int) Double.parseDouble(from));
                             } catch (NumberFormatException e) {
-                                throw new IOException("from is not a slide number: " + from);
+                                IOException bad = new IOException("from is not a slide number: "
+                                        + from);
+                                bad.initCause(e);
+                                throw bad;
                             }
                         }
                         Presenting.start(m, index);

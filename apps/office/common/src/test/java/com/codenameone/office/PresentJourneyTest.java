@@ -39,6 +39,7 @@ import com.codename1.ui.Image;
 import com.codename1.ui.Window;
 import com.codename1.ui.geom.Rectangle;
 import com.codenameone.office.edit.Presenting;
+import com.codenameone.office.edit.PresentingClock;
 import com.codenameone.office.ui.OfficeScreensTest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -300,7 +301,15 @@ public class PresentJourneyTest {
     public void theControlBarAppearsOnPointerMoveAndLeavesWhenItRests() throws Exception {
         openDeck("bar.key");
         final Presenting p = play();
-        assertFalse(p.isControlsShown(), "the show starts as the slide alone");
+        // a frozen clock: the bar's real timer can only reschedule, and the test decides
+        // when the idle wait has passed. The click on Play may itself have moved the
+        // pointer, so the first tick sits far past any real move and settles the bar
+        final long t0 = Long.MAX_VALUE / 4;
+        UserInput.onEdt(() -> {
+            PresentingClock.set(p, t0);
+            PresentingClock.tick(p);
+        });
+        assertFalse(p.isControlsShown(), "the show rests as the slide alone");
         final com.codename1.ui.Container top = p.getAudienceWindow() != null
                 ? p.getAudienceWindow() : p.getAudienceForm();
         UserInput.onEdt(() -> top.pointerHover(new int[] {top.getWidth() / 2},
@@ -317,9 +326,18 @@ public class PresentJourneyTest {
         float mm = exit.getStyle().getFont().getHeight()
                 / (float) Display.getInstance().convertToPixels(1f);
         assertTrue(mm >= 3.5f, "the controls read from a chair: " + mm + " mm text");
-        UserInput.sleep(Presenting.CONTROLS_IDLE_MS + 700);
+        UserInput.onEdt(() -> {
+            PresentingClock.set(p, t0 + Presenting.CONTROLS_IDLE_MS - 1);
+            PresentingClock.tick(p);
+        });
+        assertTrue(p.isControlsShown(), "they stay while the idle wait runs");
+        UserInput.onEdt(() -> {
+            PresentingClock.set(p, t0 + Presenting.CONTROLS_IDLE_MS);
+            PresentingClock.tick(p);
+        });
         UserInput.settle();
         assertFalse(p.isControlsShown(), "and leave once the pointer rests");
+        UserInput.onEdt(() -> PresentingClock.set(p, -1));
     }
 
     private static Presenting play() {
