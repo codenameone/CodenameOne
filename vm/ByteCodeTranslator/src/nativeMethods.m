@@ -6904,10 +6904,7 @@ JAVA_OBJECT java_lang_String_toLowerCase___R_java_lang_String(CODENAME_ONE_THREA
  * instead of holding its host and every other request scheduled there; anywhere
  * else it runs inline inside a GC safepoint, as the blocking file opens above do.
  */
-#if defined(_WIN32)
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
+#if !defined(_WIN32)
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netdb.h>
@@ -6918,23 +6915,43 @@ struct cn1ResolveJob {
     char* host;
     unsigned char* out;   /* malloc'd packed addresses */
     int outLen;
+    int cap;
 };
+
+/* Appends one address (n = 4 or 16) unless it is already listed: getaddrinfo can
+ * repeat an address and the JDK lists each once. */
+static void cn1ResolveAdd(void* arg, const unsigned char* a, int n) {
+    struct cn1ResolveJob* job = (struct cn1ResolveJob*)arg;
+    int pos;
+    for(pos = 0 ; pos < job->outLen ; pos += 1 + job->out[pos]) {
+        if(job->out[pos] == n && memcmp(job->out + pos + 1, a, n) == 0) {
+            return;
+        }
+    }
+    if(job->outLen + 1 + n > job->cap) {
+        int cap = job->cap * 2 + 17;
+        unsigned char* grown = (unsigned char*)realloc(job->out, cap);
+        if(grown == NULL) {
+            return;
+        }
+        job->out = grown;
+        job->cap = cap;
+    }
+    job->out[job->outLen] = (unsigned char)n;
+    memcpy(job->out + job->outLen + 1, a, n);
+    job->outLen += 1 + n;
+}
 
 static void cn1ResolveRun(void* arg) {
     struct cn1ResolveJob* job = (struct cn1ResolveJob*)arg;
+#if defined(_WIN32)
+    /* winsock2.h cannot share a translation unit with cn1_win_compat.h's
+     * struct timeval, so the Windows lookup lives in cn1_win_compat.c. */
+    cn1_win_resolve(job->host, cn1ResolveAdd, job);
+#else
     struct addrinfo hints;
     struct addrinfo* res = NULL;
     struct addrinfo* it;
-    int cap = 0;
-#if defined(_WIN32)
-    static int wsaStarted;
-    if(!wsaStarted) {
-        WSADATA wsa;
-        if(WSAStartup(MAKEWORD(2, 2), &wsa) == 0) {
-            wsaStarted = 1;
-        }
-    }
-#endif
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;   /* one entry per address, not per socket type */
@@ -6942,39 +6959,14 @@ static void cn1ResolveRun(void* arg) {
         return;
     }
     for(it = res ; it != NULL ; it = it->ai_next) {
-        cap += 17;
-    }
-    job->out = (unsigned char*)malloc(cap > 0 ? cap : 1);
-    if(job->out == NULL) {
-        freeaddrinfo(res);
-        return;
-    }
-    for(it = res ; it != NULL ; it = it->ai_next) {
-        const unsigned char* a = NULL;
-        int n = 0;
-        int seen = 0;
-        int pos;
         if(it->ai_family == AF_INET) {
-            a = (const unsigned char*)&((struct sockaddr_in*)it->ai_addr)->sin_addr;
-            n = 4;
+            cn1ResolveAdd(job, (const unsigned char*)&((struct sockaddr_in*)it->ai_addr)->sin_addr, 4);
         } else if(it->ai_family == AF_INET6) {
-            a = (const unsigned char*)&((struct sockaddr_in6*)it->ai_addr)->sin6_addr;
-            n = 16;
-        } else {
-            continue;
+            cn1ResolveAdd(job, (const unsigned char*)&((struct sockaddr_in6*)it->ai_addr)->sin6_addr, 16);
         }
-        /* getaddrinfo can repeat an address; the JDK lists each once. */
-        for(pos = 0 ; pos < job->outLen && !seen ; pos += 1 + job->out[pos]) {
-            seen = job->out[pos] == n && memcmp(job->out + pos + 1, a, n) == 0;
-        }
-        if(seen) {
-            continue;
-        }
-        job->out[job->outLen] = (unsigned char)n;
-        memcpy(job->out + job->outLen + 1, a, n);
-        job->outLen += 1 + n;
     }
     freeaddrinfo(res);
+#endif
 }
 
 
