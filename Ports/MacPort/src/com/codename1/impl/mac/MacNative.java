@@ -60,6 +60,11 @@ class MacNative {
     /// Cmd-Q or a window close does. See MacImplementation.exitApplication.
     native void requestTerminate();
 
+    /// The Character Viewer (Edit > Emoji & Symbols). `open` false only claims the entry:
+    /// AppKit stops adding its own to the Edit menu, so the application's one shows once.
+    /// True opens the viewer for the key window. Hops to the main queue itself.
+    native void macCharacterPalette(boolean open);
+
     native void macTitleBarInsets(int[] result);
     native void macSetTitleBarRegions(int windowId, int[] regions);
 
@@ -185,6 +190,13 @@ class MacNative {
     native int macCurrentModifiers();
 
     native void macTextInputSetOwnerWindow(int windowId);
+
+    /// Selects the whole text of the live editing session; nothing when none is active.
+    native void macTextInputSelectAll();
+
+    /// The live session's selection as start in the high 32 bits and end in the low,
+    /// or -1 when no session is active.
+    native long macTextInputSelection();
 
     native int macMonitorForMainWindow();
 

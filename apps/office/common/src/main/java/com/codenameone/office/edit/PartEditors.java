@@ -72,6 +72,19 @@ import java.io.IOException;
 
 /// Opens a part's bytes in the core editor for its kind.
 public final class PartEditors {
+    /// The sheets in a spreadsheet editor's workbook.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: any editor
+    ///
+    /// #### Returns
+    ///
+    /// the count, or -1 for an editor that is not a spreadsheet
+    public static int sheetCount(PartEditor editor) {
+        return editor instanceof SheetEditor ? ((SheetEditor) editor).getWorkbook().getSheetCount() : -1;
+    }
+
     static String json(String s) {
         StringBuilder sb = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {

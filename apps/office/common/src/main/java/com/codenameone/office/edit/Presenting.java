@@ -101,6 +101,22 @@ public final class Presenting {
     ///
     /// the presentation
     public static Presenting start(PresentationModel model, int from) {
+        return start(model, from, false);
+    }
+
+    /// Starts the show, or Keynote's rehearsal of it: the presenter's view (next slide, notes
+    /// and the clock) in the audience window, with no narration played.
+    ///
+    /// #### Parameters
+    ///
+    /// - `model`: the deck
+    /// - `from`: the slide to start from
+    /// - `rehearse`: true for the rehearsal
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public static Presenting start(PresentationModel model, int from, boolean rehearse) {
         if (ACTIVE[0] != null) {
             ACTIVE[0].exit();
         }
@@ -111,6 +127,7 @@ public final class Presenting {
             editor.stopEditing(null);
         }
         SlideShow s = new SlideShow(model.getPresentation());
+        s.setPresenterMode(rehearse);
         Presenting p = new Presenting(editor, s);
         ACTIVE[0] = p;
         s.setExitListener(e -> p.exit());
@@ -120,7 +137,7 @@ public final class Presenting {
             s.goTo(Math.min(from, model.getPresentation().slides.size() - 1));
         }
         p.open();
-        if (s.hasRecording()) {
+        if (!rehearse && s.hasRecording()) {
             // Keynote's "Play Recording": a deck with a narration recorded over it plays it
             s.playRecording();
         }

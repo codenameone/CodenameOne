@@ -614,6 +614,20 @@ void com_codename1_impl_mac_MacNative_macTitleBarInsets___int_1ARRAY(CODENAME_ON
     dispatch_async(dispatch_get_main_queue(), ^{ cn1MacUpdateTitleInsets(); });
 }
 
+// Edit > Emoji & Symbols. The registration domain is not persisted, so claiming the
+// entry lasts for this run only and never leaks into another application's defaults.
+void com_codename1_impl_mac_MacNative_macCharacterPalette___boolean(CODENAME_ONE_THREAD_STATE,
+        JAVA_OBJECT __cn1ThisObject, JAVA_BOOLEAN open) {
+    BOOL show = open ? YES : NO;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (show) {
+            [NSApp orderFrontCharacterPalette:nil];
+        } else {
+            [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"NSDisabledCharacterPaletteMenuItem": @YES}];
+        }
+    });
+}
+
 void CN1MacHostSetWindowUndecorated(BOOL undecorated) {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSWindow *w = [CN1MacHost sharedHost].window;
@@ -629,7 +643,29 @@ void CN1MacHostSetWindowUndecorated(BOOL undecorated) {
             w.titlebarAppearsTransparent = YES;
             w.titleVisibility = NSWindowTitleHidden;
             w.movableByWindowBackground = YES;
+            // An empty unified toolbar makes AppKit itself lay the title bar out at
+            // the 52pt unified height and centre the traffic lights in it, as
+            // Keynote does. Moving the buttons' superview by hand had to be
+            // repeated on resize, live resize, full-screen exit and key changes,
+            // and AppKit still put them back on its own relayouts.
+            if (w.toolbar == nil) {
+                NSToolbar *bar = [[NSToolbar alloc] initWithIdentifier:@"cn1.customTitleBar"];
+                bar.showsBaselineSeparator = NO;
+                bar.allowsUserCustomization = NO;
+                w.toolbar = bar;
+#ifndef CN1_USE_ARC
+                [bar release];
+#endif
+            }
+            if (@available(macOS 11.0, *)) {
+                w.toolbarStyle = NSWindowToolbarStyleUnified;
+                // The hairline under the title bar area; the application's own
+                // top bar draws whatever edge it wants.
+                w.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+            }
             cn1MacUpdateTitleInsets();
+            // The buttons move on the next AppKit layout pass; publish their new place.
+            dispatch_async(dispatch_get_main_queue(), ^{ cn1MacUpdateTitleInsets(); });
         } else {
             // Restored, unlike the Catalyst path, which only ever undecorates:
             // a form that set custom chrome and then navigated away left the
@@ -638,6 +674,12 @@ void CN1MacHostSetWindowUndecorated(BOOL undecorated) {
             w.titlebarAppearsTransparent = NO;
             w.titleVisibility = NSWindowTitleVisible;
             w.movableByWindowBackground = NO;
+            if ([w.toolbar.identifier isEqualToString:@"cn1.customTitleBar"]) {
+                w.toolbar = nil;
+            }
+            if (@available(macOS 11.0, *)) {
+                w.titlebarSeparatorStyle = NSTitlebarSeparatorStyleAutomatic;
+            }
             NSView *view = [CN1MacHost sharedHost].renderingView;
             if ([view isKindOfClass:[METALView class]]) {
                 ((METALView *)view).cn1TitleBarRegions = nil;

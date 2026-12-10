@@ -2724,6 +2724,16 @@ public class JavaSEPort extends CodenameOneImplementation {
                 if (frame.isUndecorated()) {
                     return;
                 }
+                if (IS_MAC) {
+                    // A Mac window keeps its traffic lights: the content runs under a transparent
+                    // title bar, as an AppKit window with full-size content does, instead of a
+                    // frameless window nobody can close. getNativeWindowTitleBarInsets keeps the
+                    // Toolbar's own content clear of the buttons.
+                    frame.getRootPane().putClientProperty("apple.awt.fullWindowContent", Boolean.TRUE);
+                    frame.getRootPane().putClientProperty("apple.awt.transparentTitleBar", Boolean.TRUE);
+                    frame.getRootPane().putClientProperty("apple.awt.windowTitleVisible", Boolean.FALSE);
+                    return;
+                }
                 boolean wasVisible = frame.isVisible();
                 frame.dispose();
                 frame.setUndecorated(true);
@@ -3177,12 +3187,47 @@ public class JavaSEPort extends CodenameOneImplementation {
         Display.getInstance().exitApplication();
     }
 
+    // The last press on the custom title bar, for a double click: a native title bar zooms
+    // (maximizes) the window on one, and an undecorated window has nobody else to do it.
+    private long lastTitleBarPress;
+    private int lastTitleBarPressX;
+    private int lastTitleBarPressY;
+
+    /// Whether two presses on the title bar make a double click: within the platform's
+    /// double-click interval and a few pixels of each other.
+    static boolean isTitleBarDoubleClick(long previous, int px, int py, long now, int x, int y) {
+        return previous > 0 && now - previous <= 500 && Math.abs(x - px) <= 4 && Math.abs(y - py) <= 4;
+    }
+
+    /// The custom title bar's inset on a Mac: the content starts clear of the traffic lights,
+    /// which stay at AppKit's place, and the bar is at least as tall as AppKit's own title bar.
+    /// Null elsewhere, where the window has no buttons of its own in the band.
+    @Override
+    public int[] getNativeWindowTitleBarInsets(com.codename1.ui.Component toolbar) {
+        if (!IS_MAC || !isDesktopCustomTitleBarMode() || findTopFrame() == null
+                || findTopFrame().isUndecorated()) {
+            return null;
+        }
+        double scale = retinaScale / zoomLevel;
+        // close, minimize and zoom end 68pt from the edge; a Mac toolbar leaves 12 more
+        return new int[]{(int) Math.ceil(80 * scale), 0, 0, 0, (int) Math.ceil(28 * scale)};
+    }
+
     @Override
     public void startNativeWindowDrag(int x, int y) {
         final JFrame frame = findTopFrame();
         if (frame == null) {
             return;
         }
+        long now = System.currentTimeMillis();
+        if (isTitleBarDoubleClick(lastTitleBarPress, lastTitleBarPressX, lastTitleBarPressY, now, x, y)) {
+            lastTitleBarPress = 0;
+            toggleMaximizeNativeWindow();
+            return;
+        }
+        lastTitleBarPress = now;
+        lastTitleBarPressX = x;
+        lastTitleBarPressY = y;
         // use the real screen mouse position rather than the CN1 pointer coordinate: the CN1
         // coordinate is relative to the (about-to-move) content pane, which would feed back
         java.awt.PointerInfo pi = java.awt.MouseInfo.getPointerInfo();
@@ -15451,10 +15496,71 @@ public class JavaSEPort extends CodenameOneImplementation {
         editingInProgress = l;
         currentlyEditingField = cmp;
         currentSwingEditor = tf;
+        bindMenuShortcutEditKeys(tf);
         if (keyboardController != null && keyboardController.isEnabled() && getScreenCoordinates() != null) {
             keyboardController.editingStarted(cmp, constraint);
         }
         new Thread(l).start();
+    }
+
+    /// Select All, Cut, Copy and Paste on the platform's menu shortcut key (Command on a
+    /// Mac). The look and feel binds them to Control, so in a Mac simulator Command-A typed
+    /// into a field reached the window's menu bar instead of the field.
+    static void bindMenuShortcutEditKeys(javax.swing.text.JTextComponent tf) {
+        int mask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMask();
+        InputMap input = tf.getInputMap();
+        input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_A, mask), javax.swing.text.DefaultEditorKit.selectAllAction);
+        input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_C, mask), javax.swing.text.DefaultEditorKit.copyAction);
+        input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_X, mask), javax.swing.text.DefaultEditorKit.cutAction);
+        input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_V, mask), javax.swing.text.DefaultEditorKit.pasteAction);
+    }
+
+    /// @inheritDoc
+    ///
+    /// On the AWT thread, where the Swing editor lives; queued after the edit start, which
+    /// puts the caret at 0 as its last step.
+    @Override
+    public void selectAllNativeEditorText(final Component c) {
+        if (!isEditingText(c)) {
+            return;
+        }
+        EventQueue.invokeLater(new Runnable() {
+            public void run() {
+                javax.swing.text.JTextComponent ed = currentSwingEditor;
+                if (ed != null && currentlyEditingField == c) {
+                    ed.selectAll();
+                }
+            }
+        });
+    }
+
+    /// @inheritDoc
+    @Override
+    public int[] getNativeEditorSelection(final Component c) {
+        if (!isEditingText(c)) {
+            return null;
+        }
+        final int[][] out = new int[1][];
+        Runnable r = new Runnable() {
+            public void run() {
+                javax.swing.text.JTextComponent ed = currentSwingEditor;
+                if (ed != null) {
+                    out[0] = new int[] {ed.getSelectionStart(), ed.getSelectionEnd()};
+                }
+            }
+        };
+        if (EventQueue.isDispatchThread()) {
+            r.run();
+        } else {
+            try {
+                EventQueue.invokeAndWait(r);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            } catch (java.lang.reflect.InvocationTargetException ex) {
+                return null;
+            }
+        }
+        return out[0];
     }
 
     @Override
@@ -25996,6 +26102,11 @@ public class JavaSEPort extends CodenameOneImplementation {
         /// canvas. Returns true when the event was consumed for resizing. No-op in every other mode.
         private boolean handleDesktopEdgeResize(MouseEvent e) {
             if (!isDesktopCustomTitleBarMode()) {
+                return false;
+            }
+            JFrame top = findTopFrame();
+            if (top != null && !top.isUndecorated()) {
+                // a Mac window keeps its frame in this mode, and AppKit resizes it
                 return false;
             }
             java.awt.Component comp = e.getComponent();

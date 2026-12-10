@@ -457,6 +457,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 .system("Copy", Command.DESKTOP_ROLE_COPY, 'c', AppMenus.CMD, null)
                 .system("Paste", Command.DESKTOP_ROLE_PASTE, 'v', AppMenus.CMD, null);
         viewMenu(m, null);
+        windowMenu(m);
         helpMenu(m);
         m.install(f);
         f.show();
@@ -506,6 +507,20 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     // the files of the device itself, which a file opened from the device is written back through
     private LocalStorageProvider deviceStorage() {
         return storage instanceof LocalStorageProvider ? (LocalStorageProvider) storage : new LocalStorageProvider();
+    }
+
+    /// The open file's title, or null when none is open.
+    ///
+    /// #### Returns
+    ///
+    /// the title
+    // the sheets in the open workbook, for the menu tests
+    int openSheetCount() {
+        return openDoc == null ? -1 : PartEditors.sheetCount(openDoc.editor);
+    }
+
+    String openDocTitle() {
+        return openDoc == null ? null : openDoc.file.getTitle();
     }
 
     private void newFile(PartKind kind) {
@@ -581,12 +596,16 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     }
 
     private void appMenu(AppMenus m, final Form f) {
+        // Services, Hide Others and Show All are AppKit's own on the Mac (the native port adds
+        // them to this menu); the roles below are the same entries on Windows, Linux and the web
         m.menu("Quantum Office")
                 .system("About Quantum Office", Command.DESKTOP_ROLE_ABOUT, (char) 0, 0, () -> about())
                 .separator()
-                .item("Assistant Settings...", ',', AppMenus.CMD, () -> AiSetup.show(f))
+                .system("Settings...", Command.DESKTOP_ROLE_SETTINGS, ',', AppMenus.CMD, () -> AiSetup.show(f))
                 .item("Default App...", () -> DefaultApps.showSettings())
                 .separator()
+                .system("Hide Quantum Office", Command.DESKTOP_ROLE_HIDE_APP, 'h', AppMenus.CMD,
+                        () -> Display.getInstance().minimizeApplication())
                 .system("Quit Quantum Office", Command.DESKTOP_ROLE_QUIT, 'q', AppMenus.CMD,
                         () -> Display.getInstance().exitApplication());
     }
@@ -605,32 +624,90 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
         m.end()
                 .item("Open...", 'o', AppMenus.CMD, this::openFile);
+        final List<String> recent = deviceStorage().recentPaths();
+        if (!recent.isEmpty()) {
+            m.submenu("Open Recent");
+            for (int i = 0; i < Math.min(10, recent.size()); i++) {
+                final String path = recent.get(i);
+                m.item(path.substring(path.lastIndexOf('/') + 1), () -> {
+                    String problem = openPath(path);
+                    if (problem != null) {
+                        Dialog.show("Cannot open", problem, "OK", null);
+                    }
+                });
+            }
+            m.end();
+        }
         if (doc == null && storage instanceof com.codenameone.office.storage.CloudProvider) {
             // an invitation to someone's encrypted drive session opens a new editor
             m.item("Join Encrypted Session...", (char) 0, 0, () -> joinDriveSession(null));
         }
-        m
-                .separator();
+        m.separator();
         if (doc != null) {
             // the registered host commands, so the menu, the command search and the MCP
             // tools run one and the same thing
             CommandSet set = doc.commands;
-            m.command(set, "file.save", 's', AppMenus.CMD)
-                    .submenu("Download as");
+            m.command(set, "file.close", "Close", 'w', AppMenus.CMD)
+                    .command(set, "file.save", "Save", 's', AppMenus.CMD).enabledWhen(() -> doc.edited)
+                    .item("Duplicate", 's', AppMenus.CMD | AppMenus.SHIFT,
+                            () -> doc.saveCopy(doc.file.getTitle() + " copy"))
+                    .item("Rename...", () -> doc.shell.startRename())
+                    .item("Move To...", doc::moveTo)
+                    .enabledWhen(() -> storage instanceof com.codenameone.office.storage.CloudProvider)
+                    .submenu("Revert To")
+                    .command(set, "file.recover", "Last Opened", (char) 0, 0)
+                    .command(set, "file.versions", "Browse All Versions...", (char) 0, 0)
+                    .end()
+                    .separator()
+                    .submenu("Export To");
             for (final String[] fmt : Imports.exportFormats(doc.editor.getKind())) {
-                m.command(set, HostCommands.exportId(fmt[1]), (char) 0, 0);
+                m.command(set, HostCommands.exportId(fmt[1]), exportTitle(fmt[1]), (char) 0, 0);
             }
             m.end()
                     .separator()
-                    .command(set, "file.share", (char) 0, 0)
-                    // Cmd-I is Get Info on a Mac, except where a word processor's Italic has it
-                    .command(set, "file.info", doc.editor.getKind() == PartKind.DOCUMENT ? (char) 0 : 'i',
-                            AppMenus.CMD)
+                    .command(set, "file.share", "Share...", (char) 0, 0)
+                    .command(set, "file.print", "Print...", 'p', AppMenus.CMD)
                     .separator()
-                    .command(set, "file.close", 'w', AppMenus.CMD);
+                    // Cmd-I is Get Info on a Mac, except where a word processor's Italic has it
+                    .command(set, "file.info", "Get Info", doc.editor.getKind() == PartKind.DOCUMENT ? (char) 0 : 'i',
+                            AppMenus.CMD | (doc.editor.getKind() == PartKind.DOCUMENT ? 0 : AppMenus.ALT));
         } else {
             m.item("Connect to Server...", this::connectToServer);
         }
+    }
+
+    // a format's entry as Keynote and Pages name them: by the application a person knows
+    static String exportTitle(String ext) {
+        if ("pdf".equalsIgnoreCase(ext)) {
+            return "PDF...";
+        }
+        if ("docx".equalsIgnoreCase(ext) || "doc".equalsIgnoreCase(ext)) {
+            return "Word...";
+        }
+        if ("xlsx".equalsIgnoreCase(ext) || "xls".equalsIgnoreCase(ext)) {
+            return "Excel...";
+        }
+        if ("pptx".equalsIgnoreCase(ext) || "ppt".equalsIgnoreCase(ext)) {
+            return "PowerPoint...";
+        }
+        if ("odt".equalsIgnoreCase(ext) || "ods".equalsIgnoreCase(ext) || "odp".equalsIgnoreCase(ext)
+                || "odg".equalsIgnoreCase(ext)) {
+            return "OpenDocument (." + ext + ")...";
+        }
+        StringBuilder up = new StringBuilder();
+        for (int i = 0; i < ext.length(); i++) {
+            char c = ext.charAt(i);
+            up.append(c >= 'a' && c <= 'z' ? (char) (c - 32) : c);
+        }
+        return up.append("...").toString();
+    }
+
+    // Window: AppKit draws its own on the Mac (Minimize, Zoom, Bring All to Front and the
+    // window list), so these are roles the native port leaves to it
+    private static void windowMenu(AppMenus m) {
+        m.menu("Window")
+                .system("Minimize", Command.DESKTOP_ROLE_MINIMIZE, 'm', AppMenus.CMD,
+                        () -> Display.getInstance().minimizeApplication());
     }
 
     private void viewMenu(AppMenus m, final OpenDoc doc) {
@@ -650,11 +727,35 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             final DocumentView view = doc.documentView();
             if (view != null) {
                 m.separator()
+                        .item("Actual Size", '0', AppMenus.CMD, () -> {
+                            view.setFitWidth(false);
+                            view.setZoom(1f);
+                        })
                         .item("Zoom In", '=', AppMenus.CMD, () -> zoom(view, 1.1f))
                         .item("Zoom Out", '-', AppMenus.CMD, () -> zoom(view, 1 / 1.1f))
-                        .item("Fit Width", '0', AppMenus.CMD, () -> view.setFitWidth(true));
+                        .item("Zoom to Fit Width", '9', AppMenus.CMD, () -> view.setFitWidth(true));
+            } else {
+                m.separator()
+                        .command(doc.commands, "view.zoomIn", "Zoom In", '=', AppMenus.CMD)
+                        .command(doc.commands, "view.zoomOut", "Zoom Out", '-', AppMenus.CMD);
             }
-            m.separator().command(doc.commands, "view.customizeToolbar", (char) 0, 0);
+            // the panes beside the content, as Keynote's View menu lists its sidebars
+            m.separator()
+                    .command(doc.commands, "view.outline", "Outline", (char) 0, 0)
+                    .command(doc.commands, "view.sorter", "Light Table", (char) 0, 0)
+                    .command(doc.commands, "view.notes", "Presenter Notes", (char) 0, 0)
+                    .command(doc.commands, "view.formulas", "Show Formulas", (char) 0, 0)
+                    .command(doc.commands, "view.gridlines", "Gridlines", (char) 0, 0)
+                    .command(doc.commands, "view.guides", "Guides", (char) 0, 0);
+            m.separator().command(doc.commands, "view.customizeToolbar", "Customize Toolbar...", (char) 0, 0)
+                    .system("Enter Full Screen", Command.DESKTOP_ROLE_FULL_SCREEN, (char) 0, 0,
+                            CN.isFullScreenSupported() ? () -> {
+                                if (CN.isInFullScreenMode()) {
+                                    CN.exitFullScreen();
+                                } else {
+                                    CN.requestFullScreen();
+                                }
+                            } : null);
             // A Markdown or other markup document has three panes, and the Mac menu bar is where
             // a desktop user looks for them; the tool strip alone kept them on the View tab.
             final com.codenameone.office.edit.MarkupPane pane = PartEditors.markupPane(doc.editor);
@@ -676,7 +777,18 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     }
 
     private static void helpMenu(AppMenus m) {
-        m.menu("Help")
+        helpMenu(m, null);
+    }
+
+    // Help: on the Mac, AppKit puts its search field at the top of this menu; Search Commands
+    // finds and runs any of the editor's commands by name
+    private static void helpMenu(AppMenus m, final CommandSet cmds) {
+        m.menu("Help");
+        if (cmds != null) {
+            m.item("Search Commands...", '/', AppMenus.CMD,
+                    () -> com.codenameone.office.commands.TellMe.show(cmds)).separator();
+        }
+        m
                 .item("Quantum Office Help", () -> Display.getInstance()
                         .execute("https://www.codenameone.com/developer-guide/"))
                 .item("Report a Problem", () -> Display.getInstance()
@@ -788,6 +900,16 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             return target != null ? target.getStorageName() : storage.getName();
         }
 
+        // the folder a device file is in, else the storage's name, for the rename popover
+        String where() {
+            String p = localPath();
+            if (p != null && p.lastIndexOf('/') > 0) {
+                String folder = p.substring(0, p.lastIndexOf('/'));
+                return folder.substring(folder.lastIndexOf('/') + 1) + " \u2014 " + storageName();
+            }
+            return storageName();
+        }
+
         void info() {
             com.codenameone.office.edit.FileInfo.of(file, editor, localPath(), storageName()).show();
         }
@@ -822,6 +944,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 shell.setSaveStatus("Edited");
             }
             com.codenameone.office.ui.DocumentWindow.edited(form);
+            AppMenus menus = AppMenus.of(form);
+            if (menus != null) {
+                // Save is enabled now
+                menus.sync();
+            }
             if (pending != null) {
                 pending.cancel();
                 pending = null;
@@ -934,6 +1061,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     com.codenameone.office.search.LocalSearch.get().update(target.getId(), file, false);
                     edited = false;
                     shell.setSaveStatus("Saved to " + target.getStorageName());
+                    AppMenus saved = AppMenus.of(form);
+                    if (saved != null) {
+                        saved.sync();
+                    }
                     com.codenameone.office.ui.DocumentWindow.saved(form, localPath());
                     return;
                 }
@@ -1002,6 +1133,39 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             } catch (IOException ex) {
                 Dialog.show("Cannot save a copy", ex.getMessage(), "OK", null);
             }
+        }
+
+        // File > Move To: on a drive, into a folder the person picks. Written there first and
+        // only then taken from where it was, so a failure leaves the file where it is
+        void moveTo() {
+            if (!(storage instanceof com.codenameone.office.storage.CloudProvider)) {
+                return;
+            }
+            final com.codenameone.office.storage.CloudProvider cloud =
+                    (com.codenameone.office.storage.CloudProvider) storage;
+            com.codenameone.office.storage.FolderPicker.pick(cloud, folder -> {
+                try {
+                    String t = shell.getTitle().length() > 0 ? shell.getTitle() : file.getTitle();
+                    file.setTitle(t);
+                    file.setPartData(file.getRoot().getId(), editor.save());
+                    byte[] bytes = file.toBytes();
+                    String moved = folder == null ? cloud.save(null, t, bytes)
+                            : cloud.saveInto(folder, t + com.codenameone.office.storage.CloudProvider.EXTENSION, bytes);
+                    String old = fileId[0];
+                    if (old != null && !old.equals(moved)) {
+                        cloud.delete(old);
+                    }
+                    fileId[0] = moved;
+                    edited = false;
+                    shell.setSaveStatus("Moved");
+                    AppMenus menus = AppMenus.of(form);
+                    if (menus != null) {
+                        menus.sync();
+                    }
+                } catch (IOException ex) {
+                    Dialog.show("Cannot move", ex.getMessage(), "OK", null);
+                }
+            });
         }
 
         // printed as the PDF it exports to; where the platform cannot print, that PDF is offered
@@ -1324,10 +1488,19 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     @Override
                     public void rename(String title) {
                         file.setTitle(title);
-                        f.setTitle(title);
+                        if (AppMenus.hasNativeMenuBar() && !HomeScreen.isNarrow()
+                                && !f.getToolbar().isWindowTitleBar()) {
+                            // the window's own title; where the form's bar shows, its title is
+                            // the shell's top bar, which setTitle would replace with a label
+                            f.setTitle(title);
+                        }
                         current.set(editor, title);
+                        // a rename is the file's, now: saving writes it under the new name and
+                        // takes the old one away (StorageProvider.saveAs), as the Finder would
                         doc.edited();
+                        doc.save();
                         com.codenameone.office.ui.DocumentWindow.renamed(f, doc.localPath());
+                        doc.shell.setLocation(doc.where());
                     }
 
                     @Override
@@ -1363,6 +1536,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                         });
                     }
                 });
+        doc.shell.setLocation(doc.where());
         doc.shell.setSaveStatus(id == null ? "Not saved yet" : "Saved to " + storage.getName());
         // the window's file and unsaved dot (a Mac title's proxy icon and folder menu)
         com.codenameone.office.ui.DocumentWindow.opened(f, doc.localPath());
@@ -1423,22 +1597,58 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
 
         AppMenus m = new AppMenus();
+        final CommandSet cmds = doc.commands;
         appMenu(m, f);
         fileMenu(m, doc);
+        final DocumentView sel = view;
         m.menu("Edit")
-                .item("Undo", 'z', AppMenus.CMD, doc::undo)
+                .item("Undo", 'z', AppMenus.CMD, doc::undo).enabledWhen(() -> commandOn(cmds, "edit.undo"))
                 .item("Redo", 'z', AppMenus.CMD | AppMenus.SHIFT, doc::redo)
+                .enabledWhen(() -> commandOn(cmds, "edit.redo"))
                 .separator()
                 .system("Cut", Command.DESKTOP_ROLE_CUT, 'x', AppMenus.CMD,
-                        view == null ? null : view::cutSelection)
+                        view == null ? (cmds.get("edit.cut") == null ? null : () -> cmds.run("edit.cut", null))
+                                : view::cutSelection)
+                .enabledWhen(() -> AppMenus.editingText() || (sel != null ? sel.getSelection() != null
+                        : commandOn(cmds, "edit.cut")))
                 .system("Copy", Command.DESKTOP_ROLE_COPY, 'c', AppMenus.CMD,
-                        view == null ? null : view::copySelection)
+                        view == null ? (cmds.get("edit.copy") == null ? null : () -> cmds.run("edit.copy", null))
+                                : view::copySelection)
+                .enabledWhen(() -> AppMenus.editingText() || (sel != null ? sel.getSelection() != null
+                        : commandOn(cmds, "edit.copy")))
                 .system("Paste", Command.DESKTOP_ROLE_PASTE, 'v', AppMenus.CMD,
-                        view == null ? null : view::pasteClipboard);
+                        view == null ? (cmds.get("edit.paste") == null ? null : () -> cmds.run("edit.paste", null))
+                                : view::pasteClipboard)
+                .enabledWhen(() -> AppMenus.editingText() || AppMenus.clipboardFull() && commandOn(cmds, "edit.paste"))
+                // a sheet's values without the source's formats, as Paste and Match Style is
+                .command(cmds, "edit.pasteValues", "Paste and Match Style", 'v', AppMenus.CMD | AppMenus.ALT
+                        | AppMenus.SHIFT)
+                .command(cmds, "edit.delete", "Delete", (char) 0, 0);
         if (view != null) {
-            m.item("Select All", 'a', AppMenus.CMD, view::selectAll);
+            m.system("Select All", Command.DESKTOP_ROLE_SELECT_ALL, 'a', AppMenus.CMD, view::selectAll);
+        } else {
+            m.command(cmds, "edit.selectAll", "Select All", 'a', AppMenus.CMD);
         }
-        viewMenu(m, doc);
+        m.separator().submenu("Find")
+                .command(cmds, "edit.find", "Find...", 'f', AppMenus.CMD)
+                .command(cmds, "edit.replace", "Find and Replace...", 'f', AppMenus.CMD | AppMenus.ALT)
+                .command(cmds, "edit.goTo", "Go to Cell...", 'g', AppMenus.CMD | AppMenus.ALT)
+                .end();
+        if (cmds.get("review.spelling") != null) {
+            // the word processor's proofreader (com.codename1.spellcheck), as Pages lists it
+            m.submenu("Spelling and Grammar")
+                    .command(cmds, "review.spelling", "Check Document Now", ';', AppMenus.CMD)
+                    .end();
+        }
+        if (Display.getInstance().isCharacterPaletteSupported()) {
+            // the system's Character Viewer; AppKit's own entry is suppressed so it shows once
+            m.separator().item("Emoji & Symbols", () -> Display.getInstance().showCharacterPalette());
+        }
+        if (view != null) {
+            // a text selection or a typed word changes what Cut, Copy and the commands offer
+            final AppMenus caretMenus = m;
+            view.addCaretListener(e -> caretMenus.sync());
+        }
         m.menu("Insert");
         if (view != null) {
             final DocumentView v = view;
@@ -1446,6 +1656,21 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     .item("Table...", () -> com.codenameone.office.edit.DocInserts.askTable(v))
                     .item("Link...", 'k', AppMenus.CMD, () -> com.codenameone.office.edit.DocInserts.link(v))
                     .item("Today's Date", () -> com.codenameone.office.edit.DocInserts.date(v))
+                    .separator();
+        } else {
+            m.command(cmds, "insert.image", "Image...", (char) 0, 0)
+                    .command(cmds, "insert.chart", "Chart...", (char) 0, 0)
+                    .command(cmds, "chart.insert", "Chart...", (char) 0, 0)
+                    .command(cmds, "insert.textBox", "Text Box", (char) 0, 0)
+                    .command(cmds, "cell.insertFunction", "Function...", (char) 0, 0)
+                    .command(cmds, "cell.comment", "Comment", 'm', AppMenus.CMD | AppMenus.ALT)
+                    .submenu("Shape")
+                    .command(cmds, "insert.rect", "Rectangle", (char) 0, 0)
+                    .command(cmds, "insert.ellipse", "Ellipse", (char) 0, 0)
+                    .command(cmds, "insert.triangle", "Triangle", (char) 0, 0)
+                    .command(cmds, "insert.line", "Line", (char) 0, 0)
+                    .command(cmds, "insert.arrow", "Arrow", (char) 0, 0)
+                    .end()
                     .separator();
         }
         m.submenu("Live Part");
@@ -1459,21 +1684,21 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             final DocumentView v = view;
             m.separator().item("Comment", 'm', AppMenus.CMD | AppMenus.ALT, () -> ToolStrips.comment(v));
             formatMenu(m, v, strips);
-        }
-        final com.codename1.presentation.SlideView slides = EditorTools.slideView(editor);
-        if (slides != null) {
-            m.separator()
-                    .item("New Slide", 'm', AppMenus.CMD | AppMenus.SHIFT,
-                            () -> ToolStrips.addSlide(slides, slides.getModel()))
-                    .item("Text Box", slides::addTextBox);
-            m.menu("Slide")
-                    .item("Duplicate Slide", () -> {
-                        slides.getModel().duplicateSlide(slides.getSlideIndex());
-                        slides.setSlideIndex(slides.getSlideIndex() + 1);
-                    })
-                    .item("Delete Slide", () -> ToolStrips.deleteSlide(slides, slides.getModel()))
-                    .separator()
-                    .item("Present", '\n', AppMenus.CMD, () -> ToolStrips.present(slides.getModel(), slides.getSlideIndex()));
+        } else {
+            m.menu("Format").submenu("Font")
+                    .command(cmds, "format.bold", "Bold", 'b', AppMenus.CMD)
+                    .command(cmds, "format.italic", "Italic", 'i', AppMenus.CMD)
+                    .command(cmds, "format.underline", "Underline", 'u', AppMenus.CMD)
+                    .command(cmds, "format.font", "Font...", 't', AppMenus.CMD)
+                    .command(cmds, "format.size", "Size...", (char) 0, 0)
+                    .command(cmds, "format.color", "Color...", (char) 0, 0)
+                    .end()
+                    .submenu("Text")
+                    .command(cmds, "format.bullets", "Bulleted List", '8', AppMenus.CMD | AppMenus.SHIFT)
+                    .command(cmds, "format.numbering", "Numbered List", '7', AppMenus.CMD | AppMenus.SHIFT)
+                    .command(cmds, "format.lineSpacing", "Line Spacing...", (char) 0, 0)
+                    .end()
+                    .command(cmds, "edit.clearFormat", "Clear Formatting", (char) 0, 0);
         }
         final com.codename1.ui.table.DataGrid grid = EditorTools.grid(editor);
         if (grid != null) {
@@ -1481,23 +1706,89 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             for (final String[] fmt : ToolStrips.numberFormats()) {
                 m.item(fmt[0], () -> ToolStrips.format(grid, fmt[1]));
             }
-            m.end();
+            m.end()
+                    .command(cmds, "cell.merge", "Merge Cells", (char) 0, 0)
+                    .command(cmds, "cell.unmerge", "Unmerge Cells", (char) 0, 0);
+            m.menu("Table")
+                    .command(cmds, "row.insertAbove", "Insert Row Above", (char) 0, 0)
+                    .command(cmds, "row.insertBelow", "Insert Row Below", (char) 0, 0)
+                    .command(cmds, "column.insertLeft", "Insert Column Left", (char) 0, 0)
+                    .command(cmds, "column.insertRight", "Insert Column Right", (char) 0, 0)
+                    .separator()
+                    .command(cmds, "row.delete", "Delete Row", (char) 0, 0)
+                    .command(cmds, "column.delete", "Delete Column", (char) 0, 0)
+                    .separator()
+                    .command(cmds, "row.hide", "Hide Rows", (char) 0, 0)
+                    .command(cmds, "row.unhide", "Unhide Rows", (char) 0, 0)
+                    .command(cmds, "column.hide", "Hide Columns", (char) 0, 0)
+                    .command(cmds, "column.unhide", "Unhide Columns", (char) 0, 0)
+                    .command(cmds, "column.autoFit", "Fit Column to Contents", (char) 0, 0)
+                    .separator()
+                    .command(cmds, "data.sortAsc", "Sort Ascending", (char) 0, 0)
+                    .command(cmds, "data.sortDesc", "Sort Descending", (char) 0, 0)
+                    .command(cmds, "data.filter", "Filter by This Cell", (char) 0, 0)
+                    .command(cmds, "data.clearFilter", "Show All Rows", (char) 0, 0);
+            m.menu("Sheet")
+                    .command(cmds, "sheet.new", "New Sheet", (char) 0, 0)
+                    .command(cmds, "sheet.duplicate", "Duplicate Sheet", (char) 0, 0)
+                    .command(cmds, "sheet.rename", "Rename Sheet...", (char) 0, 0)
+                    .command(cmds, "sheet.color", "Tab Color...", (char) 0, 0)
+                    .separator()
+                    .command(cmds, "sheet.moveLeft", "Move Sheet Left", (char) 0, 0)
+                    .command(cmds, "sheet.move", "Move Sheet Right", (char) 0, 0)
+                    .separator()
+                    .command(cmds, "sheet.protect", "Protect Sheet...", (char) 0, 0)
+                    .command(cmds, "sheet.delete", "Delete Sheet", (char) 0, 0);
+        }
+        // Arrange: what has a stacking order -- a slide's objects and a drawing's shapes
+        if (cmds.get("arrange.front") != null || cmds.get("arrange.back") != null) {
+            m.menu("Arrange")
+                    .command(cmds, "arrange.front", "Bring to Front", 'f', AppMenus.CMD | AppMenus.SHIFT)
+                    .command(cmds, "arrange.back", "Send to Back", 'b', AppMenus.CMD | AppMenus.SHIFT)
+                    .separator()
+                    .command(cmds, "arrange.group", "Group", 'g', AppMenus.CMD | AppMenus.ALT)
+                    .command(cmds, "edit.duplicate", "Duplicate", 'd', AppMenus.CMD);
+        }
+        viewMenu(m, doc);
+        final com.codename1.presentation.SlideView slides = EditorTools.slideView(editor);
+        if (slides != null) {
+            m.menu("Slide")
+                    .item("Play Slideshow", 'p', AppMenus.CMD | AppMenus.ALT,
+                            () -> ToolStrips.present(slides.getModel(), slides.getSlideIndex()))
+                    .item("Play from Start", '\n', AppMenus.CMD | AppMenus.ALT,
+                            () -> ToolStrips.present(slides.getModel(), 0))
+                    .item("Play Recording", () -> play(slides, false, true))
+                    .enabledWhen(() -> slides.getModel().getPresentation().hasRecording())
+                    .item("Rehearse Slideshow", () -> play(slides, true, false))
+                    .command(cmds, "slide.hide", "Skip Slide", (char) 0, 0)
+                    .separator()
+                    .item("New Slide", 'n', AppMenus.CMD | AppMenus.SHIFT,
+                            () -> ToolStrips.addSlide(slides, slides.getModel()))
+                    .item("Duplicate Slide", () -> {
+                        slides.getModel().duplicateSlide(slides.getSlideIndex());
+                        slides.setSlideIndex(slides.getSlideIndex() + 1);
+                    })
+                    .item("Delete Slide", () -> ToolStrips.deleteSlide(slides, slides.getModel()))
+                    .separator()
+                    .command(cmds, "slide.layout", "Layout...", (char) 0, 0)
+                    .command(cmds, "slide.background", "Background...", (char) 0, 0)
+                    .command(cmds, "slide.transition", "Transition...", (char) 0, 0)
+                    .command(cmds, "slide.size", "Slide Size...", (char) 0, 0)
+                    .separator()
+                    .item("Text Box", slides::addTextBox);
         }
         m.menu("Tools");
         if (strips.getCommands() != null) {
-            final CommandSet cmds = strips.getCommands();
-            m.item("Search Commands...", '/', AppMenus.CMD,
-                    () -> com.codenameone.office.commands.TellMe.show(cmds)).separator();
             // the user's key bindings, from Customize the keyboard
-            com.codenameone.office.commands.Customizations.install(f, cmds);
+            com.codenameone.office.commands.Customizations.install(f, strips.getCommands());
         }
         // Cmd-J is Justify, as in Word, so the assistant takes Cmd-Shift-J
         m.item("Assistant", 'j', AppMenus.CMD | AppMenus.SHIFT, () -> new AiPanel(tools).show(f))
                 .item("Scripts...", () -> ScriptConsole.show(f, file, editor, scripting, installFunctions))
-                .separator()
-                .item("Assistant Settings...", () -> AiSetup.show(f))
-                .item("Default App...", () -> DefaultApps.showSettings());
-        helpMenu(m);
+                .command(cmds, "tools.autocorrect", "AutoCorrect...", (char) 0, 0)
+                .command(cmds, "tools.customizeKeyboard", "Customize Keyboard...", (char) 0, 0);
+        windowMenu(m);
+        helpMenu(m, strips.getCommands());
         m.install(f);
         f.show();
         strips.refresh();
@@ -1506,24 +1797,16 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         CN.callSerially(focus::requestFocus);
     }
 
+    // Format, grouped as Pages groups it: Font, Text (alignment and direction), Paragraph
     private void formatMenu(AppMenus m, final DocumentView v, final ToolStrips tools) {
-        m.menu("Format")
+        m.menu("Format").submenu("Font")
                 .item("Bold", 'b', AppMenus.CMD, () -> fmt(v, DocFormat.BOLD, tools))
                 .item("Italic", 'i', AppMenus.CMD, () -> fmt(v, DocFormat.ITALIC, tools))
                 .item("Underline", 'u', AppMenus.CMD, () -> fmt(v, DocFormat.UNDERLINE, tools))
                 .item("Strikethrough", 'x', AppMenus.CMD | AppMenus.SHIFT, () -> fmt(v, DocFormat.STRIKE, tools))
-                .separator()
-                .submenu("Paragraph Style");
-        for (int i = 0; i < DocFormat.styleCount(); i++) {
-            final int n = i;
-            char key = i == 0 ? '0' : i >= 2 && i <= 4 ? (char) ('1' + i - 2) : (char) 0;
-            m.item(DocFormat.styleLabel(i), key, AppMenus.CMD | AppMenus.ALT, () -> {
-                DocFormat.setStyle(v, n);
-                tools.refresh();
-            });
-        }
-        m.end().submenu("Align");
-        String[] labels = {"Left", "Center", "Right", "Justify"};
+                .end()
+                .submenu("Text");
+        String[] labels = {"Align Left", "Center", "Align Right", "Justify"};
         String[] aligns = {com.codename1.wordprocessing.Paragraph.LEFT, com.codename1.wordprocessing.Paragraph.CENTER,
             com.codename1.wordprocessing.Paragraph.RIGHT, com.codename1.wordprocessing.Paragraph.JUSTIFY};
         char[] keys = {'l', 'e', 'r', 'j'};
@@ -1536,12 +1819,22 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 tools.refresh();
             });
         }
-        m.end()
+        m.separator()
                 .item("Right to Left Paragraph", () -> {
                     v.setParagraphDirection(!v.isRightToLeftAtCaret());
                     tools.refresh();
                 })
-                .separator()
+                .end()
+                .submenu("Paragraph");
+        for (int i = 0; i < DocFormat.styleCount(); i++) {
+            final int n = i;
+            char key = i == 0 ? '0' : i >= 2 && i <= 4 ? (char) ('1' + i - 2) : (char) 0;
+            m.item(DocFormat.styleLabel(i), key, AppMenus.CMD | AppMenus.ALT, () -> {
+                DocFormat.setStyle(v, n);
+                tools.refresh();
+            });
+        }
+        m.separator()
                 .item("Bulleted List", '8', AppMenus.CMD | AppMenus.SHIFT, () -> {
                     DocFormat.toggleList(v, com.codename1.wordprocessing.Paragraph.BULLET);
                     tools.refresh();
@@ -1549,7 +1842,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 .item("Numbered List", '7', AppMenus.CMD | AppMenus.SHIFT, () -> {
                     DocFormat.toggleList(v, com.codename1.wordprocessing.Paragraph.NUMBERED);
                     tools.refresh();
-                });
+                })
+                .end();
     }
 
     private static void fmt(DocumentView v, int attr, ToolStrips tools) {
@@ -1608,6 +1902,21 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         f.show();
         subTools.refresh();
         CN.callSerially(sub.getComponent()::requestFocus);
+    }
+
+    // whether an editor command can run now; true when the editor has no such command, so
+    // an entry without one is left to its own action
+    private static boolean commandOn(CommandSet cmds, String id) {
+        com.codenameone.office.commands.OfficeCommand c = cmds.get(id);
+        return c == null || c.isEnabled();
+    }
+
+    // the Slide menu's Rehearse (the presenter's view: next slide, notes and the clock) and
+    // Play Recording (the deck's recorded narration from the start) go through the same
+    // Presenting entry point as Play Slideshow, so they get its windows, control bar and clock
+    private static void play(com.codename1.presentation.SlideView slides, boolean rehearse, boolean recording) {
+        com.codenameone.office.edit.Presenting.start(slides.getModel(),
+                recording ? 0 : slides.getSlideIndex(), rehearse);
     }
 
     private static void insert(PartEditor editor, PartKind k) {

@@ -71,9 +71,10 @@ public class FileInfoTest {
         FileInfo info = FileInfo.of(file, ed, path, storage.getName());
         assertEquals("Report", info.get(FileInfo.NAME));
         assertEquals("Document", info.get(FileInfo.KIND));
-        assertEquals(path, info.get(FileInfo.PATH));
+        assertEquals(path, info.get(FileInfo.WHERE), "a local file's place is its full path");
         assertEquals("2.0 KB", info.get(FileInfo.SIZE));
-        assertEquals(storage.getName(), info.get(FileInfo.LOCATION));
+        assertEquals(null, info.get("Location"), "said once, as Where");
+        assertEquals(null, info.get("Path"));
         assertFalse("Unknown".equals(info.get(FileInfo.MODIFIED)));
         assertEquals("3", info.get("Words"));
         assertEquals("13", info.get("Characters"));
@@ -93,9 +94,12 @@ public class FileInfoTest {
         FileInfo info = FileInfo.of(file, ed, null, "Google Drive");
         assertEquals("Presentation", info.get(FileInfo.KIND));
         assertEquals(String.valueOf(before + 2), info.get("Slides"));
-        assertEquals("Not saved on this device", info.get(FileInfo.PATH));
-        assertEquals("Not saved yet", info.get(FileInfo.SIZE));
-        assertEquals("Google Drive", info.get(FileInfo.LOCATION));
+        assertEquals("Google Drive", info.get(FileInfo.WHERE));
+        assertEquals(null, info.get(FileInfo.SIZE), "no size row for a file not on disk");
+        assertEquals(null, info.get(FileInfo.MODIFIED), "no Unknown dates");
+        for (String[] r : info.getRows()) {
+            assertFalse("Unknown".equals(r[1]), "no row prints Unknown: " + r[0]);
+        }
         assertNull(info.get("Words"));
     }
 

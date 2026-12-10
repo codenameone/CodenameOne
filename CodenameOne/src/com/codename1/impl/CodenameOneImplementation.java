@@ -728,6 +728,28 @@ public abstract class CodenameOneImplementation {
         return isNativeEditorVisible(c);
     }
 
+    /// Selects the whole text of the native editor editing `c`. Does nothing when `c` is not
+    /// being edited or the port has no native editor. See `com.codename1.ui.TextArea#selectAll()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the text component being edited
+    public void selectAllNativeEditorText(Component c) {
+    }
+
+    /// The selection of the native editor editing `c`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the text component being edited
+    ///
+    /// #### Returns
+    ///
+    /// the start and end offsets, or null when `c` is not being edited or the port cannot tell
+    public int[] getNativeEditorSelection(Component c) {
+        return null;
+    }
+
     /// Called when TextArea text is changed.  Can be used by the native
     /// implementation to trigger an update to the native editor if in async edit
     /// mode.
@@ -5533,6 +5555,21 @@ public abstract class CodenameOneImplementation {
     /// An empty array clears the regions. Ports with native event tracking can use this
     /// to start an OS window drag before dispatching a component pointer event.
     public void setNativeWindowTitleBarRegions(Component toolbar, int[] regions) {
+    }
+
+    /// Whether the platform has a character viewer (emoji and symbols) that
+    /// [#showCharacterPalette()] can open. False by default.
+    ///
+    /// #### Returns
+    ///
+    /// true when the palette can be shown
+    public boolean isCharacterPaletteSupported() {
+        return false;
+    }
+
+    /// Opens the platform's character viewer, which types the character picked into the
+    /// focused text. Does nothing where [#isCharacterPaletteSupported()] is false.
+    public void showCharacterPalette() {
     }
 
     /// Returns reserved title-bar space for an integrated custom Toolbar, in component pixels.

@@ -223,6 +223,15 @@ public final class LocalStorageProvider implements StorageProvider {
         return dir + "look-" + Integer.toHexString(path.hashCode()) + ".bin";
     }
 
+    /// The files opened lately, newest first, for File > Open Recent.
+    ///
+    /// #### Returns
+    ///
+    /// their paths
+    public List<String> recentPaths() {
+        return recent();
+    }
+
     private List<String> recent() {
         List<String> out = new ArrayList<String>();
         String index = dir + RECENT;

@@ -28,7 +28,6 @@ import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
-import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.office.model.PartKind;
@@ -124,7 +123,9 @@ public final class EditorShell {
     private Container topBar;
     private final Label saveStatus = new Label("", "SaveStatus");
     private final Label statusLeft = new Label("", "StatusText");
-    private final TextField title;
+    private final Button title;
+    private final Host host;
+    private String location;
 
     /// Builds the frame on a form whose center is the editor.
     ///
@@ -144,23 +145,24 @@ public final class EditorShell {
         tile.setTooltip(kind.getAppName() + ": all files");
         tile.setAccessibilityText("All files");
         tile.addActionListener(e -> host.home());
-        title = new TextField(fileTitle);
-        title.setUIID("DocTitle");
-        title.setColumns(Math.max(12, Math.min(40, fileTitle.length() + 2)));
-        title.addActionListener(e -> {
-            String t = title.getText().trim();
-            if (t.length() > 0) {
-                host.rename(t);
-            }
-        });
+        // The name is the window's title, as Keynote and Pages draw it: one line in the middle of
+        // the bar, and a click on it opens the rename popover. It was an editable field once, and
+        // a double click (the way a Mac user selects a word) wiped it.
+        title = new Button(fileTitle, "DocTitle");
+        title.setName("docTitle");
+        title.setFocusable(false);
+        title.setTooltip("Rename");
+        title.setAccessibilityText("Rename " + fileTitle);
+        title.addActionListener(e -> startRename());
+        this.host = host;
         final boolean narrow = HomeScreen.isNarrow();
-        Container titleBlock = BoxLayout.encloseY(title, saveStatus);
+        Container titleBlock = BoxLayout.encloseXCenter(title, saveStatus);
         // a phone reaches all files through the side menu, so the title gets the tile's room
-        Container west = narrow ? BoxLayout.encloseXCenter(titleBlock) : BoxLayout.encloseXCenter(tile, titleBlock);
+        Container west = narrow ? titleBlock : BoxLayout.encloseXCenter(tile);
         Container east;
         if (host instanceof EmbeddedHost) {
             // a part opened from inside a document: one way out, which keeps the changes
-            title.setEditable(false);
+            title.setEnabled(false);
             tile.setTooltip("Back to the document");
             tile.setAccessibilityText("Back to the document");
             Button done = Shell.button("Done", FontImage.MATERIAL_CHECK, "ShareButton", e -> host.home());
@@ -191,9 +193,14 @@ public final class EditorShell {
         top.add(narrow ? BorderLayout.CENTER : BorderLayout.WEST, west);
         top.add(BorderLayout.EAST, east);
         topBar = top;
-        Container brand = Branding.header();
-        if (brand != null && !narrow) {
-            top.add(BorderLayout.CENTER, brand);
+        if (!narrow) {
+            // centred on the window, not on what is left between the sides
+            ((BorderLayout) top.getLayout()).setCenterBehavior(BorderLayout.CENTER_BEHAVIOR_CENTER_ABSOLUTE);
+            top.add(BorderLayout.CENTER, titleBlock);
+            Container brand = Branding.header();
+            if (brand != null) {
+                west.add(brand);
+            }
         }
 
         // every editor but the drawing one (which carries its own tool bar) has a command bar
@@ -220,7 +227,11 @@ public final class EditorShell {
             status.add(BorderLayout.EAST, hint);
         }
 
-        if ((narrow || !AppMenus.hasNativeMenuBar()) && form.getToolbar() != null) {
+        // A Mac window in the custom title-bar mode has no title of its own: the toolbar is the
+        // title bar, beside the traffic lights, and the file's name goes there once, as Keynote
+        // and Pages draw it
+        boolean titleBar = form.getToolbar() != null && form.getToolbar().isWindowTitleBar();
+        if ((narrow || titleBar || !AppMenus.hasNativeMenuBar()) && form.getToolbar() != null) {
             // one bar wherever the form's bar shows (a phone, a tablet, a browser): the menu
             // button, then the file's name and actions, instead of the form's title repeating
             // the name above them
@@ -302,8 +313,10 @@ public final class EditorShell {
     ///
     /// - `text`: the state
     public void setSaveStatus(String text) {
-        if (!text.equals(saveStatus.getText())) {
-            saveStatus.setText(text);
+        // after the name, as a Mac window title reads: "Plans \u2014 Edited"
+        String shown = text.length() == 0 ? "" : "\u2014 " + text;
+        if (!shown.equals(saveStatus.getText())) {
+            saveStatus.setText(shown);
             saveStatus.getParent().revalidateLater();
         }
     }
@@ -327,5 +340,38 @@ public final class EditorShell {
     /// the title
     public String getTitle() {
         return title.getText().trim();
+    }
+
+    /// Says where the file is, for the rename popover's Where row.
+    ///
+    /// #### Parameters
+    ///
+    /// - `where`: the folder or storage, or null when it has no place yet
+    public void setLocation(String where) {
+        location = where;
+    }
+
+    /// Opens the rename popover under the name, as File > Rename does.
+    public void startRename() {
+        if (!title.isEnabled() || title.getComponentForm() == null) {
+            return;
+        }
+        RenamePopover.show(title, getTitle(), location, name -> {
+            setTitle(name);
+            host.rename(name);
+        });
+    }
+
+    /// Shows a new name in the title area.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name
+    public void setTitle(String name) {
+        title.setText(name);
+        title.setAccessibilityText("Rename " + name);
+        if (title.getParent() != null) {
+            title.getParent().revalidateLater();
+        }
     }
 }

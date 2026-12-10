@@ -266,6 +266,28 @@ public class MacImplementation extends IOSImplementation {
         });
     }
 
+    private boolean characterPaletteClaimed;
+
+    /// @inheritDoc
+    ///
+    /// An application asks before it lists its own Emoji & Symbols entry, so the first
+    /// question also takes the entry from AppKit, which otherwise adds a second one to any
+    /// menu titled Edit.
+    @Override
+    public boolean isCharacterPaletteSupported() {
+        if (!characterPaletteClaimed) {
+            characterPaletteClaimed = true;
+            macNative.macCharacterPalette(false);
+        }
+        return true;
+    }
+
+    /// @inheritDoc
+    @Override
+    public void showCharacterPalette() {
+        macNative.macCharacterPalette(true);
+    }
+
     /// @inheritDoc
     @Override
     public int[] getNativeWindowTitleBarInsets(com.codename1.ui.Component toolbar) {
@@ -357,6 +379,29 @@ public class MacImplementation extends IOSImplementation {
             String text, int initiatingKeycode) {
         nameEditingWindow(cmp);
         super.editString(cmp, maxSize, constraint, text, initiatingKeycode);
+    }
+
+    /// @inheritDoc
+    ///
+    /// The AppKit session is the editor, so its selection is the one Cut, Copy and typing use.
+    @Override
+    public void selectAllNativeEditorText(com.codename1.ui.Component c) {
+        if (isEditingText(c)) {
+            macNative.macTextInputSelectAll();
+        }
+    }
+
+    /// @inheritDoc
+    @Override
+    public int[] getNativeEditorSelection(com.codename1.ui.Component c) {
+        if (!isEditingText(c)) {
+            return null;
+        }
+        long packed = macNative.macTextInputSelection();
+        if (packed < 0) {
+            return null;
+        }
+        return new int[] {(int) (packed >>> 32), (int) (packed & 0xffffffffL)};
     }
 
     /// @inheritDoc

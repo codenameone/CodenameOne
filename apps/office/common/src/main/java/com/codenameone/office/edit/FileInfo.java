@@ -27,14 +27,6 @@ import com.codename1.io.FileSystemStorage;
 import com.codename1.l10n.SimpleDateFormat;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.Workbook;
-import com.codename1.ui.Button;
-import com.codename1.ui.Container;
-import com.codename1.ui.Dialog;
-import com.codename1.ui.Display;
-import com.codename1.ui.Label;
-import com.codename1.ui.layouts.BorderLayout;
-import com.codename1.ui.layouts.BoxLayout;
-import com.codename1.ui.layouts.GridLayout;
 import com.codename1.wordprocessing.Paragraph;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.VersionStore;
@@ -49,19 +41,20 @@ public final class FileInfo {
     public static final String NAME = "Name";
     /// The row naming its kind.
     public static final String KIND = "Kind";
-    /// The row with its full path.
-    public static final String PATH = "Path";
+    /// The row saying where the file is: the full path of a file on this device, else the
+    /// storage's name. One row, as the Finder's "Where", rather than a path and a location
+    /// that said the same thing twice.
+    public static final String WHERE = "Where";
     /// The row with its size on disk.
     public static final String SIZE = "Size";
     /// The row with when it was first saved.
     public static final String CREATED = "Created";
     /// The row with when it was last saved.
     public static final String MODIFIED = "Modified";
-    /// The row naming the storage it is in.
-    public static final String LOCATION = "Location";
 
     private final List<String[]> rows = new ArrayList<String[]>();
     private final String path;
+    private com.codenameone.office.model.PartKind kind = com.codenameone.office.model.PartKind.DOCUMENT;
 
     private FileInfo(String path) {
         this.path = path;
@@ -81,9 +74,10 @@ public final class FileInfo {
     /// the rows
     public static FileInfo of(OfficeFile file, PartEditor editor, String path, String location) {
         FileInfo info = new FileInfo(path);
+        info.kind = editor.getKind();
         info.add(NAME, file.getTitle());
         info.add(KIND, editor.getKind().getLabel());
-        info.add(PATH, path == null ? "Not saved on this device" : path);
+        info.add(WHERE, path != null ? path : location);
         long size = -1;
         long modified = 0;
         if (path != null) {
@@ -93,7 +87,9 @@ public final class FileInfo {
                 modified = fs.getLastModified(path);
             }
         }
-        info.add(SIZE, size < 0 ? "Not saved yet" : size(size));
+        if (size >= 0) {
+            info.add(SIZE, size(size));
+        }
         long created = 0;
         for (VersionStore.Version v : file.getVersions()) {
             if (created == 0 || v.time < created) {
@@ -103,14 +99,21 @@ public final class FileInfo {
         if (created == 0) {
             created = modified;
         }
-        info.add(CREATED, date(created));
-        info.add(MODIFIED, date(modified));
-        info.add(LOCATION, location);
+        if (created > 0) {
+            info.add(CREATED, date(created));
+        }
+        if (modified > 0) {
+            info.add(MODIFIED, date(modified));
+        }
         info.stats(editor);
         return info;
     }
 
+    // a row with no value is left out rather than printed as "Unknown", as the Finder does
     private void add(String label, String value) {
+        if (value == null || value.length() == 0) {
+            return;
+        }
         rows.add(new String[]{label, value});
     }
 
@@ -176,7 +179,7 @@ public final class FileInfo {
     }
 
     private static String date(long time) {
-        return time <= 0 ? "Unknown" : new SimpleDateFormat("MMM d, yyyy h:mm a").format(new Date(time));
+        return new SimpleDateFormat("MMM d, yyyy h:mm a").format(new Date(time));
     }
 
     /// The value of a row.
@@ -208,27 +211,6 @@ public final class FileInfo {
 
     /// Shows the panel.
     public void show() {
-        Container grid = new Container(new GridLayout(rows.size(), 2));
-        for (String[] r : rows) {
-            Label l = new Label(r[0], "InfoLabel");
-            Label v = new Label(r[1], "InfoValue");
-            v.setName("info:" + r[0]);
-            grid.add(l).add(v);
-        }
-        Container body = new Container(new BorderLayout());
-        body.add(BorderLayout.CENTER, grid);
-        final Dialog d = new Dialog("Get Info", new BorderLayout());
-        if (path != null) {
-            Button copy = new Button("Copy Path");
-            copy.setName("info:copyPath");
-            copy.addActionListener(e -> Display.getInstance().copyToClipboard(path));
-            body.add(BorderLayout.SOUTH, BoxLayout.encloseX(copy));
-        }
-        Button close = new Button("Done");
-        close.addActionListener(e -> d.dispose());
-        d.add(BorderLayout.CENTER, body);
-        d.add(BorderLayout.SOUTH, BoxLayout.encloseXRight(close));
-        d.setDisposeWhenPointerOutOfBounds(true);
-        d.show();
+        com.codenameone.office.ui.InfoPanel.show(kind, get(NAME), getRows(), path);
     }
 }

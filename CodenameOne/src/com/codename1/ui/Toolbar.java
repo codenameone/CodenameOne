@@ -2696,6 +2696,20 @@ public class Toolbar extends Container {
         }
     }
 
+    /// Whether this toolbar is the window's title bar: a desktop form in the `custom`
+    /// `desktop.titleBar` mode, where the native window draws no title of its own and the
+    /// toolbar sits beside the window controls (the traffic lights on a Mac). An application
+    /// puts the document's name into the toolbar's title component in that case, rather than
+    /// drawing a second bar under it. False on mobile and in every other mode.
+    ///
+    /// #### Returns
+    ///
+    /// true when the toolbar is the window's title bar
+    public boolean isWindowTitleBar() {
+        Form form = getComponentForm();
+        return form != null && !(form instanceof Dialog) && form.isDesktopToolbarTitle();
+    }
+
     private boolean applyingTitleInsets;
     private int[] laidOutTitleInsets;
     private boolean nativeTitleBarInsetsActive;

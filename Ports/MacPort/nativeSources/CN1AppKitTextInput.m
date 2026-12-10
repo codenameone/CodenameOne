@@ -449,6 +449,31 @@ void CN1MacTextInputSetText(NSString *text) {
     session.selectedRange = NSMakeRange(caret, 0);
 }
 
+/// TextArea.selectAll() reaching the live session. Hopped to the main queue, after the
+/// session start the same editString queued there, so the start's caret-at-end does not
+/// undo it.
+JAVA_VOID com_codename1_impl_mac_MacNative_macTextInputSelectAll__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        CN1MacTextInputSession *session = [CN1MacTextInputSession sharedSession];
+        if (!session.active || session.markedRange.location != NSNotFound) {
+            return;
+        }
+        session.selectionAnchor = 0;
+        session.selectedRange = NSMakeRange(0, session.text.length);
+        CN1MacTextInputNotifySelection(session.selectedRange);
+    });
+}
+
+/// The live session's selection, start in the high word and end in the low; -1 without one.
+JAVA_LONG com_codename1_impl_mac_MacNative_macTextInputSelection___R_long(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject) {
+    CN1MacTextInputSession *session = [CN1MacTextInputSession sharedSession];
+    if (!session.active) {
+        return -1;
+    }
+    NSRange r = session.selectedRange;
+    return (((JAVA_LONG)r.location) << 32) | (JAVA_LONG)NSMaxRange(r);
+}
+
 /// Starts an editing session for the legacy TextField / TextArea path.
 ///
 /// Called from the shared editStringAt native. Unlike startTextInput, which the

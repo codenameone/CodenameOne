@@ -70,6 +70,9 @@ public final class Graphics {
     private Paint paint;
     private Font current = Font.getDefaultFont();
     private Object nativeGraphics;
+    /// True for the graphics of a mutable image (`Image#getGraphics()`): nothing a port overlays
+    /// on the screen, a native text editor above all, is in what it draws.
+    boolean offscreenImage;
     private Object[] nativeGraphicsState;
     private float scaleX = 1;
     private float scaleY = 1;
