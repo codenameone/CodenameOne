@@ -505,7 +505,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     private final Map<OfficeFile, SaveTarget> targets = new java.util.IdentityHashMap<OfficeFile, SaveTarget>();
 
     // the files of the device itself, which a file opened from the device is written back through
-    LocalStorageProvider deviceStorage() {
+    final LocalStorageProvider deviceStorage() {
         return storage instanceof LocalStorageProvider ? (LocalStorageProvider) storage : new LocalStorageProvider();
     }
 
