@@ -30,7 +30,7 @@ import java.io.IOException;
 /// This is the transport the line protocols (SMTP, IMAP, POP3, XMPP, IRC) are
 /// written against, so that one implementation of each runs both in a client
 /// application and on the Codename One backend. On a device the connection
-/// comes from [Socket#open(String, int, int, boolean)]; on the backend it is
+/// comes from `Socket.open(String, int, int, boolean)`; on the backend it is
 /// `com.codename1.backend.Tcp`.
 ///
 /// A connection is used by one thread at a time. Every method blocks.

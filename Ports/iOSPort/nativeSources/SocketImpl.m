@@ -119,6 +119,12 @@ static void _resume() {
     // "TLS is required from now on", not "the handshake succeeded": a bad
     // certificate or host name surfaces as an error on that first I/O, and the
     // connection is closed then. Nothing is ever sent in the clear after this.
+#if TARGET_OS_WATCH
+    // watchOS has no CFNetwork SSL stream properties; isTlsSupported() is
+    // false there, so this is only reached by a caller that did not ask.
+    errorMessage = @"TLS sockets are not supported on watchOS";
+    return NO;
+#else
     NSDictionary *settings = [NSDictionary dictionaryWithObjectsAndKeys:
             host, (BRIDGE_CAST NSString *)kCFStreamSSLPeerName,
             nil];
@@ -131,6 +137,7 @@ static void _resume() {
         return NO;
     }
     return YES;
+#endif
 }
 
 -(BOOL)isInputShutdown{

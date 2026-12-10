@@ -28,7 +28,7 @@
 /// [com.codename1.mail.smtp.SmtpConnection] talks to.
 ///
 /// The protocol classes read and write through a [StreamConnector]. On a
-/// device that is [SocketConnector], a [com.codename1.io.Socket] that can
+/// device that is `SocketConnector`, a `com.codename1.io.Socket` that can
 /// switch to TLS; on the server it is a TCP connection. The same code runs on
 /// both, so a fix to the IMAP client reaches both.
 ///

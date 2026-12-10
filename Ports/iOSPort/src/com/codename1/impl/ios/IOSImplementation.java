@@ -16280,7 +16280,7 @@ public class IOSImplementation extends CodenameOneImplementation {
     
     @Override
     public boolean isSocketTlsAvailable() {
-        return true;
+        return !isWatch();
     }
 
     @Override

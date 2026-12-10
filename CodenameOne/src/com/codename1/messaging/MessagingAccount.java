@@ -28,7 +28,7 @@ import com.codename1.util.EasyThread;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -85,7 +85,7 @@ public abstract class MessagingAccount {
     /// - `capabilities`: what the service can do beyond list, read and send
     protected MessagingAccount(String name, Capability... capabilities) {
         this.name = name;
-        Set<Capability> caps = EnumSet.noneOf(Capability.class);
+        Set<Capability> caps = new HashSet<Capability>();
         Collections.addAll(caps, capabilities);
         this.capabilities = Collections.unmodifiableSet(caps);
     }

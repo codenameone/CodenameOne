@@ -30,7 +30,7 @@ import java.io.IOException;
 /// upgrades it to TLS itself, through [StreamConnection#startTls(String)], so
 /// implicit TLS and STARTTLS share one path.
 ///
-/// On a device, [SocketConnector] opens a `com.codename1.io.Socket`. The server
+/// On a device, `SocketConnector` opens a `com.codename1.io.Socket`. The server
 /// supplies its own, which also honours a custom certificate authority.
 @com.codename1.impl.SharedWithBackend
 public interface StreamConnector {
