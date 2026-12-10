@@ -703,17 +703,17 @@ public final class Metrics {
     private static double runtimeReading(int which) {
         switch (which) {
             case RUNTIME_HEAP_LIMIT:
-                return com.codename1.impl.backend.RuntimeGauges.heapLimit();
+                return RuntimeGauges.heapLimit();
             case RUNTIME_THREADS:
-                return com.codename1.impl.backend.RuntimeGauges.threadCount();
+                return RuntimeGauges.threadCount();
             case RUNTIME_CLASSES:
-                return com.codename1.impl.backend.RuntimeGauges.classCount();
+                return RuntimeGauges.classCount();
             case RUNTIME_CPUS:
-                return com.codename1.impl.backend.RuntimeGauges.cpuCount();
+                return RuntimeGauges.cpuCount();
             case RUNTIME_GC_COUNT:
-                return com.codename1.impl.backend.RuntimeGauges.gcCount();
+                return RuntimeGauges.gcCount();
             default:
-                return com.codename1.impl.backend.RuntimeGauges.gcTime();
+                return RuntimeGauges.gcTime();
         }
     }
 
