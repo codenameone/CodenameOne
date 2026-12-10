@@ -3828,6 +3828,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-10T01:01:11+00:00"
+      },
+      "devto": {
+        "id": 5227831,
+        "url": "https://dev.to/codenameone/let-your-agent-freeze-time-in-the-simulator-and-run-the-phones-own-ai-model-2l4m",
+        "syndicated_at": "2026-12-10T04:12:46+00:00"
       }
     }
   }
