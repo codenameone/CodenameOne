@@ -25,21 +25,19 @@ package com.codename1.presentation;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.media.Media;
 import com.codename1.media.MediaManager;
-import com.codename1.ui.Button;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
-import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
 import com.codename1.ui.Font;
 import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
+import com.codename1.ui.TopLevelContainer;
 import com.codename1.ui.animations.AnimationTime;
 import com.codename1.ui.animations.Motion;
 import com.codename1.ui.chart.Chart;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.geom.Dimension;
-import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.Layout;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.util.EventDispatcher;
@@ -105,6 +103,12 @@ public class SlideShow extends Container {
     // the temporary file the playing narration segment was written to, or null
     private String narrationFile;
     private static int tempCounter;
+    // the show this one mirrors (a presenter view of an audience show), or null
+    private SlideShow leader;
+    // what a key asking to leave the show runs, or null
+    private ActionListener<ActionEvent> exitListener;
+    // the clips playing in place on the current slide
+    private final java.util.List<PlayingClip> clipsPlaying = new java.util.ArrayList<PlayingClip>();
 
     /// A slide show of a presentation, on its first visible slide.
     ///
@@ -246,6 +250,9 @@ public class SlideShow extends Container {
     ///
     /// false at the end of the presentation
     public boolean next() {
+        if (leader != null) {
+            return leader.next();
+        }
         stopRecording();
         Slide s = current();
         if (s == null) {
@@ -274,6 +281,9 @@ public class SlideShow extends Container {
     ///
     /// false at the start of the presentation
     public boolean previous() {
+        if (leader != null) {
+            return leader.previous();
+        }
         stopRecording();
         Slide s = current();
         if (s == null) {
@@ -304,9 +314,80 @@ public class SlideShow extends Container {
         if (slideIndex < 0 || slideIndex >= presentation.slides.size()) {
             throw new IndexOutOfBoundsException("slide " + slideIndex);
         }
+        if (leader != null) {
+            leader.goTo(slideIndex);
+            return;
+        }
         stopRecording();
         finishMotions();
         show(slideIndex, 0, false);
+    }
+
+    /// Makes this show a view of another: it shows whatever slide and build the other shows,
+    /// and moving through it (keys, taps, `next()`) moves the other. A presenter view on a
+    /// second display follows the audience's show this way, and the other's recorded
+    /// narration keeps playing while it is followed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `other`: the show to follow, or null to stop following
+    public void follow(SlideShow other) {
+        leader = other;
+        if (other != null) {
+            other.addSlideListener(new Follower(this, other));
+            mirror(other);
+        }
+    }
+
+    private void mirror(SlideShow other) {
+        if (other.index != index || other.step != step) {
+            finishMotions();
+            show(other.index, other.step, false);
+        }
+    }
+
+    // mirrors the leader into the follower as long as the follower still follows it
+    private static final class Follower implements ActionListener<ActionEvent> {
+        private final SlideShow follower;
+        private final SlideShow other;
+
+        Follower(SlideShow follower, SlideShow other) {
+            this.follower = follower;
+            this.other = other;
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ev) {
+            if (follower.leader == other) { //NOPMD CompareObjectsWithEquals - the show followed is an identity
+                follower.mirror(other);
+            }
+        }
+    }
+
+    /// Sets what Escape runs: the host's way out of the show, back to the editor. A show
+    /// always has a way out by the keyboard once this is set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener, or null
+    public void setExitListener(ActionListener<ActionEvent> l) {
+        exitListener = l;
+    }
+
+    /// Moves to the first visible slide.
+    public void first() {
+        int n = nextVisible(-1, 1);
+        if (n >= 0) {
+            goTo(n);
+        }
+    }
+
+    /// Moves to the last visible slide.
+    public void last() {
+        int n = nextVisible(presentation.slides.size(), -1);
+        if (n >= 0) {
+            goTo(n);
+        }
     }
 
     /// Whether the presentation carries a narration recorded over it, as Keynote's "Record
@@ -449,6 +530,10 @@ public class SlideShow extends Container {
 
     private void show(int i, int atStep, boolean animate) {
         Slide old = current();
+        if (i != index) {
+            stopClips();
+            trims.clear();
+        }
         index = i;
         step = atStep;
         Slide s = current();
@@ -469,6 +554,9 @@ public class SlideShow extends Container {
             startStep();
         }
         syncCharts();
+        if (old != s) { //NOPMD CompareObjectsWithEquals - a new slide, not an equal one
+            startClips(s);
+        }
         fire();
         repaint();
     }
@@ -498,6 +586,11 @@ public class SlideShow extends Container {
     /// transition is animating, and takes the others away.
     private void syncCharts() {
         removeAll();
+        for (PlayingClip c : clipsPlaying) {
+            if (c.video != null) {
+                add(c.video);
+            }
+        }
         Slide s = current();
         if (s != null && liveCharts && transition == null) {
             java.util.List<String> built = SlideAnimation.builtIds(s);
@@ -721,10 +814,15 @@ public class SlideShow extends Container {
     @Override
     protected void initComponent() {
         super.initComponent();
-        Form f = getComponentForm();
+        // a show full screen is in a desktop Window, which is not a Form: registered with the
+        // form alone, a show in a window never advanced on its own nor played a recording
+        TopLevelContainer f = getTopLevelContainer();
         if (f != null && !registered) {
             f.registerAnimated(this);
             registered = true;
+        }
+        if (clipsPlaying.isEmpty()) {
+            startClips(current());
         }
         if (startedAt == 0) {
             // only the first time: re-adding the show (a rotation, a form switch) keeps the
@@ -735,12 +833,13 @@ public class SlideShow extends Container {
 
     @Override
     protected void deinitialize() {
-        Form f = getComponentForm();
+        TopLevelContainer f = getTopLevelContainer();
         if (f != null && registered) {
             f.deregisterAnimated(this);
         }
         registered = false;
         stopRecording();
+        stopClips();
         super.deinitialize();
     }
 
@@ -760,6 +859,9 @@ public class SlideShow extends Container {
             if (stepMotion.isFinished()) {
                 stepMotion = null;
             }
+        }
+        for (int i = 0; i < trims.size(); i++) {
+            trims.get(i).run();
         }
         Slide s = current();
         if (recording != null) {
@@ -785,15 +887,54 @@ public class SlideShow extends Container {
 
     @Override
     public void keyReleased(int keyCode) {
-        int game = Display.getInstance().getGameAction(keyCode);
-        if (game == Display.GAME_RIGHT || game == Display.GAME_DOWN || game == Display.GAME_FIRE
-                || keyCode == ' ') {
+        int action = keyAction(keyCode, Display.getInstance().getGameAction(keyCode));
+        if (action == KEY_NEXT) {
             next();
-        } else if (game == Display.GAME_LEFT || game == Display.GAME_UP) {
+        } else if (action == KEY_PREVIOUS) {
             previous();
+        } else if (action == KEY_FIRST) {
+            first();
+        } else if (action == KEY_LAST) {
+            last();
+        } else if (action == KEY_EXIT && exitListener != null) {
+            exitListener.actionPerformed(new ActionEvent(this, keyCode));
         } else {
             super.keyReleased(keyCode);
         }
+    }
+
+    static final int KEY_NONE = 0;
+    static final int KEY_NEXT = 1;
+    static final int KEY_PREVIOUS = 2;
+    static final int KEY_FIRST = 3;
+    static final int KEY_LAST = 4;
+    static final int KEY_EXIT = 5;
+
+    /// What a key does in a show, as Keynote's keys do: Right, Down, Space, Page Down and
+    /// Return go forward; Left, Up, Page Up, Backspace and Delete go back; Home and End jump
+    /// to the first and last slide; Escape leaves. Ports send the paging keys differently --
+    /// the desktop simulator its AWT key code (33 to 36, which are also the codes of the
+    /// characters they stand in for), the Mac port the AppKit function-key character -- so
+    /// both are read. Before this only the arrows moved a show.
+    static int keyAction(int keyCode, int game) {
+        if (keyCode == 27) {
+            return KEY_EXIT;
+        }
+        if (game == Display.GAME_RIGHT || game == Display.GAME_DOWN || game == Display.GAME_FIRE
+                || keyCode == ' ' || keyCode == 10 || keyCode == 13 || keyCode == 34 || keyCode == 0xF72D) {
+            return KEY_NEXT;
+        }
+        if (game == Display.GAME_LEFT || game == Display.GAME_UP || keyCode == 8 || keyCode == 127
+                || keyCode == 33 || keyCode == 0xF72C || keyCode == 0xF728) {
+            return KEY_PREVIOUS;
+        }
+        if (keyCode == 36 || keyCode == 0xF729) {
+            return KEY_FIRST;
+        }
+        if (keyCode == 35 || keyCode == 0xF72B) {
+            return KEY_LAST;
+        }
+        return KEY_NONE;
     }
 
     @Override
@@ -937,25 +1078,6 @@ public class SlideShow extends Container {
         }
     }
 
-    private static final class CloseClip implements ActionListener {
-        private final Media media;
-        private final Dialog sheet;
-        private final String temp;
-
-        CloseClip(Media media, Dialog sheet, String temp) {
-            this.media = media;
-            this.sheet = sheet;
-            this.temp = temp;
-        }
-
-        @Override
-        public void actionPerformed(ActionEvent ev) {
-            media.cleanup();
-            deleteTemp(temp);
-            sheet.dispose();
-        }
-    }
-
     // Keeps a clip inside its trim: starts it at the trim's start, and at the trim's end, or
     // when the clip itself ends, starts it over when it loops or stops it when it does not
     static final class ClipTrim implements Runnable {
@@ -1018,35 +1140,131 @@ public class SlideShow extends Container {
         }
     }
 
-    // Plays a clip over the show in a sheet of its own; closing it, or the clip ending, returns
-    // to the slide. A platform that cannot play the format says so instead.
+    // A clip playing in place over its poster, with what it needs to be stopped.
+    private static final class PlayingClip {
+        final PictureElement clip;
+        final Media media;
+        final String temp;
+        final UITimer timer;
+        final Component video;
+
+        PlayingClip(PictureElement clip, Media media, String temp, UITimer timer, Component video) {
+            this.clip = clip;
+            this.media = media;
+            this.temp = temp;
+            this.timer = timer;
+            this.video = video;
+        }
+
+        void stop() {
+            if (timer != null) {
+                timer.cancel();
+            }
+            media.cleanup();
+            deleteTemp(temp);
+        }
+    }
+
+    /// True while a clip of the current slide plays in place.
+    ///
+    /// #### Returns
+    ///
+    /// true when a movie or sound of this slide is playing
+    public boolean isPlayingClip() {
+        for (PlayingClip c : clipsPlaying) {
+            if (c.media.isPlaying()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // stops every clip the show plays
+    private void stopClips() {
+        if (clipsPlaying.isEmpty()) {
+            return;
+        }
+        for (PlayingClip c : clipsPlaying) {
+            c.stop();
+            if (c.video != null && c.video.getParent() == this) { //NOPMD CompareObjectsWithEquals - this show
+                removeComponent(c.video);
+            }
+        }
+        clipsPlaying.clear();
+    }
+
+    // the clips of a slide that has just come in start, as Keynote starts a slide's movies
+    private void startClips(Slide s) {
+        if (s == null || leader != null || getTopLevelContainer() == null) {
+            // not on screen yet (initComponent starts them), or a view following another shows the posters; the audience's show plays the sound
+            return;
+        }
+        for (SlideElement e : s.elements) {
+            if (e instanceof PictureElement && ((PictureElement) e).isMedia()) {
+                play((PictureElement) e);
+            }
+        }
+    }
+
+    // Plays a clip in place, over its poster on the slide, inside its trim; a second click on
+    // a playing clip pauses it, a third resumes it. The poster is hidden while a movie shows,
+    // as statesNow hides every element a component stands over. A clip once played in a sheet
+    // over the show, which hid the slide and needed a Close.
     private void play(PictureElement clip) {
+        for (PlayingClip c : clipsPlaying) {
+            if (c.clip == clip) { //NOPMD CompareObjectsWithEquals - the element on the slide
+                if (c.media.isPlaying()) {
+                    c.media.pause();
+                } else {
+                    c.media.play();
+                }
+                return;
+            }
+        }
         final Media m;
         ClipTrim trim = new ClipTrim(clip);
         String[] temp = new String[1];
         try {
             m = openMedia(clip.media, trim.isTrimmed() ? trim.onEnd() : null, temp);
         } catch (IOException err) {
-            Dialog.show("Video", "This clip cannot be played here.", "OK", null);
+            com.codename1.io.Log.p("A clip cannot be played here: " + err.getMessage());
+            return;
+        } catch (RuntimeException err) {
+            // a platform without a player for the format: the poster stays
+            com.codename1.io.Log.e(err);
             return;
         }
         if (m == null) {
             return;
         }
-        final Dialog d = new Dialog(new BorderLayout());
-        Component video = m.getVideoComponent();
+        Component video = m.isVideo() ? m.getVideoComponent() : null;
         if (video != null) {
-            d.add(BorderLayout.CENTER, video);
+            video.putClientProperty("cn1$slideElement", clip);
+            add(video);
+            setShouldLayout(true);
+            revalidateLater();
         }
-        Button close = new Button("Close");
-        close.addActionListener(new CloseClip(m, d, temp[0]));
-        d.add(BorderLayout.SOUTH, close);
+        UITimer timer = null;
         if (trim.isTrimmed()) {
             trim.attach(m);
-            new UITimer(trim).schedule(200, true, d);
+            timer = new UITimer(trim);
+            TopLevelContainer top = getTopLevelContainer();
+            if (top instanceof Form) {
+                timer.schedule(200, true, (Form) top);
+            } else {
+                timer = null;
+                registerTrim(trim);
+            }
         }
+        clipsPlaying.add(new PlayingClip(clip, m, temp[0], timer, video));
         m.play();
-        d.showPacked(BorderLayout.CENTER, false);
+    }
+
+    // a trim in a show outside a Form (a desktop Window) is ticked by the show's own animation
+    private final java.util.List<ClipTrim> trims = new java.util.ArrayList<ClipTrim>();
+
+    private void registerTrim(ClipTrim t) {
+        trims.add(t);
     }
 
     /// The hyperlink a tap at a point of a slide follows: the first link in the text of the

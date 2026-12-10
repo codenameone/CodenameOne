@@ -27,15 +27,11 @@ import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
 import com.codename1.art.ArtEditor;
 import com.codename1.presentation.PresentationModel;
-import com.codename1.presentation.SlideShow;
 import com.codename1.presentation.SlideView;
 import com.codename1.spreadsheet.Sheet;
-import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
-import com.codename1.ui.Form;
-import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.wordprocessing.DocumentView;
@@ -530,37 +526,15 @@ public final class ToolStrips {
         present(model, 0);
     }
 
-    /// Plays the deck full screen from a slide; Escape or the back command returns to the editor.
+    /// Plays the deck full screen from a slide, with the presenter view on a second display
+    /// (see `Presenting`); Escape or the control bar's Exit returns to the editor.
     ///
     /// #### Parameters
     ///
     /// - `model`: the deck
     /// - `from`: the slide to start from
     public static void present(PresentationModel model, int from) {
-        final Form editorForm = CN.getCurrentForm();
-        final Form show = new Form("Presenting", new BorderLayout());
-        show.setUIID("SlideShowForm");
-        show.getToolbar().hideToolbar();
-        SlideShow s = new SlideShow(model.getPresentation());
-        show.add(BorderLayout.CENTER, s);
-        show.addKeyListener(27, e -> editorForm.showBack());
-        if (s.hasRecording()) {
-            // a deck with a recorded narration (Keynote's "Record Slideshow"): R plays it from
-            // the start, and moving through the show by hand stops it
-            show.addKeyListener('r', e -> s.playRecording());
-            show.addKeyListener('R', e -> s.playRecording());
-        }
-        show.setBackCommand(new com.codename1.ui.Command("Back") {
-            @Override
-            public void actionPerformed(com.codename1.ui.events.ActionEvent e) {
-                editorForm.showBack();
-            }
-        });
-        show.show();
-        if (from > 0) {
-            s.goTo(from);
-        }
-        s.requestFocus();
+        Presenting.start(model, from);
     }
 
     private static final String[] DRAWING_ESSENTIALS = {
