@@ -20,7 +20,6 @@ import argparse
 import json
 import os
 import re
-import concurrent.futures
 import subprocess
 import sys
 
@@ -55,6 +54,50 @@ def run(cmd, cwd, rounds):
     return best
 
 
+ALL = "kernels_all"
+
+
+def build_all(kernels, m2):
+    """Builds every kernel into target/kernels_all/kernels_all, the way
+    conformance_parparvm.sh builds the conformance programs."""
+    stage = os.path.join(HERE, "target", ALL + "-stage")
+    os.makedirs(stage, exist_ok=True)
+    with open(os.path.join(stage, ALL + ".py"), "w") as f:
+        f.write("pass\n")
+    cases = "".join(
+        '            case "%s": com.codename1.generated.python.py_%s.exec("__main__"); break;\n' % (k, k)
+        for k in kernels)
+    with open(os.path.join(stage, "PyBench.java"), "w") as f:
+        f.write("""package com.pybench;
+
+public class PyBench {
+    public static void main(String[] args) {
+        com.codename1.ui.Display.init(null);
+        com.codename1.generated.python.PythonModules.registerAll();
+        String[] rest = new String[args.length - 1];
+        System.arraycopy(args, 1, rest, 0, rest.length);
+        com.codename1.python.runtime.Py.setArgv(args[0], rest);
+        int status = 0;
+        com.codename1.python.runtime.Gil.enter();
+        try {
+            switch (args[0]) {
+%s            default: System.err.println("unknown kernel " + args[0]); status = 2;
+            }
+        } catch (com.codename1.python.runtime.PyException e) {
+            status = com.codename1.python.runtime.StdModules.exitStatus(e);
+        } finally {
+            com.codename1.python.runtime.StdModules.runExitHandlers();
+            com.codename1.python.runtime.Gil.exit();
+        }
+        System.exit(status);
+    }
+}
+""" % cases)
+    env = dict(os.environ, PY_MAIN="", PY_SOURCES=stage, PY_DRIVER=os.path.join(stage, "PyBench.java"),
+               PY_EXTRA_FILES=" ".join(os.path.join(HERE, "kernels", k + ".py") for k in kernels))
+    subprocess.run([os.path.join(HERE, "build_parparvm.sh"), ALL] + ([m2] if m2 else []), check=True, env=env)
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--fold":
         with open(sys.argv[2]) as f:
@@ -77,26 +120,19 @@ def main():
     failed = False
     report = {"python": subprocess.run([sys.executable, "--version"], stdout=subprocess.PIPE,
                                        universal_newlines=True).stdout.strip(), "kernels": {}}
+    # Every kernel goes into ONE native binary, built once, and the binary runs
+    # the kernel its first argument names. One -O3 ThinLTO build per kernel was
+    # most of the job and pushed it past its 120 minute timeout on every run.
+    # A kernel's measurement is still its own process, so compute time, wall
+    # time and peak RSS stay per kernel; only the binary is shared.
+    work = os.path.join(HERE, "target", ALL)
+    src = os.path.join(work, "src")
+    binary = os.path.join(work, ALL)
     if not a.no_build:
-        # Every kernel is built BEFORE anything is measured, two at a time. Built
-        # one by one between measurements, the eighteen builds were most of a
-        # ~90 minute job, and one slow runner pushed it past the 120 minute
-        # timeout while still making steady progress. Each build has its own
-        # target/<kernel> directory and only reads the Maven repository, so
-        # they are independent; two, because each translation takes a 4 GB
-        # heap and every C build already uses all cores. The measurements stay
-        # serial, on a machine no build is running on.
-        def build(k):
-            subprocess.run([os.path.join(HERE, "build_parparvm.sh"), k] + ([a.m2] if a.m2 else []), check=True,
-                           stdout=subprocess.DEVNULL)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            for done in pool.map(build, kernels):
-                pass
+        build_all(kernels, a.m2)
     for k in kernels:
-        work = os.path.join(HERE, "target", k)
-        src = os.path.join(work, "src")
         c = run([sys.executable, k + ".py"], src, a.rounds)
-        n = run([os.path.join(work, k)], src, a.rounds)
+        n = run([binary, k], src, a.rounds)
         same = c[3] == n[3]
         failed |= not same
         report["kernels"][k] = {
@@ -105,7 +141,7 @@ def main():
                        "peak_rss": round(n[2] / float(max(1, c[2])), 3)},
             "sides": {"cpython": {"compute_us": c[0], "wall_ms": int(c[1] * 1000), "peak_rss": c[2]},
                       "cn1_parparvm": {"compute_us": n[0], "wall_ms": int(n[1] * 1000), "peak_rss": n[2],
-                                       "binary_bytes": os.path.getsize(os.path.join(work, k))}}}
+                                       "binary_bytes": os.path.getsize(binary)}}}
         rows = [("CPython", c), ("ParparVM", n)]
         for name, path in impls:
             rows.append((name, run([path, k + ".py"], src, a.rounds)))

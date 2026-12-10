@@ -172,10 +172,10 @@ jobs:
     name: parparvm
     needs: [golden-plan, framework]
     runs-on: ubuntu-24.04
-    # Two native stages in sequence: the conformance binary (~25 min) and then
-    # one -O3 ThinLTO build per kernel, which alone ran past 35 min once the
-    # kernel set grew. 60 cancelled the job mid-measurement.
-    timeout-minutes: 120
+    # Two native builds in sequence: the conformance binary (~25 min) and ONE
+    # -O3 ThinLTO binary holding every kernel (parparvm_table.py). A build per
+    # kernel hit 120 minutes on every run once the set grew; keep it one binary.
+    timeout-minutes: 60
     env:
       PYBENCH_M2: ${{ github.workspace }}/m2
       CN1_DISPLAY: headless
