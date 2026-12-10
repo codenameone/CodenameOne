@@ -285,7 +285,35 @@ public final class OoxmlCrypto {
                 + major + "." + minor + ")");
     }
 
-    private static byte[] decryptAgile(byte[] info, byte[] pkg, String password) throws IOException {
+    /// The keys an agile encrypted package is read with, derived from its password.
+    static final class AgileKey {
+        byte[] secret;
+        byte[] keySalt;
+        byte[] hmacKey;
+        byte[] hmacValue;
+        String hash;
+
+        /// The IV of one 4096-byte segment of the package.
+        byte[] segmentIv(int n) {
+            byte[] index = {(byte) n, (byte) (n >> 8), (byte) (n >> 16), (byte) (n >> 24)};
+            return iv(hash, keySalt, index);
+        }
+
+        /// A fresh HMAC over the encrypted package, to be compared with [#hmacValue].
+        Hmac mac() {
+            return Hmac.create(hash, trim(hmacKey, Hash.create(hash).digestLength()));
+        }
+    }
+
+    /// Derives the keys of an agile `EncryptionInfo` stream from the password.
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream is not agile, is damaged, or the password is wrong
+    static AgileKey agileKey(byte[] info, String password) throws IOException {
+        if (info.length < 8 || ZipParts.u16(info, 2) != 4 || (ZipParts.u16(info, 0) != 4 && ZipParts.u16(info, 0) != 3)) {
+            throw new IOException("The document's encryption cannot be read a part at a time");
+        }
         String xml = StringUtil.newString(info, 8, info.length - 8);
         String keyData = element(xml, "keyData");
         String encKey = element(xml, "encryptedKey");
@@ -328,7 +356,22 @@ public final class OoxmlCrypto {
                 unb64(attr(integrity, "encryptedHmacKey")));
         byte[] hmacValue = decryptBlocks(secret, iv(keyHash, keySalt, HMAC_VALUE),
                 unb64(attr(integrity, "encryptedHmacValue")));
-        Hmac mac = Hmac.create(keyHash, trim(hmacKey, Hash.create(keyHash).digestLength()));
+        AgileKey k = new AgileKey();
+        k.secret = secret;
+        k.keySalt = keySalt;
+        k.hmacKey = hmacKey;
+        k.hmacValue = hmacValue;
+        k.hash = keyHash;
+        return k;
+    }
+
+    private static byte[] decryptAgile(byte[] info, byte[] pkg, String password) throws IOException {
+        AgileKey k = agileKey(info, password);
+        byte[] secret = k.secret;
+        byte[] keySalt = k.keySalt;
+        byte[] hmacValue = k.hmacValue;
+        String keyHash = k.hash;
+        Hmac mac = k.mac();
         byte[] tag = mac.doFinal(pkg);
         if (hmacValue.length < tag.length || !Hmac.constantTimeEquals(tag, trim(hmacValue, tag.length))) {
             throw new IOException("The document failed its integrity check: it was changed or damaged");

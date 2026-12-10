@@ -56,6 +56,8 @@ public final class ClipSource {
     private long fileLength;
     private long fileModified;
     private Fetch fetch;
+    // the encrypted package the file is, read a segment at a time, or null for a plain file
+    private EncryptedPackageFile encrypted;
 
     /// Brings a clip that is not on this device yet into a file, the first time it is
     /// played or saved: a clip a peer shares in a live session, downloaded to a cache file.
@@ -86,6 +88,23 @@ public final class ClipSource {
         this.fileModified = fileModified;
     }
 
+    @SuppressWarnings("PMD.ExcessiveParameterList")
+    ClipSource(EncryptedPackageFile encrypted, String name, long offset, int method, long compressed, long size,
+            long crc) {
+        this(encrypted.path(), name, offset, method, compressed, size, crc, -1, encrypted.modified());
+        this.encrypted = encrypted;
+    }
+
+    /// Whether the clip is read out of a password protected file, decrypting only its own
+    /// bytes when it is opened.
+    ///
+    /// #### Returns
+    ///
+    /// true for a clip in an encrypted package
+    public boolean isEncrypted() {
+        return encrypted != null;
+    }
+
     /// Points this source at where the same clip now is, after a save replaced the file it
     /// was read from. Every picture sharing this source, in the presentation and in its undo
     /// history, then reads the clip from its new place.
@@ -103,6 +122,8 @@ public final class ClipSource {
         crc = other.crc;
         fileLength = other.fileLength;
         fileModified = other.fileModified;
+        encrypted = other.encrypted;
+        fetch = other.fetch;
     }
 
     /// The file the clip is read from.
@@ -222,16 +243,18 @@ public final class ClipSource {
             moveTo(got);
             fetch = null;
         }
-        if (!fs.exists(file) || fs.getLength(file) != fileLength
+        if (encrypted != null ? !encrypted.unchanged() : !fs.exists(file) || fs.getLength(file) != fileLength
                 || fs.getLastModified(file) != fileModified) {
             throw changed();
         }
-        InputStream in = fs.openInputStream(file); // NOPMD CloseResource - returned to the caller, who closes it
+        InputStream in = encrypted != null ? encrypted.openAt(Math.max(0, offset)) : fs.openInputStream(file); // NOPMD CloseResource - returned to the caller, who closes it
         boolean ok = false;
         try {
             InputStream data; // NOPMD CloseResource - returned to the caller, who closes it
             if (offset >= 0) {
-                skipFully(in, offset);
+                if (encrypted == null) {
+                    skipFully(in, offset);
+                }
                 byte[] h = new byte[30];
                 readFully(in, h);
                 if (ZipParts.u32(h, 0) != 0x04034b50L) {

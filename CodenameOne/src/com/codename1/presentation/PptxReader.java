@@ -144,6 +144,15 @@ final class PptxReader {
         return r.run();
     }
 
+    /// Reads a password protected package file, leaving its movies and sounds in the
+    /// encrypted file: each is decrypted when it is played or saved.
+    static Presentation read(com.codename1.impl.office.EncryptedPackageFile pkg) throws IOException {
+        Map<String, ClipSource> media = new HashMap<String, ClipSource>();
+        PptxReader r = new PptxReader(ZipParts.readFile(pkg, KIND, ZipParts.MAX_TOTAL, PACKAGE_CEILING, media));
+        r.media.putAll(media);
+        return r.run();
+    }
+
     void warn(String s) {
         if (warnings.size() < MAX_WARNINGS) {
             warnings.add(s);

@@ -173,6 +173,10 @@ public class LazyDeckSaveTest {
 
     @Test
     public void passwordSaveStreamsEncryptsAndKeepsTheClipPlaying() throws Exception {
+        // what the app does when it starts: removes temporary files a crash left, and the
+        // plain copies older versions kept beside a protected deck
+        SealedSpool.sweep();
+        before = existing();
         String d = dir("lazy-locked");
         String path = deckFile(d, "deck.pptx");
         LocalStorageProvider device = new LocalStorageProvider(d);
@@ -196,16 +200,65 @@ public class LazyDeckSaveTest {
             Presentation back = Presentation.read(com.codename1.impl.office.PackageCrypto.unlock(saved, "s3cret"));
             assertArrayEquals(clip(), onlyClip(back).data(), "saved round " + round);
             assertEquals(round, back.getSlides().get(0).elements.size() - 1);
-            // the open deck plays its clip from the plain copy, not the encrypted file
+            // the open deck plays its clip decrypted on demand from the protected file itself
             Picture playing = onlyClip(ed.getModel().getPresentation());
             assertTrue(playing.isStreamed());
-            assertFalse(path.equals(playing.streamFile()));
+            assertEquals(path, playing.streamFile());
             assertArrayEquals(clip(), playing.data(), "round " + round);
+            assertNoPlainDeck(d);
         }
+        // reopened lazily with the password, the clip still decrypts from the file
+        Presentation lazy = Presentation.read(path, Presentation.Format.PPTX, "s3cret");
+        assertTrue(onlyClip(lazy).isStreamed());
+        assertArrayEquals(clip(), onlyClip(lazy).data());
         // and the app opens the unlocked package as a deck with its clip
         OfficeFile reopened = Imports.read("deck.pptx",
                 com.codename1.impl.office.PackageCrypto.unlock(readAll(path), "s3cret"));
         assertNotNull(reopened);
+        assertNoPlainDeck(d);
+        // a wrong password does not open it
+        boolean refused = false;
+        try {
+            Presentation.read(path, Presentation.Format.PPTX, "wrong");
+        } catch (java.io.IOException e) {
+            refused = true;
+        }
+        assertTrue(refused);
+    }
+
+    // the files other tests left in the shared home before this one started
+    private static java.util.Set<String> before = new java.util.HashSet<String>();
+
+    private static java.util.Set<String> existing() throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        java.util.Set<String> out = new java.util.HashSet<String>();
+        String[] dirs = {fs.getAppHomePath(), SealedSpool.tempDir()};
+        for (String dir : dirs) {
+            String[] names = fs.listFiles(dir);
+            for (int i = 0; names != null && i < names.length; i++) {
+                out.add(dir + names[i]);
+            }
+        }
+        return out;
+    }
+
+    // no file this test's saves and opens wrote, in the document folder, the app's home or its
+    // temporary directory, is a plain presentation package: a ZIP holding ppt/ entries
+    private static void assertNoPlainDeck(String docs) throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String[] dirs = {docs, fs.getAppHomePath(), SealedSpool.tempDir()};
+        for (String dir : dirs) {
+            String[] names = fs.listFiles(dir);
+            for (int i = 0; names != null && i < names.length; i++) {
+                String n = dir + names[i];
+                if (before.contains(n) || fs.isDirectory(n) || fs.getLength(n) < 4) {
+                    continue;
+                }
+                byte[] b = readAll(n);
+                boolean zip = b[0] == 'P' && b[1] == 'K' && b[2] == 3 && b[3] == 4;
+                assertFalse(zip && new String(b, "ISO-8859-1").indexOf("ppt/") >= 0, "plain deck left at " + n);
+            }
+        }
     }
 
     @Test

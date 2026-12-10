@@ -419,11 +419,41 @@ public final class ZipParts {
     /// - `IOException`: when the file cannot be read or is not a ZIP package
     public static Map<String, byte[]> readFile(String path, String kind, long maxTotal, long ceiling,
             Map<String, ClipSource> media) throws IOException {
+        return readFile(path, null, kind, maxTotal, ceiling, media);
+    }
+
+    /// Reads a password protected ZIP package as [#readFile(String, String, long, long, Map)]
+    /// reads a plain one: only the parts read are decrypted, and each sound or movie stays
+    /// in the encrypted file, decrypted when it is played or saved.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pkg`: the opened encrypted file
+    /// - `kind`: what the package is, for messages
+    /// - `maxTotal`: the decompressed budget for a small package
+    /// - `ceiling`: the most any package may decompress to
+    /// - `media`: receives a [ClipSource] per sound or movie
+    ///
+    /// #### Returns
+    ///
+    /// the entries by name
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the package cannot be read
+    public static Map<String, byte[]> readFile(EncryptedPackageFile pkg, String kind, long maxTotal, long ceiling,
+            Map<String, ClipSource> media) throws IOException {
+        return readFile(pkg.path(), pkg, kind, maxTotal, ceiling, media);
+    }
+
+    @SuppressWarnings("PMD.ExcessiveParameterList")
+    private static Map<String, byte[]> readFile(String path, EncryptedPackageFile pkg, String kind, long maxTotal,
+            long ceiling, Map<String, ClipSource> media) throws IOException {
         FileSystemStorage fs = FileSystemStorage.getInstance();
-        long length = fs.getLength(path);
+        long length = pkg != null ? pkg.length() : fs.getLength(path);
         long modified = fs.getLastModified(path);
         int tailLength = (int) Math.min(length, 22 + 65535);
-        byte[] tail = readAt(path, length - tailLength, tailLength);
+        byte[] tail = readAt(path, pkg, length - tailLength, tailLength);
         int end = findEndOfCentralDirectory(tail);
         if (end < 0) {
             throw new IOException("Not " + article(kind) + kind + ": the file is not a ZIP package");
@@ -440,7 +470,7 @@ public final class ZipParts {
         if (cdOffset + cdSize > length || cdSize > Integer.MAX_VALUE) {
             throw new IOException("The " + kind + " is damaged: bad central directory");
         }
-        byte[] d = readAt(path, cdOffset, (int) cdSize);
+        byte[] d = readAt(path, pkg, cdOffset, (int) cdSize);
         List<long[]> wanted = new ArrayList<long[]>();
         List<String> wantedNames = new ArrayList<String>();
         long packed = 0;
@@ -476,8 +506,8 @@ public final class ZipParts {
                     throw new IOException("The " + kind + " is damaged: truncated entry");
                 }
                 if (ClipSource.isMedia(name)) {
-                    media.put(name, new ClipSource(path, name, local, method, csize, size, crc, length,
-                            modified));
+                    media.put(name, pkg != null ? new ClipSource(pkg, name, local, method, csize, size, crc)
+                            : new ClipSource(path, name, local, method, csize, size, crc, length, modified));
                 } else {
                     wanted.add(new long[] {local, method, csize, size, crc});
                     wantedNames.add(name);
@@ -489,7 +519,7 @@ public final class ZipParts {
         }
         long left = Math.max(maxTotal, Math.min(ceiling, packed * MAX_RATIO));
         Map<String, byte[]> parts = new LinkedHashMap<String, byte[]>();
-        InputStream in = fs.openInputStream(path);
+        InputStream in = pkg != null ? pkg.openAt(0) : fs.openInputStream(path);
         try {
             long at = 0;
             int done = 0;
@@ -571,10 +601,12 @@ public final class ZipParts {
         return out.toByteArray();
     }
 
-    private static byte[] readAt(String path, long offset, int length) throws IOException {
-        InputStream in = FileSystemStorage.getInstance().openInputStream(path);
+    private static byte[] readAt(String path, EncryptedPackageFile pkg, long offset, int length) throws IOException {
+        InputStream in = pkg != null ? pkg.openAt(offset) : FileSystemStorage.getInstance().openInputStream(path);
         try {
-            skip(in, offset);
+            if (pkg == null) {
+                skip(in, offset);
+            }
             byte[] b = new byte[length];
             ClipSource.readFully(in, b);
             return b;

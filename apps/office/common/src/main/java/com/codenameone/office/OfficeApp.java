@@ -118,6 +118,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // coming back from the background: the administrator may have changed the
         // policy meanwhile, so fetch it again (a first start fetches it on restore)
         boolean resuming = CN.getCurrentForm() != null;
+        if (!resuming) {
+            // a clip file a slide show played, or a spool a save wrote, that a crash or a kill
+            // left behind
+            com.codenameone.office.edit.SealedSpool.sweep();
+        }
         super.start();
         if (resuming) {
             OfficeServer.refreshPolicy();
@@ -131,6 +136,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             openDoc.autosaveNow();
         }
         super.stop();
+    }
+
+    @Override
+    public void destroy() {
+        com.codenameone.office.edit.SealedSpool.sweep();
+        super.destroy();
     }
 
     @Override

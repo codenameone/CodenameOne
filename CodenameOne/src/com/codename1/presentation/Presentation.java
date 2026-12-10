@@ -548,9 +548,8 @@ public final class Presentation {
     }
 
     /// Points every clip read from `from` at the same clip in `to`, a copy of this
-    /// presentation written in `format`: what a save does when the file it replaced cannot
-    /// be read back as written (it was encrypted), and the clips go on playing from the
-    /// plain copy the encrypted one was made from.
+    /// presentation written in `format`: what a save that wrote the presentation to one file
+    /// and renamed it over another does.
     ///
     /// #### Parameters
     ///
@@ -562,6 +561,51 @@ public final class Presentation {
     ///
     /// - `IOException`: when `to` cannot be read, or holds other clips than were written
     public void reattach(String from, String to, Format format) throws IOException {
+        reattach(from, to, format, null);
+    }
+
+    /// Opens a password protected PowerPoint file on this device without decrypting its
+    /// movies and sounds: they stay encrypted in the file and only the bytes of a clip that is
+    /// played or saved are decrypted, a 4096-byte segment at a time. Nothing decrypted is
+    /// written to storage. Any other file is read as [#read(String, Format)] reads it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file
+    /// - `format`: its format
+    /// - `password`: its password, or null for a file that has none
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the file cannot be read, the password is wrong, or the file
+    ///   fails its integrity check
+    public static Presentation read(String path, Format format, String password) throws IOException {
+        if (password != null && format == Format.PPTX
+                && com.codename1.impl.office.EncryptedPackageFile.isCompoundFile(path)) {
+            return PptxReader.read(com.codename1.impl.office.EncryptedPackageFile.open(path, password));
+        }
+        return read(path, format);
+    }
+
+    /// Points every clip read from `from` at the same clip in `to`, a copy of this
+    /// presentation written in `format` and, when `password` is given, encrypted with it:
+    /// the clips then decrypt from `to` when played, and no plain copy is needed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: the file the clips stream from now
+    /// - `to`: the file written from this presentation
+    /// - `format`: the format `to` was written in
+    /// - `password`: the password `to` is protected with, or null
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when `to` cannot be read, or holds other clips than were written
+    public void reattach(String from, String to, Format format, String password) throws IOException {
         String path = from;
         List<Picture> mine = new ArrayList<Picture>();
         streamedMedia(slides, mine);
@@ -574,7 +618,7 @@ public final class Presentation {
             return;
         }
         List<Picture> fresh = new ArrayList<Picture>();
-        Presentation again = read(to, format);
+        Presentation again = read(to, format, password);
         streamedMedia(again.slides, fresh);
         streamedNarration(again.recording, fresh);
         if (fresh.size() != mine.size()) {

@@ -346,8 +346,13 @@ public final class SaveTarget {
         }
         boolean locked = password != null && password.length() > 0;
         if (locked && f != Presentation.Format.PPTX) {
-            // OpenDocument encryption deflates and encrypts each entry with its own checksum
-            // in the manifest; it is not streamed yet
+            // Not streamed for OpenDocument yet. ODF encrypts per entry: each is deflated, its
+            // first KiB hashed into the manifest, AES-CBC encrypted with its own IV and salt and
+            // stored, so a ZIP writer must know the encrypted size and CRC before the entry's
+            // local header (or write data descriptors), and the clips would then need a source
+            // that decrypts and inflates one entry of the protected file on demand, as
+            // EncryptedPackageFile does for agile OOXML segments. Until both exist the save is
+            // refused rather than writing a plain copy of the deck to storage.
             throw new IOException("A deck that streams its clips from its file is saved with a password "
                     + "as .pptx; save it as .pptx or remove the password");
         }
@@ -384,72 +389,65 @@ public final class SaveTarget {
         }
     }
 
-    // the plain copy a password-protected save was encrypted from, which the clips play
-    // from afterwards: the encrypted file cannot be streamed from
-    private String plainCopy;
-
-    // A password save of a deck that streams its clips: the deck is written plain to a
-    // private file in the app's home (never beside the target), encrypted from there in
+    // A password save of a deck that streams its clips. The deck is written into a sealed
+    // spool (app-private, encrypted under a key held only in memory), encrypted from there in
     // 4096-byte segments into a temporary file beside the target, and that is renamed over
-    // the target. The clips are moved onto the plain copy before the target is replaced, so
-    // nothing ever reads the file being replaced; the copy is kept while they play from it
-    // and removed by the next save that no longer needs it.
+    // the target. The clips then decrypt from the protected target itself when they play:
+    // no plain copy of the deck exists on storage at any moment.
     private void saveLocked(Presentation deck, Presentation.Format f, String name, String target, String password)
             throws IOException {
         FileSystemStorage fs = FileSystemStorage.getInstance();
-        String plain = fs.getAppHomePath() + "office-plain-" + System.currentTimeMillis() + "." + ext;
+        SealedSpool spool = SealedSpool.create();
         String encrypted = null;
-        boolean done = false;
         try {
-            write(deck, f, plain);
+            java.io.OutputStream out = spool.openOutput();
+            try {
+                deck.write(out, f);
+            } finally {
+                out.close();
+            }
             if (target != null) {
                 String old = provider.localPath(id);
-                if (old != null && !old.equals(target)) {
-                    deck.reattach(old, plain, f);
-                }
-                deck.reattach(target, plain, f);
                 int slash = target.lastIndexOf('/');
                 encrypted = target.substring(0, slash + 1) + "." + target.substring(slash + 1) + ".saving";
-                encrypt(plain, encrypted, password);
+                if (fs.exists(encrypted)) {
+                    fs.delete(encrypted);
+                }
+                encrypt(spool, encrypted, password);
                 swapIn(encrypted, target);
                 ((LocalStorageProvider) provider).remember(target);
+                // nothing plays between the rename and these: the clips that read the replaced
+                // file move onto the same clips in the new one, decrypted on demand
+                if (old != null && !old.equals(target)) {
+                    deck.reattach(old, target, f, password);
+                }
+                deck.reattach(target, target, f, password);
                 if (!target.equals(old) && old != null && fs.exists(old) && !streamsFrom(deck, old)) {
                     fs.delete(old);
                     ((LocalStorageProvider) provider).forget(old);
                 }
                 id = target;
             } else {
-                encrypted = fs.getAppHomePath() + "office-locked-" + System.currentTimeMillis() + "." + ext;
-                encrypt(plain, encrypted, password);
+                encrypted = SealedSpool.tempDir() + "office-locked-" + System.currentTimeMillis() + "." + ext;
+                encrypt(spool, encrypted, password);
                 id = provider.saveAsFile(id, name, encrypted);
             }
-            done = true;
         } finally {
             if (encrypted != null && fs.exists(encrypted)) {
                 fs.delete(encrypted);
             }
-            boolean keep = done && streamsFrom(deck, plain);
-            if (!keep && fs.exists(plain)) {
-                fs.delete(plain);
-            }
-            if (keep) {
-                if (plainCopy != null && !plainCopy.equals(plain) && fs.exists(plainCopy)
-                        && !streamsFrom(deck, plainCopy)) {
-                    fs.delete(plainCopy);
-                }
-                plainCopy = plain;
-            }
+            spool.delete();
         }
     }
 
-    // Agile encryption from one file into another, a segment at a time
-    static void encrypt(String plain, String encrypted, String password) throws IOException {
+    // Agile encryption from the spool into a file, a segment at a time
+    static void encrypt(SealedSpool spool, String encrypted, String password) throws IOException {
         FileSystemStorage fs = FileSystemStorage.getInstance();
-        java.io.InputStream in = fs.openInputStream(plain);
+        java.io.InputStream in = spool.openInput();
         try {
             java.io.OutputStream out = fs.openOutputStream(encrypted);
             try {
-                com.codename1.impl.office.OoxmlCrypto.encrypt(in, fs.getLength(plain), out, password);
+                com.codename1.impl.office.OoxmlCrypto.encrypt(in, spool.length(), out, password);
             } finally {
                 out.close();
             }
