@@ -22,7 +22,6 @@
  */
 package com.codename1.gpu.scene;
 
-import com.codename1.gpu.GltfScene;
 import com.codename1.gpu.Quaternion;
 
 import java.util.ArrayList;
@@ -65,7 +64,7 @@ public class AnimationMixer {
     private final List<AnimationAction> actions = new ArrayList<AnimationAction>();
     private final float[] sample = new float[4];
     private final float[] tmp = new float[4];
-    private final Map<Object3D[], Pose> poses = new HashMap<Object3D[], Pose>();
+    private final Map<Object3D, Pose> poses = new HashMap<Object3D, Pose>();
     /// Overall speed of every action.
     public float timeScale = 1f;
 
@@ -94,6 +93,7 @@ public class AnimationMixer {
             }
         }
         AnimationAction a = new AnimationAction(clip);
+        a.poses = bind(clip);
         actions.add(a);
         return a;
     }
@@ -133,7 +133,7 @@ public class AnimationMixer {
             AnimationAction a = actions.get(i);
             float w = a.getEffectiveWeight();
             if (w > 0f) {
-                accumulate(pose(a.clip.targets), a, w);
+                accumulate(a, w);
             }
         }
         for (Pose p : poses.values()) {
@@ -141,32 +141,43 @@ public class AnimationMixer {
         }
     }
 
-    private Pose pose(Object3D[] targets) {
-        Pose p = poses.get(targets);
-        if (p == null) {
-            p = new Pose(targets);
-            poses.put(targets, p);
+    // one pose per track; null where the track's object is not under the root
+    private Pose[] bind(AnimationClip clip) {
+        Pose[] out = new Pose[clip.tracks.length];
+        for (int i = 0; i < out.length; i++) {
+            KeyframeTrack t = clip.tracks[i];
+            Object3D o = t.target;
+            if (o == null) {
+                o = t.objectName.length() == 0 || t.objectName.equals(root.name) ? root
+                        : root.getObjectByName(t.objectName);
+            }
+            if (o != null) {
+                Pose p = poses.get(o);
+                if (p == null) {
+                    p = new Pose(o);
+                    poses.put(o, p);
+                }
+                out[i] = p;
+            }
         }
-        return p;
+        return out;
     }
 
-    private void accumulate(Pose p, AnimationAction a, float w) {
-        GltfScene.Channel[] channels = a.clip.source.getChannels();
-        for (GltfScene.Channel c : channels) {
-            int node = c.getNode();
-            int path = c.getPath() == GltfScene.Channel.TRANSLATION ? 0
-                    : c.getPath() == GltfScene.Channel.ROTATION ? 1
-                    : c.getPath() == GltfScene.Channel.SCALE ? 2 : -1;
-            if (node < 0 || node >= p.targets.length || path < 0) {
+    private void accumulate(AnimationAction a, float w) {
+        KeyframeTrack[] tracks = a.clip.tracks;
+        for (int i = 0; i < tracks.length; i++) {
+            Pose p = a.poses[i];
+            if (p == null) {
                 continue;
             }
+            KeyframeTrack c = tracks[i];
+            int path = c.path;
             c.sample(a.sampleTime, sample);
-            int k = node * 3 + path;
-            float total = p.weight[k];
-            float[] acc = p.value[k];
+            float total = p.weight[path];
+            float[] acc = p.value[path];
             if (total == 0f) {
                 System.arraycopy(sample, 0, acc, 0, 4);
-            } else if (path == 1) {
+            } else if (path == KeyframeTrack.ROTATION) {
                 Quaternion.slerp(acc, sample, w / (total + w), tmp);
                 System.arraycopy(tmp, 0, acc, 0, 4);
             } else {
@@ -175,25 +186,21 @@ public class AnimationMixer {
                     acc[j] += (sample[j] - acc[j]) * f;
                 }
             }
-            p.weight[k] = total + w;
+            p.weight[path] = total + w;
         }
     }
 
-    /// Per set of targets: the rest pose captured before the first write, and
-    /// this frame's accumulated value and weight per node and path.
-    private static final class Pose {
-        final Object3D[] targets;
-        final float[] weight;
-        final float[][] value;
-        final float[][] rest;
+    /// Per animated object: the rest pose captured before the first write,
+    /// and this frame's accumulated value and weight per path.
+    static final class Pose {
+        final Object3D target;
+        final float[] weight = new float[3];
+        final float[][] value = new float[3][4];
+        final float[][] rest = new float[3][];
         private final float[] out = new float[4];
 
-        Pose(Object3D[] targets) {
-            this.targets = targets;
-            int n = targets.length * 3;
-            weight = new float[n];
-            value = new float[n][4];
-            rest = new float[n][];
+        Pose(Object3D target) {
+            this.target = target;
         }
 
         void clear() {
@@ -205,11 +212,11 @@ public class AnimationMixer {
         void write() {
             for (int k = 0; k < weight.length; k++) {
                 float w = weight[k];
-                Object3D o = targets[k / 3];
-                if (w <= 0f || o == null) {
+                Object3D o = target;
+                if (w <= 0f) {
                     continue;
                 }
-                int path = k % 3;
+                int path = k;
                 if (rest[k] == null) {
                     rest[k] = read(o, path);
                 }

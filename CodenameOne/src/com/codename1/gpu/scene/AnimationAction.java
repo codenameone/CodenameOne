@@ -33,6 +33,7 @@ public final class AnimationAction {
     public static final int LOOP_PING_PONG = 2202;
 
     final AnimationClip clip;
+    AnimationMixer.Pose[] poses;
     /// The playback position in seconds.
     public float time;
     /// Playback speed; negative plays backward.

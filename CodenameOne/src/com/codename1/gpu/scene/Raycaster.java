@@ -56,6 +56,8 @@ public class Raycaster {
     public final Vector3 origin = new Vector3();
     /// The ray's direction, unit length.
     public final Vector3 direction = new Vector3(0f, 0f, -1f);
+    /// The ray, sharing `origin` and `direction` (three.js `raycaster.ray`).
+    public final Ray ray = new Ray(origin, direction, true);
     /// Hits nearer than this are ignored.
     public float near;
     /// Hits farther than this are ignored.

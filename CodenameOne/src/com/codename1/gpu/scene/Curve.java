@@ -22,6 +22,8 @@
  */
 package com.codename1.gpu.scene;
 
+import com.codename1.util.MathUtil;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -185,5 +187,89 @@ public abstract class Curve {
         float seg = l[hi] - l[lo];
         float f = seg > 0f ? (target - l[lo]) / seg : 0f;
         return (lo + f) / (l.length - 1);
+    }
+
+    /// Computes rotation minimizing frames at `segments + 1` even steps along
+    /// the length, as three.js `computeFrenetFrames`; what `TubeGeometry` and
+    /// `ExtrudeGeometry` sweep along.
+    ///
+    /// #### Parameters
+    ///
+    /// - `segments`: the number of steps
+    ///
+    /// - `closed`: whether the frames should meet without a twist at the end
+    ///
+    /// #### Returns
+    ///
+    /// the frames
+    public FrenetFrames computeFrenetFrames(int segments, boolean closed) {
+        FrenetFrames f = new FrenetFrames(segments + 1);
+        for (int i = 0; i <= segments; i++) {
+            getTangentAt((float) i / segments, f.tangents[i]);
+        }
+        // the first normal: perpendicular to the tangent, off its smallest axis
+        Vector3 t0 = f.tangents[0];
+        float ax = Math.abs(t0.x);
+        float ay = Math.abs(t0.y);
+        float az = Math.abs(t0.z);
+        Vector3 axis = ax <= ay && ax <= az ? new Vector3(1f, 0f, 0f)
+                : ay <= az ? new Vector3(0f, 1f, 0f) : new Vector3(0f, 0f, 1f);
+        Vector3 v = t0.copy().cross(axis).normalize();
+        f.normals[0].copyFrom(t0).cross(v);
+        f.binormals[0].copyFrom(t0).cross(f.normals[0]);
+        for (int i = 1; i <= segments; i++) {
+            f.normals[i].copyFrom(f.normals[i - 1]);
+            Vector3 c = f.tangents[i - 1].copy().cross(f.tangents[i]);
+            if (c.length() > 1e-6f) {
+                c.normalize();
+                float d = Math.max(-1f, Math.min(1f, f.tangents[i - 1].dot(f.tangents[i])));
+                rotate(f.normals[i], c, (float) MathUtil.acos(d));
+            }
+            f.binormals[i].copyFrom(f.tangents[i]).cross(f.normals[i]);
+        }
+        if (closed) {
+            float d = Math.max(-1f, Math.min(1f, f.normals[0].dot(f.normals[segments])));
+            float theta = (float) MathUtil.acos(d) / segments;
+            if (f.tangents[0].dot(f.normals[0].copy().cross(f.normals[segments])) > 0f) {
+                theta = -theta;
+            }
+            for (int i = 1; i <= segments; i++) {
+                rotate(f.normals[i], f.tangents[i], theta * i);
+                f.binormals[i].copyFrom(f.tangents[i]).cross(f.normals[i]);
+            }
+        }
+        return f;
+    }
+
+    // Rodrigues: v rotated by angle around the unit axis k
+    private static void rotate(Vector3 v, Vector3 k, float angle) {
+        float c = (float) Math.cos(angle);
+        float s = (float) Math.sin(angle);
+        float d = k.dot(v) * (1f - c);
+        float cx = k.y * v.z - k.z * v.y;
+        float cy = k.z * v.x - k.x * v.z;
+        float cz = k.x * v.y - k.y * v.x;
+        v.set(v.x * c + cx * s + k.x * d, v.y * c + cy * s + k.y * d, v.z * c + cz * s + k.z * d);
+    }
+
+    /// The frames `computeFrenetFrames` returns.
+    public static final class FrenetFrames {
+        /// The unit tangent at each step.
+        public final Vector3[] tangents;
+        /// The unit normal at each step.
+        public final Vector3[] normals;
+        /// The unit binormal at each step.
+        public final Vector3[] binormals;
+
+        FrenetFrames(int n) {
+            tangents = new Vector3[n];
+            normals = new Vector3[n];
+            binormals = new Vector3[n];
+            for (int i = 0; i < n; i++) {
+                tangents[i] = new Vector3();
+                normals[i] = new Vector3();
+                binormals[i] = new Vector3();
+            }
+        }
     }
 }

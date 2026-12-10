@@ -66,6 +66,8 @@ public abstract class SceneMaterial {
     public boolean fog = true;
     /// Whether objects using this material are drawn.
     public boolean visible = true;
+    /// A name to find the material by, as three.js `name`.
+    public String name = "";
     /// Draws triangle meshes as their edges, as three.js `wireframe`.
     public boolean wireframe;
 

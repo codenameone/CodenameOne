@@ -205,6 +205,26 @@ public final class TrueTypeOutlines {
     // copies of itself).
     private int componentBudget;
 
+    /// The horizontal advance of glyph `g` in em units, from `hmtx`; 0.6 when
+    /// the font carries no metrics.
+    public double advance(int g) {
+        int[] hhea = tables.get("hhea");
+        int[] hmtx = tables.get("hmtx");
+        if (hhea == null || hmtx == null || hhea[1] < 36) {
+            return 0.6;
+        }
+        int metrics = u16(hhea[0] + 34);
+        if (metrics <= 0) {
+            return 0.6;
+        }
+        int i = Math.min(Math.max(g, 0), metrics - 1);
+        int p = hmtx[0] + i * 4;
+        if (p + 2 > hmtx[0] + hmtx[1]) {
+            return 0.6;
+        }
+        return u16(p) / (double) unitsPerEm;
+    }
+
     /// Writes the outline of glyph `g` to `sink`, in em units.
     public void outline(int g, GlyphSink sink) {
         componentBudget = 4096;

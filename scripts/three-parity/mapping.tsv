@@ -39,12 +39,15 @@ OctahedronGeometry	geometry	OctahedronGeometry	done
 TetrahedronGeometry	geometry	TetrahedronGeometry	done	
 DodecahedronGeometry	geometry	DodecahedronGeometry	done	
 PolyhedronGeometry	geometry	PolyhedronGeometry	done	
-ExtrudeGeometry	geometry		planned	
-ShapeGeometry	geometry		planned	
-TubeGeometry	geometry		planned	
+ExtrudeGeometry	geometry	ExtrudeGeometry	done	bevels and extrudePath; flat shaded
+ShapeGeometry	geometry	ShapeGeometry	done	with Shape, Path and ShapeUtils
+Shape	geometry	Shape	done	
+Path	geometry	Path	done	
+ShapeUtils	geometry	ShapeUtils	done	triangulateShape, area, isClockWise
+TubeGeometry	geometry	TubeGeometry	done	
 EdgesGeometry	geometry	EdgesGeometry	done	
 WireframeGeometry	geometry	WireframeGeometry	done	also SceneMaterial.wireframe
-TextGeometry	geometry		planned	addon; would extrude Codename One font outlines
+TextGeometry	geometry	TextGeometry	done	extrudes TrueType outlines read by FontLoader
 MeshBasicMaterial	material	MeshBasicMaterial	done	
 MeshLambertMaterial	material	MeshLambertMaterial	done	
 MeshPhongMaterial	material	MeshPhongMaterial	done	specular color not supported
@@ -64,7 +67,7 @@ Material.transparent	material	SceneMaterial.transparent	done
 Material.opacity	material	SceneMaterial.opacity	done	
 Material.side	material	SceneMaterial.side	done	FRONT_SIDE / BACK_SIDE / DOUBLE_SIDE
 Material.blending	material	SceneMaterial.additive	partial	normal and additive only
-Material.wireframe	material		planned	
+Material.wireframe	material	SceneMaterial.wireframe	done	
 Material.dispose	material	SceneMaterial.dispose	done	
 Mesh	object	MeshNode	done	renamed: com.codename1.gpu.Mesh is the GPU vertex data
 InstancedMesh	object	InstancedMesh	done	setMatrixAt takes a float[16]
@@ -92,29 +95,30 @@ SpotLight	light	SpotLight	done	cone and penumbra as three.js; no shadows
 RectAreaLight	light		planned	
 LightProbe	light		planned	
 AnimationMixer	animation	AnimationMixer	done	
-AnimationClip	animation	AnimationClip	partial	clips come from GLTFLoader; building clips from keyframe tracks in code is planned
+AnimationClip	animation	AnimationClip	done	from GLTFLoader or built from KeyframeTracks
 AnimationAction	animation	AnimationAction	done	play/stop/reset/setLoop/fadeIn/fadeOut/crossFadeTo/timeScale/weight
-KeyframeTrack	animation		planned	
+KeyframeTrack	animation	KeyframeTrack	done	position, quaternion and scale; Vector/QuaternionKeyframeTrack
 GLTFLoader	loader	GLTFLoader	done	synchronous parse(bytes or stream); embedded buffers only
 TextureLoader	loader	SceneMaterial.mapImage	done	load an Image with Codename One and assign it to mapImage
 CubeTextureLoader	loader		planned	
 RGBELoader	loader	com.codename1.gpu.EnvironmentMaps	partial	environment lighting comes from EnvironmentMaps and Environment
-OBJLoader	loader		planned	
+OBJLoader	loader	OBJLoader	done	.mtl is not read; materials are named by usemtl
 FBXLoader	loader		unsupported	convert to glTF
 DRACOLoader	loader		unsupported	glTF Draco compression is not decoded; export without it
-FontLoader	loader		planned	
+FontLoader	loader	FontLoader	done	reads .ttf bytes (glyf outlines) rather than typeface JSON; returns SceneFont
+Font	loader	SceneFont	done	named apart from com.codename1.ui.Font
 Vector3	math	Vector3	done	clone() is copy(), copy(v) is copyFrom(v)
 Vector2	math	Vector2	done	
 Vector4	math	Vector4	done	
 Euler	math	Euler	done	XYZ order only
 Quaternion	math	com.codename1.gpu.Quaternion	partial	static helpers over float[4]
 Matrix4	math	com.codename1.gpu.Matrix4	partial	static helpers over float[16], column major like three.js
-Color	math	SceneMaterial.color	partial	colors are 0xRRGGBB ints; no Color object
+Color	math	Color	done	materials still take 0xRRGGBB ints; Color.getHex() converts
 MathUtils	math	java.lang.Math	partial	degToRad is Math.toRadians
 Box3	math	Box3	done	
-Sphere	math	BufferGeometry.getBoundingSphereRadius	partial	bounding sphere of a geometry only; no Sphere class
+Sphere	math	Sphere	done	
 Plane	math	Plane	done	
-Ray	math	Raycaster	partial	origin and direction live on the Raycaster; no Ray class
+Ray	math	Ray	done	Raycaster.ray shares its origin and direction
 Curve	math	Curve	done	CatmullRomCurve3, LineCurve3, QuadraticBezierCurve3, CubicBezierCurve3
 OrbitControls	controls	OrbitControls	done	drag rotates, pinch zooms; pan is planned
 TrackballControls	controls		planned	
@@ -141,9 +145,9 @@ ShaderPass	postprocessing	com.codename1.gpu.PostProcess.addPass	done	the pass is
 LUTPass	postprocessing	com.codename1.gpu.PostProcess.setColorLut	done	
 VignetteShader	postprocessing	com.codename1.gpu.PostProcess.setVignette	done	
 RGBShiftShader	postprocessing	com.codename1.gpu.PostProcess.setChromaticAberration	done	
-GridHelper	helper		planned	
-AxesHelper	helper		planned	
-ArrowHelper	helper		planned	
-BoxHelper	helper		planned	
-CameraHelper	helper		planned	
-DirectionalLightHelper	helper		planned	
+GridHelper	helper	GridHelper	done	
+AxesHelper	helper	AxesHelper	done	
+ArrowHelper	helper	ArrowHelper	done	
+BoxHelper	helper	BoxHelper	done	
+CameraHelper	helper	CameraHelper	done	
+DirectionalLightHelper	helper	DirectionalLightHelper	done	
