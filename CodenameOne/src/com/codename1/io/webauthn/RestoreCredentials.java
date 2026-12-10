@@ -1,0 +1,520 @@
+/*
+ * Copyright (c) 2012-2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ *
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation. Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.io.webauthn;
+
+import com.codename1.io.ConnectionRequest;
+import com.codename1.io.JSONParser;
+import com.codename1.io.Log;
+import com.codename1.io.NetworkManager;
+import com.codename1.io.Util;
+import com.codename1.util.AsyncResource;
+import com.codename1.util.StringUtil;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.StringReader;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/// Zero-tap sign-in restoration: a user who signed in on their old Android
+/// device is signed in on the new one, with no screen and no tap.
+///
+/// Google Play requires it of every phone and tablet application that lets a
+/// user sign in. The mechanism is Credential Manager's Restore Credentials:
+/// after sign-in the application creates a *restore key*, a WebAuthn
+/// credential the user never sees; Android carries it to the new device in
+/// the backup or the device-to-device transfer; on the first launch there the
+/// application signs a challenge from its server with it, and the server,
+/// having verified the signature against the public key it stored, signs the
+/// user in.
+///
+/// Three calls do the whole job once a [Server] is set:
+///
+/// ```java
+/// public void init(Object context) {
+///     RestoreCredentials.setServer(RestoreCredentials.backend("https://api.example.com"));
+/// }
+///
+/// public void start() {
+///     RestoreCredentials.restore().ready(signedIn -> {
+///         if (signedIn) { showHome(); } else { showLogin(); }
+///     });
+/// }
+///
+/// // after your own sign-in succeeds, and on sign-out:
+/// RestoreCredentials.signedIn();
+/// RestoreCredentials.signedOut();
+/// ```
+///
+/// [com.codename1.social.Login] (Google, Facebook, Auth0 and the other
+/// subclasses), [com.codename1.social.FirebaseAuth] and
+/// [com.codename1.io.oidc.OidcClient] call [#signedIn()] and [#signedOut()]
+/// themselves, so an application built on one of them adds only the first two
+/// calls. Every call is a no-op answering `false` where restore keys do not
+/// exist: iOS, whose passkeys sync through iCloud Keychain, the simulator, the
+/// web, and Android before version 9 or without Google Play services.
+///
+/// [#backend(String)] talks to a Codename One backend whose security chain
+/// calls `webAuthn(passkeys -> passkeys.restoreCredentials())`. Any other
+/// server implements [Server]: it is a WebAuthn relying party whose sign-in
+/// accepts an assertion with user presence and without user verification.
+public final class RestoreCredentials {
+
+    private static Server server;
+    private static boolean cloudBackup = true;
+
+    private RestoreCredentials() {
+    }
+
+    /// The server half of the restore key: four requests, each taking or
+    /// answering the JSON the WebAuthn specification defines. Every method is
+    /// called off the EDT and may block.
+    public interface Server {
+        /// Asks for the options of a new restore key for the signed-in user.
+        ///
+        /// #### Returns
+        ///
+        /// PublicKeyCredentialCreationOptionsJSON
+        String creationOptions() throws IOException;
+
+        /// Hands the server the new restore key, for it to store its public key.
+        ///
+        /// #### Parameters
+        ///
+        /// - `registrationResponseJson`: RegistrationResponseJSON from the device
+        void register(String registrationResponseJson) throws IOException;
+
+        /// Asks for the options of a restore: a fresh challenge.
+        ///
+        /// #### Returns
+        ///
+        /// PublicKeyCredentialRequestOptionsJSON
+        String requestOptions() throws IOException;
+
+        /// Hands the server the signed challenge, for it to sign the user in.
+        ///
+        /// #### Parameters
+        ///
+        /// - `authenticationResponseJson`: AuthenticationResponseJSON from the device
+        ///
+        /// #### Returns
+        ///
+        /// true when the user is now signed in; false when the server refused
+        /// the key, which is then deleted from the device
+        boolean signIn(String authenticationResponseJson) throws IOException;
+    }
+
+    /// `true` when this device can create and read restore keys.
+    public static boolean isSupported() {
+        return provider() != null;
+    }
+
+    /// Sets the server [#restore()], [#signedIn()] and [#signedOut()] talk
+    /// to. Until one is set they do nothing and answer `false`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the server, or null for none
+    public static void setServer(Server s) {
+        synchronized (RestoreCredentials.class) {
+            server = s;
+        }
+    }
+
+    /// The server set with [#setServer(Server)], or null.
+    public static Server getServer() {
+        synchronized (RestoreCredentials.class) {
+            return server;
+        }
+    }
+
+    /// Whether restore keys may travel through cloud backup as well as a
+    /// device-to-device transfer. On unless set; turn it off only when policy
+    /// forbids cloud backup of credentials. A device without end-to-end
+    /// encrypted backup falls back to transfer only by itself.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: false for device-to-device transfer only
+    public static void setCloudBackup(boolean enabled) {
+        synchronized (RestoreCredentials.class) {
+            cloudBackup = enabled;
+        }
+    }
+
+    private static boolean isCloudBackup() {
+        synchronized (RestoreCredentials.class) {
+            return cloudBackup;
+        }
+    }
+
+    /// A [Server] for a Codename One backend at `baseUrl`, whose chain enables
+    /// `webAuthn(passkeys -> passkeys.restoreCredentials())`. The session
+    /// cookie the network layer keeps is what tells it who is signed in.
+    ///
+    /// #### Parameters
+    ///
+    /// - `baseUrl`: the server's address, such as `https://api.example.com`
+    public static BackendServer backend(String baseUrl) {
+        return new BackendServer(baseUrl);
+    }
+
+    /// Signs the user in with this device's restore key, if it has one. Call
+    /// it on launch, before showing a sign-in screen.
+    ///
+    /// #### Returns
+    ///
+    /// completes with true when the server signed the user in; false when
+    /// there is no key, no server, or no support on this device. Errors only
+    /// when the server could not be reached or answered something unexpected.
+    public static AsyncResource<Boolean> restore() {
+        return start(Op.RESTORE, null);
+    }
+
+    /// Creates this installation's restore key, unless it already did. Call it
+    /// after every successful sign-in; it is cheap when there is nothing to do.
+    ///
+    /// #### Returns
+    ///
+    /// completes with true when a key was created and registered, false when
+    /// there was nothing to do
+    public static AsyncResource<Boolean> signedIn() {
+        return start(Op.SIGNED_IN, null);
+    }
+
+    /// Deletes the restore key. Call it when the user signs out, so they are
+    /// not signed back in on their next device.
+    ///
+    /// #### Returns
+    ///
+    /// completes with true when a key was cleared, false when restore keys are
+    /// not supported here
+    public static AsyncResource<Boolean> signedOut() {
+        return start(Op.SIGNED_OUT, null);
+    }
+
+    /// Creates a restore key from options a server of your own supplied,
+    /// without a [Server]. Most applications use [#signedIn()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `creationOptionsJson`: PublicKeyCredentialCreationOptionsJSON
+    ///
+    /// #### Returns
+    ///
+    /// completes with the RegistrationResponseJSON, or errors with
+    /// [WebAuthnException#NOT_IMPLEMENTED] where restore keys do not exist
+    public static AsyncResource<String> createKey(String creationOptionsJson) {
+        return start(Op.CREATE, nonNull(creationOptionsJson));
+    }
+
+    /// Signs a challenge with the restore key, without a [Server]. Most
+    /// applications use [#restore()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `requestOptionsJson`: PublicKeyCredentialRequestOptionsJSON
+    ///
+    /// #### Returns
+    ///
+    /// completes with the AuthenticationResponseJSON, or null when there is no
+    /// restore key
+    public static AsyncResource<String> getKey(String requestOptionsJson) {
+        return start(Op.GET, nonNull(requestOptionsJson));
+    }
+
+    /// Deletes the restore key, without a [Server].
+    ///
+    /// #### Returns
+    ///
+    /// completes with true once cleared
+    public static AsyncResource<Boolean> clearKey() {
+        return start(Op.CLEAR, null);
+    }
+
+    /// Runs [#signedIn()] or [#signedOut()] on behalf of a sign-in API, where a
+    /// failure must never reach the sign-in itself: it is logged.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: true after a sign-in, false after a sign-out
+    public static void notifySignInChanged(boolean in) {
+        if (getServer() == null && in) {
+            return;
+        }
+        if (provider() == null) {
+            return;
+        }
+        AsyncResource<Boolean> r = in ? signedIn() : signedOut();
+        r.except(new LogFailure());
+    }
+
+    private static String nonNull(String json) {
+        if (json == null) {
+            throw new IllegalArgumentException("options JSON must not be null");
+        }
+        return json;
+    }
+
+    private static RestoreCredentialsNative provider() {
+        WebAuthnNative n = WebAuthnClient.provider();
+        if (n instanceof RestoreCredentialsNative) {
+            RestoreCredentialsNative r = (RestoreCredentialsNative) n;
+            if (r.isRestoreSupported()) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    private static <T> AsyncResource<T> start(int op, String json) {
+        AsyncResource<T> out = new AsyncResource<T>();
+        new Thread(new Op<T>(op, json, out), "RestoreCredentials").start();
+        return out;
+    }
+
+    /// One operation, run on its own thread because every step blocks.
+    private static final class Op<T> implements Runnable {
+        static final int RESTORE = 0;
+        static final int SIGNED_IN = 1;
+        static final int SIGNED_OUT = 2;
+        static final int CREATE = 3;
+        static final int GET = 4;
+        static final int CLEAR = 5;
+
+        private final int op;
+        private final String json;
+        private final AsyncResource<T> out;
+
+        Op(int op, String json, AsyncResource<T> out) {
+            this.op = op;
+            this.json = json;
+            this.out = out;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public void run() {
+            try {
+                out.complete((T) execute());
+            } catch (Throwable t) {
+                out.error(t);
+            }
+        }
+
+        private Object execute() throws IOException {
+            RestoreCredentialsNative n = provider();
+            if (op >= CREATE) {
+                if (n == null) {
+                    throw new WebAuthnException(WebAuthnException.NOT_IMPLEMENTED,
+                            "Restore keys are not available on this device");
+                }
+                if (op == CREATE) {
+                    String r = n.createRestoreKey(json, isCloudBackup());
+                    n.setRestoreKeyRecorded(true);
+                    return r;
+                }
+                if (op == GET) {
+                    return n.getRestoreKey(json);
+                }
+                clear(n);
+                return Boolean.TRUE;
+            }
+            if (n == null) {
+                return Boolean.FALSE;
+            }
+            if (op == SIGNED_OUT) {
+                clear(n);
+                return Boolean.TRUE;
+            }
+            Server s = getServer();
+            if (s == null) {
+                return Boolean.FALSE;
+            }
+            if (op == SIGNED_IN) {
+                return Boolean.valueOf(register(n, s));
+            }
+            String options = s.requestOptions();
+            String assertion = n.getRestoreKey(options);
+            if (assertion == null) {
+                return Boolean.FALSE;
+            }
+            if (!s.signIn(assertion)) {
+                // The server no longer knows the key -- the account is gone or
+                // the key was revoked -- so it can never sign anybody in.
+                clear(n);
+                return Boolean.FALSE;
+            }
+            // This installation has no key of its own yet: the one that signed
+            // the user in is the old device's. Best effort; the user is in.
+            try {
+                register(n, s);
+            } catch (IOException e) {
+                Log.e(e);
+            }
+            return Boolean.TRUE;
+        }
+    }
+
+    private static boolean register(RestoreCredentialsNative n, Server s) throws IOException {
+        if (n.isRestoreKeyRecorded()) {
+            return false;
+        }
+        String created = n.createRestoreKey(s.creationOptions(), isCloudBackup());
+        s.register(created);
+        n.setRestoreKeyRecorded(true);
+        return true;
+    }
+
+    private static void clear(RestoreCredentialsNative n) throws WebAuthnException {
+        n.setRestoreKeyRecorded(false);
+        n.clearRestoreKey();
+    }
+
+    private static final class LogFailure implements com.codename1.util.SuccessCallback<Throwable> {
+        @Override
+        public void onSucess(Throwable t) {
+            Log.p("Restore key update failed: " + t);
+        }
+    }
+
+    /// The [Server] of a Codename One backend that enables
+    /// `restoreCredentials()` on its `webAuthn()` configurer.
+    ///
+    /// | Request | Does |
+    /// |---|---|
+    /// | `POST /webauthn/restore/register/options` | options for a new restore key, for the signed-in user |
+    /// | `POST /webauthn/restore/register` | stores the new key |
+    /// | `POST /webauthn/restore/options` | a challenge to restore with |
+    /// | `POST /login/webauthn/restore` | verifies it and signs the user in |
+    public static final class BackendServer implements Server {
+        private final String baseUrl;
+        private final List<String[]> headers = new ArrayList<String[]>();
+
+        BackendServer(String baseUrl) {
+            if (baseUrl == null || baseUrl.length() == 0) {
+                throw new IllegalArgumentException("baseUrl must not be empty");
+            }
+            this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1)
+                    : baseUrl;
+        }
+
+        /// Adds a header every request carries, such as an `Authorization`
+        /// bearer token or a CSRF token.
+        ///
+        /// #### Parameters
+        ///
+        /// - `name`: the header
+        /// - `value`: its value
+        ///
+        /// #### Returns
+        ///
+        /// this server, for chaining
+        public BackendServer header(String name, String value) {
+            synchronized (headers) {
+                headers.add(new String[] {name, value});
+            }
+            return this;
+        }
+
+        @Override
+        public String creationOptions() throws IOException {
+            return ok(post("/webauthn/restore/register/options", ""));
+        }
+
+        @Override
+        public void register(String registrationResponseJson) throws IOException {
+            ok(post("/webauthn/restore/register", registrationResponseJson));
+        }
+
+        @Override
+        public String requestOptions() throws IOException {
+            return ok(post("/webauthn/restore/options", ""));
+        }
+
+        @Override
+        public boolean signIn(String authenticationResponseJson) throws IOException {
+            JsonPost r = post("/login/webauthn/restore", authenticationResponseJson);
+            if (r.status == 401) {
+                return false;
+            }
+            Map<String, Object> answer = new JSONParser().parseJSON(new StringReader(ok(r)));
+            return Boolean.TRUE.equals(answer.get("authenticated"))
+                    || "true".equals(String.valueOf(answer.get("authenticated")));
+        }
+
+        private static String ok(JsonPost r) throws IOException {
+            if (r.failure != null) {
+                throw new IOException("Restore request failed: " + r.failure.getMessage());
+            }
+            if (r.status < 200 || r.status >= 300) {
+                throw new IOException("Restore request answered HTTP " + r.status);
+            }
+            return r.body;
+        }
+
+        private JsonPost post(String path, String body) {
+            JsonPost r = new JsonPost();
+            r.setUrl(baseUrl + path);
+            r.setPost(true);
+            r.setHttpMethod("POST");
+            r.setContentType("application/json");
+            r.addRequestHeader("Accept", "application/json");
+            synchronized (headers) {
+                for (String[] h : headers) {
+                    r.addRequestHeader(h[0], h[1]);
+                }
+            }
+            r.setRequestBody(body);
+            r.setFailSilently(true);
+            r.setReadResponseForErrors(true);
+            r.setDuplicateSupported(true);
+            NetworkManager.getInstance().addToQueueAndWait(r);
+            return r;
+        }
+    }
+
+    /// A JSON request that keeps the status and body, and never shows a dialog.
+    private static final class JsonPost extends ConnectionRequest {
+        int status;
+        String body = "";
+        Exception failure;
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+            status = getResponseCode();
+            body = StringUtil.newString(Util.readInputStream(input));
+        }
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+            status = code;
+        }
+
+        @Override
+        protected void handleException(Exception err) {
+            failure = err;
+        }
+    }
+}

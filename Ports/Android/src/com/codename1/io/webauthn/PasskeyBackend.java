@@ -66,4 +66,36 @@ public interface PasskeyBackend {
     /// - `optionsJson`: the WebAuthn request options
     /// - `result`: receives the outcome, on any thread
     void get(Activity activity, String optionsJson, Result result);
+
+    /// Creates the restore key (Restore Credentials). Called on the UI thread.
+    /// A device whose backup is not end-to-end encrypted gets a key that
+    /// travels by device-to-device transfer only.
+    ///
+    /// #### Parameters
+    ///
+    /// - `activity`: the current activity
+    /// - `optionsJson`: the WebAuthn creation options
+    /// - `cloudBackup`: whether the key may travel through cloud backup
+    /// - `result`: receives the registration response, on any thread
+    void createRestore(Activity activity, String optionsJson, boolean cloudBackup, Result result);
+
+    /// Signs the challenge with the restore key, without UI. Called on the UI
+    /// thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `activity`: the current activity
+    /// - `optionsJson`: the WebAuthn request options
+    /// - `result`: receives the authentication response, or null when the
+    ///   device has no restore key
+    void getRestore(Activity activity, String optionsJson, Result result);
+
+    /// Deletes the restore key, and the app's other Credential Manager state.
+    /// Called on the UI thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `activity`: the current activity
+    /// - `result`: receives null once cleared
+    void clearRestore(Activity activity, Result result);
 }

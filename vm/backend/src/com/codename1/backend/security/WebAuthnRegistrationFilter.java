@@ -51,19 +51,35 @@ public final class WebAuthnRegistrationFilter implements SecurityFilter {
     /// The session attribute a registration's options wait under.
     public static final String PENDING = "CN1_WEBAUTHN_REGISTRATION";
 
+    /// The session attribute a restore key's registration waits under.
+    public static final String PENDING_RESTORE = "CN1_WEBAUTHN_RESTORE_REGISTRATION";
+    /// The label every restore key is stored with, and that no passkey may
+    /// take: the restore sign-in accepts a credential only when it carries it.
+    public static final String RESTORE_LABEL = "cn1:restore-key";
+
     private final WebAuthnRelyingPartyOperations operations;
     private final String optionsUrl;
     private final String registerUrl;
     private final long validityMillis;
     private final Clock clock;
+    private final boolean restore;
+    private final String pending;
 
     WebAuthnRegistrationFilter(WebAuthnRelyingPartyOperations operations, String optionsUrl,
                                String registerUrl, long validityMillis, Clock clock) {
+        this(operations, optionsUrl, registerUrl, validityMillis, clock, false);
+    }
+
+    WebAuthnRegistrationFilter(WebAuthnRelyingPartyOperations operations, String optionsUrl,
+                               String registerUrl, long validityMillis, Clock clock,
+                               boolean restore) {
         this.operations = operations;
         this.optionsUrl = optionsUrl;
         this.registerUrl = registerUrl;
         this.validityMillis = validityMillis;
         this.clock = clock;
+        this.restore = restore;
+        this.pending = restore ? PENDING_RESTORE : PENDING;
     }
 
     @Override
@@ -74,7 +90,7 @@ public final class WebAuthnRegistrationFilter implements SecurityFilter {
         if ("POST".equals(method) && optionsUrl.equals(path)) {
             PublicKeyCredentialCreationOptions options =
                     operations.createPublicKeyCredentialCreationOptions(user(request));
-            WebAuthnAuthenticationFilter.keep(request, PENDING, options.toMap(),
+            WebAuthnAuthenticationFilter.keep(request, pending, options.toMap(),
                     clock.currentTimeMillis() + validityMillis);
             return WebAuthnAuthenticationFilter.json(200, options.toMap());
         }
@@ -109,9 +125,9 @@ public final class WebAuthnRegistrationFilter implements SecurityFilter {
             throws java.io.IOException {
         Map<String, Object> answer = new LinkedHashMap<String, Object>();
         try {
-            Map pending = WebAuthnAuthenticationFilter.take(request, PENDING, clock);
+            Map waiting = WebAuthnAuthenticationFilter.take(request, pending, clock);
             PublicKeyCredentialCreationOptions options =
-                    PublicKeyCredentialCreationOptions.fromMap(pending);
+                    PublicKeyCredentialCreationOptions.fromMap(waiting);
             // Options made for whoever this session was then are not this
             // user's to answer: they carry that user's handle.
             PublicKeyCredentialUserEntity user = operations.getUserEntities()
@@ -143,6 +159,13 @@ public final class WebAuthnRegistrationFilter implements SecurityFilter {
             }
             if (!(label instanceof String)) {
                 label = request.queryParam("label");
+            }
+            if (restore) {
+                label = RESTORE_LABEL;
+            } else if (RESTORE_LABEL.equals(label)) {
+                // Reserved: it is what lets a credential through the restore
+                // sign-in, which asks for no second factor.
+                label = null;
             }
             CredentialRecord record = operations.registerCredential(options, credential,
                     label instanceof String ? (String) label : null);

@@ -112,6 +112,37 @@ import java.util.Map;
 /// a page of another site can neither read nor guess. `DELETE` has no such
 /// thing; leave it under the check where browsers sign in to the same chain.
 ///
+/// ## Restore keys: zero-tap sign-in on a new device
+///
+/// `restoreCredentials()` adds Android's Restore Credentials, which Google
+/// Play requires of applications that let a user sign in: a hidden credential
+/// the application makes after sign-in, which Android carries to the user's
+/// next device and which signs them in there with no screen and no tap. The
+/// Codename One client is `com.codename1.io.webauthn.RestoreCredentials`,
+/// whose `backend(url)` talks to these endpoints.
+///
+/// ```java
+/// .webAuthn(passkeys -> passkeys.rpId("example.com")
+///     .allowedOrigins("https://example.com", "android:apk-key-hash:...")
+///     .restoreCredentials())
+/// ```
+///
+/// | Request | Who | Does |
+/// |---|---|---|
+/// | `POST /webauthn/restore/register/options` | signed in | answers the options to make a restore key with |
+/// | `POST /webauthn/restore/register` | signed in | stores it, as `/webauthn/register` does |
+/// | `POST /webauthn/restore/options` | anybody | answers the options of a restore |
+/// | `POST /login/webauthn/restore` | anybody | takes the restore key's answer and signs the user in, as `/login/webauthn` does |
+///
+/// A restore key is kept with the passkeys, labelled
+/// [WebAuthnRegistrationFilter#RESTORE_LABEL], which no passkey can take; the
+/// restore sign-in accepts nothing else, and its challenges wait apart from a
+/// passkey sign-in's. Android reads the key without UI, so its answer never
+/// verifies the user. It still counts as a complete sign-in -- the policy asks
+/// for no second step, and the key is device bound and end-to-end encrypted on
+/// its way -- unless `restoreCredentialsRequireSecondFactor(true)` sends it
+/// through the chain's `mfa()` as a one-factor sign-in.
+///
 /// ## Where things come from
 ///
 /// Passkeys are kept in the application's
@@ -144,6 +175,8 @@ public final class WebAuthnConfigurer extends SecurityConfigurer {
     private AuthenticationFailureHandler failureHandler;
     private Clock clock = Clock.SYSTEM;
     private WebAuthnRelyingPartyOperations resolved;
+    private boolean restoreCredentials;
+    private boolean restoreSecondFactor;
 
     WebAuthnConfigurer() {
     }
@@ -234,6 +267,20 @@ public final class WebAuthnConfigurer extends SecurityConfigurer {
         return this;
     }
 
+    /// Adds the restore-key endpoints: zero-tap sign-in restoration on a new
+    /// Android device.
+    public WebAuthnConfigurer restoreCredentials() {
+        this.restoreCredentials = true;
+        return this;
+    }
+
+    /// Whether a restore sign-in still goes through the chain's second factor.
+    /// Off unless set: Google Play asks that a restore need no further step.
+    public WebAuthnConfigurer restoreCredentialsRequireSecondFactor(boolean require) {
+        this.restoreSecondFactor = require;
+        return this;
+    }
+
     /// Where credentials are kept, in place of the application's bean.
     public WebAuthnConfigurer userCredentialRepository(UserCredentialRepository repository) {
         this.credentials = repository;
@@ -318,6 +365,10 @@ public final class WebAuthnConfigurer extends SecurityConfigurer {
         http.permit(AntPathRequestMatcher.antMatcher("POST", "/webauthn/authenticate/options"));
         http.permit(AntPathRequestMatcher.antMatcher("POST", "/login/webauthn"));
         http.permit(AntPathRequestMatcher.antMatcher("GET", WebAuthnScript.PATH));
+        if (restoreCredentials) {
+            http.permit(AntPathRequestMatcher.antMatcher("POST", "/webauthn/restore/options"));
+            http.permit(AntPathRequestMatcher.antMatcher("POST", "/login/webauthn/restore"));
+        }
     }
 
     private WebAuthnRelyingPartyOperations make(HttpSecurity http) {
@@ -376,6 +427,16 @@ public final class WebAuthnConfigurer extends SecurityConfigurer {
                 users, http.signIn(), success, failure, clock), HttpSecurity.ORDER_WEBAUTHN_LOGIN);
         http.addFilter(new WebAuthnRegistrationFilter(resolved, "/webauthn/register/options",
                 "/webauthn/register", validity, clock), HttpSecurity.ORDER_WEBAUTHN_REGISTRATION);
+        if (restoreCredentials) {
+            WebAuthnRelyingPartyOperations restore = resolved.forRestoreKeys();
+            http.addFilter(new WebAuthnAuthenticationFilter(restore, "/webauthn/restore/options",
+                    "/login/webauthn/restore", false, validity, users, http.signIn(), success,
+                    failure, clock, true, restoreSecondFactor),
+                    HttpSecurity.ORDER_WEBAUTHN_LOGIN);
+            http.addFilter(new WebAuthnRegistrationFilter(restore,
+                    "/webauthn/restore/register/options", "/webauthn/restore/register", validity,
+                    clock, true), HttpSecurity.ORDER_WEBAUTHN_REGISTRATION);
+        }
     }
 
     /// The answer to a sign-in: where the user was going, for the client to

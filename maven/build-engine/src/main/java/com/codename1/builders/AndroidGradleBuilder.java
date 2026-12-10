@@ -4061,6 +4061,20 @@ public class AndroidGradleBuilder extends Executor {
             // ARCore requires API 24.
             minSDK = maxInt("24", minSDK);
         }
+        if (usesWebauthn && useAndroidX) {
+            // androidx.credentials 1.6.0 (the first stable release line past 1.5.0,
+            // which added Restore Credentials) declares minSdk 23, and so does
+            // credentials-play-services-auth; a lower floor fails the manifest merger.
+            // Passkeys need API 28 at run time anyway, and restore keys need 28 too.
+            minSDK = maxInt("23", minSDK);
+            if ("false".equalsIgnoreCase(request.getArg("android.allowBackup", "true"))) {
+                // Google Play's zero-tap sign-in restoration recommends app backup so
+                // the restore runs from BackupAgent.onRestoreFinished(); with it off the
+                // app restores only from its first launch.
+                log("android.allowBackup=false: RestoreCredentials will restore sign-in "
+                        + "only on first launch. Google recommends allowBackup=true.");
+            }
+        }
 
         // Inject USE_BIOMETRIC / USE_FINGERPRINT only when the app actually
         // touches com.codename1.security (Biometrics / SecureStorage). Both
@@ -8829,7 +8843,7 @@ public class AndroidGradleBuilder extends Executor {
         // The versions can be overridden by the user via build hints.
         if (usesWebauthn && useAndroidX) {
             String credentialsVersion = request.getArg(
-                    "android.credentialsVersion", "1.3.0");
+                    "android.credentialsVersion", "1.6.0");
             String credentialsPlayVersion = request.getArg(
                     "android.credentialsPlayServicesVersion", credentialsVersion);
             if (!additionalDependencies.contains("androidx.credentials:credentials")

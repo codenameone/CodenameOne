@@ -118,6 +118,8 @@ public final class FirebaseAuth {
         Preferences.delete(PREF_REFRESH);
         Preferences.delete(PREF_UID);
         Preferences.delete(PREF_EXPIRES);
+        // A signed-out user must not be signed back in on their next device.
+        com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(false);
     }
 
     /// Email + password sign-in via Identity Toolkit's
@@ -604,6 +606,9 @@ public final class FirebaseAuth {
         if (u.getExpiresAt() != null) {
             Preferences.set(PREF_EXPIRES, u.getExpiresAt().getTime());
         }
+        // Zero-tap sign-in restoration: a no-op unless the app set a
+        // RestoreCredentials server, and cheap once this install has its key.
+        com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(true);
     }
 
     private static String toJson(Map<String, String> m) {

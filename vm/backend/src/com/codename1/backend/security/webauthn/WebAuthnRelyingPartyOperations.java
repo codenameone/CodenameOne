@@ -133,6 +133,7 @@ public final class WebAuthnRelyingPartyOperations {
     private boolean allowCrossOrigin;
     private Clock clock = Clock.SYSTEM;
     private SignatureCounterListener counterListener;
+    private boolean excludeExisting = true;
 
     /// @param allowedOrigins the origins a ceremony may run on, each exactly as
     /// a client reports it: `https://example.com`, with a port when it is not
@@ -254,6 +255,29 @@ public final class WebAuthnRelyingPartyOperations {
         this.counterListener = listener;
     }
 
+    /// The same relying party, repositories and settings, made for restore
+    /// keys: the hidden credential Android's Restore Credentials carries to a
+    /// new device. The key lives on the device's own authenticator, is found
+    /// without naming the user, and signs without verifying them -- Android
+    /// reads it with no UI, so an assertion carries user presence and never
+    /// user verification. A new key lists no existing credential to exclude:
+    /// the device it is made on may hold the key restored from the old one,
+    /// which the new key replaces.
+    public WebAuthnRelyingPartyOperations forRestoreKeys() {
+        WebAuthnRelyingPartyOperations r = new WebAuthnRelyingPartyOperations(rp, allowedOrigins,
+                users, credentials);
+        r.userVerification = "discouraged";
+        r.residentKey = "required";
+        r.authenticatorAttachment = "platform";
+        r.timeoutMillis = timeoutMillis;
+        r.allowUnverifiedAttestation = allowUnverifiedAttestation;
+        r.allowCrossOrigin = allowCrossOrigin;
+        r.clock = clock;
+        r.counterListener = counterListener;
+        r.excludeExisting = false;
+        return r;
+    }
+
     public PublicKeyCredentialRpEntity getRp() {
         return rp;
     }
@@ -284,9 +308,11 @@ public final class WebAuthnRelyingPartyOperations {
         }
         List<byte[]> exclude = new ArrayList<byte[]>();
         List<List<String>> transports = new ArrayList<List<String>>();
-        for (CredentialRecord record : credentials.findByUserId(user.getId())) {
-            exclude.add(record.getCredentialId());
-            transports.add(record.getTransports());
+        if (excludeExisting) {
+            for (CredentialRecord record : credentials.findByUserId(user.getId())) {
+                exclude.add(record.getCredentialId());
+                transports.add(record.getTransports());
+            }
         }
         return new PublicKeyCredentialCreationOptions(rp, user, random(32), timeoutMillis, exclude,
                 transports, authenticatorAttachment, residentKey, userVerification);

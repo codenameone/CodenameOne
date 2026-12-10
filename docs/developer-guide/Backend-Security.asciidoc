@@ -1964,6 +1964,40 @@ The four `POST` requests lose little by it, because each one answers a random
 challenge kept in the caller's own session. The `DELETE` has no such
 protection, which is why the example leaves it under the check.
 
+[[backend-security-restore-keys]]
+==== Restore keys for a new Android device
+
+Google Play requires an app that lets users sign in to sign them in again,
+with no tap, when they move to a new Android device. Android does it with a
+restore key: a hidden credential the app creates after sign-in, which Android
+copies to the new device in the backup or the device-to-device transfer.
+`restoreCredentials()` adds the endpoints that make and accept restore keys:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/security/SecuritySnippets.java[tag=backend-security-webauthn-restore,indent=0]
+----
+
+[cols="2,1,3", options="header"]
+|===
+| Request | Who | Does
+| `POST /webauthn/restore/register/options` | Signed in | Answers the options to make a restore key with
+| `POST /webauthn/restore/register` | Signed in | Stores the new restore key
+| `POST /webauthn/restore/options` | Anybody | Answers the options of a restore
+| `POST /login/webauthn/restore` | Anybody | Checks the restore key's answer and signs the user in
+|===
+
+The app's side is `RestoreCredentials`, described in
+<<zero-tap-sign-in-restoration>>.
+
+A restore key is stored with the passkeys under a label no passkey can take,
+and the restore sign-in accepts nothing else. Android reads the key without
+showing anything, so its answer never verifies the user. It still counts as
+a complete sign-in, because the policy asks for no extra step and the key is
+bound to the device and encrypted end to end on its way. Call
+`restoreCredentialsRequireSecondFactor(true)` to send it through `mfa`
+instead.
+
 ==== Where passkeys are kept
 
 Passkeys are kept in the application's `UserCredentialRepository` and

@@ -758,6 +758,8 @@ public final class OidcClient {
     /// this clear finish, so a delayed save cannot restore the cleared session.
     public AsyncResource<Boolean> clearStoredTokens() {
         tokensChanged(null);
+        // A signed-out user must not be signed back in on their next device.
+        com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(false);
         return queueStoreWrite(null);
     }
 
@@ -1080,6 +1082,11 @@ public final class OidcClient {
     }
 
     private void tellTokenListener(OidcTokens tokens) {
+        if (tokens != null) {
+            // Zero-tap sign-in restoration: a no-op unless the app set a
+            // RestoreCredentials server, and cheap once this install has its key.
+            com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(true);
+        }
         if (tokenListener != null) {
             tokenListener.tokensChanged(tokens);
         }

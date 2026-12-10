@@ -228,6 +228,8 @@ public abstract class Login {
             setAccessToken(null);
         }
         Preferences.delete(getClass().getName() + "Token");
+        // A signed-out user must not be signed back in on their next device.
+        com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(false);
     }
 
     /// Indicates if the user is currently logged in
@@ -455,6 +457,10 @@ public abstract class Login {
 
             //store the access token upon login success for future use
             Preferences.set(Login.this.getClass().getName() + "Token", getAccessToken().getToken());
+
+            // Zero-tap sign-in restoration: a no-op unless the app set a
+            // RestoreCredentials server, and never throws into the login flow.
+            com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(true);
 
             if (callbackEnabled) {
                 if (loginCallback != null) {

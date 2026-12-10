@@ -350,7 +350,7 @@ Do *not* try to verify the attestation or assertion on the device. The relying-p
 | iOS 16+. The `AuthenticationServices.framework` library is linked automatically when your app references `com.codename1.io.webauthn.*`. Add an *Associated Domains* entitlement with `webcredentials:<rp.id>` and host an `apple-app-site-association` file at `https://<rp.id>/.well-known/apple-app-site-association` describing your bundle's `webcredentials` app IDs.
 
 | Android
-| API 28+ via `androidx.credentials:credentials` (added to your Gradle build automatically; override the version with build hint `android.credentialsVersion=1.x.y`). Publish a Digital Asset Links file at `https://<rp.id>/.well-known/assetlinks.json` declaring your app's SHA-256 certificate fingerprint.
+| API 28+ via `androidx.credentials:credentials` (added to your Gradle build automatically, which raises the app's minimum SDK to 23; override the version with build hint `android.credentialsVersion=1.x.y`). Publish a Digital Asset Links file at `https://<rp.id>/.well-known/assetlinks.json` declaring your app's SHA-256 certificate fingerprint.
 
 | JavaSE / desktop, Web port
 | `WebAuthnClient.isSupported()` returns `false`. Calls fail with `WebAuthnException.NOT_IMPLEMENTED`. Use this to gate the UI -- present a fallback (password sign-in, email magic link) when passkeys are unavailable.
@@ -401,6 +401,57 @@ Passkey support requires the *Identity Platform* tier of Firebase Auth (the upgr
 | `invalid_options`  | The options JSON received from the relying party couldn't be parsed.
 | `invalid_response` | The response returned by the authenticator couldn't be parsed.
 |===
+
+[[zero-tap-sign-in-restoration]]
+=== Zero-tap sign-in restoration
+
+From April 2027, Google Play requires every phone and tablet app that lets users sign in to sign them in again, with no tap, when they move to a new Android device. This applies when sign-in is optional too. Signing in with Google or with a passkey doesn't meet the requirement by itself. Games, Wear OS and TV apps are outside it for now.
+
+Android meets it with a restore key, through Credential Manager's Restore Credentials. After sign-in the app creates the key, a WebAuthn credential the user never sees. Android copies it to the new device in the cloud backup or the device-to-device transfer. On the first launch there, the app signs a challenge from its server with the key. The server checks the signature against the public key it stored and signs the user in.
+
+`RestoreCredentials` does the device's part. Set the server once:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/RestoreCredentialsSnippets.java[tag=restore-credentials-server,indent=0]
+----
+
+Restore on launch, before you show a sign-in screen:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/RestoreCredentialsSnippets.java[tag=restore-credentials-restore,indent=0]
+----
+
+Tell it when the user signs in and out:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/RestoreCredentialsSnippets.java[tag=restore-credentials-sign-in-out,indent=0]
+----
+
+`Login` and its subclasses (Google, Facebook, Auth0), `FirebaseAuth` and `OidcClient` make those two calls themselves, so an app built on one of them needs only the first two steps. `signedIn()` costs nothing once this installation has made its key: a marker in Android's no-backup directory records it, so a restored installation makes a key of its own. `signedOut()` deletes the key, so a user who signed out isn't signed back in on their next device. A key the server refuses is deleted too.
+
+On iOS, in the simulator, on the web, and on Android before version 9 or without a recent Google Play services, every call does nothing and answers `false`. iOS has no such requirement, and its passkeys already sync through iCloud Keychain.
+
+==== The server
+
+`RestoreCredentials.backend(url)` talks to a Codename One backend whose `webAuthn()` configurer calls `restoreCredentials()`, as <<backend-security-restore-keys>> describes. The session cookie that `ConnectionRequest` keeps is what tells the server who is signed in. Call `header(name, value)` on the result to send a bearer token or a CSRF token as well.
+
+Any other server is a WebAuthn relying party that implements `RestoreCredentials.Server`:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/RestoreCredentialsSnippets.java[tag=restore-credentials-own-server,indent=0]
+----
+
+It verifies the restore key's answer the way it verifies a passkey's, with two differences. The answer has user presence and never user verification, because Android reads the key without showing anything. The sign-in should ask for no second factor. Make the key's creation options require a resident key, and keep restore keys apart from passkeys in your database so they don't appear where users manage their passkeys.
+
+==== Android settings
+
+Restore keys need `androidx.credentials` 1.5.0 or later. The build adds 1.6.0 when the app uses `com.codename1.io.webauthn`, and raises the app's minimum SDK to 23 to match it. The key travels in cloud backup when the device's backup is end-to-end encrypted, and by device-to-device transfer always. Call `RestoreCredentials.setCloudBackup(false)` only when a policy forbids cloud backup of credentials. Google recommends leaving `android.allowBackup` at its default of `true`.
+
+To test it, follow Google's guide at https://developer.android.com/identity/sign-in/test-restore-credentials[Test Restore Credentials]. It covers a single device or emulator with `adb shell bmgr`, and the device-to-device transfer in Android Studio. The app should open signed in after the restore.
 
 [[signing-in-against-a-codename-one-backend]]
 === Signing in against a Codename One backend

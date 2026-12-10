@@ -344,6 +344,16 @@
         <Bug pattern="OS_OPEN_STREAM" />
     </Match>
 
+    <!--
+    WebAuthnNativeImpl.setBackend installs the process-wide Credential Manager bridge that the
+    generated stub hands over once at startup; keeping that reference is the whole point.
+    -->
+    <Match>
+        <Class name="com.codename1.io.webauthn.WebAuthnNativeImpl" />
+        <Method name="setBackend" />
+        <Bug pattern="EI_EXPOSE_STATIC_REP2" />
+    </Match>
+
     <!-- isDarkMode returns null when the platform cannot answer (API contract). -->
     <Match>
         <Class name="com.codename1.impl.android.AndroidImplementation" />
