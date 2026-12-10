@@ -5673,12 +5673,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     private static final Map<SoftReference, Boolean> LIVE_SOFT_REFS =
             Collections.synchronizedMap(new java.util.WeakHashMap<SoftReference, Boolean>());
 
-    /**
-     * Releases every image cache that rebuilds on demand. Called when the UI is
-     * no longer visible (onTrimMemory at TRIM_MEMORY_UI_HIDDEN or above). Images
-     * the application holds directly stay alive; only the cache references are
-     * emptied, and every holder of one rebuilds its value when it answers null.
-     */
+    // Set once the application-context trim callback is registered.
     private static final java.util.concurrent.atomic.AtomicBoolean TRIM_CALLBACK_REGISTERED =
             new java.util.concurrent.atomic.AtomicBoolean();
 
@@ -5692,7 +5687,12 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         if (ctx == null || !TRIM_CALLBACK_REGISTERED.compareAndSet(false, true)) {
             return;
         }
-        ctx.getApplicationContext().registerComponentCallbacks(new android.content.ComponentCallbacks2() {
+        Context app = ctx.getApplicationContext();
+        if (app == null) {
+            // A context built before attachBaseContext has no application yet.
+            app = ctx;
+        }
+        app.registerComponentCallbacks(new android.content.ComponentCallbacks2() {
             @Override
             public void onTrimMemory(int level) {
                 // UI_HIDDEN (20) is the app leaving the foreground; every higher
@@ -5705,6 +5705,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
 
             @Override
             public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+                // Nothing to trim on a configuration change.
             }
 
             @Override
@@ -5715,6 +5716,12 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         });
     }
 
+    /**
+     * Releases every image cache that rebuilds on demand. Called when the UI is
+     * no longer visible (onTrimMemory at TRIM_MEMORY_UI_HIDDEN or above). Images
+     * the application holds directly stay alive; only the cache references are
+     * emptied, and every holder of one rebuilds its value when it answers null.
+     */
     static void trimCaches() {
         SoftReference[] refs;
         synchronized (LIVE_SOFT_REFS) {
