@@ -1103,7 +1103,8 @@ final class KeynoteReader {
 
     /// Geometry of a `TSD.DrawableArchive`: x, y, width, height and angle.
     private static float[] geometry(Protobuf drawable) throws IOException {
-        float[] g = new float[] {0, 0, 100, 100, 0};
+        // the sixth value is the geometry's flags, -1 when it carries none
+        float[] g = new float[] {0, 0, 100, 100, 0, -1};
         Protobuf geo = sub(drawable, 1);
         if (geo == null) {
             return g;
@@ -1117,6 +1118,8 @@ final class KeynoteReader {
                 float[] wh = pair(geo.message());
                 g[2] = wh[0];
                 g[3] = wh[1];
+            } else if (geo.field() == 3 && geo.wireType() == Protobuf.VARINT) {
+                g[5] = geo.varint() & 0xff;
             } else if (geo.field() == 4 && geo.wireType() == Protobuf.FIXED32) {
                 g[4] = geo.float32();
             }
@@ -1135,6 +1138,44 @@ final class KeynoteReader {
         return g;
     }
 
+    /// Sizes a text box Keynote grows to fit its text. Its geometry's flags say which of the
+    /// stored width (bit 1) and height (bit 2) are real; a box that grows leaves the other at
+    /// zero, and its path holds the size it has grown to. An older Keynote (as of 2017-2018)
+    /// wrote every title and body this way, and read as given each was a box a point high,
+    /// so no slide showed its title or bullets. The stored position is then where the box
+    /// grows from: the middle of its width, and the bottom of its height, which matches the
+    /// thumbnails Keynote saved for those slides.
+    static void autoSize(float[] g, float[] natural) {
+        int flags = (int) g[5];
+        if (flags < 0 || natural[0] <= 0 || natural[1] <= 0) {
+            return;
+        }
+        if ((flags & 1) == 0 && g[2] <= 1) {
+            g[2] = natural[0];
+            g[0] -= natural[0] / 2;
+        }
+        if ((flags & 2) == 0 && g[3] <= 1) {
+            g[3] = natural[1];
+            g[1] -= natural[1];
+        }
+    }
+
+    /// The natural size of a `TSD.PathSourceArchive`: field 2 of its bezier source (field 5),
+    /// or null when it has none.
+    private static float[] naturalSize(Protobuf path) throws IOException {
+        while (path.next()) {
+            if (path.field() == 5 && path.wireType() == Protobuf.BYTES) {
+                Protobuf b = path.message();
+                while (b.next()) {
+                    if (b.field() == 2 && b.wireType() == Protobuf.BYTES) {
+                        return pair(b.message());
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     /// Two floats in fields 1 and 2: a point or a size.
     private static float[] pair(Protobuf p) throws IOException {
         float[] r = new float[2];
@@ -1151,6 +1192,7 @@ final class KeynoteReader {
         long style = -1;
         String geometry = "rect";
         float[] ends = null;
+        float[] natural = null;
         while (p.next()) {
             if (p.field() == 1 && p.wireType() == Protobuf.BYTES) {
                 drawable = p.message();
@@ -1159,9 +1201,13 @@ final class KeynoteReader {
             } else if (p.field() == 3 && p.wireType() == Protobuf.BYTES) {
                 geometry = pathGeometry(p.message());
                 ends = connectionEnds(p.message());
+                natural = naturalSize(p.message());
             }
         }
         float[] g = geometry(drawable);
+        if (natural != null) {
+            autoSize(g, natural);
+        }
         boolean flipV = false;
         if (ends != null) {
             // a connection line: drawn corner to corner of its box, flipped when it rises
@@ -1636,6 +1682,14 @@ final class KeynoteReader {
                 text.append(s.string());
             } else if (s.field() == 5 && s.wireType() == Protobuf.BYTES) {
                 readRuns(s.message(), paraRuns, paraStyles);
+                // A paragraph entry with no style continues the one before it: an older
+                // Keynote (as of 2017-2018) wrote only the first bullet's style, and read as
+                // "no style" every bullet after the first came out in the default size.
+                for (int k = 1; k < paraStyles.size(); k++) {
+                    if (paraStyles.get(k).longValue() < 0) {
+                        paraStyles.set(k, paraStyles.get(k - 1));
+                    }
+                }
             } else if (s.field() == 8 && s.wireType() == Protobuf.BYTES) {
                 readRuns(s.message(), runs, styles);
             }

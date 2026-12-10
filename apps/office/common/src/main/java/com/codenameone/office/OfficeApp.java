@@ -511,7 +511,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     // opens a file from the device, edited in place: Save writes it back in its own format, or
     // asks for a writable one when its format can only be read. Null when opened, else why not
-    private String openPath(String path) {
+    final String openPath(String path) {
         try {
             String ext = Imports.extension(path);
             // a deck opens with its movies and sounds left in the file, never read whole
