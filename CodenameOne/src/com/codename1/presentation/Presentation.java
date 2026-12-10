@@ -487,7 +487,7 @@ public final class Presentation {
     /// Reads a presentation from a file. A Keynote presentation, a `.key` file or a package
     /// directory, leaves its movies and sounds in the file and reads each only when it is
     /// played or saved, so a deck of large clips opens without holding them in memory; a
-    /// PPTX package leaves its movies and sounds in the file the same way. The
+    /// PPTX or ODP package leaves its movies and sounds in the file the same way. The
     /// file must therefore stay as it is while the presentation is open: playing or saving a
     /// clip whose file was moved or changed fails with an `IOException` naming it. Save over
     /// the original by writing elsewhere first and renaming. Every other format is read as
@@ -514,6 +514,12 @@ public final class Presentation {
         }
         if (format == Format.PPTX && isZip(path)) {
             return PptxReader.read(path);
+        }
+        if (format == Format.ODP && isZip(path)) {
+            Presentation odp = OdpReader.read(path);
+            if (odp != null) {
+                return odp;
+            }
         }
         InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream(path);
         try {

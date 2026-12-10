@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.ClipSource;
 import com.codename1.impl.office.OdfText;
 import com.codename1.impl.office.ZipParts;
 import com.codename1.impl.xml.XmlScanner;
@@ -136,7 +137,32 @@ final class OdpReader {
     }
 
     static Presentation read(InputStream in) throws IOException {
-        return new OdpReader(ZipParts.read(in, "OpenDocument presentation")).run();
+        return new OdpReader(ZipParts.read(in, KIND)).run();
+    }
+
+    private static final String KIND = "OpenDocument presentation";
+
+    // movies are stored as they are, so a package of them is as large as the movies
+    private static final long PACKAGE_CEILING = 3L * 1024 * 1024 * 1024 + 512L * 1024 * 1024;
+
+    // the package's movies and sounds left in the file, by part name, when read from a path
+    private final Map<String, ClipSource> media = new HashMap<String, ClipSource>();
+    private final Map<String, Picture> streamed = new HashMap<String, Picture>();
+
+    /// Reads a package file, leaving its movies and sounds in the file: each is a streamed
+    /// picture read when it is played or saved. Null for an encrypted package, which is read
+    /// whole to be decrypted.
+    static Presentation read(String path) throws IOException {
+        Map<String, ClipSource> left = new HashMap<String, ClipSource>();
+        Map<String, byte[]> parts = ZipParts.readFile(path, KIND, ZipParts.MAX_TOTAL, PACKAGE_CEILING, left);
+        byte[] manifest = parts.get("META-INF/manifest.xml");
+        if (manifest != null && new String(manifest, "UTF-8").indexOf("encryption-data") >= 0
+                || parts.containsKey("encrypted-package")) {
+            return null;
+        }
+        OdpReader r = new OdpReader(parts);
+        r.media.putAll(left);
+        return r.run();
     }
 
     // ------------------------------------------------------------------ helpers
@@ -830,12 +856,91 @@ final class OdpReader {
             kept.notesForms = read.notesForms;
             slides.set(i, kept);
         }
+        Recording rec = narration(slides);
         Presentation deck = new Presentation(w, h, slides, Theme.DEFAULT, title(), next, warnings);
+        if (rec != null) {
+            deck = deck.withRecording(rec);
+        }
         for (Slide s : deck.slides) {
             s.readPrint = OdpWriter.fingerprint(deck, s);
             s.printed = true;
         }
         return deck;
+    }
+
+    /// The recorded narration OdpWriter keeps in its own part (see OdpWriter's NARRATION_PART):
+    /// the steps by slide number, the advance each slide had before the recording's timing
+    /// replaced it, and each audio segment by package path. Restores those advances in
+    /// `slides`. Null when the package has none: the per-page sounds and timings it also
+    /// writes are not read back as a recording, since an ordinary deck's slide sounds and
+    /// automatic timings look the same.
+    private Recording narration(List<Slide> slides) throws IOException {
+        XmlScanner x = scanner(OdpWriter.NARRATION_PART);
+        if (x == null) {
+            return null;
+        }
+        Recording rec = null;
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("recording".equals(x.name)) {
+                rec = new Recording(Math.max(0, millisAttr(x, "duration", 0)));
+                continue;
+            }
+            if (rec == null) {
+                continue;
+            }
+            int n = (int) millisAttr(x, "slide", 0);
+            Slide s = n < 1 || n > slides.size() ? null : slides.get(n - 1);
+            if ("step".equals(x.name) && s != null) {
+                rec.addStep(millisAttr(x, "at", 0), s.id, (int) millisAttr(x, "build", 0));
+            } else if ("advance".equals(x.name) && s != null && s.transition != null
+                    && s.transition.advanceAfter == (int) millisAttr(x, "ms", -1)) {
+                Transition r = s.transition;
+                Transition t = new Transition(r.type, r.duration, r.direction,
+                        !"0".equals(x.attr("click")), (int) millisAttr(x, "was", -1));
+                Slide kept = s.withTransition("1".equals(x.attr("none")) || Transition.DEFAULT.equals(t)
+                        ? null : t);
+                kept.formParts = s.formParts;
+                kept.formIds = s.formIds;
+                kept.notesForms = s.notesForms;
+                slides.set(n - 1, kept);
+            } else if ("audio".equals(x.name)) {
+                String href = x.attr("href");
+                String mime = x.attr("type");
+                Picture clip = href == null || href.indexOf("..") >= 0 ? null
+                        : clipPicture(href, mime != null && mime.startsWith("audio/") ? mime
+                        : "audio/mp4", 1, 1);
+                if (clip == null) {
+                    warn("A recorded narration's audio is missing from the file");
+                } else {
+                    rec.addAudio(millisAttr(x, "at", 0), clip);
+                }
+            }
+        }
+        return rec == null || rec.steps() == 0 && rec.audioSegments() == 0 ? null : rec;
+    }
+
+    // a whole-number attribute of the narration part, clamped, or the fallback
+    private static long millisAttr(XmlScanner x, String name, long fallback) {
+        String v = x.attr(name);
+        if (v == null || v.length() == 0 || v.length() > 15) {
+            return fallback;
+        }
+        long r = 0;
+        int i = v.charAt(0) == '-' ? 1 : 0;
+        if (i == v.length()) {
+            return fallback;
+        }
+        for (; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c < '0' || c > '9') {
+                return fallback;
+            }
+            r = r * 10 + (c - '0');
+        }
+        return v.charAt(0) == '-' ? -r : r;
     }
 
     private String title() throws IOException {
@@ -1725,7 +1830,7 @@ final class OdpReader {
         }
         Picture placeholder = null;
         if (image == null && plugin != null && blocks == null
-                && clipBytes(plugin) != null) {
+                && hasClip(plugin)) {
             // a clip with no poster image (a sound): a neutral placeholder stands in for the
             // poster, and is not written back
             placeholder = new Picture(newId('i'), placeholderPng(), "image/png", 1, 1, desc);
@@ -1738,10 +1843,9 @@ final class OdpReader {
             float[] crop = crop(p.get("fo:clip"), pic);
             PictureElement pe = new PictureElement(id, name, pic, b[0], b[1], b[2], b[3], b[4], false, false,
                     crop[3], crop[0], crop[1], crop[2], stroke(p));
-            byte[] clip = plugin == null ? null : clipBytes(plugin);
-            if (clip != null) {
-                Picture m = new Picture(newId('i'), clip, pluginType == null ? "video/mp4" : pluginType,
-                        Math.max(1, b[2]), Math.max(1, b[3]), null);
+            Picture m = plugin == null ? null : clipPicture(plugin,
+                    pluginType == null ? "video/mp4" : pluginType, b[2], b[3]);
+            if (m != null) {
                 pe = pe.withMedia(m).keepClipSource(clipSource(m, plugin, pluginParams, placeholder));
             } else if (plugin != null) {
                 warn(where() + "a clip outside the package was read as its poster picture");
@@ -1763,10 +1867,29 @@ final class OdpReader {
                 fill(p), stroke(p), frame(blocks, p), placeholder(cls), null);
     }
 
-    // the bytes of a clip in this package, or null
-    private byte[] clipBytes(String href) {
-        byte[] b = parts.get(href.startsWith("./") ? href.substring(2) : href);
-        return b == null || b.length == 0 ? null : b;
+    // whether the package holds the clip at href, in memory or left in the file
+    private boolean hasClip(String href) {
+        String path = href.startsWith("./") ? href.substring(2) : href;
+        byte[] b = parts.get(path);
+        return b != null && b.length > 0 || media.containsKey(path);
+    }
+
+    // the clip at href: a streamed picture when the read left it in the file, else its bytes;
+    // null when the package does not hold it
+    private Picture clipPicture(String href, String mime, float w, float h) {
+        String path = href.startsWith("./") ? href.substring(2) : href;
+        ClipSource left = media.get(path);
+        if (left != null) {
+            Picture p = streamed.get(path);
+            if (p == null) {
+                p = Picture.streamed(newId('i'), left, mime, Math.max(1, w), Math.max(1, h));
+                streamed.put(path, p);
+            }
+            return p;
+        }
+        byte[] b = parts.get(path);
+        return b == null || b.length == 0 ? null
+                : new Picture(newId('i'), b, mime, Math.max(1, w), Math.max(1, h), null);
     }
 
     // a 1x1 grey PNG, the poster of a clip read without one

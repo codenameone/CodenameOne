@@ -590,14 +590,10 @@ public final class SaveTarget {
             sheetLosses(((PartEditors.SheetEditor) editor).getWorkbook(), format, out);
         } else if (editor instanceof PartEditors.DocEditor) {
             docLosses((PartEditors.DocEditor) editor, format, out);
-        } else if (editor instanceof PartEditors.DeckEditor && "odp".equals(format)
-                && ((PartEditors.DeckEditor) editor).getModel().getPresentation().hasRecording()) {
-            // a Keynote narration: PPTX and the native format keep it, OpenDocument has no
-            // place for a recording's timeline, so only an ODP save loses it
-            out.add("the recorded narration");
         }
-        // Decks: PptxWriter and OdpWriter both write every other slide feature the model holds
-        // (transitions, animations, notes, media, tables, charts), so nothing else is named here.
+        // Decks: PptxWriter and OdpWriter both write every slide feature the model holds
+        // (transitions, animations, notes, media, tables, charts) and a recorded narration,
+        // so nothing is named here.
         return out;
     }
 

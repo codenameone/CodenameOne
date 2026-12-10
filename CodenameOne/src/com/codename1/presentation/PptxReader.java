@@ -94,6 +94,9 @@ final class PptxReader {
     private static final class Context {
         // the ids of the slide's narration sound shapes, which are the recording's, not shapes
         Set<String> narration;
+        // for a narration PowerPoint itself recorded: each narration shape's start, by id
+        Map<String, Long> recorded;
+        String slidePath;
         Part part;
         Part layout;
         Part master;
@@ -158,6 +161,8 @@ final class PptxReader {
 
     // whether the file holds the narration table, whose sound shapes are then not slide clips
     private boolean keepNarration;
+    // a narration PowerPoint recorded, by slide id: each slide's sounds as {clip, delay}
+    private final Map<String, List<Object[]>> recordedNarration = new HashMap<String, List<Object[]>>();
 
     private Presentation run() throws IOException {
         Part pkg = rels(new Part("", null));
@@ -246,6 +251,8 @@ final class PptxReader {
         Recording rec = narration(pres, slidePaths);
         if (rec != null) {
             slides = restoreAdvance(pres, slidePaths, slides);
+        } else if (!recordedNarration.isEmpty()) {
+            rec = recordedByPowerPoint(slides);
         }
         Presentation deck = new Presentation(slideWidth, slideHeight, slides, theme, title, next,
                 new ArrayList<String>(warnings));
@@ -405,6 +412,11 @@ final class PptxReader {
         Context c = new Context();
         c.part = sp;
         c.narration = keepNarration ? narrationShapes(sp.root) : null;
+        c.slidePath = path;
+        if (!keepNarration) {
+            c.recorded = recordedNarrationShapes(sp.root);
+            c.narration = c.recorded == null ? null : c.recorded.keySet();
+        }
         c.layout = related(sp, "/slideLayout");
         if (c.layout == null) {
             warn("A slide whose layout is missing was read without one");
@@ -492,6 +504,9 @@ final class PptxReader {
             if (depth == 0 && !c.inherited && c.narration != null && "pic".equals(s.name)
                     && s.path("nvPicPr", "cNvPr") != null
                     && c.narration.contains(s.path("nvPicPr", "cNvPr").attr("id"))) {
+                if (c.recorded != null) {
+                    recordedClip(s, c, c.slidePath);
+                }
                 continue;
             }
             try {
@@ -962,9 +977,116 @@ final class PptxReader {
         return out;
     }
 
+    // The narration shapes of a slide PowerPoint's "Record Slide Show" wrote, by id, with the
+    // delay each starts at. PowerPoint marks them twice: the timing's p:audio says
+    // isNarration="1", and its media node hides the shape when it is not playing
+    // (showWhenStopped="0"). An ordinary hidden sound lacks the first, so a slide without
+    // both markers keeps its sounds as clips.
+    private static Map<String, Long> recordedNarrationShapes(PptxNode sld) {
+        PptxNode root = sld.path("timing", "tnLst", "par", "cTn", "childTnLst");
+        if (root == null) {
+            return null;
+        }
+        Map<String, Long> out = null;
+        for (PptxNode a : root.all("audio")) {
+            PptxNode media = a.child("cMediaNode");
+            PptxNode tgt = media == null ? null : media.path("tgtEl", "spTgt");
+            if ("1".equals(a.attr("isNarration")) && tgt != null
+                    && "0".equals(media.attr("showWhenStopped")) && tgt.attr("spid") != null) {
+                if (out == null) {
+                    out = new HashMap<String, Long>();
+                }
+                out.put(tgt.attr("spid"), Long.valueOf(0));
+            }
+        }
+        if (out != null) {
+            playDelays(root, 0, out);
+        }
+        return out;
+    }
+
+    // the delay of each "playFrom" command on a narration shape, summed down the time nodes
+    // holding it; a shape no command starts plays from the slide's start
+    private static void playDelays(PptxNode n, long at, Map<String, Long> shapes) {
+        for (PptxNode c : n.children) {
+            long here = at;
+            if ("cTn".equals(c.name)) {
+                PptxNode cond = c.path("stCondLst", "cond");
+                double d = cond == null ? 0 : cond.num("delay", 0);
+                here += (long) Math.max(0, Math.min(86400000, d));
+            }
+            if ("cmd".equals(c.name) && c.attr("cmd") != null && c.attr("cmd").startsWith("playFrom")) {
+                PptxNode tgt = c.path("cBhvr", "tgtEl", "spTgt");
+                String spid = tgt == null ? null : tgt.attr("spid");
+                if (spid != null && shapes.containsKey(spid)) {
+                    shapes.put(spid, Long.valueOf(here));
+                }
+                continue;
+            }
+            playDelays(c, here, shapes);
+        }
+    }
+
+    // keeps the sound of one PowerPoint narration shape for the recording
+    private void recordedClip(PptxNode pic, Context c, String slidePath) {
+        Picture clip = clip(pic.path("nvPicPr", "nvPr"), c, new float[] {0, 0, 1, 1}, true);
+        String id = slideIds.get(slidePath);
+        if (clip == null || id == null) {
+            warn("A recorded narration's audio is missing from the file");
+            return;
+        }
+        List<Object[]> l = recordedNarration.get(id);
+        if (l == null) {
+            l = new ArrayList<Object[]>();
+            recordedNarration.put(id, l);
+        }
+        Long delay = c.recorded.get(pic.path("nvPicPr", "cNvPr").attr("id"));
+        l.add(new Object[] {clip, delay == null ? Long.valueOf(0) : delay});
+    }
+
+    // The recording a deck PowerPoint recorded amounts to: the shown slides in order, each
+    // for its recorded timing (advTm), each narration sound at its slide's start plus its
+    // delay. The first slide without a timing is where the show stops. PowerPoint keeps no
+    // moments for the builds it saw, so the recording advances whole slides.
+    private Recording recordedByPowerPoint(List<Slide> slides) {
+        List<Object[]> steps = new ArrayList<Object[]>();
+        long t = 0;
+        for (Slide s : slides) {
+            if (s.hidden) {
+                continue;
+            }
+            steps.add(new Object[] {s.id, Long.valueOf(t)});
+            int adv = s.transition == null ? -1 : s.transition.advanceAfter;
+            if (adv < 0) {
+                break;
+            }
+            t += adv;
+        }
+        // the show runs on at least until its last narration has begun, which a delay on
+        // the untimed last slide puts past that slide's start
+        long end = t;
+        for (Object[] st : steps) {
+            List<Object[]> l = recordedNarration.get((String) st[0]);
+            for (int i = 0; l != null && i < l.size(); i++) {
+                end = Math.max(end, ((Long) st[1]).longValue() + ((Long) l.get(i)[1]).longValue());
+            }
+        }
+        Recording rec = new Recording(end);
+        for (Object[] st : steps) {
+            String id = (String) st[0];
+            long at = ((Long) st[1]).longValue();
+            rec.addStep(at, id, 0);
+            List<Object[]> l = recordedNarration.get(id);
+            for (int i = 0; l != null && i < l.size(); i++) {
+                rec.addAudio(at + ((Long) l.get(i)[1]).longValue(), (Picture) l.get(i)[0]);
+            }
+        }
+        return rec.audioSegments() == 0 ? null : rec;
+    }
+
     // the recorded narration PptxWriter keeps in an extension of presentation.xml: its steps
     // by slide number, each audio segment by media part. A narration PowerPoint itself
-    // recorded has no such table; its sound shapes are read as hidden slide clips.
+    // recorded has no such table; see recordedByPowerPoint.
     private Recording narration(Part pres, List<String> slidePaths) {
         PptxNode table = narrationTable(pres);
         if (table == null) {
@@ -1037,6 +1159,11 @@ final class PptxReader {
     // the video or sound a picture is the poster of: the embedded media PowerPoint 2010 writes,
     // or else the video or audio link when it points inside the file
     private Picture clip(PptxNode nvPr, Context c, float[] at) {
+        return clip(nvPr, c, at, false);
+    }
+
+    // as above; a narration's clip is typed as sound whatever its container
+    private Picture clip(PptxNode nvPr, Context c, float[] at, boolean narration) {
         if (nvPr == null) {
             return null;
         }
@@ -1050,7 +1177,8 @@ final class PptxReader {
             return null;
         }
         String target = c.part.target(rid);
-        return clipPicture(target, at[2], at[3], target == null ? null : PptxDrawing.mime(target));
+        return clipPicture(target, at[2], at[3], target == null ? null
+                : narration ? narrationMime(target) : PptxDrawing.mime(target));
     }
 
     // the clip a media part holds: left in the file when the read was from a path

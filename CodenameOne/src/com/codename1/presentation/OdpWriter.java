@@ -54,12 +54,17 @@ import java.util.zip.ZipEntry;
 /// in a local table, diagrams are written as the group of shapes they render to, and builds
 /// become a main animation sequence in the `anim:` vocabulary.
 ///
-/// A recorded narration (Keynote's "Record Slideshow") is not written. OpenDocument has a
-/// show-wide sound and per-slide `presentation:duration`, but nothing for the builds a
-/// recording takes at their moments, a slide shown twice, or a narration paused and resumed
-/// in several segments; and no reader, ours included, would play the result as the
-/// recording. The app names the narration among what an ODP save loses; PPTX and the native
-/// format keep it.
+/// A recorded narration (Keynote's "Record Slideshow") is written twice. For other players,
+/// in OpenDocument's own vocabulary: each slide advances automatically after its first
+/// visit's length (`presentation:transition-type="automatic"` with `presentation:duration`),
+/// and each audio segment is an `anim:audio` in the timing root of the slide whose first
+/// visit it starts in, begun at its offset into that visit (`smil:begin`). That much is
+/// approximate: `anim:audio` has no offset into its file, so a segment is never resumed on
+/// a later slide, a segment that starts during a revisit has no native place, and the
+/// moments builds were taken at are not said. The exact timeline -- every step with its
+/// build, revisits included, and each segment's start -- goes in a part of its own
+/// ([#NARRATION_PART]), which OdpReader prefers and other programs ignore. Each segment is
+/// stored once, under `Media/`, and both name it.
 final class OdpWriter {
     private static final String MIME = "application/vnd.oasis.opendocument.presentation";
     private static final String CHART_MIME = "application/vnd.oasis.opendocument.chart";
@@ -139,6 +144,14 @@ final class OdpWriter {
     private final Set<String> writtenObjects = new HashSet<String>();
     // what fingerprint folds the bytes of every part put into, null while writing a file
     private CRC32 parts;
+
+    /// The package part holding a recorded narration's exact timeline.
+    static final String NARRATION_PART = "Cn1/narration.xml";
+
+    // each slide's advance in the recording (its first visit's length), or -1
+    private int[] narrationAdvance;
+    // the segments each slide's first visit starts: {segment, offset into the visit}
+    private List<List<long[]>> narrationPlan;
 
     private OdpWriter(Presentation p, OutputStream out) {
         pres = p;
@@ -316,7 +329,8 @@ final class OdpWriter {
         }
         if (path == null) {
             String m = p.mimeType == null ? "" : p.mimeType;
-            String ext = "video/quicktime".equals(m) ? "mov" : "audio/mpeg".equals(m) ? "mp3" : "mp4";
+            String ext = "video/quicktime".equals(m) ? "mov" : "audio/mpeg".equals(m) ? "mp3"
+                    : "audio/mp4".equals(m) ? "m4a" : "audio/wav".equals(m) ? "wav" : "mp4";
             String own = src == null || src.path == null ? null : extensionOfPath(src.path);
             if (own != null) {
                 // a renamed clip keeps its own extension, which players go by
@@ -385,11 +399,13 @@ final class OdpWriter {
         for (int i = 0; i < pres.slides.size(); i++) {
             reserveObjects(pres.slides.get(i).elements);
         }
+        planNarration();
         for (int i = 0; i < pres.slides.size(); i++) {
             page(x, pres.slides.get(i), i + 1);
         }
         x.flush();
         content(body.toByteArray());
+        narrationPart();
         put("styles.xml", StringUtil.getBytes(styles()));
         put("meta.xml", StringUtil.getBytes(meta()));
         put("META-INF/manifest.xml", StringUtil.getBytes(manifestXml()));
@@ -538,6 +554,100 @@ final class OdpWriter {
         return b.append("</office:meta></office:document-meta>").toString();
     }
 
+    // The recording's visits -- runs of steps on one slide -- give each slide its first
+    // visit's length, and each segment the slide whose first visit it starts in. The last
+    // visit runs to the end of the recording, so the show stays there.
+    private void planNarration() {
+        Recording r = pres.getRecording();
+        if (r == null || pres.slides.isEmpty()) {
+            return;
+        }
+        int count = pres.slides.size();
+        narrationAdvance = new int[count];
+        narrationPlan = new ArrayList<List<long[]>>();
+        for (int i = 0; i < count; i++) {
+            narrationAdvance[i] = -1;
+            narrationPlan.add(new ArrayList<long[]>());
+        }
+        List<long[]> visits = new ArrayList<long[]>();
+        for (int i = 0; i < r.steps(); i++) {
+            int index = pres.indexOf(r.stepSlide(i));
+            long[] last = visits.isEmpty() ? null : visits.get(visits.size() - 1);
+            if (index < 0 || last != null && last[0] == index) {
+                continue;
+            }
+            if (last != null) {
+                last[2] = r.stepAt(i);
+            }
+            visits.add(new long[] {index, r.stepAt(i), Math.max(r.duration, r.stepAt(i))});
+        }
+        boolean[] seen = new boolean[count];
+        List<long[]> first = new ArrayList<long[]>();
+        for (int i = 0; i < visits.size(); i++) {
+            long[] v = visits.get(i);
+            if (!seen[(int) v[0]]) {
+                seen[(int) v[0]] = true;
+                first.add(v);
+                narrationAdvance[(int) v[0]] = i == visits.size() - 1 ? -1
+                        : (int) Math.min(Integer.MAX_VALUE, v[2] - v[1]);
+            }
+        }
+        for (int a = 0; a < r.audioSegments(); a++) {
+            if (r.audio(a) == null) {
+                continue;
+            }
+            long start = r.audioAt(a);
+            for (int i = 0; i < first.size(); i++) {
+                long[] v = first.get(i);
+                if (start >= v[1] && start < v[2] || i == 0 && start < v[1]) {
+                    narrationPlan.get((int) v[0]).add(new long[] {a, Math.max(0, start - v[1])});
+                    break;
+                }
+            }
+        }
+    }
+
+    // the exact timeline, in a part of its own
+    private void narrationPart() throws IOException {
+        Recording r = pres.getRecording();
+        if (r == null || narrationPlan == null) {
+            return;
+        }
+        StringBuilder b = new StringBuilder(XML);
+        b.append("<recording xmlns=\"http://www.codenameone.com/office/narration\"")
+                .append(attr("duration", String.valueOf(r.duration))).append('>');
+        for (int i = 0; i < r.steps(); i++) {
+            int index = pres.indexOf(r.stepSlide(i));
+            if (index >= 0) {
+                b.append("<step").append(attr("at", String.valueOf(r.stepAt(i))))
+                        .append(attr("slide", String.valueOf(index + 1)))
+                        .append(attr("build", String.valueOf(r.stepBuild(i)))).append("/>");
+            }
+        }
+        for (int i = 0; i < narrationAdvance.length; i++) {
+            if (narrationAdvance[i] >= 0) {
+                Transition t = pres.slides.get(i).transition;
+                b.append("<advance").append(attr("slide", String.valueOf(i + 1)))
+                        .append(attr("ms", String.valueOf(narrationAdvance[i])))
+                        .append(attr("was", String.valueOf(t == null ? -1 : t.advanceAfter)))
+                        .append(attr("click", t == null || t.advanceOnClick ? "1" : "0"))
+                        .append(t == null || Transition.DEFAULT.equals(t) ? " none=\"1\"" : "").append("/>");
+            }
+        }
+        for (int a = 0; a < r.audioSegments(); a++) {
+            Picture clip = r.audio(a);
+            if (clip != null) {
+                b.append("<audio").append(attr("at", String.valueOf(r.audioAt(a))))
+                        .append(attr("href", clip(clip, null)))
+                        .append(attr("type", clip.mimeType == null ? "audio/mp4" : clip.mimeType))
+                        .append("/>");
+            }
+        }
+        b.append("</recording>");
+        put(NARRATION_PART, StringUtil.getBytes(b.toString()));
+        manifest.add(new String[] {NARRATION_PART, "text/xml"});
+    }
+
     private String manifestXml() {
         StringBuilder b = new StringBuilder(XML);
         b.append("<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:")
@@ -683,7 +793,21 @@ final class OdpWriter {
             p.append(" presentation:background-visible=\"true\"");
         }
         p.append(" presentation:background-objects-visible=\"true\"");
-        transition(p, s.transition);
+        Transition t = s.transition;
+        boolean narrated = narrationAdvance != null && narrationAdvance[n - 1] >= 0;
+        if (narrated) {
+            // the recorded timing replaces the transition's own advance, which the
+            // narration part keeps for OdpReader
+            t = (t == null ? Transition.DEFAULT : t).withAdvanceAfter(narrationAdvance[n - 1]);
+        }
+        int typeAt = p.length();
+        transition(p, t);
+        String semi = "presentation:transition-type=\"semi-automatic\"";
+        int at = narrated ? p.indexOf(semi, typeAt) : -1;
+        if (at >= 0) {
+            // a recorded show advances on its own, not also on a click
+            p.replace(at, at + semi.length(), "presentation:transition-type=\"automatic\"");
+        }
         if (s.hidden) {
             p.append(" presentation:visibility=\"hidden\"");
         }
@@ -713,7 +837,7 @@ final class OdpWriter {
         for (SlideElement e : s.elements) {
             element(x, e);
         }
-        timing(x, s.builds);
+        timing(x, s.builds, narrationPlan == null ? null : narrationPlan.get(n - 1));
         if (s.notes != null && !s.notes.isEmpty()) {
             float ratio = pres.width > 0 ? pres.height / pres.width : 0.5625f;
             x.raw("<presentation:notes>");
@@ -1606,10 +1730,32 @@ final class OdpWriter {
 
     // ------------------------------------------------------------------ builds
 
-    private void timing(XmlOut x, List<Build> builds) throws IOException {
+    private void timing(XmlOut x, List<Build> builds, List<long[]> narration) throws IOException {
+        if (narration != null && !narration.isEmpty()) {
+            // the slide's narration segments beside its builds, in one timing root
+            x.raw("<anim:par presentation:node-type=\"timing-root\">");
+            Recording r = pres.getRecording();
+            for (long[] item : narration) {
+                x.raw("<anim:par").attr("smil:begin", num(item[1] / 1000.0) + "s")
+                        .raw("><anim:audio").attr("xlink:href", clip(r.audio((int) item[0]), null))
+                        .raw("/></anim:par>");
+            }
+            if (builds != null && !builds.isEmpty()) {
+                sequence(x, builds);
+            }
+            x.raw("</anim:par>");
+            return;
+        }
         if (builds == null || builds.isEmpty()) {
             return;
         }
+        x.raw("<anim:par presentation:node-type=\"timing-root\">");
+        sequence(x, builds);
+        x.raw("</anim:par>");
+    }
+
+    // the main sequence of a slide's builds
+    private void sequence(XmlOut x, List<Build> builds) throws IOException {
         List<Group> groups = new ArrayList<Group>();
         for (Build b : builds) {
             if (b.elementId == null || !xmlIds.containsKey(b.elementId)) {
@@ -1630,8 +1776,7 @@ final class OdpWriter {
         if (groups.isEmpty()) {
             return;
         }
-        x.raw("<anim:par presentation:node-type=\"timing-root\"><anim:seq"
-                + " presentation:node-type=\"main-sequence\">");
+        x.raw("<anim:seq presentation:node-type=\"main-sequence\">");
         for (Group g : groups) {
             x.raw("<anim:par").attr("smil:begin", g.click ? "indefinite" : "0s").raw(">");
             for (Step s : g.steps) {
@@ -1643,7 +1788,7 @@ final class OdpWriter {
             }
             x.raw("</anim:par>");
         }
-        x.raw("</anim:seq></anim:par>");
+        x.raw("</anim:seq>");
     }
 
     private static String nodeType(String trigger) {
