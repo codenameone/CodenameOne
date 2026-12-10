@@ -1419,7 +1419,7 @@ public final class DocumentLayout {
         int splitBase = 0;
         do {
             float lineLeft = left;
-            if (first) {
+            if (first && !labelHangs(p, marker)) {
                 lineLeft = Math.max(0, Math.min(width * 0.8f, left + p.firstLine * scale));
             }
             if (lineNo < p.dropCapLines && capIndent > 0) {
@@ -1521,7 +1521,8 @@ public final class DocumentLayout {
                 line.add(head);
             }
             boolean last = i >= pieces.size();
-            Slice s = line(p, line, marker != null && first ? marker : null, left, x0, avail,
+            Slice s = line(p, line, marker != null && first ? marker : null, left,
+                    labelHangs(p, marker) ? Math.max(0, left + p.firstLine * scale) : -1, x0, avail,
                     base, hard || last, endnotes);
             float pre = gap + (first ? before : 0);
             if (pre > 0) {
@@ -1692,7 +1693,7 @@ public final class DocumentLayout {
         float x = p.dropCapMargin ? left - letter.width - gap : left;
         List<Piece> one = new ArrayList<Piece>();
         one.add(letter);
-        Slice s = line(p, one, null, left, x, letter.width + gap, big, true, endnotes);
+        Slice s = line(p, one, null, left, -1, x, letter.width + gap, big, true, endnotes);
         s.shift(0, baseAscent + lineGuess * (p.dropCapLines - 1) - letter.ascent);
         s.height = letter.width + gap;
         return s;
@@ -1729,8 +1730,16 @@ public final class DocumentLayout {
         return head;
     }
 
-    private Slice line(Paragraph p, List<Piece> line, String marker, float left, float x0,
-            float avail, TextStyle base, boolean lastLine, List<Note> endnotes) {
+    /// Whether a list paragraph places its label by its first-line indent: a hanging indent
+    /// wider than the default label room puts the label that far left of the text, which
+    /// starts every line at the text indent, as Keynote and PowerPoint lay a list out. A
+    /// narrower one keeps the label just left of the text.
+    private static boolean labelHangs(Paragraph p, String marker) {
+        return marker != null && p.firstLine < -LIST_INDENT;
+    }
+
+    private Slice line(Paragraph p, List<Piece> line, String marker, float left, float labelX,
+            float x0, float avail, TextStyle base, boolean lastLine, List<Note> endnotes) {
         float ascent = measurer.ascent(base);
         float descent = measurer.descent(base);
         float used = 0;
@@ -1794,8 +1803,9 @@ public final class DocumentLayout {
                 mw = -1;
             }
             if (mw >= 0) {
-                s.items.add(new LayoutItem(LayoutItem.TEXT, Math.max(0, left - LIST_INDENT * 0.85f
-                        - Math.max(0, mw - LIST_INDENT * 0.7f)), 0, mw, height, baseline, marker, ms,
+                float mx = labelX >= 0 ? labelX
+                        : Math.max(0, left - LIST_INDENT * 0.85f - Math.max(0, mw - LIST_INDENT * 0.7f));
+                s.items.add(new LayoutItem(LayoutItem.TEXT, mx, 0, mw, height, baseline, marker, ms,
                         null, 0, null, null, 0, null));
             }
         }
