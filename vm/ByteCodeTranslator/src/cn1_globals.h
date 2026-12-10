@@ -2451,8 +2451,13 @@ static inline void cn1GcHandshakeBackoff(int* spins) {
 // left the allocating thread asleep in 70% of its samples.
 struct ThreadLocalData;
 extern void cn1GcWaitUnblockedSlow(struct ThreadLocalData* ts);
+/* A virtual thread waits the block out on its own stack, published, so the collector
+ * can claim it while it stays on its host; see cn1VirtualThreadGcStopIfVirtual. */
 #define CN1_GC_WAIT_UNBLOCKED(ts) do { \
         int cn1__gcw = 0; \
+        if(__atomic_load_n(&(ts)->threadBlockedByGC, __ATOMIC_ACQUIRE)) { \
+            cn1VirtualThreadGcStopIfVirtual(); \
+        } \
         while(__atomic_load_n(&(ts)->threadBlockedByGC, __ATOMIC_ACQUIRE)) { \
             if(cn1__gcw++ < 512) { \
                 cn1CpuRelax(); \

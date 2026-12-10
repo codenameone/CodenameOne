@@ -230,6 +230,12 @@ int cn1VirtualThreadIsRunning(struct cn1VirtualThread* vt);
  * to. See the comment on gcClaim.
  */
 int cn1VirtualThreadGcClaim(struct cn1VirtualThread* vt);
+/*
+ * Called by a thread the collector has blocked. On a virtual thread it waits the
+ * block out in place with its stack published, which the claim accepts as switched
+ * out; on any other thread it returns at once.
+ */
+void cn1VirtualThreadGcStopIfVirtual(void);
 void cn1VirtualThreadGcRelease(struct cn1VirtualThread* vt);
 void cn1VirtualThreadSpinHint(void);
 
@@ -336,6 +342,7 @@ static inline int   cn1VirtualThreadIsRunning(struct cn1VirtualThread* co) { (vo
  * since without virtual threads no thread state ever resolves to one.
  */
 static inline int   cn1VirtualThreadGcClaim(struct cn1VirtualThread* co) { (void)co; return 0; }
+static inline void  cn1VirtualThreadGcStopIfVirtual(void) { }
 static inline void  cn1VirtualThreadGcRelease(struct cn1VirtualThread* co) { (void)co; }
 static inline void  cn1VirtualThreadSpinHint(void) { }
 static inline void  cn1VirtualThreadStackBounds(struct cn1VirtualThread* co, void** lo, void** hi) {

@@ -6097,6 +6097,11 @@ static void cn1GcRunPendingFinalizers(CODENAME_ONE_THREAD_STATE) {
     cn1GcFinQueueN = 0;
 }
 
+/* For cn1_virtual_thread.c, which cannot see struct ThreadLocalData. */
+int cn1GcStateBlockedByGc(void* state) {
+    return __atomic_load_n(&((struct ThreadLocalData*)state)->threadBlockedByGC, __ATOMIC_ACQUIRE) ? 1 : 0;
+}
+
 void codenameOneGCMark() {
 #ifdef CN1_GC_CONFORM
     long long __mark0 = cn1GcNowNs();
