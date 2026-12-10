@@ -137,7 +137,7 @@ public final class DbModel {
         if (project.mapping != null) {
             Map<Engine, Schema> plans = plans();
             for (OrmMappingSnapshot.Entity e : project.mapping.getEntities()) {
-                writeEntity(w, e, plans);
+                writeEntity(w, project.mapping, e, plans);
             }
         }
         w.endArray();
@@ -180,7 +180,7 @@ public final class DbModel {
         for (OrmMappingSnapshot.Entity e : project.mapping.getEntities()) {
             if (e.binaryName.equals(name) || e.binaryName.endsWith("." + name)) {
                 StringBuilder sb = new StringBuilder();
-                writeEntity(new Json.Writer(sb), e, plans());
+                writeEntity(new Json.Writer(sb), project.mapping, e, plans());
                 return sb.toString();
             }
         }
@@ -211,7 +211,11 @@ public final class DbModel {
     /// plans for it on every engine, and the type the compared schema really has (or
     /// `missing`). A relation says what it becomes: a key column pointing at the target's
     /// key, a join or element table with its columns, or nothing on this side (`mappedBy`).
-    private void writeEntity(Json.Writer w, OrmMappingSnapshot.Entity e, Map<Engine, Schema> plans) {
+    // The mapping is a parameter rather than a read of project.mapping: every
+    // caller has already null-checked it, and SpotBugs cannot see that across
+    // the call (UWF_FIELD_NOT_INITIALIZED_IN_CONSTRUCTOR).
+    private void writeEntity(Json.Writer w, OrmMappingSnapshot mapping, OrmMappingSnapshot.Entity e,
+            Map<Engine, Schema> plans) {
         boolean generated = false;
         for (OrmMappingSnapshot.Field f : e.fields) {
             generated |= f.id && f.autoIncrement;
@@ -251,7 +255,7 @@ public final class DbModel {
                     .name("lazy").value(r.lazy).name("nullable").value(r.nullable).name("cascade").value(r.cascade)
                     .name("orderBy").value(r.orderBy).name("orderColumn").value(r.orderColumn);
             OrmMappingSnapshot.Entity target = null;
-            for (OrmMappingSnapshot.Entity x : project.mapping.getEntities()) {
+            for (OrmMappingSnapshot.Entity x : mapping.getEntities()) {
                 if (x.binaryName.equals(r.target)) {
                     target = x;
                 }
