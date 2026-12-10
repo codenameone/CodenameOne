@@ -340,9 +340,11 @@ final class SelfScalarFast {
             case "*":
                 r = hold(x + " * " + y, ind);
                 indent(body, ind);
-                body.append("if (").append(x).append(" != 0L && (").append(r).append(" / ").append(x).append(" != ")
-                        .append(y).append(" || ").append(x).append(" == -1L && ").append(y)
-                        .append(" == Long.MIN_VALUE)) {\n");
+                // -1 is tested before dividing: MIN_VALUE / -1 traps (SIGFPE)
+                // on x86-64, where ParparVM's division is C's.
+                body.append("if (").append(x).append(" == -1L ? ").append(y).append(" == Long.MIN_VALUE : ")
+                        .append(x).append(" != 0L && ").append(r).append(" / ").append(x).append(" != ")
+                        .append(y).append(") {\n");
                 break;
             default:
                 throw new Fail();

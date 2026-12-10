@@ -1252,9 +1252,10 @@ public final class Py {
         if (x instanceof PyBool && n instanceof Long) {
             // `[True] * n`: a byte per item, filled with no write barrier.
             long c = ((Long) n).longValue();
-            if (c <= 0x7fffffffL) {
-                return PyList.repeatBool(x == TRUE, (int) Math.max(0, c)); //NOPMD CompareObjectsWithEquals - identity is meant
+            if (c > 0x7fffffffL) {
+                throw error(MEMORY_ERROR, "");
             }
+            return PyList.repeatBool(x == TRUE, (int) Math.max(0, c)); //NOPMD CompareObjectsWithEquals - identity is meant
         }
         if (n instanceof Long && !(x instanceof Long) && !(x instanceof Double)) {
             long c = ((Long) n).longValue();

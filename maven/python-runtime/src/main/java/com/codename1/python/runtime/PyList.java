@@ -586,7 +586,12 @@ public final class PyList extends PyObject {
             if (one == null) {
                 one = new byte[] {(byte) (items[0] == Py.TRUE ? 1 : 0)}; //NOPMD CompareObjectsWithEquals
             }
-            int total = (int) (size * n);
+            long want = size * n;
+            if (n > Integer.MAX_VALUE || want > Integer.MAX_VALUE) {
+                // A list past an int's range cannot be built; the cast would wrap.
+                throw Py.error(Py.MEMORY_ERROR, "");
+            }
+            int total = (int) want;
             byte[] b = new byte[Math.max(4, total)];
             repeat(one, b, size, total);
             PyList r = new PyList();
