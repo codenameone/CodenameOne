@@ -56,7 +56,7 @@ public class EdgesGeometry extends BufferGeometry {
         // weld vertices at the same position, so split normals do not split edges
         int[] weld = weld(p, vc);
         float cosThreshold = (float) Math.cos(Math.toRadians(thresholdAngle));
-                float[] firstNormal = new float[tris * 9];
+        float[] firstNormal = new float[tris * 9];
         int[] firstVertex = new int[tris * 6];
         boolean[] keep = new boolean[tris * 3];
         boolean[] shared = new boolean[tris * 3];
