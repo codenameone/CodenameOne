@@ -193,9 +193,23 @@ public final class OfficeServer {
         return u;
     }
 
+    /// The store the sign-in tokens are kept in: secure storage, worked off the EDT because
+    /// it may block on a keychain prompt.
+    ///
+    /// #### Parameters
+    ///
+    /// - `storage`: the secure storage, or null for the platform's own
+    ///
+    /// #### Returns
+    ///
+    /// the store
+    static TokenStore tokenStore(com.codename1.security.SecureStorage storage) {
+        return new OffEdtTokenStore(new SecureStorageTokenStore(storage).allowPlainStorageFallback(true));
+    }
+
     private static void start(String api) {
         if (store == null) { //NOPMD NonThreadSafeSingleton - EDT only
-            store = new SecureStorageTokenStore().allowPlainStorageFallback(true);
+            store = tokenStore(null);
         }
         if (base != null) {
             NetworkManager.getInstance().setAuthorizer(base + "/api", null);

@@ -262,4 +262,11 @@
         <Class name="com.codenameone.office.Journey"/>
         <Bug pattern="DM_EXIT"/>
     </Match>
+    <!-- tests hand DeviceIdentity a secure storage that never answers; keeping that
+         platform object is the point of the hook -->
+    <Match>
+        <Class name="com.codenameone.office.e2ee.DeviceIdentity"/>
+        <Method name="useStorage"/>
+        <Bug pattern="EI_EXPOSE_STATIC_REP2"/>
+    </Match>
 </FindBugsFilter>

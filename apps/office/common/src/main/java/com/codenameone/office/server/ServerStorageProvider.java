@@ -23,6 +23,9 @@
 package com.codenameone.office.server;
 
 import com.codename1.io.Preferences;
+import com.codename1.io.Util;
+import com.codename1.ui.CN;
+import com.codenameone.office.api.KeyApi;
 import com.codename1.io.rest.Response;
 import com.codename1.util.AsyncResource;
 import com.codename1.util.Base64;
@@ -86,7 +89,11 @@ public final class ServerStorageProvider implements StorageProvider {
     }
 
     private final DocumentApi api;
-    private final E2eeClient e2ee;
+    // set on the EDT when the device identity arrives from secure storage; null until then
+    // and when the device has none
+    private E2eeClient e2ee;
+    // true while the identity is read off the EDT; EDT only
+    private boolean e2eeLoading;
     private final Set<String> sealed = new HashSet<String>();
     /// The documents the signed-in user owns, as the server's list and saves said.
     private final Set<String> owned = new HashSet<String>();
@@ -103,7 +110,20 @@ public final class ServerStorageProvider implements StorageProvider {
 
     /// A provider over the server [OfficeServer] is connected to.
     public ServerStorageProvider() {
-        this(OfficeServer.documents(), defaultClient());
+        this(OfficeServer.documents(), OfficeServer.user(), OfficeServer.keys());
+    }
+
+    /// A provider over `api` whose end-to-end client is built from `user`'s device
+    /// identity, read from secure storage off the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `api`: the document contract
+    /// - `user`: the signed-in account, or null
+    /// - `keys`: the key directory, or null
+    ServerStorageProvider(DocumentApi api, String user, KeyApi keys) {
+        this(api, null);
+        loadClient(user, keys);
     }
 
     ServerStorageProvider(DocumentApi api) {
@@ -121,19 +141,33 @@ public final class ServerStorageProvider implements StorageProvider {
         this.e2ee = e2ee;
     }
 
-    private static E2eeClient defaultClient() {
-        String user = OfficeServer.user();
-        if (user == null || OfficeServer.keys() == null) {
+    // the device identity lives in secure storage, which may block on a keychain prompt: it
+    // is read on a background thread and handed back on the EDT, so creating the provider
+    // never freezes the window
+    private void loadClient(final String user, final KeyApi keys) {
+        if (user == null || keys == null) {
             // a browser sign-in records no account name, and the server files keys
             // under the account: without one there is nothing to publish them as
-            return null;
+            return;
         }
-        DeviceIdentity id = DeviceIdentity.loadOrCreate(user);
-        if (id == null) {
-            return null;
+        e2eeLoading = true;
+        DeviceIdentity.loadOrCreateLater(user, id -> {
+            e2eeLoading = false;
+            if (id != null) {
+                KeyPins pins = KeyPins.parse(Preferences.get(PINS_KEY + user, ""));
+                e2ee = new E2eeClient(id, new KeyApiExchange(keys, user), pins);
+            }
+        });
+    }
+
+    // the end-to-end client; work that needs it before the identity arrived waits for it
+    // with the EDT still serving events, so a new document is never created unsealed just
+    // because the keychain was slow to answer
+    private E2eeClient e2ee() {
+        while (e2eeLoading) {
+            CN.invokeAndBlock(() -> Util.sleep(20));
         }
-        KeyPins pins = KeyPins.parse(Preferences.get(PINS_KEY + user, ""));
-        return new E2eeClient(id, new KeyApiExchange(OfficeServer.keys(), user), pins);
+        return e2ee;
     }
 
     @Override
@@ -148,7 +182,7 @@ public final class ServerStorageProvider implements StorageProvider {
     ///
     /// true when this device has keys to seal with
     public boolean isEndToEndAvailable() {
-        return e2ee != null;
+        return e2ee() != null;
     }
 
     /// Whether the document is end-to-end encrypted, as the server last listed it.
@@ -210,7 +244,7 @@ public final class ServerStorageProvider implements StorageProvider {
             byte[] plain = c == null ? null : c.open(line, TITLE);
             if (plain == null) {
                 // a rotation since the key state was fetched: fetch it again
-                c = e2ee == null ? null : e2ee.open(id);
+                c = e2ee() == null ? null : e2ee().open(id);
                 plain = c == null ? null : c.open(line, TITLE);
                 if (c != null) {
                     titleCryptos.put(id, c);
@@ -277,11 +311,11 @@ public final class ServerStorageProvider implements StorageProvider {
     }
 
     private DocumentCrypto openCrypto(String id) throws IOException {
-        if (e2ee == null) {
+        if (e2ee() == null) {
             throw new IOException("This document is end-to-end encrypted; sign in with your e-mail to open it");
         }
         publishOnce();
-        DocumentCrypto crypto = e2ee.open(id);
+        DocumentCrypto crypto = e2ee().open(id);
         if (crypto == null) {
             throw new IOException("This document's key has not been shared with this device yet");
         }
@@ -326,73 +360,73 @@ public final class ServerStorageProvider implements StorageProvider {
 
     /// Publishes this device's keys after sign-in and says what the user is shown next.
     public int deviceSetup() throws IOException {
-        if (e2ee == null) {
+        if (e2ee() == null) {
             return DEVICE_NONE;
         }
         if (published) {
             // asked again while waiting: re-read the chain, or an approval made on
             // another device is never seen and this one waits forever
-            e2ee.load();
+            e2ee().load();
         } else {
             publishOnce();
         }
-        if (!e2ee.isTrusted()) {
+        if (!e2ee().isTrusted()) {
             return DEVICE_WAITING;
         }
-        AccountChain.Trust t = e2ee.getTrust();
+        AccountChain.Trust t = e2ee().getTrust();
         return t.deviceCount() == 1 && !t.hasRecovery() ? DEVICE_FIRST : DEVICE_TRUSTED;
     }
 
     /// The six digit code this device shows while waiting for approval.
     public String ownApprovalCode() {
-        return e2ee == null ? null : e2ee.approvalCode();
+        return e2ee() == null ? null : e2ee().approvalCode();
     }
 
     /// Creates the account's recovery key from this first device; the text is shown
     /// once and stored nowhere.
     public String createRecoveryKey() throws IOException {
-        return e2ee == null ? null : e2ee.createRecoveryKey().text();
+        return e2ee() == null ? null : e2ee().createRecoveryKey().text();
     }
 
     /// Approves this device with the recovery key the user typed; false when it is
     /// not a recovery key of this account.
     public boolean useRecoveryKey(String typed) throws IOException {
         RecoveryKey key = RecoveryKey.parse(typed);
-        if (e2ee == null || key == null) {
+        if (e2ee() == null || key == null) {
             return false;
         }
-        e2ee.approveSelfWithRecovery(key);
-        return e2ee.isTrusted();
+        e2ee().approveSelfWithRecovery(key);
+        return e2ee().isTrusted();
     }
 
     /// The code of a device of this account that waits for approval, or null.
     public String pendingDeviceCode() throws IOException {
-        if (e2ee == null) {
+        if (e2ee() == null) {
             return null;
         }
-        e2ee.load();
-        MemberKeys k = e2ee.pendingDevice();
+        e2ee().load();
+        MemberKeys k = e2ee().pendingDevice();
         return k == null ? null : AccountChain.approvalCode(k);
     }
 
     /// Approves the waiting device the user compared `code` with; false when the
     /// waiting device no longer shows that code.
     public boolean approvePendingDevice(String code) throws IOException {
-        if (e2ee == null) {
+        if (e2ee() == null) {
             return false;
         }
-        e2ee.load();
-        MemberKeys k = e2ee.pendingDevice();
+        e2ee().load();
+        MemberKeys k = e2ee().pendingDevice();
         if (k == null || !AccountChain.approvalCode(k).equals(code)) {
             return false;
         }
-        e2ee.approve(k);
+        e2ee().approve(k);
         return true;
     }
 
     private void publishOnce() throws IOException {
-        if (!published && e2ee != null) {
-            e2ee.publish();
+        if (!published && e2ee() != null) {
+            e2ee().publish();
             published = true;
         }
     }
@@ -405,7 +439,7 @@ public final class ServerStorageProvider implements StorageProvider {
     @Override
     public String save(final String id, final String title, byte[] data) throws IOException {
         DocumentDto doc;
-        if (id == null && e2ee != null) {
+        if (id == null && e2ee() != null) {
             publishOnce();
             // the document key's associated data names the document, so the id comes
             // first, from an empty document; the content is never sent unsealed
@@ -416,7 +450,7 @@ public final class ServerStorageProvider implements StorageProvider {
             }
             final String nid = created.id();
             sealed.add(nid);
-            cryptos.put(nid, e2ee.create(nid));
+            cryptos.put(nid, e2ee().create(nid));
             final String body = sealContent(nid, data);
             final String sealedTitle = sealTitle(nid, title);
             this.<DocumentDto>await((a, d) -> a.save(nid, new ContentDto(sealedTitle, body), d));
@@ -455,20 +489,20 @@ public final class ServerStorageProvider implements StorageProvider {
             remember(doc);
             return;
         }
-        if (e2ee == null) {
+        if (e2ee() == null) {
             throw new IOException("Sign in with your e-mail to encrypt documents");
         }
         publishOnce();
         // the server drops every old wrap, so the first key of the new form is epoch 1
         DocumentDto doc = await((a, d) -> a.convert(id, new NewDocumentDto("", "", true), d));
         sealed.add(id);
-        cryptos.put(id, e2ee.create(id));
+        cryptos.put(id, e2ee().create(id));
         final String body = sealContent(id, data);
         final String sealedTitle = sealTitle(id, title);
         this.<DocumentDto>await((a, d) -> a.save(id, new ContentDto(sealedTitle, body), d));
         for (ShareDto s : members(id)) {
             if (s != null && s.username() != null && !"owner".equals(s.role())) {
-                e2ee.share(cryptoFor(id), id, s.username());
+                e2ee().share(cryptoFor(id), id, s.username());
             }
         }
         remember(doc);
@@ -509,14 +543,14 @@ public final class ServerStorageProvider implements StorageProvider {
             return SHARED;
         }
         DocumentCrypto c = cryptoFor(id);
-        boolean sent = e2ee.share(c, id, user);
+        boolean sent = e2ee().share(c, id, user);
         // first sightings were pinned by that call; keep them, or a swap between two
         // visits would read as a first sighting again
         savePins();
         if (sent) {
             return SHARED;
         }
-        return e2ee.getChangedMembers().contains(user) ? KEY_CHANGED : NO_KEYS;
+        return e2ee().getChangedMembers().contains(user) ? KEY_CHANGED : NO_KEYS;
     }
 
     /// The safety number this device and `user` should both see, or `null` when the
@@ -532,11 +566,11 @@ public final class ServerStorageProvider implements StorageProvider {
     ///
     /// the digits, grouped
     public String safetyNumber(String id, String user) throws IOException {
-        if (!sealed.contains(id) || e2ee == null) {
+        if (!sealed.contains(id) || e2ee() == null) {
             return null;
         }
-        MemberKeys k = e2ee.memberKeys(id, user);
-        return k == null ? null : e2ee.safetyNumber(k);
+        MemberKeys k = e2ee().memberKeys(id, user);
+        return k == null ? null : e2ee().safetyNumber(k);
     }
 
     /// Whether `user`'s keys differ from those this device pinned.
@@ -550,11 +584,11 @@ public final class ServerStorageProvider implements StorageProvider {
     ///
     /// true until the user re-verifies them with [#acceptKeys]
     public boolean isKeyChanged(String id, String user) throws IOException {
-        if (!sealed.contains(id) || e2ee == null) {
+        if (!sealed.contains(id) || e2ee() == null) {
             return false;
         }
-        e2ee.memberKeys(id, user);
-        return e2ee.getChangedMembers().contains(user);
+        e2ee().memberKeys(id, user);
+        return e2ee().getChangedMembers().contains(user);
     }
 
     /// Trusts `user`'s new keys after the safety numbers were compared, and sends them
@@ -569,22 +603,22 @@ public final class ServerStorageProvider implements StorageProvider {
     ///
     /// [#SHARED], [#NO_KEYS] or [#KEY_CHANGED]
     public int acceptKeys(String id, String user) throws IOException {
-        if (e2ee == null) {
+        if (e2ee() == null) {
             return NO_KEYS;
         }
-        MemberKeys k = e2ee.memberKeys(id, user);
+        MemberKeys k = e2ee().memberKeys(id, user);
         if (k == null) {
             return NO_KEYS;
         }
-        e2ee.accept(k);
+        e2ee().accept(k);
         savePins();
         return sendKey(id, user);
     }
 
     private void savePins() {
         String me = OfficeServer.user();
-        if (me != null && e2ee != null) {
-            Preferences.set(PINS_KEY + me, e2ee.getPins().serialize());
+        if (me != null && e2ee() != null) {
+            Preferences.set(PINS_KEY + me, e2ee().getPins().serialize());
         }
     }
 
@@ -602,7 +636,7 @@ public final class ServerStorageProvider implements StorageProvider {
         final byte[] content = sealed.contains(id) ? load(id) : null;
         this.<List<ShareDto>>await((a, d) -> a.unshare(id, new ShareDto(user, null), d));
         if (sealed.contains(id)) {
-            e2ee.unshare(cryptoFor(id), id, user);
+            e2ee().unshare(cryptoFor(id), id, user);
             // the title and the content both move to the new key
             String plain = plainTitles.get(id);
             final String sealedTitle = plain == null ? null : sealTitle(id, plain);

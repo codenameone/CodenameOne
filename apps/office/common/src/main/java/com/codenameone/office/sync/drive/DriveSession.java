@@ -392,8 +392,10 @@ public final class DriveSession {
         return store != null && store.get(STATE + folderId) != null;
     }
 
-    private static DeviceIdentity identity(String account) throws IOException {
-        DeviceIdentity id = DeviceIdentity.loadOrCreate(account);
+    static DeviceIdentity identity(String account) throws IOException {
+        // secure storage may show a keychain prompt: read it off the EDT so the window keeps
+        // painting and answering while the person decides
+        DeviceIdentity id = DeviceIdentity.loadOrCreateWaiting(account);
         if (id == null) {
             throw new IOException("This device has no secure storage for encryption keys");
         }

@@ -22,14 +22,38 @@
  */
 package com.codenameone.office.e2ee;
 
+import com.codename1.io.Log;
+import com.codename1.io.Util;
 import com.codename1.security.HybridKem;
 import com.codename1.security.SecureStorage;
+import com.codename1.ui.CN;
 import com.codename1.util.Base64;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /// One device's keys: an Ed25519 signing key and a hybrid KEM key pair. The private
 /// halves never leave the device; [#publicKeys()] is what the server publishes.
 public final class DeviceIdentity {
     private static final String STORAGE_ACCOUNT = "office.e2ee.identity";
+
+    /// Receives an identity read from secure storage off the EDT.
+    public interface Loaded {
+        /// Called on the EDT.
+        ///
+        /// #### Parameters
+        ///
+        /// - `id`: the identity, or null when the platform has no secure storage
+        void loaded(DeviceIdentity id);
+    }
+
+    /// The callers waiting for each member's identity while it is read; touched on the EDT
+    /// only, the reading thread hands its result back with callSerially.
+    private static final Map<String, List<Loaded>> LOADING = new HashMap<String, List<Loaded>>();
+    /// The storage the identity is kept in, or null for the platform's own; for tests.
+    private static SecureStorage storageOverride;
 
     private final String member;
     private final HybridSigner signer;
@@ -191,7 +215,7 @@ public final class DeviceIdentity {
     /// from Ed25519-only) and stored again when needed; null when the platform
     /// has no secure storage.
     public static DeviceIdentity loadOrCreate(String member) {
-        SecureStorage s = SecureStorage.getInstance();
+        SecureStorage s = storage();
         if (s == null) {
             return null;
         }
@@ -206,7 +230,87 @@ public final class DeviceIdentity {
     }
 
     public boolean store() {
-        SecureStorage s = SecureStorage.getInstance();
+        SecureStorage s = storage();
         return s != null && s.set(STORAGE_ACCOUNT, serialize());
+    }
+
+    private static SecureStorage storage() {
+        SecureStorage o = storageOverride;
+        return o != null ? o : SecureStorage.getInstance();
+    }
+
+    /// Replaces the secure storage identities are kept in; for tests. Call it on the EDT
+    /// before any identity is read.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the storage, or null for the platform's own
+    public static void useStorage(SecureStorage s) {
+        storageOverride = s;
+    }
+
+    /// Reads (or creates) the identity for `member` on a background thread, because secure
+    /// storage may block on a prompt (the macOS keychain asks the person), and hands it to
+    /// `done` on the EDT. Callers asking while a read for the same member is under way are
+    /// queued and answered by that read. Call on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `member`: the member id
+    /// - `done`: receives the identity, or null when there is no secure storage
+    public static void loadOrCreateLater(final String member, Loaded done) {
+        List<Loaded> waiting = LOADING.get(member);
+        if (waiting != null) {
+            waiting.add(done);
+            return;
+        }
+        waiting = new ArrayList<Loaded>();
+        waiting.add(done);
+        LOADING.put(member, waiting);
+        CN.startThread(() -> {
+            DeviceIdentity id = null;
+            try {
+                id = loadOrCreate(member);
+            } catch (RuntimeException ex) {
+                Log.e(ex);
+            }
+            final DeviceIdentity loaded = id;
+            CN.callSerially(() -> {
+                List<Loaded> all = LOADING.remove(member);
+                for (int i = 0; all != null && i < all.size(); i++) {
+                    all.get(i).loaded(loaded);
+                }
+            });
+        }, "office-identity").start();
+    }
+
+    /// [#loadOrCreate(String)] for a caller that needs the answer before it goes on. On the
+    /// EDT the read happens on a background thread while the EDT keeps painting and serving
+    /// events ([CN#invokeAndBlock(Runnable)]), so a keychain prompt never freezes the window;
+    /// off the EDT it reads in place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `member`: the member id
+    ///
+    /// #### Returns
+    ///
+    /// the identity, or null when the platform has no secure storage
+    public static DeviceIdentity loadOrCreateWaiting(String member) {
+        if (!CN.isEdt()) {
+            return loadOrCreate(member);
+        }
+        final DeviceIdentity[] out = new DeviceIdentity[1];
+        // written and read on the EDT only: the answer arrives through callSerially, which
+        // invokeAndBlock keeps serving
+        final boolean[] done = new boolean[1];
+        loadOrCreateLater(member, id -> {
+            out[0] = id;
+            done[0] = true;
+        });
+        while (!done[0]) {
+            CN.invokeAndBlock(() -> Util.sleep(20));
+        }
+        return out[0];
     }
 }
