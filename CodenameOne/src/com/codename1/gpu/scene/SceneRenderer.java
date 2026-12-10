@@ -150,8 +150,12 @@ public class SceneRenderer {
         });
     }
 
-    /// Maps the scene's lights onto the engine's one directional light, its
-    /// ambient term and the environment hemisphere.
+    /// Maps the scene's lights onto the engine: the brightest directional
+    /// light is the main light (the one that casts shadows), ambient lights
+    /// sum into its ambient term, a hemisphere light becomes the environment
+    /// hemisphere, and point, spot and further directional lights become the
+    /// environment's local lights, up to `Environment.MAX_LOCAL_LIGHTS`,
+    /// brightest first.
     private boolean configureLights(GraphicsDevice device, Scene scene) {
         int ar = 0;
         int ag = 0;
@@ -167,7 +171,7 @@ public class SceneRenderer {
                 ab += c & 0xff;
             } else if (l instanceof HemisphereLight) {
                 hemi = (HemisphereLight) l;
-            } else if (key == null || priority(l) > priority(key)) {
+            } else if (l instanceof DirectionalLight && (key == null || l.intensity > key.intensity)) {
                 key = l;
             }
         }
@@ -179,16 +183,13 @@ public class SceneRenderer {
             float tx = 0f;
             float ty = 0f;
             float tz = 0f;
-            Vector3 target = key instanceof DirectionalLight ? ((DirectionalLight) key).target
-                    : key instanceof SpotLight ? ((SpotLight) key).target : null;
-            if (target != null) {
-                tx = target.x;
-                ty = target.y;
-                tz = target.z;
-            }
+            Vector3 target = ((DirectionalLight) key).target;
+            tx = target.x;
+            ty = target.y;
+            tz = target.z;
             light.setDirection(tx - tmp.x, ty - tmp.y, tz - tmp.z);
             light.setColor(key.scaledColor());
-            if (key instanceof DirectionalLight && key.castShadow) {
+            if (key.castShadow) {
                 DirectionalLight d = (DirectionalLight) key;
                 light.setShadows(true);
                 light.setShadowMap(d.shadowMapSize, d.shadowExtent);
@@ -213,14 +214,58 @@ public class SceneRenderer {
         } else if (scene.environment == null) {
             env.setFog(0xff808080, 0f, 0f);
         }
+        addLocalLights(env, key);
         device.setEnvironment(env);
         return shadows;
     }
 
-    private static int priority(SceneLight l) {
-        // A directional light is the engine's native light; otherwise the
-        // brightest point or spot light stands in for it.
-        return l instanceof DirectionalLight ? 1000000 : Math.round(l.intensity * 1000);
+    private void addLocalLights(Environment env, SceneLight key) {
+        env.clearLocalLights();
+        // brightest first: a selection, since there are only a few
+        for (int added = 0; added < Environment.MAX_LOCAL_LIGHTS; added++) {
+            SceneLight best = null;
+            for (int i = 0; i < lights.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
+                SceneLight l = lights.get(i);
+                boolean local = l instanceof PointLight || l instanceof DirectionalLight;
+                if (local && l != key && !l.localLightAdded && l.intensity > 0f // NOPMD CompareObjectsWithEquals - identity is the intent
+                        && (best == null || l.intensity > best.intensity)) {
+                    best = l;
+                }
+            }
+            if (best == null) {
+                break;
+            }
+            best.localLightAdded = true;
+            addLocalLight(env, best);
+        }
+        for (int i = 0; i < lights.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
+            lights.get(i).localLightAdded = false;
+        }
+    }
+
+    private void addLocalLight(Environment env, SceneLight l) {
+        l.getWorldPosition(tmp);
+        if (l instanceof DirectionalLight) {
+            // a light far away along its direction, with no falloff
+            Vector3 t = ((DirectionalLight) l).target;
+            float dx = tmp.x - t.x;
+            float dy = tmp.y - t.y;
+            float dz = tmp.z - t.z;
+            float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (len == 0f) {
+                return;
+            }
+            float k = 10000f / len;
+            env.addPointLight(t.x + dx * k, t.y + dy * k, t.z + dz * k, l.color, l.intensity, 0f, 0f);
+        } else if (l instanceof SpotLight) {
+            SpotLight s = (SpotLight) l;
+            float outer = Math.min(s.angle, (float) (Math.PI / 2));
+            env.addSpotLight(tmp.x, tmp.y, tmp.z, s.target.x - tmp.x, s.target.y - tmp.y, s.target.z - tmp.z,
+                    s.color, s.intensity, s.distance, s.decay, outer, outer * (1f - s.penumbra));
+        } else {
+            PointLight p = (PointLight) l;
+            env.addPointLight(tmp.x, tmp.y, tmp.z, p.color, p.intensity, p.distance, p.decay);
+        }
     }
 
     private void sortBackToFront(Camera cam) {

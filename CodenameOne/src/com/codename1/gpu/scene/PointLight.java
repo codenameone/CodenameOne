@@ -24,14 +24,14 @@ package com.codename1.gpu.scene;
 
 /// Light from a point in every direction, as three.js `PointLight`.
 ///
-/// The engine shades with one directional light today, so the renderer uses
-/// the strongest point or spot light as a directional light from its position
-/// toward the scene's origin when no `DirectionalLight` is present. Distance
-/// falloff is not applied. See `three-parity.md` for the status.
+/// Brightness falls off as `1 / distance^decay`, and smoothly to nothing at
+/// `distance` when that is above 0, as in three.js. Up to four point, spot and
+/// extra directional lights shade each frame, brightest first; they cast no
+/// shadows, and custom `ShaderMaterial`s ignore them.
 public class PointLight extends SceneLight {
-    /// Range of the light; 0 is unlimited. Recorded, not yet applied.
+    /// Range of the light; 0 is unlimited.
     public float distance;
-    /// Falloff exponent. Recorded, not yet applied.
+    /// Falloff exponent; 2 is physical, 0 is none.
     public float decay = 2f;
 
     /// Creates a white point light.

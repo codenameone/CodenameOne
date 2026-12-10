@@ -79,9 +79,11 @@ JavaScript and desktop.
   (`ShaderMaterial`, `onBeforeCompile`) have no equivalent: the engine
   generates shaders. Build the look from material fields or the node shaders in
   `com.codename1.gpu.shader` (see `references/3d-graphics.md`).
-- **Lights**: one directional light casts shadows. Point and spot lights are
-  approximated (the parity table says how); prefer a `DirectionalLight` plus
-  `HemisphereLight` for outdoor scenes and an emissive material for glows.
+- **Lights**: the brightest `DirectionalLight` is the only one that casts
+  shadows. Up to four more point, spot or directional lights shade each frame
+  (brightest first) with three.js falloff (`distance`, `decay`) and cones
+  (`angle`, `penumbra`); a fifth is ignored. Custom node shaders ignore point
+  and spot lights.
 - **Post-processing** (`EffectComposer`, `UnrealBloomPass`, ...) maps to
   `scene.postProcessing` (`com.codename1.gpu.PostProcess`): bloom, SSAO, depth
   of field, FXAA, outline, vignette, grain, LUT.

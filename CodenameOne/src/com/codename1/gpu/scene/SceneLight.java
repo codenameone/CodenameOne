@@ -28,6 +28,8 @@ public abstract class SceneLight extends Object3D {
     public int color = 0xffffff;
     /// Brightness multiplier.
     public float intensity = 1f;
+    // marks a light already handed to the environment during one frame
+    boolean localLightAdded;
 
     /// Creates a light.
     ///

@@ -23,8 +23,8 @@
 package com.codename1.gpu.scene;
 
 /// A cone of light from a point toward a target, as three.js `SpotLight`.
-/// Rendered like a `PointLight` aimed at `target` for now; the cone is
-/// recorded, not yet applied. See `three-parity.md`.
+/// Full inside `angle * (1 - penumbra)`, fading to nothing at `angle`, with the
+/// falloff of a `PointLight`.
 public class SpotLight extends PointLight {
     /// Where the light points.
     public final Vector3 target = new Vector3();

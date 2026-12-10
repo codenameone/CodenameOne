@@ -25,7 +25,8 @@ package com.codename1.gpu.scene;
 /// Parallel rays like sunlight, as three.js `DirectionalLight`: it shines
 /// from its `position` toward `target` (the origin by default). Set
 /// `castShadow` for shadows; meshes opt in with `castShadow` and
-/// `receiveShadow`.
+/// `receiveShadow`. The brightest directional light is the main light and the
+/// only one that casts shadows; others shade like distant point lights.
 public class DirectionalLight extends SceneLight {
     /// Where the light points.
     public final Vector3 target = new Vector3();

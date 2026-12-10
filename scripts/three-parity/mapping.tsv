@@ -85,10 +85,10 @@ ArrayCamera	camera		unsupported	multi-view rendering is not exposed; use one Sce
 StereoCamera	camera	com.codename1.vr	unsupported	use the VR package
 AmbientLight	light	AmbientLight	done	
 HemisphereLight	light	HemisphereLight	done	position is ignored; sky is up
-DirectionalLight	light	DirectionalLight	partial	one directional light shades a frame; extra ones are ignored
+DirectionalLight	light	DirectionalLight	done	the brightest one casts shadows; others shade as local lights
 DirectionalLight.castShadow	light	Object3D.castShadow	done	shadowExtent and shadowMapSize replace shadow.camera and shadow.mapSize
-PointLight	light	PointLight	partial	the brightest point light is used as a directional light toward the origin; no falloff yet
-SpotLight	light	SpotLight	partial	like PointLight aimed at target; the cone is not applied yet
+PointLight	light	PointLight	done	up to four point, spot and extra directional lights per frame, brightest first; no shadows
+SpotLight	light	SpotLight	done	cone and penumbra as three.js; no shadows
 RectAreaLight	light		planned	
 LightProbe	light		planned	
 AnimationMixer	animation	AnimationMixer	done	
