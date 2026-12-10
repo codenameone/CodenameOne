@@ -19083,7 +19083,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             // a demuxer by file name need the extension
             suffix = ".mov";
         }
-        if (mimeType.equals("audio/mp4") || mimeType.equals("audio/x-m4a")) {
+        if (mimeType.equals("audio/mp4") || mimeType.equals("audio/x-m4a") || mimeType.equals("audio/m4a")) {
             suffix = ".m4a";
         }
         return suffix;

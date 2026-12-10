@@ -7343,6 +7343,8 @@ public class IOSImplementation extends CodenameOneImplementation {
         // the content key session instead of a plain URL.
         private com.codename1.media.DrmConfig fairPlay;
         private int pendingTime = -1;
+        // the file createMedia(InputStream...) copied the clip to, deleted on cleanup
+        private String tempFile;
         
         
         
@@ -7533,7 +7535,10 @@ public class IOSImplementation extends CodenameOneImplementation {
                 }
                 unmarkActive();
             }
-            
+            if (tempFile != null) {
+                nativeInstance.deleteFile(tempFile);
+                tempFile = null;
+            }
         }
         
         protected void finalize() {
@@ -7773,7 +7778,61 @@ public class IOSImplementation extends CodenameOneImplementation {
     
 
     public Media createMedia(InputStream stream, String mimeType, Runnable onCompletion) throws IOException {
-        return new IOSMedia(stream, mimeType, onCompletion);
+        String suffix = mediaFileSuffix(mimeType);
+        if (suffix == null) {
+            return new IOSMedia(stream, mimeType, onCompletion);
+        }
+        // A stream of a known type is played from a file of its own, named for the type. The
+        // native byte paths write every clip to a .mp4, which misnames a QuickTime movie or an
+        // MP3 to any player that picks a demuxer by extension, and they hold the whole clip in
+        // memory twice on the way. Copying in chunks keeps one buffer of it.
+        String path = mediaTempPath(suffix);
+        OutputStream out = openFileOutputStream(path);
+        try {
+            Util.copy(stream, out);
+        } finally {
+            Util.cleanup(out);
+            Util.cleanup(stream);
+        }
+        IOSMedia m = new IOSMedia(path, mimeType.startsWith("video/"), onCompletion);
+        m.tempFile = path;
+        return m;
+    }
+
+    private static int mediaTempCounter;
+
+    // A unique file in the caches directory for one clip; unique because AVPlayer loads
+    // asynchronously, so a second clip must never replace the file under a first one.
+    private String mediaTempPath(String suffix) {
+        String dir = nativeInstance.getCachesDir();
+        if (!dir.endsWith("/")) {
+            dir += "/";
+        }
+        mediaTempCounter++;
+        return dir + "cn1-media-" + System.currentTimeMillis() + "-" + mediaTempCounter + suffix;
+    }
+
+    /// The file name suffix a clip of a MIME type is played from, or null for a type the
+    /// byte paths keep handling: `.mov` for QuickTime (`video/quicktime`, and
+    /// `audio/quicktime` for a sound in that container), `.mp3` for `audio/mpeg`...
+    static String mediaFileSuffix(String mimeType) {
+        if (mimeType == null) {
+            return null;
+        }
+        String[][] table = {
+            {"video/quicktime", ".mov"}, {"audio/quicktime", ".mov"},
+            {"video/mp4", ".mp4"}, {"video/x-m4v", ".m4v"}, {"video/mpeg", ".mpg"},
+            {"audio/mpeg", ".mp3"}, {"audio/mp3", ".mp3"},
+            {"audio/mp4", ".m4a"}, {"audio/x-m4a", ".m4a"}, {"audio/m4a", ".m4a"}, {"audio/aac", ".aac"},
+            {"audio/wav", ".wav"}, {"audio/x-wav", ".wav"}, {"audio/wave", ".wav"},
+            {"audio/aiff", ".aiff"}, {"audio/x-aiff", ".aiff"}
+        };
+        for (int i = 0; i < table.length; i++) {
+            if (table[i][0].equalsIgnoreCase(mimeType)) {
+                return table[i][1];
+            }
+        }
+        return null;
     }
 
     @Override

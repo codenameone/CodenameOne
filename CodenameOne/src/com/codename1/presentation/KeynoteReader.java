@@ -429,8 +429,14 @@ final class KeynoteReader {
                 if (name == null) {
                     warn("A recorded narration's audio file is missing from the Keynote package");
                 } else {
+                    // the narration is sound alone, whatever its container: a player handed
+                    // a video type would open a video surface for it
+                    String mime = mediaMime(name);
+                    if (mime.startsWith("video/")) {
+                        mime = "audio/" + mime.substring(6);
+                    }
                     rec.addAudio(seconds(start), new Picture(nextId("r"), parts.get(name),
-                            mediaMime(name), 1, 1, null));
+                            mime, 1, 1, null));
                 }
             }
         }
