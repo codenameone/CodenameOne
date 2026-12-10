@@ -469,6 +469,11 @@ public class SettingsForm extends Form {
                 return;
             }
             String text = entry.getText().trim();
+            if (secret && entry.getText().length() == 0) {
+                // The field opens empty so the secret is never shown; OK on an
+                // untouched field keeps it rather than erasing it.
+                return;
+            }
             try {
                 if (setting instanceof IntSetting) {
                     ((IntSetting) setting).set(Integer.parseInt(text));
