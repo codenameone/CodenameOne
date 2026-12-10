@@ -124,13 +124,28 @@ public final class MCPHttpClient {
         params.put("clientInfo", clientInfo);
         rpc("initialize", params, true).ready(new SuccessCallback<Map<String, Object>>() {
             @Override
-            public void onSucess(Map<String, Object> result) {
+            public void onSucess(final Map<String, Object> result) {
                 Object v = result.get("protocolVersion");
                 if (v instanceof String) {
                     protocol = (String) v;
                 }
-                post(envelope("notifications/initialized", null, null), false);
-                out.complete(result);
+                // The protocol has the client send this before any other request.
+                // Completing at once let the next call race it on another network
+                // thread, so a server could see tools/list before it.
+                Request note = post(envelope("notifications/initialized", null, null), false);
+                note.result.ready(new SuccessCallback<String>() {
+                    @Override
+                    public void onSucess(String ignored) {
+                        out.complete(result);
+                    }
+                }).except(new SuccessCallback<Throwable>() {
+                    @Override
+                    public void onSucess(Throwable t) {
+                        // A notification has no reply to check; the session is
+                        // usable whether or not the server acknowledged it.
+                        out.complete(result);
+                    }
+                });
             }
         }).except(new SuccessCallback<Throwable>() {
             @Override

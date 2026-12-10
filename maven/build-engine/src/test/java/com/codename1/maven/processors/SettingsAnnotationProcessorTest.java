@@ -123,28 +123,25 @@ public class SettingsAnnotationProcessorTest {
     }
 
     @Test
-    public void registeringBeforeDisplayInitTouchesNothing() throws Exception {
-        File classes = compile(PREFS
-                .replace("public class DisplayPrefs {", "public class DisplayPrefs {\n"
-                        + "    public static int initialized;\n"
-                        + "    static { initialized++; }"));
+    public void registerQueuesEverythingForAfterDisplayInit() throws Exception {
+        File classes = compile(PREFS);
         ProcessorContext ctx = run(classes, null);
         assertFalse(String.valueOf(ctx.getErrors()), ctx.hasErrors());
-        assertContains(groupSource(classes, null), "com.codename1.ui.Display.callWhenInitialized(new Runnable()");
-        // The builders run the bootstrap before Display.init. Here no display is
-        // initialized at all: register() must queue everything and leave the
-        // owner class alone, since its static initializer may need the display.
-        URLClassLoader loader = new URLClassLoader(new URL[] {classes.toURI().toURL()},
-                getClass().getClassLoader());
-        Class<?> gen = Class.forName("com.example.DisplayPrefsCn1Settings", true, loader);
-        assertFalse(com.codename1.ui.Display.isInitialized());
-        int before = com.codename1.settings.Settings.getAll().size();
-        gen.getMethod("register").invoke(null);
-        assertEquals(before, com.codename1.settings.Settings.getAll().size());
-        assertTrue(com.codename1.settings.Settings.get("DisplayPrefs.fontSize") == null);
-        Class<?> owner = Class.forName("com.example.DisplayPrefs", false, loader);
-        // Reading the counter initializes the class: it must be the first time.
-        assertEquals(1, owner.getField("initialized").getInt(null));
+        String src = groupSource(classes, null);
+        // The builders run the bootstrap before Display.init. register() must only
+        // queue: touching a field there runs the owner's static initializer, which
+        // may need the display, and loading reads Preferences without storage.
+        // Checked in the source rather than by calling register(): the queue is
+        // JVM-wide, and a later test that starts a Display would run the queued
+        // work against this test's deleted classes.
+        int register = src.indexOf("public static void register() {");
+        int registerNow = src.indexOf("static void registerNow() {");
+        assertTrue(src, register >= 0 && registerNow > register);
+        String body = src.substring(register, registerNow);
+        assertContains(body, "com.codename1.ui.Display.callWhenInitialized(new Runnable()");
+        assertContains(body, "registerNow();");
+        assertFalse(body, body.contains("com.example.DisplayPrefs."));
+        assertContains(src.substring(registerNow), "com.example.DisplayPrefs.fontSize = s.get();");
     }
 
     @Test
