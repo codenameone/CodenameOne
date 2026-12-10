@@ -129,6 +129,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             Object err = e.getSource();
             if (err instanceof Throwable) {
                 com.codename1.io.Log.e((Throwable) err);
+                // a journey run (CN1_OFFICE_JOURNEY) counts it as a failure
+                Journey.uncaught((Throwable) err);
             }
             e.consume();
         });
@@ -214,9 +216,40 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
         showFiles();
         externalOpens.ready();
+        // a scripted journey (CN1_OFFICE_JOURNEY names its script) drives the app instead of a
+        // person; it must not be interrupted by the default-app question
+        if (Journey.startIfAsked(this)) {
+            return;
+        }
         // a desktop asks once to open the office formats, after the first form has settled;
         // Default App in the Office menu offers it again whenever the person wants
         DefaultApps.offerWhenShown(CN.getCurrentForm());
+    }
+
+    // ---- read by Journey, the scripted user journey; nothing else calls these ----
+
+    com.codenameone.office.ui.EditorShell journeyShell() {
+        return openDoc == null ? null : openDoc.shell;
+    }
+
+    CommandSet journeyCommands() {
+        return openDoc == null ? null : openDoc.commands;
+    }
+
+    PartEditor journeyEditor() {
+        return openDoc == null ? null : openDoc.editor;
+    }
+
+    String journeyTitle() {
+        return openDoc == null ? null : openDoc.file.getTitle();
+    }
+
+    String journeyLocalPath() {
+        return openDoc == null ? null : openDoc.localPath();
+    }
+
+    List<String> journeyRecent() {
+        return deviceStorage().recentPaths();
     }
 
     private static final String SERVER = "server";

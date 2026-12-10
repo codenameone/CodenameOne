@@ -91,6 +91,7 @@ final class ExternalOpens {
     private static void report(String problem) {
         if (problem != null) {
             com.codename1.io.Log.p("Cannot open: " + problem);
+            Journey.note("open-problem", problem);
         }
     }
 

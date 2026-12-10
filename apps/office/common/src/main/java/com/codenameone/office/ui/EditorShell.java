@@ -356,10 +356,17 @@ public final class EditorShell {
         if (!title.isEnabled() || title.getComponentForm() == null) {
             return;
         }
-        RenamePopover.show(title, getTitle(), location, name -> {
-            setTitle(name);
-            host.rename(name);
-        });
+        RenamePopover.show(title, getTitle(), location, name -> rename(name));
+    }
+
+    /// Renames the file, as the rename popover's Done does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the new name
+    public void rename(String name) {
+        setTitle(name);
+        host.rename(name);
     }
 
     /// Shows a new name in the title area.
