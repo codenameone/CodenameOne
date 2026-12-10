@@ -132,7 +132,9 @@ public final class MCPHttpClient {
                 // The protocol has the client send this before any other request.
                 // Completing at once let the next call race it on another network
                 // thread, so a server could see tools/list before it.
-                Request note = post(envelope("notifications/initialized", null, null), false);
+                // A server answers this with an empty 202 at once; one that never
+                // does must not hold initialize for the default five minutes.
+                Request note = post(envelope("notifications/initialized", null, null), false, 10000);
                 note.result.ready(new SuccessCallback<String>() {
                     @Override
                     public void onSucess(String ignored) {
@@ -397,7 +399,16 @@ public final class MCPHttpClient {
     }
 
     private Request post(String json, boolean init) {
+        return post(json, init, 0);
+    }
+
+    /// `timeout` in milliseconds, or 0 for the network manager's default. Set
+    /// here because it must be in place before the request is queued.
+    private Request post(String json, boolean init, int timeout) {
         Request r = new Request(json, init);
+        if (timeout > 0) {
+            r.setTimeout(timeout);
+        }
         r.setUrl(url);
         r.setPost(true);
         r.setHttpMethod("POST");
