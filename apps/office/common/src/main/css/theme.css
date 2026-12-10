@@ -1677,8 +1677,17 @@ InfoDone.pressed {
         color: #e8eaef;
     }
 
+    /* The native dark theme gives Toolbar and TitleArea a separator hairline, and this block
+       re-opens the rule, so the light theme's border: none does not carry over. With the toolbar
+       as the Mac title bar the TopBar paints over the line everywhere except the padding kept
+       for the traffic lights, which left a stray line under them. */
     Toolbar {
         background-color: #171a20;
+        border: none;
+    }
+
+    TitleArea {
+        border: none;
     }
 
     Title {
