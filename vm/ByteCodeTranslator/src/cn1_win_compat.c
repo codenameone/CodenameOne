@@ -34,6 +34,12 @@
 #define NOMINMAX
 #include <winsock2.h>   /* before windows.h; only this unit may see it */
 #include <ws2tcpip.h>
+/* The console (clean) target links no Windows import libraries, only the GUI
+ * target lists ws2_32; asking for it here links it wherever this lookup is
+ * compiled. A UWP build gets these imports from WindowsApp.lib instead. */
+#if !defined(CN1_WINDOWS_UWP)
+#pragma comment(lib, "ws2_32.lib")
+#endif
 #include <windows.h>
 #include <process.h>   /* _beginthreadex */
 #include <stdlib.h>
