@@ -83,6 +83,9 @@ public class ServerStorageEndToEndTest {
         final Map<String, String> keys = new HashMap<String, String>();
         final List<String[]> wraps = new ArrayList<String[]>();
         final List<String> bodies = new ArrayList<String>();
+        // the live sessions' blobs, by document and name, and the quota of each document
+        final Map<String, String> blobs = new HashMap<String, String>();
+        long blobQuota = Long.MAX_VALUE;
         int next;
 
         boolean member(String user, String id) {
@@ -215,6 +218,26 @@ public class ServerStorageEndToEndTest {
 
             public void ticket(String id, OnComplete<Response<TicketDto>> c) {
                 answer(c, false, null);
+            }
+
+            public void putBlob(String id, String name, com.codenameone.office.api.BlobDto b,
+                    OnComplete<Response<com.codenameone.office.api.BlobDto>> c) {
+                long used = b.data().length();
+                for (Map.Entry<String, String> e : s.blobs.entrySet()) {
+                    if (e.getKey().startsWith(id + "/") && !e.getKey().equals(id + "/" + name)) {
+                        used += e.getValue().length();
+                    }
+                }
+                int code = !s.member(user, id) ? 404 : used > s.blobQuota ? 413 : 200;
+                if (code == 200) {
+                    s.blobs.put(id + "/" + name, b.data());
+                }
+                c.completed(TestResponses.of(code, b));
+            }
+
+            public void blob(String id, String name, OnComplete<Response<com.codenameone.office.api.BlobDto>> c) {
+                String v = s.member(user, id) ? s.blobs.get(id + "/" + name) : null;
+                c.completed(TestResponses.of(v == null ? 404 : 200, v == null ? null : new com.codenameone.office.api.BlobDto(v)));
             }
 
             public void convert(String id, NewDocumentDto d, OnComplete<Response<DocumentDto>> c) {

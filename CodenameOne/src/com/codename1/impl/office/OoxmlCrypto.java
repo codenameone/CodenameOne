@@ -287,11 +287,19 @@ public final class OoxmlCrypto {
 
     /// The keys an agile encrypted package is read with, derived from its password.
     static final class AgileKey {
-        byte[] secret;
-        byte[] keySalt;
-        byte[] hmacKey;
-        byte[] hmacValue;
-        String hash;
+        final byte[] secret;
+        final byte[] keySalt;
+        final byte[] hmacKey;
+        final byte[] hmacValue;
+        final String hash;
+
+        AgileKey(byte[] secret, byte[] keySalt, byte[] hmacKey, byte[] hmacValue, String hash) {
+            this.secret = secret;
+            this.keySalt = keySalt;
+            this.hmacKey = hmacKey;
+            this.hmacValue = hmacValue;
+            this.hash = hash;
+        }
 
         /// The IV of one 4096-byte segment of the package.
         byte[] segmentIv(int n) {
@@ -356,13 +364,7 @@ public final class OoxmlCrypto {
                 unb64(attr(integrity, "encryptedHmacKey")));
         byte[] hmacValue = decryptBlocks(secret, iv(keyHash, keySalt, HMAC_VALUE),
                 unb64(attr(integrity, "encryptedHmacValue")));
-        AgileKey k = new AgileKey();
-        k.secret = secret;
-        k.keySalt = keySalt;
-        k.hmacKey = hmacKey;
-        k.hmacValue = hmacValue;
-        k.hash = keyHash;
-        return k;
+        return new AgileKey(secret, keySalt, hmacKey, hmacValue, keyHash);
     }
 
     private static byte[] decryptAgile(byte[] info, byte[] pkg, String password) throws IOException {

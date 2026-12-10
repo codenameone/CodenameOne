@@ -421,7 +421,7 @@ public final class EncryptedPackageFile {
 
         void close() throws IOException {
             if (in != null) {
-                InputStream i = in;
+                InputStream i = in; //NOPMD CloseResource - closed two lines down
                 in = null;
                 i.close();
             }
