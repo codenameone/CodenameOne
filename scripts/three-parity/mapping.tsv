@@ -7,9 +7,9 @@ three.js	category	codename one	status	note
 Object3D	core	Object3D	done	position/rotation/scale fields, add/remove/traverse/lookAt/getObjectByName
 Object3D.quaternion	core	Object3D.setQuaternion	partial	quaternion is set/get through methods; rotation and quaternion are not kept in sync, the last one set wins
 Object3D.matrixAutoUpdate	core		unsupported	world matrices are recomputed every frame
-Object3D.layers	core		planned	
-Object3D.renderOrder	core		planned	blended objects are sorted back to front by distance
-Object3D.frustumCulled	core		planned	no frustum culling yet
+Object3D.layers	core	Object3D.layers	done	
+Object3D.renderOrder	core	Object3D.renderOrder	done	stable sort; blended ties stay back to front
+Object3D.frustumCulled	core	Object3D.frustumCulled	done	bounding sphere against the view planes
 Group	core	Group	done	
 Scene	core	Scene	done	background is an 0xRRGGBB int
 Scene.background	core	Scene.background	partial	solid color only; texture and cube backgrounds: use Scene.environment sky
@@ -21,7 +21,7 @@ InstancedBufferAttribute	core		planned
 Raycaster	core	Raycaster	done	meshes only; Points and Line hits are planned
 Clock	core	Clock	done	
 EventDispatcher	core		unsupported	use Codename One listeners
-Layers	core		planned	
+Layers	core	Layers	done	
 Uniform	core	com.codename1.gpu.shader.ShaderMaterial	unsupported	uniforms belong to node shaders
 BoxGeometry	geometry	BoxGeometry	done	
 SphereGeometry	geometry	SphereGeometry	done	
@@ -42,8 +42,8 @@ PolyhedronGeometry	geometry	PolyhedronGeometry	done
 ExtrudeGeometry	geometry		planned	
 ShapeGeometry	geometry		planned	
 TubeGeometry	geometry		planned	
-EdgesGeometry	geometry		planned	
-WireframeGeometry	geometry		planned	
+EdgesGeometry	geometry	EdgesGeometry	done	
+WireframeGeometry	geometry	WireframeGeometry	done	also SceneMaterial.wireframe
 TextGeometry	geometry		planned	addon; would extrude Codename One font outlines
 MeshBasicMaterial	material	MeshBasicMaterial	done	
 MeshLambertMaterial	material	MeshLambertMaterial	done	
@@ -57,7 +57,7 @@ MeshMatcapMaterial	material		planned
 PointsMaterial	material	PointsMaterial	partial	size is recorded; point size support depends on the backend
 LineBasicMaterial	material	LineBasicMaterial	done	linewidth is always 1, as on most three.js platforms
 LineDashedMaterial	material		planned	
-SpriteMaterial	material		planned	
+SpriteMaterial	material	SpriteMaterial	done	
 ShaderMaterial	material	com.codename1.gpu.shader.ShaderMaterial	unsupported	no GLSL; build the effect from ShaderNode graphs, which compile to GLSL and Metal
 RawShaderMaterial	material	com.codename1.gpu.shader.ShaderMaterial	unsupported	same as ShaderMaterial
 Material.transparent	material	SceneMaterial.transparent	done	
@@ -71,12 +71,12 @@ InstancedMesh	object	InstancedMesh	done	setMatrixAt takes a float[16]
 Points	object	Points	done	
 Line	object	Line	done	
 LineSegments	object	LineSegments	done	
-LineLoop	object		planned	
-Sprite	object		planned	
+LineLoop	object	LineLoop	done	
+Sprite	object	Sprite	done	
 SkinnedMesh	object	com.codename1.gaming.AnimatedModel	partial	GLTFLoader shows skinned meshes in their bind pose; gaming.AnimatedModel skins
-LOD	object		planned	
-Bone	object		planned	
-Skeleton	object		planned	
+LOD	object	LOD	done	
+Bone	object	Bone	done	
+Skeleton	object	Skeleton	partial	bone and skinning matrices are computed; the scene renderer does not skin meshes yet (see SkinnedMesh)
 PerspectiveCamera	camera	PerspectiveCamera	done	aspect 0 follows the view
 OrthographicCamera	camera	OrthographicCamera	partial	the frustum is centred; top - bottom sets the height, width follows the view
 Camera.updateProjectionMatrix	camera	PerspectiveCamera.updateProjectionMatrix	done	no-op; projection rebuilt per frame
@@ -104,18 +104,18 @@ FBXLoader	loader		unsupported	convert to glTF
 DRACOLoader	loader		unsupported	glTF Draco compression is not decoded; export without it
 FontLoader	loader		planned	
 Vector3	math	Vector3	done	clone() is copy(), copy(v) is copyFrom(v)
-Vector2	math		planned	
-Vector4	math		planned	
+Vector2	math	Vector2	done	
+Vector4	math	Vector4	done	
 Euler	math	Euler	done	XYZ order only
 Quaternion	math	com.codename1.gpu.Quaternion	partial	static helpers over float[4]
 Matrix4	math	com.codename1.gpu.Matrix4	partial	static helpers over float[16], column major like three.js
 Color	math	SceneMaterial.color	partial	colors are 0xRRGGBB ints; no Color object
 MathUtils	math	java.lang.Math	partial	degToRad is Math.toRadians
-Box3	math		planned	
+Box3	math	Box3	done	
 Sphere	math	BufferGeometry.getBoundingSphereRadius	partial	bounding sphere of a geometry only; no Sphere class
-Plane	math		planned	
+Plane	math	Plane	done	
 Ray	math	Raycaster	partial	origin and direction live on the Raycaster; no Ray class
-Curve	math		planned	CatmullRomCurve3 and friends
+Curve	math	Curve	done	CatmullRomCurve3, LineCurve3, QuadraticBezierCurve3, CubicBezierCurve3
 OrbitControls	controls	OrbitControls	done	drag rotates, pinch zooms; pan is planned
 TrackballControls	controls		planned	
 FlyControls	controls		planned	

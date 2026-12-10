@@ -78,4 +78,9 @@ public class OrthographicCamera extends SceneCamera {
         camera.setOrthographic(Math.abs(top - bottom) / Math.max(0.0001f, zoom), near, far);
         camera.setAspect(viewAspect);
     }
+
+    @Override
+    float zoomFactor() {
+        return zoom;
+    }
 }

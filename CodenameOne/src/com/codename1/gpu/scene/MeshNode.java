@@ -83,4 +83,28 @@ public class MeshNode extends Object3D {
     protected PrimitiveType primitiveType() {
         return PrimitiveType.TRIANGLES;
     }
+
+    /// The geometry the renderer draws; `geometry` unless a subclass derives
+    /// another from it, as `LineLoop` closes its line.
+    ///
+    /// #### Returns
+    ///
+    /// the geometry to draw
+    protected BufferGeometry renderGeometry() {
+        return geometry;
+    }
+
+    /// The model matrix the renderer draws with; the world matrix unless a
+    /// subclass faces the camera, as `Sprite` does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `camera`: the camera of the frame
+    ///
+    /// #### Returns
+    ///
+    /// 16 floats, column major
+    protected float[] renderMatrix(SceneCamera camera) {
+        return getMatrixWorld();
+    }
 }

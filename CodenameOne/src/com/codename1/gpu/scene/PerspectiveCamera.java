@@ -122,4 +122,9 @@ public class PerspectiveCamera extends SceneCamera {
         camera.setPerspective(f, near, far);
         camera.setAspect(aspect > 0f ? aspect : viewAspect);
     }
+
+    @Override
+    float zoomFactor() {
+        return zoom;
+    }
 }

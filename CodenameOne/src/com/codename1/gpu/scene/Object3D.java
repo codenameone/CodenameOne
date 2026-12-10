@@ -76,6 +76,16 @@ public class Object3D {
     public String name = "";
     /// Application data, never read by the engine.
     public final Map<String, Object> userData = new HashMap<String, Object>();
+    /// The layers this object is on; a camera draws it only when they share
+    /// one, as three.js `layers`.
+    public final Layers layers = new Layers();
+    /// Draw order: lower values draw first, within the opaque and the blended
+    /// groups, as three.js `renderOrder`. Blended objects of equal order are
+    /// drawn back to front.
+    public int renderOrder;
+    /// Whether the renderer may skip this object when its bounds are outside
+    /// the camera's view, as three.js `frustumCulled`.
+    public boolean frustumCulled = true;
 
     private final float[] quaternion = Quaternion.identity();
     private boolean quaternionSet;
@@ -183,6 +193,15 @@ public class Object3D {
         for (int i = 0; i < children.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             children.get(i).traverseVisible(visitor);
         }
+    }
+
+    /// Called by the renderer on each visible object, before its children,
+    /// once per frame; `LOD` picks a level here.
+    ///
+    /// #### Parameters
+    ///
+    /// - `camera`: the camera of the frame
+    void beforeRender(SceneCamera camera) {
     }
 
     /// Finds the first object in this subtree with a name.

@@ -27,6 +27,7 @@ import com.codename1.gpu.Environment;
 import com.codename1.gpu.GraphicsDevice;
 import com.codename1.gpu.Light;
 import com.codename1.gpu.Material;
+import com.codename1.gpu.PrimitiveType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +48,9 @@ public class SceneRenderer {
     private final List<SceneLight> lights = new ArrayList<SceneLight>();
     private final Vector3 tmp = new Vector3();
     private float[] depths = new float[16];
+    // the six planes of the camera's view, a, b, c, d each, inside positive
+    private final float[] planes = new float[24];
+    private SceneCamera frameCamera;
     private int width = 1;
     private int height = 1;
 
@@ -81,8 +85,10 @@ public class SceneRenderer {
         if (camera.getParent() == null) {
             camera.updateMatrixWorld();
         }
-        collect(scene);
         Camera engineCamera = camera.toEngineCamera((float) width / height);
+        frustum(engineCamera.getViewProjection());
+        collect(scene, camera);
+        sortByRenderOrder(opaque);
         boolean shadows = configureLights(device, scene);
         device.setTime(timeSeconds);
         if (shadows && device.beginShadowPass(light)) {
@@ -102,6 +108,7 @@ public class SceneRenderer {
             draw(device, opaque.get(i));
         }
         sortBackToFront(engineCamera);
+        sortByRenderOrder(blended);
         for (int i = 0; i < blended.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             draw(device, blended.get(i));
         }
@@ -111,7 +118,13 @@ public class SceneRenderer {
     }
 
     private void draw(GraphicsDevice device, MeshNode m) {
-        m.geometry.setPrimitiveType(m.primitiveType());
+        BufferGeometry g = m.renderGeometry();
+        PrimitiveType type = m.primitiveType();
+        if (m.material.wireframe && type == PrimitiveType.TRIANGLES) {
+            g = g.wireframe();
+            type = PrimitiveType.LINES;
+        }
+        g.setPrimitiveType(type);
         m.material.prepare(device);
         Material em = m.material.toEngineMaterial();
         em.setCastShadows(m.castShadow);
@@ -119,24 +132,27 @@ public class SceneRenderer {
         if (m instanceof InstancedMesh) {
             InstancedMesh im = (InstancedMesh) m;
             float[] world = im.worldMatrices();
-            device.drawInstanced(m.geometry.toMesh(), em, world, im.getColors(),
+            device.drawInstanced(g.toMesh(), em, world, im.getColors(),
                     Math.min(im.count, world.length / 16));
         } else {
-            device.draw(m.geometry.toMesh(), em, m.getMatrixWorld());
+            device.draw(g.toMesh(), em, m.renderMatrix(frameCamera));
         }
     }
 
-    private void collect(Scene scene) {
+    private void collect(Scene scene, final SceneCamera camera) {
         opaque.clear();
         blended.clear();
         lights.clear();
+        frameCamera = camera;
         scene.traverseVisible(new Object3D.Visitor() {
             @Override
             public void visit(Object3D o) {
+                o.beforeRender(camera);
                 if (o instanceof MeshNode) {
                     MeshNode m = (MeshNode) o;
                     if (m.geometry != null && m.material != null && m.material.visible
-                            && m.geometry.getVertexCount() > 0) {
+                            && m.geometry.getVertexCount() > 0 && camera.layers.test(m.layers)
+                            && (!m.frustumCulled || m instanceof InstancedMesh || inFrustum(m, camera))) {
                         if (m.material.isBlended()) {
                             blended.add(m);
                         } else {
@@ -268,6 +284,59 @@ public class SceneRenderer {
         }
     }
 
+    // Gribb and Hartmann: each plane is a sum or difference of the matrix rows.
+    private void frustum(float[] m) {
+        for (int p = 0; p < 6; p++) {
+            int row = p / 2;
+            float sign = p % 2 == 0 ? 1f : -1f;
+            float a = m[3] + sign * m[row];
+            float b = m[7] + sign * m[4 + row];
+            float c = m[11] + sign * m[8 + row];
+            float d = m[15] + sign * m[12 + row];
+            float l = (float) Math.sqrt(a * a + b * b + c * c);
+            if (l == 0f) {
+                l = 1f;
+            }
+            planes[p * 4] = a / l;
+            planes[p * 4 + 1] = b / l;
+            planes[p * 4 + 2] = c / l;
+            planes[p * 4 + 3] = d / l;
+        }
+    }
+
+    private boolean inFrustum(MeshNode node, SceneCamera camera) {
+        BufferGeometry g = node.geometry;
+        Vector3 c = g.getBoundingSphereCenter();
+        float[] m = node.renderMatrix(camera);
+        float x = m[0] * c.x + m[4] * c.y + m[8] * c.z + m[12];
+        float y = m[1] * c.x + m[5] * c.y + m[9] * c.z + m[13];
+        float z = m[2] * c.x + m[6] * c.y + m[10] * c.z + m[14];
+        float sx = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
+        float sy = m[4] * m[4] + m[5] * m[5] + m[6] * m[6];
+        float sz = m[8] * m[8] + m[9] * m[9] + m[10] * m[10];
+        float r = g.getBoundingSphereRadius() * (float) Math.sqrt(Math.max(sx, Math.max(sy, sz)));
+        for (int p = 0; p < 24; p += 4) {
+            if (planes[p] * x + planes[p + 1] * y + planes[p + 2] * z + planes[p + 3] < -r) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // stable, so the back to front order of equal render orders survives
+    private static void sortByRenderOrder(List<MeshNode> list) {
+        int n = list.size();
+        for (int i = 1; i < n; i++) {
+            MeshNode v = list.get(i);
+            int j = i;
+            while (j > 0 && list.get(j - 1).renderOrder > v.renderOrder) {
+                list.set(j, list.get(j - 1));
+                j--;
+            }
+            list.set(j, v);
+        }
+    }
+
     private void sortBackToFront(Camera cam) {
         int n = blended.size();
         if (n < 2) {
@@ -280,7 +349,7 @@ public class SceneRenderer {
         float ey = cam.getEyeY();
         float ez = cam.getEyeZ();
         for (int i = 0; i < n; i++) {
-            float[] m = blended.get(i).getMatrixWorld();
+            float[] m = blended.get(i).renderMatrix(frameCamera);
             float dx = m[12] - ex;
             float dy = m[13] - ey;
             float dz = m[14] - ez;

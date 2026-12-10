@@ -44,6 +44,8 @@ public class BufferGeometry {
     private PrimitiveType primitive = PrimitiveType.TRIANGLES;
     private float boundingRadius = -1f;
     private final Vector3 boundingCenter = new Vector3();
+    private BufferGeometry wireframe;
+    private int revision;
 
     /// Sets the positions, three floats per vertex (three.js
     /// `setAttribute('position', ...)`).
@@ -162,7 +164,27 @@ public class BufferGeometry {
     public BufferGeometry setNeedsUpdate() {
         mesh = null;
         boundingRadius = -1f;
+        wireframe = null;
+        revision++;
         return this;
+    }
+
+    /// Counts `setNeedsUpdate` calls, so derived geometry knows when to rebuild.
+    int getRevision() {
+        return revision;
+    }
+
+    /// The edges of this geometry's triangles as line segments, built once
+    /// and reused until `setNeedsUpdate`; what a `wireframe` material draws.
+    ///
+    /// #### Returns
+    ///
+    /// the edge geometry
+    BufferGeometry wireframe() {
+        if (wireframe == null || wireframe.getVertexCount() == 0 && getVertexCount() > 0) {
+            wireframe = new WireframeGeometry(this);
+        }
+        return wireframe;
     }
 
     /// Recomputes smooth normals from the triangles, averaging the face

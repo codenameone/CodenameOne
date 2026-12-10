@@ -84,4 +84,9 @@ public abstract class SceneCamera extends Object3D {
     public float getLastViewAspect() {
         return lastViewAspect;
     }
+
+    /// The camera's zoom, which `LOD` divides distances by; 1 by default.
+    float zoomFactor() {
+        return 1f;
+    }
 }
