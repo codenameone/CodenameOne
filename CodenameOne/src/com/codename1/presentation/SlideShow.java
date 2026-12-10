@@ -42,6 +42,7 @@ import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.Layout;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.util.EventDispatcher;
+import com.codename1.ui.util.UITimer;
 import com.codename1.wordprocessing.DocumentLayout;
 import com.codename1.wordprocessing.LayoutPainter;
 import java.io.ByteArrayInputStream;
@@ -720,13 +721,76 @@ public class SlideShow extends Container {
         }
     }
 
+    // Keeps a clip inside its trim: starts it at the trim's start, and at the trim's end, or
+    // when the clip itself ends, starts it over when it loops or stops it when it does not
+    static final class ClipTrim implements Runnable {
+        private final int start;
+        private final int end;
+        private final boolean loop;
+        private Media media;
+        private boolean ended;
+
+        ClipTrim(PictureElement clip) {
+            start = Math.round(clip.getMediaStart() * 1000);
+            end = Math.round(clip.getMediaEnd() * 1000);
+            loop = clip.isMediaLoop();
+        }
+
+        boolean isTrimmed() {
+            return start > 0 || end > 0 || loop;
+        }
+
+        void attach(Media m) {
+            media = m;
+            if (start > 0) {
+                m.setTime(start);
+            }
+        }
+
+        // the player's end of clip, from whatever thread it reports on
+        Runnable onEnd() {
+            return new Runnable() {
+                @Override
+                public void run() {
+                    Display.getInstance().callSerially(new Runnable() {
+                        @Override
+                        public void run() {
+                            ended = true;
+                            ClipTrim.this.run();
+                        }
+                    });
+                }
+            };
+        }
+
+        // a tick of the sheet's timer, on the EDT
+        @Override
+        public void run() {
+            if (media == null) {
+                return;
+            }
+            boolean past = ended || end > 0 && media.getTime() >= end;
+            if (!past) {
+                return;
+            }
+            ended = false;
+            if (loop) {
+                media.setTime(start);
+                media.play();
+            } else if (media.isPlaying()) {
+                media.pause();
+            }
+        }
+    }
+
     // Plays a clip over the show in a sheet of its own; closing it, or the clip ending, returns
     // to the slide. A platform that cannot play the format says so instead.
     private void play(PictureElement clip) {
         final Media m;
+        ClipTrim trim = new ClipTrim(clip);
         try {
-            m = MediaManager.createMedia(
-                    new ByteArrayInputStream(clip.media.data()), clip.media.mimeType, null);
+            m = MediaManager.createMedia(new ByteArrayInputStream(clip.media.data()),
+                    clip.media.mimeType, trim.isTrimmed() ? trim.onEnd() : null);
         } catch (IOException err) {
             Dialog.show("Video", "This clip cannot be played here.", "OK", null);
             return;
@@ -742,6 +806,10 @@ public class SlideShow extends Container {
         Button close = new Button("Close");
         close.addActionListener(new CloseClip(m, d));
         d.add(BorderLayout.SOUTH, close);
+        if (trim.isTrimmed()) {
+            trim.attach(m);
+            new UITimer(trim).schedule(200, true, d);
+        }
         m.play();
         d.showPacked(BorderLayout.CENTER, false);
     }

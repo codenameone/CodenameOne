@@ -75,6 +75,22 @@ public final class ZipParts {
     /// - `kind`: what the package is, for error messages
     /// - `maxTotal`: the most bytes the entries may unpack to, together
     public static Map<String, byte[]> read(InputStream in, String kind, long maxTotal) throws IOException {
+        return read(in, kind, maxTotal, MAX_SCALED);
+    }
+
+    /// Reads every file entry under a budget of the caller's own and a ceiling of its own, for
+    /// a format whose packages carry media that is already compressed, such as presentations
+    /// with movies. The package may be up to half the ceiling, and its entries may unpack to
+    /// `MAX_RATIO` times its size, never past the ceiling. Names lose a leading slash.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the package
+    /// - `kind`: what the package is, for error messages
+    /// - `maxTotal`: the most bytes the entries may unpack to, together, whatever the package's size
+    /// - `ceiling`: the most the budget grows to with a large package
+    public static Map<String, byte[]> read(InputStream in, String kind, long maxTotal, long ceiling)
+            throws IOException {
         // Buffered whole so a package the sequential reader refuses can be read again from
         // its central directory. LibreOffice writes the entries of a password-protected ODF
         // package STORED with a data descriptor (sizes after the data), which a sequential
@@ -83,7 +99,7 @@ public final class ZipParts {
         byte[] chunk = new byte[8192];
         // the package itself is already in the caller's memory, so its own size is bounded by
         // what the device could load rather than by the unpack budget
-        long rawCap = Math.max(maxTotal, MAX_SCALED / 2);
+        long rawCap = Math.min(Integer.MAX_VALUE - 16, Math.max(maxTotal, ceiling / 2));
         long rawLeft = rawCap;
         for (int n = in.read(chunk); n > 0; n = in.read(chunk)) {
             rawLeft -= n;
@@ -95,7 +111,7 @@ public final class ZipParts {
         byte[] data = raw.toByteArray();
         // a flat budget refused a 45 MB text file, whose 11 MB package unpacks to 250 MB;
         // the budget grows with the package, at a ratio no bomb stays under
-        maxTotal = Math.max(maxTotal, Math.min(MAX_SCALED, (long) data.length * MAX_RATIO));
+        maxTotal = Math.max(maxTotal, Math.min(ceiling, (long) data.length * MAX_RATIO));
         Map<String, byte[]> parts;
         try {
             parts = readSequential(new ByteArrayInputStream(data), kind, maxTotal);

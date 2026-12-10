@@ -19078,6 +19078,14 @@ public class JavaSEPort extends CodenameOneImplementation {
         if (mimeType.equals("video/mpeg")) {
             suffix = ".mpeg";
         }
+        if (mimeType.contains("quicktime")) {
+            // a QuickTime movie, such as one a Keynote presentation embeds: players that pick
+            // a demuxer by file name need the extension
+            suffix = ".mov";
+        }
+        if (mimeType.equals("audio/mp4") || mimeType.equals("audio/x-m4a")) {
+            suffix = ".m4a";
+        }
         return suffix;
     }
     

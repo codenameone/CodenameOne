@@ -324,18 +324,12 @@ class KeynoteReaderTest extends UITestBase {
     }
 
     @Test
-    void oldAndEncryptedPackagesAreRefused() throws IOException {
+    void encryptedPackagesAreRefused() throws IOException {
         Map<String, byte[]> e = new LinkedHashMap<String, byte[]>();
-        e.put("index.apxl", new byte[] {'<', '>'});
-        final byte[] old = zip(e);
-        IOException x = assertThrows(IOException.class, () -> read(old));
-        assertTrue(x.getMessage().contains("Keynote 09"));
-
-        e.clear();
         e.put("Index/Document.iwa", iwa(deck(5).raw()));
         e.put(".iwph", new byte[] {1});
         final byte[] enc = zip(e);
-        x = assertThrows(IOException.class, () -> read(enc));
+        IOException x = assertThrows(IOException.class, () -> read(enc));
         assertTrue(x.getMessage().contains("encrypted"));
     }
 

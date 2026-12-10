@@ -32,6 +32,7 @@ import com.codename1.wordprocessing.Picture;
 import com.codename1.wordprocessing.RichText;
 import com.codename1.wordprocessing.TextStyle;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -75,6 +76,12 @@ final class KeynoteReader {
     private static final int T_IMAGE = 3005;
     private static final int T_SHAPE_STYLE = 3016;
     private static final int T_MASK = 3006;
+    private static final int T_MOVIE = 3007;
+    private static final int T_GROUP = 3008;
+    // movies are stored as they are, so a package of them is as large as the movies; the zip
+    // budget still grows only with the package, at the ratio no bomb stays under
+    private static final long PACKAGE_CEILING = 3L * 1024 * 1024 * 1024 + 512L * 1024 * 1024;
+    private static final int MAX_GROUP_DEPTH = 32;
     private static final int T_TEXT_SHAPE_STYLE = 2025;
     private static final int T_CONNECTION_LINE = 3009;
     private static final int T_CHART_DRAWABLE = 5021;
@@ -91,6 +98,7 @@ final class KeynoteReader {
     private final Map<Long, Integer> types = new HashMap<Long, Integer>();
     private final Map<Long, byte[]> payloads = new HashMap<Long, byte[]>();
     private final Map<Long, String> dataNames = new HashMap<Long, String>();
+    private final Map<String, Picture> clips = new HashMap<String, Picture>();
     private final List<String> warnings = new ArrayList<String>();
     private final Set<String> warned = new HashSet<String>();
     private Map<String, byte[]> parts;
@@ -110,8 +118,20 @@ final class KeynoteReader {
     }
 
     private Presentation readPackage(InputStream in) throws IOException {
-        parts = ZipParts.read(in, "Keynote");
+        parts = ZipParts.read(in, "Keynote", ZipParts.MAX_TOTAL, PACKAGE_CEILING);
+        byte[] index = parts.get("Index.zip");
+        if (index != null) {
+            // a package saved as a directory keeps its archives in a zip of their own, which
+            // zipping the directory nests inside the package
+            Map<String, byte[]> inner = ZipParts.read(new ByteArrayInputStream(index), "Keynote index");
+            for (Map.Entry<String, byte[]> e : inner.entrySet()) {
+                if (!parts.containsKey(e.getKey())) {
+                    parts.put(e.getKey(), e.getValue());
+                }
+            }
+        }
         boolean iwa = false;
+        String apxl = null;
         Iterator<String> names = parts.keySet().iterator();
         while (names.hasNext()) {
             String n = names.next();
@@ -119,12 +139,15 @@ final class KeynoteReader {
                 throw new IOException("This Keynote presentation is encrypted");
             }
             if ("index.apxl".equals(n) || n.endsWith("/index.apxl")
-                    || "index.apxl.gz".equals(n)) {
-                throw new IOException("Keynote 09 format not supported");
+                    || "index.apxl.gz".equals(n) || n.endsWith("/index.apxl.gz")) {
+                apxl = n;
             }
             if (n.startsWith("Index/") && n.endsWith(".iwa")) {
                 iwa = true;
             }
+        }
+        if (!iwa && apxl != null) {
+            return Keynote09Reader.read(parts, apxl);
         }
         if (!iwa) {
             throw new IOException("Not a Keynote package: no Index/*.iwa archives");
@@ -714,7 +737,7 @@ final class KeynoteReader {
         return st.isEmpty() ? mt : st;
     }
 
-    private static String mime(String name) {
+    static String mime(String name) {
         if (name.endsWith(".png") || name.endsWith(".PNG")) {
             return "image/png";
         }
@@ -729,7 +752,17 @@ final class KeynoteReader {
 
     /// Reads one drawable. Unknown kinds are warned about and skipped.
     private SlideElement drawable(long id, String role) throws IOException {
+        return drawable(id, role, 0);
+    }
+
+    private SlideElement drawable(long id, String role, int depth) throws IOException {
         int t = typeOf(id);
+        if (t == T_MOVIE) {
+            return movie(object(id, T_MOVIE));
+        }
+        if (t == T_GROUP) {
+            return depth < MAX_GROUP_DEPTH ? group(object(id, T_GROUP), depth) : null;
+        }
         if (t == T_PLACEHOLDER) {
             Protobuf info = sub(object(id, T_PLACEHOLDER), 1);
             return info == null ? null : shapeInfo(info, role);
@@ -1149,6 +1182,115 @@ final class KeynoteReader {
             r = r << 8 | b;
         }
         return r;
+    }
+
+    /// A `TSD.GroupArchive`: the group's geometry in its drawable (field 1) and its children,
+    /// bottom first, in field 2. A child's position is relative to the group's corner. Null
+    /// for a group none of whose children could be read.
+    private SlideElement group(Protobuf p, int depth) throws IOException {
+        Protobuf drawable = empty();
+        List<Long> kids = new ArrayList<Long>();
+        while (p.next()) {
+            if (p.field() == 1 && p.wireType() == Protobuf.BYTES) {
+                drawable = p.message();
+            } else if (p.field() == 2 && p.wireType() == Protobuf.BYTES) {
+                long r = ref(p);
+                if (r >= 0) {
+                    kids.add(Long.valueOf(r));
+                }
+            }
+        }
+        float[] g = geometry(drawable);
+        List<SlideElement> children = new ArrayList<SlideElement>();
+        for (Long k : kids) {
+            SlideElement c = drawable(k.longValue(), null, depth + 1);
+            if (c != null) {
+                children.add(c.withTransform(c.x + g[0], c.y + g[1], c.width, c.height, c.rotation,
+                        c.flipH, c.flipV));
+            }
+        }
+        if (children.isEmpty()) {
+            return null;
+        }
+        if (children.size() == 1 && g[4] == 0) {
+            return children.get(0);
+        }
+        return new GroupElement(nextId("g"), null, children, g[0], g[1], g[2], g[3], g[4], false, false);
+    }
+
+    /// A `TSD.MovieArchive`, a video or a sound: the drawable in field 1, the trim's start and
+    /// end in seconds in fields 3 and 4, audio only in 9, the movie's data in 14, its poster
+    /// frame in 15 and the repeat option in 24 (0 none, 1 loop, 2 back and forth, played here
+    /// as a loop). A sound, or a movie with no poster, shows a neutral placeholder. A media
+    /// placeholder of a master, which holds no movie, is skipped.
+    private SlideElement movie(Protobuf p) throws IOException {
+        Protobuf drawable = empty();
+        long data = -1;
+        long poster = -1;
+        float start = 0;
+        float end = 0;
+        boolean loop = false;
+        while (p.next()) {
+            int f = p.field();
+            int w = p.wireType();
+            if (f == 1 && w == Protobuf.BYTES) {
+                drawable = p.message();
+            } else if (f == 3 && w == Protobuf.FIXED32) {
+                start = p.float32();
+            } else if (f == 4 && w == Protobuf.FIXED32) {
+                end = p.float32();
+            } else if (f == 14 && w == Protobuf.BYTES) {
+                data = ref(p);
+            } else if (f == 15 && w == Protobuf.BYTES) {
+                poster = ref(p);
+            } else if (f == 24 && w == Protobuf.VARINT) {
+                loop = p.varint() != 0;
+            }
+        }
+        String clipName = dataFile(data);
+        if (clipName == null) {
+            if (data >= 0) {
+                warn("A movie's data file is missing from the Keynote package");
+            }
+            return null;
+        }
+        float[] g = geometry(drawable);
+        String id = nextId("e");
+        String posterName = dataFile(poster);
+        Picture pic = posterName == null
+                ? new Picture(id + "p", OdpReader.placeholderPng(), "image/png", 1, 1, null)
+                : new Picture(id + "p", parts.get(posterName), mime(posterName), g[2], g[3], null);
+        // a movie shown on many slides, each trimmed its own way, is one file; one copy of it
+        Picture clip = clips.get(clipName);
+        if (clip == null) {
+            clip = new Picture(id + "m", parts.get(clipName), mediaMime(clipName), g[2], g[3], null);
+            clips.put(clipName, clip);
+        }
+        PictureElement pe = new PictureElement(id, null, pic, g[0], g[1], g[2], g[3], g[4],
+                false, false, 0, 0, 0, 0, null).withMedia(clip);
+        return pe.withPlayback(start, end, loop);
+    }
+
+    /// The MIME type of a movie or sound, from its file name.
+    static String mediaMime(String name) {
+        int dot = name.lastIndexOf('.');
+        String ext = dot < 0 ? "" : name.substring(dot + 1);
+        if ("mp4".equalsIgnoreCase(ext) || "m4v".equalsIgnoreCase(ext)) {
+            return "video/mp4";
+        }
+        if ("mp3".equalsIgnoreCase(ext)) {
+            return "audio/mpeg";
+        }
+        if ("m4a".equalsIgnoreCase(ext) || "aac".equalsIgnoreCase(ext)) {
+            return "audio/mp4";
+        }
+        if ("wav".equalsIgnoreCase(ext)) {
+            return "audio/wav";
+        }
+        if ("aif".equalsIgnoreCase(ext) || "aiff".equalsIgnoreCase(ext)) {
+            return "audio/aiff";
+        }
+        return "video/quicktime";
     }
 
     private SlideElement image(Protobuf p) throws IOException {
