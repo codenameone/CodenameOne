@@ -53,7 +53,9 @@ import java.util.List;
 /// mixer.clipAction(gltf.animations.get(0)).play();
 /// Clock clock = new Clock();
 /// SceneView view = new SceneView(scene, camera);
+/// Form form = new Form("3D", new BorderLayout());
 /// form.add(BorderLayout.CENTER, view);
+/// form.show();
 /// view.setAnimationLoop(t -> mixer.update(clock.getDelta()));
 /// ```
 ///

@@ -35,7 +35,9 @@ package com.codename1.gpu.scene;
 /// scene.add(cube);
 /// Clock clock = new Clock();
 /// SceneView view = new SceneView(scene, camera);
+/// Form form = new Form("3D", new BorderLayout());
 /// form.add(BorderLayout.CENTER, view);
+/// form.show();
 /// view.setAnimationLoop(t -> cube.rotation.y += clock.getDelta());
 /// ```
 public class Clock {

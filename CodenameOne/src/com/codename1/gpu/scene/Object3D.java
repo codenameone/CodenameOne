@@ -49,7 +49,9 @@ import java.util.Map;
 /// scene.add(arm);
 /// arm.rotation.z = 0.5f; // the box swings with it
 /// SceneView view = new SceneView(scene, camera);
+/// Form form = new Form("3D", new BorderLayout());
 /// form.add(BorderLayout.CENTER, view);
+/// form.show();
 /// ```
 ///
 /// Orientation comes from `rotation` (Euler angles, radians) unless

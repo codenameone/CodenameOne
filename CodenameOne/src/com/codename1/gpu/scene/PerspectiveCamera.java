@@ -37,7 +37,9 @@ import com.codename1.gpu.Camera;
 /// PerspectiveCamera camera = new PerspectiveCamera(75, 0, 0.1f, 1000);
 /// camera.position.z = 5;
 /// SceneView view = new SceneView(scene, camera);
+/// Form form = new Form("3D", new BorderLayout());
 /// form.add(BorderLayout.CENTER, view);
+/// form.show();
 /// ```
 ///
 /// With `aspect` left at 0, the renderer uses the view's own aspect each

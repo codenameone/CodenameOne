@@ -43,7 +43,9 @@ import java.util.List;
 /// Raycaster ray = new Raycaster();
 /// ray.setFromCamera(0f, 0f, camera, 1f); // the centre of a square view
 /// java.util.List<Raycaster.Intersection> hits = ray.intersectObject(scene, true);
+/// Form form = new Form("3D", new BorderLayout());
 /// form.add(BorderLayout.CENTER, new Label(hits.isEmpty() ? "missed" : "hit at " + hits.get(0).distance));
+/// form.show();
 /// ```
 ///
 /// Tests run on the CPU against triangles, after a bounding sphere check.

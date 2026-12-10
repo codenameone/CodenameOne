@@ -45,7 +45,9 @@ import com.codename1.gpu.Matrix4;
 /// }
 /// scene.add(trees);
 /// SceneView view = new SceneView(scene, camera);
+/// Form form = new Form("3D", new BorderLayout());
 /// form.add(BorderLayout.CENTER, view);
+/// form.show();
 /// ```
 public class InstancedMesh extends MeshNode {
     private final float[] matrices;

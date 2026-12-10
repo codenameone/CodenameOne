@@ -43,7 +43,9 @@ import com.codename1.gpu.Renderer;
 ///     cube.rotation.x = time;
 ///     cube.rotation.y = time;
 /// });
+/// Form form = new Form("3D", new BorderLayout());
 /// form.add(BorderLayout.CENTER, view);
+/// form.show();
 /// ```
 ///
 /// The animation loop runs on the GPU thread just before each frame is

@@ -39,7 +39,9 @@ import com.codename1.gpu.PrimitiveType;
 ///         new MeshStandardMaterial(0x44aa88));
 /// scene.add(cube);
 /// SceneView view = new SceneView(scene, camera);
+/// Form form = new Form("3D", new BorderLayout());
 /// form.add(BorderLayout.CENTER, view);
+/// form.show();
 /// ```
 public class MeshNode extends Object3D {
     /// The vertex data.
