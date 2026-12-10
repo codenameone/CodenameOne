@@ -177,6 +177,9 @@ static long long cn1OffloadJobs = 0;        /* handed to the pool */
 static long long cn1OffloadWaited = 0;      /* ... and found no idle thread */
 static long long cn1OffloadWaitMicros = 0;  /* total time spent queued */
 static long long cn1UringOps = 0;           /* run on a ring instead */
+/* File calls that could have run on a ring and went to the pool: no ring on
+   this host, the opcode unsupported, the queue full, or io_uring refused. */
+static long long cn1UringFallbacks = 0;
 static long long cn1OffloadLastWarn = 0;    /* monotonic micros of the last warning */
 
 /* A queue wait this long is a pool too small for its load: say so, with the fix. */
@@ -203,7 +206,9 @@ static void cn1OffloadWarnWait(long long waitedMicros, long long now) {
             __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
         return;
     }
-    fprintf(stderr, "local file I/O: thread pool saturated: a blocking call waited %lld ms "
+    /* Deliberately NOT "local file I/O:", which is the path announcement: a
+       load warning must not read as a fallback to whoever greps for that. */
+    fprintf(stderr, "blocking I/O pool saturated: a call waited %lld ms "
             "for one of %d threads (%d queued); raise CN1_BACKEND_IO_THREADS\n",
             waitedMicros / 1000, cn1OffloadThreads,
             __atomic_load_n(&cn1OffloadQueued, __ATOMIC_RELAXED));
@@ -740,7 +745,9 @@ static void cn1UringRevoke(int err) {
     if(__atomic_exchange_n(&cn1UringRevoked, 1, __ATOMIC_ACQ_REL)) {
         return;
     }
-    fprintf(stderr, "local file I/O: io_uring refused after start (%s): thread pool from now on\n",
+    /* The fallback announcement's own format, so the LAST "local file I/O:" line
+       is always the path the process is on. */
+    fprintf(stderr, "local file I/O: thread pool (io_uring refused after start: %s)\n",
             strerror(err));
 }
 
@@ -783,7 +790,26 @@ static void cn1UringReap(struct cn1Uring* u) {
  * kernel's answer in *result (a count or descriptor, or -errno); 0 when the
  * ring did not run it, and the caller must use its pool job.
  */
+static int cn1UringRunOnRing(struct io_uring_sqe* op, long long* result);
+
+/*
+ * cn1UringRunOnRing, counting every call a parked virtual thread could have run
+ * on its ring and did not. `cn1.io.uring` = 1 only says a ring passed setup once;
+ * this is what shows file calls going to the pool anyway.
+ */
 static int cn1UringRun(struct io_uring_sqe* op, long long* result) {
+    int ran;
+    if(!cn1BackendCanPark()) {
+        return 0;
+    }
+    ran = cn1UringRunOnRing(op, result);
+    if(!ran) {
+        __atomic_add_fetch(&cn1UringFallbacks, 1, __ATOMIC_RELAXED);
+    }
+    return ran;
+}
+
+static int cn1UringRunOnRing(struct io_uring_sqe* op, long long* result) {
     struct cn1Uring* u;
     struct cn1OffloadSignal* signal;
     struct cn1UringJob job;
@@ -1014,6 +1040,8 @@ static long long cn1OffloadStat(int which) {
             return __atomic_load_n(&cn1OffloadWaited, __ATOMIC_RELAXED);
         case 7:
             return __atomic_load_n(&cn1OffloadWaitMicros, __ATOMIC_RELAXED);
+        case 8:
+            return __atomic_load_n(&cn1UringFallbacks, __ATOMIC_RELAXED);
         default:
             return -1;
     }

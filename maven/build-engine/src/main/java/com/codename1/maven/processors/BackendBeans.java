@@ -535,6 +535,15 @@ final class BackendBeans {
         {"cn1.task.queue_depth", "gauge"},
         {"process.runtime.memory.used", "gauge"},
         {"process.uptime", "gauge"},
+        {"cn1.io.uring", "gauge"},
+        {"cn1.io.uring.operations", "gauge"},
+        {"cn1.io.uring.fallbacks", "gauge"},
+        {"cn1.io.pool.operations", "gauge"},
+        {"cn1.io.pool.threads", "gauge"},
+        {"cn1.io.pool.busy", "gauge"},
+        {"cn1.io.pool.queued", "gauge"},
+        {"cn1.io.pool.waited", "gauge"},
+        {"cn1.io.pool.wait_time", "gauge"},
     };
 
     {

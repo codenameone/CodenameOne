@@ -180,6 +180,8 @@ public final class MetricSchema {
                 "1 while local file I/O runs on io_uring, 0 on the thread pool"));
         e.add(gauge("cn1.io.uring.operations", "{operation}", CUMULATIVE, NATIVE, null,
                 "Local file calls run on io_uring since start"));
+        e.add(gauge("cn1.io.uring.fallbacks", "{operation}", CUMULATIVE, NATIVE, null,
+                "Local file calls since start that went to the thread pool instead of io_uring"));
         e.add(gauge("cn1.io.pool.operations", "{operation}", CUMULATIVE, NATIVE, null,
                 "Blocking local I/O calls handed to the thread pool since start"));
         e.add(gauge("cn1.io.pool.threads", "{thread}", INSTANT, NATIVE, null,

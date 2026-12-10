@@ -45,6 +45,9 @@ public final class RuntimeGauges {
     public static final int IO_POOL_WAITED = 6;
     /// Microseconds calls have spent queued, since start.
     public static final int IO_POOL_WAIT_MICROS = 7;
+    /// File calls since start that could have run on `io_uring` and went to
+    /// the pool: no ring on that host, an unsupported operation, a full queue.
+    public static final int IO_URING_FALLBACKS = 8;
 
     private RuntimeGauges() {
     }

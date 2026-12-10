@@ -540,6 +540,9 @@ public final class Metrics {
                 "1 while local file I/O runs on io_uring, 0 on the thread pool", "1");
         ioMetric("cn1.io.uring.operations", RuntimeGauges.IO_URING_OPERATIONS, 1,
                 "Local file calls run on io_uring since start", "{operation}");
+        ioMetric("cn1.io.uring.fallbacks", RuntimeGauges.IO_URING_FALLBACKS, 1,
+                "Local file calls since start that went to the thread pool instead of io_uring",
+                "{operation}");
         ioMetric("cn1.io.pool.operations", RuntimeGauges.IO_POOL_OPERATIONS, 1,
                 "Blocking local I/O calls handed to the thread pool since start", "{operation}");
         ioMetric("cn1.io.pool.threads", RuntimeGauges.IO_POOL_THREADS, 1,

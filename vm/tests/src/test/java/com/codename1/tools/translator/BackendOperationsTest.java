@@ -156,7 +156,7 @@ class BackendOperationsTest {
             assertTrue(java.util.regex.Pattern.compile("(?m)^cn1_io_pool_threads 3(\\.0)?$")
                     .matcher(scrape).find(), "the pool size is not CN1_BACKEND_IO_THREADS:\n" + scrape);
             for (String name : new String[] {"cn1_io_pool_busy", "cn1_io_pool_queued",
-                    "cn1_io_pool_operations", "cn1_io_uring_operations",
+                    "cn1_io_pool_operations", "cn1_io_uring_operations", "cn1_io_uring_fallbacks",
                     "cn1_io_pool_waited", "cn1_io_pool_wait_time"}) {
                 assertTrue(scrape.contains("# TYPE " + name + " ") || scrape.contains("\n" + name + " "),
                         name + " is not served:\n" + scrape);
