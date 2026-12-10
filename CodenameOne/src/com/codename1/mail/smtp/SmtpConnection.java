@@ -51,7 +51,7 @@ import java.util.List;
 /// - **SMTPUTF8** (RFC 6531), asked for only by a mail with an address that
 ///   needs it.
 ///
-/// Not thread safe; [SmtpTransport] lends one to a thread at a time.
+/// Not thread safe; `SmtpTransport` lends one to a thread at a time.
 @com.codename1.impl.SharedWithBackend
 public final class SmtpConnection {
     /// The most staged before a write: the body leaves in pieces this size

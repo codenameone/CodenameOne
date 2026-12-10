@@ -28,7 +28,7 @@ package com.codename1.mail;
 /// block ends and writes a link's address after its text -- a password reset
 /// mail whose plain part has no link in it is of no use to the reader who
 /// sees that part. A mail whose plain text matters is given one with
-/// [Mail.Builder#text].
+/// `Mail.Builder#text`.
 @com.codename1.impl.SharedWithBackend
 public final class HtmlText {
     private HtmlText() {

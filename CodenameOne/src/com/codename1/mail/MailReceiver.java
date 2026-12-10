@@ -25,7 +25,7 @@ package com.codename1.mail;
 import java.io.IOException;
 import java.util.List;
 
-/// A mailbox read over POP3 or IMAP: [MailReceivers#fromConfig] opens one.
+/// A mailbox read over POP3 or IMAP: `MailReceivers#fromConfig` opens one.
 ///
 /// A receiver is one session with the mail server, signed in. It is not
 /// thread safe; open one per thread that reads mail, and close it when done.

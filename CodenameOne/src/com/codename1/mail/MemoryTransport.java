@@ -23,8 +23,8 @@
 package com.codename1.mail;
 
 /// Sends nothing: the transport of a server with no `cn1.mail.url`, and of
-/// every test. The server's [Mailer] keeps what was sent through it, for
-/// [MailSender#sent] to answer.
+/// every test. The server's `Mailer` keeps what was sent through it, for
+/// `MailSender#sent` to answer.
 @com.codename1.impl.SharedWithBackend
 public final class MemoryTransport extends MailTransport {
     @Override

@@ -28,9 +28,9 @@ import java.io.IOException;
 /// SMTP server, a provider's API.
 ///
 /// A transport is given the envelope and the bytes and nothing else. It does
-/// not queue, retry or keep anything; the server's [Mailer] does that around
+/// not queue, retry or keep anything; the server's `Mailer` does that around
 /// it, the same way for every transport. It is called from the mail thread
-/// and from any thread that calls [MailSender#sendNow], so it is safe to call
+/// and from any thread that calls `MailSender#sendNow`, so it is safe to call
 /// from several at once.
 @com.codename1.impl.SharedWithBackend
 public abstract class MailTransport {

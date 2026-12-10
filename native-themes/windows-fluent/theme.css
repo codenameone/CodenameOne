@@ -794,7 +794,7 @@ ConversationTitle { background-color: transparent; color: #1a1a1a; padding: 0 0 
 ConversationTitleUnread { cn1-derive: ConversationTitle; font-weight: bold; }
 ConversationPreview { background-color: transparent; color: #5d5d5d; padding: 0.5mm 0 0 2mm; margin: 0; font-size: 2.5mm; }
 ConversationTime { background-color: transparent; color: #5d5d5d; padding: 0; margin: 0; font-size: 2mm; text-align: right; }
-ConversationUnread { background-color: var(--accent-color, #0067c0); color: var(--accent-on-color, #ffffff); padding: 0.3mm 1.2mm 0.3mm 1.2mm; margin: 0.5mm 0 0 0; font-size: 2mm; font-weight: bold; text-align: center; border-radius: 2mm; }
+ConversationUnread { background-color: var(--accent-color, #0067c0); color: #ffffff; padding: 0.3mm 1.2mm 0.3mm 1.2mm; margin: 0.5mm 0 0 0; font-size: 2mm; font-weight: bold; text-align: center; border-radius: 2mm; }
 ChatDaySeparator { cn1-derive: Label; background-color: transparent; color: #5d5d5d; padding: 2mm 0 1mm 0; margin: 0; font-size: 2.2mm; text-align: center; }
 ChatSenderName { cn1-derive: Label; background-color: transparent; color: #5d5d5d; padding: 1mm 0 0 2mm; margin: 0; font-size: 2.2mm; font-weight: bold; }
 ChatRowContinued { background-color: transparent; padding: 0; margin: 0; }
@@ -812,12 +812,12 @@ MailBody { background-color: transparent; color: #1a1a1a; padding: 3mm; margin: 
 MailAttachment { background-color: transparent; color: var(--accent-color, #0067c0); padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 2.5mm; border: 1px solid #e5e5e5; border-radius: 2mm; }
 MailActions { background-color: transparent; padding: 1mm 0 1mm 0; margin: 0; border-top: 1px solid #e5e5e5; }
 MailAction { background-color: transparent; color: var(--accent-color, #0067c0); padding: 1mm; margin: 0; font-size: 2.5mm; text-align: center; }
-ConversationSwipeAction { background-color: var(--accent-color, #0067c0); color: var(--accent-on-color, #ffffff); padding: 2mm 4mm 2mm 4mm; margin: 0; font-size: 2.5mm; text-align: center; }
+ConversationSwipeAction { background-color: var(--accent-color, #0067c0); color: #ffffff; padding: 2mm 4mm 2mm 4mm; margin: 0; font-size: 2.5mm; text-align: center; }
 MailComposer { background-color: transparent; padding: 0; margin: 0; }
 MailComposerLabel { background-color: transparent; color: #5d5d5d; padding: 2mm 1mm 2mm 3mm; margin: 0; font-size: 2.5mm; }
 MailComposerField { background-color: transparent; color: #1a1a1a; padding: 2mm; margin: 0; font-size: 3mm; border: none; }
 MailComposerBody { background-color: transparent; color: #1a1a1a; padding: 3mm; margin: 0; font-size: 3mm; border: none; }
-MailComposerSend { background-color: var(--accent-color, #0067c0); color: var(--accent-on-color, #ffffff); padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 3mm; font-weight: bold; border-radius: 5mm; }
+MailComposerSend { background-color: var(--accent-color, #0067c0); color: #ffffff; padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 3mm; font-weight: bold; border-radius: 5mm; }
 MailComposerRow { background-color: transparent; padding: 0 2mm 0 0; margin: 0; border-bottom: 1px solid #e5e5e5; }
 MailComposerHeader { background-color: transparent; padding: 0; margin: 0; }
 MailComposerBar { background-color: transparent; padding: 1mm; margin: 0; border-top: 1px solid #e5e5e5; }
