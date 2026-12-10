@@ -8716,6 +8716,17 @@ public abstract class CodenameOneImplementation {
         System.out.println(content);
     }
 
+    /// System print of a log entry at a level, for ports whose console has levels
+    /// of its own. The default ignores the level.
+    ///
+    /// #### Parameters
+    ///
+    /// - `content`: the text
+    /// - `level`: one of `Log.DEBUG`, `Log.INFO`, `Log.WARNING`, `Log.ERROR`
+    public void systemOut(String content, int level) {
+        systemOut(content);
+    }
+
     /// Logs the creation of a stream
     ///
     /// #### Parameters
