@@ -283,9 +283,14 @@ def load_aliases(known, members):
         ref = parts[2] if len(parts) > 2 else ""
         if ref and not os.path.exists(os.path.join(SKILL, ref)):
             errors.append("%s:%d: reference `%s` does not exist in the skill" % (ALIASES, n, ref))
-        if known[target].get("deprecated") and "legacy" not in parts[1].lower():
-            errors.append("%s:%d: `%s` is deprecated; point the synonyms at its replacement "
-                          "or mark the entry `legacy`" % (ALIASES, n, target))
+        # A deprecated type may carry only `legacy ... (use X)` aliases: a plain
+        # synonym there makes a search return the deprecated class beside its
+        # replacement, which is the confusion this index exists to remove.
+        if known[target].get("deprecated") and any(
+                al.strip() and not al.strip().lower().startswith("legacy")
+                for al in parts[1].split(",")):
+            errors.append("%s:%d: `%s` is deprecated; move the synonyms to its replacement "
+                          "and leave one `legacy ... (use X)` alias" % (ALIASES, n, target))
         a = aliases.setdefault(target, {"aliases": [], "ref": "", "purpose": ""})
         if len(parts) > 3 and parts[3]:
             if known[target]["purpose"]:

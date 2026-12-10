@@ -106,7 +106,7 @@ com.codename1.ui.layouts.GridLayout | grid layout, GridView, LazyVGrid, CSS grid
 com.codename1.ui.layouts.LayeredLayout | stack layout, overlay, FrameLayout, ZStack, Stack widget, absolute positioning, position absolute, z-order | references/ui-components.md
 com.codename1.ui.table.TableLayout | table layout, column spans, TableLayout android
 com.codename1.ui.layouts.GridBagLayout | GridBagLayout, constraint grid
-com.codename1.ui.layouts.mig.MigLayout | legacy MigLayout, constraint layout strings (prefer TableLayout or BoxLayout)
+com.codename1.ui.layouts.mig.MigLayout | legacy MigLayout constraint strings (prefer TableLayout or BoxLayout)
 com.codename1.ui.layouts.MasonryLayout | masonry, staggered grid, pinterest layout, StaggeredGridLayoutManager
 com.codename1.ui.layouts.TextModeLayout | form layout, labels and fields layout
 com.codename1.ui.layouts.FoldLayout | foldable layout, dual screen layout, hinge aware
@@ -146,7 +146,7 @@ com.codename1.ui.accessibility.AccessibilityManager | accessibility, TalkBack, V
 com.codename1.ui.util.UITimer | timer on UI thread, Handler.postDelayed, setTimeout, setInterval, Timer (Swing), periodic UI update
 com.codename1.ui.util.Resources | resource file, theme.res, load theme, l10n bundle, res file
 com.codename1.ui.chart.Chart | chart, graph, plot, MPAndroidChart, Charts (iOS), recharts, chart.js, fl_chart, line chart, bar chart, pie chart, candlestick, heatmap, sankey, treemap
-com.codename1.charts.ChartComponent | legacy chart, achartengine, line chart, bar chart, pie chart
+com.codename1.charts.ChartComponent | legacy charts (use com.codename1.ui.chart.Chart)
 com.codename1.ui.chart.Sparkline | sparkline, mini chart, inline trend
 com.codename1.ui.scheduler.Scheduler | scheduler, calendar day view, week view, event calendar UI, agenda, fullcalendar
 com.codename1.ui.scheduler.Gantt | gantt chart, project timeline

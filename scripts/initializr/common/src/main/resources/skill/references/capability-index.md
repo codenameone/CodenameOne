@@ -615,7 +615,7 @@ CharEntities |  | com.codename1.xml.CharEntities | The character entity tables o
 ChargingState |  | com.codename1.home.ChargingState | Whether an accessory's battery is charging, for Trait#BATTERY_CHARGING. | 
 CharProperty |  | com.codename1.properties.CharProperty | This is the char specific version of numeric property | 
 Chart | chart, graph, plot, MPAndroidChart, Charts (iOS), recharts, chart.js, fl_chart, line chart, bar chart, pie chart, candlestick, heatmap, sankey, treemap | com.codename1.ui.chart.Chart | An interactive, animated chart. | 
-ChartComponent | legacy chart, achartengine, line chart, bar chart, pie chart | com.codename1.charts.ChartComponent | (deprecated) The top level component for displaying charts | 
+ChartComponent | legacy charts (use com.codename1.ui.chart.Chart) | com.codename1.charts.ChartComponent | (deprecated) The top level component for displaying charts | 
 ChartContext |  | com.codename1.ui.chart.ChartContext | Everything a series needs to paint one frame: graphics, the plot rectangle, the axes and how far the current animation has progressed. | 
 ChartElement |  | com.codename1.presentation.ChartElement | A chart on a slide: its data -- categories, named series of values, colors -- and its kind. | 
 ChartPoint |  | com.codename1.ui.chart.ChartPoint | A data point the user tapped, hovered or selected. | 
@@ -1554,7 +1554,7 @@ MicrosoftCalendarSource |  | com.codename1.calendar.MicrosoftCalendarSource | Mi
 MicrosoftConnect |  | com.codename1.social.MicrosoftConnect | Sign-in with a Microsoft account (personal, work, or school) backed by Microsoft Entra ID (formerly Azure Active Directory). | 
 MifareClassic |  | com.codename1.nfc.MifareClassic | NXP MIFARE Classic 1K/4K technology view. | 
 MifareUltralight |  | com.codename1.nfc.MifareUltralight | NXP MIFARE Ultralight / Ultralight C / NTAG21x technology view. | 
-MigLayout | legacy MigLayout, constraint layout strings (prefer TableLayout or BoxLayout) | com.codename1.ui.layouts.mig.MigLayout | (deprecated) A very flexible layout manager. | 
+MigLayout | legacy MigLayout constraint strings (prefer TableLayout or BoxLayout) | com.codename1.ui.layouts.mig.MigLayout | (deprecated) A very flexible layout manager. | 
 MigrateResult |  | com.codename1.migration.MigrateResult | What one Migrator#migrate() call did. | 
 Migration |  | com.codename1.annotations.db.Migration | Marks a com.codename1.migration.JavaMigration the build should register beside the project's SQL migration files. | 
 MigrationCallback |  | com.codename1.migration.MigrationCallback | Code run at a point of a migration run, as Flyway's Callback is: before and after migrate, each migration, validate, undo and the other commands. | 
