@@ -90,6 +90,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     // the file open in an editor, written before the app goes to the background
     private OpenDoc openDoc;
     private final List<com.codename1.ai.Tool> tools = EditorTools.create(current, this::openPath);
+
+    // the tools above, as the desktop MCP server offers them
+    List<com.codename1.ai.Tool> agentTools() {
+        return tools;
+    }
     // documents Finder (or another app) asks this one to open, cold launch and warm
     private final ExternalOpens externalOpens = new ExternalOpens(this::openPath);
 
@@ -111,6 +116,22 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (CN.isDesktop()) {
             com.codename1.ui.TooltipManager.enableTooltips();
         }
+    }
+
+    /// Logs an exception the EDT did not handle and carries on, in place of Codename One's
+    /// "An internal application error occurred" dialog. Opening a deck once ended in that
+    /// dialog naming a NullPointerException; whatever goes wrong while a document is open,
+    /// the document stays open and the trace goes to the log, where it can be read.
+    @Override
+    protected void bindCrashProtection() {
+        super.bindCrashProtection();
+        Display.getInstance().addEdtErrorHandler(e -> {
+            Object err = e.getSource();
+            if (err instanceof Throwable) {
+                com.codename1.io.Log.e((Throwable) err);
+            }
+            e.consume();
+        });
     }
 
     @Override
@@ -511,7 +532,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     // opens a file from the device, edited in place: Save writes it back in its own format, or
     // asks for a writable one when its format can only be read. Null when opened, else why not
-    private String openPath(String path) {
+    final String openPath(String path) {
         try {
             String ext = Imports.extension(path);
             // a deck opens with its movies and sounds left in the file, never read whole
@@ -542,6 +563,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             return null;
         } catch (IOException ex) {
             return ex.getMessage() == null ? "The file could not be read." : ex.getMessage();
+        } catch (RuntimeException ex) {
+            // a reader that fails on a file it should have read: logged with its trace, and
+            // said plainly rather than as an internal error naming the exception
+            com.codename1.io.Log.e(ex);
+            return "This file could not be read.";
         }
     }
 
@@ -1136,6 +1162,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             editor = PartEditors.open(file);
         } catch (IOException ex) {
             Dialog.show("Cannot open", ex.getMessage(), "OK", null);
+            return;
+        } catch (RuntimeException ex) {
+            com.codename1.io.Log.e(ex);
+            Dialog.show("Cannot open", "This file could not be read.", "OK", null);
             return;
         }
         Embeds.bind(file);

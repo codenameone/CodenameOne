@@ -11,6 +11,12 @@
     <Method name="get"/>
     <Bug pattern="MS_EXPOSE_REP"/>
   </Match>
+  <!-- A presentation hands out the live show and its windows, which the tests and the app
+       drive: components, not state to copy. -->
+  <Match>
+    <Class name="com.codenameone.office.edit.Presenting"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
   <Match>
     <Class name="com.codenameone.office.model.OfficeFile$Part"/>
     <Method name="getData"/>

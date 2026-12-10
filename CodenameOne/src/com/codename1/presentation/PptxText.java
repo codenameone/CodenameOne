@@ -44,7 +44,11 @@ final class PptxText {
         x.attr("wrap", t.wrap ? "square" : "none")
                 .attr("lIns", PptxWriter.emu(t.left)).attr("tIns", PptxWriter.emu(t.top))
                 .attr("rIns", PptxWriter.emu(t.right)).attr("bIns", PptxWriter.emu(t.bottom))
-                .attr("rtlCol", "0").attr("anchor", anchor(t.anchor)).raw(">");
+                .attr("rtlCol", "0").attr("anchor", anchor(t.anchor));
+        if (t.columns > 1) {
+            x.attr("numCol", String.valueOf(t.columns)).attr("spcCol", PptxWriter.emu(t.columnGap));
+        }
+        x.raw(">");
         if (TextFrame.FIT_SHRINK.equals(t.autofit)) {
             x.raw("<a:normAutofit/>");
         } else if (TextFrame.FIT_RESIZE.equals(t.autofit)) {

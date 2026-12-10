@@ -461,6 +461,31 @@ class KeynoteReaderTest extends UITestBase {
     }
 
     @Test
+    void paragraphsKeepKeynoteSpacingNotAWordProcessorsDefault() throws IOException {
+        // style 81 says nothing of spacing: single lines and no space after, never the 1.15
+        // lines and 8pt after a new word processing paragraph starts with; style 83 asks for
+        // 0.9 relative lines, 6pt before and 4pt after
+        Archive a = oneSlide(new Pb().ref(5, 31).ref(7, 31));
+        a.add(31, 7, placeholder(20, 51));
+        a.add(51, 2001, new Pb().s(3, "One\nTwo").m(5,
+                new Pb().m(1, new Pb().v(1, 0).ref(2, 81)).m(1, new Pb().v(1, 4).ref(2, 83))));
+        a.add(81, 2022, new Pb().m(12, new Pb().v(1, 0)));
+        a.add(83, 2022, new Pb().m(12, new Pb().m(8, new Pb().v(1, 0).f(2, 0.9f))
+                .f(15, 6).f(14, 4)));
+        ShapeElement box = (ShapeElement) read(pack(a, false)).getSlides().get(0)
+                .elements.get(0);
+        com.codename1.wordprocessing.Paragraph one =
+                (com.codename1.wordprocessing.Paragraph) box.text.blocks.get(0);
+        com.codename1.wordprocessing.Paragraph two =
+                (com.codename1.wordprocessing.Paragraph) box.text.blocks.get(1);
+        assertEquals(1f, one.lineSpacing, 0.0001f);
+        assertEquals(0f, one.after, 0.0001f);
+        assertEquals(0.9f, two.lineSpacing, 0.0001f);
+        assertEquals(6f, two.before, 0.0001f);
+        assertEquals(4f, two.after, 0.0001f);
+    }
+
+    @Test
     void textBoxStyleGivesTheVerticalAnchorThroughItsParent() throws IOException {
         // placeholder 31's shape style 90 sets nothing; its parent 91 says bottom (2), and
         // text box 32's style 92 says middle (1)
@@ -477,5 +502,22 @@ class KeynoteReaderTest extends UITestBase {
         List<SlideElement> els = read(pack(a, false)).getSlides().get(0).elements;
         assertEquals(TextFrame.BOTTOM, ((ShapeElement) els.get(0)).text.anchor);
         assertEquals(TextFrame.MIDDLE, ((ShapeElement) els.get(1)).text.anchor);
+    }
+
+    @Test
+    void textBoxStyleGivesItsColumnsThroughItsParent() throws IOException {
+        // text box 32's style 92 sets nothing but its parent 93, whose ColumnsArchive (field 4
+        // of the properties) asks for two equal columns with a gap of 5% of the text's width
+        Archive a = oneSlide(new Pb().ref(7, 32));
+        a.add(32, 2011, new Pb().m(1, new Pb().m(1, drawable(0, 100, 400, 100)).ref(2, 92))
+                .ref(2, 52));
+        a.add(52, 2001, new Pb().s(3, "One\nTwo\nThree\nFour"));
+        a.add(92, 2025, new Pb().m(1, new Pb().m(1, new Pb().ref(3, 93))).m(11, new Pb()));
+        a.add(93, 2025, new Pb().m(11, new Pb().m(4, new Pb().m(1,
+                new Pb().v(1, 2).f(2, 0.05f)))));
+        TextFrame t = ((ShapeElement) read(pack(a, false)).getSlides().get(0).elements.get(0))
+                .text;
+        assertEquals(2, t.columns);
+        assertEquals(0.05f * (400 - t.left - t.right), t.columnGap, 0.01f);
     }
 }

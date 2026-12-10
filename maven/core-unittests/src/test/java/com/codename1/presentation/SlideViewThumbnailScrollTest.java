@@ -39,6 +39,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// to the enclosing SlideView, so neither scrolled at all, and drag scrolling was off for
 /// them besides.
 class SlideViewThumbnailScrollTest extends UITestBase {
+    @org.junit.jupiter.api.Test
+    void navigatorThumbnailsAreWideEnoughToRead() {
+        // 10 pixels a millimetre on a 2560 pixel window: 40mm, Keynote's navigator width,
+        // where the old 22mm drew a slide's body text two pixels high
+        assertEquals(400, SlideView.navigatorWidth(10, 2560));
+        // a narrow window keeps four fifths of itself for the slide
+        assertEquals(200, SlideView.navigatorWidth(10, 1000));
+    }
+
     private SlideView deck(int slides) {
         PresentationModel model = new PresentationModel(Decks.everything());
         while (model.getPresentation().slides.size() < slides) {

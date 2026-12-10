@@ -363,6 +363,40 @@ public final class EditorTools {
                         return "{\"slide\":\"" + esc(id) + "\",\"count\":" + m.getSlideCount() + "}";
                     }
                 })));
+        // what Play does: an agent (or a test driving the desktop app) starts the show, full
+        // screen with its narration, without anyone at the keyboard
+        t.add(new Tool("deck_present", "Presents the open presentation full screen from a slide, "
+                + "playing its recorded narration if it has one.",
+                "{\"type\":\"object\",\"properties\":{\"from\":{\"type\":\"integer\"}}}",
+                onEdt(new ToolHandler() {
+                    @Override
+                    public String invoke(String args) throws IOException {
+                        PresentationModel m = deck(current);
+                        String from = arg(args, "from");
+                        int index = 0;
+                        if (from != null) {
+                            try {
+                                index = Math.max(0, (int) Double.parseDouble(from));
+                            } catch (NumberFormatException e) {
+                                IOException bad = new IOException("from is not a slide number: "
+                                        + from);
+                                bad.initCause(e);
+                                throw bad;
+                            }
+                        }
+                        Presenting.start(m, index);
+                        return showState();
+                    }
+                })));
+        t.add(new Tool("deck_show_state", "Reports the show on screen: its slide, whether its "
+                + "narration plays and where, and whether its control bar shows.",
+                "{\"type\":\"object\",\"properties\":{}}",
+                onEdt(new ToolHandler() {
+                    @Override
+                    public String invoke(String args) {
+                        return showState();
+                    }
+                })));
         // legacy macro migration: read and scan VBA or Basic, convert to a disabled draft, never run
         LegacyMacroTools.add(t, current);
         return t;
@@ -518,6 +552,22 @@ public final class EditorTools {
             return ((PartEditors.DeckEditor) e).getModel();
         }
         throw new IOException("The open file is not a presentation");
+    }
+
+    /// The show on screen as the deck tools report it, a JSON object.
+    ///
+    /// #### Returns
+    ///
+    /// its slide, narration, narration position and control bar, or presenting false
+    public static String showState() {
+        Presenting p = Presenting.active();
+        if (p == null || p.isEnded()) {
+            return "{\"presenting\":false}";
+        }
+        com.codename1.presentation.SlideShow s = p.getShow();
+        return "{\"presenting\":true,\"slide\":" + s.getSlideIndex() + ",\"narration\":"
+                + s.isPlayingRecording() + ",\"narrationPosition\":" + s.getNarrationPosition()
+                + ",\"controls\":" + p.isControlsShown() + "}";
     }
 
     static String arg(String json, String key) throws IOException {

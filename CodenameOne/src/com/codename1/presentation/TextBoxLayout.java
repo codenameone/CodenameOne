@@ -101,6 +101,15 @@ public final class TextBoxLayout {
                 bottom = Math.max(bottom, it.y + it.height);
             }
         }
+        // text a multi-column box's last column could not hold went to a further page: count
+        // it as running on below the box, so shrink-to-fit still sees it does not fit
+        for (int i = 1; i < l.getPageCount(); i++) {
+            float more = 0;
+            for (LayoutItem it : l.getPage(i).getItems()) {
+                more = Math.max(more, it.y + it.height - frame.top);
+            }
+            bottom += more;
+        }
         return bottom + frame.bottom;
     }
 }

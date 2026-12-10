@@ -8625,7 +8625,17 @@ public class IOSImplementation extends CodenameOneImplementation {
         public void pushClip(){
             
             ClipShape newClip = ClipShape.create();
-            newClip.setShape(clip, null);
+            if (clip == null) {
+                // a graphics no clip was ever set on (a new mutable image's) clips to its whole
+                // surface, as applyClip() treats it; pushing the missing shape dereferenced null
+                // and threw a NullPointerException from every Graphics.pushClip() on it -- a
+                // Keynote deck's thumbnail on macOS
+                newClip.setBounds(0, 0,
+                        associatedImage == null ? Display.getInstance().getDisplayWidth() : associatedImage.width,
+                        associatedImage == null ? Display.getInstance().getDisplayHeight() : associatedImage.height);
+            } else {
+                newClip.setShape(clip, null);
+            }
             clipStack[clipStackPtr++] = newClip;
             
         }
@@ -8634,6 +8644,9 @@ public class IOSImplementation extends CodenameOneImplementation {
             ClipShape s = clipStack[--clipStackPtr];
             //Log.p("Popping clip "+s);
             clipApplied = false;
+            if (clip == null) {
+                clip = new ClipShape();
+            }
             clip.setShape(s, null);
             ClipShape.recycle(s);
             applyClip();

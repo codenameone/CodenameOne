@@ -822,6 +822,13 @@ final class OdpWriter {
         if (TextFrame.FIT_SHRINK.equals(t.autofit)) {
             g.append(" style:shrink-to-fit=\"true\"");
         }
+        if (t.columns > 1) {
+            // graphicStyle closes the properties element with "/>"; this ends the attributes
+            // and puts the columns inside it, leaving that "/>" to a trailing empty element
+            g.append("><style:columns").append(attr("fo:column-count", String.valueOf(t.columns)))
+                    .append(attr("fo:column-gap", pt(t.columnGap))).append("/></style:graphic-properties")
+                    .append("><style:paragraph-properties");
+        }
     }
 
     private String graphicStyle(String properties) {

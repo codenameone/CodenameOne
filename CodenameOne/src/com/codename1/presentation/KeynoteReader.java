@@ -78,6 +78,13 @@ final class KeynoteReader {
     private static final int T_SHAPE_INFO = 2011;
     private static final int T_CHAR_STYLE = 2021;
     private static final int T_PARA_STYLE = 2022;
+    private static final int T_LIST_STYLE = 2023;
+    // the label type of a list level (TSWP.ListStyleArchive field 11) that draws a character
+    private static final int LABEL_TEXT = 2;
+    // the indent DocumentLayout already adds per list level, taken out of Keynote's own
+    private static final float LAYOUT_LIST_INDENT = 18;
+    // the room a character bullet takes before its text, as a fraction of the text size
+    private static final float BULLET_GAP = 0.55f;
     private static final int T_SHAPE = 3004;
     private static final int T_IMAGE = 3005;
     private static final int T_SHAPE_STYLE = 3016;
@@ -1103,7 +1110,8 @@ final class KeynoteReader {
 
     /// Geometry of a `TSD.DrawableArchive`: x, y, width, height and angle.
     private static float[] geometry(Protobuf drawable) throws IOException {
-        float[] g = new float[] {0, 0, 100, 100, 0};
+        // the sixth value is the geometry's flags, -1 when it carries none
+        float[] g = new float[] {0, 0, 100, 100, 0, -1};
         Protobuf geo = sub(drawable, 1);
         if (geo == null) {
             return g;
@@ -1117,6 +1125,8 @@ final class KeynoteReader {
                 float[] wh = pair(geo.message());
                 g[2] = wh[0];
                 g[3] = wh[1];
+            } else if (geo.field() == 3 && geo.wireType() == Protobuf.VARINT) {
+                g[5] = geo.varint() & 0xff;
             } else if (geo.field() == 4 && geo.wireType() == Protobuf.FIXED32) {
                 g[4] = geo.float32();
             }
@@ -1135,6 +1145,44 @@ final class KeynoteReader {
         return g;
     }
 
+    /// Sizes a text box Keynote grows to fit its text. Its geometry's flags say which of the
+    /// stored width (bit 1) and height (bit 2) are real; a box that grows leaves the other at
+    /// zero, and its path holds the size it has grown to. An older Keynote (as of 2017-2018)
+    /// wrote every title and body this way, and read as given each was a box a point high,
+    /// so no slide showed its title or bullets. The stored position is then where the box
+    /// grows from: the middle of its width, and the bottom of its height, which matches the
+    /// thumbnails Keynote saved for those slides.
+    static void autoSize(float[] g, float[] natural) {
+        int flags = (int) g[5];
+        if (flags < 0 || natural[0] <= 0 || natural[1] <= 0) {
+            return;
+        }
+        if ((flags & 1) == 0 && g[2] <= 1) {
+            g[2] = natural[0];
+            g[0] -= natural[0] / 2;
+        }
+        if ((flags & 2) == 0 && g[3] <= 1) {
+            g[3] = natural[1];
+            g[1] -= natural[1];
+        }
+    }
+
+    /// The natural size of a `TSD.PathSourceArchive`: field 2 of its bezier source (field 5),
+    /// or null when it has none.
+    private static float[] naturalSize(Protobuf path) throws IOException {
+        while (path.next()) {
+            if (path.field() == 5 && path.wireType() == Protobuf.BYTES) {
+                Protobuf b = path.message();
+                while (b.next()) {
+                    if (b.field() == 2 && b.wireType() == Protobuf.BYTES) {
+                        return pair(b.message());
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     /// Two floats in fields 1 and 2: a point or a size.
     private static float[] pair(Protobuf p) throws IOException {
         float[] r = new float[2];
@@ -1151,6 +1199,7 @@ final class KeynoteReader {
         long style = -1;
         String geometry = "rect";
         float[] ends = null;
+        float[] natural = null;
         while (p.next()) {
             if (p.field() == 1 && p.wireType() == Protobuf.BYTES) {
                 drawable = p.message();
@@ -1159,9 +1208,13 @@ final class KeynoteReader {
             } else if (p.field() == 3 && p.wireType() == Protobuf.BYTES) {
                 geometry = pathGeometry(p.message());
                 ends = connectionEnds(p.message());
+                natural = naturalSize(p.message());
             }
         }
         float[] g = geometry(drawable);
+        if (natural != null) {
+            autoSize(g, natural);
+        }
         boolean flipV = false;
         if (ends != null) {
             // a connection line: drawn corner to corner of its box, flipped when it rises
@@ -1179,6 +1232,14 @@ final class KeynoteReader {
             String anchor = textAnchor(style, 0);
             if (anchor != null) {
                 text = text.withAnchor(anchor);
+            }
+            float[] cols = textColumns(style, 0);
+            if (cols != null && cols[0] > 1) {
+                // Keynote keeps the gap as a fraction of the text's width, the box less its
+                // side insets; the model keeps points
+                float body = Math.max(0, g[2] - text.left - text.right);
+                float gap = cols[1] < 1 ? cols[1] * body : cols[1];
+                text = text.withColumns((int) cols[0], gap);
             }
         }
         ShapeElement se = new ShapeElement(nextId("e"), null, geometry, g[0], g[1], g[2],
@@ -1270,6 +1331,58 @@ final class KeynoteReader {
             }
         }
         return parent == style ? null : textAnchor(parent, depth + 1);
+    }
+
+    /// The columns of a text box's or placeholder's text: field 4 of the
+    /// `TSWP.ShapeStylePropertiesArchive`, a `TSWP.ColumnsArchive` whose field 1 holds equal
+    /// columns (count in field 1, the gap in field 2 as a fraction of the text's width) and
+    /// field 2 unequal ones (count in field 1). Taken from the parent style when the style
+    /// sets none; null when no style in the chain says. Returns the count and the gap.
+    private float[] textColumns(long style, int depth) throws IOException {
+        if (style < 0 || depth > 16 || typeOf(style) != T_TEXT_SHAPE_STYLE) {
+            return null;
+        }
+        Protobuf st = object(style, T_TEXT_SHAPE_STYLE);
+        if (st == null) {
+            return null;
+        }
+        long parent = -1;
+        while (st.next()) {
+            if (st.field() == 1 && st.wireType() == Protobuf.BYTES) {
+                Protobuf base = sub(st.message(), 1);
+                while (base != null && base.next()) {
+                    if (base.field() == 3 && base.wireType() == Protobuf.BYTES) {
+                        parent = ref(base);
+                    }
+                }
+            } else if (st.field() == 11 && st.wireType() == Protobuf.BYTES) {
+                Protobuf props = st.message();
+                while (props.next()) {
+                    if (props.field() == 4 && props.wireType() == Protobuf.BYTES) {
+                        return columns(props.message());
+                    }
+                }
+            }
+        }
+        return parent == style ? null : textColumns(parent, depth + 1);
+    }
+
+    private static float[] columns(Protobuf c) throws IOException {
+        float[] r = {1, 0};
+        while (c.next()) {
+            if ((c.field() == 1 || c.field() == 2) && c.wireType() == Protobuf.BYTES) {
+                Protobuf eq = c.message();
+                while (eq.next()) {
+                    if (eq.field() == 1 && eq.wireType() == Protobuf.VARINT) {
+                        r[0] = Math.max(1, Math.min(12, (int) eq.varint()));
+                    } else if (eq.field() == 2 && eq.wireType() == Protobuf.FIXED32) {
+                        float gap = eq.float32();
+                        r[1] = gap >= 0 && gap < 1000 ? gap : 0;
+                    }
+                }
+            }
+        }
+        return r;
     }
 
     /// The first and last points of a connection line's path (field 7 of a
@@ -1631,11 +1744,32 @@ final class KeynoteReader {
         List<Long> styles = new ArrayList<Long>();
         List<int[]> paraRuns = new ArrayList<int[]>();
         List<Long> paraStyles = new ArrayList<Long>();
+        List<int[]> listRuns = new ArrayList<int[]>();
+        List<Long> listStyles = new ArrayList<Long>();
+        List<int[]> levelRuns = new ArrayList<int[]>();
         while (s.next()) {
             if (s.field() == 3 && s.wireType() == Protobuf.BYTES) {
                 text.append(s.string());
             } else if (s.field() == 5 && s.wireType() == Protobuf.BYTES) {
                 readRuns(s.message(), paraRuns, paraStyles);
+                // A paragraph entry with no style continues the one before it: an older
+                // Keynote (as of 2017-2018) wrote only the first bullet's style, and read as
+                // "no style" every bullet after the first came out in the default size.
+                for (int k = 1; k < paraStyles.size(); k++) {
+                    if (paraStyles.get(k).longValue() < 0) {
+                        paraStyles.set(k, paraStyles.get(k - 1));
+                    }
+                }
+            } else if (s.field() == 6 && s.wireType() == Protobuf.BYTES) {
+                readLevels(s.message(), levelRuns);
+            } else if (s.field() == 7 && s.wireType() == Protobuf.BYTES) {
+                readRuns(s.message(), listRuns, listStyles);
+                // as for paragraph styles, an entry with no list style continues the one before
+                for (int k = 1; k < listStyles.size(); k++) {
+                    if (listStyles.get(k).longValue() < 0) {
+                        listStyles.set(k, listStyles.get(k - 1));
+                    }
+                }
             } else if (s.field() == 8 && s.wireType() == Protobuf.BYTES) {
                 readRuns(s.message(), runs, styles);
             }
@@ -1648,7 +1782,10 @@ final class KeynoteReader {
             char c = i < len ? all.charAt(i) : '\n';
             if (c == '\n' || c == PARAGRAPH_SEPARATOR || c == '\r') {
                 int pk = styleIndex(paraRuns, start);
-                Object[] para = new Object[] {TextStyle.DEFAULT, null};
+                // style, alignment, line spacing multiple, space before, space after: Keynote's
+                // defaults are single spacing and no paragraph spacing, not a word processor's
+                Object[] para = new Object[] {TextStyle.DEFAULT, null, Float.valueOf(1),
+                    Float.valueOf(0), Float.valueOf(0)};
                 if (pk >= 0) {
                     paraStyle(paraStyles.get(pk).longValue(), para, 0);
                 }
@@ -1665,8 +1802,20 @@ final class KeynoteReader {
                     b.append(all.substring(pos, next), ts);
                     pos = next;
                 }
-                Paragraph para0 = new Paragraph(nextId("p"), b.build());
-                blocks.add(para[1] == null ? para0 : para0.withAlign((String) para[1]));
+                Paragraph para0 = new Paragraph(nextId("p"), "Normal", Paragraph.LEFT,
+                        Paragraph.NO_LIST, 0, 0, ((Float) para[3]).floatValue(),
+                        ((Float) para[4]).floatValue(), 0, ((Float) para[2]).floatValue(), false,
+                        false, b.build());
+                if (para[1] != null) {
+                    para0 = para0.withAlign((String) para[1]);
+                }
+                int lk = styleIndex(listRuns, start);
+                if (lk >= 0 && listStyles.get(lk).longValue() >= 0 && i > start) {
+                    int vk = styleIndex(levelRuns, start);
+                    int level = vk < 0 ? 0 : Math.max(0, Math.min(8, levelRuns.get(vk)[1]));
+                    para0 = listed(para0, listStyles.get(lk).longValue(), level);
+                }
+                blocks.add(para0);
                 start = i + 1;
             }
         }
@@ -1693,6 +1842,90 @@ final class KeynoteReader {
                     runs.add(new int[] {(int) at});
                     styles.add(Long.valueOf(styleId));
                 }
+            }
+        }
+    }
+
+    // the paragraph level table (a storage's field 6): entries of a character index and a level
+    private static void readLevels(Protobuf table, List<int[]> runs) throws IOException {
+        while (table.next()) {
+            if (table.field() == 1 && table.wireType() == Protobuf.BYTES) {
+                Protobuf e = table.message();
+                long at = 0;
+                long level = 0;
+                while (e.next()) {
+                    if (e.field() == 1 && e.wireType() == Protobuf.VARINT) {
+                        at = e.varint();
+                    } else if (e.field() == 2 && e.wireType() == Protobuf.VARINT) {
+                        level = e.varint();
+                    }
+                }
+                int last = runs.isEmpty() ? -1 : runs.get(runs.size() - 1)[0];
+                if (at > last && at < Integer.MAX_VALUE) {
+                    runs.add(new int[] {(int) at, (int) Math.min(8, level)});
+                }
+            }
+        }
+    }
+
+    /// A paragraph as its list style shows it at `level`: a bulleted paragraph when that level
+    /// draws a character, indented as Keynote indents the level; unchanged for a level with no
+    /// label (the "None" style every title uses) and for picture and number labels, which are
+    /// not read yet.
+    private Paragraph listed(Paragraph p, long listStyle, int level) throws IOException {
+        Object[] out = new Object[3];
+        listLevel(listStyle, level, out, 0);
+        if (!(out[0] instanceof Integer) || ((Integer) out[0]).intValue() != LABEL_TEXT
+                || !(out[1] instanceof String) || ((String) out[1]).trim().length() == 0) {
+            return p;
+        }
+        float indent = out[2] instanceof Float ? ((Float) out[2]).floatValue() : 0;
+        Paragraph q = p.withList(Paragraph.BULLET, level).withListFormat(((String) out[1]).trim());
+        // the layout draws the bullet just left of the text and stops at the box's edge, so
+        // the text starts a bullet's width (about half the text size, as Keynote spaces it)
+        // past the level's indent or a large bullet ran into the first letters
+        float size = p.text.runCount() > 0 ? p.text.runStyle(0).size : 0;
+        float own = Math.max(0, indent - LAYOUT_LIST_INDENT * level + size * BULLET_GAP);
+        return own > 0 ? q.withIndent(own) : q;
+    }
+
+    /// One level of a `TSWP.ListStyleArchive` (2023), resolved through its parents: the label
+    /// type in `out[0]` (field 11, one entry per level), the label character in `out[1]`
+    /// (field 16) and the level's indent in `out[2]` (field 13). A style that overrides only
+    /// the character, as a slide's own list style does, takes the type from its parent.
+    private void listLevel(long id, int level, Object[] out, int depth) throws IOException {
+        Protobuf st = depth > 16 ? null : object(id, T_LIST_STYLE);
+        if (st == null) {
+            return;
+        }
+        long parent = parentStyle(st);
+        if (parent >= 0 && parent != id) {
+            listLevel(parent, level, out, depth + 1);
+        }
+        st = object(id, T_LIST_STYLE);
+        int types = 0;
+        int labels = 0;
+        int indents = 0;
+        while (st.next()) {
+            int f = st.field();
+            if (f == 11 && st.wireType() == Protobuf.VARINT) {
+                long v = st.varint();
+                if (types == level) {
+                    out[0] = Integer.valueOf((int) v);
+                }
+                types++;
+            } else if (f == 16 && st.wireType() == Protobuf.BYTES) {
+                String v = st.string();
+                if (labels == level) {
+                    out[1] = v;
+                }
+                labels++;
+            } else if (f == 13 && st.wireType() == Protobuf.FIXED32) {
+                float v = st.float32();
+                if (indents == level && v >= 0 && v < 2000) {
+                    out[2] = Float.valueOf(v);
+                }
+                indents++;
             }
         }
     }
@@ -1740,10 +1973,37 @@ final class KeynoteReader {
                         long a = pp.varint();
                         out[1] = a == 1 ? Paragraph.RIGHT : a == 2 ? Paragraph.CENTER
                                 : a == 3 ? Paragraph.JUSTIFY : a == 0 ? Paragraph.LEFT : null;
+                    } else if (pp.field() == 8 && pp.wireType() == Protobuf.BYTES) {
+                        float m = lineSpacing(pp.message());
+                        if (m > 0) {
+                            out[2] = Float.valueOf(m);
+                        }
+                    } else if ((pp.field() == 14 || pp.field() == 15)
+                            && pp.wireType() == Protobuf.FIXED32) {
+                        float v = pp.float32();
+                        if (v >= 0 && v < 2000) {
+                            out[pp.field() == 15 ? 3 : 4] = Float.valueOf(v);
+                        }
                     }
                 }
             }
         }
+    }
+
+    /// A `TSWP.LineSpacingArchive`: mode (field 1, 0 relative) and amount (field 2). The
+    /// multiple of a relative spacing; 0 for the other modes (minimum, exact, between), which
+    /// a multiple cannot express and which therefore keep single spacing.
+    static float lineSpacing(Protobuf ls) throws IOException {
+        long mode = 0;
+        float amount = 1;
+        while (ls.next()) {
+            if (ls.field() == 1 && ls.wireType() == Protobuf.VARINT) {
+                mode = ls.varint();
+            } else if (ls.field() == 2 && ls.wireType() == Protobuf.FIXED32) {
+                amount = ls.float32();
+            }
+        }
+        return mode == 0 && amount > 0.1f && amount < 10 ? amount : 0;
     }
 
     // field 3 of a style's TSS.StyleArchive (its field 1): the parent style, or -1
