@@ -471,6 +471,19 @@ static NSUserActivity *cn1PendingLaunchActivity = nil;
         editingComponent = nil;
     }
     com_codename1_impl_ios_IOSImplementation_applicationDidEnterBackground__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+    // A backgrounded app is the first one the OS reclaims, so drop every cache
+    // that rebuilds on demand now rather than waiting for a memory warning that
+    // may arrive only as a termination: the soft reference map (decoded
+    // bitmaps behind EncodedImage, scaled copies, shape alpha masks) and the
+    // Metal glyph atlases. This is the same release didReceiveMemoryWarning
+    // and METALView's memory-warning observer perform, on the same thread.
+    com_codename1_impl_ios_IOSImplementation_flushSoftRefMap__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+#ifdef CN1_USE_METAL
+    {
+        extern void CN1MetalReleaseCaches(void);
+        CN1MetalReleaseCaches();
+    }
+#endif
     //----application_will_resign_active
     isAppSuspended = YES;
 #ifdef NEW_CODENAME_ONE_VM

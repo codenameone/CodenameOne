@@ -346,6 +346,19 @@ public class CodenameOneActivity extends Activity {
     public void onLowMemory() {
         super.onLowMemory();
         AndroidNativeUtil.onLowMemory();
+        AndroidImplementation.trimCaches();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // UI_HIDDEN (20) is the app leaving the foreground; every higher level
+        // (BACKGROUND, MODERATE, COMPLETE, and the running-low levels' successors)
+        // means the process is a reclaim candidate. Google Play judges background
+        // and cached memory, so the caches go as soon as nothing is visible.
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            AndroidImplementation.trimCaches();
+        }
     }
 
     @Override

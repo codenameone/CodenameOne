@@ -1935,6 +1935,25 @@ public class AndroidGradleBuilder extends Executor {
      * name-bound property-object rule (renaming a {@code PropertyBusinessObject}'s members silently
      * changes JSON/DB schema) must be handed to R8 here. Empty when hardening is off.
      */
+    /**
+     * The line the generated {@code proguard.cfg} carries to keep R8 from optimizing: empty by
+     * default, {@code -dontoptimize} only when {@code android.dontOptimize=true}.
+     */
+    static String r8DontOptimizeDirective(BuildRequest request) {
+        return "true".equals(request.getArg("android.dontOptimize", "false")) ? "-dontoptimize\n" : "";
+    }
+
+    /**
+     * The AGP default ProGuard file a release buildType names. {@code proguard-android.txt}
+     * itself says {@code -dontoptimize}, so it would silently undo {@link #r8DontOptimizeDirective};
+     * it is named only for the {@code android.dontOptimize} escape hatch on AGP 8, which AGP 9
+     * refuses outright.
+     */
+    static String defaultProguardFile(BuildRequest request, boolean useGradle9) {
+        return useGradle9 || r8DontOptimizeDirective(request).isEmpty()
+                ? "proguard-android-optimize.txt" : "proguard-android.txt";
+    }
+
     private String hardeningR8Keep(BuildRequest request) {
         // Gate on the VERIFIED cn1.hardened output (set only after a successful, entitled engine run),
         // not harden.level: an Android opt-out (harden.and.enabled=off/0/false, or a level whose
@@ -8334,12 +8353,17 @@ public class AndroidGradleBuilder extends Executor {
                 : "";
         String keepInferenceRuntime =
                 androidInferenceProguardRules(inferenceSupport);
-        // workaround broken optimizer in proguard
+        // R8 optimizes by default. -dontoptimize dated from the ProGuard era (its optimizer broke
+        // reflection and native interfaces) and survived the move to R8, so every release scored
+        // ~0% "optimization" in Play's app bundle explorer -- and from 2027-02-15 Play requires 25%
+        // of apps with more than 10 MB of DEX. R8 full mode stays off (android.disableR8FullMode,
+        // issue #4000); android.dontOptimize=true restores the old flag as an escape hatch.
+        String dontOptimize = r8DontOptimizeDirective(request);
         String proguardConfigOverride = "-dontusemixedcaseclassnames\n"
                 + "-dontskipnonpubliclibraryclasses\n"
                 + "-dontpreverify\n"
                 + "-verbose\n"
-                + "-dontoptimize\n"
+                + dontOptimize
                 + dontObfuscate
                 + "\n"
                 + "-dontwarn com.google.android.gms.**\n"
@@ -8454,11 +8478,13 @@ public class AndroidGradleBuilder extends Executor {
 
             gradleObfuscate = "            minifyEnabled true\n"
                     + (request.getArg("android.shrinkResources", "false").equals("true") ? "            shrinkResources true\n" : "")
-                    // AGP 9 refuses proguard-android.txt because it carries -dontoptimize. The
-                    // optimize variant is otherwise the same file, and the generated proguard.cfg
-                    // above says -dontoptimize itself, so R8 behaves exactly as it does on AGP 8.
+                    // proguard-android.txt carries -dontoptimize itself (and AGP 9 refuses it for
+                    // that); the optimize variant is otherwise the same file. So it is used
+                    // whenever R8 may optimize, and the generated proguard.cfg is what turns that
+                    // off for android.dontOptimize=true. Only that escape hatch on AGP 8 keeps the
+                    // old file, so its build is exactly what every build was before.
                     + "            proguardFiles getDefaultProguardFile('"
-                    + (useGradle9 ? "proguard-android-optimize.txt" : "proguard-android.txt")
+                    + defaultProguardFile(request, useGradle9)
                     + "'), 'proguard.cfg'\n";
         }
 

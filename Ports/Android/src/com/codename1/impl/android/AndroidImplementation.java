@@ -5644,7 +5644,46 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
      * @inheritDoc
      */
     public Object createSoftWeakRef(Object o) {
-        return new SoftReference(o);
+        SoftReference ref = new SoftReference(o);
+        // Weakly keyed: once the cache that asked for it drops the reference, the
+        // entry goes too, so tracking holds nothing a cache did not already hold.
+        LIVE_SOFT_REFS.put(ref, Boolean.TRUE);
+        return ref;
+    }
+
+    /**
+     * Every soft reference this port handed out, so {@link #trimCaches()} can
+     * clear them. ART clears a SoftReference only when the heap is close to
+     * exhausted, so without this a backgrounded app kept every decoded bitmap
+     * behind an EncodedImage, every scaled copy and every cached mask until it
+     * was killed. Google Play measures exactly that memory (P90 anonymous RSS
+     * and bitmap memory of background and cached processes), and the iOS port
+     * drops the equivalent map when it enters the background. Synchronized
+     * because caches are created on the EDT and on worker threads alike.
+     */
+    private static final Map<SoftReference, Boolean> LIVE_SOFT_REFS =
+            Collections.synchronizedMap(new java.util.WeakHashMap<SoftReference, Boolean>());
+
+    /**
+     * Releases every cache that rebuilds on demand. Called when the UI is no
+     * longer visible (onTrimMemory at TRIM_MEMORY_UI_HIDDEN or above) and from
+     * onLowMemory. Images the application holds directly are untouched; only
+     * soft (cache) references are cleared, and every holder of one is written
+     * to rebuild its value when the reference answers null.
+     */
+    static void trimCaches() {
+        SoftReference[] refs;
+        synchronized (LIVE_SOFT_REFS) {
+            refs = LIVE_SOFT_REFS.keySet().toArray(new SoftReference[0]);
+            LIVE_SOFT_REFS.clear();
+        }
+        for (SoftReference r : refs) {
+            if (r != null) {
+                r.clear();
+            }
+        }
+        // No System.gc(): the cleared bitmaps are unreachable now, and ART's own
+        // background collection reclaims them (and their native pixel memory).
     }
 
     /**
