@@ -27,16 +27,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /// R8 optimizes release builds unless `android.dontOptimize=true`. Google Play requires 25%
-/// optimization coverage of apps with more than 10 MB of DEX code, and the AGP default file
-/// `proguard-android.txt` says `-dontoptimize` on its own, so both halves are held here.
+/// optimization coverage of apps with more than 10 MB of DEX code.
 class R8OptimizationHintTest {
 
     @Test
-    void optimizesByDefaultOnAgp8AndAgp9() {
+    void optimizesByDefault() {
         BuildRequest r = new BuildRequest();
         assertEquals("", AndroidGradleBuilder.r8DontOptimizeDirective(r));
-        assertEquals("proguard-android-optimize.txt", AndroidGradleBuilder.defaultProguardFile(r, false));
-        assertEquals("proguard-android-optimize.txt", AndroidGradleBuilder.defaultProguardFile(r, true));
     }
 
     @Test
@@ -44,8 +41,5 @@ class R8OptimizationHintTest {
         BuildRequest r = new BuildRequest();
         r.putArgument("android.dontOptimize", "true");
         assertEquals("-dontoptimize\n", AndroidGradleBuilder.r8DontOptimizeDirective(r));
-        assertEquals("proguard-android.txt", AndroidGradleBuilder.defaultProguardFile(r, false));
-        // AGP 9 refuses proguard-android.txt; proguard.cfg's -dontoptimize still applies.
-        assertEquals("proguard-android-optimize.txt", AndroidGradleBuilder.defaultProguardFile(r, true));
     }
 }

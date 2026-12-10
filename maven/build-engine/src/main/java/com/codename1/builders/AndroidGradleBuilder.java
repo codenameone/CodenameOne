@@ -1943,16 +1943,6 @@ public class AndroidGradleBuilder extends Executor {
         return "true".equals(request.getArg("android.dontOptimize", "false")) ? "-dontoptimize\n" : "";
     }
 
-    /**
-     * The AGP default ProGuard file a release buildType names. {@code proguard-android.txt}
-     * itself says {@code -dontoptimize}, so it would silently undo {@link #r8DontOptimizeDirective};
-     * it is named only for the {@code android.dontOptimize} escape hatch on AGP 8, which AGP 9
-     * refuses outright.
-     */
-    static String defaultProguardFile(BuildRequest request, boolean useGradle9) {
-        return useGradle9 || r8DontOptimizeDirective(request).isEmpty()
-                ? "proguard-android-optimize.txt" : "proguard-android.txt";
-    }
 
     private String hardeningR8Keep(BuildRequest request) {
         // Gate on the VERIFIED cn1.hardened output (set only after a successful, entitled engine run),
@@ -8478,13 +8468,10 @@ public class AndroidGradleBuilder extends Executor {
 
             gradleObfuscate = "            minifyEnabled true\n"
                     + (request.getArg("android.shrinkResources", "false").equals("true") ? "            shrinkResources true\n" : "")
-                    // proguard-android.txt carries -dontoptimize itself (and AGP 9 refuses it for
-                    // that); the optimize variant is otherwise the same file. So it is used
-                    // whenever R8 may optimize, and the generated proguard.cfg is what turns that
-                    // off for android.dontOptimize=true. Only that escape hatch on AGP 8 keeps the
-                    // old file, so its build is exactly what every build was before.
-                    + "            proguardFiles getDefaultProguardFile('"
-                    + defaultProguardFile(request, useGradle9)
+                    // Always the optimize variant: proguard-android.txt carries -dontoptimize itself
+                    // and current AGP refuses it outright. android.dontOptimize works through the
+                    // generated proguard.cfg, since R8 honours -dontoptimize from any config file.
+                    + "            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt"
                     + "'), 'proguard.cfg'\n";
         }
 
