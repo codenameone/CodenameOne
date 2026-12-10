@@ -86,6 +86,7 @@ public class Documents {
     private final int compactAfter;
     private final Policies policies;
     private final OfficeStorage storage;
+    private OfficeStorage sessionStorage;
     private final Groups groups;
     private final ServerSettings serverSettings;
     private final String storageUrl;
@@ -222,11 +223,20 @@ public class Documents {
         return s.get(key);
     }
 
-    private OfficeStorage blobStore() {
-        if (storage == null) {
-            throw new ResponseStatusException(503, "The document store is not configured");
+    // a live session's blobs are transient and never belong in the database: without a
+    // configured store they go to files under office.storage.dir, opened on the first blob so
+    // a server that never shares a clip creates no directory. Two first blobs racing open two
+    // equivalent file stores over the same directory, which is harmless.
+    private OfficeStorage blobStore() throws IOException {
+        if (storage != null) {
+            return storage;
         }
-        return storage;
+        OfficeStorage s = sessionStorage;
+        if (s == null) {
+            s = openStorage("file:", storageDir, storageBucket);
+            sessionStorage = s;
+        }
+        return s;
     }
 
     private static long parseUsage(byte[] b) {

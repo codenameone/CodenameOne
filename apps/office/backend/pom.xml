@@ -173,6 +173,19 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.0.0-M5</version>
+                <dependencies>
+                    <!-- The root pom's cn1-client-tests profile hands Surefire Codename One's
+                         provider, which finds nothing, unless -Dcodename1.platform=backend is
+                         given; a provider declared as a plugin dependency replaces JUnit
+                         detection, so a plain `mvn test` here ran 0 tests. Declaring the JUnit
+                         Platform provider beside it makes Surefire run both: these tests run
+                         with or without the property. -->
+                    <dependency>
+                        <groupId>org.apache.maven.surefire</groupId>
+                        <artifactId>surefire-junit-platform</artifactId>
+                        <version>3.0.0-M5</version>
+                    </dependency>
+                </dependencies>
                 <configuration>
                     <!-- One server runs per process: a JVM per test class keeps one
                          class's server and settings out of the next's. -->
