@@ -772,6 +772,15 @@
       ]
     },
     {
+      "id": "gpu-scene",
+      "category": "Media and graphics",
+      "name": "three.js-style scene graph",
+      "description": "Checks the com.codename1.gpu.scene layer: stock geometries, PBR materials, instancing, points, fog, shadows and bloom in one scene.",
+      "tests": [
+        "GpuSceneGalleryScreenshotTest"
+      ]
+    },
+    {
       "id": "gpu-shaders",
       "category": "Media and graphics",
       "name": "GPU shaders and effects",
@@ -2051,6 +2060,10 @@
     {
       "pattern": "Gpu3DModel",
       "test": "Gpu3DModelScreenshotTest"
+    },
+    {
+      "pattern": "GpuSceneGallery",
+      "test": "GpuSceneGalleryScreenshotTest"
     },
     {
       "pattern": "Gpu3DAnimation",
