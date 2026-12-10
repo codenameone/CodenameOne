@@ -34,6 +34,7 @@ public abstract class SceneCamera extends Object3D {
     /// Far clipping distance.
     public float far = 2000f;
     private final Camera engine = new Camera();
+    private float lastViewAspect = 1f;
 
     @Override
     protected boolean lookAtFlipsForward() {
@@ -60,6 +61,9 @@ public abstract class SceneCamera extends Object3D {
     ///
     /// the engine camera
     public Camera toEngineCamera(float viewAspect) {
+        if (viewAspect > 0f) {
+            lastViewAspect = viewAspect;
+        }
         float[] m = getMatrixWorld();
         float ex = m[12];
         float ey = m[13];
@@ -69,5 +73,15 @@ public abstract class SceneCamera extends Object3D {
         engine.setUp(m[4], m[5], m[6]);
         applyProjection(engine, viewAspect);
         return engine;
+    }
+
+    /// The view aspect of the last `toEngineCamera` call, which the renderer
+    /// makes every frame; 1 before the first frame.
+    ///
+    /// #### Returns
+    ///
+    /// width over height
+    public float getLastViewAspect() {
+        return lastViewAspect;
     }
 }

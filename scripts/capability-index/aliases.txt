@@ -339,7 +339,17 @@ com.codename1.gaming.GameView | game loop, game engine, SpriteKit, libGDX, Flame
 com.codename1.gaming.Sprite | sprite, game object | references/games.md
 com.codename1.gaming.VirtualJoystick | on-screen joystick, virtual dpad, touch controls | references/games.md
 com.codename1.gaming.physics.PhysicsWorld | physics, Box2D, collisions, rigid body | references/games.md
-com.codename1.gpu.RenderView | 3D, OpenGL, Metal, SceneKit, three.js, GPU rendering, glTF, 3D model viewer | references/3d-graphics.md
+com.codename1.gpu.RenderView | OpenGL, Metal, SceneKit, GPU rendering, custom shader drawing, low-level 3D | references/3d-graphics.md
+com.codename1.gpu.scene.SceneView | three.js, THREE, WebGLRenderer, setAnimationLoop, requestAnimationFrame, 3D scene, react-three-fiber, Canvas, SceneKit SCNView, RealityKit, Babylon.js | references/threejs-to-cn1.md
+com.codename1.gpu.scene.Object3D | Object3D, scene graph, node, SCNNode, Spatial, transform hierarchy, parent child transform | references/threejs-to-cn1.md
+com.codename1.gpu.scene.MeshNode | THREE.Mesh, Mesh, 3D mesh object, MeshInstance3D, SCNGeometry node | references/threejs-to-cn1.md
+com.codename1.gpu.scene.OrbitControls | OrbitControls, orbit camera, arcball, trackball, rotate camera with drag, pinch zoom 3D, allowsCameraControl | references/threejs-to-cn1.md
+com.codename1.gpu.scene.Raycaster | Raycaster, picking, ray cast, hit test 3D, click on 3D object, intersect | references/threejs-to-cn1.md
+com.codename1.gpu.scene.GLTFLoader | GLTFLoader, glTF, glb, load 3D model, useGLTF, model viewer | references/threejs-to-cn1.md
+com.codename1.gpu.scene.AnimationMixer | AnimationMixer, skeletal animation, play animation clip, crossfade animation, SCNAnimationPlayer, Animator | references/threejs-to-cn1.md
+com.codename1.gpu.scene.MeshStandardMaterial | MeshStandardMaterial, PBR material, metalness roughness, physically based material | references/threejs-to-cn1.md
+com.codename1.gpu.scene.InstancedMesh | InstancedMesh, GPU instancing, thousands of copies, instanced draw | references/threejs-to-cn1.md
+tools/ThreeToCn1.java | port three.js, convert three.js to Java, translate WebGL scene, three.js to Codename One | references/threejs-to-cn1.md
 com.codename1.pdf.PdfDocument | create PDF, generate PDF, iText, PDFKit, pdf report
 com.codename1.pdf.ui.PdfViewer | PDF viewer, show PDF, PDFView, pdf reader
 com.codename1.art.ArtEditor | drawing app, vector editor, image editor, photoshop psd, figma import

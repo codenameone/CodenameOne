@@ -78,6 +78,7 @@ public class Raycaster {
     ///
     /// - `aspect`: the view's width over height
     public void setFromCamera(float x, float y, SceneCamera camera, float aspect) {
+        camera.updateMatrixWorld();
         float[] vp = camera.toEngineCamera(aspect).getViewProjection();
         if (!Matrix4.invert(vp, inv)) {
             return;
@@ -92,6 +93,21 @@ public class Raycaster {
         } else {
             origin.copyFrom(a);
         }
+    }
+
+    /// Points the ray through normalized device coordinates, as three.js
+    /// `setFromCamera(pointer, camera)` does, using the aspect of the view the
+    /// camera was last rendered into.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: horizontal NDC, -1 at the left edge
+    ///
+    /// - `y`: vertical NDC, -1 at the bottom edge
+    ///
+    /// - `camera`: the camera
+    public void setFromCamera(float x, float y, SceneCamera camera) {
+        setFromCamera(x, y, camera, camera.getLastViewAspect());
     }
 
     /// Tests one object, and optionally its descendants.
