@@ -235,7 +235,10 @@ public final class HomeScreen {
             for (final FileEntry fe : files) {
                 boolean ambiguous = false;
                 for (FileEntry other : files) {
-                    if (other != fe && other.getTitle() != null && other.getTitle().equalsIgnoreCase(fe.getTitle())) {
+                    if (other == fe) { // NOPMD CompareObjectsWithEquals - the same entry, not an equal one
+                        continue;
+                    }
+                    if (other.getTitle() != null && other.getTitle().equalsIgnoreCase(fe.getTitle())) {
                         ambiguous = true;
                         break;
                     }
