@@ -23,11 +23,14 @@
 package com.codenameone.office.search;
 
 import com.codename1.io.Log;
+import com.codename1.search.SearchDocument;
 import com.codename1.search.SearchHit;
 import com.codename1.search.SearchIndex;
+import com.codename1.ui.CN;
 import com.codenameone.office.model.OfficeFile;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /// The application's private search over the files saved on this device. The index lives in
@@ -76,9 +79,32 @@ public final class LocalSearch {
         void done(String text, List<SearchHit> passages);
     }
 
+    /// Fetches the device key the index is sealed with. It may block on the platform's
+    /// secure storage (the macOS keychain shows a prompt), so it is only ever called on a
+    /// background thread.
+    interface KeySource {
+        /// The key, or null when the platform has no secure storage.
+        ///
+        /// #### Returns
+        ///
+        /// the key
+        byte[] fetch();
+    }
+
+    private static final int KEY_NONE = 0;
+    private static final int KEY_FETCHING = 1;
+    private static final int KEY_READY = 2;
+
     private SearchIndex index;
     private byte[] key;
-    private boolean opened;
+    // all of the state below is touched on the EDT only; the key thread hands its result
+    // back with callSerially
+    private int keyState = KEY_NONE;
+    private KeySource keySource = () -> SearchIndex.deviceKey(KEY_ACCOUNT);
+    /// Index changes made before the key arrived: a [SearchDocument] to put, or a String id
+    /// to remove, in order.
+    private final List<Object> pending = new ArrayList<Object>();
+    private final List<Boolean> pendingConfidential = new ArrayList<Boolean>();
     private Embedder embedder;
     private Model localModel;
     private Model cloudModel;
@@ -105,17 +131,77 @@ public final class LocalSearch {
     void use(SearchIndex ix, byte[] sealKey) {
         index = ix;
         key = sealKey;
-        opened = true;
+        keyState = KEY_READY;
+        pending.clear();
+        pendingConfidential.clear();
     }
 
+    /// Replaces where the key comes from; for tests.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the key source
+    void setKeySource(KeySource source) {
+        keySource = source;
+    }
+
+    /// Starts fetching the device key off the EDT, if that has not started yet. Called at
+    /// startup so the first save finds the index open; every other entry point calls it too.
+    public void warmUp() {
+        if (keyState != KEY_NONE) {
+            return;
+        }
+        keyState = KEY_FETCHING;
+        final KeySource source = keySource;
+        CN.startThread(() -> {
+            byte[] k = null;
+            try {
+                k = source.fetch();
+            } catch (RuntimeException ex) {
+                Log.e(ex);
+            }
+            final byte[] fetched = k;
+            CN.callSerially(() -> keyArrived(fetched));
+        }, "office-search-key").start();
+    }
+
+    private void keyArrived(byte[] k) {
+        if (keyState == KEY_READY) {
+            // use() replaced the index meanwhile
+            return;
+        }
+        key = k;
+        // with no secure storage there is no key, and the index is kept in memory only
+        index = k == null ? new SearchIndex() : SearchIndex.load(STORAGE, k);
+        keyState = KEY_READY;
+        if (pending.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < pending.size(); i++) {
+            Object op = pending.get(i);
+            if (op instanceof SearchDocument) {
+                apply((SearchDocument) op, pendingConfidential.get(i).booleanValue());
+            } else if (op instanceof String) {
+                index.remove((String) op);
+            }
+        }
+        pending.clear();
+        pendingConfidential.clear();
+        persist();
+    }
+
+    /// The open index, or null while the key is still being fetched.
     private SearchIndex index() {
-        if (!opened) {
-            opened = true;
-            key = SearchIndex.deviceKey(KEY_ACCOUNT);
-            // with no secure storage there is no key, and the index is kept in memory only
-            index = key == null ? new SearchIndex() : SearchIndex.load(STORAGE, key);
+        if (keyState != KEY_READY) {
+            warmUp();
+            return null;
         }
         return index;
+    }
+
+    private void queue(Object op, boolean confidential) {
+        pending.add(op);
+        pendingConfidential.add(Boolean.valueOf(confidential));
     }
 
     /// Sets the embedding model, or null for lexical ranking only.
@@ -162,31 +248,48 @@ public final class LocalSearch {
         if (id == null) {
             return;
         }
-        SearchIndex ix = index();
+        SearchDocument d;
         try {
-            com.codename1.search.SearchDocument d = DocumentText.extract(id, file);
-            if (confidential) {
-                d.setConfidential(true);
-            }
-            ix.put(d);
-            if (embedder != null) {
-                List<com.codename1.search.SearchDocument.Passage> ps = ix.getIndexedPassages(id);
-                float[][] v = new float[ps.size()][];
-                boolean all = true;
-                for (int i = 0; i < v.length && all; i++) {
-                    v[i] = embedder.embed(ps.get(i).getText());
-                    all = v[i] != null && v[i].length > 0;
-                }
-                // a model that cannot embed leaves the file keyword searchable only
-                if (all) {
-                    ix.setVectors(id, v);
-                }
-            }
+            d = DocumentText.extract(id, file);
         } catch (IOException ex) {
+            d = null;
+        }
+        SearchIndex ix = index();
+        if (ix == null) {
+            // the key is still on its way (the keychain may be asking the person): the save
+            // never waits for it, the change is applied when it arrives
+            queue(d == null ? (Object) id : d, confidential);
+            return;
+        }
+        if (d == null) {
             // a file that cannot be read is dropped rather than left with stale text
             ix.remove(id);
+        } else {
+            apply(d, confidential);
         }
         persist();
+    }
+
+    private void apply(SearchDocument d, boolean confidential) {
+        SearchIndex ix = index;
+        String id = d.getId();
+        if (confidential) {
+            d.setConfidential(true);
+        }
+        ix.put(d);
+        if (embedder != null) {
+            List<SearchDocument.Passage> ps = ix.getIndexedPassages(id);
+            float[][] v = new float[ps.size()][];
+            boolean all = true;
+            for (int i = 0; i < v.length && all; i++) {
+                v[i] = embedder.embed(ps.get(i).getText());
+                all = v[i] != null && v[i].length > 0;
+            }
+            // a model that cannot embed leaves the file keyword searchable only
+            if (all) {
+                ix.setVectors(id, v);
+            }
+        }
     }
 
     /// The embedding of `text`, or null when there is no embedder or it gave none.
@@ -201,13 +304,16 @@ public final class LocalSearch {
     ///
     /// - `id`: the file id
     public void remove(String id) {
-        if (index().remove(id)) {
+        SearchIndex ix = index();
+        if (ix == null) {
+            queue(id, false);
+        } else if (ix.remove(id)) {
             persist();
         }
     }
 
     private void persist() {
-        if (key == null) {
+        if (key == null || index == null) {
             return;
         }
         try {
@@ -228,8 +334,13 @@ public final class LocalSearch {
     ///
     /// one hit per file, best first
     public List<SearchHit> search(String query, int max) {
+        SearchIndex ix = index();
+        if (ix == null) {
+            // the index opens once the key arrives; until then nothing is found
+            return new ArrayList<SearchHit>();
+        }
         float[] qv = vector(query);
-        return index().search(query, qv, qv == null ? 0 : 0.35, max);
+        return ix.search(query, qv, qv == null ? 0 : 0.35, max);
     }
 
     /// Answers a question from the indexed files.
@@ -239,8 +350,14 @@ public final class LocalSearch {
     /// - `question`: the question
     /// - `answer`: receives the answer
     public void ask(String question, final Answer answer) {
+        SearchIndex ix = index();
+        if (ix == null) {
+            answer.done("Your files are still being opened for search. Try again in a moment.",
+                    new ArrayList<SearchHit>());
+            return;
+        }
         float[] qv = vector(question);
-        final List<SearchHit> passages = index().searchPassages(question, qv, qv == null ? 0 : 0.35, 6);
+        final List<SearchHit> passages = ix.searchPassages(question, qv, qv == null ? 0 : 0.35, 6);
         if (passages.isEmpty()) {
             answer.done("Nothing in your files matches the question.", passages);
             return;

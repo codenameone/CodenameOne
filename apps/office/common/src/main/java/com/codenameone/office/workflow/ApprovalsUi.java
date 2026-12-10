@@ -25,6 +25,7 @@ package com.codenameone.office.workflow;
 import com.codename1.components.ToastBar;
 import com.codename1.io.rest.Response;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
 import com.codename1.ui.Command;
 import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
@@ -283,7 +284,12 @@ public final class ApprovalsUi {
                 Ask.tell("Approval", "This is not the version sent for approval.");
                 return;
             }
-            DeviceIdentity id = DeviceIdentity.loadOrCreate(OfficeServer.user());
+            // the identity is in secure storage, which may show a keychain prompt: wait for it
+            // off the EDT so the window keeps painting and answering
+            final DeviceIdentity[] holder = new DeviceIdentity[1];
+            final String user = OfficeServer.user();
+            CN.invokeAndBlock(() -> holder[0] = DeviceIdentity.loadOrCreate(user));
+            DeviceIdentity id = holder[0];
             record = SignedApproval.sign(id, content, decision, w.step(),
                     new java.util.Date().toString()).serialize();
         }

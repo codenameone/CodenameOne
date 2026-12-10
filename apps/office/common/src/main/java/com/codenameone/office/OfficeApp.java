@@ -156,6 +156,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             com.codenameone.office.edit.SealedSpool.sweep();
             // clips a shared deck fetched in a session the app never closed
             com.codenameone.office.sync.ClipBlobs.sweepCache();
+            // the search key lives in the keychain, which may prompt: fetch it off the EDT
+            // now so a save never waits on it
+            com.codenameone.office.search.LocalSearch.get().warmUp();
         }
         super.start();
         if (resuming) {

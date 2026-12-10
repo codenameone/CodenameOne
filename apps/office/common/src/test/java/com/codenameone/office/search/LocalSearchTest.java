@@ -57,6 +57,48 @@ class LocalSearchTest {
         return f;
     }
 
+    /// A save must never wait on the keychain: with a key source that does not return (a
+    /// macOS keychain prompt nobody answers), updating the index on the EDT returns at once,
+    /// the EDT keeps serving calls, and the change lands once the key arrives.
+    @Test
+    void aKeychainThatNeverAnswersNeverBlocksTheEdt() throws Exception {
+        final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        final LocalSearch ls = new LocalSearch();
+        ls.setKeySource(() -> {
+            try {
+                release.await();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        });
+        final OfficeFile f = sheetFile("Costs", "Office rent");
+        final boolean[] saved = new boolean[1];
+        try {
+            com.codename1.ui.Display.getInstance().callSeriallyAndWait(() -> {
+                ls.update("f1", f);
+                ls.remove("gone");
+                saved[0] = true;
+            }, 5000);
+            org.junit.jupiter.api.Assertions.assertTrue(saved[0], "the save waited on the keychain");
+            final boolean[] responsive = new boolean[1];
+            com.codename1.ui.Display.getInstance().callSeriallyAndWait(() -> responsive[0] = true, 5000);
+            org.junit.jupiter.api.Assertions.assertTrue(responsive[0], "the EDT is blocked");
+        } finally {
+            release.countDown();
+        }
+        final int[] found = new int[1];
+        long deadline = System.currentTimeMillis() + 10000;
+        while (System.currentTimeMillis() < deadline) {
+            com.codename1.ui.Display.getInstance().callSeriallyAndWait(() -> found[0] = ls.search("rent", 5).size());
+            if (found[0] == 1) {
+                break;
+            }
+            Thread.sleep(20);
+        }
+        assertEquals(1, found[0]);
+    }
+
     @Test
     void sheetCellsAreFoundWithTheirAddress() throws Exception {
         LocalSearch ls = new LocalSearch();

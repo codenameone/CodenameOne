@@ -295,7 +295,7 @@ public class LazyDeckSaveTest {
             java.util.Map<String, byte[]> parts = com.codename1.impl.office.ZipParts.read(
                     new java.io.ByteArrayInputStream(saved), "OpenDocument package");
             assertTrue(new String(parts.get("META-INF/manifest.xml"), "UTF-8").indexOf("encryption-data") >= 0);
-            assertTrue(parts.get("content.xml")[0] != '<', "content.xml is encrypted, round " + round);
+            assertFalse(plainContent(parts.get("content.xml")), "content.xml is encrypted, round " + round);
             // the existing whole-package reader opens it
             Presentation back = Presentation.read(
                     com.codename1.impl.office.PackageCrypto.unlock(saved, "s3cret"));
@@ -350,7 +350,7 @@ public class LazyDeckSaveTest {
                     continue;
                 }
                 byte[] content = parts.get("content.xml");
-                assertFalse(content != null && content.length > 0 && content[0] == '<', "plain deck left at " + n);
+                assertFalse(plainContent(content), "plain deck left at " + n);
                 for (byte[] part : parts.values()) {
                     assertFalse(java.util.Arrays.equals(part, c), "plain clip left at " + n);
                 }
@@ -365,5 +365,12 @@ public class LazyDeckSaveTest {
         } finally {
             in.close();
         }
+    }
+
+    /// Whether a content.xml part is readable XML. Its first byte is not the test: an
+    /// encrypted part is random bytes, and one save in 256 starts with '<'. The root element's
+    /// name surviving in the ciphertext is out of reach of chance.
+    private static boolean plainContent(byte[] content) throws java.io.UnsupportedEncodingException {
+        return content != null && new String(content, "ISO-8859-1").indexOf("office:document-content") >= 0;
     }
 }
