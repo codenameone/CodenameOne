@@ -101,7 +101,7 @@ sequenceDiagram
     Host->>VT: resume with the result
 {{< /mermaid >}}
 
-Where the kernel or a container's seccomp profile refuses `io_uring` (Docker and podman do by default), the backend falls back to the pool. `CN1_BACKEND_IO_THREADS` sizes the pool, four threads by default. The `cn1.io.*` metrics and the health endpoint report which path the server is on and whether the pool is keeping up, and a saturated pool logs a warning every minute it stays that way; the [developer guide](/developer-guide/#backend-blocking-io) has the queries. Small read-only queries still run inline, because handing a 10,000 row select to another thread would cost more than it saves.
+Where the kernel or a container's seccomp profile refuses `io_uring` (Docker and podman do by default), the backend falls back to the pool. `CN1_BACKEND_IO_THREADS` sizes the pool, four threads by default. The `cn1.io.*` metrics and the health endpoint report which path the server is on and whether the pool is keeping up, and a call that waits a second or more for a pool thread logs a warning, at most once a minute; the [developer guide](/developer-guide/#backend-blocking-io) has the queries. Small read-only queries still run inline, because handing a 10,000 row select to another thread would cost more than it saves.
 
 ## JPQL catches up
 

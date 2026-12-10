@@ -359,10 +359,10 @@ temporality, Micrometer name and whether this server measures it.
 
 A packaged server runs every request on a virtual thread, and a virtual thread
 that blocks in a file read or a slow SQLite query would stall every other virtual
-thread on its host. So blocking local I/O leaves the host: on Linux, file opens,
-reads and writes go through `io_uring`, and everything else -- or everything,
-where the kernel or a container's seccomp profile refuses `io_uring`, as Docker's
-and podman's defaults do -- runs on a small pool of threads.
+thread on its host. So blocking local I/O leaves the host. On Linux, file opens,
+reads and writes go through `io_uring`, and everything else runs on a small pool
+of threads. Where the kernel or a container's seccomp profile refuses `io_uring`,
+as Docker's and podman's defaults do, everything runs on the pool.
 `CN1_BACKEND_IO_THREADS` sizes the pool; the default is four.
 
 The `cn1.io.*` metrics say which path a server is on and whether the pool keeps

@@ -230,9 +230,10 @@ static void* cn1OffloadWorker(void* unused) {
         struct cn1OffloadSignal* sig;
         int fd;
         pthread_mutex_lock(&cn1OffloadLock);
-        /* Released under the lock, as it was taken, so the enqueue's "no idle
-           thread" test never counts a thread that has finished its call but
-           has not yet come back for work. */
+        /* Released under the lock, as it was taken: a thread counts as busy
+           until it is back here, so the enqueue's "no idle thread" test never
+           treats a thread as idle before it can take the job. A call queued
+           in that short gap may count as waited when it barely did. */
         if(wasBusy) {
             __atomic_sub_fetch(&cn1OffloadBusy, 1, __ATOMIC_RELAXED);
             wasBusy = 0;
