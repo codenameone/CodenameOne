@@ -31,6 +31,8 @@ import com.codename1.util.Base64;
 import com.codename1.util.StringUtil;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -93,14 +95,128 @@ public final class OoxmlCrypto {
     static byte[] encrypt(byte[] pkg, String password, byte[] keySalt, byte[] passwordSalt,
             byte[] secret, byte[] verifier, byte[] hmacKey, int spin) {
         byte[] h = spinHash(Hash.SHA512, passwordSalt, password, spin);
+        byte[] encPackage = cryptPackage(true, pkg, secret, keySalt, Hash.SHA512, pkg.length);
+        byte[] hmac = Hmac.sha512(hmacKey, encPackage);
+        Map<String, byte[]> streams = dataSpaces();
+        streams.put("EncryptionInfo", info(h, keySalt, passwordSalt, secret, verifier, hmacKey, hmac, spin));
+        streams.put("EncryptedPackage", encPackage);
+        return CompoundFileWriter.write(streams);
+    }
+
+    /// Encrypts a package read from a stream into a compound file written to `out`, never
+    /// holding either whole: the package is encrypted segment by segment as it is read,
+    /// and the integrity code is computed over the encrypted bytes as they go out. What
+    /// [#encrypt(byte[], String)] writes for the same package and random values is the
+    /// same set of streams.
+    ///
+    /// #### Parameters
+    ///
+    /// - `plain`: the package; read to `size` bytes, not closed
+    /// - `size`: the package's exact length
+    /// - `out`: where the compound file goes; not closed
+    /// - `password`: the password
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when reading or writing fails, or `plain` is shorter than `size`
+    public static void encrypt(InputStream plain, long size, OutputStream out, String password)
+            throws IOException {
+        encrypt(plain, size, out, password, SecureRandom.bytes(16), SecureRandom.bytes(16),
+                SecureRandom.bytes(32), SecureRandom.bytes(16), SecureRandom.bytes(64), SPIN);
+    }
+
+    /// The streaming encryption with every random value given, for tests.
+    static void encrypt(final InputStream plain, final long size, OutputStream out, String password,
+            final byte[] keySalt, final byte[] passwordSalt, final byte[] secret, final byte[] verifier,
+            final byte[] hmacKey, final int spin) throws IOException {
+        if (size < SEGMENT) {
+            byte[] pkg = new byte[(int) size];
+            if (fill(plain, pkg) != pkg.length) {
+                throw new IOException("The package ended before " + size + " bytes");
+            }
+            byte[] b = encrypt(pkg, password, keySalt, passwordSalt, secret, verifier, hmacKey, spin);
+            out.write(b, 0, b.length);
+            return;
+        }
+        if (size > Integer.MAX_VALUE - 2L * SEGMENT) {
+            throw new IOException("A package of " + size + " bytes is too large to encrypt");
+        }
+        final byte[] h = spinHash(Hash.SHA512, passwordSalt, password, spin);
+        long tail = size % SEGMENT;
+        long encLength = 8 + size / SEGMENT * SEGMENT + (tail + 15) / 16 * 16;
+        Map<String, byte[]> small = dataSpaces();
+        small.put("EncryptionInfo", info(h, keySalt, passwordSalt, secret, verifier, hmacKey, new byte[64], spin));
+        CompoundFileWriter.write(out, small, "EncryptedPackage", encLength, new CompoundFileWriter.LargeStream() {
+            @Override
+            public Map<String, byte[]> write(OutputStream o) throws IOException {
+                Hmac mac = Hmac.create(Hash.SHA512, hmacKey);
+                ByteArrayOutputStream head = new ByteArrayOutputStream();
+                le32(head, (int) size);
+                le32(head, 0);
+                byte[] hb = head.toByteArray();
+                o.write(hb, 0, hb.length);
+                mac.update(hb);
+                byte[] seg = new byte[SEGMENT];
+                byte[] index = new byte[4];
+                long left = size;
+                for (int n = 0; left > 0; n++) {
+                    int len = (int) Math.min(SEGMENT, left);
+                    byte[] block = len == SEGMENT ? seg : new byte[(len + 15) / 16 * 16];
+                    if (fill(plain, block, len) != len) {
+                        throw new IOException("The package ended before " + size + " bytes");
+                    }
+                    index[0] = (byte) n;
+                    index[1] = (byte) (n >> 8);
+                    index[2] = (byte) (n >> 16);
+                    index[3] = (byte) (n >> 24);
+                    byte[] r = Aes.cbcEncrypt(secret, iv(Hash.SHA512, keySalt, index), block);
+                    o.write(r, 0, r.length);
+                    mac.update(r);
+                    left -= len;
+                }
+                Map<String, byte[]> fin = dataSpaces();
+                fin.put("EncryptionInfo", info(h, keySalt, passwordSalt, secret, verifier, hmacKey, mac.doFinal(),
+                        spin));
+                return fin;
+            }
+        });
+    }
+
+    private static int fill(InputStream in, byte[] b) throws IOException {
+        return fill(in, b, b.length);
+    }
+
+    private static int fill(InputStream in, byte[] b, int len) throws IOException {
+        int n = 0;
+        while (n < len) {
+            int r = in.read(b, n, len - n);
+            if (r < 0) {
+                break;
+            }
+            n += r;
+        }
+        return n;
+    }
+
+    private static Map<String, byte[]> dataSpaces() {
+        Map<String, byte[]> streams = new LinkedHashMap<String, byte[]>();
+        streams.put(DS + "/Version", dataSpaceVersion());
+        streams.put(DS + "/DataSpaceMap", dataSpaceMap());
+        streams.put(DS + "/DataSpaceInfo/StrongEncryptionDataSpace", dataSpaceDefinition());
+        streams.put(DS + "/TransformInfo/StrongEncryptionTransform/\u0006Primary", transformInfo());
+        return streams;
+    }
+
+    // the EncryptionInfo stream; every value in it has a fixed length, so a placeholder
+    // integrity code gives the final length before the package is encrypted
+    private static byte[] info(byte[] h, byte[] keySalt, byte[] passwordSalt, byte[] secret, byte[] verifier,
+            byte[] hmacKey, byte[] hmac, int spin) {
         byte[] verifierHash = Hash.sha512(verifier);
         String encVerifierInput = b64(Aes.cbcEncrypt(blockKey(Hash.SHA512, h, VERIFIER_INPUT_KEY, 32),
                 passwordSalt, verifier));
         String encVerifierValue = b64(Aes.cbcEncrypt(blockKey(Hash.SHA512, h, VERIFIER_VALUE_KEY, 32),
                 passwordSalt, verifierHash));
         String encKey = b64(Aes.cbcEncrypt(blockKey(Hash.SHA512, h, SECRET_KEY, 32), passwordSalt, secret));
-        byte[] encPackage = cryptPackage(true, pkg, secret, keySalt, Hash.SHA512, pkg.length);
-        byte[] hmac = Hmac.sha512(hmacKey, encPackage);
         String encHmacKey = b64(Aes.cbcEncrypt(secret, iv(Hash.SHA512, keySalt, HMAC_KEY), hmacKey));
         String encHmacValue = b64(Aes.cbcEncrypt(secret, iv(Hash.SHA512, keySalt, HMAC_VALUE), hmac));
         String params = " saltSize=\"16\" blockSize=\"16\" keyBits=\"256\" hashSize=\"64\""
@@ -123,14 +239,7 @@ public final class OoxmlCrypto {
         le32(info, 0x40);
         byte[] x = StringUtil.getBytes(xml);
         info.write(x, 0, x.length);
-        Map<String, byte[]> streams = new LinkedHashMap<String, byte[]>();
-        streams.put(DS + "/Version", dataSpaceVersion());
-        streams.put(DS + "/DataSpaceMap", dataSpaceMap());
-        streams.put(DS + "/DataSpaceInfo/StrongEncryptionDataSpace", dataSpaceDefinition());
-        streams.put(DS + "/TransformInfo/StrongEncryptionTransform/\u0006Primary", transformInfo());
-        streams.put("EncryptionInfo", info.toByteArray());
-        streams.put("EncryptedPackage", encPackage);
-        return CompoundFileWriter.write(streams);
+        return info.toByteArray();
     }
 
     /// Decrypts an encrypted package.

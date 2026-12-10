@@ -538,6 +538,25 @@ public final class Presentation {
     ///
     /// - `IOException`: when the file cannot be read, or holds other clips than were written
     public void reattach(String path, Format format) throws IOException {
+        reattach(path, path, format);
+    }
+
+    /// Points every clip read from `from` at the same clip in `to`, a copy of this
+    /// presentation written in `format`: what a save does when the file it replaced cannot
+    /// be read back as written (it was encrypted), and the clips go on playing from the
+    /// plain copy the encrypted one was made from.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: the file the clips stream from now
+    /// - `to`: the file written from this presentation
+    /// - `format`: the format `to` was written in
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when `to` cannot be read, or holds other clips than were written
+    public void reattach(String from, String to, Format format) throws IOException {
+        String path = from;
         List<Picture> mine = new ArrayList<Picture>();
         streamedMedia(slides, mine);
         streamedNarration(recording, mine);
@@ -549,11 +568,11 @@ public final class Presentation {
             return;
         }
         List<Picture> fresh = new ArrayList<Picture>();
-        Presentation again = read(path, format);
+        Presentation again = read(to, format);
         streamedMedia(again.slides, fresh);
         streamedNarration(again.recording, fresh);
         if (fresh.size() != mine.size()) {
-            throw new IOException("The saved file " + path + " holds " + fresh.size() + " clips, not "
+            throw new IOException("The saved file " + to + " holds " + fresh.size() + " clips, not "
                     + mine.size());
         }
         for (int i = 0; i < mine.size(); i++) {

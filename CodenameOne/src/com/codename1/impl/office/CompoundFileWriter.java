@@ -22,6 +22,8 @@
  */
 package com.codename1.impl.office;
 
+import java.io.IOException;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +55,7 @@ public final class CompoundFileWriter {
         int right = NOSTREAM;
         int child = NOSTREAM;
         int start = END;
+        long size = -1;
 
         Node(String name, int type) {
             this.name = name;
@@ -186,6 +189,256 @@ public final class CompoundFileWriter {
         return out.toByteArray();
     }
 
+    /// Writes the one large stream of a compound file, and answers the small ones, which
+    /// may depend on what the large one turned out to be (an integrity code over it).
+    public interface LargeStream {
+        /// Writes exactly the declared length of the large stream to `out`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `out`: where the stream goes; not to be closed
+        ///
+        /// #### Returns
+        ///
+        /// the small streams, each the length declared for it up front
+        ///
+        /// #### Throws
+        ///
+        /// - `IOException`: when the source cannot be read or `out` written
+        Map<String, byte[]> write(OutputStream out) throws IOException;
+    }
+
+    /// Writes a compound file with one large stream to `out` as it is produced, never
+    /// holding the large stream: an encrypted package of a deck of large clips. The layout
+    /// is fixed by the lengths alone -- the large stream first, then the mini stream, the
+    /// mini FAT, the directory, the FAT and the DIFAT -- so the header goes out first and
+    /// nothing is revisited. The FAT is computed sector by sector rather than kept.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: where the file goes; not closed
+    /// - `small`: every other stream with a placeholder of its final length, each shorter
+    ///   than 4096 bytes so it lives in the mini stream
+    /// - `largeName`: the large stream's path
+    /// - `largeLength`: its exact length, at least 4096 bytes and under 2 GB
+    /// - `large`: writes it and answers the final small streams
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when writing fails, or a stream is not the length declared
+    public static void write(OutputStream out, Map<String, byte[]> small, String largeName, long largeLength,
+            LargeStream large) throws IOException {
+        if (largeLength < CUTOFF || largeLength > Integer.MAX_VALUE - SECTOR) {
+            throw new IOException("A large stream of " + largeLength + " bytes cannot be streamed");
+        }
+        Node root = new Node("Root Entry", 5);
+        for (Map.Entry<String, byte[]> e : small.entrySet()) {
+            if (e.getValue().length >= CUTOFF) {
+                throw new IOException("Stream " + e.getKey() + " is too large to stream beside " + largeName);
+            }
+            add(root, e.getKey(), e.getValue());
+        }
+        add(root, largeName, null);
+        List<Node> all = new ArrayList<Node>();
+        number(root, all);
+        Node big = null;
+        int miniSectors = 0;
+        for (Node n : all) {
+            if (n.type != 2) {
+                continue;
+            }
+            if (n.data.length == 0 && big == null && path(root, n, largeName)) {
+                big = n;
+                n.size = largeLength;
+                continue;
+            }
+            if (n.data.length == 0) {
+                n.start = END;
+                continue;
+            }
+            n.start = miniSectors;
+            miniSectors += (n.data.length + MINI - 1) / MINI;
+        }
+        if (big == null) {
+            throw new IOException("No stream " + largeName);
+        }
+        int bigSectors = (int) ((largeLength + SECTOR - 1) / SECTOR);
+        int miniBytes = miniSectors * MINI;
+        int miniSecs = (miniBytes + SECTOR - 1) / SECTOR;
+        int miniFatSecs = (miniSectors * 4 + SECTOR - 1) / SECTOR;
+        int dirSecs = (all.size() * 128 + SECTOR - 1) / SECTOR;
+        int miniAt = bigSectors;
+        int miniFatAt = miniAt + miniSecs;
+        int dirAt = miniFatAt + miniFatSecs;
+        int used = dirAt + dirSecs;
+        int fatSectors = 1;
+        int difatSectors;
+        while (true) {
+            difatSectors = fatSectors > 109 ? (fatSectors - 109 + 126) / 127 : 0;
+            if ((long) fatSectors * 128 >= (long) used + fatSectors + difatSectors) {
+                break;
+            }
+            fatSectors++;
+        }
+        int fatAt = used;
+        int difatAt = used + fatSectors;
+        big.start = 0;
+        root.start = miniSectors == 0 ? END : miniAt;
+        root.size = miniBytes;
+        byte[] header = header(fatSectors, dirAt, miniSectors == 0 ? END : miniFatAt, miniFatSecs,
+                difatSectors == 0 ? END : difatAt, difatSectors, fatAt);
+        out.write(header, 0, header.length);
+        Counted c = new Counted(out);
+        Map<String, byte[]> fin = large.write(c);
+        if (c.count != largeLength) {
+            throw new IOException(largeName + " was " + c.count + " bytes, not " + largeLength);
+        }
+        zeros(out, (long) bigSectors * SECTOR - largeLength);
+        // the final small streams, in the places their placeholders were given
+        for (Node n : all) {
+            if (n.type == 2 && n != big && n.data.length > 0) { //NOPMD CompareObjectsWithEquals - the one node streamed
+                byte[] f = fin.get(pathOf(root, n));
+                if (f == null || f.length != n.data.length) {
+                    throw new IOException("Stream " + pathOf(root, n) + " changed its length");
+                }
+                n.data = f;
+            }
+        }
+        for (Node n : all) {
+            if (n.type == 2 && n != big && n.data.length > 0) { //NOPMD CompareObjectsWithEquals - the one node streamed
+                out.write(n.data, 0, n.data.length);
+                zeros(out, (MINI - n.data.length % MINI) % MINI);
+            }
+        }
+        zeros(out, (long) miniSecs * SECTOR - miniBytes);
+        byte[] mf = new byte[miniFatSecs * SECTOR];
+        fill(mf, FREE);
+        for (Node n : all) {
+            if (n.type == 2 && n != big && n.data.length > 0) { //NOPMD CompareObjectsWithEquals - the one node streamed
+                int count = (n.data.length + MINI - 1) / MINI;
+                for (int s = 0; s < count; s++) {
+                    put32(mf, (n.start + s) * 4, s == count - 1 ? END : n.start + s + 1);
+                }
+            }
+        }
+        out.write(mf, 0, mf.length);
+        byte[] dir = new byte[dirSecs * SECTOR];
+        for (int i = 0; i < dir.length / 128; i++) {
+            if (i < all.size()) {
+                entry(dir, i * 128, all.get(i));
+            } else {
+                put32(dir, i * 128 + 68, NOSTREAM);
+                put32(dir, i * 128 + 72, NOSTREAM);
+                put32(dir, i * 128 + 76, NOSTREAM);
+            }
+        }
+        out.write(dir, 0, dir.length);
+        byte[] sec = new byte[SECTOR];
+        int[][] chains = {{0, bigSectors}, {miniAt, miniSecs}, {miniFatAt, miniFatSecs}, {dirAt, dirSecs}};
+        for (int f = 0; f < fatSectors; f++) {
+            for (int k = 0; k < 128; k++) {
+                int i = f * 128 + k;
+                int v = FREE;
+                if (i >= fatAt && i < difatAt) {
+                    v = FATSECT;
+                } else if (i >= difatAt && i < difatAt + difatSectors) {
+                    v = DIFSECT;
+                } else {
+                    for (int[] ch : chains) {
+                        if (i >= ch[0] && i < ch[0] + ch[1]) {
+                            v = i == ch[0] + ch[1] - 1 ? END : i + 1;
+                        }
+                    }
+                }
+                put32(sec, k * 4, v);
+            }
+            out.write(sec, 0, SECTOR);
+        }
+        for (int s = 0; s < difatSectors; s++) {
+            fill(sec, FREE);
+            for (int k = 0; k < 127; k++) {
+                int i = 109 + s * 127 + k;
+                if (i < fatSectors) {
+                    put32(sec, k * 4, fatAt + i);
+                }
+            }
+            put32(sec, 508, s == difatSectors - 1 ? END : difatAt + s + 1);
+            out.write(sec, 0, SECTOR);
+        }
+        out.flush();
+    }
+
+    private static byte[] header(int fatSectors, int dirStart, int miniFatStart, int miniFatSectors,
+            int difatStart, int difatSectors, int fatFirst) {
+        byte[] header = new byte[SECTOR];
+        byte[] magic = {(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0, (byte) 0xA1, (byte) 0xB1, 0x1A,
+            (byte) 0xE1};
+        System.arraycopy(magic, 0, header, 0, 8);
+        put16(header, 24, 0x3E);
+        put16(header, 26, 3);
+        put16(header, 28, 0xFFFE);
+        put16(header, 30, 9);
+        put16(header, 32, 6);
+        put32(header, 44, fatSectors);
+        put32(header, 48, dirStart);
+        put32(header, 56, CUTOFF);
+        put32(header, 60, miniFatStart);
+        put32(header, 64, miniFatSectors);
+        put32(header, 68, difatStart);
+        put32(header, 72, difatSectors);
+        for (int i = 0; i < 109; i++) {
+            put32(header, 76 + i * 4, i < fatSectors ? fatFirst + i : FREE);
+        }
+        return header;
+    }
+
+    private static void zeros(OutputStream out, long n) throws IOException {
+        for (long i = 0; i < n; i++) {
+            out.write(0);
+        }
+    }
+
+    // whether `n` is the node at `path`
+    private static boolean path(Node root, Node n, String path) {
+        return path.equals(pathOf(root, n));
+    }
+
+    private static String pathOf(Node root, Node n) {
+        for (Node k : root.children) {
+            if (k == n) { //NOPMD CompareObjectsWithEquals - finding this very node
+                return k.name;
+            }
+            if (k.type == 1) {
+                String sub = pathOf(k, n);
+                if (sub != null) {
+                    return k.name + "/" + sub;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static final class Counted extends OutputStream {
+        private final OutputStream out;
+        long count;
+
+        Counted(OutputStream out) {
+            this.out = out;
+        }
+
+        @Override
+        public void write(int b) throws IOException {
+            out.write(b);
+            count++;
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            out.write(b, off, len);
+            count += len;
+        }
+    }
+
     private static void add(Node root, String path, byte[] data) {
         Node parent = root;
         int from = 0;
@@ -282,7 +535,7 @@ public final class CompoundFileWriter {
         put32(dir, o + 76, n.child);
         if (n.type != 1) {
             put32(dir, o + 116, n.start);
-            put32(dir, o + 120, n.data.length);
+            put32(dir, o + 120, n.size >= 0 ? (int) n.size : n.data.length);
         }
     }
 
