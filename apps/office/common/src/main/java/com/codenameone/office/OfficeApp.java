@@ -552,6 +552,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         while (path.length() > 1 && (path.endsWith("/") || path.endsWith("\\"))) {
             path = path.substring(0, path.length() - 1);
         }
+        // a bare absolute path (a command line's argument, a script's) is the file it names;
+        // the file system answers only for its file:// form and refused it as invalid
+        if (path.startsWith("/")) {
+            path = "file://" + path;
+        }
         try {
             String ext = Imports.extension(path);
             // a deck opens with its movies and sounds left in the file, never read whole

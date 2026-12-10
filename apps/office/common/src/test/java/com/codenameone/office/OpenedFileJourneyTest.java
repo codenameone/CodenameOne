@@ -186,6 +186,13 @@ public class OpenedFileJourneyTest {
         opensCleanAndIsRecent(KeyFixture.write("Open zip.key", "Open zip"), "key zip");
         opensCleanAndIsRecent(keyPackage("Open package"), "key package");
         opensCleanAndIsRecent(keyPackage("Open slash") + "/", "key package with its separator");
+        // a bare path, as a command line hands it over, opens the same file
+        String bare = write("Open bare", PartKind.DOCUMENT, "docx").substring("file://".length());
+        final String[] problem = new String[1];
+        UserInput.onEdt(() -> problem[0] = app.openPath(bare));
+        UserInput.settle();
+        assertNull(problem[0], "a bare path opens: " + bare);
+        assertTrue(app.deviceStorage().recentPaths().contains("file://" + bare), "and is recent as its URL");
     }
 
     @Test
