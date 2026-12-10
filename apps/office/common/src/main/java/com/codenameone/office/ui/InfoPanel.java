@@ -97,7 +97,7 @@ public final class InfoPanel {
         title.setName("info:title");
         String kindText = value(rows, "Kind");
         String size = value(rows, "Size");
-        Label sub = new Label((kindText == null ? "" : kindText) + (size == null ? "" : " — " + size),
+        Label sub = new Label((kindText == null ? "" : kindText) + (size == null ? "" : " \u2014 " + size),
                 "InfoSubtitle");
         String modified = value(rows, "Modified");
         Container names = BoxLayout.encloseY(title, sub);
