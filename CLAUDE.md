@@ -2,6 +2,20 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Finding existing functionality
+
+Before writing a new class, helper, component or tool, or reporting that Codename
+One lacks something, grep
+`scripts/initializr/common/src/main/resources/skill/references/capabilities/`
+(`grep -ri`; the files are small but numerous, never read them all) for the word
+you would use and its synonyms from other stacks. It is generated
+from the sources (`scripts/gen-capability-index.py`) and lists every public core
+type, notable methods, every `cn1:` goal, skill tool and MCP server (BuildCloud is
+`codenameone-cloud`), with Android / iOS / web /
+Flutter / Swing names. When a search there misses something that exists, add the
+words you tried to `scripts/capability-index/aliases.txt` and regenerate; the
+`source-gates.yml` step fails if the committed index is stale.
+
 ## Build System
 
 The project is transitioning from Ant to Maven. **Maven is the preferred build system.**

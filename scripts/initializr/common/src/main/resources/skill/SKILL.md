@@ -16,6 +16,25 @@ This skill teaches you how to write code for a Codename One (CN1) cross-platform
 - You are running `cn1:run`, `cn1:debug`, `cn1:test`, or `cn1:build` Maven goals, or `./gradlew run`, `debug`, `cn1Test`, `buildAndroid`, `buildIos`, ... Gradle tasks.
 - The user asks for a UI screen, a screenshot test, a responsive layout, or wants to convert a Swing/HTML snippet to CN1.
 
+## Before you say Codename One cannot do something
+
+**Grep `references/capabilities/` first** -- for your word *and* the words other
+stacks use (`grep -ri -E 'toast|snackbar' references/capabilities/`). Grep it; do
+not read its files whole.
+It lists every public API type, every notable one-call method (`CN.execute`,
+`Component.addPullToRefresh`, ...), every `cn1:` goal, every `tools/` utility and
+every MCP server, one line each, with the Android / iOS / React / Flutter / Swing / Spring names for
+the same thing. Codename One's API is far larger than what this file mentions, and
+most "missing" features are there under another name. Only after a miss there and
+in `references/component-catalog.md` should you build something yourself.
+
+**MCP servers.** Native builds, signing, push setup and App Store / Google Play
+submission go through BuildCloud, registered as **`codenameone-cloud`**
+(`https://cloud.codenameone.com/api/v1/mcp`, browser sign-in, no API key). Not
+`codenameone`, and not the simulator's `cn1-<app>` or the backend's `cn1-backend`
+servers, which only drive a local run. If it is not connected, read
+`references/cloud-agent.md` ("Connect") before adding anything.
+
 ## How this skill is organized
 
 `SKILL.md` (this file) is the top-level cheat sheet. Deeper reference material lives under `references/` — pull the relevant file in **only when you need it**:
@@ -27,6 +46,7 @@ This skill teaches you how to write code for a Codename One (CN1) cross-platform
 - `references/build-hints.md` — Curated index of `codename1.arg.*` build hints (iOS, Android, push, web).
 - `references/java-api-subset.md` — How to inspect the supported Java API subset, IO (`Storage`, `FileSystemStorage`), networking (`ConnectionRequest`, `Rest`), OAuth/OpenID Connect (`OidcClient`), WebSockets (cn1lib), concurrency, dates, SQLite. **Read this whenever the compliance check fails or when you reach for a `java.*` API.**
 - `references/api-clients.md` — The three "spec to typed client" code generators that share one architecture: REST/OpenAPI (`cn1:generate-openapi` + `@RestClient`), gRPC (`cn1:generate-grpc` + `@GrpcClient`), and GraphQL (`cn1:generate-graphql` + `@GraphQLClient`). Read this when the backend has an OpenAPI spec, a `.proto`, or a GraphQL schema and you want a generated, annotated client instead of hand-rolling calls.
+- `references/capabilities/` — **Grep this before concluding anything is missing; never read it whole.** One line per public API type, notable method, `cn1:` goal, skill tool and MCP server, split into small files by package, with its import, purpose and the names other stacks use (generated from the sources).
 - `references/component-catalog.md` — **Read this before building any widget or saying Codename One lacks one.** Maps pub.dev / npm package names (Lottie, Rive, flutter_slidable, reorderables, flutter_markdown, dropdown_search, photo_view, image_cropper, rating bar, data grid, kanban, calendar, Gantt, charts, PDF, maps, chat, ...) to the class or method that already does it, and lists what is genuinely not built in.
 - `references/ui-components.md` — Form, Toolbar, Container layouts (Border/Box/Flow/Grid/Layered), common components, navigation, dialogs, and the loading/onboarding set: `Skeleton` (skeleton screen, shimmer placeholder), `EmptyState`, `Carousel` + `PageIndicator` (image slider, view pager), `CoachMarks` (feature tour, onboarding spotlight).
 - `references/binding-and-validation.md` — `@Bindable` / `@Bind` annotation binding **and** annotation-driven validation (`@Required`, `@Length`, `@Regex`, `@Email`, `@Url`, `@Numeric`, `@ExistIn`, `@Validate`). Read this whenever you see one of those annotations, wire a model to a form, or need to gate a submit button on validation.
