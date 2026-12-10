@@ -84,6 +84,8 @@ public class Documents {
     private final DocumentShareRepository shares;
     private final Accounts accounts;
     private final int compactAfter;
+    /// The most one document's session blobs may take together, from `office.blobs.quota`.
+    private final long blobQuota;
     private final Policies policies;
     private final OfficeStorage storage;
     private OfficeStorage sessionStorage;
@@ -110,7 +112,8 @@ public class Documents {
             @Value("${office.compaction.ops:2000}") String compactAfter,
             @Value("${office.storage.url:}") String storageUrl,
             @Value("${office.storage.dir:data/blobs}") String storageDir,
-            @Value("${office.storage.bucket:office}") String storageBucket) throws IOException {
+            @Value("${office.storage.bucket:office}") String storageBucket,
+            @Value("${office.blobs.quota:2147483648}") String blobQuota) throws IOException {
         this.documents = documents;
         this.shares = shares;
         this.accounts = accounts;
@@ -121,6 +124,7 @@ public class Documents {
         this.storageDir = storageDir;
         this.storageBucket = storageBucket;
         this.compactAfter = parseLimit(compactAfter);
+        this.blobQuota = parseQuota(blobQuota);
         this.storage = openStorage(storageUrl, storageDir, storageBucket);
     }
 
@@ -184,12 +188,14 @@ public class Documents {
 
     /// The largest session blob: a 4 MB clip piece, sealed and Base64 encoded, fits.
     static final int BLOB_MAX = 8 * 1024 * 1024;
-    /// The most one document's session blobs may take together.
+    /// The default of `office.blobs.quota`, the most one document's session blobs may take
+    /// together: 2 GB.
     static final long BLOB_QUOTA = 2L * 1024 * 1024 * 1024;
 
     /// Stores one blob of a document's live session (a piece of a shared clip, sealed by the
     /// clients when the document is end-to-end encrypted). Editors and the owner only; the
-    /// name is checked, the size capped and the document's blobs held to [#BLOB_QUOTA].
+    /// name is checked, the size capped and the document's blobs held to `office.blobs.quota`
+    /// (default [#BLOB_QUOTA]).
     /// The usage counter is read and written without a lock: two editors racing can pass the
     /// quota by one blob each, which is the cost of not serializing every upload.
     public void putBlob(String username, String id, String name, byte[] data) throws IOException {
@@ -205,7 +211,7 @@ public class Documents {
         long usage = s.exists(usageKey) ? parseUsage(s.get(usageKey)) : 0;
         long replaced = s.exists(key) ? s.get(key).length : 0;
         long next = usage - replaced + data.length;
-        if (next > BLOB_QUOTA) {
+        if (next > blobQuota) {
             throw new ResponseStatusException(413, "The document's session blobs are over their quota");
         }
         s.put(key, data);
@@ -322,6 +328,15 @@ public class Documents {
             }
         }
         return purged;
+    }
+
+    /// `office.blobs.quota`: bytes, at least zero.
+    private static long parseQuota(String text) {
+        try {
+            return Math.max(0L, Long.parseLong(text.trim()));
+        } catch (NumberFormatException bad) {
+            throw new IllegalArgumentException("office.blobs.quota must be a number of bytes, not " + text, bad);
+        }
     }
 
     private static int parseLimit(String text) {
