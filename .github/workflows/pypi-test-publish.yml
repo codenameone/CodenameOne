@@ -1,0 +1,71 @@
+name: Publish codenameone to TestPyPI
+
+# A dry run of release.yml's PyPI upload, against test.pypi.org: builds the
+# codenameone wheel, publishes it by Trusted Publishing (the pypi
+# environment, no token), then installs it back from TestPyPI and runs it.
+#
+# TestPyPI never accepts a version twice either, so each run publishes
+# <latest release tag>.dev<run number>; the Codename One version the package
+# builds against stays the release's own.
+on:
+  workflow_dispatch:
+  # TEMPORARY, until this file is on master (workflow_dispatch only runs
+  # workflows the default branch has): a push to the branch that adds it.
+  push:
+    branches: [ python-pip-cli ]
+    paths:
+      - '.github/workflows/pypi-test-publish.yml'
+
+concurrency:
+  group: pypi-test-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  testpypi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Build the wheel
+        id: build
+        working-directory: tools/python-cli
+        run: |
+          release=$(git tag --list '[0-9]*' --sort=-v:refname | head -1)
+          [ -n "$release" ] || { echo "no release tag"; exit 1; }
+          python3 tools/stamp_version.py "$release"
+          version="$release.dev$GITHUB_RUN_NUMBER"
+          sed -i "s/^version = \".*\"$/version = \"$version\"/" pyproject.toml
+          grep -q "^version = \"$version\"$" pyproject.toml
+          python3 -m pip install -q build
+          python3 -m build --outdir dist .
+          python3 -m unittest discover -s tests
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: tools/python-cli/dist/
+      - name: Install it back from TestPyPI and run it
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          # TestPyPI may take a minute to serve a new upload.
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            "$RUNNER_TEMP/venv/bin/pip" install -q --no-deps \
+              --index-url https://test.pypi.org/simple/ "codenameone==$VERSION" && break
+            sleep 30
+          done
+          "$RUNNER_TEMP/venv/bin/cn1" --help
+          "$RUNNER_TEMP/venv/bin/cn1" doctor
