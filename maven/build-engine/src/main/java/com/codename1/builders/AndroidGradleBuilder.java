@@ -8855,9 +8855,19 @@ public class AndroidGradleBuilder extends Executor {
             }
             String credentialsPlayVersion = request.getArg(
                     "android.credentialsPlayServicesVersion", credentialsVersion);
+            String declared = request.getArg("android.gradleDep", "");
+            java.util.regex.Matcher old = java.util.regex.Pattern.compile(
+                    "androidx\\.credentials:credentials(?:-play-services-auth)?:([0-9][^'\"\\s]*)")
+                    .matcher(additionalDependencies + " " + declared);
+            while (old.find()) {
+                if (!credentialsVersion(old.group(1)).equals(old.group(1))) {
+                    throw new BuildException(old.group(0) + " is declared by hand, and the passkey "
+                            + "provider needs androidx.credentials 1.5.0 or later: raise it, "
+                            + "or drop it and let android.credentialsVersion choose.");
+                }
+            }
             if (!additionalDependencies.contains("androidx.credentials:credentials")
-                    && !request.getArg("android.gradleDep", "")
-                            .contains("androidx.credentials:credentials")) {
+                    && !declared.contains("androidx.credentials:credentials")) {
                 additionalDependencies +=
                         " implementation 'androidx.credentials:credentials:"
                                 + credentialsVersion + "'\n";

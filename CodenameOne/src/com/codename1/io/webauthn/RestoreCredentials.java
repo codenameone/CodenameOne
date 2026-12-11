@@ -540,6 +540,9 @@ public final class RestoreCredentials {
         // array or the other.
         private String[][] headers = new String[0][];
 
+        // Not limited to https: development backends run on http://localhost,
+        // and every other ConnectionRequest leaves that choice to the app as
+        // well. The guide says to use https in production.
         BackendServer(String baseUrl) {
             if (baseUrl == null || baseUrl.length() == 0) {
                 throw new IllegalArgumentException("baseUrl must not be empty");

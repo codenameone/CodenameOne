@@ -461,13 +461,6 @@ public abstract class Login {
             //store the access token upon login success for future use
             Preferences.set(Login.this.getClass().getName() + "Token", getAccessToken().getToken());
 
-            // Zero-tap sign-in restoration: a no-op unless the app set a
-            // RestoreCredentials server, and never throws into the login flow.
-            // Login has no stable user id to pass, so an account switch without
-            // a logout keeps the first account's key; apps that allow one call
-            // RestoreCredentials.signedIn(userId) themselves (documented).
-            com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(true);
-
             if (callbackEnabled) {
                 if (loginCallback != null) {
                     loginCallback.loginSuccessful();
@@ -485,9 +478,27 @@ public abstract class Login {
                         cb.loginSuccessful();
                     }
                 }
+                notifyRestoreCredentials();
                 return;
             }
             callbackEnabled = true;
+            notifyRestoreCredentials();
+        }
+
+        // Zero-tap sign-in restoration: a no-op unless the app set a
+        // RestoreCredentials server, and never throws into the login flow.
+        // Queued behind the login callbacks, so a session the app opens in
+        // loginSuccessful() exists before the key's creation options are asked
+        // for. Login has no stable user id to pass, so an account switch
+        // without a logout keeps the first account's key; apps that allow one
+        // call RestoreCredentials.signedIn(userId) themselves (documented).
+        private void notifyRestoreCredentials() {
+            CN.callSerially(new Runnable() {
+                @Override
+                public void run() {
+                    com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(true);
+                }
+            });
             validateErr = null;
         }
 

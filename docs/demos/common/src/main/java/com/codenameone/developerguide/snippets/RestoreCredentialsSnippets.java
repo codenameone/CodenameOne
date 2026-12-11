@@ -62,6 +62,9 @@ public class RestoreCredentialsSnippets {
             // Blocking is allowed in onReady. A local flag would not do here:
             // Android's backup copies it to the new device.
             if (Rest.get(SERVER + "/api/me").getAsJsonMap().getResponseCode() == 200) {
+                // Already signed in, perhaps from before this version: make
+                // sure this installation has a key. A no-op once it has one.
+                RestoreCredentials.signedIn();
                 showNotes();
                 return;
             }
@@ -88,6 +91,11 @@ public class RestoreCredentialsSnippets {
             f.show();
         }
 
+        void endServerSession() {
+            // Your own sign-out request goes here, with whatever your server
+            // asks of it (a Codename One backend wants its CSRF token).
+        }
+
         void showNotes() {
             Form f = new Form("Notes", BoxLayout.y());
             Button signOut = new Button("Sign out");
@@ -95,7 +103,7 @@ public class RestoreCredentialsSnippets {
                 // Revoking the key needs the session, so end the session only
                 // once signedOut() has settled, whatever its outcome.
                 RestoreCredentials.signedOut().onResult((done, error) -> {
-                    Rest.post(SERVER + "/logout").getAsString();
+                    endServerSession();
                     showSignIn();
                 });
             });
@@ -109,21 +117,21 @@ public class RestoreCredentialsSnippets {
         // tag::restore-credentials-own-server[]
         RestoreCredentials.setServer(new RestoreCredentials.Server() {
             public String creationOptions() throws IOException {
-                return ok(Rest.post(SERVER + "/restore-key/options").getAsString());
+                return ok(Rest.post(SERVER + "/restore-key/options").followRedirects(false).getAsString());
             }
 
             public void register(String registrationResponseJson) throws IOException {
                 ok(Rest.post(SERVER + "/restore-key").jsonContent()
-                        .body(registrationResponseJson).getAsString());
+                        .body(registrationResponseJson).followRedirects(false).getAsString());
             }
 
             public String requestOptions() throws IOException {
-                return ok(Rest.post(SERVER + "/restore/options").getAsString());
+                return ok(Rest.post(SERVER + "/restore/options").followRedirects(false).getAsString());
             }
 
             public void revoke(String credentialId) throws IOException {
                 Response<String> r = Rest.delete(SERVER + "/restore-key/" + credentialId)
-                        .getAsString();
+                        .followRedirects(false).getAsString();
                 if (r.getResponseCode() != 404) {
                     ok(r);
                 }
@@ -131,7 +139,7 @@ public class RestoreCredentialsSnippets {
 
             public boolean signIn(String authenticationResponseJson) throws IOException {
                 Response<String> r = Rest.post(SERVER + "/restore").jsonContent()
-                        .body(authenticationResponseJson).getAsString();
+                        .body(authenticationResponseJson).followRedirects(false).getAsString();
                 // false deletes the key on the device: answer it only for a key
                 // the server refused, never for an outage.
                 if (r.getResponseCode() == 401 || r.getResponseCode() == 403) {

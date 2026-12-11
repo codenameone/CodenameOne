@@ -570,6 +570,12 @@ public final class FirebaseAuth {
                     out.error(new IOException(message));
                     return;
                 }
+                // A refresh answered after signOut() must not bring the session
+                // (and the restore key) back.
+                if (refreshFlow && Preferences.get(PREF_REFRESH, (String) null) == null) {
+                    out.error(new IOException("Signed out while refreshing"));
+                    return;
+                }
                 FirebaseUser u = new FirebaseUser(parsed, refreshFlow);
                 persist(u);
                 out.complete(u);
