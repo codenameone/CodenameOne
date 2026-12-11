@@ -211,13 +211,20 @@ public class Raycaster {
         }
     }
 
+    // scratch for testGeometry, so a pick over many instances allocates nothing
+    private final Vector3 sphere = new Vector3();
+    private final Vector3 va = new Vector3();
+    private final Vector3 vb = new Vector3();
+    private final Vector3 vc = new Vector3();
+
     private void test(Object3D o, List<Intersection> out) {
         if (!(o instanceof MeshNode) || o instanceof Points || o instanceof Line
                 || o instanceof LineSegments) {
             return;
         }
         MeshNode mesh = (MeshNode) o;
-        BufferGeometry g = mesh.geometry;
+        // what is drawn: a skinned mesh tests its posed copy, not the bind pose
+        BufferGeometry g = mesh.renderGeometry();
         if (g == null || g.getVertexCount() < 3) {
             return;
         }
@@ -227,7 +234,9 @@ public class Raycaster {
             // Each instance is the template under world * instance matrix.
             InstancedMesh im = (InstancedMesh) o;
             float[] world = im.getMatrixWorld();
-            for (int i = 0; i < im.count; i++) {
+            // clamped as the renderer clamps a count past the capacity
+            int n = im.drawCount();
+            for (int i = 0; i < n; i++) {
                 im.getMatrixAt(i, instanceLocal);
                 Matrix4.multiply(world, instanceLocal, instanceWorld);
                 testGeometry(mesh, g, instanceWorld, i, out);
@@ -247,7 +256,7 @@ public class Raycaster {
     }
 
     private void testGeometry(MeshNode mesh, BufferGeometry g, float[] m, int instanceId, List<Intersection> out) {
-        Vector3 c = g.getBoundingSphereCenter().copy().applyMatrix4(m);
+        Vector3 c = sphere.copyFrom(g.getBoundingSphereCenter()).applyMatrix4(m);
         float sx = (float) Math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
         float sy = (float) Math.sqrt(m[4] * m[4] + m[5] * m[5] + m[6] * m[6]);
         float sz = (float) Math.sqrt(m[8] * m[8] + m[9] * m[9] + m[10] * m[10]);
@@ -260,9 +269,9 @@ public class Raycaster {
         float[] p = g.getPositions();
         int[] idx = g.getIndex();
         int tris = idx != null ? idx.length / 3 : p.length / 9;
-        Vector3 a = new Vector3();
-        Vector3 b = new Vector3();
-        Vector3 d = new Vector3();
+        Vector3 a = va;
+        Vector3 b = vb;
+        Vector3 d = vc;
         float best = Float.MAX_VALUE;
         int bestFace = -1;
         for (int t = 0; t < tris; t++) {

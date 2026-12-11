@@ -27,6 +27,7 @@ import com.codename1.util.MathUtil;
 import com.codename1.ui.Component;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
+import java.util.concurrent.atomic.AtomicReference;
 
 /// Orbits a camera around a target point, as three.js `OrbitControls`: drag
 /// to rotate, pinch (or `dolly`) to zoom. `SceneView.enableOrbitControls()`
@@ -64,16 +65,12 @@ public class OrbitControls implements Controls {
 
     // Re-pointed by SceneView on the GPU thread when its camera is replaced.
     private Object3D camera;
-    // Input arrives on the EDT and update() runs on the GPU thread. The EDT
-    // only ever adds to these running totals and update() only remembers how
-    // much of each it has applied, so neither thread writes a field the other
-    // writes and no drag is lost between a read and a reset.
-    private float totalTheta;
-    private float totalPhi;
-    private float totalScale = 1f;
-    private float appliedTheta;
-    private float appliedPhi;
-    private float appliedScale = 1f;
+    // Input arrives on the EDT and update() runs on the GPU thread. The input
+    // not yet applied is an immutable {theta, phi, scale} array: the EDT
+    // replaces it with a sum by compare-and-set, update() takes it and leaves
+    // NO_INPUT, so no drag is lost and nothing grows without bound.
+    private static final float[] NO_INPUT = {0f, 0f, 1f};
+    private final AtomicReference<float[]> pending = new AtomicReference<float[]>(NO_INPUT);
     private long lastUpdate;
     private float velocityTheta;
     private float velocityPhi;
@@ -108,8 +105,17 @@ public class OrbitControls implements Controls {
         if (!enabled || !enableRotate) {
             return;
         }
-        totalTheta -= dxPixels * 0.005f * rotateSpeed;
-        totalPhi -= dyPixels * 0.005f * rotateSpeed;
+        addInput(-dxPixels * 0.005f * rotateSpeed, -dyPixels * 0.005f * rotateSpeed, 1f);
+    }
+
+    private void addInput(float theta, float phi, float scale) {
+        while (true) {
+            float[] cur = pending.get();
+            float[] next = {cur[0] + theta, cur[1] + phi, cur[2] * scale};
+            if (pending.compareAndSet(cur, next)) {
+                return;
+            }
+        }
     }
 
     /// Moves toward (scale below 1) or away from (above 1) the target.
@@ -121,7 +127,7 @@ public class OrbitControls implements Controls {
         if (!enabled || !enableZoom || scale <= 0f) {
             return;
         }
-        totalScale *= scale;
+        addInput(0f, 0f, scale);
     }
 
     /// Applies the input since the last call; call once per frame. Returns
@@ -149,15 +155,10 @@ public class OrbitControls implements Controls {
     /// true if the camera moved
     @Override
     public boolean update(float deltaSeconds) {
-        float theta0 = totalTheta;
-        float phi0 = totalPhi;
-        float scale0 = totalScale;
-        float dTheta = theta0 - appliedTheta;
-        float dPhi = phi0 - appliedPhi;
-        float scale = scale0 / appliedScale;
-        appliedTheta = theta0;
-        appliedPhi = phi0;
-        appliedScale = scale0;
+        float[] in = pending.getAndSet(NO_INPUT);
+        float dTheta = in[0];
+        float dPhi = in[1];
+        float scale = in[2];
         if (enableDamping) {
             velocityTheta = velocityTheta * (1f - dampingFactor) + dTheta;
             velocityPhi = velocityPhi * (1f - dampingFactor) + dPhi;
@@ -166,6 +167,14 @@ public class OrbitControls implements Controls {
             // drag, never how far it turns, as in three.js.
             dTheta = velocityTheta * dampingFactor;
             dPhi = velocityPhi * dampingFactor;
+            // three.js's EPS: below it the motion has stopped, so the camera
+            // is left alone instead of being rewritten for seconds
+            if (Math.abs(dTheta) < 0.000001f && Math.abs(dPhi) < 0.000001f) {
+                velocityTheta = 0f;
+                velocityPhi = 0f;
+                dTheta = 0f;
+                dPhi = 0f;
+            }
         }
         if (autoRotate) {
             dTheta -= (float) (2 * Math.PI / 60 * autoRotateSpeed * deltaSeconds);

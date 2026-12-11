@@ -29,7 +29,6 @@ import com.codename1.gpu.Material;
 import com.codename1.gpu.RenderState;
 import com.codename1.gpu.Texture;
 import com.codename1.ui.Image;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /// The base of the three.js-shaped materials (three.js `Material`). Each one
 /// configures an engine `com.codename1.gpu.Material`; the engine writes the
@@ -79,9 +78,8 @@ public abstract class SceneMaterial {
     // The texture this material uploaded from `mapImage`; it is the
     // material's to free, unlike a `map` the caller assigned.
     private Texture ownedMap;
-    // Set by dispose(), which three.js code calls from anywhere (the EDT
-    // here); the GPU thread frees the textures at the next prepare.
-    private final AtomicBoolean disposeRequested = new AtomicBoolean();
+    // The device that uploaded the owned textures; GPU thread only.
+    private GraphicsDevice textureDevice;
     private final RenderState state = RenderState.opaque();
 
     /// Creates a material over an engine material type.
@@ -122,9 +120,7 @@ public abstract class SceneMaterial {
     ///
     /// - `device`: the device about to draw
     protected void prepare(GraphicsDevice device) {
-        if (disposeRequested.getAndSet(false)) {
-            releaseTextures(device);
-        }
+        textureDevice = device;
         if (mapImage != null && mapImage != uploadedImage) { // NOPMD CompareObjectsWithEquals
             uploadedImage = mapImage;
             Texture old = ownedMap;
@@ -186,11 +182,17 @@ public abstract class SceneMaterial {
 
     /// Frees the textures this material uploaded from `mapImage` (and its
     /// subclasses' images), as three.js `dispose()` does. Safe from any thread:
-    /// the GPU thread frees them before the material's next draw, and a
+    /// the next frame frees them on the GPU thread, and a
     /// material drawn again uploads them again. A `Texture` assigned directly
     /// is the caller's and is left alone.
     public void dispose() {
-        disposeRequested.set(true);
+        // dispose() is called from anywhere (the EDT, after scene.remove);
+        // the next frame frees the textures on the GPU thread, drawn or not.
+        BufferGeometry.requestRelease(this);
+    }
+
+    GraphicsDevice textureDevice() {
+        return textureDevice;
     }
 
     static int argb(int rgb) {

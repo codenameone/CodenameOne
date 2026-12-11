@@ -462,11 +462,49 @@ public class BufferGeometry {
     }
 
     /// Drops the GPU copy (three.js `dispose()`); it is rebuilt if the
-    /// geometry is drawn again.
+    /// geometry is drawn again. Safe from any thread: it only queues the
+    /// geometry, and the next frame of the device that uploaded it frees the
+    /// buffers on the GPU thread, whether or not it is drawn again.
     public void dispose() {
-        retire(meshDevice, mesh);
+        enqueue(null, this);
+    }
+
+    /// Queues an object whose GPU resources the next frame frees: a geometry
+    /// or a material that asked to be disposed.
+    static void requestRelease(Object o) {
+        enqueue(null, o);
+    }
+
+    // GPU thread only: frees this geometry's buffers on the device that owns them.
+    private void dropNow(GraphicsDevice device) {
+        if (mesh != null && meshDevice == device) { // NOPMD CompareObjectsWithEquals - identity is the intent
+            freeMesh(device, mesh);
+        }
         mesh = null;
-        dropWireframe();
+        meshDevice = null;
+        if (wireframe != null) {
+            wireframe.dropNow(device);
+            wireframe = null;
+        }
+    }
+
+    private static void freeMesh(GraphicsDevice device, Mesh m) {
+        device.dispose(m.getVertices());
+        if (m.getIndices() != null) {
+            device.dispose(m.getIndices());
+        }
+    }
+
+    // Whether a queued dispose request belongs to `device`'s frame: the device
+    // that uploaded it, or any device when nothing was uploaded.
+    private static boolean ownedBy(Object o, GraphicsDevice device) {
+        GraphicsDevice owner = null;
+        if (o instanceof BufferGeometry) {
+            owner = ((BufferGeometry) o).meshDevice;
+        } else if (o instanceof SceneMaterial) {
+            owner = ((SceneMaterial) o).textureDevice();
+        }
+        return owner == null || owner == device; // NOPMD CompareObjectsWithEquals - identity is the intent
     }
 
     private void dropWireframe() {
@@ -481,6 +519,10 @@ public class BufferGeometry {
             // never drawn, so it holds no GPU handles
             return;
         }
+        enqueue(device, m);
+    }
+
+    private static void enqueue(GraphicsDevice device, Object m) {
         while (true) {
             Object[] cur = RETIRED.get();
             Object[] next = new Object[cur.length + 2];
@@ -527,7 +569,7 @@ public class BufferGeometry {
             }
             int keep = 0;
             for (int i = 0; i < cur.length; i += 2) {
-                if (cur[i] != device) {
+                if (!mine(cur, i, device)) {
                     keep += 2;
                 }
             }
@@ -537,23 +579,39 @@ public class BufferGeometry {
             Object[] next = new Object[keep];
             int k = 0;
             for (int i = 0; i < cur.length; i += 2) {
-                if (cur[i] != device) {
+                if (!mine(cur, i, device)) {
                     next[k++] = cur[i];
                     next[k++] = cur[i + 1];
                 }
             }
             if (RETIRED.compareAndSet(cur, next)) {
                 for (int i = 0; i < cur.length; i += 2) {
-                    if (cur[i] == device) {
-                        Mesh m = (Mesh) cur[i + 1];
-                        device.dispose(m.getVertices());
-                        if (m.getIndices() != null) {
-                            device.dispose(m.getIndices());
-                        }
+                    if (mine(cur, i, device)) {
+                        release(cur[i + 1], device);
                     }
                 }
                 return;
             }
+        }
+    }
+
+    // Ownership is decided on the GPU thread, which is the only writer of
+    // meshDevice and of a material's texture device, so the decision made
+    // while filtering still holds when the entry is released.
+    private static boolean mine(Object[] cur, int i, GraphicsDevice device) {
+        if (cur[i] != null) {
+            return cur[i] == device; // NOPMD CompareObjectsWithEquals - identity is the intent
+        }
+        return ownedBy(cur[i + 1], device);
+    }
+
+    private static void release(Object o, GraphicsDevice device) {
+        if (o instanceof Mesh) {
+            freeMesh(device, (Mesh) o);
+        } else if (o instanceof BufferGeometry) {
+            ((BufferGeometry) o).dropNow(device);
+        } else if (o instanceof SceneMaterial) {
+            ((SceneMaterial) o).releaseTextures(device);
         }
     }
 

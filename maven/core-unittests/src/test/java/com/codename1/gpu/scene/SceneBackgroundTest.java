@@ -148,16 +148,18 @@ class SceneBackgroundTest extends UITestBase {
         assertEquals(1, d.disposedTextures, "the replaced texture is freed");
         assertNotSame(first, m.map);
         m.dispose();
-        assertEquals(1, d.disposedTextures, "dispose only flags; the GPU thread frees");
+        assertEquals(1, d.disposedTextures, "dispose only queues; the GPU thread frees");
+        BufferGeometry.releaseRetired(d);
+        assertEquals(2, d.disposedTextures, "freed at the next frame though never drawn again");
         m.prepare(d);
-        assertEquals(2, d.disposedTextures);
         assertEquals(3, d.imageTextures, "drawn again after dispose, it uploads again");
 
         com.codename1.gpu.Texture mine = new com.codename1.gpu.Texture(2, 2);
         MeshBasicMaterial b = new MeshBasicMaterial(0xffffff);
         b.map = mine;
-        b.dispose();
         b.prepare(d);
+        b.dispose();
+        BufferGeometry.releaseRetired(d);
         assertSame(mine, b.map, "a texture the caller assigned is the caller's");
         assertEquals(2, d.disposedTextures);
     }

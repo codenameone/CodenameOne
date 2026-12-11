@@ -18,7 +18,7 @@ Scene.fog	core	Scene.fog	done
 BufferGeometry	core	BufferGeometry	done	setPositions/setNormals/setUvs/setIndex instead of setAttribute; 65536 vertices max
 BufferAttribute	core	BufferGeometry.setPositions	partial	attributes are float arrays on the geometry; custom attributes are not supported
 InstancedBufferAttribute	core	InstancedMesh.setColorAt	partial	per instance matrix and color only (setMatrixAt, setColorAt); other per instance attributes are not supported
-Raycaster	core	Raycaster	done	meshes, InstancedMesh (instanceId) and Sprite, honouring material side; intersectObject and intersectObjects; Points and Line hits are planned
+Raycaster	core	Raycaster	partial	meshes, InstancedMesh (instanceId) and Sprite, honouring material side; intersectObject and intersectObjects; Points and Line hits are planned
 Clock	core	Clock	done	
 EventDispatcher	core		unsupported	use Codename One listeners
 Layers	core	Layers	done	
@@ -68,7 +68,7 @@ Material.opacity	material	SceneMaterial.opacity	done
 Material.side	material	SceneMaterial.side	done	FRONT_SIDE / BACK_SIDE / DOUBLE_SIDE
 Material.blending	material	SceneMaterial.additive	partial	normal and additive only
 Material.wireframe	material	SceneMaterial.wireframe	done	
-Material.dispose	material	SceneMaterial.dispose	done	frees textures the material uploaded from images; safe from any thread
+Material.dispose	material	SceneMaterial.dispose	done	frees textures the material uploaded from images at the next frame, drawn again or not; safe from any thread
 Mesh	object	MeshNode	done	renamed: com.codename1.gpu.Mesh is the GPU vertex data
 InstancedMesh	object	InstancedMesh	done	setMatrixAt takes a float[16]
 Points	object	Points	done	
@@ -121,7 +121,7 @@ Plane	math	Plane	done
 Ray	math	Ray	done	Raycaster.ray shares its origin and direction
 Curve	math	Curve	done	CatmullRomCurve3, LineCurve3, QuadraticBezierCurve3, CubicBezierCurve3
 OrbitControls	controls	OrbitControls	partial	drag rotates, pinch zooms, autoRotate and damping; no pan
-TrackballControls	controls	TrackballControls	done	drag rotates with no fixed up; pinch zooms in a SceneView; pan takes input through pan(), not right drag
+TrackballControls	controls	TrackballControls	partial	drag rotates with no fixed up; pinch zooms in a SceneView; pan takes input through pan(), not right drag
 FlyControls	controls	FlyControls	done	the WSADRFQE keys arrive through keyDown/keyUp, or setMovement/setTurn/setRoll from a stick; dragging turns
 PointerLockControls	controls		unsupported	mobile has no pointer lock; drive the camera from touch or gamepad input
 TransformControls	controls	TransformControls	partial	translate, rotate and scale handles, one axis at a time; no plane, free or screen space (E) handles

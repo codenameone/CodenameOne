@@ -143,4 +143,9 @@ public class InstancedMesh extends MeshNode {
         }
         return world;
     }
+
+    // How many instances are really drawn: `count` clamped to the capacity.
+    int drawCount() {
+        return Math.max(0, Math.min(count, matrices.length / 16));
+    }
 }

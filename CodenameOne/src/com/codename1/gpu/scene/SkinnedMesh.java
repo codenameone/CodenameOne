@@ -122,6 +122,10 @@ public class SkinnedMesh extends MeshNode {
         // The pose is written into a geometry of this node's own: the source
         // geometry stays in the bind pose, so two skinned nodes that share one
         // glTF mesh each draw their own pose.
+        if (skinned != null) {
+            // a rebind replaces the posed copy; free the old one's GPU buffers
+            skinned.dispose();
+        }
         skinned = new BufferGeometry();
         skinned.setPositions(posed);
         if (bindNormals != null) {

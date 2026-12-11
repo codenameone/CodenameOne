@@ -103,8 +103,10 @@ public class ThreeToCn1 {
         String cls = fqcn.substring(fqcn.lastIndexOf('.') + 1);
         String s = js.replace("\r\n", "\n");
         // JavaScript strings in single quotes are Java strings.
-        s = s.replaceAll("'([^'\\n\\\\]*)'", "\"$1\"");
-        // The view sizes itself; an aspect of 0 follows it.
+        s = singleToDoubleQuotes(s);
+        // The view sizes itself; an aspect of 0 follows it, and a resize
+        // handler's camera.aspect line has nothing left to do.
+        s = s.replaceAll("(?m)^.*camera\\.aspect\\s*=.*innerWidth.*$\\n?", "");
         s = s.replaceAll("(?:window\\.)?innerWidth\\s*/\\s*(?:window\\.)?innerHeight", "0 /* the aspect follows the view */");
         s = s.replaceAll("(?m)^(\\s*)window\\.addEventListener\\s*\\(\\s*\"(resize)\"",
                 "$1// TODO(three-port): delete this resize listener; the view resizes itself\n$1window.addEventListener(\"$2\"");
@@ -440,7 +442,7 @@ public class ThreeToCn1 {
         // const x = new Foo(...)  ->  Foo x = new Foo(...)
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*new\\s+(\\w+)\\b", "$2 $1 = new $2");
         // const x = 1.5 / -2 / expression with numbers only -> float
-        s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*(-?[0-9]+\\s*;)", "int $1 = $2");
+        s = s.replaceAll("\\bconst\\s+(\\w+)\\s*=\\s*(-?[0-9]+\\s*;)", "int $1 = $2");
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*(-?[0-9][0-9.]*\\s*;)", "float $1 = $2");
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*(true|false)\\s*;", "boolean $1 = $2;");
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*(['\"])", "String $1 = $2");
@@ -485,5 +487,65 @@ public class ThreeToCn1 {
             n++;
         }
         return n;
+    }
+
+    /// Rewrites JavaScript single-quoted strings as Java strings, leaving
+    /// double-quoted strings, template literals and comments as they are and
+    /// escaping a double quote inside a converted string.
+    static String singleToDoubleQuotes(String s) {
+        StringBuilder out = new StringBuilder(s.length());
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (c == '/' && i + 1 < s.length() && s.charAt(i + 1) == '/') {
+                int e = s.indexOf('\n', i);
+                e = e < 0 ? s.length() : e;
+                out.append(s, i, e);
+                i = e;
+            } else if (c == '/' && i + 1 < s.length() && s.charAt(i + 1) == '*') {
+                int e = s.indexOf("*/", i + 2);
+                e = e < 0 ? s.length() : e + 2;
+                out.append(s, i, e);
+                i = e;
+            } else if (c == '"' || c == '`') {
+                int e = i + 1;
+                while (e < s.length() && s.charAt(e) != c && s.charAt(e) != '\n') {
+                    e += s.charAt(e) == '\\' ? 2 : 1;
+                }
+                e = Math.min(s.length(), e + 1);
+                out.append(s, i, e);
+                i = e;
+            } else if (c == '\'') {
+                StringBuilder lit = new StringBuilder("\"");
+                int e = i + 1;
+                boolean closed = false;
+                while (e < s.length() && s.charAt(e) != '\n') {
+                    char d = s.charAt(e);
+                    if (d == '\\' && e + 1 < s.length()) {
+                        char n = s.charAt(e + 1);
+                        lit.append(n == '\'' ? "'" : "\\" + n);
+                        e += 2;
+                        continue;
+                    }
+                    if (d == '\'') {
+                        closed = true;
+                        break;
+                    }
+                    lit.append(d == '"' ? "\\\"" : String.valueOf(d));
+                    e++;
+                }
+                if (closed) {
+                    out.append(lit).append('"');
+                    i = e + 1;
+                } else {
+                    out.append(c);
+                    i++;
+                }
+            } else {
+                out.append(c);
+                i++;
+            }
+        }
+        return out.toString();
     }
 }

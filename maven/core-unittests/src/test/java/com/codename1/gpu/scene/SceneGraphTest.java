@@ -351,4 +351,40 @@ class SceneGraphTest {
             assertTrue(t[i] >= -1e-4f, "half torus stays above y = 0");
         }
     }
+
+    @Test
+    void orbitDampingSettlesAndHugePinchesStayFinite() {
+        PerspectiveCamera cam = new PerspectiveCamera();
+        cam.position.set(0f, 0f, 5f);
+        OrbitControls c = new OrbitControls(cam);
+        c.enableDamping = true;
+        c.rotate(50f, 0f);
+        int moving = 0;
+        while (c.update(1f / 60f) && moving < 5000) {
+            moving++;
+        }
+        assertTrue(moving < 200, "damping stops at an epsilon, took " + moving);
+        c.maxDistance = 50f;
+        for (int i = 0; i < 300; i++) {
+            c.dolly(2f);
+            c.update(1f / 60f);
+        }
+        assertEquals(50f, cam.position.length(), 1e-2f);
+        c.dolly(0.5f);
+        c.update(1f / 60f);
+        assertEquals(25f, cam.position.length(), 1e-2f);
+    }
+
+    @Test
+    void raycasterClampsInstanceCountAndTestsThePosedGeometry() {
+        PerspectiveCamera cam = new PerspectiveCamera(50f, 1f, 0.1f, 100f);
+        cam.position.z = 10f;
+        cam.updateMatrixWorld();
+        Raycaster ray = new Raycaster();
+        ray.setFromCamera(0f, 0f, cam, 1f);
+        InstancedMesh im = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 1);
+        im.count = 5;
+        im.updateMatrixWorld();
+        assertEquals(1, ray.intersectObject(im, false).size());
+    }
 }
