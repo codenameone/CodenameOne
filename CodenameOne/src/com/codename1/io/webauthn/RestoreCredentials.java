@@ -122,6 +122,18 @@ public final class RestoreCredentials {
         /// true when the user is now signed in; false when the server refused
         /// the key, which is then deleted from the device
         boolean signIn(String authenticationResponseJson) throws IOException;
+
+        /// Tells the server to forget this installation's restore key, when
+        /// the user signs out. Called before the key is deleted from the
+        /// device, so while the user's session is usually still valid. Without
+        /// it a backup taken before the sign-out still carries a key the
+        /// server accepts.
+        ///
+        /// #### Parameters
+        ///
+        /// - `credentialId`: the key's credential id, base64url, as the
+        ///   registration response named it
+        void revoke(String credentialId) throws IOException;
     }
 
     /// `true` when this device can create and read restore keys.
@@ -381,6 +393,7 @@ public final class RestoreCredentials {
                 return Boolean.FALSE;
             }
             if (op == SIGNED_OUT) {
+                revokeOnServer();
                 clear(n);
                 return Boolean.TRUE;
             }
@@ -407,9 +420,11 @@ public final class RestoreCredentials {
                 return Boolean.FALSE;
             }
             if (!accepted) {
-                // The server no longer knows the key -- the account is gone or
-                // the key was revoked -- so it can never sign anybody in.
-                clear(n);
+                try {
+                    clear(n);
+                } catch (WebAuthnException e) {
+                    Log.p("Could not delete a refused restore key: " + e);
+                }
                 return Boolean.FALSE;
             }
             // This installation has no key of its own yet: the one that signed
@@ -435,7 +450,9 @@ public final class RestoreCredentials {
             if (userId == null || userId.equals(keyUser)) {
                 return false;
             }
-            // Another account signed in without a sign-out in between.
+            // Another account signed in without a sign-out in between. The old
+            // user's session is gone, so the server keeps that key until it
+            // expires it; the device copy goes now.
             clear(n);
         }
         String created = n.createRestoreKey(s.creationOptions(), isCloudBackup());
@@ -444,7 +461,42 @@ public final class RestoreCredentials {
         if (userId != null) {
             Preferences.set(KEY_USER, userId);
         }
+        String id = credentialId(created);
+        if (id != null) {
+            Preferences.set(KEY_ID, id);
+        }
         return true;
+    }
+
+    /// The id of the key this installation registered, kept so sign-out can
+    /// ask the server to revoke it.
+    private static final String KEY_ID = "cn1.restoreKey.id";
+
+    private static String credentialId(String registrationJson) {
+        if (registrationJson == null || !registrationJson.trim().startsWith("{")) {
+            return null;
+        }
+        try {
+            Object id = new JSONParser().parseJSON(new StringReader(registrationJson)).get("id");
+            return id instanceof String ? (String) id : null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /// Best effort: a server that cannot be reached still loses nothing but
+    /// the revocation, and the device key is deleted regardless.
+    private static void revokeOnServer() {
+        String id = Preferences.get(KEY_ID, (String) null);
+        Server s = getServer();
+        if (id == null || s == null) {
+            return;
+        }
+        try {
+            s.revoke(id);
+        } catch (IOException e) {
+            Log.p("Restore key revocation failed: " + e);
+        }
     }
 
     private static void clear(RestoreCredentialsNative n) throws WebAuthnException {
@@ -453,6 +505,7 @@ public final class RestoreCredentials {
         n.clearRestoreKey();
         n.setRestoreKeyRecorded(false);
         Preferences.delete(KEY_USER);
+        Preferences.delete(KEY_ID);
     }
 
     private static final class LogFailure implements com.codename1.util.SuccessCallback<Throwable> {
@@ -527,6 +580,15 @@ public final class RestoreCredentials {
         }
 
         @Override
+        public void revoke(String credentialId) throws IOException {
+            JsonPost r = send("DELETE", "/webauthn/restore/register/" + credentialId, null);
+            if (r.status == 404) {
+                return;
+            }
+            ok(r);
+        }
+
+        @Override
         public boolean signIn(String authenticationResponseJson) throws IOException {
             JsonPost r = post("/login/webauthn/restore", authenticationResponseJson);
             if (r.status == 401) {
@@ -548,16 +610,22 @@ public final class RestoreCredentials {
         }
 
         private JsonPost post(String path, String body) {
+            return send("POST", path, body);
+        }
+
+        private JsonPost send(String method, String path, String body) {
             JsonPost r = new JsonPost();
             r.setUrl(baseUrl + path);
-            r.setPost(true);
-            r.setHttpMethod("POST");
+            r.setPost(body != null);
+            r.setHttpMethod(method);
             r.setContentType("application/json");
             r.addRequestHeader("Accept", "application/json");
             for (String[] h : headers) {
                 r.addRequestHeader(h[0], h[1]);
             }
-            r.setRequestBody(body);
+            if (body != null) {
+                r.setRequestBody(body);
+            }
             r.setFailSilently(true);
             r.setReadResponseForErrors(true);
             r.setDuplicateSupported(true);

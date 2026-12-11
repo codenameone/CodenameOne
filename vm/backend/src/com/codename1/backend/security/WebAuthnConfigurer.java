@@ -131,6 +131,7 @@ import java.util.Map;
 /// |---|---|---|
 /// | `POST /webauthn/restore/register/options` | signed in | answers the options to make a restore key with |
 /// | `POST /webauthn/restore/register` | signed in | stores it, as `/webauthn/register` does |
+/// | `DELETE /webauthn/restore/register/{credentialId}` | signed in, the owner | revokes a restore key on sign-out; 204, or 404 |
 /// | `POST /webauthn/restore/options` | anybody | answers the options of a restore |
 /// | `POST /login/webauthn/restore` | anybody | takes the restore key's answer and signs the user in, as `/login/webauthn` does |
 ///

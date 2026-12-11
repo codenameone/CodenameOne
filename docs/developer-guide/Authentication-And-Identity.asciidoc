@@ -415,7 +415,7 @@ Android meets the requirement with a _restore key_, which Credential Manager cal
 . The user moves to a new device, through a cloud backup or a device-to-device transfer, and the app is installed there with the key.
 . On the first launch the app asks the server for a challenge, Android signs it with the key, and the server checks the signature against the public key it stored and signs the user in.
 . The new installation makes a restore key of its own, so the next move works too.
-. When the user signs out, the app deletes the key, so that a user who signed out isn't signed back in on their next device.
+. When the user signs out, the app asks the server to revoke the key and deletes it from the device, so that a user who signed out isn't signed back in on their next device.
 
 `com.codename1.io.webauthn.RestoreCredentials` does every step on the device. The server half is either a Codename One backend, which needs one line of setup, or a few endpoints on your own server.
 
@@ -438,6 +438,10 @@ Skip the restore when the app already has a session. A user who signed in a minu
 
 Call `RestoreCredentials.signedIn()` after your own sign-in succeeds and `RestoreCredentials.signedOut()` when the user signs out. The first `signedIn()` on an installation makes the key; every later one returns at once without contacting the server, because a marker in Android's no-backup directory records that this installation already has a key. The marker isn't backed up, so a restored installation makes a key of its own.
 
+`signedOut()` first asks the server to revoke this installation's key, then deletes it from the device. Call it while the user's session on the server is still valid, before your own sign-out ends it, because revoking needs that session. If the revoke fails, for example with no network, the device key is deleted anyway. The server then still accepts that key from a backup taken before the sign-out, until the server deletes it.
+
+A session that ends without the user signing out, such as a refresh token the provider refused, isn't a sign-out: the key stays, so the user is still restored on their next device.
+
 When another account can sign in without a sign-out in between, call `signedIn(userId)` with a stable id of the user, such as the subject of an ID token. A key made for a different user is then deleted and a new one made, so the next device restores the user who's signed in now, not the one before.
 
 These sign-in APIs make the calls for you, the last two with the user's id:
@@ -447,7 +451,7 @@ These sign-in APIs make the calls for you, the last two with the user's id:
 | API | Counts as signed in | Counts as signed out
 | `Login` and its subclasses (`GoogleConnect`, `FacebookConnect`, `Auth0Connect`) | The access token is stored | `doLogout()`
 | `FirebaseAuth` | A session is persisted, after sign-in or a refresh | `signOut()`
-| `OidcClient` | Tokens are handed to the token listener | `clearStoredTokens()`
+| `OidcClient` | Tokens are handed to the token listener | `clearStoredTokens()`, and `OidcRequestAuthorizer.signOut()`; not a session that ended because a refresh was refused
 |===
 
 Until the app calls `setServer`, these calls do nothing at all, so an app that doesn't use restore keys sees no change in behaviour and makes no extra requests.
@@ -480,7 +484,7 @@ The restore requests arrive without a CSRF token, because an app has no page to 
 
 ===== Any other server
 
-Any other server implements `RestoreCredentials.Server`, four methods that each send or receive the JSON the WebAuthn specification defines:
+Any other server implements `RestoreCredentials.Server`, five methods that each send or receive the JSON the WebAuthn specification defines:
 
 [source,java,role=cn1-no-try]
 ----
@@ -494,6 +498,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/R
 | `register(json)` | Verifies the `RegistrationResponseJSON` against that challenge and stores the public key, marked as a restore key.
 | `requestOptions()` | For anyone, answers `PublicKeyCredentialRequestOptionsJSON` with a fresh challenge and an empty `allowCredentials`.
 | `signIn(json)` | Verifies the `AuthenticationResponseJSON` against the challenge and a stored restore key, and signs the user in. Answer `false` for a key you don't know or no longer accept; the device then deletes it.
+| `revoke(credentialId)` | For the signed-in user, deletes the restore key with that credential id (base64url). Called on sign-out.
 |===
 
 A WebAuthn library verifies these the way it verifies a passkey, with three things to change:

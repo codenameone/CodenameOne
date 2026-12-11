@@ -1985,7 +1985,13 @@ include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/s
 | `POST /webauthn/restore/register` | Signed in | Stores the new restore key
 | `POST /webauthn/restore/options` | Anybody | Answers the options of a restore
 | `POST /login/webauthn/restore` | Anybody | Checks the restore key's answer and signs the user in
+| `DELETE /webauthn/restore/register/{credentialId}` | Signed in, the owner | Revokes a restore key; the app calls it on sign-out
 |===
+
+The example leaves the restore requests out of the CSRF check, the `DELETE`
+included, because the app has no page to read a token from. The most a forged
+`DELETE` from another site can do is revoke a restore key, which costs the user
+the restore on their next device and nothing else.
 
 The app's side is `RestoreCredentials`, described in
 <<zero-tap-sign-in-restoration>>.

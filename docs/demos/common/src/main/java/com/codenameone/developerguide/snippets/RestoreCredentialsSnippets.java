@@ -114,6 +114,10 @@ public class RestoreCredentialsSnippets {
                 return Rest.post(SERVER + "/restore/options").getAsString().getResponseData();
             }
 
+            public void revoke(String credentialId) {
+                Rest.delete(SERVER + "/restore-key/" + credentialId).getAsString();
+            }
+
             public boolean signIn(String authenticationResponseJson) {
                 return Rest.post(SERVER + "/restore").jsonContent()
                         .body(authenticationResponseJson).getAsString().getResponseCode() == 200;

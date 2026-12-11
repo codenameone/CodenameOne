@@ -54,6 +54,7 @@ public class RestoreCredentialsTest extends UITestBase {
         boolean recorded;
         boolean clearFails;
         String key;
+        String registration = "registration";
 
         public boolean isSupported() {
             return supported;
@@ -74,7 +75,7 @@ public class RestoreCredentialsTest extends UITestBase {
         public synchronized String createRestoreKey(String json, boolean cloudBackup) {
             calls.add("create " + json + " backup=" + cloudBackup);
             key = "key";
-            return "registration";
+            return registration;
         }
 
         public synchronized String getRestoreKey(String json) {
@@ -122,6 +123,10 @@ public class RestoreCredentialsTest extends UITestBase {
             return "request-options";
         }
 
+        public synchronized void revoke(String credentialId) {
+            calls.add("revoke " + credentialId);
+        }
+
         public synchronized boolean signIn(String json) throws IOException {
             calls.add("signIn " + json);
             return accepts;
@@ -136,6 +141,7 @@ public class RestoreCredentialsTest extends UITestBase {
         device = new FakeDevice();
         server = new FakeServer();
         com.codename1.io.Preferences.delete("cn1.restoreKey.user");
+        com.codename1.io.Preferences.delete("cn1.restoreKey.id");
         WebAuthnClient.setProvider(device);
         RestoreCredentials.setServer(server);
         RestoreCredentials.setCloudBackup(true);
@@ -227,6 +233,23 @@ public class RestoreCredentialsTest extends UITestBase {
         device.clearFails = true;
         awaitError(RestoreCredentials.signedOut());
         assertTrue(device.recorded);
+    }
+
+    @Test
+    public void signOutRevokesTheKeyOnTheServer() throws Exception {
+        device.registration = "{\"id\":\"k1\"}";
+        await(RestoreCredentials.signedIn());
+        await(RestoreCredentials.signedOut());
+        assertTrue(server.calls.contains("revoke k1"));
+        assertTrue(device.calls.contains("clear"));
+    }
+
+    @Test
+    public void aRefusedKeyThatCannotBeDeletedStillAnswersFalse() throws Exception {
+        device.key = "revoked";
+        device.clearFails = true;
+        server.accepts = false;
+        assertFalse(await(RestoreCredentials.restore()));
     }
 
     @Test

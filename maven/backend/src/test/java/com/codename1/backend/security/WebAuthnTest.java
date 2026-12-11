@@ -514,6 +514,15 @@ class WebAuthnTest {
             assertEquals("302 /login/mfa", pending.status + " " + pending.header("Location"));
             assertTrue(refusals.isEmpty(), refusals.toString());
         }
+        // Signing out revokes the key: the device asks the server to forget it,
+        // and a backup taken before then no longer signs anybody in.
+        try (SecuredServer server = startWithMfa(totp, false)) {
+            assertEquals(200, restore(server, restoreKey).status);
+            assertEquals(204, server.call("DELETE", "/webauthn/restore/register/"
+                    + Base64Url.encode(restoreKey.credentialId()), null, null).status);
+            server.post("/logout", "");
+            assertEquals(401, restore(server, restoreKey).status);
+        }
     }
 
     @Test

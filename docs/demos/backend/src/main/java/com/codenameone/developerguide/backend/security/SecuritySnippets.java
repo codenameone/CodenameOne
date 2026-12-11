@@ -313,7 +313,8 @@ http.csrf(csrf -> csrf.ignoringRequestMatchers(
 http.csrf(csrf -> csrf.ignoringRequestMatchers(
                 AntPathRequestMatcher.antMatcher("POST", "/webauthn/**"),
                 AntPathRequestMatcher.antMatcher("POST", "/login/webauthn"),
-                AntPathRequestMatcher.antMatcher("POST", "/login/webauthn/restore")))
+                AntPathRequestMatcher.antMatcher("POST", "/login/webauthn/restore"),
+                AntPathRequestMatcher.antMatcher("DELETE", "/webauthn/restore/register/*")))
     .webAuthn(passkeys -> passkeys
             .rpId("example.com")
             .allowedOrigins("https://example.com",

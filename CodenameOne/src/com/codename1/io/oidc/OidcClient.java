@@ -757,9 +757,17 @@ public final class OidcClient {
     /// proper sign-out. The returned resource completes after earlier saves and
     /// this clear finish, so a delayed save cannot restore the cleared session.
     public AsyncResource<Boolean> clearStoredTokens() {
-        tokensChanged(null);
         // A signed-out user must not be signed back in on their next device.
         com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(false);
+        return dropStoredTokens();
+    }
+
+    /// Clears the stored tokens without counting it as a sign-out: the session
+    /// ended (a refresh was refused, the tokens expired), the user did not
+    /// sign out, so the restore key stays and still restores them on a new
+    /// device.
+    AsyncResource<Boolean> dropStoredTokens() {
+        tokensChanged(null);
         return queueStoreWrite(null);
     }
 

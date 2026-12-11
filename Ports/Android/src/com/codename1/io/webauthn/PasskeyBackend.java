@@ -90,7 +90,8 @@ public interface PasskeyBackend {
     ///   device has no restore key
     void getRestore(Activity activity, String optionsJson, Result result);
 
-    /// Deletes the restore key, and the app's other Credential Manager state.
+    /// Deletes the restore key, and nothing else of the app's Credential
+    /// Manager state.
     /// Called on the UI thread.
     ///
     /// #### Parameters
