@@ -1,5 +1,6 @@
 """Offline checks of release-testflight.py: python3 -m unittest discover -s scripts/cn1-device-runtime/store"""
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -25,11 +26,14 @@ class StampTest(unittest.TestCase):
         self.assertEqual("k=p\\1$&\n", out)
 
     def test_committed_settings_carry_every_release_key(self):
-        values = rt.release_settings("7.0.290", 2, "/c.p12", "pw", "/p.mobileprovision")
+        values = rt.release_settings("7.0.290", "/c.p12", "pw", "/p.mobileprovision")
         out = rt.stamp(rt.SETTINGS.read_text(encoding="utf-8"), values)
         for key, value in values.items():
             self.assertEqual(1, out.count("\n" + key + "="), key)
             self.assertIn("\n%s=%s\n" % (key, value), out)
+        self.assertEqual("7.0.290", values["codename1.arg.ios.bundleVersion"])
+        # The build client parses codename1.version as a float.
+        self.assertNotIn("codename1.version", values)
 
     def test_release_versions_only(self):
         self.assertTrue(rt.VERSION.match("7.0.290"))
@@ -116,6 +120,58 @@ class AwaitBuildTest(unittest.TestCase):
         with self.assertRaises(rt.ReleaseFailure) as ctx:
             self.run_await(pages, False, timeout=120)
         self.assertIn("still 'in-progress'", str(ctx.exception))
+
+
+class SubmissionTest(unittest.TestCase):
+    """submit_to_testflight / await_submission against scripted console replies."""
+
+    def setUp(self):
+        self.clock = FakeClock()
+        self.sent = []
+        self.replies = []
+        self.saved = (rt.cloud.fetch, rt.time.time, rt.time.sleep)
+
+        def fetch(_opener, url, data=None, headers=None):
+            self.sent.append((url, data))
+            status, body = self.replies[min(len(self.sent), len(self.replies)) - 1]
+            return status, json.dumps(body).encode(), {}, url
+
+        rt.cloud.fetch, rt.time.time, rt.time.sleep = fetch, self.clock.time, self.clock.sleep
+
+    def tearDown(self):
+        rt.cloud.fetch, rt.time.time, rt.time.sleep = self.saved
+
+    def test_submit_asks_for_a_testflight_upload_of_that_build(self):
+        self.replies = [(202, {"id": "sub1", "status": "pending"})]
+        self.assertEqual("sub1", rt.submit_to_testflight(None, "https://x", "b42"))
+        url, data = self.sent[0]
+        self.assertTrue(url.endswith("/api/v2/console/builds/b42/submit"))
+        body = json.loads(data)
+        self.assertEqual(("APPLE", "BETA", "ios"),
+                         (body["store"], body["destination"], body["applePlatform"]))
+
+    def test_a_refused_submit_fails_with_the_status(self):
+        self.replies = [(403, {"error": "tier"})]
+        with self.assertRaises(rt.ReleaseFailure) as ctx:
+            rt.submit_to_testflight(None, "https://x", "b42")
+        self.assertIn("HTTP 403", str(ctx.exception))
+
+    def test_waits_while_pending(self):
+        other = {"id": "old", "status": "submitted"}
+        self.replies = [(200, {"submissions": [{"id": "s", "status": "pending"}, other]}),
+                        (200, {"submissions": [{"id": "s", "status": "submitted"}, other]})]
+        self.assertEqual("submitted", rt.await_submission(None, "https://x", "s", 600)["status"])
+
+    def test_an_error_is_returned_for_the_caller_to_report(self):
+        self.replies = [(200, {"submissions": [{"id": "s", "status": "error",
+                                                "errorMessage": "ITMS-90683"}]})]
+        self.assertEqual("error", rt.await_submission(None, "https://x", "s", 600)["status"])
+
+    def test_pending_forever_times_out(self):
+        self.replies = [(200, {"submissions": [{"id": "s", "status": "pending"}]})]
+        with self.assertRaises(rt.ReleaseFailure) as ctx:
+            rt.await_submission(None, "https://x", "s", 120)
+        self.assertIn("still 'pending'", str(ctx.exception))
 
 
 class EnvironmentTest(unittest.TestCase):

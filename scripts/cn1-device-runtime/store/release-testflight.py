@@ -4,19 +4,17 @@
 Run by the release workflow once a Codename One release is on the repository,
 so every release ships an Instant build of the same version:
 
-* CFBundleShortVersionString (codename1.version) is the release version.
-  CFBundleVersion (ios.bundleVersion) is the workflow run attempt: App Store
-  Connect needs a build number unique only within one version, and a re-run of
-  the same tag (after an upload that timed out, or an expired profile) must
-  still be accepted -- reusing the version as the build number made every
-  re-run a refused duplicate. This replaces hand-bumping it per upload.
+* CFBundleVersion (ios.bundleVersion) is the release version, which is unique
+  per release. codename1.version stays the app's own: the build client parses
+  it as a float and refuses a three-part number.
 * The app is built against that release (-Dcn1.version / -Dcn1.plugin.version
   override the pom's pin), never a snapshot.
-* The cloud build uploads it because the settings carry ios.testFlight=true.
-  The server records the upload as a build of its own, "App Store upload:
-  <app>", whose artifact is __submission_ok__ only when App Store Connect
-  accepted it. This script waits for that, not just for the archive: an
-  archive that built but never reached TestFlight is a failed release step.
+* The build cloud does not upload on ios.testFlight=true alone; a finished
+  build goes to TestFlight when the console's submit is called on it
+  (POST /api/v2/console/builds/<id>/submit, store APPLE, destination BETA).
+  This script makes that call and waits for the submission record to read
+  "submitted": an archive that built but never reached TestFlight is a failed
+  release step.
 
 Releasing a TestFlight build to testers or to the store stays a human decision
 in App Store Connect.
@@ -33,6 +31,7 @@ headless way and no long-lived build token sits in the secrets.
 """
 import argparse
 import base64
+import json
 import os
 import re
 import sys
@@ -54,6 +53,7 @@ cloud.SENSITIVE_ENV = cloud.SENSITIVE_ENV + (
 
 SETTINGS = APP / "common" / "codenameone_settings.properties"
 APP_NAME = "Codename One Instant"
+# The upload job SubmissionService enqueues is a build of its own, named so.
 UPLOAD_PREFIX = "App Store upload:"
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 # With LAUNCH_TIMEOUT for the submit these stay inside the job's 200 minutes,
@@ -86,10 +86,12 @@ def stamp(text, values):
     return text
 
 
-def release_settings(version, build, p12, p12_password, provision):
+def release_settings(version, p12, p12_password, provision):
+    # The release goes in ios.bundleVersion (CFBundleVersion), which takes a
+    # three-part number. codename1.version is left as the app's own: the build
+    # client parses it as a float, so "7.0.289" fails before anything is sent.
     return {
-        "codename1.version": version,
-        "codename1.arg.ios.bundleVersion": str(build),
+        "codename1.arg.ios.bundleVersion": version,
         "codename1.arg.ios.testFlight": "true",
         "codename1.ios.release.certificate": str(p12),
         "codename1.ios.release.certificatePassword": p12_password,
@@ -138,12 +140,45 @@ def await_build(opener, base, known, want_upload, timeout, interval=30):
                          f"'{seen.get('status')}' after {timeout}s")
 
 
+def submit_to_testflight(opener, base, build_id):
+    """Ask the build cloud to upload a finished build to TestFlight.
+
+    The ios.testFlight hint does nothing on the build cloud: it uploads a build
+    only when the console's "submit" is used on it (or, for an Enterprise
+    account, from a zero-touch config). This is that call.
+    """
+    body = json.dumps({"store": "APPLE", "destination": "BETA",
+                       "releaseNotes": "", "applePlatform": "ios"}).encode()
+    status, reply, _, _ = cloud.fetch(
+        opener, f"{base}/api/v2/console/builds/{build_id}/submit", data=body,
+        headers={"Content-Type": "application/json", "Accept": "application/json"})
+    if status not in (200, 201, 202):
+        raise ReleaseFailure(f"submitting build {build_id} to TestFlight returned HTTP {status}: "
+                             f"{reply[:300].decode('utf-8', 'replace')}")
+    return json.loads(reply)["id"]
+
+
+def await_submission(opener, base, submission_id, timeout, interval=30):
+    """The submission record once it leaves "pending"."""
+    deadline = time.time() + timeout
+    record = None
+    while time.time() < deadline:
+        status, reply, _, _ = cloud.fetch(opener, f"{base}/api/v2/console/submissions",
+                                          headers={"Accept": "application/json"})
+        if status == 200:
+            for r in json.loads(reply).get("submissions") or []:
+                if r.get("id") == submission_id:
+                    record = r
+            if record and (record.get("status") or "").lower() != "pending":
+                return record
+        time.sleep(interval)
+    raise ReleaseFailure(f"the TestFlight submission {submission_id} was still "
+                         f"'{record and record.get('status')}' after {timeout}s")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("version", help="the Codename One release, e.g. 7.0.290")
-    parser.add_argument("--build-number", type=int,
-                        default=int(os.environ.get("GITHUB_RUN_ATTEMPT", "1") or "1"),
-                        help="CFBundleVersion; the run attempt by default")
     parser.add_argument("--base", default="https://cloud.codenameone.com")
     args = parser.parse_args()
     version = args.version.strip()
@@ -168,7 +203,7 @@ def main():
         os.chmod(p12, 0o600)
         try:
             SETTINGS.write_text(stamp(original, release_settings(
-                version, args.build_number, p12, p12_password, provision)), encoding="utf-8")
+                version, p12, p12_password, provision)), encoding="utf-8")
 
             opener, _ = cloud.build_opener()
             log(f"signing in to {base}")
@@ -199,15 +234,14 @@ def main():
     if (build.get("status") or "").lower() != "success":
         raise ReleaseFailure(f"the iOS build {build.get('id')} finished as "
                              f"'{build.get('status')}': {build.get('message') or 'no message'}")
-    log(f"iOS build {build.get('id')} succeeded; waiting for the TestFlight upload")
+    log(f"iOS build {build.get('id')} succeeded; submitting it to TestFlight")
 
-    upload = await_build(opener, base, known, True, UPLOAD_TIMEOUT)
-    files = {a.get("file") for a in upload.get("artifacts") or []}
-    if (upload.get("status") or "").lower() != "success" or "__submission_ok__" not in files:
-        raise ReleaseFailure(f"the TestFlight upload {upload.get('id')} finished as "
-                             f"'{upload.get('status')}': {upload.get('message') or 'no message'}")
-    log(f"{APP_NAME} {version} is on TestFlight (upload {upload.get('id')})")
-
+    submission = submit_to_testflight(opener, base, build.get("id"))
+    record = await_submission(opener, base, submission, UPLOAD_TIMEOUT)
+    if (record.get("status") or "").lower() != "submitted":
+        raise ReleaseFailure(f"the TestFlight submission {submission} finished as "
+                             f"'{record.get('status')}': {record.get('errorMessage') or 'no message'}")
+    log(f"{APP_NAME} {version} is on TestFlight (submission {submission})")
 
 if __name__ == "__main__":
     try:
