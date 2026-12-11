@@ -42,4 +42,12 @@ class ScreenMeasurerLineHeightTest {
         assertEquals(122, ScreenMeasurer.lineHeight(122, 100), 0.001f);
         assertEquals(115, ScreenMeasurer.lineHeight(115, 100), 0.001f);
     }
+
+    @Test
+    void theGapGoesAboveTheTextAsInAppKit() {
+        // NSLayoutManager: Helvetica Light at 100 reports ascent 77, descent 23, and sets
+        // its baseline 97 down a 120 line
+        assertEquals(97, ScreenMeasurer.lineAscent(77, 100, 100), 0.001f);
+        assertEquals(96, ScreenMeasurer.lineAscent(96, 122, 100), 0.001f);
+    }
 }

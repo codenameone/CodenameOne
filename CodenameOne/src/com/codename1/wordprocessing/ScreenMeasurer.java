@@ -212,14 +212,36 @@ public class ScreenMeasurer implements Measurer {
 
     @Override
     public float ascent(TextStyle style) {
-        return measuring(style, style.size).getAscent() / (float) PIXELS_PER_POINT;
+        Font f = measuring(style, style.size);
+        return lineAscent(f.getAscent(), f.getHeight(), style.size * PIXELS_PER_POINT)
+                / PIXELS_PER_POINT;
     }
 
     @Override
     public float descent(TextStyle style) {
         Font f = measuring(style, style.size);
-        return lineHeight(f.getHeight(), style.size * PIXELS_PER_POINT) / PIXELS_PER_POINT
-                - f.getAscent() / (float) PIXELS_PER_POINT;
+        return (f.getHeight() - f.getAscent()) / (float) PIXELS_PER_POINT;
+    }
+
+    /// The ascent a line of a font is laid out with: the reported ascent plus whatever gap
+    /// `lineHeight` adds. AppKit puts that gap above the text, not below it: an
+    /// `NSLayoutManager` sets Helvetica Light at 100 on a 120 line with its baseline at 97,
+    /// where the font reports an ascent of 77. Adding the gap under the descent instead left
+    /// the text a sixth of a line high in its box, and the box's first line with it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ascent`: the ascent the font reports, in pixels
+    ///
+    /// - `height`: the height the font reports, in pixels
+    ///
+    /// - `size`: the font size, in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the ascent in pixels
+    static float lineAscent(float ascent, float height, float size) {
+        return ascent + lineHeight(height, size) - height;
     }
 
     /// The height of a line of a font, from the height the platform reports. A font whose
