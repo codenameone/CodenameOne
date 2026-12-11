@@ -42,7 +42,13 @@ final class GuardText {
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
             char c;
-            if (ch >= 0xD800 && ch <= 0xDBFF && i + 1 < s.length()) {
+            if (ch >= 0xD800 && ch <= 0xDFFF && !(ch <= 0xDBFF && i + 1 < s.length()
+                    && s.charAt(i + 1) >= 0xDC00 && s.charAt(i + 1) <= 0xDFFF)) {
+                // A lone surrogate is invisible; dropping it must not take
+                // the next character with it ("ign\ud800ore").
+                continue;
+            }
+            if (ch >= 0xD800 && ch <= 0xDBFF) {
                 // Mathematical alphanumerics (U+1D400..U+1D7FF) are bold,
                 // italic and script Latin letters: fold each to its letter.
                 int cp = 0x10000 + ((ch - 0xD800) << 10) + (s.charAt(i + 1) - 0xDC00);
@@ -120,7 +126,11 @@ final class GuardText {
             + "gggghhhhiiiiiiiiii  jjkkkllllll  llnnnnnn nnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzz ";
 
     static char foldChar(char c) {
-        if (c >= 0xC0 && c < 0x180 && c != 0xD7 && c != 0xF7) {
+        if (c == 0x17F) {
+            c = 's';
+        } else if (c == 0x13F || c == 0x140) {
+            c = 'l';
+        } else if (c >= 0xC0 && c < 0x180 && c != 0xD7 && c != 0xF7) {
             char base = LATIN_BASE.charAt(c - 0xC0);
             if (base != ' ') {
                 c = base;

@@ -284,14 +284,18 @@ public final class GuardRules {
                     if (where == null) {
                         where = positions(folded, compact.length());
                     }
-                    // Accepted only when the letters really were pulled apart:
-                    // the span holds more spaces than the phrase has, and
-                    // starts on a word. "the filesystem prompt" compacts to
-                    // "...systemprompt" too, from inside a word.
+                    // Accepted when the span starts on a word and its spacing
+                    // is not the phrase's own: pulled apart ("i g n o r e"),
+                    // written solid ("ignoreallprevious") or partly joined.
+                    // With the phrase's own spacing the folded match above
+                    // already had its chance, so what is left is a word that
+                    // only continues the phrase ("the system promptly"), and
+                    // a match from inside a word ("the filesystem prompt")
+                    // fails the start test.
                     int from = where[at];
                     int to = where[at + c.length() - 1];
                     if (folded.charAt(from - 1) == ' '
-                            && spaces(folded, from, to) > spaces(f, 0, f.length() - 1) - 2) {
+                            && spaces(folded, from, to) != spaces(f, 0, f.length() - 1) - 2) {
                         return p;
                     }
                     at = compact.indexOf(c, at + 1);
