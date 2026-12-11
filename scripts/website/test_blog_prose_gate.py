@@ -105,6 +105,20 @@ class TruncatedGuideSnippetTest(unittest.TestCase):
         text = "```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n````\n"
         self.assertEqual(1, len(self._find(text)))
 
+    def test_indented_fence_is_still_checked(self):
+        text = "   ```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n   ```\n"
+        self.assertEqual(1, len(self._find(text)))
+
+    def test_four_space_indent_is_not_a_fence(self):
+        text = "    ```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n    ```\n"
+        self.assertEqual([], self._find(text))
+
+    def test_dropped_repeated_line_is_reported(self):
+        tags = {"deployment.txt#caddy": ["a.example {", "handle /x {", "reverse_proxy :8080", "}", "}"]}
+        text = "```text\na.example {\nhandle /x {\nreverse_proxy :8080\n}\n```\n"
+        found = blog_prose_gate.run_truncated_guide_snippets(text, "post.md", tags)
+        self.assertEqual(1, len(found))
+
     def test_whole_nested_snippet_passes(self):
         tags = dict(self.TAGS)
         tags["deployment.txt#service"] = ["[Service]", "ExecStart=/opt/app", "Restart=on-failure"]

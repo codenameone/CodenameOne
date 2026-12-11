@@ -13,7 +13,7 @@ import syndicate_blog_posts
 from syndicate_blog_posts import Post, State, select_candidate
 from dataclasses import replace
 from syndicate_foojay_posts import (
-    UPSTREAM, accepts, figure_grids_to_galleries, foojay_description, galleries, prune_related, related_posts,
+    UPSTREAM, accepts, figure_grids_to_galleries, publishable_image, foojay_description, galleries, prune_related, related_posts,
     render_body, build_bundle, fork_missing_upstream_workflow_commit, main, pr_result, read_image, submit_bundle,
 )
 
@@ -183,6 +183,33 @@ class FoojayEditorialTest(unittest.TestCase):
         index = b'---\nrelated_posts: ["linked", "server"]\ncanonical: "c"\n---\n'
         self.assertEqual(b'---\nrelated_posts: ["server"]\ncanonical: "c"\n---\n', prune_related(index, {"server"}))
         self.assertEqual(b'---\ncanonical: "c"\n---\n', prune_related(index, set()))
+
+
+class ImageHandlingTest(unittest.TestCase):
+    def test_exif_orientation_is_applied(self):
+        from io import BytesIO
+        from PIL import Image
+        img = Image.new("RGB", (2000, 1000), (200, 10, 10))
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        out = BytesIO()
+        img.save(out, "JPEG", exif=exif)
+        _name, data = publishable_image("p.jpg", out.getvalue())
+        self.assertEqual((800, 1600), Image.open(BytesIO(data)).size)
+
+    def test_opener_sharing_cover_file_name_is_kept_and_tables_untouched(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "blog").mkdir()
+            (root / "other").mkdir()
+            (root / "blog/cover.jpg").write_bytes(JPEG)
+            (root / "other/cover.jpg").write_bytes(JPEG)
+            p = replace(post(), body="![Diagram](/other/cover.jpg)\n\nText.\n\n"
+                        "| Link | What |\n|---|---|\nhttps://example.com/docs | Documentation\n\n"
+                        "![Cover](/blog/cover.jpg)\n")
+            text = build_bundle(p, [], TODAY, root)["draft/friday/index.md"].decode()
+        self.assertIn("Diagram", text)
+        self.assertIn("https://example.com/docs | Documentation", text)
 
 
 class DeveloperGuideImageTest(unittest.TestCase):

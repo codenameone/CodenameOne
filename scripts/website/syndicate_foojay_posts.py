@@ -76,6 +76,10 @@ def render_body(post: Post, posts: list[Post], today: dt.date) -> str:
     return _WEEKLY_SECTION_RE.sub("", body)
 
 
+def absolutize_url(url: str) -> str:
+    return urllib.parse.urljoin("https://www.codenameone.com/", url.strip())
+
+
 def foojay_description(text: str) -> str:
     """Whole sentences under Foojay's 160 character limit, never a cut one.
 
@@ -196,7 +200,7 @@ def publishable_image(name: str, data: bytes) -> tuple[str, bytes]:
     if not name.lower().endswith((".png", ".jpg", ".jpeg")):
         return name, data
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
     except ImportError:
         return name, data
     try:
@@ -204,9 +208,16 @@ def publishable_image(name: str, data: bytes) -> tuple[str, bytes]:
         img.load()
     except (OSError, ValueError, Image.DecompressionBombError):
         return name, data  # read_image and the cover checks judge the bytes
+    # Re-encoding drops the EXIF orientation tag, so a phone photo would
+    # come out sideways unless the pixels are rotated first.
+    rotated = ImageOps.exif_transpose(img)
+    turned = rotated is not img
+    if turned:
+        img.close()
+        img = rotated
     with img:
         to_jpeg = name.lower().endswith(".png") and len(data) > PNG_TO_JPEG_BYTES
-        if max(img.size) <= MAX_IMAGE_EDGE and not to_jpeg:
+        if max(img.size) <= MAX_IMAGE_EDGE and not to_jpeg and not turned:
             return name, data
         if max(img.size) > MAX_IMAGE_EDGE:
             img.thumbnail((MAX_IMAGE_EDGE, MAX_IMAGE_EDGE), Image.LANCZOS)
@@ -292,11 +303,13 @@ def build_bundle(post: Post, posts: list[Post], today: dt.date,
     # would show it twice.
     opener = body.lstrip("\n").split("\n", 1)
     first = _LONE_IMAGE_RE.match(opener[0])
-    if first and Path(urllib.parse.urlsplit(first.group(2)).path).name == Path(urllib.parse.urlsplit(post.cover_image).path).name:
+    # Whole URLs: another picture can share the cover's file name.
+    if first and absolutize_url(first.group(2)) == absolutize_url(post.cover_image):
         body = opener[1] if len(opener) > 1 else ""
     # Leave code examples alone; URLs there are source code, not image assets.
     fence: str | None = None
     lines = []
+    in_gallery = False
     for line in body.splitlines():
         marker = re.match(r"^\s*(`{3,}|~{3,})", line)
         if marker:
@@ -310,7 +323,12 @@ def build_bundle(post: Post, posts: list[Post], today: dt.date,
         if fence is None:
             line = IMAGE_RE.sub(lambda m: m[1] + bundle_image(m[2]) + m[3], line)
             line = HTML_IMAGE_RE.sub(lambda m: m[1] + bundle_image(m[2]) + m[3], line)
-            gallery_line = re.match(r"^(https?://\S+)( \|.*)$", line)
+            if line.startswith("{{< gallery"):
+                in_gallery = True
+            elif line.startswith("{{< /gallery"):
+                in_gallery = False
+            # Only inside a gallery: a table row can start with a URL too.
+            gallery_line = in_gallery and re.match(r"^(https?://\S+)( \|.*)$", line)
             if gallery_line:
                 line = bundle_image(gallery_line.group(1)) + gallery_line.group(2)
             if re.match(r"^#\s", line):

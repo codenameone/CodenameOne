@@ -337,7 +337,8 @@ def run_developer_guide_anchor_links(text, rel, anchors):
 SNIPPET_ROOT = "docs/demos/common/src/main/snippets/developer-guide"
 _TAG_START_RE = re.compile(r"tag::([\w.-]+)\[\]")
 _TAG_END_RE = re.compile(r"end::([\w.-]+)\[\]")
-_FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})[ \t]*([\w+#.-]*)")
+# CommonMark allows up to three spaces before a fence; four is indented code.
+_FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*([\w+#.-]*)")
 
 
 def _fenced_blocks(text):
@@ -436,12 +437,18 @@ def run_truncated_guide_snippets(text, rel, tags):
         block = [n for n in (_snippet_lines(l) for l in content.splitlines()) if n]
         if len(block) < 3:
             continue
-        block_set = set(block)
+        block_count = collections.Counter(block)
         # A whole snippet can sit inside a bigger one (a tag nested in
         # another), so a block that copies ANY snippet whole is complete; only
         # otherwise is it held to the closest snippet it is a part of.
-        candidates = [(name, [l for l in body if l not in block_set])
-                      for name, body in tags.items() if block_set <= set(body)]
+        # Counted, not as sets: a Caddyfile closes two blocks with "}", and a
+        # copy that drops one of them is not whole.
+        candidates = []
+        for name, body in tags.items():
+            body_count = collections.Counter(body)
+            if block_count - body_count:
+                continue
+            candidates.append((name, list((body_count - block_count).elements())))
         if not candidates or any(not missing for _name, missing in candidates):
             continue
         name, missing = min(candidates, key=lambda c: len(c[1]))
