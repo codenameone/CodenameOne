@@ -421,14 +421,14 @@ Android meets the requirement with a _restore key_, which Credential Manager cal
 
 ==== Adding it to an app
 
-There are three places to touch: `init(Object)` names the server, `onReady(boolean)` restores, and your sign-in and sign-out code tells `RestoreCredentials` what happened. Here they are together in one app:
+There are three places to touch: `init(Object)` names the server, `onReady(boolean)` restores, and your sign-in and sign-out code tells `RestoreCredentials` what happened. This app does all three:
 
 [source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/RestoreCredentialsSnippets.java[tag=restore-credentials-lifecycle,indent=0]
 ----
 
-Restore in `onReady(boolean)`, not in `start()` or `runApp()`. `Lifecycle` calls `onReady` as a task of its own after `start()` has returned (see <<LifecycleNoBlocking>>), so the first form is already showing and the answer can replace it with the signed-in form or the sign-in form. Only the first launch needs it: on a resume, `firstLaunch` is `false` and the user is still signed in, or isn't, exactly as before.
+Restore in `onReady(boolean)`, not in `start()` or `runApp()`. `Lifecycle` calls `onReady` as a task of its own after `start()` has returned (see <<LifecycleNoBlocking>>), so the first form is already showing and the answer can replace it with the signed-in form or the sign-in form. Only the first launch needs it: when the app comes back to the foreground, `firstLaunch` is `false` and the user is still signed in, or isn't, exactly as before.
 
 Skip the restore when the app already has a session. A user who signed in a minute ago doesn't need restoring, and a restore every launch costs the server two requests for nothing. Ask the server, as the example does, or check a stored token the server still accepts. Don't trust a flag in `Preferences` or `Storage` alone: Android's backup copies app data to the new device, so the flag says signed in there too while the server session it stood for stayed behind.
 
@@ -442,7 +442,7 @@ Call `RestoreCredentials.signedIn()` after your own sign-in succeeds and `Restor
 
 A session that ends without the user signing out, such as a refresh token the provider refused, isn't a sign-out: the key stays, so the user is still restored on their next device.
 
-When another account can sign in without a sign-out in between, call `signedIn(userId)` with a stable id of the user, such as the subject of an ID token. A key made for a different user is then deleted and a new one made, so the next device restores the user who's signed in now, not the one before.
+When another account can sign in without signing out first, call `signedIn(userId)` with a stable id of the user, such as the subject of an ID token. A key made for a different user is then deleted and a new one made, so the next device restores the user who's signed in now, not the one before.
 
 These sign-in APIs make the calls for you, the last two with the user's id:
 
