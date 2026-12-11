@@ -39,6 +39,7 @@ import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -90,6 +91,7 @@ class WebSocketServerTest {
         }, null, new HttpServer.WebSocketRoutes() {
             public void register(HttpServer.WebSocketRegistry registry) {
                 registry.route("/echo", echo);
+                registry.route("/small", echo, 16);
             }
         });
         port = server.getPort();
@@ -117,6 +119,41 @@ class WebSocketServerTest {
         } finally {
             socket.close();
         }
+    }
+
+    @Test
+    @DisplayName("a route's own message limit: at it echoes, one byte over closes 1009")
+    void routeMessageLimit() throws Exception {
+        RawWebSocketClient client = new RawWebSocketClient(port, "/small", "");
+        try {
+            client.sendText("0123456789abcdef");
+            assertTrue(client.readFrame());
+            assertEquals("0123456789abcdef", client.getLastText());
+            client.sendText("0123456789abcdefX");
+            assertEquals(WebSocketFrames.CLOSE_TOO_BIG, client.readUntilClose());
+        } finally {
+            client.close();
+        }
+        // The server-wide route is not under it.
+        RawWebSocketClient big = new RawWebSocketClient(port, "/echo", "");
+        try {
+            big.sendText("0123456789abcdefX");
+            assertTrue(big.readFrame());
+            assertEquals("0123456789abcdefX", big.getLastText());
+        } finally {
+            big.close();
+        }
+        // start() reports a registration that failed as an IOException, with
+        // the refusal as its cause.
+        java.io.IOException refused = assertThrows(java.io.IOException.class, () -> HttpServer.start("127.0.0.1", 0, 4, 1,
+                request -> HttpServer.Response.text(200, "x"), null,
+                registry -> registry.route("/zero", new WebSocket() {
+                    public void onOpen(WebSocketSession session) { }
+                    public void onText(WebSocketSession session, String message) { }
+                    public void onBinary(WebSocketSession session, byte[] m, int o, int l) { }
+                    public void onClose(WebSocketSession session, int code, String reason) { }
+                }, 0)).stop(0));
+        assertTrue(refused.getCause() instanceof IllegalArgumentException, String.valueOf(refused));
     }
 
     @Test

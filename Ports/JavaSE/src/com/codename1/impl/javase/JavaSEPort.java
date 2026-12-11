@@ -13134,7 +13134,8 @@ public class JavaSEPort extends CodenameOneImplementation {
                 "cn1app.GrpcClientBootstrap",
                 "cn1app.GraphQLClientBootstrap",
                 "cn1app.IntentBootstrap",
-                "cn1app.TelemetryBootstrap"}) {
+                "cn1app.TelemetryBootstrap",
+                "cn1app.SettingsBootstrap"}) {
             try {
                 Class.forName(bootstrap).newInstance();
             } catch (ClassNotFoundException ignored) {
@@ -23236,6 +23237,43 @@ public class JavaSEPort extends CodenameOneImplementation {
         InputStream is;
         OutputStream os;
 
+        /// Wraps the connected socket in TLS (implicit TLS or STARTTLS),
+        /// verifying the certificate chain and that it names `host`.
+        public boolean startTls(String host) {
+            if(socketInstance == null) {
+                errorMessage = "Not connected";
+                return false;
+            }
+            try {
+                javax.net.ssl.SSLSocketFactory f = (javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault();
+                javax.net.ssl.SSLSocket ssl = (javax.net.ssl.SSLSocket) f.createSocket(socketInstance, host, socketInstance.getPort(), true);
+                javax.net.ssl.SSLParameters params = ssl.getSSLParameters();
+                // The default factory checks the chain but not the name; "HTTPS"
+                // endpoint identification adds the RFC 2818/6125 host check.
+                params.setEndpointIdentificationAlgorithm("HTTPS");
+                ssl.setSSLParameters(params);
+                ssl.setSoTimeout(socketInstance.getSoTimeout());
+                ssl.startHandshake();
+                socketInstance = ssl;
+                is = null;
+                os = null;
+                return true;
+            } catch(IOException err) {
+                errorMessage = err.toString();
+                return false;
+            }
+        }
+
+        public void setReadTimeout(int millis) {
+            try {
+                if(socketInstance != null) {
+                    socketInstance.setSoTimeout(millis);
+                }
+            } catch(IOException err) {
+                errorMessage = err.toString();
+            }
+        }
+
         public boolean connect(String param, int param1, int connectTimeout) {
             
             try {
@@ -23301,6 +23339,9 @@ public class JavaSEPort extends CodenameOneImplementation {
                     return null;
                 }
                 return shrink(arr, size);
+            } catch(java.net.SocketTimeoutException timeout) {
+                // setSocketReadTimeout: no data yet, the socket is still good
+                return new byte[0];
             } catch(IOException err) {
                 socketInstance = null;	// no longer connected
                 err.printStackTrace();
@@ -23485,6 +23526,21 @@ public class JavaSEPort extends CodenameOneImplementation {
         return ((SocketImpl)socket).getAvailableInput();
     }
     
+    @Override
+    public boolean isSocketTlsAvailable() {
+        return true;
+    }
+
+    @Override
+    public boolean startSocketTls(Object socket, String host) {
+        return ((SocketImpl)socket).startTls(host);
+    }
+
+    @Override
+    public void setSocketReadTimeout(Object socket, int millis) {
+        ((SocketImpl)socket).setReadTimeout(millis);
+    }
+
     @Override
     public byte[] readFromSocketStream(Object socket) {
         return ((SocketImpl)socket).readFromStream();

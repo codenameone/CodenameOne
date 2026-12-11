@@ -101,6 +101,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     private static final String REQUEST_BODY = PKG + "RequestBody;";
     private static final String RESPONSE_STATUS = PKG + "ResponseStatus;";
     private static final String WEBSOCKET_MAPPING = PKG + "WebSocketMapping;";
+    private static final String REQUEST_BODY_LIMIT = PKG + "RequestBodyLimit;";
     private static final String WEBSOCKET_INTERFACE = "com/codename1/backend/WebSocket";
     static final String OPEN_TELEMETRY = PKG + "OpenTelemetry;";
     static final String VIRTUAL_THREAD_STACK = PKG + "VirtualThreadStack;";
@@ -184,6 +185,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
 
     private static final List<String> ROUTABLE_METHODS = Collections.unmodifiableList(
             Arrays.asList("GET", "POST", "HEAD", "PUT", "DELETE", "PATCH", "OPTIONS"));
+    /// The marker for a @RequestMapping that names no verb.
+    private static final String ANY_VERB = "*";
+    /// What a verb-less mapping answers.
+    private static final List<String> ANY_VERBS = Collections.unmodifiableList(
+            Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH"));
 
     /** Where the generated bootstrap's name is left for the packaging goal to read. */
     public static final String MAIN_CLASS_RESOURCE = "META-INF/cn1-backend-main";
@@ -214,6 +220,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         String sourceName;
         String packageName;
         String path;
+        /// @WebSocketMapping maxMessageBytes; 0 for the server's cap.
+        long maxMessageBytes;
     }
 
     /**
@@ -285,11 +293,15 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
 
     private static final class Route {
         String httpMethod;
+        /// From a @RequestMapping that named no verb; a specific mapping wins over it.
+        boolean anyVerb;
         String pattern;
         String javaMethod;
         String returnJavaType;
         boolean view;
         int status;
+        /// What a null result answers: 404, or [#status] under cn1.web.springEmptyResponses.
+        int nullStatus = 404;
         List<Param> params = new ArrayList<Param>();
         /** The literal bytes before the first `{`; the whole pattern when there is none. */
         String prefix;
@@ -300,6 +312,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         boolean greedyLast;
         /// `{name:.*}` and `{*name}`: the catch-all may also be empty.
         boolean emptyLast;
+        /// Spring's trailing `/**`: the remainder is empty or starts at a `/`, so
+        /// `/w/**` takes `/w`, `/w/` and `/w/x/y` but never `/wx`.
+        boolean slashed;
+        /// @RequestBodyLimit of the method, else of its class; -1 for none.
+        long bodyLimit = -1;
         /**
          * The statements that write `result` through the generated codecs, when the
          * return type is one of the application's own classes or holds one; null
@@ -326,6 +343,12 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         /** The same type with its arguments, when the method carried a signature. */
         String genericJavaType;
         String defaultValue;
+        /**
+         * Whether the annotation names a defaultValue at all. The attribute's own default
+         * is "", so only the class file can tell {@code defaultValue = ""} (written, and
+         * in Spring a parameter that may be omitted and binds "") from no default.
+         */
+        boolean explicitDefault;
         /** From the annotation. A request missing a required binding is refused. */
         boolean required;
         /** Set when the body is decoded into a local before the call. */
@@ -349,6 +372,10 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
 
     /// The @ControllerAdvice classes: binary name to the resolver source.
     private final Map<String, String> adviceSources = new LinkedHashMap<String, String>();
+    /// {AnnotatedClass, handlers, advice} of advice selecting controllers by type
+    /// or annotation, generated once every controller has been seen.
+    private final List<Object[]> pendingAdvice = new ArrayList<Object[]>();
+    private final List<AnnotatedClass> controllerClasses = new ArrayList<AnnotatedClass>();
 
     /// The validation checks, created with the first constrained parameter.
     private BackendValidation validation;
@@ -404,12 +431,18 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             if (handlers == null) {
                 return;
             }
-            adviceSources.put(BackendExceptionHandlers.adapterName(cls.getBinaryName()),
-                    BackendExceptionHandlers.adapter(cls, handlers, advice));
+            if (BackendExceptionHandlers.selectsByType(advice)) {
+                // Needs every controller; written in finish().
+                pendingAdvice.add(new Object[] {cls, handlers, advice});
+            } else {
+                adviceSources.put(BackendExceptionHandlers.adapterName(cls.getBinaryName()),
+                        BackendExceptionHandlers.adapter(cls, handlers, advice));
+            }
         }
         if (cls.getClassAnnotation(CONTROLLER) == null && cls.getClassAnnotation(MVC_CONTROLLER) == null) {
             return;
         }
+        controllerClasses.add(cls);
         // A CLASS WHOSE SOURCE IS GONE is not a controller any more. Maven leaves
         // the old .class in target/classes when a source file is deleted or moved
         // and the module is rebuilt without clean, so a controller that no longer
@@ -473,7 +506,13 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                             + "method: " + controller.binaryName + "." + m.getName());
                     return;
                 }
-                httpMethod = mapping.getStringOrDefault("method", "GET");
+                // No verb answers every one, as in Spring: GET (and so HEAD), POST,
+                // PUT, DELETE and PATCH. OPTIONS stays with the server's own answer,
+                // as Spring keeps it for its default OPTIONS handling.
+                httpMethod = mapping.getStringOrDefault("method", "");
+                if (httpMethod.isEmpty()) {
+                    httpMethod = ANY_VERB;
+                }
                 paths = pathsOf(mapping);
                 used = mapping;
             }
@@ -487,7 +526,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             // success while the endpoint simply does not exist. Case matters
             // for the same reason: the server compares with equals, so "get"
             // is not "GET".
-            if (!ROUTABLE_METHODS.contains(httpMethod)) {
+            if (!ANY_VERB.equals(httpMethod) && !ROUTABLE_METHODS.contains(httpMethod)) {
                 ctx.error(cls, controller.binaryName + "." + m.getName() + " maps HTTP "
                         + "method \"" + httpMethod + "\", which the server does not route: "
                         + "the request would be answered 501 before reaching it. Use one of "
@@ -497,12 +536,16 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             if (paths.isEmpty()) {
                 paths = Collections.singletonList("");
             }
+            List<String> verbs = ANY_VERB.equals(httpMethod) ? ANY_VERBS
+                    : Collections.singletonList(httpMethod);
+            for (String verb : verbs)
             for (String base : controller.basePaths) {
                 for (String path : paths) {
-                    Route route = buildRoute(cls, m, httpMethod, join(base, path), ctx);
+                    Route route = buildRoute(cls, m, verb, join(base, path), ctx);
                     if (route == null) {
                         return;
                     }
+                    route.anyVerb = ANY_VERB.equals(httpMethod);
                     // A method's own consumes/produces win; the class's apply to
                     // a method that names none, as in Spring.
                     AnnotationValues classMapping = cls.getClassAnnotation(REQUEST_MAPPING);
@@ -510,7 +553,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                     route.produces = mediaTypes(used, classMapping, "produces");
                     AnnotationValues crossOrigin = m.getAnnotation(CROSS_ORIGIN);
                     route.cors = crossOriginPolicy(crossOrigin != null ? crossOrigin
-                            : cls.getClassAnnotation(CROSS_ORIGIN));
+                            : cls.getClassAnnotation(CROSS_ORIGIN), route.httpMethod);
                     controller.routes.add(route);
                 }
             }
@@ -549,10 +592,28 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
      */
     private boolean routeShapesAreDistinct(AnnotatedClass cls, Controller controller,
             ProcessorContext ctx) {
-        for (int i = 0; i < controller.routes.size(); i++) {
-            Route route = controller.routes.get(i);
+        // A verb-specific mapping wins over a verb-less one on the same path, as in
+        // Spring: the verb-less method's route for that verb is dropped, so the
+        // specific one is checked first.
+        List<Route> ordered = new ArrayList<Route>();
+        for (Route route : controller.routes) {
+            if (!route.anyVerb) {
+                ordered.add(route);
+            }
+        }
+        for (Route route : controller.routes) {
+            if (route.anyVerb) {
+                ordered.add(route);
+            }
+        }
+        for (int i = 0; i < ordered.size(); i++) {
+            Route route = ordered.get(i);
             String shape = route.httpMethod + " " + route.pattern.replaceAll("\\{[^}]*\\}", "{}");
             String first = routeShapes.get(shape);
+            if (first != null && route.anyVerb) {
+                controller.routes.remove(route);
+                continue;
+            }
             if (first != null) {
                 ctx.error(cls, controller.binaryName + "." + route.javaMethod + " and " + first
                         + " both answer " + shape + ". A path variable's NAME is not part of "
@@ -890,6 +951,27 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             return null;
         }
 
+        // Spring's `/**` at the end: any number of segments, none included. An
+        // anonymous catch-all from the slash on, which the matcher bounds at a
+        // segment. Any other `*` outside a variable used to be matched as the
+        // literal character -- a route that compiles and never answers -- so it
+        // is refused where it is written.
+        if (route.pattern.endsWith("/**")) {
+            route.pattern = route.pattern.substring(0, route.pattern.length() - 3) + "{*cn1Rest}";
+            route.slashed = true;
+        }
+        int depth = 0;
+        for (int c = 0; c < route.pattern.length(); c++) {
+            char ch = route.pattern.charAt(c);
+            depth += ch == '{' ? 1 : ch == '}' ? -1 : 0;
+            if (ch == '*' && depth == 0) {
+                ctx.error(cls, "The route " + route.pattern + " on " + cls.getBinaryName() + "."
+                        + m.getName() + " uses '*' outside a variable. Only a trailing /** "
+                        + "(any remaining segments) or a {*name} catch-all is supported; name "
+                        + "single segments as {variable}s");
+                return null;
+            }
+        }
         int firstVar = route.pattern.indexOf('{');
         route.prefix = firstVar < 0 ? route.pattern : route.pattern.substring(0, firstVar);
         List<String> variableNames = new ArrayList<String>();
@@ -903,39 +985,67 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             }
             String variableName = route.pattern.substring(pos + 1, close);
             int next = route.pattern.indexOf('{', close);
-            // A PATTERN IN A VARIABLE. The one form a real API needs is the
-            // catch-all at the end -- a file path, a proxied remainder -- and
-            // that is a matcher flag, not a regex: /files/{path:.+} takes
-            // every segment that is left. Any other regex is refused rather
-            // than ignored. The device's class library has no regex engine
+            // A PATTERN IN A VARIABLE, read as Spring 6's PathPattern reads it.
+            // A {name:regex} variable matches within ONE segment, wherever it
+            // sits: /files/{path:.+} answers /files/c.txt and is a 404 for
+            // /files/a/b/c.txt. Only {*name} (and a trailing /**) spans
+            // segments, and it must be last. In Spring 6, which has no suffix
+            // matching, .+ adds nothing to a plain {name} (a value is never
+            // empty and may hold dots), so it is matched as one. .* differs only
+            // in also taking an empty last segment. Any other regex is refused
+            // rather than ignored. The device's class library has no regex engine
             // the generated router could call, and a variable whose constraint
             // was silently dropped would answer requests the author meant to
-            // reject; a constraint is checked in the handler instead.
+            // reject; check such a format in the handler instead.
             String constraint = null;
+            boolean spanning = false;
             if (variableName.startsWith("*")) {
                 variableName = variableName.substring(1);
-                constraint = ".*";
+                spanning = true;
             } else if (variableName.indexOf(':') >= 0) {
                 constraint = variableName.substring(variableName.indexOf(':') + 1);
                 variableName = variableName.substring(0, variableName.indexOf(':'));
             }
-            if (constraint != null) {
-                boolean catchAll = ".+".equals(constraint) || ".*".equals(constraint)
-                        || "**".equals(constraint);
-                if (!catchAll || next >= 0 || close != route.pattern.length() - 1) {
+            boolean last = next < 0 && close == route.pattern.length() - 1;
+            if (spanning || constraint != null) {
+                boolean oneSegment = ".+".equals(constraint)
+                        || (".*".equals(constraint) && last);
+                if (spanning ? !last : !oneSegment) {
                     ctx.error(cls, "The route " + route.pattern + " on "
-                            + cls.getBinaryName() + "." + m.getName() + " constrains {"
-                            + variableName + "} with " + constraint + ". Only a catch-all "
-                            + "({name:.+} or {*name}) as the last part of a route is "
-                            + "supported; check any other format in the method");
+                            + cls.getBinaryName() + "." + m.getName() + " "
+                            + (spanning ? "has the catch-all {*" + variableName + "} before its end"
+                               : "constrains {" + variableName + "} with " + constraint)
+                            + ". Supported: {name:.+} in any segment, {name:.*} as the last "
+                            + "segment, and {*name} or /** to take the remaining segments; "
+                            + "check any other format in the method");
                     return null;
                 }
-                route.greedyLast = true;
-                route.emptyLast = !".+".equals(constraint);
+                if (spanning) {
+                    route.greedyLast = true;
+                    route.emptyLast = true;
+                    // Spring's {*name} owns the '/' in front of it: /raw/{*rest}
+                    // binds "/a/b" for /raw/a/b, and "" for /raw itself. The slash
+                    // moves into the variable, and the matcher holds the value to
+                    // a segment boundary (/rawx is not a match).
+                    if (pos > 0 && route.pattern.charAt(pos - 1) == '/') {
+                        route.pattern = route.pattern.substring(0, pos - 1)
+                                + route.pattern.substring(pos);
+                        pos--;
+                        close--;
+                        route.slashed = true;
+                        if (pos <= firstVar) {
+                            route.prefix = route.pattern.substring(0, pos);
+                        }
+                    }
+                } else if (last) {
+                    route.emptyLast = ".*".equals(constraint);
+                }
                 // Spelled as a plain variable from here on, so the overlap check,
                 // the contract and the trace all read one form.
-                route.pattern = route.pattern.substring(0, pos) + "{" + variableName + "}";
-                close = route.pattern.length() - 1;
+                route.pattern = route.pattern.substring(0, pos) + "{" + variableName + "}"
+                        + route.pattern.substring(close + 1);
+                close = pos + variableName.length() + 1;
+                next = route.pattern.indexOf('{', close);
             }
             // A NAME ONCE. Every binding is resolved with indexOf, which answers
             // the FIRST match, so /pairs/{id}/{id} bound both @PathVariable("id")
@@ -1015,6 +1125,16 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             if (form != null) {
                 p.kind = "FORM";
                 p.name = form.getStringOrDefault("value", "");
+                if (p.name.length() == 0) {
+                    p.name = form.getStringOrDefault("name", "");
+                }
+                if (p.name.length() == 0) {
+                    // Spring's convention: the simple type name, first letter lowered.
+                    String simple = p.javaType.substring(Math.max(p.javaType.lastIndexOf('.'),
+                            p.javaType.lastIndexOf('$')) + 1);
+                    p.name = simple.length() == 0 ? simple
+                            : Character.toLowerCase(simple.charAt(0)) + simple.substring(1);
+                }
                 p.local = "cn1Form" + i;
                 if (!p.name.matches("[A-Za-z][A-Za-z0-9_]*")) { ctx.error(cls, "@ModelAttribute requires a simple nonempty name"); return null; }
                 if (!formNames.add(p.name)) {
@@ -1054,7 +1174,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 p.kind = "QUERY";
                 p.name = requestParam.getStringOrDefault("value", "");
                 p.defaultValue = requestParam.getStringOrDefault("defaultValue", "");
-                p.required = requestParam.getBoolOrDefault("required", true);
+                p.explicitDefault = requestParam.get("defaultValue") != null;
+                // As Spring: naming a default makes the binding optional, "" included.
+                p.required = requestParam.getBoolOrDefault("required", true) && !p.explicitDefault;
                 if ("java.util.List".equals(p.javaType) && genericType != null
                         && !"java.util.List<java.lang.String>".equals(genericType)) {
                     ctx.error(cls, "A multi-value @RequestParam is List<String> or String[]; "
@@ -1071,7 +1193,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 p.kind = "HEADER";
                 p.name = requestHeader.getStringOrDefault("value", "");
                 p.defaultValue = requestHeader.getStringOrDefault("defaultValue", "");
-                p.required = requestHeader.getBoolOrDefault("required", true);
+                p.explicitDefault = requestHeader.get("defaultValue") != null;
+                // As Spring: naming a default makes the binding optional, "" included.
+                p.required = requestHeader.getBoolOrDefault("required", true) && !p.explicitDefault;
                 if (p.name.length() == 0) {
                     ctx.error(cls, "@RequestHeader needs the header name: "
                             + cls.getBinaryName() + "." + m.getName());
@@ -1252,6 +1376,19 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                     + "start the work and return an id to ask about it by.");
             return null;
         }
+        AnnotationValues limit = m.getAnnotation(REQUEST_BODY_LIMIT);
+        if (limit == null) {
+            limit = cls.getClassAnnotation(REQUEST_BODY_LIMIT);
+        }
+        if (limit != null) {
+            Object bytes = limit.get("value");
+            route.bodyLimit = bytes instanceof Number ? ((Number) bytes).longValue() : -1;
+            if (route.bodyLimit < 0) {
+                ctx.error(cls, "@RequestBodyLimit must be 0 or more bytes: " + cls.getBinaryName()
+                        + "." + m.getName());
+                return null;
+            }
+        }
         route.view = cls.getClassAnnotation(MVC_CONTROLLER) != null
                 && cls.getClassAnnotation(PKG + "ResponseBody;") == null
                 && m.getAnnotation(PKG + "ResponseBody;") == null
@@ -1274,8 +1411,12 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         // ResponseStatus documents that a value-returning method answers 200 and a
         // void one answers 204. Defaulting to 200 for both made the annotation's
         // own javadoc wrong about the case it exists to describe.
-        int implied = "void".equals(route.returnJavaType) ? 204 : 200;
+        // Under cn1.web.springEmptyResponses a void method answers as Spring MVC
+        // does, 200 with an empty body; a port's clients may test for exactly that.
+        int implied = "void".equals(route.returnJavaType)
+                ? (springEmptyResponses(ctx) ? 200 : 204) : 200;
         route.status = status == null ? implied : status.getIntOrDefault("value", implied);
+        route.nullStatus = springEmptyResponses(ctx) ? route.status : 404;
         // A typo here is copied straight into the generated router, and neither
         // writer questions it: HTTP/1 emits it as the status line and HTTP/2
         // submits it as :status, so a handler that worked perfectly answers with
@@ -1496,6 +1637,13 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 endpoint.packageName =
                         RestClientAnnotationProcessor.packageOf(endpoint.binaryName);
                 endpoint.path = full;
+                Object limit = cls.getClassAnnotation(WEBSOCKET_MAPPING).get("maxMessageBytes");
+                endpoint.maxMessageBytes = limit instanceof Number ? ((Number) limit).longValue() : 0;
+                if (endpoint.maxMessageBytes < 0) {
+                    ctx.error(cls, "@WebSocketMapping maxMessageBytes must be positive, or 0 for "
+                            + "the server's cap: " + cls.getBinaryName());
+                    return;
+                }
                 webSockets.put(full, endpoint);
             }
         }
@@ -1583,7 +1731,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     }
 
     /// The class, its superclasses up to Object, then every interface, each once.
-    private static void hierarchy(ProcessorContext ctx, AnnotatedClass cls, Set<String> seen,
+    static void hierarchy(ProcessorContext ctx, AnnotatedClass cls, Set<String> seen,
             List<AnnotatedClass> order) {
         List<AnnotatedClass> supers = new ArrayList<AnnotatedClass>();
         AnnotatedClass c = cls;
@@ -1672,9 +1820,17 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
 
     /// The expression that builds a `@CrossOrigin` policy, or null for none.
     /// `value` is Spring's alias of `origins`, so it wins when given.
-    private static String crossOriginPolicy(AnnotationValues values) {
+    private static String crossOriginPolicy(AnnotationValues values, String routeMethod) {
         if (values == null) {
             return null;
+        }
+        // No methods named means the mapping's own, as in Spring -- not every verb, which
+        // a preflight for a method no route serves would otherwise be granted.
+        List<String> methods = stringsOf(values, "methods");
+        if (methods.isEmpty() && routeMethod != null && !"*".equals(routeMethod)
+                && routeMethod.length() > 0) {
+            methods = "GET".equals(routeMethod) ? Arrays.asList("GET", "HEAD")
+                    : Collections.singletonList(routeMethod);
         }
         List<String> origins = stringsOf(values, "value");
         if (origins.isEmpty()) {
@@ -1683,7 +1839,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         List<String> headers = values.get("allowedHeaders") == null ? Collections.singletonList("*")
                 : stringsOf(values, "allowedHeaders");
         return "com.codename1.backend.Cors.policy(" + stringArray(origins) + ", "
-                + stringArray(stringsOf(values, "methods")) + ", " + stringArray(headers) + ", "
+                + stringArray(methods) + ", " + stringArray(headers) + ", "
                 + stringArray(stringsOf(values, "exposedHeaders")) + ", "
                 + values.getBoolOrDefault("allowCredentials", false) + ", "
                 + values.getIntOrDefault("maxAge", 1800) + ")";
@@ -1917,6 +2073,16 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         } else {
             openApiHolder = null;
         }
+        for (Object[] pending : pendingAdvice) {
+            AnnotatedClass cls = (AnnotatedClass) pending[0];
+            @SuppressWarnings("unchecked")
+            List<BackendExceptionHandlers.Handler> handlers = (List<BackendExceptionHandlers.Handler>) pending[1];
+            AnnotationValues advice = (AnnotationValues) pending[2];
+            adviceSources.put(BackendExceptionHandlers.adapterName(cls.getBinaryName()),
+                    BackendExceptionHandlers.adapter(cls, handlers, advice,
+                            BackendExceptionHandlers.selected(ctx, advice, controllerClasses)));
+        }
+        pendingAdvice.clear();
         Map<String, String> extra = new LinkedHashMap<String, String>(adviceSources);
         if (validation != null) {
             extra.putAll(validation.sources());
@@ -2027,7 +2193,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
           .append(" implements com.codename1.backend.HttpServer.Handler,\n")
           .append("        com.codename1.backend.web.ControllerHooks.Invocation")
           .append(local ? ", com.codename1.backend.web.ExceptionResolver" : "")
-          .append(crossOrigin ? ", com.codename1.backend.web.CorsRoutes" : "").append(" {\n\n");
+          .append(crossOrigin ? ", com.codename1.backend.web.CorsRoutes" : "")
+          .append(", com.codename1.backend.web.RouteMatcher").append(" {\n\n");
 
         List<Route> ordered = new ArrayList<Route>(c.routes);
         Collections.sort(ordered, new java.util.Comparator<Route>() {
@@ -2079,7 +2246,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             sb.append("    private static final com.codename1.backend.web.HandlerMethod H").append(i)
               .append(" = new com.codename1.backend.web.HandlerMethod(").append(quote(c.binaryName))
               .append(", ").append(quote(route.javaMethod)).append(", ")
-              .append(quote(route.httpMethod)).append(", ").append(quote(route.pattern))
+              .append(quote(route.httpMethod)).append(", ").append(quote(shown(route)))
               .append(");\n");
         }
 
@@ -2119,12 +2286,70 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 } else {
                     sb.append("request.pathStartsWith(P").append(i).append(") && bindPath(request.pathFrom(P")
                       .append(i).append(".length), A").append(i).append(", ").append(route.greedyLast)
-                      .append(", ").append(route.emptyLast).append(") != null");
+                      .append(", ").append(route.emptyLast).append(", ").append(route.slashed).append(") != null");
                 }
                 sb.append(") return C").append(i).append(";\n");
             }
+            // A preflight asking for a method no route here serves, on a path a
+            // route with a policy does serve, is answered by that policy: its
+            // method list refuses it with 403, as Spring's CorsProcessor does. With
+            // no policy at all it fell through to a 404.
+            sb.append("        if (\"OPTIONS\".equals(request.getMethod()) && asked != null) {\n");
+            for (int i = 0; i < ordered.size(); i++) {
+                Route route = ordered.get(i);
+                if (route.cors == null) {
+                    continue;
+                }
+                sb.append("            if (");
+                if (route.after.isEmpty()) {
+                    sb.append("request.pathIs(P").append(i).append(")");
+                } else {
+                    sb.append("request.pathStartsWith(P").append(i).append(") && bindPath(request.pathFrom(P")
+                      .append(i).append(".length), A").append(i).append(", ").append(route.greedyLast)
+                      .append(", ").append(route.emptyLast).append(", ").append(route.slashed).append(") != null");
+                }
+                sb.append(") return C").append(i).append(";\n");
+            }
+            sb.append("        }\n");
             sb.append("        return null;\n    }\n\n");
         }
+        // The route handle() would pick, matched as handle() matches -- the same
+        // order, HEAD taking a GET route, a malformed escape matching nothing --
+        // and nothing run: for a caller that must judge a call before making it,
+        // and for the server, which reads the route's body limit from the head.
+        sb.append("    private int cn1MatchIndex(com.codename1.backend.HttpServer.Request request) {\n");
+        sb.append("        if (!wellFormedEscapes(request.getTarget()) || !targetIsUtf8(request.getTarget())) return -1;\n");
+        sb.append("        String httpMethod = request.getMethod();\n");
+        for (int i = 0; i < ordered.size(); i++) {
+            Route route = ordered.get(i);
+            sb.append("        if ((\"").append(route.httpMethod).append("\".equals(httpMethod)")
+              .append("GET".equals(route.httpMethod) ? " || \"HEAD\".equals(httpMethod)" : "").append(") && ");
+            if (route.after.isEmpty()) {
+                sb.append("request.pathIs(P").append(i).append(")");
+            } else {
+                sb.append("request.pathStartsWith(P").append(i).append(") && bindPath(request.pathFrom(P")
+                  .append(i).append(".length), A").append(i).append(", ").append(route.greedyLast)
+                  .append(", ").append(route.emptyLast).append(", ").append(route.slashed).append(") != null");
+            }
+            sb.append(") return ").append(i).append(";\n");
+        }
+        sb.append("        return -1;\n    }\n\n");
+        sb.append("    private static final String[] CN1_TEMPLATES = {");
+        for (int i = 0; i < ordered.size(); i++) {
+            sb.append(i == 0 ? "" : ", ").append(quote(shown(ordered.get(i))));
+        }
+        sb.append("};\n");
+        sb.append("    private static final long[] CN1_BODY_LIMITS = {");
+        for (int i = 0; i < ordered.size(); i++) {
+            sb.append(i == 0 ? "" : ", ").append(ordered.get(i).bodyLimit).append('L');
+        }
+        sb.append("};\n\n");
+        sb.append("    public String matchRoute(com.codename1.backend.HttpServer.Request request) {\n")
+          .append("        int i = cn1MatchIndex(request);\n")
+          .append("        return i < 0 ? null : CN1_TEMPLATES[i];\n    }\n\n");
+        sb.append("    public long bodyLimit(com.codename1.backend.HttpServer.Request request) {\n")
+          .append("        int i = cn1MatchIndex(request);\n")
+          .append("        return i < 0 ? -2L : CN1_BODY_LIMITS[i];\n    }\n\n");
         sb.append("    public com.codename1.backend.HttpServer.Response handle(\n")
           .append("            com.codename1.backend.HttpServer.Request request) throws Exception {\n");
         sb.append("        String httpMethod = request.getMethod();\n");
@@ -2219,7 +2444,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             sb.append("            if (request.pathStartsWith(P").append(index).append(")) {\n");
             sb.append(pad).append("String[] bound = bindPath(request.pathFrom(P").append(index)
               .append(".length), A").append(index).append(", ").append(route.greedyLast)
-              .append(", ").append(route.emptyLast).append(");\n");
+              .append(", ").append(route.emptyLast).append(", ").append(route.slashed).append(");\n");
             sb.append(pad).append("if (bound != null) {\n");
             pad = "                    ";
             bound = "bound";
@@ -2250,7 +2475,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         // regardless -- and it is the OTLP tracer, not this hook, that a build
         // without @OpenTelemetry leaves out.
         sb.append(pad).append("com.codename1.backend.Tracing.route(")
-          .append(quote(route.pattern)).append(");\n");
+          .append(quote(shown(route))).append(");\n");
 
         if (route.consumes != null) {
             sb.append(pad).append("if (!com.codename1.backend.web.MediaTypes.consumable(request.getHeader(\"Content-Type\"), ")
@@ -2321,7 +2546,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             sb.append(pad).append("return ").append(call).append(";\n");
         } else if ("java.lang.String".equals(route.returnJavaType)) {
             sb.append(pad).append("String result = ").append(call).append(";\n");
-            sb.append(pad).append("return result == null ? request.respond(404, \"text/plain\", EMPTY)\n");
+            sb.append(pad).append("return result == null ? request.respond(").append(route.nullStatus).append(", \"text/plain\", EMPTY)\n");
             sb.append(pad).append("        : request.respond(").append(route.status)
               .append(", ").append(quote(stringContentType(route.produces))).append(", utf8(result));\n");
         } else if (route.codecWrite != null) {
@@ -2330,14 +2555,14 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             String type = BackendJsonCodecs.source(route.returnJavaType);
             sb.append(pad).append("final ").append(type).append(" result = ").append(call)
               .append(";\n");
-            sb.append(pad).append("return result == null ? request.respond(404, \"text/plain\", EMPTY)\n");
+            sb.append(pad).append("return result == null ? request.respond(").append(route.nullStatus).append(", \"text/plain\", EMPTY)\n");
             sb.append(pad).append("        : request.respondJson(").append(route.status)
               .append(", result, CN1_ENCODER").append(index).append(");\n");
         } else {
             // Everything else is JSON. respondJson writes into the connection's own
             // Response, so a route that returns a value still allocates only that value.
             sb.append(pad).append("Object result = ").append(call).append(";\n");
-            sb.append(pad).append("return result == null ? request.respond(404, \"text/plain\", EMPTY)\n");
+            sb.append(pad).append("return result == null ? request.respond(").append(route.nullStatus).append(", \"text/plain\", EMPTY)\n");
             sb.append(pad).append("        : request.respondJson(").append(route.status)
               .append(", result);\n");
         }
@@ -2523,7 +2748,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 test = "request.params(" + quote(p.name) + ").isEmpty()";
                 what = "query parameter " + p.name;
             } else if ("QUERY".equals(p.kind)) {
-                test = "request.param(" + quote(p.name) + ") == null";
+                // A required wrapper sent empty converts to null, which Spring
+                // reports as the parameter missing; a String keeps "".
+                test = "request.param(" + quote(p.name) + ") == null"
+                        + (!unboxed(p.javaType).equals(p.javaType)
+                        ? " || request.param(" + quote(p.name) + ").length() == 0" : "");
                 what = "query parameter " + p.name;
             } else if ("HEADER".equals(p.kind)) {
                 test = "request.getHeader(" + quote(p.name) + ") == null";
@@ -2597,7 +2826,10 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             } else {
                 continue;
             }
-            sb.append(pad).append("if (!").append(checker).append('(').append(raw)
+            // An empty value is null for a wrapper (see convert), not a bad number.
+            String empty = unboxed(p.javaType).equals(p.javaType) ? ""
+                    : "!(" + raw + " != null && " + raw + ".length() == 0) && ";
+            sb.append(pad).append("if (").append(empty).append('!').append(checker).append('(').append(raw)
               .append(")) {\n");
             sb.append(pad).append("    return request.frameworkError(400, \"text/plain; charset=utf-8\",\n");
             sb.append(pad).append("            utf8(").append(quote("The " + what + " is not a valid "
@@ -3128,13 +3360,24 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         if ("PATH".equals(p.kind)) {
             raw = "bound[" + p.variableIndex + "]";
         } else if ("QUERY".equals(p.kind) && isMultiValue(p.javaType)) {
-            String all = "request.params(" + quote(p.name) + ")";
+            String all = "com.codename1.impl.backend.Wiring.springValues(request.params("
+                    + quote(p.name) + "))";
             if (p.defaultValue != null && p.defaultValue.length() > 0) {
                 all = "(" + all + ".isEmpty() ? java.util.Collections.singletonList("
                         + quote(p.defaultValue) + ") : " + all + ")";
+                return "java.util.List".equals(p.javaType) ? all
+                        : all + ".toArray(new String[0])";
             }
-            return "java.util.List".equals(p.javaType) ? all
-                    : all + ".toArray(new String[0])";
+            if (p.explicitDefault) {
+                // defaultValue = "": Spring converts the empty default to an empty list.
+                all = "(" + all + ".isEmpty() ? java.util.Collections.<String>emptyList() : " + all + ")";
+                return "java.util.List".equals(p.javaType) ? all
+                        : all + ".toArray(new String[0])";
+            }
+            // Absent with no default binds null, as Spring does; a required
+            // one never gets here (it is refused as missing first).
+            return "com.codename1.impl.backend.Wiring.springValuesOrNull(" + all
+                    + ("java.util.List".equals(p.javaType) ? ")" : ", true)");
         } else if ("QUERY".equals(p.kind)) {
             raw = "request.param(" + quote(p.name) + ")";
         } else if ("HEADER".equals(p.kind)) {
@@ -3150,6 +3393,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             return part;
         } else {
             return bodyExpression(p);
+        }
+        if (p.explicitDefault && p.defaultValue.length() == 0
+                && "java.lang.String".equals(p.javaType)) {
+            // defaultValue = "" on a String: an omitted value binds "", not null.
+            return "orDefault(" + raw + ", \"\")";
         }
         return convert(p.javaType, raw, p.defaultValue);
     }
@@ -3180,12 +3428,13 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         String fallback = defaultValue == null ? "" : defaultValue;
         String primitive = unboxed(javaType);
         if (!primitive.equals(javaType)) {
-            // A wrapper is null when the request omits the value and has no
-            // default, as Spring binds it.
+            // A wrapper is null when the request omits the value OR sends it
+            // empty (?limit=) and there is no default, as Spring's converters
+            // bind it; a blank value still fails to parse, as there.
             String value = javaType.replace("java.lang.", "") + ".valueOf("
                     + convert(primitive, raw, defaultValue) + ")";
             return fallback.length() > 0 ? value
-                    : "(" + raw + " == null ? null : " + value + ")";
+                    : "(" + raw + " == null || " + raw + ".length() == 0 ? null : " + value + ")";
         }
         if ("java.lang.String".equals(javaType)) {
             return fallback.length() == 0 ? raw
@@ -3311,7 +3560,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         sb.append("     * to the server's header limit. The same path now fails on the suffix\n");
         sb.append("     * check, before anything is searched at all.\n");
         sb.append("     */\n");
-        sb.append("    private static String[] bindPath(String rest, String[] after, boolean greedyLast,\n            boolean emptyLast) {\n");
+        sb.append("    private static String[] bindPath(String rest, String[] after, boolean greedyLast,\n            boolean emptyLast, boolean slashed) {\n");
         sb.append("        int last = after.length - 1;\n");
         sb.append("        int end = rest.length();\n");
         sb.append("        if (after[last].length() > 0) {\n");
@@ -3344,6 +3593,10 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         sb.append("        // {name:.*} and {*name} also take nothing at all: /static/ binds \"\".\n");
         sb.append("        if ((pos >= end && !(emptyLast && pos == end))\n");
         sb.append("                || (!greedyLast && crossesASlash(rest, pos, end))) {\n");
+        sb.append("            return null;\n");
+        sb.append("        }\n");
+        sb.append("        // A trailing /** begins at a segment: /w/** never takes /wx.\n");
+        sb.append("        if (slashed && pos < end && rest.charAt(pos) != '/') {\n");
         sb.append("            return null;\n");
         sb.append("        }\n");
         sb.append("        bounds[last * 2] = pos;\n");
@@ -3832,7 +4085,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             for (Route r : c.routes) {
                 OpenApiWriter.Operation op = new OpenApiWriter.Operation();
                 op.method = r.httpMethod;
-                op.path = r.pattern;
+                op.path = shown(r);
                 op.tag = tag;
                 op.operationId = c.routes.size() > 1 && sameMethodTwice(c, r)
                         ? r.javaMethod + "_" + r.httpMethod.toLowerCase(java.util.Locale.ROOT)
@@ -3989,7 +4242,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             sb.append("router\t").append(c.binaryName).append('\t')
               .append(qualify(c.packageName, c.routerSimpleName)).append('\n');
             for (Route r : c.routes) {
-                sb.append("route\t").append(r.httpMethod).append('\t').append(r.pattern)
+                sb.append("route\t").append(r.httpMethod).append('\t').append(shown(r))
                   .append('\t').append(c.binaryName).append('.').append(r.javaMethod)
                   .append('\t').append(c.binaryName).append('\n');
             }
@@ -4011,7 +4264,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             routers.add(new BackendWiringWriter.Router(c.binaryName,
                     qualify(c.packageName, c.routerSimpleName)));
             for (Route r : c.routes) {
-                routes.add(new String[] {r.httpMethod, r.pattern,
+                routes.add(new String[] {r.httpMethod, shown(r),
                         c.binaryName + "." + r.javaMethod, c.binaryName});
             }
         }
@@ -4020,7 +4273,13 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             sockets.put(e.path, e.binaryName);
             routes.add(new String[] {"WEBSOCKET", e.path, e.binaryName, e.binaryName});
         }
-        return new BackendWiringWriter(beans).write(packageName, routers, sockets, routes);
+        BackendWiringWriter writer = new BackendWiringWriter(beans);
+        for (WebSocketEndpoint e : webSockets.values()) {
+            if (e.maxMessageBytes > 0) {
+                writer.socketLimits.put(e.path, Long.valueOf(e.maxMessageBytes));
+            }
+        }
+        return writer.write(packageName, routers, sockets, routes);
     }
 
     /// Whether this module asked for tracing, and under what service name.
@@ -4252,6 +4511,19 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
 
     /// The module's base `application.properties`, loaded, or null when it has
     /// none or it can't be read.
+    /// `cn1.web.springEmptyResponses=true` in the base application.properties:
+    /// a handler with nothing to send answers as Spring MVC does. A void method
+    /// sends 200 rather than 204, and a method that returns null sends its status
+    /// (200, or its @ResponseStatus) with an empty body rather than 404. Off, the
+    /// router keeps its own answers, which its documentation promises.
+    static boolean springEmptyResponses(ProcessorContext ctx) {
+        java.util.Properties base = baseApplicationProperties(ctx);
+        String v = base == null ? null : base.getProperty(SPRING_EMPTY_KEY);
+        return v != null && "true".equalsIgnoreCase(v.trim());
+    }
+
+    static final String SPRING_EMPTY_KEY = "cn1.web.springEmptyResponses";
+
     static java.util.Properties baseApplicationProperties(ProcessorContext ctx) {
         return loadProperties(ctx, applicationProperties(ctx));
     }
@@ -4389,6 +4661,22 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
     }
 
     /** A route as a byte[] constant, which is what the request is compared against. */
+    /// The route's template as it was written, for everything a person or
+    /// another program reads -- the matched route, trace spans, OpenAPI, the
+    /// route table: `/files/**` and not the `{*cn1Rest}` it is matched as.
+    static String shown(Route route) {
+        if (!route.slashed) {
+            return route.pattern;
+        }
+        String p = route.pattern;
+        if (p.endsWith("{cn1Rest}")) {
+            return p.substring(0, p.length() - "{cn1Rest}".length()) + "/**";
+        }
+        // A {*name} matched with its slash folded in: shown as written.
+        int open = p.lastIndexOf('{');
+        return p.substring(0, open) + "/{*" + p.substring(open + 1);
+    }
+
     /** Where a route pattern stops being ASCII, or -1. See buildRoute. */
     private static int firstNonAscii(String pattern) {
         for (int i = 0; i < pattern.length(); i++) {

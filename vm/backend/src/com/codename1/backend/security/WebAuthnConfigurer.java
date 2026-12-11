@@ -59,7 +59,9 @@ import java.util.Map;
 /// so a browser's `PublicKeyCredential.parseCreationOptionsFromJSON` /
 /// `parseRequestOptionsFromJSON` / `toJSON()` and the Codename One client's
 /// `WebAuthnClient` work with them as they are. No page is served: the
-/// application has its own, or is an app.
+/// application has its own, or is an app. Spring Security's client script is,
+/// at `GET /login/webauthn.js`, so a page written against Spring's
+/// `setupLogin` / `setupRegistration` works unchanged; see [WebAuthnScript].
 ///
 /// | Request | Who | Does |
 /// |---|---|---|
@@ -67,6 +69,7 @@ import java.util.Map;
 /// | `POST /webauthn/register` | signed in | takes the authenticator's answer; `{"success":true,"credentialId":"..."}`, or 400 and `{"success":false,"error":"..."}` |
 /// | `DELETE /webauthn/register/{credentialId}` | signed in, the owner | removes a passkey; 204, or 404 |
 /// | `POST /webauthn/authenticate/options` | anybody | answers the options to sign in with |
+/// | `GET /login/webauthn.js` | anybody | Spring Security's browser script, `setupLogin` and `setupRegistration` |
 /// | `POST /login/webauthn` | anybody | takes the authenticator's answer and signs the user in; `{"authenticated":true,"redirectUrl":"/"}`, or 401 and `{"authenticated":false}` |
 ///
 /// `POST /webauthn/register` takes the credential as the client has it, with
@@ -314,6 +317,7 @@ public final class WebAuthnConfigurer extends SecurityConfigurer {
         // Whoever signs in is nobody yet.
         http.permit(AntPathRequestMatcher.antMatcher("POST", "/webauthn/authenticate/options"));
         http.permit(AntPathRequestMatcher.antMatcher("POST", "/login/webauthn"));
+        http.permit(AntPathRequestMatcher.antMatcher("GET", WebAuthnScript.PATH));
     }
 
     private WebAuthnRelyingPartyOperations make(HttpSecurity http) {

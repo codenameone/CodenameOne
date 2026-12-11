@@ -51,6 +51,21 @@ public final class JsonPathResultMatchers {
         };
     }
 
+    /// The value there, as text, matches `matcher`; a number or boolean is
+    /// matched by how JSON writes it.
+    public ResultMatcher value(final TextMatcher matcher) {
+        return new ResultMatcher() {
+            @Override
+            public void match(MvcResult result) throws Exception {
+                Object actual = read(result);
+                Matchers.check(!JsonPath.isMissing(actual), "No value at JSON path \""
+                        + expression + "\"");
+                TextMatcher.check("JSON path \"" + expression + "\"", matcher,
+                        actual == null ? null : String.valueOf(actual));
+            }
+        };
+    }
+
     /// A non-null value is there. A JSON `null` does not count, as in Spring:
     /// `{"value":null}` fails `exists()` and passes [#doesNotExist].
     public ResultMatcher exists() {

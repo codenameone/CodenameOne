@@ -22,6 +22,11 @@
  */
 package com.codename1.backend.mail;
 
+import com.codename1.mail.Address;
+import com.codename1.mail.MailException;
+import com.codename1.mail.MailTransport;
+import com.codename1.mail.MemoryTransport;
+import com.codename1.mail.MimeWriter;
 import com.codename1.backend.Crypto;
 import com.codename1.backend.Transactions;
 import java.io.IOException;
@@ -97,7 +102,7 @@ public final class Mailer {
             // not, and is written a byte a character.
             host = "mail.invalid";
         }
-        byte[] mime = MimeWriter.write(resolved, id + "@" + host, "=_cn1_" + id.substring(0, 24),
+        byte[] mime = MimeWriter.write(resolved.toMime(), id + "@" + host, "=_cn1_" + id.substring(0, 24),
                 System.currentTimeMillis());
         // Signed once, here, so every transport -- SMTP, SES raw, the outbox
         // that retries later -- sends the same signed bytes.
@@ -127,7 +132,7 @@ public final class Mailer {
             return;
         }
         List<String> to = resolved.recipients();
-        queue.submit(resolved.from.spec, to.toArray(new String[to.size()]), mime);
+        queue.submit(resolved.from.getSpec(), to.toArray(new String[to.size()]), mime);
     }
 
     /// Takes several mails; they leave over one connection where the
@@ -151,7 +156,7 @@ public final class Mailer {
         }
         List<String> to = resolved.recipients();
         try {
-            MailMetrics.transmit(transport, resolved.from.spec,
+            MailMetrics.transmit(transport, resolved.from.getSpec(),
                     to.toArray(new String[to.size()]), mime);
         } catch (MailException err) {
             MailMetrics.failed(err.isPermanent());

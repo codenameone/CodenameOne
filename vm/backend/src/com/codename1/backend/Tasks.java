@@ -371,6 +371,16 @@ public final class Tasks {
         return kind;
     }
 
+    /// A task that wants to know when it will never run: the server stopped
+    /// before it started and the stop dropped it ("did not start within the
+    /// shutdown window"). [#abandoned] is called once, instead of run(), on the
+    /// stopping thread; it must not block. An executor that counts what it
+    /// submitted uses it to count the drop, or its awaitTermination waits for a
+    /// task that is gone.
+    public interface Abandonable extends Runnable {
+        void abandoned();
+    }
+
     /// Runs `task` once on a virtual thread, or a platform one where there are none.
     public static void virtual(Runnable task) {
         executor(null, VIRTUAL).execute(task);

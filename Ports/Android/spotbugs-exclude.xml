@@ -589,4 +589,11 @@
         <Method name="install" />
         <Bug pattern="EI_EXPOSE_STATIC_REP2" />
     </Match>
+    <!-- setBackend installs the CameraX backend the generated stub registers; holding
+         that caller-supplied object is the point, not a leak of internal state. -->
+    <Match>
+        <Class name="com.codename1.impl.android.AndroidCameraImpl" />
+        <Method name="setBackend" />
+        <Bug pattern="EI_EXPOSE_STATIC_REP2" />
+    </Match>
 </FindBugsFilter>

@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package java.io;
 
 import java.net.URI;
@@ -48,8 +70,29 @@ public class File {
         }
     }
 
+    /// A `file:` URI with an absolute path and nothing else, as the JDK requires.
     public File(URI uri) {
-        throw new UnsupportedOperationException("URI constructor not supported");
+        if (!uri.isAbsolute() || uri.isOpaque()) {
+            throw new IllegalArgumentException("URI is not absolute and hierarchical: " + uri);
+        }
+        if (!"file".equalsIgnoreCase(uri.getScheme())) {
+            throw new IllegalArgumentException("URI scheme is not \"file\": " + uri);
+        }
+        String authority = uri.getRawAuthority();
+        if (authority != null && authority.length() > 0) {
+            throw new IllegalArgumentException("URI has an authority component: " + uri);
+        }
+        if (uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            throw new IllegalArgumentException("URI has a query or fragment component: " + uri);
+        }
+        String p = uri.getPath();
+        if (p == null || p.length() == 0) {
+            throw new IllegalArgumentException("URI path component is empty: " + uri);
+        }
+        if (p.length() > 1 && p.endsWith(separator)) {
+            p = p.substring(0, p.length() - 1);
+        }
+        this.path = p;
     }
 
     private String resolve(String parent, String child) {
@@ -319,8 +362,18 @@ public class File {
         return createTempFile(prefix, suffix, null);
     }
     
+    /// `file:/absolute/path`, with a trailing slash for a directory, as the JDK
+    /// writes it.
     public URI toURI() {
-         throw new UnsupportedOperationException();
+        String p = getAbsolutePath();
+        if (!p.endsWith(separator) && isDirectory()) {
+            p = p + separator;
+        }
+        try {
+            return new URI("file", null, null, -1, p, null, null);
+        } catch (java.net.URISyntaxException e) {
+            throw new Error(e.toString());
+        }
     }
     
     public URL toURL() throws java.net.MalformedURLException {

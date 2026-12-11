@@ -4029,8 +4029,112 @@ JAVA_VOID monitorExitBlock(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
     monitorExit(threadStateData, obj);
 }
 
+#ifdef CN1_VIRTUAL_THREADS
+static JAVA_LONG cn1WaitNowMillis(void) {
+    struct timeval now;
+    gettimeofday(&now, NULL);
+    return (JAVA_LONG)now.tv_sec * 1000 + now.tv_usec / 1000;
+}
+/* The wait's own deadline: monotonic, so an NTP step neither stretches a
+ * wait(timeout) by the step nor ends it at once as a false timeout. The nap
+ * hook takes wall time, but only for one short step at a time. */
+static JAVA_LONG cn1WaitMonoMillis(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (JAVA_LONG)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+#endif
+
 JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj, JAVA_LONG timeout, JAVA_INT nanos) {
     //printf("Waiting on mutex %i with timeout %i started", (int)obj->__codenameOneMutex, (int)timeout);
+#ifdef CN1_VIRTUAL_THREADS
+    // A wait here blocks the OS thread, and on a virtual thread that is its host
+    // and every virtual thread queued on it. So a virtual thread that holds only
+    // the monitor it waits on naps instead (cn1VirtualThreadNapHook): that covers
+    // every wait-under-its-own-monitor -- LinkedBlockingQueue, ReentrantLock,
+    // ReentrantReadWriteLock, StampedLock, LockSupport, Thread.join, the
+    // application's own. Only a wait holding ANOTHER monitor too still blocks,
+    // and CN1_TRACE_PINNED reports it. demo/vtwait covers both kinds.
+    if(cn1VirtualThreadCurrent() != 0) {
+        struct CN1ThreadData* napData = (struct CN1ThreadData*)cn1MonitorDataGet(obj);
+        int* held = cn1VirtualThreadMonitorCount;
+        int* nap = cn1VirtualThreadWaitNap();
+        void** napObject = cn1VirtualThreadWaitNapObject();
+        /* Unpinned but for this monitor, a scheduler to nap on, and no interrupt
+         * already pending (that path below throws without waiting, as before). */
+        if(cn1VirtualThreadNapHook != 0 && held != 0 && nap != 0 && napData != 0
+                && napData->ownerThread == CN1_MONITOR_SELF()
+                && napData->counter > 0 && *held == napData->counter
+                && !__atomic_load_n(&threadStateData->interrupted, __ATOMIC_SEQ_CST)) {
+            int reentries = napData->counter;
+            /* Read holding the monitor; notify bumps it holding the monitor too,
+             * so a notify after this line is never missed. */
+            int seq = __atomic_load_n(&napData->notifySeq, __ATOMIC_SEQ_CST);
+            JAVA_LONG nowMillis = cn1WaitMonoMillis();
+            /* The whole timeout, not one nap: a caller that waits ONCE and reads
+             * any return as "timed out" (Condition.await(timeout) does) must not
+             * time out after a millisecond. 0 = until notified. */
+            JAVA_LONG deadline = 0;
+            if(timeout > 0 || nanos > 0) {
+                deadline = nowMillis + timeout + (nanos > 0 ? 1 : 0);
+                if(deadline < nowMillis) {
+                    deadline = 0x7fffffffffffffffLL;
+                }
+            }
+            /* 1 ms doubling to 20, kept while the same monitor is waited on again
+             * (the caller's loop): a notify is seen at most one nap late. */
+            if(*napObject != (void*)obj) {
+                *napObject = (void*)obj;
+                *nap = 1;
+            }
+            /* Release it exactly as monitorExit would, all reentries at once. The
+             * mutex is the host pthread's, and a virtual thread never changes
+             * host, so the same OS thread unlocks it here and locks it below. */
+            napData->ownerThread = 0;
+            napData->counter = 0;
+            *held -= reentries;
+            pthread_mutex_unlock(&napData->__codenameOneMutex);
+            while(1) {
+                JAVA_LONG step = *nap;
+                if(deadline != 0) {
+                    JAVA_LONG left = deadline - cn1WaitMonoMillis();
+                    if(left <= 0) {
+                        break;
+                    }
+                    if(left < step) {
+                        step = left;
+                    }
+                }
+                /* HttpServer.napUntilQuietly: never throws, so the monitor below
+                 * is always taken back before this returns. */
+                cn1VirtualThreadNapHook(threadStateData, cn1WaitNowMillis() + step);
+                *nap = *nap >= 10 ? 20 : *nap * 2;
+                if(__atomic_load_n(&napData->notifySeq, __ATOMIC_SEQ_CST) != seq
+                        || __atomic_load_n(&threadStateData->interrupted, __ATOMIC_SEQ_CST)) {
+                    break;
+                }
+            }
+            /* Taken back without blocking the host: a holder on ANOTHER host
+             * would otherwise stall every virtual thread on this one. */
+            while(pthread_mutex_trylock(&napData->__codenameOneMutex) != 0) {
+                cn1VirtualThreadNapHook(threadStateData, cn1WaitNowMillis() + 1);
+            }
+            napData->ownerThread = CN1_MONITOR_SELF();
+            napData->counter = reentries;
+            held = cn1VirtualThreadMonitorCount;
+            if(held != 0) {
+                *held += reentries;
+            }
+            if(__atomic_load_n(&threadStateData->interrupted, __ATOMIC_SEQ_CST)) {
+                threadStateData->interrupted = JAVA_FALSE;
+                *napObject = 0;
+                throwException(threadStateData, java_lang_Thread_newInterruptedException___R_java_lang_InterruptedException(threadStateData));
+            }
+            return;
+        }
+        cn1TracePinned("Object.wait on a virtual thread (blocks its host)");
+    }
+#endif
     threadStateData->threadActive = JAVA_FALSE;
 
     struct CN1ThreadData* data = (struct CN1ThreadData*)cn1MonitorDataGet(obj);
@@ -4129,12 +4233,24 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
 
 JAVA_VOID java_lang_Object_notify__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
     //printf("Notifying mutex %i", (int)obj->__codenameOneMutex);
-    pthread_cond_signal(&((struct CN1ThreadData*)cn1MonitorDataGet(obj))->__codenameOneCondition);
+    struct CN1ThreadData* data = (struct CN1ThreadData*)cn1MonitorDataGet(obj);
+    if(data == NULL) {
+        /* Never locked, so nothing can be waiting on it. */
+        return;
+    }
+    __atomic_add_fetch(&data->notifySeq, 1, __ATOMIC_SEQ_CST);
+    pthread_cond_signal(&data->__codenameOneCondition);
 }
 
 JAVA_VOID java_lang_Object_notifyAll__(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
     //printf("Notifying all mutex threads %i", (int)obj->__codenameOneMutex);
-    pthread_cond_broadcast(&((struct CN1ThreadData*)cn1MonitorDataGet(obj))->__codenameOneCondition);
+    struct CN1ThreadData* data = (struct CN1ThreadData*)cn1MonitorDataGet(obj);
+    if(data == NULL) {
+        /* Never locked, so nothing can be waiting on it. */
+        return;
+    }
+    __atomic_add_fetch(&data->notifySeq, 1, __ATOMIC_SEQ_CST);
+    pthread_cond_broadcast(&data->__codenameOneCondition);
 }
 
 JAVA_VOID java_lang_Thread_setPriorityImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT t, JAVA_INT p) {
@@ -6777,3 +6893,134 @@ JAVA_OBJECT java_lang_String_toLowerCase___R_java_lang_String(CODENAME_ONE_THREA
 }
 
 #include "cn1_process_vm.h"
+
+/*
+ * java.net.InetAddress name resolution: getaddrinfo, every address of the name,
+ * packed as [len, bytes...] per address (len 4 or 16) so the Java side needs
+ * one byte[] rather than an array of arrays. Null when the name does not resolve.
+ *
+ * getaddrinfo blocks for the resolver's whole timeout when DNS is slow. On a
+ * backend build that is handed to the offload pool, so a virtual thread parks
+ * instead of holding its host and every other request scheduled there; anywhere
+ * else it runs inline inside a GC safepoint, as the blocking file opens above do.
+ */
+#if !defined(_WIN32)
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#endif
+
+struct cn1ResolveJob {
+    char* host;
+    unsigned char* out;   /* malloc'd packed addresses */
+    int outLen;
+    int cap;
+};
+
+/* Appends one address (n = 4 or 16) unless it is already listed: getaddrinfo can
+ * repeat an address and the JDK lists each once. */
+static void cn1ResolveAdd(void* arg, const unsigned char* a, int n) {
+    struct cn1ResolveJob* job = (struct cn1ResolveJob*)arg;
+    int pos;
+    for(pos = 0 ; pos < job->outLen ; pos += 1 + job->out[pos]) {
+        if(job->out[pos] == n && memcmp(job->out + pos + 1, a, n) == 0) {
+            return;
+        }
+    }
+    if(job->outLen + 1 + n > job->cap) {
+        int cap = job->cap * 2 + 17;
+        unsigned char* grown = (unsigned char*)realloc(job->out, cap);
+        if(grown == NULL) {
+            return;
+        }
+        job->out = grown;
+        job->cap = cap;
+    }
+    job->out[job->outLen] = (unsigned char)n;
+    memcpy(job->out + job->outLen + 1, a, n);
+    job->outLen += 1 + n;
+}
+
+static void cn1ResolveRun(void* arg) {
+    struct cn1ResolveJob* job = (struct cn1ResolveJob*)arg;
+#if defined(_WIN32)
+    /* winsock2.h cannot share a translation unit with cn1_win_compat.h's
+     * struct timeval, so the Windows lookup lives in cn1_win_compat.c. */
+    cn1_win_resolve(job->host, cn1ResolveAdd, job);
+#else
+    struct addrinfo hints;
+    struct addrinfo* res = NULL;
+    struct addrinfo* it;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;   /* one entry per address, not per socket type */
+    if(getaddrinfo(job->host, NULL, &hints, &res) != 0) {
+        return;
+    }
+    for(it = res ; it != NULL ; it = it->ai_next) {
+        if(it->ai_family == AF_INET) {
+            cn1ResolveAdd(job, (const unsigned char*)&((struct sockaddr_in*)it->ai_addr)->sin_addr, 4);
+        } else if(it->ai_family == AF_INET6) {
+            cn1ResolveAdd(job, (const unsigned char*)&((struct sockaddr_in6*)it->ai_addr)->sin6_addr, 16);
+        }
+    }
+    freeaddrinfo(res);
+#endif
+}
+
+
+JAVA_OBJECT java_net_InetAddress_resolveImpl___java_lang_String_R_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT name) {
+    struct cn1ResolveJob job;
+    const char* h;
+    JAVA_OBJECT result;
+    if(name == JAVA_NULL) {
+        return JAVA_NULL;
+    }
+    h = stringToUTF8(threadStateData, name);
+    if(h == NULL) {
+        return JAVA_NULL;
+    }
+    memset(&job, 0, sizeof(job));
+    /* A private copy: the offload thread must not read this thread's utf8 buffer. */
+    job.host = strdup(h);
+    if(job.host == NULL) {
+        return JAVA_NULL;
+    }
+    CN1_YIELD_THREAD;
+#ifdef CN1_VIRTUAL_THREADS
+    if(cn1VirtualThreadOffloadHook != 0) {
+        cn1VirtualThreadOffloadHook(cn1ResolveRun, &job);
+    } else {
+        cn1ResolveRun(&job);
+    }
+#else
+    cn1ResolveRun(&job);
+#endif
+    CN1_RESUME_THREAD;
+    free(job.host);
+    if(job.out == NULL || job.outLen == 0) {
+        free(job.out);
+        return JAVA_NULL;
+    }
+    result = __NEW_ARRAY_JAVA_BYTE(threadStateData, job.outLen);
+    memcpy(CN1_ARRAY_DATA((JAVA_ARRAY)result), job.out, job.outLen);
+    free(job.out);
+    return result;
+}
+
+/* The process working directory, for user.dir, or null. */
+#if defined(_WIN32)
+#include <direct.h>
+#define cn1_getcwd _getcwd
+#else
+#include <unistd.h>
+#define cn1_getcwd getcwd
+#endif
+JAVA_OBJECT java_lang_System_workingDirectoryImpl___R_java_lang_String(CODENAME_ONE_THREAD_STATE) {
+    char buf[4096];
+    if(cn1_getcwd(buf, (int)sizeof(buf)) == NULL) {
+        return JAVA_NULL;
+    }
+    return newStringFromCString(threadStateData, buf);
+}

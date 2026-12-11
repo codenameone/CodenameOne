@@ -64,6 +64,8 @@ public final class WindowsSocket {
         return b;
     }
 
+    private volatile String errorText;
+
     /** Connects to host:port; {@link #isConnected()} reports the outcome. */
     public WindowsSocket(String host, int port, int timeoutMillis) {
         handle = WindowsNative.socketConnect(host, port, timeoutMillis);
@@ -101,17 +103,33 @@ public final class WindowsSocket {
         }
     }
 
+    /** Upgrades to TLS in place; see CodenameOneImplementation.startSocketTls. */
+    public boolean startTls(String host) {
+        return handle != 0 && WindowsNative.socketStartTls(handle, host);
+    }
+
+    public void setReadTimeout(int millis) {
+        if (handle != 0) {
+            WindowsNative.socketSetReadTimeout(handle, millis);
+        }
+    }
+
     public int getErrorCode() {
         return handle == 0 ? -1 : WindowsNative.socketErrorCode(handle);
     }
 
     public String getErrorMessage() {
+        String text = handle == 0 ? errorText : WindowsNative.socketErrorMessage(handle);
+        if (text != null) {
+            return text;
+        }
         int code = getErrorCode();
         return code <= 0 ? null : "WinSock error " + code;
     }
 
     public void close() {
         if (handle != 0) {
+            errorText = WindowsNative.socketErrorMessage(handle);
             WindowsNative.socketClose(handle);
             handle = 0;
         }
@@ -168,13 +186,16 @@ public final class WindowsSocket {
             // Reuse the socket's pinned read buffer so it can never be swept while this thread
             // is parked in the native blocking recv (see WindowsSocket.readBuffer).
             byte[] chunk = readBuffer();
-            int n = WindowsNative.socketRead(handle, chunk, 0, chunk.length);
+            int n;
+            do {
+                if (handle == 0) {
+                    return false;
+                }
+                // 0 is a read timeout passing with the socket still open: wait again.
+                n = WindowsNative.socketRead(handle, chunk, 0, chunk.length);
+            } while (n == 0);
             if (n < 0) {
                 return false;
-            }
-            if (n == 0) {
-                // Avoid a busy spin if the native ever returns 0 without EOF.
-                return fill();
             }
             buffer = chunk;
             pos = 0;

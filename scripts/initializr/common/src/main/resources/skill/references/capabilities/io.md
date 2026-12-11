@@ -16,6 +16,7 @@ BonjourServiceListener |  | com.codename1.io.bonjour.BonjourServiceListener | Ca
 BufferedInputStream |  | com.codename1.io.BufferedInputStream | Based on the buffered input stream from the JDK with some minor tweaks to allow external classes to monitor stream status and progress. | 
 BufferedOutputStream |  | com.codename1.io.BufferedOutputStream | Based on the buffered output stream from the JDK with some minor tweaks to allow external classes to monitor stream status and progress. | 
 ByteLink |  | com.codename1.io.link.ByteLink | A two-way byte connection to one device: a serial port, a TCP socket, a USB endpoint pair, or anything else with bytes in and out. | 
+ByteSink |  | com.codename1.io.ByteSink | A growable byte buffer that callers reuse. | 
 CachedData |  | com.codename1.io.services.CachedData | Cached data class for use with the cached data service | 
 CachedDataService |  | com.codename1.io.services.CachedDataService | Simple service that allows downloading and caching data locally. | 
 CacheMap | cache, LRU cache, memory cache | com.codename1.io.CacheMap | A cache map is essentially a hashtable that indexes entries based on age and is limited to a fixed size. | 
@@ -138,6 +139,7 @@ SerialLink |  | com.codename1.io.link.SerialLink | A serial port: an RS-232 cabl
 Socket | TCP socket, raw socket, client socket, server socket | com.codename1.io.Socket | Class implementing the socket API | 
 SocketConnection |  | com.codename1.io.SocketConnection | Callback for establishment of a socket connection. | 
 Storage | app private storage, internal storage, sandboxed files, cache files, save object to disk, AsyncStorage | com.codename1.io.Storage | Abstracts the underlying application specific storage system, unlike the com.codename1.io.FileSystemStorage this class is a higher level abstraction. | 
+StreamConnection |  | com.codename1.io.StreamConnection | A blocking, bidirectional byte stream to a remote host that can be upgraded to TLS in place. | 
 StreamLink |  | com.codename1.io.link.StreamLink | A link over a pair of streams that are already connected, such as a Bluetooth socket's. | 
 SystemBrowser |  | com.codename1.io.oidc.SystemBrowser | Routes an authorization-code-flow sign-in through the *system browser* (ASWebAuthenticationSession on iOS, an Android Custom Tab on Android) and resolves with the final redirect URL once the OS hands it back. | 
 TarConstants |  | com.codename1.io.tar.TarConstants | (class) | 

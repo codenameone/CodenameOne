@@ -692,6 +692,30 @@ typedef struct {
  * the transfer cannot give it. Both packaging targets are OpenSSL. Plain http:// is not checked here either:
  * prior knowledge sends the HTTP/2 preface first, and an HTTP/1.1 server reads
  * that as the unknown method PRI, not as the caller's request. */
+/*
+ * Whether libcurl's TLS backend is the very OpenSSL this binary links, so that the
+ * SSL* it hands out can be read with this binary's SSL_get0_alpn_selected.
+ * CURLSSLBACKEND_OPENSSL also names LibreSSL, BoringSSL and any other OpenSSL major:
+ * macOS's /usr/lib/libcurl is LibreSSL, and a Mac link took it beside Homebrew's
+ * OpenSSL 3, so every HTTP/2-required request failed as "the server negotiated no
+ * protocol" -- APNs among them -- while the server had offered h2. Reading another
+ * library's SSL* is undefined; refusing as unverifiable says what is wrong.
+ */
+static int cn1WebCurlSharesOurOpenSsl(void) {
+    static int cached = -1;
+    if(cached < 0) {
+        const curl_version_info_data* v = curl_version_info(CURLVERSION_NOW);
+        const char* s = v == NULL ? NULL : v->ssl_version;
+        int same = 0;
+        if(s != NULL && strncmp(s, "OpenSSL/", 8) == 0) {
+            unsigned long ours = (unsigned long)OpenSSL_version_num() >> 28;
+            same = (unsigned long)strtoul(s + 8, NULL, 10) == ours;
+        }
+        cached = same;
+    }
+    return cached;
+}
+
 static int cn1WebRequireH2Prereq(void* clientp, char* primaryIp, char* localIp,
                                  int primaryPort, int localPort) {
     CN1WebH2Check* check = (CN1WebH2Check*)clientp;
@@ -702,7 +726,7 @@ static int cn1WebRequireH2Prereq(void* clientp, char* primaryIp, char* localIp,
     }
     if(curl_easy_getinfo(check->curl, CURLINFO_TLS_SSL_PTR, &info) != CURLE_OK
             || info == NULL || info->backend != CURLSSLBACKEND_OPENSSL
-            || info->internals == NULL) {
+            || info->internals == NULL || !cn1WebCurlSharesOurOpenSsl()) {
         check->refused = 1;
         check->unverifiable = 1;
         return CURL_PREREQFUNC_ABORT;
@@ -955,6 +979,66 @@ static void cn1WebStreamFree(CN1WebStream* st) {
 /* ClientCertificate's types. */
 #define CN1_WEB_CERT_PEM 0
 #define CN1_WEB_CERT_PKCS12 1
+
+/* The CA bundle to verify against, decided once: CURL_CA_BUNDLE, then
+   SSL_CERT_FILE (see the comment where it is applied), then -- only when the
+   bundle libcurl was BUILT with is missing on this machine -- the first bundle
+   found where the common distributions keep one. A static binary built against
+   Alpine carries Alpine's path, /etc/ssl/certs/ca-certificates.crt, which Rocky
+   and RHEL do not have; every HTTPS call then failed "unable to get local issuer
+   certificate" on a host whose trust store was fine. NULL leaves libcurl's own
+   default in place. */
+#ifndef _WIN32
+#include <pthread.h>
+#include <unistd.h>
+static const char* cn1WebCaBundleValue;
+static pthread_once_t cn1WebCaBundleOnce = PTHREAD_ONCE_INIT;
+
+static void cn1WebCaBundleInit(void) {
+    static const char* const candidates[] = {
+        "/etc/ssl/certs/ca-certificates.crt",   /* Debian, Ubuntu, Alpine */
+        "/etc/pki/tls/certs/ca-bundle.crt",     /* RHEL, Rocky, Fedora */
+        "/etc/ssl/cert.pem",                    /* Alpine, macOS, RHEL link */
+        "/etc/ssl/ca-bundle.pem",               /* openSUSE */
+        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+        NULL
+    };
+    const char* env = getenv("CURL_CA_BUNDLE");
+    const curl_version_info_data* info;
+    int i;
+    if(env == NULL || env[0] == 0) {
+        env = getenv("SSL_CERT_FILE");
+    }
+    if(env != NULL && env[0] != 0) {
+        cn1WebCaBundleValue = env;
+        return;
+    }
+    info = curl_version_info(CURLVERSION_NOW);
+    if(info != NULL && info->cainfo != NULL && access(info->cainfo, R_OK) == 0) {
+        return;
+    }
+    for(i = 0 ; candidates[i] != NULL ; i++) {
+        if(access(candidates[i], R_OK) == 0) {
+            cn1WebCaBundleValue = candidates[i];
+            return;
+        }
+    }
+}
+
+static const char* cn1WebCaBundle(void) {
+    pthread_once(&cn1WebCaBundleOnce, cn1WebCaBundleInit);
+    return cn1WebCaBundleValue;
+}
+#else
+/* Windows: Schannel or the bundle libcurl was built with; the variables only. */
+static const char* cn1WebCaBundle(void) {
+    const char* env = getenv("CURL_CA_BUNDLE");
+    if(env == NULL || env[0] == 0) {
+        env = getenv("SSL_CERT_FILE");
+    }
+    return env != NULL && env[0] != 0 ? env : NULL;
+}
+#endif
 
 JAVA_LONG com_codename1_backend_Web_performImpl___long_java_lang_String_java_lang_String_byte_1ARRAY_byte_1ARRAY_boolean_int_int_int_int_byte_1ARRAY_byte_1ARRAY_int_java_lang_String_long_R_long(
         CODENAME_ONE_THREAD_STATE, JAVA_LONG poolHandle, JAVA_OBJECT method, JAVA_OBJECT url,
@@ -1209,11 +1293,8 @@ JAVA_LONG com_codename1_backend_Web_performImpl___long_java_lang_String_java_lan
        This only chooses WHICH anchors verify the server; verification itself
        stays on. */
     {
-        const char* bundle = getenv("CURL_CA_BUNDLE");
-        if(bundle == NULL || bundle[0] == 0) {
-            bundle = getenv("SSL_CERT_FILE");
-        }
-        if(bundle != NULL && bundle[0] != 0) {
+        const char* bundle = cn1WebCaBundle();
+        if(bundle != NULL) {
             curl_easy_setopt(curl, CURLOPT_CAINFO, bundle);
         }
     }
@@ -1577,9 +1658,10 @@ JAVA_LONG com_codename1_backend_Web_performImpl___long_java_lang_String_java_lan
         }
     }
     if(rc != CURLE_OK && h2check.unverifiable) {
-        strncpy(r->error, "HTTP/2 is required, and this libcurl's TLS backend cannot "
-                "report the negotiated protocol before sending (OpenSSL is needed); "
-                "the request was not sent", CURL_ERROR_SIZE - 1);
+        snprintf(r->error, CURL_ERROR_SIZE, "HTTP/2 is required, and this libcurl's TLS "
+                "backend (%s) is not the OpenSSL this binary links (%s), so the negotiated "
+                "protocol cannot be read before sending; the request was not sent",
+                curl_version_info(CURLVERSION_NOW)->ssl_version, OpenSSL_version(OPENSSL_VERSION));
     } else if(rc != CURLE_OK && h2check.refused) {
         snprintf(r->error, CURL_ERROR_SIZE, "HTTP/2 is required, and the server "
                 "negotiated %s%s; the request was not sent",

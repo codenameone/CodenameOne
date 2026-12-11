@@ -124,7 +124,7 @@ public final class DkimSigner {
     }
 
     /// `rawMessage` with a DKIM-Signature header in front of it. The message
-    /// must use CRLF line ends, as [MimeWriter] writes them.
+    /// must use CRLF line ends, as `MimeWriter` writes them.
     ///
     /// @param rawMessage the message as it will be sent
     /// @return the signed message

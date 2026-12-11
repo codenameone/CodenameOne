@@ -140,6 +140,11 @@ Any other return type is a build error: a JDK class with no JSON form, such as
 with the build and the request both reporting success. `@ResponseStatus` takes a
 final status between 200 and 599.
 
+A port whose clients test for Spring MVC's empty answers can set
+`cn1.web.springEmptyResponses=true` in `application.properties`. A `void` method
+then answers 200 instead of 204, and a method that returns `null` answers its
+status (200, or its `@ResponseStatus`) with an empty body instead of 404.
+
 A method that returns its own type can't return a refusal, because its return
 type is the body of a success. It throws one:
 
@@ -231,6 +236,25 @@ arguments, such as a raw `Page`; a body class other than a record with neither a
 constructor without arguments nor a `@JsonCreator`; an interface; and an array
 of more than one dimension, which a `List` of arrays replaces.
 
+Three build-time settings in `application.properties` make the JSON match what a
+Spring Boot application's Jackson writes, for a port whose clients already parse
+that form. All three are off by default:
+
+* `cn1.json.omitNulls=true` leaves out every `null` property and `Map` value,
+  the whole application over, as `spring.jackson.default-property-inclusion=non_null`
+  does. A `null` inside a list stays.
+* `cn1.json.getterProperties=true` also writes a public `getX()` or `isX()` that
+  has no field behind it, so `getFullName()` becomes `fullName`. It's write-only:
+  a body that carries it ignores it. `@JsonIgnore` on the getter leaves it out and
+  `@JsonProperty` renames it.
+* `cn1.json.isoDates=true` writes every `Date` as Jackson does,
+  `2026-10-25T08:30:00.000+00:00`, instead of milliseconds since the epoch.
+  Reading accepts both forms either way.
+
+The codecs are generated at build time, so changing one of these needs a rebuild,
+and a server whose configuration disagrees with what the build compiled refuses
+to start.
+
 [[backend-json-contract]]
 ==== Shaping the JSON contract
 
@@ -321,6 +345,9 @@ did becomes a declaration:
 
 | `@JsonInclude(Include.NON_NULL)`
 | `@JsonOmitNull`.
+
+| `spring.jackson.default-property-inclusion=non_null`
+| `cn1.json.omitNulls=true`.
 
 | `FAIL_ON_UNKNOWN_PROPERTIES`
 | `@JsonStrict` on the classes that want it. Unknown members are ignored by
@@ -1125,6 +1152,8 @@ same request with settings of its own:
 * a pool of connections, so the next request to the same server skips the TCP
   and TLS handshakes. `setReuseConnections(false)` opens a new connection for
   each request.
+* a cap on concurrent requests, `setMaxConcurrentRequests`, 8 by default (the
+  connections the client keeps); 0 removes it.
 
 [source,java,role=cn1-no-try]
 ----
@@ -1136,9 +1165,24 @@ first request, and two clients never share a connection, so a connection
 authenticated with one certificate is never used for a request made with another.
 `close()` releases the pool.
 
+A request beyond the cap waits for one in flight to end -- a virtual thread
+parks meanwhile -- for up to the connect timeout plus the read (or request)
+timeout, and at least 30 seconds, then fails with an `IOException`. An
+interrupted wait fails with `InterruptedIOException`. The cap counts open
+exchanges, so code that holds as many exchanges open as the cap allows and then makes
+another request on the same client waits for itself until the wait fails. A
+fan-out that nests requests deeper than the cap needs a client of its own or a
+higher cap.
+
 `Web.Result.getProtocol()` names the protocol the response used. Without the
 requirement, the packaged server offers HTTP/2 and uses HTTP/1.1 when the other
 side declines.
+
+The packaged server reads the negotiated protocol from the OpenSSL it links. If
+its libcurl was built against a different TLS library -- LibreSSL's system
+libcurl beside a Homebrew OpenSSL on a Mac, for example -- that can't be read,
+so a client that requires HTTP/2 fails each request with an exception saying so,
+without sending it.
 
 The local Java SE runtime speaks HTTP/1.1 only, so there a client that requires
 HTTP/2 fails every request with an exception that says so. It reads PKCS#12

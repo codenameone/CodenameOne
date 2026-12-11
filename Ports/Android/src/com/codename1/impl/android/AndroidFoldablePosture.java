@@ -24,29 +24,16 @@
 package com.codename1.impl.android;
 
 import android.app.Activity;
-import android.content.Context;
-import android.graphics.Rect;
 import com.codename1.ui.Display;
 import com.codename1.ui.DevicePosture;
 import com.codename1.ui.geom.Rectangle;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
-import java.util.List;
-import java.util.concurrent.Executor;
 
-/**
- * Reads the device fold posture from androidx.window entirely through reflection so the core
- * Android port carries no compile-time dependency on androidx.window. The dependency is added to
- * the generated build only when the app opts in with the build hint
- * {@code android.foldableSupport=true} (see AndroidGradleBuilder). When androidx.window is not on
- * the classpath, or the device is not foldable, every query degrades safely to "not foldable".
- *
- * <p>This avoids the Kotlin coroutine based WindowInfoTracker flow by using the Java friendly
- * androidx.window.java.layout.WindowInfoTrackerCallbackAdapter and an androidx.core.util.Consumer
- * implemented with a dynamic proxy.</p>
- */
-class AndroidFoldablePosture {
+/// The device fold posture. androidx.window is reached through a
+/// [FoldPostureSource] the generated stub registers when the app opts in with
+/// `android.foldableSupport=true`, which is also what adds androidx.window to the
+/// build; without it, or on a device that is not foldable, every query answers
+/// "not foldable".
+public final class AndroidFoldablePosture {
     private static volatile boolean foldable;
     private static volatile int posture = DevicePosture.POSTURE_UNKNOWN;
     private static volatile int foldOrientation = DevicePosture.FOLD_ORIENTATION_NONE;
@@ -57,6 +44,19 @@ class AndroidFoldablePosture {
     private static volatile int boundsW;
     private static volatile int boundsH;
     private static boolean started;
+    private static FoldPostureSource source;
+
+    private AndroidFoldablePosture() {
+    }
+
+    /// Installs the androidx.window listener. Called by the generated stub.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the source, or null for none
+    public static void setSource(FoldPostureSource s) {
+        source = s;
+    }
 
     static boolean isFoldable() {
         return foldable;
@@ -81,104 +81,46 @@ class AndroidFoldablePosture {
         return new Rectangle(boundsX, boundsY, boundsW, boundsH);
     }
 
-    /**
-     * Starts the androidx.window layout listener if it has not been started yet. Safe to call
-     * repeatedly and safe to call when androidx.window is absent (it simply does nothing).
-     */
+    /// Starts the layout listener if it has not been started yet. Safe to call
+    /// repeatedly, and does nothing when no source is registered.
     static synchronized void start(final Activity activity) {
-        if (started || activity == null) {
+        if (started || activity == null || source == null) {
             return;
         }
+        started = true;
         try {
-            Class<?> trackerCls = Class.forName("androidx.window.layout.WindowInfoTracker");
-            Object tracker = trackerCls.getMethod("getOrCreate", Context.class).invoke(null, activity);
-            if (tracker == null) {
-                return;
-            }
-            Class<?> adapterCls = Class.forName("androidx.window.java.layout.WindowInfoTrackerCallbackAdapter");
-            Object adapter = adapterCls.getConstructor(trackerCls).newInstance(tracker);
-            final Class<?> foldingFeatureCls = Class.forName("androidx.window.layout.FoldingFeature");
-            Class<?> consumerCls = Class.forName("androidx.core.util.Consumer");
-            Executor executor = new Executor() {
-                public void execute(Runnable command) {
-                    activity.runOnUiThread(command);
-                }
-            };
-            InvocationHandler handler = new InvocationHandler() {
-                public Object invoke(Object proxy, Method method, Object[] args) {
-                    String name = method.getName();
-                    if ("accept".equals(name) && args != null && args.length == 1 && args[0] != null) {
-                        try {
-                            onLayoutInfo(args[0], foldingFeatureCls);
-                        } catch (Throwable t) {
-                            // ignore - leave posture unchanged on a parse failure
-                        }
-                        return null;
-                    }
-                    if ("toString".equals(name)) {
-                        return "CN1FoldConsumer";
-                    }
-                    if ("hashCode".equals(name)) {
-                        return System.identityHashCode(proxy);
-                    }
-                    if ("equals".equals(name)) {
-                        return proxy == args[0];
-                    }
-                    return null;
-                }
-            };
-            Object consumer = Proxy.newProxyInstance(adapterCls.getClassLoader(),
-                    new Class[]{consumerCls}, handler);
-            adapterCls.getMethod("addWindowLayoutInfoListener", Activity.class, Executor.class, consumerCls)
-                    .invoke(adapter, activity, executor, consumer);
-            started = true;
-        } catch (Throwable t) {
-            // androidx.window not present or an API mismatch: stay non-foldable.
+            source.start(activity);
+        } catch (RuntimeException t) {
+            // A device whose window library misbehaves stays non-foldable.
+            com.codename1.io.Log.e(t);
         }
     }
 
-    private static void onLayoutInfo(Object info, Class<?> foldingFeatureCls) throws Exception {
-        List<?> features = (List<?>) info.getClass().getMethod("getDisplayFeatures").invoke(info);
-        boolean foundFold = false;
-        int newPosture = DevicePosture.POSTURE_FLAT;
-        int newOrientation = DevicePosture.FOLD_ORIENTATION_NONE;
-        boolean newSeparating = false;
-        Rect bounds = null;
-        if (features != null) {
-            for (Object feature : features) {
-                if (foldingFeatureCls.isInstance(feature)) {
-                    foundFold = true;
-                    Object state = foldingFeatureCls.getMethod("getState").invoke(feature);
-                    Object orientation = foldingFeatureCls.getMethod("getOrientation").invoke(feature);
-                    newSeparating = Boolean.TRUE.equals(
-                            foldingFeatureCls.getMethod("isSeparating").invoke(feature));
-                    Object rect = foldingFeatureCls.getMethod("getBounds").invoke(feature);
-                    if (rect instanceof Rect) {
-                        bounds = (Rect) rect;
-                    }
-                    String s = String.valueOf(state);
-                    newPosture = s.contains("HALF") ? DevicePosture.POSTURE_HALF_OPENED
-                            : DevicePosture.POSTURE_FLAT;
-                    String o = String.valueOf(orientation);
-                    if (o.contains("VERTICAL")) {
-                        newOrientation = DevicePosture.FOLD_ORIENTATION_VERTICAL;
-                    } else if (o.contains("HORIZONTAL")) {
-                        newOrientation = DevicePosture.FOLD_ORIENTATION_HORIZONTAL;
-                    }
-                }
-            }
-        }
-        if (foundFold) {
+    /// Reports one layout. Called by the [FoldPostureSource] on the UI thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `foldFound`: whether the layout has a folding feature
+    /// - `newPosture`: a `DevicePosture.POSTURE_*` value
+    /// - `newOrientation`: a `DevicePosture.FOLD_ORIENTATION_*` value
+    /// - `newSeparating`: whether the fold separates the window
+    /// - `x`: left of the fold
+    /// - `y`: top of the fold
+    /// - `w`: width of the fold
+    /// - `h`: height of the fold
+    public static void update(boolean foldFound, int newPosture, int newOrientation, boolean newSeparating,
+            int x, int y, int w, int h) {
+        if (foldFound) {
             // Once a folding feature is observed, the device is foldable for the rest of the session.
             foldable = true;
             posture = newPosture;
             foldOrientation = newOrientation;
             separating = newSeparating;
-            if (bounds != null && newSeparating) {
-                boundsX = bounds.left;
-                boundsY = bounds.top;
-                boundsW = bounds.width();
-                boundsH = bounds.height();
+            if (newSeparating) {
+                boundsX = x;
+                boundsY = y;
+                boundsW = w;
+                boundsH = h;
                 hasBounds = true;
             } else {
                 hasBounds = false;

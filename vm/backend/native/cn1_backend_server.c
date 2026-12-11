@@ -82,7 +82,15 @@ static __thread int cn1ReactorBusy;
  * critical section. Every park in the backend asks this, never "am I virtual".
  */
 int cn1BackendCanPark(void) {
-    return cn1VirtualThreadCurrent() != 0 && !cn1VirtualThreadPinned();
+    if(cn1VirtualThreadCurrent() == 0) {
+        return 0;
+    }
+    if(cn1VirtualThreadPinned()) {
+        /* About to block the host instead of parking: CN1_TRACE_PINNED=1 reports it. */
+        cn1TracePinned("blocking I/O while holding a monitor");
+        return 0;
+    }
+    return 1;
 }
 
 /* Mirrors the Java side; keep in sync with Reactor. */
@@ -1259,6 +1267,25 @@ JAVA_INT com_codename1_backend_Reactor_waitImpl___int_int_1ARRAY_int_R_int(CODEN
  * symbol here is also what keeps it alive: the dead-code pass treats a method
  * named in native sources as used, and nothing in Java calls this one. */
 extern JAVA_VOID com_codename1_backend_HttpServer_serveVirtual___int(CODENAME_ONE_THREAD_STATE, JAVA_INT fd);
+
+#ifdef CN1_VIRTUAL_THREADS
+/*
+ * Object.wait's nap on a virtual thread (see cn1VirtualThreadNapHook): the same
+ * HttpServer.napUntil that BlockingWait and the connection pool nap through, so
+ * every nap goes through one scheduler table, behind napUntilQuietly so nothing
+ * can throw while the wait's monitor is released. Installed at load: a virtual thread
+ * only ever exists on a host this server runs, so the hook is only reached there.
+ */
+extern JAVA_VOID com_codename1_backend_HttpServer_napUntilQuietly___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG untilMillis);
+
+static void cn1BackendWaitNap(void* threadState, long long untilMillis) {
+    com_codename1_backend_HttpServer_napUntilQuietly___long((struct ThreadLocalData*)threadState, (JAVA_LONG)untilMillis);
+}
+
+__attribute__((constructor)) static void cn1BackendInstallWaitNap(void) {
+    cn1VirtualThreadNapHook = cn1BackendWaitNap;
+}
+#endif
 
 /* The most descriptors one wait can name. A database or TLS socket needs one;
  * libcurl can have a second open while it races an IPv4 and an IPv6 connect. */

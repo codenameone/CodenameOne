@@ -47,6 +47,7 @@ LanguageBackends |  | com.codename1.ai.language.LanguageBackends | Selects nativ
 LanguageCandidate |  | com.codename1.ai.language.LanguageCandidate | One ranked BCP-47 language candidate returned by LanguageIdentifier#identify(String, LanguageOptions). | 
 LanguageIdentifier |  | com.codename1.ai.language.LanguageIdentifier | Identifies possible languages entirely on device. | 
 LanguageOptions |  | com.codename1.ai.language.LanguageOptions | Reusable options shared by language identification, translation, and Smart Reply operations. | 
+LlmAccount |  | com.codename1.ai.LlmAccount | An AI model as a com.codename1.messaging.MessagingAccount, so a chat with a model is one more conversation next to mail and chat accounts. | 
 LlmChatBinding |  | com.codename1.ai.LlmChatBinding | Convenience wiring that turns a ChatView into an LLM-driven chat surface in one call. | 
 LlmClient | LLM, chatbot, OpenAI, ChatGPT, Anthropic, Claude API, Gemini, Ollama, langchain, chat completion, streaming tokens, function calling, tool calling | com.codename1.ai.LlmClient | Provider-agnostic chat / embeddings client. | references/ai-and-speech.md
 LlmException |  | com.codename1.ai.LlmException | The single checked-error type raised by LlmClient. | 

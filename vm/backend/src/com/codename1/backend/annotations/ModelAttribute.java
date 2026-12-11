@@ -25,4 +25,12 @@ import java.lang.annotation.*;
 /// Build-time MVC declaration.
 @Retention(RetentionPolicy.CLASS)
 @Target(ElementType.PARAMETER)
-public @interface ModelAttribute { String value(); }
+public @interface ModelAttribute {
+    /// The form's name in the model. Empty, as in Spring, means the parameter
+    /// type's simple name with its first letter lowered (PaddleRequest ->
+    /// paddleRequest).
+    String value() default "";
+
+    /// Spring's alias for {@link #value}.
+    String name() default "";
+}

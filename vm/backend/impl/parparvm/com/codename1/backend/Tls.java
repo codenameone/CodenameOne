@@ -122,6 +122,11 @@ public final class Tls {
     static int read(long session, byte[] buffer, int offset, int length) throws IOException {
         checkRange(buffer, offset, length);
         int n = readImpl(session, buffer, offset, length);
+        if (n == -3) {
+            // The socket's read deadline, the same event ServerSocket.read reports:
+            // an idle peer the server sheds, not a fault.
+            throw new ServerSocket.TimeoutException("TLS read timed out");
+        }
         if (n < -1) {
             throw new IOException("TLS read failed");
         }
@@ -130,10 +135,23 @@ public final class Tls {
 
     static void write(long session, byte[] buffer, int offset, int length) throws IOException {
         checkRange(buffer, offset, length);
-        if (writeImpl(session, buffer, offset, length) != length) {
+        int n = writeImpl(session, buffer, offset, length);
+        if (n == -3) {
+            throw new ServerSocket.TimeoutException("TLS write timed out");
+        }
+        if (n != length) {
             throw new IOException("TLS write failed");
         }
     }
+
+    /// Decrypted bytes the session already holds. The socket does not report
+    /// these as readable, so any wait for readability must ask this first or the
+    /// request they belong to is stranded until the peer sends something else.
+    static int pending(long session) {
+        return session == 0 ? 0 : pendingImpl(session);
+    }
+
+    private static native int pendingImpl(long session);
 
     static void closeSession(long session) {
         if (session != 0) {

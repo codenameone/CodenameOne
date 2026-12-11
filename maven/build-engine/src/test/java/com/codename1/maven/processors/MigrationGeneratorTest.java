@@ -382,7 +382,7 @@ public class MigrationGeneratorTest {
         try {
             assertEquals(Long.valueOf(0), pool.queryOne("SELECT COUNT(*) AS n FROM cn1_users", null)
                     .get("n"));
-            assertEquals(Long.valueOf(14), pool.queryOne(
+            assertEquals(Long.valueOf(15), pool.queryOne(
                     "SELECT COUNT(*) AS n FROM cn1_security_schema_history", null).get("n"));
             assertEquals(Long.valueOf(1), pool.queryOne("SELECT COUNT(*) AS n FROM profiles", null)
                     .get("n"));
@@ -444,7 +444,7 @@ public class MigrationGeneratorTest {
                 names.add(line.substring("cn1: security: applied ".length()).trim());
             }
         }
-        assertEquals(migrated, 14, names.size());
+        assertEquals(migrated, 15, names.size());
         assertTrue(migrated, names.contains(
                 "com.codename1.backend.security.SecuritySchema.V5__rate_limits"));
         assertTrue(migrated, names.contains(
@@ -455,10 +455,12 @@ public class MigrationGeneratorTest {
                 "com.codename1.backend.security.SecuritySchema.V13__mail_tokens"));
         assertTrue(migrated, names.contains(
                 "com.codename1.backend.security.SecuritySchema.V14__oauth2_token_claims"));
-        assertTrue(migrated, migrated.contains("cn1: security: 14 applied, schema at version 14"));
+        assertTrue(migrated, names.contains(
+                "com.codename1.backend.security.SecuritySchema.V15__passkey_attestation"));
+        assertTrue(migrated, migrated.contains("cn1: security: 15 applied, schema at version 15"));
 
         String info = goal(database, "info");
-        assertTrue(info, info.contains("cn1: security: 14 migration(s) in cn1_security_schema_history"));
+        assertTrue(info, info.contains("cn1: security: 15 migration(s) in cn1_security_schema_history"));
         assertTrue(goal(database, "validate"), goal(database, "validate").contains(
                 "cn1: security: the schema history matches this build's migrations"));
         assertTrue(goal(database, "migrate").contains("cn1: security: nothing to apply"));
