@@ -321,7 +321,7 @@ public class ChatView extends Container {
                     rows.set(i, null);
                     materialize(i);
                     decorate(i + 1);
-                    messages.revalidateLater();
+                    relayout(null);
                 }
                 requote(id);
                 requote(entry.getId());
@@ -351,7 +351,7 @@ public class ChatView extends Container {
                     history.remove(i);
                     if (row != null) {
                         row.component.remove();
-                        messages.revalidateLater();
+                        relayout(null);
                     }
                     if (i < first) {
                         first--;
@@ -494,6 +494,41 @@ public class ChatView extends Container {
         }
     }
 
+    private boolean settlePending;
+    private Component settleScroll;
+
+    /// Lays the rows out, and once more on the next EDT pass. A bubble's text
+    /// is wrapped to a width it only learns in the first layout, so its
+    /// height is measured against no width and comes out one line high; the
+    /// second pass measures it at its real width. Scrolling waits for that
+    /// pass too, or it scrolls to where the bubble was before it grew.
+    private void relayout(Component scrollTo) {
+        messages.revalidateLater();
+        if (scrollTo != null) {
+            settleScroll = scrollTo;
+        }
+        if (settlePending) {
+            return;
+        }
+        settlePending = true;
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                settlePending = false;
+                if (messages.getComponentForm() == null) {
+                    settleScroll = null;
+                    return;
+                }
+                messages.revalidate();
+                Component c = settleScroll;
+                settleScroll = null;
+                if (c != null && c.getParent() != null) {
+                    messages.scrollComponentToVisible(c);
+                }
+            }
+        });
+    }
+
     private int contentHeight() {
         return messages.getComponentForm() == null ? -1 : messages.getScrollDimension().getHeight();
     }
@@ -502,7 +537,7 @@ public class ChatView extends Container {
     /// their height so the reader's place stays put.
     private void keepPlace(int before) {
         if (before < 0) {
-            messages.revalidateLater();
+            relayout(null);
             return;
         }
         messages.revalidate();
@@ -558,10 +593,7 @@ public class ChatView extends Container {
         }
         if (index < 0) {
             trim();
-            messages.revalidateLater();
-            if (scroll) {
-                messages.scrollComponentToVisible(row.bubble);
-            }
+            relayout(scroll ? row.bubble : null);
         }
         return row.bubble;
     }

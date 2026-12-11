@@ -204,7 +204,7 @@ public final class SupportChat extends Container {
         final TextField field = new TextField("", "you@example.com", 20, TextField.EMAILADDR);
         Button save = new Button("Save");
         Container row = BorderLayout.centerEastWest(field, save, null);
-        banner.add(new Label(prompt)).add(row);
+        banner.add(new com.codename1.components.SpanLabel(prompt)).add(row);
         save.addActionListener(new com.codename1.ui.events.ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {

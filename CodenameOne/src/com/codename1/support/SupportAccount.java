@@ -361,6 +361,14 @@ public class SupportAccount extends MessagingAccount {
                 throw new java.io.IOException("the message could not be sent");
             }
             ConversationMessage sent = fromServer(m, false);
+            if (sent != null) {
+                // The echo every listener sees; a binding matches it to its
+                // pending bubble by the client id. A message sent through the
+                // API rather than the composer appears only through this,
+                // since the poll that returns it again finds it already seen.
+                sent.setClientId(draft.getClientId());
+                fireMessageReceived(conversation, sent);
+            }
             synchronized (pollLock) {
                 pollSoon = true;
                 pollLock.notifyAll();
@@ -377,6 +385,7 @@ public class SupportAccount extends MessagingAccount {
         synchronized (this) {
             sent = record("l" + (localIds++), getSelf(), Direction.OUTGOING, text);
         }
+        sent.setClientId(draft.getClientId());
         fireMessageReceived(conversation, sent);
         List<ChatMessage> history;
         synchronized (this) {

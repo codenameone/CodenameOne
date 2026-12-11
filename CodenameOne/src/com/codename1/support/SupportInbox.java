@@ -330,16 +330,27 @@ public class SupportInbox extends MessagingAccount {
 
     @Override
     protected ConversationMessage doSend(Conversation c, Draft draft) throws Exception {
-        return post(c, draft.getText(), false);
+        return post(c, draft.getText(), false, draft.getClientId());
     }
 
     private ConversationMessage post(Conversation c, String text, boolean internal) throws Exception {
+        return post(c, text, internal, null);
+    }
+
+    private ConversationMessage post(Conversation c, String text, boolean internal, String clientId)
+            throws Exception {
         Map m = SupportJson.call("POST", conv(c, "messages"), "{\"text\":"
                 + com.codename1.ai.ToolLoop.quoteJson(text) + ",\"internal\":" + internal + "}", token);
         if (m == null) {
             throw new java.io.IOException("the reply could not be sent");
         }
         ConversationMessage sent = record(c, m);
+        if (sent != null) {
+            // Echo it, as the poll does for everything it records first: an
+            // agent's own reply sent through the API shows only this way.
+            sent.setClientId(clientId);
+            fireMessageReceived(c, sent);
+        }
         if (sent == null) {
             // The poll got there first; answer the copy it recorded.
             sent = find(c, "s" + SupportJson.num(m, "id"));

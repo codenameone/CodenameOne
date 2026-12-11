@@ -245,6 +245,27 @@ class SupportChatTest extends UITestBase {
     }
 
     @FormTest
+    void aMessageSentThroughTheApiIsShownOnce() {
+        desk();
+        SupportAccount a = new SupportAccount(new SupportConfig("Notes").server(SERVER).pollMillis(300));
+        a.connect().get();
+        final ChatView v = new ChatView();
+        MessagingBinding.bind(v, a, a.getConversation());
+        until(() -> has(v, "Hi! How can we help?"));
+        a.send(a.getConversation(), new com.codename1.messaging.Draft("sent by the app")).get();
+        until(() -> has(v, "sent by the app"));
+        final long settle = System.currentTimeMillis() + 1200;
+        until(() -> System.currentTimeMillis() > settle);
+        int n = 0;
+        for (ChatEntry e : v.getEntries()) {
+            if ("sent by the app".equals(e.getText())) {
+                n++;
+            }
+        }
+        assertEquals(1, n);
+    }
+
+    @FormTest
     void backendConversationRoundTrip() {
         final FakeDesk d = desk();
         SupportAccount a = new SupportAccount(new SupportConfig("Notes").server(SERVER).pollMillis(500));
