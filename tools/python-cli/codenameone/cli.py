@@ -1,0 +1,283 @@
+# Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+# DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+#
+# This code is free software; you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 2 only, as
+# published by the Free Software Foundation.  Codename One designates this
+# particular file as subject to the "Classpath" exception as provided
+# by Oracle in the LICENSE file that accompanied this code.
+#
+# This code is distributed in the hope that it will be useful, but WITHOUT
+# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+# FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+# version 2 for more details (a copy is included in the LICENSE file that
+# accompanied this code).
+#
+# Please contact Codename One through http://www.codenameone.com/ if you
+# need additional information or have any questions.
+
+"""The ``cn1`` command.
+
+Each command maps onto a task of Codename One's Gradle plugin, run on the
+JDK and Gradle ``cn1`` manages, against the build it generates from
+``pyproject.toml``. See ``cn1 --help``.
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import sys
+
+from . import download, gradle, home, jdk, project
+from ._version import CODENAMEONE_VERSION
+
+# target -> (cloud task, local task or None, release task or None)
+BUILD_TARGETS = {
+    "android": ("buildAndroid", "buildAndroidGradleProject", None),
+    "ios": ("buildIos", "buildIosXcodeProject", "buildIosRelease"),
+    "web": ("buildJavascript", "buildJavascriptLocal", None),
+    "mac": ("buildMacNative", None, None),
+    "windows": ("buildWindowsNative", None, None),
+    "linux": ("buildLinuxDevice", None, None),
+}
+
+DEPS_STAMP = "python-dependencies.sha256"
+
+
+def _repository():
+    # A Maven repository searched before repo.codenameone.com, for a locally
+    # built Codename One (file:///path/to/repository) or a mirror.
+    return os.environ.get("CN1_REPOSITORY") or None
+
+
+def _dependency_digest(root):
+    h = hashlib.sha256()
+    for name in ("pyproject.toml", "requirements.txt"):
+        p = os.path.join(root, name)
+        if os.path.isfile(p):
+            if name == "pyproject.toml":
+                with open(p, "rb") as f:
+                    data = project.tomllib.load(f).get("project", {})
+                h.update(json.dumps([data.get("dependencies", [])], sort_keys=True).encode("utf-8"))
+            else:
+                with open(p, "rb") as f:
+                    h.update(f.read())
+    return h.hexdigest()
+
+
+def _has_dependencies(root):
+    with open(os.path.join(root, "pyproject.toml"), "rb") as f:
+        deps = project.tomllib.load(f).get("project", {}).get("dependencies", [])
+    return bool(deps) or os.path.isfile(os.path.join(root, "requirements.txt"))
+
+
+def run_tasks(tasks, args, properties=None, resolve_dependencies=True):
+    proj = project.Project(project.find_root())
+    out = proj.generate(_repository())
+    java_home = jdk.resolve(quiet=args.quiet)
+    props = dict(properties or {})
+    for item in args.property or []:
+        key, _, value = item.partition("=")
+        props[key] = value
+    stamp = os.path.join(out, DEPS_STAMP)
+    digest = _dependency_digest(proj.root)
+    previous = None
+    if os.path.isfile(stamp):
+        with open(stamp) as f:
+            previous = f.read().strip()
+    if resolve_dependencies and previous != digest and _has_dependencies(proj.root):
+        # The dependency list changed since the last build: download first.
+        tasks = ["resolvePythonPackages"] + [t for t in tasks if t != "resolvePythonPackages"]
+    status = gradle.run(out, java_home, tasks, props, quiet=args.quiet, extra_args=args.gradle_args)
+    if status == 0 and ("resolvePythonPackages" in tasks or not _has_dependencies(proj.root)):
+        with open(stamp, "w") as f:
+            f.write(digest + "\n")
+    return status
+
+
+def cmd_new(args):
+    name = args.name
+    target = os.path.abspath(args.directory or name)
+    if os.path.exists(target) and os.listdir(target):
+        raise project.ProjectError("%s already exists and is not empty" % target)
+    package = args.package or "com.example." + project.identifier(os.path.basename(name))
+    if not project.valid_package(package):
+        raise project.ProjectError("%r is not a valid Java package name" % package)
+    values = {
+        "__NAME__": os.path.basename(name),
+        "__PACKAGE__": package,
+        "__DISPLAY_NAME__": project.class_name(os.path.basename(name)),
+    }
+    source = os.path.join(project.TEMPLATES, "new")
+    for dirpath, dirnames, files in os.walk(source):
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        rel = os.path.relpath(dirpath, source)
+        for f in files:
+            dest_name = f[:-len(".txt")] if f.endswith(".txt") else f
+            dest_name = {"gitignore": ".gitignore"}.get(dest_name, dest_name)
+            dest = os.path.normpath(os.path.join(target, rel, dest_name))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(os.path.join(dirpath, f), "rb") as fh:
+                data = fh.read()
+            if f.endswith(".txt"):
+                text = data.decode("utf-8")
+                for k, v in values.items():
+                    text = text.replace(k, v)
+                data = text.encode("utf-8")
+            with open(dest, "wb") as fh:
+                fh.write(data)
+    shutil.copyfile(os.path.join(project.TEMPLATES, "icon.png"), os.path.join(target, "icon.png"))
+    print("Created %s" % target)
+    print("")
+    shown = os.path.relpath(target)
+    print("  cd %s" % (target if shown.startswith("..") else shown))
+    print("  cn1 run              # run it in the simulator")
+    print("  cn1 build android    # build it for a device")
+    return 0
+
+
+def cmd_run(args):
+    return run_tasks(["debug" if args.debug else "run"], args)
+
+
+def cmd_build(args):
+    cloud, local, release = BUILD_TARGETS[args.target]
+    if args.local and args.release:
+        raise project.ProjectError("--local and --release cannot be combined")
+    if args.local:
+        if not local:
+            raise project.ProjectError("%s has no local build; drop --local to use the build server" % args.target)
+        task = local
+    elif args.release:
+        if not release:
+            raise project.ProjectError("%s has no separate release build" % args.target)
+        task = release
+    else:
+        task = cloud
+    props = {}
+    if args.local and args.target in ("ios", "android"):
+        # Never pop an IDE open from a command line build.
+        props["codename1.open"] = "true" if args.open else "false"
+    return run_tasks([task], args, props)
+
+
+def cmd_install(args):
+    return run_tasks(["resolvePythonPackages"], args)
+
+
+def cmd_test(args):
+    return run_tasks(["cn1Test"], args)
+
+
+def cmd_css(args):
+    return run_tasks(["cn1Css"], args)
+
+
+def cmd_gradle(args):
+    return run_tasks(list(args.tasks), args)
+
+
+def cmd_clean(args):
+    proj = project.Project(project.find_root())
+    if os.path.isdir(proj.build_dir):
+        shutil.rmtree(proj.build_dir)
+        print("Removed %s" % proj.build_dir)
+    return 0
+
+
+def cmd_upgrade(args):
+    java_home = jdk.install(update=True, quiet=args.quiet)
+    gradle.install(quiet=args.quiet)
+    print("JDK: %s" % java_home)
+    return 0
+
+
+def cmd_doctor(args):
+    print("codenameone package: Codename One %s" % CODENAMEONE_VERSION)
+    print("Python: %s" % sys.version.split()[0])
+    print("Cache: %s" % home.root())
+    configured = os.environ.get("CN1_JAVA_HOME")
+    if configured:
+        print("JDK: %s (CN1_JAVA_HOME, Java %s)" % (configured, jdk.java_release(configured)))
+    else:
+        installed = jdk._installed()
+        print("JDK: %s" % (installed[-1][1] if installed else
+                             "not downloaded yet (Temurin %d, on first build)" % jdk.FEATURE_RELEASE))
+    g = gradle.gradle_home()
+    print("Gradle: %s" % (g if os.path.isdir(g) else "not downloaded yet (%s, on first build)" % gradle.VERSION))
+    if _repository():
+        print("Extra repository: %s" % _repository())
+    try:
+        proj = project.Project(project.find_root())
+    except project.ProjectError as e:
+        print("Project: none (%s)" % e)
+        return 0
+    print("Project: %s (%s.%s, Codename One %s, main module %s)"
+          % (proj.root, proj.package, proj.main_class, proj.codenameone_version, proj.main_module))
+    return 0
+
+
+def build_parser():
+    p = argparse.ArgumentParser(prog="cn1", description="Build Codename One applications written in Python.")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("-q", "--quiet", action="store_true", help="print errors only")
+    common.add_argument("-P", dest="property", action="append", metavar="KEY=VALUE",
+                        help="a Gradle property for this run, e.g. -Pcodename1.arg.<hint>=value")
+    sub = p.add_subparsers(dest="command", metavar="command")
+    sub.required = True
+
+    s = sub.add_parser("new", parents=[common], help="create a project")
+    s.add_argument("name")
+    s.add_argument("--package", help="the Java package of the app id, com.example.<name> by default")
+    s.add_argument("--directory", help="where to create it, ./<name> by default")
+    s.set_defaults(func=cmd_new)
+
+    s = sub.add_parser("run", parents=[common], help="run the app in the simulator")
+    s.add_argument("--debug", action="store_true", help="wait for a Java debugger on port 5005")
+    s.set_defaults(func=cmd_run)
+
+    s = sub.add_parser("build", parents=[common], help="build for a platform")
+    s.add_argument("target", choices=sorted(BUILD_TARGETS))
+    s.add_argument("--local", action="store_true",
+                   help="build on this machine (Android Studio / Xcode project, or the web app)")
+    s.add_argument("--release", action="store_true", help="an App Store build (ios)")
+    s.add_argument("--open", action="store_true", help="open the generated IDE project (with --local)")
+    s.set_defaults(func=cmd_build)
+
+    for name, func, text in (("install", cmd_install, "download the PyPI packages pyproject.toml depends on"),
+                             ("test", cmd_test, "run the tests"),
+                             ("css", cmd_css, "compile css/theme.css"),
+                             ("clean", cmd_clean, "remove the generated build in .cn1"),
+                             ("upgrade", cmd_upgrade, "update the managed JDK to its current build"),
+                             ("doctor", cmd_doctor, "show the JDK, Gradle and project cn1 uses")):
+        s = sub.add_parser(name, parents=[common], help=text)
+        s.set_defaults(func=func)
+
+    s = sub.add_parser("gradle", parents=[common], help="run Gradle tasks of the generated build directly")
+    s.add_argument("tasks", nargs="+")
+    s.set_defaults(func=cmd_gradle)
+    return p
+
+
+def main(argv=None):
+    parser = build_parser()
+    args, extra = parser.parse_known_args(argv)
+    if extra and args.command != "gradle":
+        # Anything after `--` goes to Gradle unchanged.
+        if extra[0] == "--":
+            extra = extra[1:]
+        else:
+            parser.error("unrecognized arguments: " + " ".join(extra))
+    args.gradle_args = extra
+    try:
+        return args.func(args)
+    except (project.ProjectError, download.DownloadError) as e:
+        sys.stderr.write("cn1: %s\n" % e)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

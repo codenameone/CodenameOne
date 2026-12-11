@@ -11,6 +11,9 @@ name: Python projects
 #                            built by Maven and Gradle and staged for iOS,
 #                            Android, JavaScript and the desktop with identical
 #                            uploads from both tools
+#   python-pip-cli-test.sh   the codenameone pip package (tools/python-cli):
+#                            cn1 new, the JDK and Gradle downloads, a PyPI
+#                            dependency and a staged upload
 #
 # The transpiler's own conformance tests run in python-bench.yml.
 on:
@@ -26,6 +29,8 @@ on:
       - 'maven/cn1app-archetype/**'
       - 'maven/pom.xml'
       - 'maven/integration-tests/python-project-test.sh'
+      - 'maven/integration-tests/python-pip-cli-test.sh'
+      - 'tools/python-cli/**'
       - 'maven/integration-tests/inc/**'
       - 'scripts/python-samples/**'
       - 'scripts/python-backend/**'
@@ -43,6 +48,8 @@ on:
       - 'maven/cn1app-archetype/**'
       - 'maven/pom.xml'
       - 'maven/integration-tests/python-project-test.sh'
+      - 'maven/integration-tests/python-pip-cli-test.sh'
+      - 'tools/python-cli/**'
       - 'maven/integration-tests/inc/**'
       - 'scripts/python-samples/**'
       - 'scripts/python-backend/**'
@@ -119,10 +126,15 @@ jobs:
       - name: Python samples, imported and built by Maven and Gradle
         working-directory: maven/integration-tests
         run: bash python-project-test.sh
+      - name: The codenameone pip package, from cn1 new to a staged upload
+        working-directory: maven/integration-tests
+        run: bash python-pip-cli-test.sh
       - name: Upload the test projects' logs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: python-project-logs
-          path: maven/integration-tests/build/python-project/**/*.log
+          path: |
+            maven/integration-tests/build/python-project/**/*.log
+            maven/integration-tests/build/python-pip-cli/*.log
           if-no-files-found: ignore

@@ -1278,6 +1278,25 @@ final class AppSupport {
         return new ArrayList<String>(roots);
     }
 
+    /// Gradle property naming the Python source directory, relative to the
+    /// project directory or absolute. Unset, it is `src/main/python`. The
+    /// `cn1` command of the `codenameone` pip package sets it, because its
+    /// projects keep their modules in a Python-style `src/` beside
+    /// `pyproject.toml` while the Gradle build it generates lives in `.cn1/`.
+    static final String PYTHON_SOURCE_DIR_PROPERTY = "codename1.python.sourceDir";
+
+    static File pythonDirectory(Project project, ProjectLayout layout) {
+        return pythonDirectory(project.findProperty(PYTHON_SOURCE_DIR_PROPERTY), layout.projectDir());
+    }
+
+    static File pythonDirectory(Object configured, File projectDir) {
+        if (configured == null || configured.toString().trim().isEmpty()) {
+            return new File(projectDir, "src/main/python");
+        }
+        File dir = new File(configured.toString().trim());
+        return dir.isAbsolute() ? dir : new File(projectDir, dir.getPath());
+    }
+
     /// Python: src/main/python transpiles to Java the main source set
     /// compiles, against codenameone-python-runtime, which only a project with
     /// Python sources gets as a dependency. An application and a backend or
@@ -1285,7 +1304,7 @@ final class AppSupport {
     /// path, so a backend's program imports the backend's Java classes.
     static void registerPython(Project project, ProjectLayout layout, CodenameOneExtension ext,
                                Provider<Map<String, String>> userProperties, SourceSet main) {
-        final File pythonDir = new File(layout.projectDir(), "src/main/python");
+        final File pythonDir = pythonDirectory(project, layout);
         if (com.codename1.maven.PythonProjectBuilder.isPythonProject(pythonDir)) {
             addFramework(project, "implementation", ext.getVersion(),
                     com.codename1.maven.PythonProjectBuilder.RUNTIME_ARTIFACT);
@@ -1298,7 +1317,7 @@ final class AppSupport {
         TaskProvider<com.codename1.gradle.tasks.TranspilePythonTask> python = project.getTasks().register(
                 "transpilePython", com.codename1.gradle.tasks.TranspilePythonTask.class, t -> {
                     common(t, project, layout, ext, userProperties);
-                    t.setDescription("Transpiles the Python sources in src/main/python to Java");
+                    t.setDescription("Transpiles the Python sources in " + pythonDir.getPath() + " to Java");
                     t.getPythonDirectory().set(pythonDir);
                     // Every file: a data file beside a module ships in cn1python.dat.
                     t.getSources().from(project.fileTree(pythonDir));
@@ -1317,6 +1336,24 @@ final class AppSupport {
                     t.getJavaSources().from(project.fileTree(javaDir, f -> f.include("**/*.java")));
                     t.getJavaImportsDirectory().set(new File(layout.buildDir(), "cn1-python-java-imports"));
                     t.getPackageDataDirectory().set(new File(layout.buildDir(), "cn1-python-resources"));
+                });
+        final File pythonParent = pythonDir.getAbsoluteFile().getParentFile();
+        final Object pythonIndex = project.findProperty("codename1.python.index");
+        project.getTasks().register("resolvePythonPackages",
+                com.codename1.gradle.tasks.ResolvePythonPackagesTask.class, t -> {
+                    common(t, project, layout, ext, userProperties);
+                    t.setDescription("Downloads the PyPI packages pyproject.toml and requirements.txt beside "
+                            + pythonDir.getPath() + " depend on");
+                    t.getPyproject().set(new File(pythonParent, "pyproject.toml"));
+                    t.getRequirementsFile().set(new File(pythonParent, "requirements.txt"));
+                    t.getPackagesDirectory().set(new File(pythonParent,
+                            com.codename1.maven.PythonPackageResolver.PACKAGES_DIR));
+                    // Beside the sources: src/main/java in the Gradle layout,
+                    // java/ beside src/ in a pip package's project.
+                    t.getJavaStubDirectory().set(new File(pythonParent, "java"));
+                    if (pythonIndex != null) {
+                        t.getIndex().set(pythonIndex.toString());
+                    }
                 });
         main.getJava().srcDir(python.flatMap(com.codename1.gradle.tasks.TranspilePythonTask::getOutputDirectory));
         main.getResources().srcDir(python.flatMap(com.codename1.gradle.tasks.TranspilePythonTask::getPackageDataDirectory));

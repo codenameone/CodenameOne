@@ -282,4 +282,16 @@ class PluginHelpersTest {
         assertNull(ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.SETTINGS));
         assertNull(ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.GAME_BUILDER));
     }
+
+    @Test
+    void thePythonSourceDirectoryIsConfigurableAndDefaultsToSrcMainPython() {
+        // The pip package's cn1 command generates its Gradle build in .cn1/ and
+        // keeps the modules in the Python project's own src/, one level up.
+        java.io.File project = new java.io.File("/work/app/.cn1");
+        assertEquals(new java.io.File(project, "src/main/python"), AppSupport.pythonDirectory(null, project));
+        assertEquals(new java.io.File(project, "src/main/python"), AppSupport.pythonDirectory("  ", project));
+        assertEquals(new java.io.File(project, "../src"), AppSupport.pythonDirectory("../src", project));
+        java.io.File absolute = new java.io.File("/elsewhere/src").getAbsoluteFile();
+        assertEquals(absolute, AppSupport.pythonDirectory(absolute.getPath(), project));
+    }
 }
