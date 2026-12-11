@@ -175,7 +175,12 @@ def main():
             cloud.login(opener, base, email, password)
             token = cloud.mint_build_token(opener, base)
             mvn = str(APP / "mvnw")
-            cloud.seed_token(APP, mvn, email, token, version)
+            # set-user-token needs no project, but Maven still reads the pom in its
+            # working directory. The root pom's javase profile is active by default
+            # and names a javase module this app does not have, so running it at
+            # APP failed the 7.0.289 release before anything was built. The common
+            # module's pom lists no modules; mvnw still finds .mvn by walking up.
+            cloud.seed_token(APP / "common", mvn, email, token, version)
             known = {b.get("id") for b in cloud.list_builds(opener, base)}
 
             log(f"submitting the App Store build of {APP_NAME} {version}")
