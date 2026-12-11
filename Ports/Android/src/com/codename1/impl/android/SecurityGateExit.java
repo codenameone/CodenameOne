@@ -53,45 +53,62 @@ public final class SecurityGateExit {
     /// `ActivityManager.getAppTasks()` instead of trusting the activity passed in.
     public static void terminate(Context context, String message) {
         Log.e(TAG, message);
-        try {
-            removeTasks(context);
-        } catch (Throwable t) {
-            Log.e(TAG, "Could not remove the task before exiting", t);
+        // Each step is guarded on its own: a task that is already gone throws, and that must not
+        // stop the remaining ones from being removed. These are binder calls with no main-thread
+        // requirement, so the background Play Integrity gate may call them directly.
+        if (context instanceof Activity) {
+            try {
+                finishActivity((Activity) context);
+            } catch (Throwable t) {
+                Log.e(TAG, "Could not finish the activity before exiting", t);
+            }
         }
+        removeAppTasks(context);
         android.os.Process.killProcess(android.os.Process.myPid());
         System.exit(0);
     }
 
-    private static void removeTasks(Context context) {
-        if (context instanceof Activity) {
-            Activity activity = (Activity) context;
-            if (!activity.isTaskRoot()) {
-                // Launched into another app's task (a deep link without NEW_TASK): removing the
-                // task would close the caller as well, so only this activity goes. With nothing
-                // of ours left in that task, there is nothing for Android to restart.
-                activity.finish();
-            } else if (Build.VERSION.SDK_INT >= 21) {
-                activity.finishAndRemoveTask();
-            } else {
-                // Before API 21 a task cannot be removed. finishAffinity finishes every activity
-                // of ours in it, which is what stops the restart; the empty task may stay in
-                // recents.
-                activity.finishAffinity();
-            }
+    private static void finishActivity(Activity activity) {
+        if (!activity.isTaskRoot()) {
+            // Launched into another app's task (a deep link without NEW_TASK): removing the
+            // task would close the caller as well, so only this activity goes. With nothing
+            // of ours left in that task, there is nothing for Android to restart.
+            activity.finish();
+        } else if (Build.VERSION.SDK_INT >= 21) {
+            activity.finishAndRemoveTask();
+        } else {
+            // Before API 21 a task cannot be removed. finishAffinity finishes every activity
+            // of ours in it, which is what stops the restart; the empty task may stay in
+            // recents.
+            activity.finishAffinity();
         }
-        if (context != null && Build.VERSION.SDK_INT >= 21) {
-            // Only the tasks this app created, so never a caller's task. Removes the task even
-            // when the activity passed in is stale and a recreated instance is on top.
+    }
+
+    /// Only the tasks this app created, so never a caller's task (`getAppTasks` filters on the
+    /// caller's uid and package). Removes the task even when the activity passed to `terminate`
+    /// is stale and a recreated instance is on top. `finishAndRemoveTask` is a synchronous
+    /// binder call: the task is gone before it returns, so the kill cannot race a restart.
+    private static void removeAppTasks(Context context) {
+        if (context == null || Build.VERSION.SDK_INT < 21) {
+            return;
+        }
+        List<ActivityManager.AppTask> tasks;
+        try {
             ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-            if (am != null) {
-                List<ActivityManager.AppTask> tasks = am.getAppTasks();
-                for (int i = 0; i < tasks.size(); i++) {
-                    tasks.get(i).finishAndRemoveTask();
-                }
+            if (am == null) {
+                return;
+            }
+            tasks = am.getAppTasks();
+        } catch (Throwable t) {
+            Log.e(TAG, "Could not list the app's tasks before exiting", t);
+            return;
+        }
+        for (int i = 0; i < tasks.size(); i++) {
+            try {
+                tasks.get(i).finishAndRemoveTask();
+            } catch (Throwable t) {
+                Log.e(TAG, "Could not remove a task before exiting", t);
             }
         }
-        // finishAndRemoveTask and AppTask.finishAndRemoveTask are synchronous binder calls: the
-        // activity manager has removed the task before they return, so the kill cannot race a
-        // restart.
     }
 }

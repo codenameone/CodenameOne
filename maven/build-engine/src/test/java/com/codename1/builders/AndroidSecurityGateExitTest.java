@@ -38,7 +38,7 @@ class AndroidSecurityGateExitTest {
 
     @Test
     void generatedGatesNeverCallSystemExit() throws Exception {
-        String src = new String(Files.readAllBytes(Paths.get(
+        String src = new String(Files.readAllBytes(Paths.get(System.getProperty("basedir", "."),
                 "src/main/java/com/codename1/builders/AndroidGradleBuilder.java")),
                 StandardCharsets.UTF_8);
         // System.exit inside a string literal is generated code
