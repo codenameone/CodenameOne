@@ -591,8 +591,12 @@ jobs:
           # Resolution failures only -- never a test failure. Same list the other Maven legs use.
           RETRY_ONLY_MATCHING: 'status( code)?: (403|429|50[0-9])|Could not transfer artifact|Failed to read artifact descriptor|Unresolveable build extension|Non-resolvable import POM|Could not collect dependencies|UnknownHostException|Unknown host|Connection timed out|Connection reset|Premature end of Content-Length|Error getting https'
         run: |
+          # The settings the mirror step installed on the host, where Maven inside the
+          # container (root, user.home /root) reads them. Without this mount every
+          # mvn below went to Central alone, cold, and a bare `mvn test` died on a 429.
           docker run --rm \
             -v "$GITHUB_WORKSPACE":/cn1 -w /cn1 \
+            -v "$HOME/.m2/settings.xml":/root/.m2/settings.xml:ro \
             -e CN1_SHOT_OUTPUT_DIR=/cn1/artifacts/linux-port/raw-musl \
             -e CN1_APP_LOG_TEE=/cn1/artifacts/linux-port/raw-musl/app-output.log \
             -e CN1_REQUIRE_SUITE=true \
