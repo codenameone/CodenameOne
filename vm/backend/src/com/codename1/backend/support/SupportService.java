@@ -436,8 +436,7 @@ public final class SupportService {
         if (!Mail.isAddress(e) || e.length() > 254) {
             return false;
         }
-        boolean first = c.getEmail() == null;
-        if (!first) {
+        if (c.getEmail() != null) {
             // The address is the visitor's own claim, never verified, and every
             // mail the desk sends goes there. Changing it would let one
             // conversation reach any number of strangers under the desk's
@@ -448,10 +447,8 @@ public final class SupportService {
         c.setEmail(e);
         c.setUpdatedAt(System.currentTimeMillis());
         store.save(c);
-        if (first) {
-            post(c, SupportMessage.Author.SYSTEM, teamName, "Thanks, we'll email " + e
-                    + " when we reply.");
-        }
+        post(c, SupportMessage.Author.SYSTEM, teamName, "Thanks, we'll email " + e
+                + " when we reply.");
         return true;
     }
 
