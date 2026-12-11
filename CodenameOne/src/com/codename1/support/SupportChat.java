@@ -106,7 +106,7 @@ public final class SupportChat extends Container {
                 chat.requestHuman();
             }
         });
-        f.getToolbar().addCommandToOverflowMenu(new Command("Email me this conversation") {
+        f.getToolbar().addCommandToOverflowMenu(new Command("Email the transcript") {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 chat.emailTranscript();

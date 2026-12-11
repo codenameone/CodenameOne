@@ -79,7 +79,7 @@ final class SupportJson {
             r.jsonContent().body(body);
         }
         Response<Map> res = r.getAsJsonMap();
-        if (res == null || res.getResponseCode() < 200 || res.getResponseCode() >= 300) {
+        if (res.getResponseCode() < 200 || res.getResponseCode() >= 300) {
             return null;
         }
         return res.getResponseData();

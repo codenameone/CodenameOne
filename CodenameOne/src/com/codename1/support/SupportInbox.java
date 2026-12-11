@@ -456,6 +456,16 @@ public class SupportInbox extends MessagingAccount {
         return f;
     }
 
+    private static Command backTo(final MessagingBinding binding, final Form back) {
+        return new Command("Inbox") {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                binding.unbind();
+                back.showBack();
+            }
+        };
+    }
+
     void openChat(final Conversation c, final Form back) {
         final Form f = new Form(c.getTitle(), new BorderLayout());
         ChatView view = new ChatView();
@@ -463,13 +473,7 @@ public class SupportInbox extends MessagingAccount {
         f.add(BorderLayout.CENTER, view);
         final MessagingBinding binding = MessagingBinding.bind(view, this, c);
         markRead(c, null);
-        f.getToolbar().setBackCommand(new Command("Inbox") {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                binding.unbind();
-                back.showBack();
-            }
-        });
+        f.getToolbar().setBackCommand(backTo(binding, back));
         f.getToolbar().addCommandToOverflowMenu(new Command("Add a note") {
             @Override
             public void actionPerformed(ActionEvent evt) {

@@ -29,7 +29,7 @@ Point the chat at the URL where the server mounts its handler:
 
 [source,java]
 ----
-include::
+include::../demos/common/src/main/java/com/codenameone/developerguide/support/SupportSnippets.java[tag=support-chat-backend,indent=0]
 ----
 
 The app keeps the conversation id. When the user opens the chat again, the
@@ -40,7 +40,7 @@ running, pass the push key from `PushCallback.registeredForPush` to
 `SupportAccount.registerPush`.
 
 The form's menu has two commands. "Talk to a person" hands the conversation to
-the team. "Email me this conversation" sends the transcript by email. When the
+the team. "Email the transcript" sends it to the user by email. When the
 team takes over and the server has no address for the user yet, the chat asks
 for one. The reply can then reach the user after they close the app.
 
@@ -54,7 +54,7 @@ exposes:
 
 [source,java]
 ----
-include::
+include::../demos/common/src/main/java/com/codenameone/developerguide/support/SupportSnippets.java[tag=support-chat-device,indent=0]
 ----
 
 `SupportKnowledge` is a small lexical index (BM25) that needs no embedding
@@ -81,7 +81,7 @@ the marker, the marker is removed from the article first.
 
 [source,java]
 ----
-include::
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-server,indent=0]
 ----
 
 `SupportService` holds the conversations and their rules, and
@@ -114,18 +114,18 @@ and serve it with a local model server:
 
 [source,java]
 ----
-include::
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-local-model,indent=0]
 ----
 
 === Prompt injection
 
 Anyone can type into a support widget. `PromptGuard`
-(`com.codename1.backend.ai.guard`) is the server's defence, and you can use it
+(`com.codename1.backend.ai.guard`) is the server's defense, and you can use it
 around any model call:
 
 [source,java]
 ----
-include::
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-guard,indent=0]
 ----
 
 The guard checks text from three sources: the user, retrieved passages and
@@ -138,7 +138,7 @@ system prompt or a canary planted in it. It must not link to hosts outside
 credential. A blocked message doesn't end the conversation: it goes to the
 team, and the agents see what the guard found.
 
-No filter catches every injection, so the main defence is what the model is
+No filter catches every injection, so the main defense is what the model is
 allowed to do. The server's assistant has no tools that change anything, and
 in the app a mutating tool runs only when the user confirms it.
 
@@ -148,7 +148,7 @@ To add the chat to any page, use one tag:
 
 [source,html]
 ----
-<script src="https://api.example.com/support/widget.js" async></script>
+include::../demos/backend/src/main/resources/static/support-widget.html[tag=support-widget,indent=0]
 ----
 
 The widget is a server-rendered htmx page in an iframe, served from the same
@@ -161,7 +161,7 @@ inbox at `/support/admin`. They sign in with their agent token.
 
 [source,java]
 ----
-include::
+include::../demos/common/src/main/java/com/codenameone/developerguide/support/SupportSnippets.java[tag=support-inbox,indent=0]
 ----
 
 The inbox lists every conversation, with the most recent activity first. Tap

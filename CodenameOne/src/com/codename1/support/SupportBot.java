@@ -67,7 +67,11 @@ public class SupportBot {
 
     private final SupportConfig config;
     private final LlmClient client;
-    private Confirmer confirmer = new Confirmer() {
+    private static final java.util.Random RANDOM = new java.util.Random();
+    private Confirmer confirmer = new DialogConfirmer();
+
+    /// Asks with a dialog on the EDT.
+    private static final class DialogConfirmer implements Confirmer {
         @Override
         public boolean confirm(final SupportTool tool, String argumentsJson) {
             final boolean[] ok = new boolean[1];
@@ -84,7 +88,7 @@ public class SupportBot {
             }
             return ok[0];
         }
-    };
+    }
 
     /// A bot for a configuration.
     public SupportBot(SupportConfig config) {
@@ -156,14 +160,18 @@ public class SupportBot {
         boolean tools = !config.getTools().isEmpty() && !(client instanceof SystemLlmClient)
                 && !(client instanceof LocalLlmClient);
         ChatRequest.Builder b = ChatRequest.builder().messages(turns).maxTokens(Integer.valueOf(500));
+        // Built outside the try below: a cast from the generic list must never
+        // sit under a handler (ParparVM does not throw ClassCastException).
+        if (tools) {
+            List<Tool> list = new ArrayList<Tool>();
+            for (SupportTool t : config.getTools()) {
+                list.add(t.getTool());
+            }
+            b.tools(list);
+        }
         Object result;
         try {
             if (tools) {
-                List<Tool> list = new ArrayList<Tool>();
-                for (SupportTool t : config.getTools()) {
-                    list.add(t.getTool());
-                }
-                b.tools(list);
                 result = ToolLoop.run(client, b.build(), 4, new ToolLoop.Executor() {
                     @Override
                     public AsyncResource<String> execute(ToolCall call) {
@@ -182,7 +190,6 @@ public class SupportBot {
             return new Reply("I can't answer right now.", true);
         }
         String raw = ((ChatResponse) result).getText();
-        raw = raw == null ? "" : raw;
         boolean handoff = raw.indexOf(HANDOFF_TOKEN) >= 0;
         String out = remove(raw, HANDOFF_TOKEN).trim();
         if (out.indexOf(boundary) >= 0) {
@@ -224,7 +231,7 @@ public class SupportBot {
 
     static String boundary() {
         StringBuilder b = new StringBuilder("ref");
-        long r = new java.util.Random().nextLong();
+        long r = RANDOM.nextLong();
         for (int i = 0; i < 10; i++) {
             b.append((char) ('a' + (int) ((r >>> (i * 5)) & 15)));
         }

@@ -158,7 +158,7 @@ public class SupportAccount extends MessagingAccount {
                 Preferences.set(PREF + "visitor", visitor);
             }
             c = SupportJson.call("POST", base(), SupportJson.obj("visitorId", visitor,
-                    "name", config.getVisitorName(), "email", email, "channel", "app"), null);
+                    "name", config.getVisitorName(), "email", getEmail(), "channel", "app"), null);
             if (c == null) {
                 throw new java.io.IOException("the support server could not be reached");
             }
