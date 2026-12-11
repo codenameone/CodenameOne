@@ -73,20 +73,28 @@ public class SupportBot {
     /// Asks with a dialog on the EDT.
     private static final class DialogConfirmer implements Confirmer {
         @Override
-        public boolean confirm(final SupportTool tool, String argumentsJson) {
-            final boolean[] ok = new boolean[1];
-            Runnable ask = new Runnable() {
-                @Override
-                public void run() {
-                    ok[0] = Dialog.show("Confirm", tool.getConfirmText(), "Allow", "Cancel");
-                }
-            };
+        public boolean confirm(SupportTool tool, String argumentsJson) {
+            Ask ask = new Ask(tool.getConfirmText());
             if (Display.getInstance().isEdt()) {
                 ask.run();
             } else {
                 Display.getInstance().callSeriallyAndWait(ask);
             }
-            return ok[0];
+            return ask.ok;
+        }
+    }
+
+    private static final class Ask implements Runnable {
+        private final String text;
+        private boolean ok;
+
+        Ask(String text) {
+            this.text = text;
+        }
+
+        @Override
+        public void run() {
+            ok = Dialog.show("Confirm", text, "Allow", "Cancel");
         }
     }
 

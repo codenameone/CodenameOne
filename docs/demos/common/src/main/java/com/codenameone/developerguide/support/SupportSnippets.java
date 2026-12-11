@@ -44,8 +44,10 @@ final class SupportSnippets {
         // end::support-chat-backend[]
     }
 
-    static void onDevice(LlmClient cloudModel) {
+    static void onDevice() {
         // tag::support-chat-device[]
+        // The model, if any: an app's own key for a provider, or LlmClient.ollama()
+        LlmClient cloudModel = LlmClient.openai("your-api-key");
         SupportKnowledge help = new SupportKnowledge();
         help.add("Syncing notes",
                 "Notes sync each time the app opens. Pull down on the list to sync now.",
@@ -73,8 +75,9 @@ final class SupportSnippets {
         // end::support-chat-device[]
     }
 
-    static void inbox(String tokenFromSignIn) {
+    static void inbox() {
         // tag::support-inbox[]
+        String tokenFromSignIn = "the-agent-token-from-sign-in";
         SupportInbox.show("https://api.example.com/support", tokenFromSignIn);
         // end::support-inbox[]
     }

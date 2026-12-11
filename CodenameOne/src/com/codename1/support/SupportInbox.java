@@ -60,6 +60,7 @@ import java.util.Map;
 /// conversation from the assistant; a note is seen by the team only.
 ///
 /// ```java
+/// String agentToken = "the-agent-token-from-sign-in";
 /// SupportInbox.show("https://api.acme.example/support", agentToken);
 /// ```
 ///

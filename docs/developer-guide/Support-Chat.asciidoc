@@ -79,7 +79,7 @@ the marker, the marker is removed from the article first.
 
 === On the server
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-server,indent=0]
 ----
@@ -112,7 +112,7 @@ compatible endpoint, and with any local model server. `AnthropicModel` works
 with Claude. To keep conversations on your own hardware, download a model
 and serve it with a local model server:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-local-model,indent=0]
 ----
@@ -123,7 +123,7 @@ Anyone can type into a support widget. `PromptGuard`
 (`com.codename1.backend.ai.guard`) is the server's defense, and you can use it
 around any model call:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-guard,indent=0]
 ----
