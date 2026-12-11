@@ -666,6 +666,7 @@ public final class Cn1ssDeviceRunner extends DeviceRunner {
             new GpuSkinningScreenshotTest(),
             new GpuPostPassScreenshotTest(),
             new GpuSceneGalleryScreenshotTest(),
+            new GpuSceneToolsScreenshotTest(),
             // Keep this as the last portrait screenshot test; orientation changes can leak into subsequent screenshots.
             new OrientationLockScreenshotTest(),
             // Rotates under a native modal and restores portrait itself (#6080).
