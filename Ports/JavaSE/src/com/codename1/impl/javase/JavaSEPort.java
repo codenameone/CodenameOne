@@ -16769,7 +16769,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             // https://github.com/google/roboto/issues/291
             nativeGraphics.setFont(fnt);
         }
-        if (canDisplayUpTo(fnt, str) != -1) {
+        if (hasUnsupportedChars(fnt, str)) {
             // This might have emojis
             // render as attributed string
             AttributedString astr = createAttributedString(fnt, str);
@@ -17017,6 +17017,7 @@ public class JavaSEPort extends CodenameOneImplementation {
         astr.addAttribute(TextAttribute.FONT, font);
         int pos = font.canDisplayUpTo(str);
         if (pos == -1) {
+            colorEmoji(astr, font, str);
             return astr;
         }
         int len = str.length();
@@ -17061,12 +17062,40 @@ public class JavaSEPort extends CodenameOneImplementation {
             }
             
         }
-        
+        colorEmoji(astr, font, str);
         return astr;
     }
+
+    /// Gives every emoji sequence in `str` the colour emoji font, whole, so a
+    /// variation selector, keycap or ZWJ sequence is shaped by the one font that
+    /// draws it as an emoji. Without a colour font nothing changes.
+    private void colorEmoji(AttributedString astr, java.awt.Font font, String str) {
+        java.awt.Font color = EmojiText.colorFont();
+        if (color == null) {
+            return;
+        }
+        java.awt.Font sized = null;
+        int len = str.length();
+        int i = 0;
+        while (i < len) {
+            int end = EmojiText.sequenceEnd(str, i);
+            if (end > i) {
+                if (sized == null) {
+                    sized = color.deriveFont(font.getSize2D());
+                }
+                astr.addAttribute(TextAttribute.FONT, sized, i, end);
+                i = end;
+            } else {
+                i += Character.charCount(str.codePointAt(i));
+            }
+        }
+    }
     
+    /// True when `str` cannot be drawn in `font` alone: a character the font
+    /// lacks, or an emoji sequence that must be drawn in the colour emoji font
+    /// even where the font has a (black) glyph for it -- see `EmojiText`.
     private boolean hasUnsupportedChars(java.awt.Font font, String str) {
-        return canDisplayUpTo(font, str) != -1;
+        return canDisplayUpTo(font, str) != -1 || EmojiText.hasEmoji(str);
     }
     
     /**
@@ -17100,7 +17129,10 @@ public class JavaSEPort extends CodenameOneImplementation {
             fnt = getFallbackFont(fnt);
         }
         
-        if (isEmojiFontLoaded() && !Character.isHighSurrogate(ch) && !fnt.canDisplay(ch)) {
+        if (EmojiText.colorFont() != null && EmojiText.sequenceEnd(strch, 0) > 0) {
+            // drawn by the colour emoji font, so measured by it too
+            fnt = EmojiText.colorFont().deriveFont(fnt.getSize2D());
+        } else if (isEmojiFontLoaded() && !Character.isHighSurrogate(ch) && !fnt.canDisplay(ch)) {
             fnt = deriveEmojiFont(fnt.getSize2D());
         }
         int w = (int) Math.ceil(fnt.getStringBounds(strch, canvas.getFRC()).getWidth());
