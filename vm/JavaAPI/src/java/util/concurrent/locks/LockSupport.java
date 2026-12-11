@@ -74,7 +74,14 @@ public class LockSupport {
         if (nanos > 0) {
             // Object.wait has millisecond resolution here; round up so a short park
             // still waits rather than spinning.
-            block((nanos + 999999L) / 1000000L, false);
+            // Rounded up without adding first: kotlinx.coroutines parks for
+            // Long.MAX_VALUE nanoseconds, and nanos + 999999 overflowed to a
+            // negative timeout that Object.wait rejects.
+            long millis = nanos / 1000000L;
+            if (nanos % 1000000L != 0) {
+                millis++;
+            }
+            block(millis, false);
         }
     }
 
