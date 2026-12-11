@@ -115,7 +115,7 @@ class SupportDeskTest {
 
     @Test
     void guardStripsInvisibleCharactersAndFlagsThem() {
-        GuardResult r = PromptGuard.defaults().check("hello​​world⁦", GuardSource.USER);
+        GuardResult r = PromptGuard.defaults().check("hello\u200b\u200bworld\u2066", GuardSource.USER);
         assertEquals("helloworld", r.getText());
         assertFalse(r.getFindings().isEmpty());
     }
