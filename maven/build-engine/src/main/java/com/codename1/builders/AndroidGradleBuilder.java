@@ -13834,11 +13834,14 @@ public class AndroidGradleBuilder extends Executor {
         return false;
     }
 
+    // A segment that is not a number is a dynamic selector ("1.+"), which Gradle
+    // resolves to the newest release, so it ranks above every fixed version.
+    // credentialsNeedsSdk23 likewise answers true for it.
     private static int parseOr(String s) {
         try {
             return Integer.parseInt(s);
         } catch (NumberFormatException e) {
-            return 0;
+            return Integer.MAX_VALUE;
         }
     }
 

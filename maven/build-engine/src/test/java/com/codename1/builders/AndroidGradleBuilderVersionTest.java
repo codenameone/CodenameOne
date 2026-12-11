@@ -508,6 +508,10 @@ class AndroidGradleBuilderVersionTest {
         assertEquals("1.6.0", AndroidGradleBuilder.selectedCredentialsVersion(
                 dep + " androidx.credentials:credentials:1.6.0", "1.5.0"));
         assertEquals("1.6.0", AndroidGradleBuilder.selectedCredentialsVersion("", "1.6.0"));
+        String dynamic = dep + " androidx.credentials:credentials:1.+";
+        assertEquals("1.+", AndroidGradleBuilder.selectedCredentialsVersion(dynamic, "1.5.0"));
+        assertTrue(AndroidGradleBuilder.credentialsNeedsSdk23(
+                AndroidGradleBuilder.selectedCredentialsVersion(dynamic, "1.5.0")));
     }
 
     @Test
