@@ -1,10 +1,10 @@
 ---
-title: "Mail, Chat and an AI Assistant in Your App With One API"
+title: "Mail, Chat, an AI Assistant and a Whole Social Network for Your App"
 slug: mail-chat-and-ai-in-one-api
 url: /blog/mail-chat-and-ai-in-one-api/
 date: '2026-12-12'
 author: Shai Almog
-description: "com.codename1.messaging is one model for email, chat and AI conversations, with ready components for the inbox, the chat thread, the mail reader and the composer. IMAP, SMTP and POP3 run in core over TLS, history works offline, and a new service is one provider class."
+description: "com.codename1.messaging is one model for email, chat and AI conversations, with ready components for the inbox, the chat thread, the mail reader and the composer. IMAP, SMTP and POP3 run in core over TLS, history works offline, and a new service is one provider class. Plus Plaza, a complete social network template with four presets and a fold-aware feed."
 feed_html: "<img src=\"https://www.codenameone.com/blog/mail-chat-and-ai-in-one-api.jpg\" alt=\"Mail, chat and AI in one API\" /> One messaging model for email, chat and AI, with an inbox, a chat view, a mail reader and a composer ready to drop in."
 series: ["release-2026-12-11"]
 ---
@@ -15,7 +15,7 @@ Sooner or later your app needs to talk to people. It might be a support inbox in
 
 Each of those usually means a different SDK, a different data model and another chat screen you build from scratch. The chat screen alone is a week: day separators, avatars that show once per run of messages, quoted replies, reactions, read ticks, loading history as the user scrolls up, and a list that doesn't choke at ten thousand messages.
 
-This week Codename One got one API for all of it.
+This week Codename One got one API for all of it, and a complete social network template, Plaza, for when the conversation goes public.
 
 ## One model, any service
 
@@ -441,6 +441,94 @@ An account advertises what its service can do, so the UI adapts. Check `account.
 | `ATTACHMENTS` | Files in drafts and messages |
 | `HISTORY` | Paging back through older messages |
 | `LIVE_UPDATES` | Events pushed by the service instead of polled |
+
+## The rest of the social app: Plaza
+
+Messages are one half of how people talk to each other in an app. The other half is the public kind: a feed, posts, reactions, followers, and a moderator who keeps it civil. For that half there's now a full template. Plaza is a complete social network, the app and the backend in one Maven project, and you can generate it from the Initializr as the "Social network" template.
+
+To be clear about what it is: Plaza is its own feed, not a wrapper around the messaging API above. It's the piece you add when your users should talk in public as well as in private.
+
+{{< guide-block >}}
+<video controls playsinline preload="metadata" poster="/blog/media-1211/plaza-fold.jpg" style="width:100%;max-width:640px;height:auto;display:block;margin:16px auto" aria-label="Plaza on a foldable, the feed and live activity on either side of the hinge"><source src="/blog/media-1211/plaza-fold.mp4" type="video/mp4"><a href="/blog/media-1211/plaza-fold.mp4">Download the Plaza foldable video</a>.</video>
+{{< /guide-block >}}
+
+### One network, four shapes
+
+In Plaza, the kind of network is a setting. An administrator picks a preset in the network designer, changes any part of it from inside the app, and presses Publish. Every running client hears about the new version on its live channel and redraws within seconds. Nobody writes code or deploys anything.
+
+| Preset | What the network is |
+|---|---|
+| Microblog | People follow each other one way and like and repost short posts |
+| Friends | Both sides agree to a connection and posts reach only friends |
+| Pin board | Pictures in a masonry grid, grouped into boards |
+| Forum | Titled threads voted up and down, grouped into spaces |
+
+That works because the whole network is one record, `NetworkDto`: its post types and their parts, how people connect, the reactions, comments, ordering, layout, visibility choices, moderation rules and look. `Presets` builds the four starting points. The client draws from the record alone. `PostView` draws the parts a post's type declares, `FeedView` lays posts out as the record says, and `ComposeForm` builds its fields from the chosen type. A new kind of network is a new preset or an administrator's afternoon, never a release.
+
+The administrator's console also holds the dashboard, accounts, moderation history and a preview that draws sample posts the way the draft would.
+
+### The feed and the conversation, either side of the hinge
+
+Every act earns experience points, and when someone reacts to, answers or reposts your post, a notice slides in under your level bar. On a development server the demonstration members are awake: while you have the app open they like, answer and repost your newest posts every few seconds, so a demo feels like a busy network without a second phone.
+
+On a tablet, a desktop window, or a foldable opened flat, the feed keeps its width and a live activity pane opens beside it. Tap a post or a notice and the conversation opens in that pane instead of a new screen. Half folded, the two panes sit on either side of the hinge.
+
+![A foldable phone half folded with the feed on one side of the hinge and a conversation on the other](/blog/media-1211/plaza-fold-half.png)
+
+`FeedForm` does this with the new `FoldLayout`: the feed is the primary pane and `ActivityPane` the secondary one. The pattern is short enough to copy into your own app:
+
+```java {class="cn1-no-try"}
+Form mail = new Form("Mail", new FoldLayout(FoldLayout.FALLBACK_PRIMARY_ONLY));
+mail.add(FoldLayout.PRIMARY, inbox);
+mail.add(FoldLayout.SECONDARY, message);
+mail.show();
+```
+
+One method, `FeedForm.openBeside`, decides where a post opens. Notices, the feed and the activity list all go through it, so a tap opens the conversation beside the feed on a wide screen and on top of it on a narrow one.
+
+### Built to be read a lot
+
+The server's design goal is that its work grows with how often things change, not how often they're read. A feed is read far more than it's written, so almost every read is a response a CDN can keep:
+
+{{< mermaid >}}
+flowchart LR
+    A[App] -->|page of ids| CDN
+    A -->|post bodies by id| CDN
+    A -->|counts| CDN
+    A -->|home feed, viewer state| S
+    CDN -->|miss| S[Plaza server]
+    S --> DB[(Database)]
+{{< /mermaid >}}
+
+A feed page carries only post ids and a cursor. Once a cursor is older than a minute nothing can join that page, so the CDN keeps it for a year. Bodies are a separate resource kept for minutes, counts are a third with a short lifetime, so a like never invalidates a post. One interceptor, `FeedCaching`, sets the policy by path:
+
+```java {class="cn1-no-try"}
+public static final String NEVER_CHANGES = "public, max-age=3600, s-maxage=31536000";
+public static final String HEAD = "public, max-age=5, s-maxage=5, stale-while-revalidate=30";
+public static final String RANKED = "public, max-age=30, s-maxage=30, stale-while-revalidate=60";
+public static final String BODIES = "public, max-age=60, s-maxage=300, stale-while-revalidate=60";
+public static final String COUNTS = "public, max-age=10, s-maxage=10, stale-while-revalidate=20";
+public static final String SETTINGS = "public, max-age=30, s-maxage=30, stale-while-revalidate=300";
+public static final String MINE = "private, no-store";
+public static final String PERSONAL = "private, max-age=10";
+```
+
+Home feeds fan out on write into a per-reader inbox, except for accounts above the network's `celebrityThreshold`, whose posts merge in at read time. Reactions are batched in memory and written every two seconds, and every list pages by cursor rather than `OFFSET`, so the hundredth page costs what the first does. Point the server at Cloudflare and a takedown purges exactly the responses that held the post:
+
+```properties
+plaza.cdn.cloudflare.zone=<zone id>
+plaza.cdn.cloudflare.token=<API token with cache purge permission>
+plaza.media.dir=/var/lib/plaza/media
+```
+
+To try it, start the server and the simulator from the generated project:
+
+```bash
+CN1_PROFILE=dev backend/server.sh run
+mvn verify -Psimulator -DskipTests -Dcodename1.platform=javase
+```
+
+Sign in as `admin@plaza.example` and open the network designer. The [Plaza user's guide](/developer-guide/#plaza-users-guide) walks through the app, and the [implementor's guide](/developer-guide/#plaza-implementors-guide) covers the server in depth.
 
 ## Where it runs
 

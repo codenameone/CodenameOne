@@ -4,7 +4,7 @@ slug: agentic-photo-and-video-editing
 url: /blog/agentic-photo-and-video-editing/
 date: '2026-12-16'
 author: Shai Almog
-description: "com.codename1.ai.edit turns a request like \"crop to a square and make it moodier\" into edits on a layered document, through a ready-made editor component with one undo history for hand and AI edits. It's portable Java, so it runs on phones, desktops and the web, with a cloud model or one on the device, and it edits video too."
+description: "com.codename1.ai.edit turns a request like \"crop to a square and make it moodier\" into edits on a layered document, through a ready-made editor component with one undo history for hand and AI edits. It's portable Java, so it runs on phones, desktops and the web, with a cloud model or one on the device, and it edits video too. Plus Tells, a 3D poker battle royale that reads your poker face through the front camera."
 feed_html: "<img src=\"https://www.codenameone.com/blog/agentic-photo-and-video-editing.jpg\" alt=\"Photo and video editing described in words\" /> A drop-in photo and video editor with adjustments, filters, text and a prompt bar, driven by any model, on every platform Codename One runs on."
 series: ["release-2026-12-11"]
 ---
@@ -15,7 +15,7 @@ Your users take photos inside your app. A listing in a marketplace, a profile pi
 
 Adding an editor used to mean licensing an SDK per platform, wiring its native views into your UI, and accepting whatever it looked like. Adding AI on top meant a different SDK again, usually iOS and Android only.
 
-Now your users type "crop to a square, make it moodier and add the caption Friday," and it happens, on a phone, a desktop or in a browser.
+Now your users type "crop to a square, make it moodier and add the caption Friday," and it happens, on a phone, a desktop or in a browser. And at the end, a game that points the camera the other way: Tells, a 3D poker battle royale that reads your face.
 
 ## A complete editor in five lines
 
@@ -257,6 +257,81 @@ flowchart LR
       IM -->|rendered image| ES
     end
 {{< /mermaid >}}
+
+## The camera as a game controller: Tells
+
+The editor reads what's in a photo. Tells, a new game template, reads what's on your face, live, while you play poker.
+
+Tells is Texas Hold'em for virtual coins in a 3D room, against nine original characters or with friends. Cards arc out of the dealer's hand and turn over, the chips are clay and stack, and Cigar Sal's cigar smokes. The coins are virtual and never cash out. Generate it from the Initializr as the "Card game" template.
+
+{{< guide-block >}}
+<video controls playsinline preload="metadata" poster="/blog/media-1211/tells-phone.jpg" style="width:100%;max-width:360px;height:auto;display:block;margin:16px auto" aria-label="Tells on a phone, a hand of battle royale in a 3D room"><source src="/blog/media-1211/tells-phone.mp4" type="video/mp4"><a href="/blog/media-1211/tells-phone.mp4">Download the Tells phone video</a>.</video>
+{{< /guide-block >}}
+
+### Five ways to play
+
+| Mode | What happens |
+|---|---|
+| Cash game | You against five characters, each with a playing style and lines that react to the hand |
+| Poker face trainer | The cash game with the front camera watching you |
+| Daily table | One deal for everyone from a seed the server publishes each day |
+| Royale | Twelve players over several tables, blinds that climb like a storm, tables that merge as players bust, and bots in the empty seats until one final table is left |
+| Table with friends | A private table from a six letter code or an invitation, with voice, quick lines, and throwables |
+
+![A cash game in the Back Room](/blog/media-1211/tells-table.png)
+
+### The poker face trainer
+
+This is where it meets the rest of this post. The trainer is a vision pipeline in three parts, and only one of them touches the camera:
+
+{{< mermaid >}}
+flowchart LR
+    C[Front camera] --> F[CameraFaceFeed]
+    F -->|FaceSample about ten a second| A[FaceTellAnalyzer]
+    A -->|TellRead| B[Bot at the table]
+    A --> G[Grade A+ to F]
+{{< /mermaid >}}
+
+- `CameraFaceFeed` runs face detection on the front camera's frames, about ten a second, and reduces each face to a `FaceSample`: how far the brows are raised, the mouth's shape, the eyes, the head's angle.
+- `FaceTellAnalyzer` learns your resting face, then watches the second and a half after each moment that matters: looking at new cards and facing a bet. A face that moves the same way every time the cards are good becomes a `TellRead`.
+- The grade, from A+ to F, is how little your face gave away.
+
+The `TellRead` goes to the bots. A `Bot` estimates its equity by simulation, weighs it against the pot odds and its `Personality`, then shifts again by what your face leaked. Leak strength and you get fewer calls. Leak weakness and you get bluffed. The lesson is paid in chips.
+
+![The poker face trainer at Grandma's Kitchen](/blog/media-1211/tells-trainer.png)
+
+The trainer asks for consent before the camera opens, falls back to the plain cash game when there's no camera or you decline, and nothing from the camera leaves the phone. The analyzer is pure arithmetic with no camera and no UI, so its tests drive it with made-up faces through `FaceFeed`, the interface the camera implements.
+
+### A 3D table on every screen
+
+The table is a `GameView` from `com.codename1.gaming`. The felt and rail are meshes built in code, the chips are a cylinder mesh, and the smoke, the dust in the light, and the coin bursts are particle emitters. Tells ships no pictures at all: every card face, card back, chip, and seat token is painted at start-up and handed to the GPU as a texture. In a wide desktop window the table turns on its side and the menus become a panel in the room:
+
+![A hand of Tells in a wide desktop window](/blog/media-1211/tells-desktop-table.png)
+
+{{< guide-block >}}
+<video controls playsinline preload="metadata" poster="/blog/media-1211/tells-desktop.jpg" style="width:100%;height:auto;display:block;margin:16px auto" aria-label="Tells on the desktop with a wide table"><source src="/blog/media-1211/tells-desktop.mp4" type="video/mp4"><a href="/blog/media-1211/tells-desktop.mp4">Download the Tells desktop video</a>.</video>
+{{< /guide-block >}}
+
+Online games are dealt by the server. `RoyaleDirector` runs the royale lobby, the private tables and the clock, `TableEndpoint` carries them over a WebSocket, and every phone gets the table with only its own hole cards in it. Voice is WebRTC between the phones, and the server relays the handshake without reading any of it.
+
+### Making it yours
+
+The cast lives in `play/Cast.java`, one line per character with a name, a playing style, and a color:
+
+```java {class="cn1-no-try"}
+new Character("Grandma Bluff", Personality.MANIAC, 0xff4b3a6b, false),
+new Character("Lucky Lou", Personality.CALLING_STATION, 0xff1f4d3a, false),
+new Character("The Accountant", Personality.ROCK, 0xff2c3442, false),
+```
+
+Venues are in `play/Venue.java`, cards in `Paint.face` and `Paint.back`, and the blinds, the starting stack, and the royale's storm are in the `shared` module, so the app and the server change together. Run it with:
+
+```bash
+CN1_PROFILE=dev backend/server.sh run
+mvn verify -Psimulator -DskipTests -Dcodename1.platform=javase
+```
+
+The [Tells chapter](/developer-guide/#tells-implementors-guide) of the developer guide covers the engine, the server, and the console.
 
 ## Try it
 

@@ -27,12 +27,12 @@ I've buried a few of my own. So has almost every developer I know. And the cause
 
 ## Coming This Week
 
-- **Saturday, December 12:** {{< post-link path="/blog/mail-chat-and-ai-in-one-api" text="Mail, Chat and an AI Assistant in Your App With One API" >}}. IMAP, SMTP, chat and an inbox UI you don't have to draw.
+- **Saturday, December 12:** {{< post-link path="/blog/mail-chat-and-ai-in-one-api" text="Mail, Chat, an AI Assistant and a Whole Social Network for Your App" >}}. IMAP, SMTP, chat and an inbox UI you don't have to draw, plus Plaza, a whole social network template.
 - **Sunday, December 13:** {{< post-link path="/blog/settings-screen-from-one-class" text="Your Settings Screen From One Annotated Class" >}}. Persisted, searchable, in the right menu on a Mac, with a hidden screen for testers.
 - **Monday, December 14:** {{< post-link path="/blog/google-play-memory-rules" text="Google Play Will Rank Apps by Memory. Here's What Changed in Your Build." >}}. R8 optimization, background bitmap trimming and faster Play Integrity checks.
 - **Tuesday, December 15:** {{< post-link path="/blog/card-terminals-and-pos-hardware" text="Take Card Payments and Run a Register From Java" >}}. Tap to Pay, twenty terminal providers, printers, scanners, cash drawers and scales.
-- **Wednesday, December 16:** {{< post-link path="/blog/agentic-photo-and-video-editing" text="Photo and Video Editing Your Users Can Describe in Words" >}}. On phones, desktops and the web.
-- **Thursday, December 17:** {{< post-link path="/blog/build-linux-servers-on-a-mac" text="Build a Static Linux Server Binary on Your Mac" >}}. Cross compiling the backend and a big round of runtime work.
+- **Wednesday, December 16:** {{< post-link path="/blog/agentic-photo-and-video-editing" text="Photo and Video Editing Your Users Can Describe in Words" >}}. On phones, desktops and the web, plus Tells, the 3D poker game that reads your face.
+- **Thursday, December 17:** {{< post-link path="/blog/build-linux-servers-on-a-mac" text="Build a Static Linux Server Binary on Your Mac" >}}. Cross compiling the backend, a big round of runtime work, and DB Studio for seeing what your ORM really does.
 
 {{< guide-block >}}
 <div class="release-screenshots" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px;align-items:start;margin:24px 0">
@@ -440,6 +440,8 @@ mail.show();
 
 Create it from the Initializr as the "Social network" template.
 
+Saturday's {{< post-link path="/blog/mail-chat-and-ai-in-one-api" text="messaging post" >}} takes Plaza apart.
+
 ### Tells: 3D poker that reads your face
 
 Tells is a Texas Hold'em battle royale in a 3D room. Twelve players start, the blinds climb like a closing storm, and tables merge as players bust. Nine characters with their own personalities fill the empty seats, and friends join a private table with a six letter code.
@@ -458,6 +460,8 @@ The table is a `GameView` with physically based materials, shadows and particles
 
 It's the "Card game" template in the Initializr.
 
+Wednesday's {{< post-link path="/blog/agentic-photo-and-video-editing" text="media post" >}} covers Tells in depth.
+
 ### DB Studio: see what your ORM really does
 
 Last week's [Code Visualizer](/blog/review-ai-generated-code-visually/) showed you the code your agent wrote. DB Studio does the same for your data. It reads your compiled entities exactly as the build does, plans the schema each of six databases would get, compares it to a live database or your migrations, and reports findings with stable rule IDs: a foreign key with no index, a column name that's a reserved word in Oracle, a timestamp that breaks in 2038.
@@ -474,6 +478,8 @@ The first line fails a CI build on a warning. The second opens the studio, with 
 ![An agent's note on the schema diagram narrowing it to one table](/blog/media-1211/db-studio-note.png)
 
 When an agent writes your data layer, you need to see it, and you shouldn't have to read every annotation to do that.
+
+The {{< post-link path="/blog/build-linux-servers-on-a-mac" text="Thursday post" >}} walks through DB Studio in depth.
 
 ### Agents stop saying "Codename One can't do that"
 
