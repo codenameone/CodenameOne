@@ -700,6 +700,9 @@ final class AppSupport {
             // would otherwise look in the conventional build/.
             t.getJvmArgumentProviders().add(new SystemPropertyArgument("cn1.buildDir",
                     project.getLayout().getBuildDirectory().getAsFile().map(File::getAbsolutePath)));
+            // Where the CSS really is (codename1.cssDir), which the live CSS
+            // watcher must watch; the simulator's own layout cannot know it moved.
+            t.systemProperty("cn1.cssDir", layout.cssDir().getAbsolutePath());
             // And the project's Gradle path, which hot reload's build-tool fallback
             // runs cn1Compile under; a build can decouple it from the directory.
             final String gradlePath = project.getPath();
@@ -1152,6 +1155,7 @@ final class AppSupport {
         t.getKind().set(layout.kind().name());
         t.getUserProperties().set(userProperties);
         t.getCodenameOneVersion().set(ext.getVersion());
+        t.getCssDirectory().set(layout.cssDir());
     }
 
     private static void nativeCommon(NativeInterfacesTask t, Project project, ProjectLayout layout,
@@ -1289,12 +1293,18 @@ final class AppSupport {
         return pythonDirectory(project.findProperty(PYTHON_SOURCE_DIR_PROPERTY), layout.projectDir());
     }
 
+    /// Gradle property naming the Java source directory Python imports from
+    /// and C extension stubs are written to; `src/main/java` when unset.
+    static final String PYTHON_JAVA_DIR_PROPERTY = "codename1.python.javaDir";
+
+    static File pythonJavaDirectory(Object configured, File projectDir) {
+        File dir = ProjectSupport.configuredDirectory(configured, projectDir);
+        return dir != null ? dir : new File(projectDir, "src/main/java");
+    }
+
     static File pythonDirectory(Object configured, File projectDir) {
-        if (configured == null || configured.toString().trim().isEmpty()) {
-            return new File(projectDir, "src/main/python");
-        }
-        File dir = new File(configured.toString().trim());
-        return dir.isAbsolute() ? dir : new File(projectDir, dir.getPath());
+        File dir = ProjectSupport.configuredDirectory(configured, projectDir);
+        return dir != null ? dir : new File(projectDir, "src/main/python");
     }
 
     /// Python: src/main/python transpiles to Java the main source set
@@ -1314,6 +1324,13 @@ final class AppSupport {
                 .getProperty(com.codename1.maven.PythonProjectImporter.MAIN_MODULE_SETTING);
         final String pythonStack = pythonSettings
                 .getProperty(com.codename1.maven.PythonProjectBuilder.VIRTUAL_THREAD_STACK_HINT);
+        // The Java the Python imports, and where stubs for C extension modules
+        // are written: src/main/java, or (codename1.python.javaDir) the java/
+        // beside a pip package project's src/, which the build adds as a source
+        // root of its own. One directory for both, so a stub the resolver writes
+        // is one the transpiler compiles before reading the Python that imports it.
+        final File pythonJavaDir = pythonJavaDirectory(project.findProperty(PYTHON_JAVA_DIR_PROPERTY),
+                layout.projectDir());
         TaskProvider<com.codename1.gradle.tasks.TranspilePythonTask> python = project.getTasks().register(
                 "transpilePython", com.codename1.gradle.tasks.TranspilePythonTask.class, t -> {
                     common(t, project, layout, ext, userProperties);
@@ -1331,7 +1348,7 @@ final class AppSupport {
                     }
                     t.getJavaClassPath().from(project.getConfigurations().getByName("compileClasspath"));
                     t.getOutputDirectory().set(new File(layout.buildDir(), "generated/sources/cn1-python"));
-                    File javaDir = project.file("src/main/java");
+                    File javaDir = pythonJavaDir;
                     t.getJavaSourceDirectory().set(javaDir);
                     t.getJavaSources().from(project.fileTree(javaDir, f -> f.include("**/*.java")));
                     t.getJavaImportsDirectory().set(new File(layout.buildDir(), "cn1-python-java-imports"));
@@ -1348,9 +1365,7 @@ final class AppSupport {
                     t.getRequirementsFile().set(new File(pythonParent, "requirements.txt"));
                     t.getPackagesDirectory().set(new File(pythonParent,
                             com.codename1.maven.PythonPackageResolver.PACKAGES_DIR));
-                    // Beside the sources: src/main/java in the Gradle layout,
-                    // java/ beside src/ in a pip package's project.
-                    t.getJavaStubDirectory().set(new File(pythonParent, "java"));
+                    t.getJavaStubDirectory().set(pythonJavaDir);
                     if (pythonIndex != null) {
                         t.getIndex().set(pythonIndex.toString());
                     }

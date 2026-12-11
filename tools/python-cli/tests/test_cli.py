@@ -55,7 +55,11 @@ class NewProjectTest(unittest.TestCase):
             self.assertIn("id 'com.codenameone' version", read(os.path.join(out, "settings.gradle")))
             entry = read(os.path.join(out, "src/main/java/com/example/myapp/MyApp.java"))
             self.assertIn("PythonModules.runMain()", entry)
-            self.assertTrue(os.path.isfile(os.path.join(out, "src/main/css/theme.css")))
+            gradle_props = read(os.path.join(out, "gradle.properties"))
+            # Read in place, never copied: the simulator reloads the developer's file.
+            self.assertIn("codename1.cssDir=../css\n", gradle_props)
+            self.assertIn("codename1.python.javaDir=../java\n", gradle_props)
+            self.assertFalse(os.path.exists(os.path.join(out, "src/main/css")))
 
     def test_new_refuses_a_non_empty_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -112,17 +116,6 @@ class ProjectTest(unittest.TestCase):
     def test_names(self):
         self.assertEqual("MyCoolApp", project.class_name("my-cool_app"))
         self.assertEqual("app2go", project.identifier("2go"))
-
-    def test_sync_tree_removes_deleted_files(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            src, dst = os.path.join(tmp, "a"), os.path.join(tmp, "b")
-            os.makedirs(os.path.join(src, "d"))
-            open(os.path.join(src, "d", "x.css"), "w").close()
-            project.sync_tree(src, dst)
-            self.assertTrue(os.path.isfile(os.path.join(dst, "d", "x.css")))
-            os.remove(os.path.join(src, "d", "x.css"))
-            project.sync_tree(src, dst)
-            self.assertFalse(os.path.exists(os.path.join(dst, "d")))
 
 
 class ExtractTest(unittest.TestCase):

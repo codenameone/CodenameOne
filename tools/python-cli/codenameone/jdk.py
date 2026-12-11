@@ -35,9 +35,9 @@ import sys
 
 from . import download, home
 
-# The LTS release builds run on. The simulator and the build tools support 17
-# through 25; one constant to bump.
-FEATURE_RELEASE = 21
+# The LTS release builds run on: the current one. The simulator and the build
+# tools support 17 through 25; one constant to bump.
+FEATURE_RELEASE = 25
 MINIMUM_RELEASE = 17
 
 API = "https://api.adoptium.net/v3/assets/latest/%d/hotspot?image_type=jdk&vendor=eclipse&os=%s&architecture=%s"

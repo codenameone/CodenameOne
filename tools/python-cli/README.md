@@ -13,8 +13,9 @@ cn1 build ios --local   # an Xcode project, on this Mac
 ```
 
 A project is plain Python: `pyproject.toml`, your modules in `src/`, an
-optional `css/theme.css`, `assets/` and `icon.png`. The first build downloads
-a JDK (Eclipse Temurin) and Gradle into `~/.codenameone/python`; nothing is
+optional `css/theme.css` (reloaded live by `cn1 run`), `java/` for Java your
+Python imports, `assets/` and `icon.png`. The first build downloads a JDK
+(Eclipse Temurin 25) and Gradle into `~/.codenameone/python`; nothing is
 installed system-wide, and `JAVA_HOME` is never read or changed.
 
 Your Python is compiled ahead of time, to Java and then to native code on

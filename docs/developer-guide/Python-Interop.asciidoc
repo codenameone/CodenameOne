@@ -57,7 +57,8 @@ debugger name your own files. The project holds:
 | Path | Holds
 | `pyproject.toml` | `[project]` name, version and `dependencies`, plus a `[tool.codenameone]` table.
 | `src` | The modules. `main.py` runs when the app starts.
-| `css/theme.css` | The theme, optional.
+| `css/theme.css` | The theme, optional. `cn1 run` reloads it in the simulator as you save it.
+| `java` | Java classes the Python imports, optional, and the stubs for C extension modules.
 | `assets` | Images, fonts and data files packaged with the app, optional.
 | `icon.png` | The app icon, optional.
 |===

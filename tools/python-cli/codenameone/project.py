@@ -22,15 +22,20 @@ The developer's project is an ordinary Python one::
 
     pyproject.toml      [project] + [tool.codenameone]
     src/                the modules; main.py runs as __main__
-    css/theme.css       the theme (optional)
+    css/theme.css       the theme (optional); the simulator reloads it live
+    l10n/               translation bundles (optional)
+    java/               Java the Python imports, and C extension stubs (optional)
     assets/             images, fonts and data shipped with the app (optional)
     icon.png            the app icon (optional)
 
 Codename One's Gradle plugin expects its own layout, so ``cn1`` writes one
 into ``.cn1/``: settings and build scripts, ``codenameone_settings.properties``
-and the Java entry point that starts the Python program. The plugin reads the
-Python straight from ``src/`` (the ``codename1.python.sourceDir`` property),
-so error messages and the debugger name the developer's own files. ``.cn1/``
+and the Java entry point that starts the Python program. The plugin reads
+everything else in place -- the Python from ``src/``, the theme from ``css/``
+(and translations from ``l10n/`` beside it), Java the Python imports from
+``java/``, resources from ``assets/`` -- so error messages and the debugger
+name the developer's own files, and the simulator reloads ``css/theme.css``
+as it is edited. ``.cn1/``
 is regenerated from ``pyproject.toml`` on every command and never edited.
 """
 import os
@@ -226,7 +231,10 @@ class Project(object):
         if not os.path.isfile(icon):
             icon = os.path.join(TEMPLATES, "icon.png")
         _copy_if_changed(icon, os.path.join(out, "icon.png"))
-        sync_tree(os.path.join(self.root, CSS_DIR), os.path.join(out, "src", "main", "css"))
+        # An older cn1 copied css/ in; the plugin now reads it in place.
+        stale_css = os.path.join(out, "src", "main", "css")
+        if os.path.isdir(stale_css):
+            shutil.rmtree(stale_css)
         return out
 
     def _settings_gradle(self, repository):
@@ -256,6 +264,8 @@ class Project(object):
             "org.gradle.configuration-cache": "true",
             "org.gradle.caching": "true",
             "codename1.python.sourceDir": "../" + SOURCE_DIR,
+            "codename1.python.javaDir": "../" + JAVA_DIR,
+            "codename1.cssDir": "../" + CSS_DIR,
         }
         if repository:
             props["codename1.repository"] = repository
@@ -324,26 +334,3 @@ def _copy_if_changed(src, dst):
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     with open(dst, "wb") as f:
         f.write(data)
-
-
-def sync_tree(src, dst):
-    """Makes ``dst`` a copy of ``src``: changed files copied, removed ones
-    deleted. ``src`` missing empties ``dst``."""
-    if not os.path.isdir(src):
-        if os.path.isdir(dst):
-            shutil.rmtree(dst)
-        return
-    wanted = set()
-    for dirpath, _, files in os.walk(src):
-        rel = os.path.relpath(dirpath, src)
-        for name in files:
-            r = os.path.normpath(os.path.join(rel, name))
-            wanted.add(r)
-            _copy_if_changed(os.path.join(src, r), os.path.join(dst, r))
-    for dirpath, _, files in os.walk(dst, topdown=False):
-        rel = os.path.relpath(dirpath, dst)
-        for name in files:
-            if os.path.normpath(os.path.join(rel, name)) not in wanted:
-                os.remove(os.path.join(dirpath, name))
-        if dirpath != dst and not os.listdir(dirpath):
-            os.rmdir(dirpath)

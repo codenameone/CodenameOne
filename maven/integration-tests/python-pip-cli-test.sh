@@ -6,6 +6,7 @@
 #  2. `cn1 new` creates a pyproject.toml project with no build files in it.
 #  3. The first `cn1` build downloads a JDK and Gradle into an empty CN1_HOME
 #     (skipped with CN1_JAVA_HOME set), generates .cn1/ and compiles the app.
+#     css/ and java/ are read in place, not copied into .cn1/.
 #  4. A PyPI dependency added to pyproject.toml is downloaded on the next
 #     build, into python-packages with its python.lock.
 #  5. A cloud build stages an upload jar holding the transpiled modules.
@@ -64,6 +65,38 @@ ls "$CN1_HOME"/gradle/gradle-*/bin/gradle > /dev/null 2>&1 || fail "no Gradle wa
 [ -f "$APP/.cn1/src/main/java/com/acme/pipdemo/PipDemo.java" ] || fail "no entry point was generated"
 find "$APP/.cn1/build" -name 'py_main*.class' | grep -q . || fail "main.py was not transpiled and compiled"
 find "$APP/.cn1/build" -name theme.res | grep -q . || fail "css/theme.css was not compiled"
+
+[ ! -e "$APP/.cn1/src/main/css" ] || fail "css/ was copied into .cn1; the plugin must read it in place"
+if [ -z "${CN1_JAVA_HOME:-}" ]; then
+  ls -d "$CN1_HOME"/jdk/jdk-25* > /dev/null 2>&1 || fail "the downloaded JDK is not 25"
+fi
+
+echo "== Java beside the Python"
+# java/ is the developer's own Java, and where C extension stubs go: the
+# transpiler must compile it before reading the Python that imports it.
+mkdir -p "$APP/java/com/acme/pipdemo"
+cat > "$APP/java/com/acme/pipdemo/Shout.java" <<'JAVA'
+package com.acme.pipdemo;
+
+public class Shout {
+    public static String loud(String s) {
+        return s.toUpperCase() + "!";
+    }
+}
+JAVA
+cat >> "$APP/src/main.py" <<'PY'
+
+from java.com.acme.pipdemo import Shout
+print(Shout.loud("hello"))
+PY
+"$CN1" gradle classes > "$WORKDIR/build-java.log" 2>&1 || { cat "$WORKDIR/build-java.log"; fail "Python importing java/"; }
+find "$APP/.cn1/build" -name 'Shout.class' | grep -q . || fail "java/ was not compiled"
+
+echo "== CSS edited in place"
+echo "Label { color: #ff0000; }" >> "$APP/css/theme.css"
+"$CN1" css > "$WORKDIR/css-2.log" 2>&1 || { cat "$WORKDIR/css-2.log"; fail "cn1 css after an edit"; }
+grep -q "cn1Css" "$WORKDIR/css-2.log" && ! grep -q "Task :cn1Css UP-TO-DATE" "$WORKDIR/css-2.log" \
+  || { cat "$WORKDIR/css-2.log"; fail "an edit to css/theme.css did not recompile the theme"; }
 
 echo "== a PyPI dependency"
 sed -i.bak 's/^dependencies = \[\]/dependencies = ["inflection==0.5.1"]/' "$APP/pyproject.toml"
