@@ -25,6 +25,7 @@ package com.codename1.gpu.scene;
 import com.codename1.gpu.GraphicsDevice;
 import com.codename1.gpu.RenderView;
 import com.codename1.gpu.Renderer;
+import java.util.concurrent.atomic.AtomicReference;
 
 /// A component that draws a `Scene` every frame: the counterpart of a
 /// three.js `WebGLRenderer` canvas plus `renderer.setAnimationLoop`.
@@ -52,14 +53,15 @@ import com.codename1.gpu.Renderer;
 /// drawn, so it may change the scene freely; it must not touch Codename One
 /// UI components. Gate on `isSupported()` where 3D is essential.
 public class SceneView extends RenderView {
-    private Scene scene;
-    private SceneCamera camera;
-    private AnimationLoop loop;
-    private OrbitControls controls;
+    // Each is set on the EDT and read by the frame on the GPU thread, so each
+    // is handed over through an atomic reference.
+    private final AtomicReference<Scene> scene = new AtomicReference<Scene>();
+    private final AtomicReference<SceneCamera> camera = new AtomicReference<SceneCamera>();
+    private final AtomicReference<AnimationLoop> loop = new AtomicReference<AnimationLoop>();
+    private final AtomicReference<OrbitControls> controls = new AtomicReference<OrbitControls>();
     // written on the EDT, read on the GPU thread: an immutable array swapped
     // whole, so the frame loop never sees a list mid-growth
-    private final java.util.concurrent.atomic.AtomicReference<Controls[]> extraControls =
-            new java.util.concurrent.atomic.AtomicReference<Controls[]>(new Controls[0]);
+    private final AtomicReference<Controls[]> extraControls = new AtomicReference<Controls[]>(new Controls[0]);
     private long lastControlsUpdate;
     private float lastPinchScale = 1f;
 
@@ -78,8 +80,8 @@ public class SceneView extends RenderView {
     private SceneView(SceneRendererAdapter adapter, Scene scene, SceneCamera camera) {
         super(adapter);
         adapter.view = this;
-        this.scene = scene;
-        this.camera = camera;
+        this.scene.set(scene);
+        this.camera.set(camera);
         setContinuous(true);
     }
 
@@ -94,7 +96,7 @@ public class SceneView extends RenderView {
     ///
     /// this view
     public SceneView setAnimationLoop(AnimationLoop loop) {
-        this.loop = loop;
+        this.loop.set(loop);
         return this;
     }
 
@@ -104,7 +106,7 @@ public class SceneView extends RenderView {
     ///
     /// the scene
     public Scene getScene() {
-        return scene;
+        return scene.get();
     }
 
     /// Replaces the scene.
@@ -113,7 +115,7 @@ public class SceneView extends RenderView {
     ///
     /// - `scene`: the new scene
     public void setScene(Scene scene) {
-        this.scene = scene;
+        this.scene.set(scene);
     }
 
     /// The camera.
@@ -122,16 +124,17 @@ public class SceneView extends RenderView {
     ///
     /// the camera
     public SceneCamera getCamera() {
-        return camera;
+        return camera.get();
     }
 
-    /// Replaces the camera.
+    /// Replaces the camera. Orbit controls from `enableOrbitControls` move to
+    /// the new camera before the next frame.
     ///
     /// #### Parameters
     ///
     /// - `camera`: the new camera
     public void setCamera(SceneCamera camera) {
-        this.camera = camera;
+        this.camera.set(camera);
     }
 
     /// Turns on drag to orbit, two finger pinch to zoom, for this view's
@@ -141,11 +144,13 @@ public class SceneView extends RenderView {
     ///
     /// the controls, for tuning
     public OrbitControls enableOrbitControls() {
-        if (controls == null) {
-            controls = new OrbitControls(camera);
-            controls.attach(this);
+        OrbitControls c = controls.get();
+        if (c == null) {
+            c = new OrbitControls(camera.get());
+            c.attach(this);
+            controls.set(c);
         }
-        return controls;
+        return c;
     }
 
     /// Attaches controls to this view and updates them before every frame,
@@ -176,8 +181,9 @@ public class SceneView extends RenderView {
         // take the change since the previous report.
         if (scale > 0f) {
             boolean used = false;
-            if (controls != null) {
-                controls.dolly(lastPinchScale / scale);
+            OrbitControls orbit = controls.get();
+            if (orbit != null) {
+                orbit.dolly(lastPinchScale / scale);
                 used = true;
             }
             Controls[] extra = extraControls.get();
@@ -202,11 +208,18 @@ public class SceneView extends RenderView {
     }
 
     void frame(GraphicsDevice device, SceneRenderer renderer, float t) {
-        if (loop != null) {
-            loop.frame(t);
+        AnimationLoop l = loop.get();
+        if (l != null) {
+            l.frame(t);
         }
-        if (controls != null) {
-            controls.update();
+        Scene sc = scene.get();
+        SceneCamera cam = camera.get();
+        OrbitControls orbit = controls.get();
+        if (orbit != null) {
+            if (cam != null && orbit.getObject() != cam) { // NOPMD CompareObjectsWithEquals - identity is the intent
+                orbit.setObject(cam);
+            }
+            orbit.update();
         }
         Controls[] extra = extraControls.get();
         if (extra.length > 0) {
@@ -217,8 +230,8 @@ public class SceneView extends RenderView {
                 extra[i].update(delta);
             }
         }
-        if (scene != null && camera != null) {
-            renderer.render(device, scene, camera, t);
+        if (sc != null && cam != null) {
+            renderer.render(device, sc, cam, t);
         }
     }
 

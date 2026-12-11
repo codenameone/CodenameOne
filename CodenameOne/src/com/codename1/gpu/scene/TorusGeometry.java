@@ -65,8 +65,27 @@ public class TorusGeometry extends BufferGeometry {
     ///
     /// - `tubularSegments`: segments around the ring, at least 3
     public TorusGeometry(final float radius, final float tube, int radialSegments, int tubularSegments) {
+        this(radius, tube, radialSegments, tubularSegments, (float) (Math.PI * 2));
+    }
+
+    /// Creates a torus, or the part of one spanning `arc` around the ring, as
+    /// three.js.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: from the centre to the middle of the tube
+    ///
+    /// - `tube`: the tube's radius
+    ///
+    /// - `radialSegments`: segments around the tube, at least 3
+    ///
+    /// - `tubularSegments`: segments around the ring, at least 3
+    ///
+    /// - `arc`: the angle around the ring in radians; 2 PI closes it
+    public TorusGeometry(final float radius, final float tube, int radialSegments, int tubularSegments,
+                         final float arc) {
         fromSurface(Math.max(3, tubularSegments), Math.max(3, radialSegments), (u, v, out) -> {
-            double phi = u * Math.PI * 2;
+            double phi = (double) u * arc;
             double psi = v * Math.PI * 2;
             float cp = (float) Math.cos(phi);
             float sp = (float) Math.sin(phi);

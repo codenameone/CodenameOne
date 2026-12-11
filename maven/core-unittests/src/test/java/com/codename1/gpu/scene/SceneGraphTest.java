@@ -276,4 +276,79 @@ class SceneGraphTest {
         c.update();
         assertEquals(2.5f, cam.position.length(), 1e-4f);
     }
+
+    @Test
+    void orbitDampingTurnsAsFarAsNoDamping() {
+        PerspectiveCamera plain = new PerspectiveCamera();
+        plain.position.set(0f, 0f, 5f);
+        OrbitControls a = new OrbitControls(plain);
+        a.enableDamping = false;
+        a.rotate(120f, 0f);
+        a.update(1f / 60f);
+        PerspectiveCamera damped = new PerspectiveCamera();
+        damped.position.set(0f, 0f, 5f);
+        OrbitControls b = new OrbitControls(damped);
+        b.enableDamping = true;
+        b.rotate(120f, 0f);
+        for (int i = 0; i < 2000; i++) {
+            b.update(1f / 60f);
+        }
+        assertEquals(plain.position.x, damped.position.x, 1e-3f);
+        assertEquals(plain.position.z, damped.position.z, 1e-3f);
+    }
+
+    @Test
+    void raycasterHitsInstancesFrontFacesAndLists() {
+        PerspectiveCamera cam = new PerspectiveCamera(50f, 1f, 0.1f, 100f);
+        cam.position.z = 10f;
+        cam.updateMatrixWorld();
+        Raycaster ray = new Raycaster();
+        ray.setFromCamera(0f, 0f, cam, 1f);
+
+        InstancedMesh im = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 2);
+        im.setMatrixAt(0, com.codename1.gpu.Matrix4.translation(5f, 0f, 0f));
+        im.setMatrixAt(1, com.codename1.gpu.Matrix4.translation(0f, 0f, 2f));
+        im.updateMatrixWorld();
+        List<Raycaster.Intersection> hits = ray.intersectObject(im, false);
+        assertEquals(1, hits.size());
+        assertEquals(1, hits.get(0).instanceId);
+        assertEquals(7.5f, hits.get(0).distance, 1e-3f);
+
+        // A camera inside a front-sided box sees only back faces: no hit.
+        MeshNode room = new MeshNode(new BoxGeometry(40, 40, 40), new MeshBasicMaterial());
+        room.updateMatrixWorld();
+        assertTrue(ray.intersectObject(room, false).isEmpty());
+        room.material.side = SceneMaterial.BACK_SIDE;
+        assertEquals(1, ray.intersectObject(room, false).size());
+        room.material.side = SceneMaterial.DOUBLE_SIDE;
+        assertEquals(1, ray.intersectObject(room, false).size());
+
+        MeshNode near = new MeshNode(new BoxGeometry(), new MeshBasicMaterial());
+        near.position.z = 1f;
+        near.updateMatrixWorld();
+        List<Raycaster.Intersection> both = ray.intersectObjects(java.util.Arrays.asList(room, near));
+        assertSame(near, both.get(0).object);
+        assertSame(room, both.get(1).object);
+    }
+
+    @Test
+    void cylinderArcAndCapsShareTheirEdge() {
+        float start = 0.3f;
+        float len = 1.2f;
+        CylinderGeometry c = new CylinderGeometry(1f, 1f, 2f, 16, 1, false, start, len);
+        float[] p = c.getPositions();
+        // every vertex lies within the arc, three.js angle = atan2(x, z)
+        for (int i = 0; i < p.length; i += 3) {
+            if (p[i] * p[i] + p[i + 2] * p[i + 2] < 1e-6f) {
+                continue;
+            }
+            double a = Math.atan2(p[i], p[i + 2]);
+            assertTrue(a >= start - 1e-4 && a <= start + len + 1e-4, "vertex outside the arc at " + a);
+        }
+        TorusGeometry half = new TorusGeometry(2f, 0.5f, 8, 16, (float) Math.PI);
+        float[] t = half.getPositions();
+        for (int i = 1; i < t.length; i += 3) {
+            assertTrue(t[i] >= -1e-4f, "half torus stays above y = 0");
+        }
+    }
 }

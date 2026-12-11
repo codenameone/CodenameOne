@@ -102,6 +102,15 @@ public class ThreeToCn1 {
         String pkg = fqcn.contains(".") ? fqcn.substring(0, fqcn.lastIndexOf('.')) : null;
         String cls = fqcn.substring(fqcn.lastIndexOf('.') + 1);
         String s = js.replace("\r\n", "\n");
+        // JavaScript strings in single quotes are Java strings.
+        s = s.replaceAll("'([^'\\n\\\\]*)'", "\"$1\"");
+        // The view sizes itself; an aspect of 0 follows it.
+        s = s.replaceAll("(?:window\\.)?innerWidth\\s*/\\s*(?:window\\.)?innerHeight", "0 /* the aspect follows the view */");
+        s = s.replaceAll("(?m)^(\\s*)window\\.addEventListener\\s*\\(\\s*\"(resize)\"",
+                "$1// TODO(three-port): delete this resize listener; the view resizes itself\n$1window.addEventListener(\"$2\"");
+        s = s.replaceAll("(?m)^(\\s*)window\\.addEventListener\\s*\\(\\s*\"(pointermove|pointerdown|pointerup|click|mousemove)\"",
+                "$1// TODO(three-port): pointer input is view.addPointerPressedListener / addPointerDraggedListener;"
+                + " hover is an override of SceneView.pointerHover, see threejs-to-cn1.md\n$1window.addEventListener(\"$2\"");
 
         // Imports and module noise.
         s = s.replaceAll("(?m)^\\s*import\\s+[^;]*from\\s+['\"][^'\"]+['\"];?\\s*$", "");
@@ -223,9 +232,14 @@ public class ThreeToCn1 {
 
         // Renames.
         s = s.replaceAll("new\\s+Mesh\\s*\\(", "new MeshNode(");
+        s = s.replaceAll("([\"'])#([0-9a-fA-F]{6})\\1", "0x$2");
         s = s.replaceAll("new\\s+Color\\s*\\(\\s*(0x[0-9a-fA-F]+)\\s*\\)", "$1");
         s = s.replaceAll("new\\s+Fog\\s*\\(\\s*([^,]+),\\s*([^,]+),\\s*([^)]+)\\)", "new FogExp2($1, 1.5f / ($3))");
-        s = s.replaceAll("\\.clone\\s*\\(\\s*\\)", ".copy()");
+        // three.js `a.copy(b)` writes b into a; here that is copyFrom, and
+        // copy() with no argument is clone() for vectors, colors and quaternions.
+        s = s.replaceAll("\\.copy\\s*\\(\\s*(?=[^)\\s])", ".copyFrom(");
+        s = s.replaceAll("\\.clone\\s*\\(\\s*\\)",
+                ".copy() /* TODO(three-port): copy() exists on vectors, Color and Quaternion; a mesh or material needs a new instance */");
         s = s.replaceAll("\\bMath\\.PI\\b", "PI");
         // The device's java.lang.Math has no atan2/asin/acos/atan/pow/exp/log;
         // com.codename1.util.MathUtil does.
@@ -349,9 +363,13 @@ public class ThreeToCn1 {
                 } else if ("map".equals(key) && value.contains("load(")) {
                     key = "mapImage";
                     value = "null /* TODO(three-port): load the image with Codename One: " + value.replace("*/", "") + " */";
-                } else if ("flatShading".equals(key) || "wireframe".equals(key) || "envMap".equals(key)
-                        || "specular".equals(key) || "vertexColors".equals(key) || "sizeAttenuation".equals(key)
-                        || "linewidth".equals(key) || "clearcoat".equals(key) || "transmission".equals(key)) {
+                } else if ("vertexColors".equals(key)) {
+                    init.append("/* TODO(three-port): no per-vertex colors; use an InstancedMesh with setColorAt, ")
+                            .append("or one Points per color band, see threejs-to-cn1.md */ ");
+                    continue;
+                } else if ("flatShading".equals(key) || "envMap".equals(key)
+                        || "specular".equals(key) || "sizeAttenuation".equals(key)
+                        || "linewidth".equals(key)) {
                     init.append("/* TODO(three-port): ").append(key).append(" is not supported, see three-parity.md */ ");
                     continue;
                 } else if ("roughnessMap".equals(key) || "metalnessMap".equals(key)) {
@@ -387,6 +405,15 @@ public class ThreeToCn1 {
     }
 
     private static String declarations(String s) {
+        // Loop counters first, or the numeric rule below types them float.
+        s = s.replaceAll("for\\s*\\(\\s*(?:let|var)\\s+(\\w+)\\s*=", "for (int $1 =");
+        s = s.replaceAll("for\\s*\\(\\s*(?:const|let|var)\\s+(\\w+)\\s+of\\s+", "for (var $1 : ");
+        // Typed arrays are Java arrays; a JS array of objects is a List.
+        s = s.replaceAll("new\\s+Float32Array\\s*\\(", "new float[");
+        s = s.replaceAll("new\\s+(?:Uint16Array|Uint32Array|Int32Array)\\s*\\(", "new int[");
+        s = s.replaceAll("(new (?:float|int)\\[[^()\\n]*(?:\\([^()\\n]*\\)[^()\\n]*)*)\\)", "$1]");
+        s = s.replaceAll("(?:const|let|var)\\s+(\\w+)\\s*=\\s*new (float|int)\\[", "$2[] $1 = new $2[");
+        s = s.replaceAll("\\.push\\s*\\(", ".add(");
         // const x = new Foo(...)  ->  Foo x = new Foo(...)
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*new\\s+(\\w+)\\b", "$2 $1 = new $2");
         // const x = 1.5 / -2 / expression with numbers only -> float
@@ -394,7 +421,6 @@ public class ThreeToCn1 {
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*(true|false)\\s*;", "boolean $1 = $2;");
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*(['\"])", "String $1 = $2");
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*\\[\\s*\\]", "java.util.List<Object> $1 = new java.util.ArrayList<>()");
-        s = s.replaceAll("for\\s*\\(\\s*(?:let|var)\\s+(\\w+)\\s*=", "for (int $1 =");
         s = s.replaceAll("\\b(?:const|let)\\s+(\\w+)\\s*=", "var $1 = /* TODO(three-port): check type */");
         return s;
     }

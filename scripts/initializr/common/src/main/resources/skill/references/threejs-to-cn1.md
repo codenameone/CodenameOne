@@ -57,9 +57,15 @@ JavaScript and desktop.
 | `new GLTFLoader().load(url, gltf => ...)` | `GLTFLoader.Result gltf = GLTFLoader.parse(bytes)`; read the bytes with Codename One (resources, `Storage`, `ConnectionRequest`) |
 | `new TextureLoader().load(url)` | `material.mapImage = Image.createImage(stream)`; uploaded on first draw |
 | `new THREE.InstancedMesh(g, m, n)` + `setMatrixAt` | the same |
-| `raycaster.setFromCamera(pointer, camera)` | the same; `pointer` is NDC (-1..1), compute it from the view's pointer coordinates |
-| `pointermove` / `click` listeners | `view.addPointerPressedListener` / `addPointerDraggedListener`; keep the work tiny, see threading |
-| `geometry.dispose()`, `material.dispose()` | the same; GPU objects are freed with the device too |
+| `raycaster.setFromCamera(pointer, camera)` | `raycaster.setFromCamera(x, y, camera)`: two floats in NDC (-1..1), computed from the view's pointer coordinates |
+| `raycaster.intersectObjects(list)` / `intersectObject(obj, true)` | the same; hits are nearest first, `hit.object` is already a `MeshNode`, `hit.instanceId` names the instance of an `InstancedMesh` |
+| `pointerdown` / `click` / drag listeners | `view.addPointerPressedListener` / `addPointerDraggedListener`; keep the work tiny, see threading |
+| `pointermove` for hover | override `pointerHover(int[] x, int[] y)` in an anonymous `SceneView` subclass (mouse and trackpad); touch screens have no hover, so also listen to drags |
+| `obj.userData.foo = v` | `userData` is a `Map<String, Object>`: `put("foo", v)`. For per-frame numbers keep a parallel `float[]` or a subclass field instead of boxing every frame |
+| `vertexColors: true` (per point or per vertex color) | not supported. For particles use an `InstancedMesh` of small quads or boxes with `setColorAt` per instance; or split a `Points` cloud into a few `Points`, one color band each |
+| `renderer.toneMapping = THREE.ACESFilmicToneMapping` | `scene.environment = new Environment().setToneMapping(true)` (ACES; the only curve). `scene.environment` starts null |
+| `EffectComposer` + `RenderPass` + `UnrealBloomPass(res, strength, radius, threshold)` | `scene.postProcessing = new PostProcess().setBloom(threshold, strength)`; there is no radius and no composer to render -- the view draws the chain |
+| `geometry.dispose()`, `material.dispose()` | the same, from any thread; a material frees the textures it uploaded from images. GPU objects are freed with the device too |
 | `Math.PI`, `Math.sin` | `(float) Math.PI`, `(float) Math.sin(x)`; `MathUtil.atan2(y, x)` for the inverse functions |
 | `MathUtils.degToRad(d)` | `(float) Math.toRadians(d)` |
 
@@ -178,20 +184,23 @@ and `timeScale` behave as in three.js.
 ## Example: picking with the raycaster
 
 ```java
-final float[] tap = {Float.NaN, 0};          // written on the EDT, read in the loop
-view.addPointerPressedListener(e -> {
-    tap[0] = 2f * (e.getX() - view.getAbsoluteX()) / view.getWidth() - 1f;
-    tap[1] = 1f - 2f * (e.getY() - view.getAbsoluteY()) / view.getHeight();
-});
+// The EDT hands each tap to the GPU thread as one immutable pair, so the
+// loop never reads a new x with an old y.
+final AtomicReference<float[]> tap = new AtomicReference<>();
+view.addPointerPressedListener(e -> tap.set(new float[] {
+        2f * (e.getX() - view.getAbsoluteX()) / view.getWidth() - 1f,
+        1f - 2f * (e.getY() - view.getAbsoluteY()) / view.getHeight()}));
 Raycaster raycaster = new Raycaster();
+List<MeshNode> pickable = ...;               // what a tap can select
 view.setAnimationLoop(t -> {
-    if (!Float.isNaN(tap[0])) {
-        raycaster.setFromCamera(tap[0], tap[1], camera);
-        List<Raycaster.Intersection> hits = raycaster.intersectObject(scene, true);
-        if (!hits.isEmpty()) {
-            ((MeshStandardMaterial) ((MeshNode) hits.get(0).object).material).emissive = 0x442200;
+    float[] p = tap.getAndSet(null);
+    if (p != null) {
+        raycaster.setFromCamera(p[0], p[1], camera);
+        List<Raycaster.Intersection> hits = raycaster.intersectObjects(pickable);
+        // Check the type before casting: on iOS a failed cast does not throw.
+        if (!hits.isEmpty() && hits.get(0).object.material instanceof MeshStandardMaterial) {
+            ((MeshStandardMaterial) hits.get(0).object.material).emissive = 0x442200;
         }
-        tap[0] = Float.NaN;
     }
 });
 ```
@@ -203,6 +212,10 @@ view.setAnimationLoop(t -> {
 - Missing glow: add `bloom` to `scene.postProcessing` and give the bright parts
   an `emissive` color.
 - Flat surfaces: three.js examples usually use an environment map
-  (`scene.environment`); set one from `com.codename1.gpu.EnvironmentMaps`.
+  (`scene.environment = texture`); set `scene.environmentImage` to an
+  equirectangular `Image`, or use `com.codename1.gpu.EnvironmentMaps`.
+- Washed out or clipped highlights: three.js scenes usually set
+  `ACESFilmicToneMapping`; turn on `setToneMapping(true)` on
+  `scene.environment`.
 - Something the table marks `planned`: build the closest `done` alternative and
   say so to the user, rather than writing raw GPU code around the layer.

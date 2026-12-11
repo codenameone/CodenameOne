@@ -35,6 +35,8 @@ import com.codename1.gpu.Matrix4;
 /// `inverse(meshWorld) * boneWorld * boneInverse`, so the mesh's own node
 /// transform cancels out, as glTF requires.
 public class SkinnedMesh extends MeshNode {
+    // This node's posed copy of `geometry`, built when a skeleton binds.
+    private BufferGeometry skinned;
     /// The skeleton, or null to draw the mesh as it was given.
     public Skeleton skeleton;
     private int[] skinIndex = new int[0];
@@ -106,7 +108,7 @@ public class SkinnedMesh extends MeshNode {
             if (bindNormals != null) {
                 System.arraycopy(bindNormals, 0, posedNormals, 0, posedNormals.length);
             }
-            geometry.setNeedsUpdate();
+            skinned.setNeedsUpdate();
         }
     }
 
@@ -117,12 +119,27 @@ public class SkinnedMesh extends MeshNode {
         bindPositions = copy(geometry.getPositions());
         bindNormals = geometry.getNormals() == null ? null : copy(geometry.getNormals());
         posed = copy(bindPositions);
-        geometry.setPositions(posed);
+        // The pose is written into a geometry of this node's own: the source
+        // geometry stays in the bind pose, so two skinned nodes that share one
+        // glTF mesh each draw their own pose.
+        skinned = new BufferGeometry();
+        skinned.setPositions(posed);
         if (bindNormals != null) {
             posedNormals = copy(bindNormals);
-            geometry.setNormals(posedNormals);
+            skinned.setNormals(posedNormals);
+        }
+        if (geometry.getUvs() != null) {
+            skinned.setUvs(geometry.getUvs());
+        }
+        if (geometry.getIndex() != null) {
+            skinned.setIndex(geometry.getIndex());
         }
         lastPlaced = new float[0];
+    }
+
+    @Override
+    protected BufferGeometry renderGeometry() {
+        return skinned != null ? skinned : geometry;
     }
 
     private static float[] copy(float[] a) {
@@ -170,7 +187,7 @@ public class SkinnedMesh extends MeshNode {
         }
         System.arraycopy(placed, 0, lastPlaced, 0, placed.length);
         deform(bones);
-        geometry.setNeedsUpdate();
+        skinned.setNeedsUpdate();
     }
 
     private static boolean sameAs(float[] a, float[] b) {

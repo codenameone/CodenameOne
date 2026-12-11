@@ -148,38 +148,43 @@ public class SceneRenderer {
         if (m instanceof InstancedMesh) {
             InstancedMesh im = (InstancedMesh) m;
             float[] world = im.worldMatrices();
-            device.drawInstanced(g.toMesh(), em, world, im.getColors(),
+            device.drawInstanced(g.toMesh(device), em, world, im.getColors(),
                     Math.min(im.count, world.length / 16));
         } else {
-            device.draw(g.toMesh(), em, m.renderMatrix(frameCamera));
+            device.draw(g.toMesh(device), em, m.renderMatrix(frameCamera));
         }
     }
+
+    // One visitor for every frame; it reads the frame's camera from
+    // frameCamera, so collecting allocates nothing.
+    private final Object3D.Visitor collector = new Object3D.Visitor() {
+        @Override
+        public void visit(Object3D o) {
+            SceneCamera camera = frameCamera;
+            o.beforeRender(camera);
+            if (o instanceof MeshNode) {
+                MeshNode m = (MeshNode) o;
+                if (m.geometry != null && m.material != null && m.material.visible
+                        && m.geometry.getVertexCount() > 0 && camera.layers.test(m.layers)
+                        && (!m.frustumCulled || m instanceof InstancedMesh || inFrustum(m, camera))) {
+                    if (m.material.isBlended()) {
+                        blended.add(m);
+                    } else {
+                        opaque.add(m);
+                    }
+                }
+            } else if (o instanceof SceneLight) {
+                lights.add((SceneLight) o);
+            }
+        }
+    };
 
     private void collect(Scene scene, final SceneCamera camera) {
         opaque.clear();
         blended.clear();
         lights.clear();
         frameCamera = camera;
-        scene.traverseVisible(new Object3D.Visitor() {
-            @Override
-            public void visit(Object3D o) {
-                o.beforeRender(camera);
-                if (o instanceof MeshNode) {
-                    MeshNode m = (MeshNode) o;
-                    if (m.geometry != null && m.material != null && m.material.visible
-                            && m.geometry.getVertexCount() > 0 && camera.layers.test(m.layers)
-                            && (!m.frustumCulled || m instanceof InstancedMesh || inFrustum(m, camera))) {
-                        if (m.material.isBlended()) {
-                            blended.add(m);
-                        } else {
-                            opaque.add(m);
-                        }
-                    }
-                } else if (o instanceof SceneLight) {
-                    lights.add((SceneLight) o);
-                }
-            }
-        });
+        scene.traverseVisible(collector);
     }
 
     /// Maps the scene's lights onto the engine: the brightest directional

@@ -52,6 +52,15 @@ import java.util.List;
 /// Call it on the GPU thread (an animation loop), where world matrices are
 /// current.
 public class Raycaster {
+    // The camera of the last setFromCamera; sprites face it.
+    private SceneCamera lastCamera;
+    // Which faces the current object can be hit on: 1 front, -1 back, 0 both.
+    private float cull;
+    private final Vector3 nearPoint = new Vector3();
+    private final Vector3 farPoint = new Vector3();
+    private final float[] instanceLocal = new float[16];
+    private final float[] instanceWorld = new float[16];
+
     /// The ray's origin.
     public final Vector3 origin = new Vector3();
     /// The ray's direction, unit length.
@@ -92,13 +101,14 @@ public class Raycaster {
     ///
     /// - `aspect`: the view's width over height
     public void setFromCamera(float x, float y, SceneCamera camera, float aspect) {
+        lastCamera = camera;
         camera.updateMatrixWorld();
         float[] vp = camera.toEngineCamera(aspect).getViewProjection();
         if (!Matrix4.invert(vp, inv)) {
             return;
         }
-        Vector3 a = new Vector3(x, y, -1f).applyMatrix4(inv);
-        Vector3 b = new Vector3(x, y, 1f).applyMatrix4(inv);
+        Vector3 a = nearPoint.set(x, y, -1f).applyMatrix4(inv);
+        Vector3 b = farPoint.set(x, y, 1f).applyMatrix4(inv);
         direction.copyFrom(b).sub(a).normalize();
         if (camera instanceof PerspectiveCamera) {
             // three.js starts a perspective ray at the eye, so distances are
@@ -136,7 +146,49 @@ public class Raycaster {
     ///
     /// the hits, nearest first
     public List<Intersection> intersectObject(Object3D object, boolean recursive) {
-        final List<Intersection> out = new ArrayList<Intersection>();
+        List<Intersection> out = new ArrayList<Intersection>();
+        collect(object, recursive, out);
+        sortByDistance(out);
+        return out;
+    }
+
+    /// Tests a list of objects, as three.js `intersectObjects` does, and
+    /// returns every hit across them, nearest first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `objects`: the objects
+    ///
+    /// - `recursive`: whether to test their descendants too
+    ///
+    /// #### Returns
+    ///
+    /// the hits, nearest first
+    public List<Intersection> intersectObjects(List<? extends Object3D> objects, boolean recursive) {
+        List<Intersection> out = new ArrayList<Intersection>();
+        int n = objects.size();
+        for (int i = 0; i < n; i++) { //NOPMD ForLoopCanBeForeach - no iterator per pick
+            collect(objects.get(i), recursive, out);
+        }
+        sortByDistance(out);
+        return out;
+    }
+
+    /// Tests a list of objects and their descendants; see
+    /// `intersectObjects(List, boolean)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `objects`: the objects
+    ///
+    /// #### Returns
+    ///
+    /// the hits, nearest first
+    public List<Intersection> intersectObjects(List<? extends Object3D> objects) {
+        return intersectObjects(objects, true);
+    }
+
+    private void collect(Object3D object, boolean recursive, final List<Intersection> out) {
         if (recursive) {
             object.traverseVisible(new Object3D.Visitor() {
                 @Override
@@ -147,6 +199,9 @@ public class Raycaster {
         } else {
             test(object, out);
         }
+    }
+
+    private static void sortByDistance(List<Intersection> out) {
         for (int i = 1; i < out.size(); i++) {
             for (int j = i; j > 0 && out.get(j).distance < out.get(j - 1).distance; j--) {
                 Intersection t = out.get(j);
@@ -154,7 +209,6 @@ public class Raycaster {
                 out.set(j - 1, t);
             }
         }
-        return out;
     }
 
     private void test(Object3D o, List<Intersection> out) {
@@ -167,7 +221,32 @@ public class Raycaster {
         if (g == null || g.getVertexCount() < 3) {
             return;
         }
-        float[] m = mesh.getMatrixWorld();
+        int side = mesh.material == null ? SceneMaterial.FRONT_SIDE : mesh.material.side;
+        cull = side == SceneMaterial.DOUBLE_SIDE ? 0 : side == SceneMaterial.BACK_SIDE ? -1 : 1;
+        if (o instanceof InstancedMesh) {
+            // Each instance is the template under world * instance matrix.
+            InstancedMesh im = (InstancedMesh) o;
+            float[] world = im.getMatrixWorld();
+            for (int i = 0; i < im.count; i++) {
+                im.getMatrixAt(i, instanceLocal);
+                Matrix4.multiply(world, instanceLocal, instanceWorld);
+                testGeometry(mesh, g, instanceWorld, i, out);
+            }
+            return;
+        }
+        if (o instanceof Sprite) {
+            // A sprite faces the camera it is drawn with; test that quad.
+            if (lastCamera == null) {
+                return;
+            }
+            cull = 0;
+            testGeometry(mesh, g, mesh.renderMatrix(lastCamera), -1, out);
+            return;
+        }
+        testGeometry(mesh, g, mesh.getMatrixWorld(), -1, out);
+    }
+
+    private void testGeometry(MeshNode mesh, BufferGeometry g, float[] m, int instanceId, List<Intersection> out) {
         Vector3 c = g.getBoundingSphereCenter().copy().applyMatrix4(m);
         float sx = (float) Math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
         float sy = (float) Math.sqrt(m[4] * m[4] + m[5] * m[5] + m[6] * m[6]);
@@ -204,6 +283,7 @@ public class Raycaster {
             hit.distance = best;
             hit.object = mesh;
             hit.faceIndex = bestFace;
+            hit.instanceId = instanceId;
             hit.point = direction.copy().multiplyScalar(best).add(origin);
             out.add(hit);
         }
@@ -221,7 +301,8 @@ public class Raycaster {
         float py = direction.z * e2x - direction.x * e2z;
         float pz = direction.x * e2y - direction.y * e2x;
         float det = e1x * px + e1y * py + e1z * pz;
-        if (Math.abs(det) < 1e-9f) {
+        // det > 0 means the ray meets the counter-clockwise (front) face.
+        if (Math.abs(det) < 1e-9f || cull * det < 0f) {
             return -1f;
         }
         float inv = 1f / det;
@@ -253,5 +334,7 @@ public class Raycaster {
         public MeshNode object;
         /// The index of the triangle hit.
         public int faceIndex;
+        /// The instance hit when `object` is an `InstancedMesh`, else -1.
+        public int instanceId = -1;
     }
 }

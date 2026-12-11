@@ -29,6 +29,7 @@ import com.codename1.gpu.Material;
 import com.codename1.gpu.RenderState;
 import com.codename1.gpu.Texture;
 import com.codename1.ui.Image;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /// The base of the three.js-shaped materials (three.js `Material`). Each one
 /// configures an engine `com.codename1.gpu.Material`; the engine writes the
@@ -75,6 +76,12 @@ public abstract class SceneMaterial {
 
     private final Material engine;
     private Image uploadedImage;
+    // The texture this material uploaded from `mapImage`; it is the
+    // material's to free, unlike a `map` the caller assigned.
+    private Texture ownedMap;
+    // Set by dispose(), which three.js code calls from anywhere (the EDT
+    // here); the GPU thread frees the textures at the next prepare.
+    private final AtomicBoolean disposeRequested = new AtomicBoolean();
     private final RenderState state = RenderState.opaque();
 
     /// Creates a material over an engine material type.
@@ -115,9 +122,35 @@ public abstract class SceneMaterial {
     ///
     /// - `device`: the device about to draw
     protected void prepare(GraphicsDevice device) {
+        if (disposeRequested.getAndSet(false)) {
+            releaseTextures(device);
+        }
         if (mapImage != null && mapImage != uploadedImage) { // NOPMD CompareObjectsWithEquals
             uploadedImage = mapImage;
+            Texture old = ownedMap;
             map = device.createTexture(mapImage);
+            ownedMap = map;
+            if (old != null) {
+                device.dispose(old);
+            }
+        }
+    }
+
+    /// Frees, on the GPU thread, the textures this material uploaded from
+    /// images; they are uploaded again if it is drawn after `dispose()`.
+    /// Subclasses that upload their own call `super.releaseTextures`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the device that owns them
+    protected void releaseTextures(GraphicsDevice device) {
+        if (ownedMap != null) {
+            if (map == ownedMap) { // NOPMD CompareObjectsWithEquals - identity is the intent
+                map = null;
+            }
+            device.dispose(ownedMap);
+            ownedMap = null;
+            uploadedImage = null;
         }
     }
 
@@ -151,9 +184,13 @@ public abstract class SceneMaterial {
         return transparent || additive;
     }
 
-    /// Releases nothing today; kept so ported code that calls three.js
-    /// `dispose()` compiles. Textures are released through the device.
+    /// Frees the textures this material uploaded from `mapImage` (and its
+    /// subclasses' images), as three.js `dispose()` does. Safe from any thread:
+    /// the GPU thread frees them before the material's next draw, and a
+    /// material drawn again uploads them again. A `Texture` assigned directly
+    /// is the caller's and is left alone.
     public void dispose() {
+        disposeRequested.set(true);
     }
 
     static int argb(int rgb) {

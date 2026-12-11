@@ -62,7 +62,8 @@ public class OrbitControls implements Controls {
     /// Speed of `autoRotate`; 2 is one turn in 30 seconds, as in three.js.
     public float autoRotateSpeed = 2f;
 
-    private final Object3D camera;
+    // Re-pointed by SceneView on the GPU thread when its camera is replaced.
+    private Object3D camera;
     // Input arrives on the EDT and update() runs on the GPU thread. The EDT
     // only ever adds to these running totals and update() only remembers how
     // much of each it has applied, so neither thread writes a field the other
@@ -86,6 +87,14 @@ public class OrbitControls implements Controls {
     /// - `camera`: the camera, or any object, to move
     public OrbitControls(Object3D camera) {
         this.camera = camera;
+    }
+
+    Object3D getObject() {
+        return camera;
+    }
+
+    void setObject(Object3D object) {
+        camera = object;
     }
 
     /// Rotates around the target by a drag of some pixels.
@@ -152,8 +161,11 @@ public class OrbitControls implements Controls {
         if (enableDamping) {
             velocityTheta = velocityTheta * (1f - dampingFactor) + dTheta;
             velocityPhi = velocityPhi * (1f - dampingFactor) + dPhi;
-            dTheta = velocityTheta * dampingFactor * 4f;
-            dPhi = velocityPhi * dampingFactor * 4f;
+            // The applied steps sum to the input (a geometric series of
+            // ratio 1 - dampingFactor), so damping changes the feel of a
+            // drag, never how far it turns, as in three.js.
+            dTheta = velocityTheta * dampingFactor;
+            dPhi = velocityPhi * dampingFactor;
         }
         if (autoRotate) {
             dTheta -= (float) (2 * Math.PI / 60 * autoRotateSpeed * deltaSeconds);

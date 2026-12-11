@@ -179,20 +179,50 @@ class SceneRendererPassTest {
 
     @Test
     void updatedGeometryReusesOrFreesItsBuffers() {
+        Recorder d = new Recorder();
+        Recorder other = new Recorder();
+        SceneRenderer r = new SceneRenderer();
+        r.setSize(d, 200, 200);
+        SceneRenderer r2 = new SceneRenderer();
+        r2.setSize(other, 200, 200);
         BufferGeometry g = new BufferGeometry().setPositions(new float[] {0, 0, 0, 1, 0, 0});
-        Mesh first = g.toMesh();
+        Mesh first = g.toMesh(d);
         g.setPositions(new float[] {0, 0, 0, 2, 0, 0});
-        assertSame(first, g.toMesh(), "same size refills in place");
+        assertSame(first, g.toMesh(d), "same size refills in place");
         assertEquals(2f, first.getVertices().getData()[8], 0f);
         g.setPositions(new float[] {0, 0, 0, 2, 0, 0, 3, 0, 0, 4, 0, 0});
-        assertNotSame(first, g.toMesh());
-        Recorder d = render(new Scene(), camera());
-        assertTrue(d.disposed >= 1, "the replaced buffer is freed on the next frame");
+        assertNotSame(first, g.toMesh(d));
+        r2.render(other, new Scene(), camera(), 0f);
+        assertEquals(0, other.disposed, "another device never frees this device's buffers");
+        r.render(d, new Scene(), camera(), 0f);
+        assertEquals(1, d.disposed, "the replaced buffer is freed on its own device's next frame");
+        r.render(d, new Scene(), camera(), 0f);
+        assertEquals(1, d.disposed, "and only once");
         BoxHelper helper = new BoxHelper(box(0xff0000, 0, 0, 0));
         Mesh hm = helper.geometry.toMesh();
         int rev = helper.geometry.getRevision();
         helper.update();
         assertEquals(rev, helper.geometry.getRevision(), "an unchanged box does not touch the geometry");
         assertSame(hm, helper.geometry.toMesh());
+    }
+
+    @Test
+    void geometrySharedByMeshAndPointsKeepsItsBuffers() {
+        BufferGeometry g = new SphereGeometry(1f, 8, 6);
+        Scene scene = new Scene();
+        scene.add(new MeshNode(g, new MeshBasicMaterial(0xff0000)));
+        scene.add(new Points(g, new PointsMaterial(0x00ff00)));
+        Recorder d = new Recorder();
+        SceneRenderer r = new SceneRenderer();
+        r.setSize(d, 200, 200);
+        r.render(d, scene, camera(), 0f);
+        com.codename1.gpu.VertexBuffer vb = g.toMesh(d).getVertices();
+        for (int i = 0; i < 3; i++) {
+            r.render(d, scene, camera(), 0f);
+        }
+        assertSame(vb, g.toMesh(d).getVertices(), "switching triangles and points reuses the buffers");
+        assertEquals(0, d.disposed);
+        assertTrue(d.types.contains(PrimitiveType.POINTS));
+        assertTrue(d.types.contains(PrimitiveType.TRIANGLES));
     }
 }

@@ -283,9 +283,10 @@ public class Object3D {
         }
     }
 
-    /// Turns this object so its local -Z axis faces a point in world space,
-    /// whatever its parents' transforms; cameras look down -Z, as in three.js. Like three.js it sets the
-    /// quaternion and updates `rotation` to match.
+    /// Turns this object to face a point in world space, whatever its parents'
+    /// transforms. As in three.js, an ordinary object turns its local +Z axis
+    /// toward the point, while cameras and lights turn -Z (the way they look).
+    /// Like three.js it sets the quaternion and updates `rotation` to match.
     ///
     /// #### Parameters
     ///

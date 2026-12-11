@@ -46,6 +46,22 @@ public class CircleGeometry extends BufferGeometry {
     ///
     /// - `segments`: segments around, at least 3
     public CircleGeometry(float radius, int segments) {
+        this(radius, segments, 0f, (float) (Math.PI * 2));
+    }
+
+    /// Creates a disc, or a sector of one, as three.js
+    /// `CircleGeometry(radius, segments, thetaStart, thetaLength)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radius`: the radius
+    ///
+    /// - `segments`: segments around, at least 3
+    ///
+    /// - `thetaStart`: the start angle in radians, counter-clockwise from +X
+    ///
+    /// - `thetaLength`: the angle the sector spans
+    public CircleGeometry(float radius, int segments, float thetaStart, float thetaLength) {
         int s = Math.max(3, segments);
         float[] p = new float[(s + 2) * 3];
         float[] n = new float[(s + 2) * 3];
@@ -54,7 +70,7 @@ public class CircleGeometry extends BufferGeometry {
         t[1] = 0.5f;
         n[2] = 1f;
         for (int i = 0; i <= s; i++) {
-            double a = Math.PI * 2 * i / s;
+            double a = thetaStart + (double) thetaLength * i / s;
             int k = i + 1;
             float c = (float) Math.cos(a);
             float sn = (float) Math.sin(a);

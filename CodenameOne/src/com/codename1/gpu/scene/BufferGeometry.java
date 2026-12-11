@@ -31,6 +31,7 @@ import com.codename1.gpu.VertexFormat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /// Vertex data on the CPU, shaped like three.js `BufferGeometry`: positions,
 /// normals and texture coordinates as flat float arrays, plus an optional
@@ -46,10 +47,14 @@ public class BufferGeometry {
     private int[] index;
     private Mesh mesh;
     private boolean meshDirty;
-    // GPU meshes this layer replaced or dropped. A buffer has no finalizer, so
-    // one that is just forgotten keeps its native memory; the renderer frees
-    // these on the GPU thread at the start of the next frame.
-    private static final List<Mesh> RETIRED = new ArrayList<Mesh>();
+    // GPU meshes this layer replaced or dropped, as {device, mesh} pairs. A
+    // buffer has no finalizer, so one that is just forgotten keeps its native
+    // memory; each renderer frees its own device's entries on the GPU thread at
+    // the start of the next frame. dispose() may run on the EDT, so the list is
+    // an immutable array swapped atomically, never a shared mutable list.
+    private static final AtomicReference<Object[]> RETIRED = new AtomicReference<Object[]>(new Object[0]);
+    // The device whose draw uploaded `mesh`; its handles belong to that device.
+    private GraphicsDevice meshDevice;
     private PrimitiveType primitive = PrimitiveType.TRIANGLES;
     private float boundingRadius = -1f;
     private final Vector3 boundingCenter = new Vector3();
@@ -391,8 +396,11 @@ public class BufferGeometry {
     public BufferGeometry setPrimitiveType(PrimitiveType type) {
         if (type != primitive) {
             primitive = type;
-            retire(mesh);
-            mesh = null;
+            if (mesh != null) {
+                // Same buffers, assembled differently: a geometry shared by a
+                // mesh and a Points or LineSegments must not re-upload per draw.
+                mesh = new Mesh(mesh.getVertices(), mesh.getIndices(), type);
+            }
         }
         return this;
     }
@@ -439,7 +447,7 @@ public class BufferGeometry {
                 }
                 return mesh;
             }
-            retire(mesh);
+            retire(meshDevice, mesh);
         }
         VertexBuffer vb = new VertexBuffer(VertexFormat.POSITION_NORMAL_TEXCOORD, Math.max(1, vc));
         vb.setData(v);
@@ -456,7 +464,7 @@ public class BufferGeometry {
     /// Drops the GPU copy (three.js `dispose()`); it is rebuilt if the
     /// geometry is drawn again.
     public void dispose() {
-        retire(mesh);
+        retire(meshDevice, mesh);
         mesh = null;
         dropWireframe();
     }
@@ -468,28 +476,85 @@ public class BufferGeometry {
         }
     }
 
-    private static void retire(Mesh m) {
-        if (m != null) {
-            RETIRED.add(m);
+    private static void retire(GraphicsDevice device, Mesh m) {
+        if (m == null || device == null) {
+            // never drawn, so it holds no GPU handles
+            return;
+        }
+        while (true) {
+            Object[] cur = RETIRED.get();
+            Object[] next = new Object[cur.length + 2];
+            System.arraycopy(cur, 0, next, 0, cur.length);
+            next[cur.length] = device;
+            next[cur.length + 1] = m;
+            if (RETIRED.compareAndSet(cur, next)) {
+                return;
+            }
         }
     }
 
-    /// Frees the GPU buffers of meshes dropped since the last call. The
-    /// renderer calls it on the GPU thread once per frame.
+    /// The GPU mesh for these arrays, recording `device` as the owner of its
+    /// buffers so that a later drop frees them on that device only.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the device about to draw it
+    ///
+    /// #### Returns
+    ///
+    /// the mesh
+    Mesh toMesh(GraphicsDevice device) {
+        if (meshDevice != device && mesh != null) {
+            retire(meshDevice, mesh);
+            mesh = null;
+        }
+        meshDevice = device;
+        return toMesh();
+    }
+
+    /// Frees the GPU buffers of meshes `device` uploaded and that were dropped
+    /// since the last call. The renderer calls it on the GPU thread once per
+    /// frame; entries of other devices are left for their own renderers.
     ///
     /// #### Parameters
     ///
     /// - `device`: the device that owns the buffers
     static void releaseRetired(GraphicsDevice device) {
-        int n = RETIRED.size();
-        for (int i = 0; i < n; i++) {
-            Mesh m = RETIRED.get(i);
-            device.dispose(m.getVertices());
-            if (m.getIndices() != null) {
-                device.dispose(m.getIndices());
+        while (true) {
+            Object[] cur = RETIRED.get();
+            if (cur.length == 0) {
+                return;
+            }
+            int keep = 0;
+            for (int i = 0; i < cur.length; i += 2) {
+                if (cur[i] != device) {
+                    keep += 2;
+                }
+            }
+            if (keep == cur.length) {
+                return;
+            }
+            Object[] next = new Object[keep];
+            int k = 0;
+            for (int i = 0; i < cur.length; i += 2) {
+                if (cur[i] != device) {
+                    next[k++] = cur[i];
+                    next[k++] = cur[i + 1];
+                }
+            }
+            if (RETIRED.compareAndSet(cur, next)) {
+                for (int i = 0; i < cur.length; i += 2) {
+                    if (cur[i] == device) {
+                        Mesh m = (Mesh) cur[i + 1];
+                        device.dispose(m.getVertices());
+                        if (m.getIndices() != null) {
+                            device.dispose(m.getIndices());
+                        }
+                    }
+                }
+                return;
             }
         }
-        RETIRED.clear();
     }
 
     /// Fills this geometry from a parametric surface: `(u, v)` over a grid of

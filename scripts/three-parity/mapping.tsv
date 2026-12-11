@@ -18,7 +18,7 @@ Scene.fog	core	Scene.fog	done
 BufferGeometry	core	BufferGeometry	done	setPositions/setNormals/setUvs/setIndex instead of setAttribute; 65536 vertices max
 BufferAttribute	core	BufferGeometry.setPositions	partial	attributes are float arrays on the geometry; custom attributes are not supported
 InstancedBufferAttribute	core	InstancedMesh.setColorAt	partial	per instance matrix and color only (setMatrixAt, setColorAt); other per instance attributes are not supported
-Raycaster	core	Raycaster	done	meshes only; Points and Line hits are planned
+Raycaster	core	Raycaster	done	meshes, InstancedMesh (instanceId) and Sprite, honouring material side; intersectObject and intersectObjects; Points and Line hits are planned
 Clock	core	Clock	done	
 EventDispatcher	core		unsupported	use Codename One listeners
 Layers	core	Layers	done	
@@ -26,11 +26,11 @@ Uniform	core	com.codename1.gpu.shader.ShaderMaterial	unsupported	uniforms belong
 BoxGeometry	geometry	BoxGeometry	done	
 SphereGeometry	geometry	SphereGeometry	done	
 PlaneGeometry	geometry	PlaneGeometry	done	
-CylinderGeometry	geometry	CylinderGeometry	done	thetaStart/thetaLength not supported
+CylinderGeometry	geometry	CylinderGeometry	done	thetaStart and thetaLength as three.js
 ConeGeometry	geometry	ConeGeometry	done	
 CircleGeometry	geometry	CircleGeometry	done	
 RingGeometry	geometry	RingGeometry	done	
-TorusGeometry	geometry	TorusGeometry	done	arc parameter not supported
+TorusGeometry	geometry	TorusGeometry	done	arc as three.js
 TorusKnotGeometry	geometry	TorusKnotGeometry	done	
 CapsuleGeometry	geometry	CapsuleGeometry	done	
 LatheGeometry	geometry	LatheGeometry	done	points are a flat x,y float array
@@ -39,7 +39,7 @@ OctahedronGeometry	geometry	OctahedronGeometry	done
 TetrahedronGeometry	geometry	TetrahedronGeometry	done	
 DodecahedronGeometry	geometry	DodecahedronGeometry	done	
 PolyhedronGeometry	geometry	PolyhedronGeometry	done	
-ExtrudeGeometry	geometry	ExtrudeGeometry	done	bevels and extrudePath; flat shaded
+ExtrudeGeometry	geometry	ExtrudeGeometry	partial	bevels and extrudePath; flat shaded
 ShapeGeometry	geometry	ShapeGeometry	done	with Shape, Path and ShapeUtils
 Shape	geometry	Shape	done	
 Path	geometry	Path	done	
@@ -50,10 +50,10 @@ WireframeGeometry	geometry	WireframeGeometry	done	also SceneMaterial.wireframe
 TextGeometry	geometry	TextGeometry	done	extrudes TrueType outlines read by FontLoader
 MeshBasicMaterial	material	MeshBasicMaterial	done	
 MeshLambertMaterial	material	MeshLambertMaterial	done	
-MeshPhongMaterial	material	MeshPhongMaterial	done	specular color not supported
+MeshPhongMaterial	material	MeshPhongMaterial	partial	specular color not supported; shininess is
 MeshStandardMaterial	material	MeshStandardMaterial	done	metalnessMap and roughnessMap are one packed metalnessRoughnessMap
 MeshPhysicalMaterial	material	MeshPhysicalMaterial	partial	clearcoat and sheen as extra lobes of the main light; transmission blends without refraction; no iridescence or anisotropy
-MeshToonMaterial	material	MeshToonMaterial	done	two tones without a gradient map; main light and ambient only
+MeshToonMaterial	material	MeshToonMaterial	partial	two tones without a gradient map; main light and ambient only
 MeshNormalMaterial	material	MeshNormalMaterial	done	view space normals
 MeshDepthMaterial	material	MeshDepthMaterial	done	white near to black far
 MeshMatcapMaterial	material	MeshMatcapMaterial	done	
@@ -68,7 +68,7 @@ Material.opacity	material	SceneMaterial.opacity	done
 Material.side	material	SceneMaterial.side	done	FRONT_SIDE / BACK_SIDE / DOUBLE_SIDE
 Material.blending	material	SceneMaterial.additive	partial	normal and additive only
 Material.wireframe	material	SceneMaterial.wireframe	done	
-Material.dispose	material	SceneMaterial.dispose	done	
+Material.dispose	material	SceneMaterial.dispose	done	frees textures the material uploaded from images; safe from any thread
 Mesh	object	MeshNode	done	renamed: com.codename1.gpu.Mesh is the GPU vertex data
 InstancedMesh	object	InstancedMesh	done	setMatrixAt takes a float[16]
 Points	object	Points	done	
@@ -90,19 +90,19 @@ AmbientLight	light	AmbientLight	done
 HemisphereLight	light	HemisphereLight	done	position is ignored; sky is up
 DirectionalLight	light	DirectionalLight	done	the brightest one casts shadows; others shade as local lights
 DirectionalLight.castShadow	light	Object3D.castShadow	done	shadowExtent and shadowMapSize replace shadow.camera and shadow.mapSize
-PointLight	light	PointLight	done	up to four point, spot and extra directional lights per frame, brightest first; no shadows
-SpotLight	light	SpotLight	done	cone and penumbra as three.js; no shadows
+PointLight	light	PointLight	partial	up to four point, spot and extra directional lights per frame, brightest first; no shadows
+SpotLight	light	SpotLight	partial	cone and penumbra as three.js; no shadows; shares the four light slots
 RectAreaLight	light		unsupported	no area light shading; use a SpotLight with a wide angle and penumbra, plus an emissive PlaneGeometry for the visible panel
 LightProbe	light	Scene.environmentImage	partial	diffuse light from an image comes from Scene.environmentImage (or HemisphereLight); no spherical harmonics probes
 AnimationMixer	animation	AnimationMixer	done	
 AnimationClip	animation	AnimationClip	done	from GLTFLoader or built from KeyframeTracks
 AnimationAction	animation	AnimationAction	done	play/stop/reset/setLoop/fadeIn/fadeOut/crossFadeTo/timeScale/weight
 KeyframeTrack	animation	KeyframeTrack	done	position, quaternion and scale; Vector/QuaternionKeyframeTrack
-GLTFLoader	loader	GLTFLoader	done	synchronous parse(bytes or stream); embedded buffers only
+GLTFLoader	loader	GLTFLoader	partial	synchronous parse(bytes or stream); embedded buffers only (.glb or data URIs)
 TextureLoader	loader	SceneMaterial.mapImage	done	load an Image with Codename One and assign it to mapImage
 CubeTextureLoader	loader	CubeTextureLoader	done	takes six Images or streams, px nx py ny pz nz; the CubeTexture is resampled to a panorama
 RGBELoader	loader	com.codename1.gpu.EnvironmentMaps	partial	environment lighting comes from EnvironmentMaps and Environment
-OBJLoader	loader	OBJLoader	done	.mtl is not read; materials are named by usemtl
+OBJLoader	loader	OBJLoader	partial	.mtl is not read; materials are named by usemtl
 FBXLoader	loader		unsupported	convert to glTF
 DRACOLoader	loader		unsupported	glTF Draco compression is not decoded; export without it
 FontLoader	loader	FontLoader	done	reads .ttf bytes (glyf outlines) rather than typeface JSON; returns SceneFont
@@ -110,7 +110,7 @@ Font	loader	SceneFont	done	named apart from com.codename1.ui.Font
 Vector3	math	Vector3	done	clone() is copy(), copy(v) is copyFrom(v)
 Vector2	math	Vector2	done	
 Vector4	math	Vector4	done	
-Euler	math	Euler	done	XYZ order only
+Euler	math	Euler	partial	XYZ order only; convert other orders with Quaternion
 Quaternion	math	com.codename1.gpu.Quaternion	partial	static helpers over float[4]
 Matrix4	math	com.codename1.gpu.Matrix4	partial	static helpers over float[16], column major like three.js
 Color	math	Color	done	materials still take 0xRRGGBB ints; Color.getHex() converts

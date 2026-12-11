@@ -65,6 +65,8 @@ public class AnimationMixer {
     private final float[] sample = new float[4];
     private final float[] tmp = new float[4];
     private final Map<Object3D, Pose> poses = new HashMap<Object3D, Pose>();
+    // The values of `poses`, walked every frame without an iterator.
+    private final List<Pose> poseList = new ArrayList<Pose>();
     /// Overall speed of every action.
     public float timeScale = 1f;
 
@@ -126,8 +128,8 @@ public class AnimationMixer {
         for (int i = 0; i < actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             actions.get(i).advance(dt);
         }
-        for (Pose p : poses.values()) {
-            p.clear();
+        for (int i = 0; i < poseList.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
+            poseList.get(i).clear();
         }
         for (int i = 0; i < actions.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             AnimationAction a = actions.get(i);
@@ -136,8 +138,8 @@ public class AnimationMixer {
                 accumulate(a, w);
             }
         }
-        for (Pose p : poses.values()) {
-            p.write();
+        for (int i = 0; i < poseList.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
+            poseList.get(i).write();
         }
     }
 
@@ -156,6 +158,7 @@ public class AnimationMixer {
                 if (p == null) {
                     p = new Pose(o);
                     poses.put(o, p);
+                    poseList.add(p);
                 }
                 out[i] = p;
             }

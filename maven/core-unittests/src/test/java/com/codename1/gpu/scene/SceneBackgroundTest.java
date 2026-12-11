@@ -44,13 +44,16 @@ class SceneBackgroundTest extends UITestBase {
     private static final class Recorder extends GraphicsDevice {
         final List<Material> materials = new ArrayList<Material>();
         int textures;
+        int imageTextures;
+        int disposedTextures;
 
         public GpuCapabilities getCapabilities() { // NOPMD MissingOverride
             return null;
         }
 
         public Texture createTexture(Image image) { // NOPMD MissingOverride
-            return null;
+            imageTextures++;
+            return new Texture(image.getWidth(), image.getHeight());
         }
 
         public Texture createTexture(int width, int height, int[] argb) { // NOPMD MissingOverride
@@ -75,6 +78,7 @@ class SceneBackgroundTest extends UITestBase {
         }
 
         public void dispose(Texture texture) { // NOPMD MissingOverride
+            disposedTextures++;
         }
     }
 
@@ -127,5 +131,34 @@ class SceneBackgroundTest extends UITestBase {
         d.materials.clear();
         r.render(d, scene, cam, 0f);
         assertEquals(1, d.materials.size());
+    }
+
+    @FormTest
+    void materialFreesTheTexturesItUploaded() {
+        Recorder d = new Recorder();
+        MeshStandardMaterial m = new MeshStandardMaterial(0xffffff);
+        m.mapImage = Image.createImage(4, 4, 0xffff0000);
+        m.prepare(d);
+        com.codename1.gpu.Texture first = m.map;
+        assertNotNull(first);
+        m.prepare(d);
+        assertEquals(1, d.imageTextures, "an unchanged image is uploaded once");
+        m.mapImage = Image.createImage(4, 4, 0xff00ff00);
+        m.prepare(d);
+        assertEquals(1, d.disposedTextures, "the replaced texture is freed");
+        assertNotSame(first, m.map);
+        m.dispose();
+        assertEquals(1, d.disposedTextures, "dispose only flags; the GPU thread frees");
+        m.prepare(d);
+        assertEquals(2, d.disposedTextures);
+        assertEquals(3, d.imageTextures, "drawn again after dispose, it uploads again");
+
+        com.codename1.gpu.Texture mine = new com.codename1.gpu.Texture(2, 2);
+        MeshBasicMaterial b = new MeshBasicMaterial(0xffffff);
+        b.map = mine;
+        b.dispose();
+        b.prepare(d);
+        assertSame(mine, b.map, "a texture the caller assigned is the caller's");
+        assertEquals(2, d.disposedTextures);
     }
 }

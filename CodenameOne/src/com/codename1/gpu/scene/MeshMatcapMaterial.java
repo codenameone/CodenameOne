@@ -38,6 +38,7 @@ public class MeshMatcapMaterial extends NodeMaterial {
     public Texture matcap;
     /// A matcap image, uploaded on first draw.
     public Image matcapImage;
+    private Texture ownedMatcap;
     private Image uploaded;
 
     /// Creates the material.
@@ -55,7 +56,25 @@ public class MeshMatcapMaterial extends NodeMaterial {
         super.prepare(device);
         if (matcapImage != null && matcapImage != uploaded) { // NOPMD CompareObjectsWithEquals - identity is the intent
             uploaded = matcapImage;
+            Texture old = ownedMatcap;
             matcap = device.createTexture(matcapImage);
+            ownedMatcap = matcap;
+            if (old != null) {
+                device.dispose(old);
+            }
+        }
+    }
+
+    @Override
+    protected void releaseTextures(GraphicsDevice device) {
+        super.releaseTextures(device);
+        if (ownedMatcap != null) {
+            if (matcap == ownedMatcap) { // NOPMD CompareObjectsWithEquals - identity is the intent
+                matcap = null;
+            }
+            device.dispose(ownedMatcap);
+            ownedMatcap = null;
+            uploaded = null;
         }
     }
 

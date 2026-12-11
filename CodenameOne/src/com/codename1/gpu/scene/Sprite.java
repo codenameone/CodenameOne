@@ -46,6 +46,11 @@ public class Sprite extends MeshNode {
         super(QUAD, material);
     }
 
+    // Camera axes, refilled per draw rather than allocated.
+    private final float[] axisRight = new float[3];
+    private final float[] axisUp = new float[3];
+    private final float[] axisBack = new float[3];
+
     @Override
     protected float[] renderMatrix(SceneCamera camera) {
         float[] w = getMatrixWorld();
@@ -55,9 +60,9 @@ public class Sprite extends MeshNode {
         float[] c = camera.getMatrixWorld();
         float sx = (float) Math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
         float sy = (float) Math.sqrt(w[4] * w[4] + w[5] * w[5] + w[6] * w[6]);
-        float[] right = axis(c, 0);
-        float[] up = axis(c, 4);
-        float[] back = axis(c, 8);
+        float[] right = axis(c, 0, axisRight);
+        float[] up = axis(c, 4, axisUp);
+        float[] back = axis(c, 8, axisBack);
         float rot = material instanceof SpriteMaterial ? ((SpriteMaterial) material).rotation : 0f;
         float cos = (float) Math.cos(rot);
         float sin = (float) Math.sin(rot);
@@ -78,14 +83,20 @@ public class Sprite extends MeshNode {
         return billboard;
     }
 
-    private static float[] axis(float[] m, int col) {
+    private static float[] axis(float[] m, int col, float[] out) {
         float x = m[col];
         float y = m[col + 1];
         float z = m[col + 2];
         float l = (float) Math.sqrt(x * x + y * y + z * z);
         if (l == 0f) {
-            return new float[] {col == 0 ? 1f : 0f, col == 4 ? 1f : 0f, col == 8 ? 1f : 0f};
+            out[0] = col == 0 ? 1f : 0f;
+            out[1] = col == 4 ? 1f : 0f;
+            out[2] = col == 8 ? 1f : 0f;
+        } else {
+            out[0] = x / l;
+            out[1] = y / l;
+            out[2] = z / l;
         }
-        return new float[] {x / l, y / l, z / l};
+        return out;
     }
 }

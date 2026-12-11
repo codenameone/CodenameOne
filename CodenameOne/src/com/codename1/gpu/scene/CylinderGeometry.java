@@ -92,11 +92,37 @@ public class CylinderGeometry extends BufferGeometry {
     /// - `openEnded`: true to leave out the caps
     public CylinderGeometry(final float radiusTop, final float radiusBottom, final float height,
                             int radialSegments, int heightSegments, boolean openEnded) {
+        this(radiusTop, radiusBottom, height, radialSegments, heightSegments, openEnded, 0f, (float) (Math.PI * 2));
+    }
+
+    /// Creates a cylinder, or the part of one from `thetaStart` through
+    /// `thetaLength` around Y, as three.js.
+    ///
+    /// #### Parameters
+    ///
+    /// - `radiusTop`: radius at y = height / 2
+    ///
+    /// - `radiusBottom`: radius at y = -height / 2
+    ///
+    /// - `height`: the height
+    ///
+    /// - `radialSegments`: segments around, at least 3
+    ///
+    /// - `heightSegments`: segments along Y
+    ///
+    /// - `openEnded`: true to leave out the caps
+    ///
+    /// - `thetaStart`: the start angle in radians; 0 is +Z, as in three.js
+    ///
+    /// - `thetaLength`: the angle the surface spans; 2 PI is a whole cylinder
+    public CylinderGeometry(final float radiusTop, final float radiusBottom, final float height,
+                            int radialSegments, int heightSegments, boolean openEnded,
+                            final float thetaStart, final float thetaLength) {
         final int rs = Math.max(3, radialSegments);
         final float slope = (radiusBottom - radiusTop) / height;
         final float nl = (float) Math.sqrt(1 + slope * slope);
         fromSurface(rs, Math.max(1, heightSegments), (u, v, out) -> {
-            double phi = u * Math.PI * 2;
+            double phi = thetaStart + (double) u * thetaLength;
             float s = (float) Math.sin(phi);
             float c = (float) Math.cos(phi);
             float r = radiusTop + (radiusBottom - radiusTop) * v;
@@ -109,10 +135,14 @@ public class CylinderGeometry extends BufferGeometry {
         });
         if (!openEnded) {
             if (radiusTop > 0f) {
-                merge(new CircleGeometry(radiusTop, rs).cap(height / 2f, true));
+                // The top cap maps disc angle a to cylinder angle a + PI / 2.
+                merge(new CircleGeometry(radiusTop, rs, thetaStart - (float) (Math.PI / 2), thetaLength)
+                        .cap(height / 2f, true));
             }
             if (radiusBottom > 0f) {
-                merge(new CircleGeometry(radiusBottom, rs).cap(-height / 2f, false));
+                // The bottom cap maps disc angle a to cylinder angle PI / 2 - a.
+                merge(new CircleGeometry(radiusBottom, rs,
+                        (float) (Math.PI / 2) - thetaStart - thetaLength, thetaLength).cap(-height / 2f, false));
             }
         }
     }
