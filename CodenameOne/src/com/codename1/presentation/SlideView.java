@@ -25,6 +25,7 @@ package com.codename1.presentation;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
+import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Stroke;
 import com.codename1.ui.events.ActionEvent;
@@ -69,6 +70,8 @@ import java.util.List;
 public class SlideView extends Container {
     private static final int DESK = 0xe4e7eb;
     private static final int ACCENT = 0x1f6feb;
+    // the width in pixels of the ring around the selected navigator thumbnail
+    static final int SELECTION_RING = 3;
     private static final float HANDLE_MM = 1.6f;
 
     private final PresentationModel model;
@@ -1353,9 +1356,16 @@ public class SlideView extends Container {
                 if (y + th < getY() + getScrollY() || y > getY() + getScrollY() + getHeight()) {
                     continue;
                 }
-                if (i == slide) {
+                boolean current = i == slide;
+                if (current) {
+                    // Keynote's selection: the whole row tinted, so the slide being edited
+                    // is found at a glance, light theme or dark
+                    int was = g.getAlpha();
                     g.setColor(ACCENT);
-                    g.fillRect(x - 3, y - 3, tw + 6, th + 6);
+                    g.setAlpha(56 * was / 255);
+                    int pad = gap() / 2;
+                    g.fillRoundRect(getX() + 1, y - pad, getWidth() - 2, th + 2 * pad, gap(), gap());
+                    g.setAlpha(was);
                 }
                 renderer.paint(g, p, p.slides.get(i), x, y, scale);
                 if (p.slides.get(i).hidden) {
@@ -1368,10 +1378,33 @@ public class SlideView extends Container {
                 // in the strip's own font: the renderer leaves the graphics on whatever
                 // scaled slide font it used last, which after a slide of small table
                 // text drew the number a pixel high
-                g.setFont(getStyle().getFont());
-                g.setColor(0x6b7280);
+                Font font = getStyle().getFont();
+                if (current) {
+                    paintSelectionRing(g, x, y, tw, th);
+                    font = boldOf(font);
+                }
+                g.setFont(font);
+                g.setColor(current ? ACCENT : 0x6b7280);
                 g.drawString(String.valueOf(i + 1), getX() + 2, y);
             }
+        }
+
+        /// A rounded accent ring three pixels wide around the selected thumbnail, outside it
+        /// so the slide itself is never covered. It was a filled rectangle three pixels out
+        /// behind the slide, which a white slide on a white strip all but hid.
+        private void paintSelectionRing(Graphics g, int x, int y, int tw, int th) {
+            int arc = Display.getInstance().convertToPixels(1) * 2;
+            g.setColor(ACCENT);
+            for (int r = 1; r <= SELECTION_RING; r++) {
+                g.drawRoundRect(x - r, y - r, tw + 2 * r - 1, th + 2 * r - 1, arc, arc);
+            }
+        }
+
+        private Font boldOf(Font f) {
+            if (f.isTTFNativeFont()) {
+                return f.derive(f.getPixelSize(), Font.STYLE_BOLD);
+            }
+            return Font.createSystemFont(f.getFace(), Font.STYLE_BOLD, f.getSize());
         }
 
         @Override
@@ -1389,7 +1422,10 @@ public class SlideView extends Container {
                     || Math.abs(y - pressY) > Display.getInstance().convertToPixels(1)) {
                 return;
             }
-            int ry = y - getAbsoluteY() + getScrollY() - gap();
+            // getAbsoluteY() already takes the scroll off: adding it again shifted every
+            // tap down by the scroll, onto a later slide, and past the end of the deck once
+            // the list was scrolled far enough, where taps did nothing at all
+            int ry = y - getAbsoluteY() - gap();
             int i = ry / (thumbHeight() + gap());
             if (ry >= 0 && i >= 0 && i < getSlideCount()) {
                 setSlideIndex(i);
@@ -1447,7 +1483,8 @@ public class SlideView extends Container {
         int slideAt(int x, int y) {
             int cols = columns();
             int cx = x - getAbsoluteX() - gap();
-            int cy = y - getAbsoluteY() + getScrollY() - gap();
+            // getAbsoluteY() already takes the scroll off
+            int cy = y - getAbsoluteY() - gap();
             if (cx < 0 || cy < 0) {
                 return -1;
             }

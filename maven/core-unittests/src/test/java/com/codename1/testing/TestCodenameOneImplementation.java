@@ -2999,7 +2999,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
             int ty = g.translateY;
             drawCalls.add(new Object[]{op, Integer.valueOf(a + tx), Integer.valueOf(b + ty),
                     Integer.valueOf(translateEnd ? c + tx : c), Integer.valueOf(translateEnd ? d + ty : d),
-                    Integer.valueOf(g.alpha)});
+                    Integer.valueOf(g.alpha), Integer.valueOf(g.color)});
         }
     }
 
@@ -3169,10 +3169,12 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
     @Override
     public void drawRoundRect(Object graphics, int x, int y, int width, int height, int arcWidth, int arcHeight) {
+        recordDraw(graphics, "drawRoundRect", x, y, width, height, false);
     }
 
     @Override
     public void fillRoundRect(Object graphics, int x, int y, int width, int height, int arcWidth, int arcHeight) {
+        recordDraw(graphics, "fillRoundRect", x, y, width, height, false);
     }
 
     @Override

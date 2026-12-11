@@ -129,4 +129,86 @@ class SlideViewThumbnailScrollTest extends UITestBase {
                 sorter.getAbsoluteY() + sorter.getHeight() / 2, 0, -120, true, 0);
         assertTrue(sorter.getScrollY() > 0, "the wheel scrolled the sorter");
     }
+    @FormTest
+    void aClickOnTheLastThumbnailsAfterScrollingToTheEndSelectsThem() {
+        SlideView v = deck(40);
+        Component strip = byUiid(v, "SlideViewThumbnails");
+        int x = strip.getAbsoluteX() + strip.getWidth() / 2;
+        int y = strip.getAbsoluteY() + strip.getHeight() / 2;
+        // the wheel to the very end, as a user reaching the bottom of the list
+        for (int i = 0; i < 40; i++) {
+            Display.getInstance().fireMouseWheelEvent(x, y, 0, -120, true, 0);
+        }
+        int max = strip.getScrollDimension().getHeight() - strip.getHeight();
+        assertEquals(max, strip.getScrollY(), "scrolled to the end");
+        Form f = v.getComponentForm();
+        int gap = Display.getInstance().convertToPixels(2);
+        int pitch = (strip.getScrollDimension().getHeight() - gap) / 40;
+        for (int k = 0; k < 3; k++) {
+            int i = 39 - k;
+            // the centre of thumbnail i on screen: the strip's top on screen is its
+            // absolute Y plus its scroll, since getAbsoluteY() subtracts the scroll
+            int top = strip.getAbsoluteY() + strip.getScrollY();
+            int cy = top + gap + i * pitch + (pitch - gap) / 2 - strip.getScrollY();
+            f.pointerPressed(x, cy);
+            f.pointerReleased(x, cy);
+            assertEquals(i, v.getSlideIndex(), "a click on thumbnail " + i + " at " + cy);
+            assertEquals(max, strip.getScrollY(), "the click left the strip where it was");
+        }
+    }
+    @FormTest
+    void theSelectedThumbnailHasAnAccentRingAndATintedRow() {
+        SlideView v = deck(5);
+        v.setSlideIndex(1);
+        Component strip = byUiid(v, "SlideViewThumbnails");
+        com.codename1.testing.TestCodenameOneImplementation impl =
+                com.codename1.testing.TestCodenameOneImplementation.getInstance();
+        com.codename1.ui.Image img = com.codename1.ui.Image.createImage(strip.getWidth(), strip.getHeight());
+        com.codename1.ui.Graphics g = img.getGraphics();
+        g.translate(-strip.getX(), -strip.getY());
+        impl.setRecordDrawCalls(true);
+        try {
+            strip.paint(g);
+            int gap = Display.getInstance().convertToPixels(2);
+            int pitch = (strip.getScrollDimension().getHeight() - gap) / 5;
+            int top1 = gap + pitch;
+            int rings = 0;
+            boolean tint = false;
+            for (Object[] c : impl.getDrawCalls()) {
+                int y = ((Integer) c[2]).intValue();
+                int color = ((Integer) c[6]).intValue() & 0xffffff;
+                if ("drawRoundRect".equals(c[0]) && color == 0x1f6feb) {
+                    // around the second thumbnail, and around no other
+                    assertTrue(y < top1 && y >= top1 - SlideView.SELECTION_RING - 1, "ring at " + y);
+                    rings++;
+                }
+                if ("fillRoundRect".equals(c[0]) && color == 0x1f6feb) {
+                    // the row: the strip's whole width, translucent
+                    assertTrue(((Integer) c[3]).intValue() >= strip.getWidth() - 2, "the whole row");
+                    assertTrue(((Integer) c[5]).intValue() < 128, "translucent");
+                    tint = true;
+                }
+            }
+            assertEquals(SlideView.SELECTION_RING, rings, "a ring three pixels wide");
+            assertTrue(tint, "the selected row is tinted");
+        } finally {
+            impl.setRecordDrawCalls(false);
+        }
+    }
+
+    @FormTest
+    void theKeysKeepTheSelectedThumbnailInView() {
+        SlideView v = deck(40);
+        Component strip = byUiid(v, "SlideViewThumbnails");
+        Form f = v.getComponentForm();
+        f.setFocused(strip);
+        int down = Display.getInstance().getKeyCode(Display.GAME_DOWN);
+        for (int i = 0; i < 39; i++) {
+            f.keyPressed(down);
+            f.keyReleased(down);
+        }
+        assertEquals(39, v.getSlideIndex());
+        assertEquals(strip.getScrollDimension().getHeight() - strip.getHeight(), strip.getScrollY(),
+                "the last thumbnail is scrolled into view");
+    }
 }
