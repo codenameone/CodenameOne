@@ -46,7 +46,6 @@ import os
 
 COLORS = {
     "CPython": "#9aa0a6",
-    "CPython JIT": "#dadce0",
     "PyPy": "#f9ab00",
     "GraalPy": "#a142f4",
     "Codename One Python": "#1a73e8",
@@ -252,7 +251,7 @@ def main():
     if a.awfy:
         with open(a.awfy) as f:
             w = json.load(f)
-        names = [("cpython", "CPython"), ("cpython_jit", "CPython JIT"), ("pypy", "PyPy"), ("cn1", CN1)]
+        names = [("cpython", "CPython"), ("pypy", "PyPy"), ("cn1", CN1)]
         arms = [n for k, n in names if k in w["arms"]]
         benches = sorted(w["summary"])
         # A ratio is the mean over rounds of each round's time against CPython's.
@@ -262,7 +261,7 @@ def main():
             {"arms": arms, "results": ratio}, "v",
             "AWFY: time relative to CPython (lower is better, log scale)", "x", True)))
         # The same ratio over the later iterations only: warm-up left out,
-        # which favours a JIT (PyPy) and changes nothing for an AOT binary.
+        # which favours PyPy and changes nothing for an AOT binary.
         steady = {b: {n: {"v": 1.0 if k == "cpython" else w["summary"][b][k]["steady_ratio"][0]}
                       for k, n in names if k in w["arms"]} for b in benches}
         out.append(("python-awfy-steady.svg", chart(

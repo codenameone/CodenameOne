@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds AWFY (awfy/awfy.py) as a Codename One native binary and runs the
-# interleaved table against CPython, CPython's JIT and PyPy, all inside the
+# interleaved table against CPython and PyPy, all inside the
 # benchmark container so every arm sees one libc and one CPU budget.
 # Arguments go to awfy.py:
 #

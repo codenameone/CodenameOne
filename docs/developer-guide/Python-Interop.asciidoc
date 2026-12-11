@@ -593,8 +593,7 @@ The method follows Laurence Tratt's "Adapting CPython for yk" (2026):
 * Each figure is the ratio to CPython within a round, reported as the mean
   with a bootstrapped 99% confidence interval. Lower is faster: 0.10 means a
   tenth of CPython's time.
-* CPython and CPython's JIT are one binary (python-build-standalone 3.14,
-  built with PGO and LTO), run with and without `PYTHON_JIT=1`.
+* CPython is python-build-standalone 3.14, built with PGO and LTO.
 
 The figures below are from the benchmark container, a Linux arm64 virtual
 machine with 12 CPUs on an Apple Silicon Mac that wasn't otherwise idle, running
@@ -602,25 +601,25 @@ CPython 3.14.6, PyPy 3.11.11 and Codename One's native executable. Interleaving
 keeps the ratios meaningful on a busy machine. Wall time doesn't show CPU spent
 on other cores, and Codename One's collector runs on threads of its own:
 
-image::img/python-awfy-time.svg["AWFY run time of each program relative to CPython, for CPython's JIT, PyPy and Codename One"]
+image::img/python-awfy-time.svg["AWFY run time of each program relative to CPython, for PyPy and Codename One"]
 
-[cols="2,1,1,1",options="header"]
+[cols="2,1,1",options="header"]
 |===
-| Program | CPython's JIT | PyPy 3.11 | Codename One
-| Bounce | 1.80 | 0.03 | 0.03
-| CD | 1.26 | 0.17 | 0.12
-| DeltaBlue | 1.50 | 0.22 | 0.22
-| Json | 1.70 | 0.37 | 0.16
-| List | 1.56 | 0.35 | 0.16
-| Mandelbrot | 1.35 | 0.09 | 0.06
-| NBody | 1.86 | 0.09 | 0.02
-| Permute | 1.33 | 0.14 | 0.12
-| Queens | 1.33 | 0.13 | 0.07
-| Richards | 1.34 | 0.06 | 0.05
-| Sieve | 2.30 | 0.08 | 0.07
-| Storage | 1.20 | 0.35 | 0.25
-| Towers | 0.90 | 0.16 | 0.15
-| *Geometric mean* | *1.46* | *0.13* | *0.09*
+| Program | PyPy 3.11 | Codename One
+| Bounce | 0.03 | 0.03
+| CD | 0.17 | 0.12
+| DeltaBlue | 0.22 | 0.22
+| Json | 0.37 | 0.16
+| List | 0.35 | 0.16
+| Mandelbrot | 0.09 | 0.06
+| NBody | 0.09 | 0.02
+| Permute | 0.14 | 0.12
+| Queens | 0.13 | 0.07
+| Richards | 0.06 | 0.05
+| Sieve | 0.08 | 0.07
+| Storage | 0.35 | 0.25
+| Towers | 0.16 | 0.15
+| *Geometric mean* | *0.13* | *0.09*
 |===
 
 Codename One runs the suite in about a tenth of CPython's time, and its
@@ -642,7 +641,7 @@ time, so lower is faster. Codename One's geometric mean is 0.085, about a
 twelfth of CPython's time, and PyPy's is 0.12, so Codename One remains about
 30% faster even on the measure that suits PyPy best:
 
-image::img/python-awfy-steady.svg["AWFY run time of each program relative to CPython with warm-up left out, for CPython's JIT, PyPy and Codename One"]
+image::img/python-awfy-steady.svg["AWFY run time of each program relative to CPython with warm-up left out, for PyPy and Codename One"]
 
 [cols="2,1,1",options="header"]
 |===
@@ -663,15 +662,10 @@ image::img/python-awfy-steady.svg["AWFY run time of each program relative to CPy
 | *Geometric mean* | *0.12* | *0.085*
 |===
 
-The JIT in CPython 3.14 is experimental. On this suite its mean is slower
-than CPython's interpreter on every program but Towers. It's in the
-table because it's the comparison people ask about.
-
 Peak resident memory of each process, in MB, from one more execution of
-every program. The chart also shows CPython's JIT, which uses about what
-CPython uses:
+every program:
 
-image::img/python-awfy-rss.svg["AWFY peak memory of each program on CPython, CPython's JIT, PyPy and Codename One"]
+image::img/python-awfy-rss.svg["AWFY peak memory of each program on CPython, PyPy and Codename One"]
 
 [cols="2,1,1,1",options="header"]
 |===

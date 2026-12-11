@@ -3,7 +3,7 @@
 [Are We Fast Yet](https://github.com/smarr/are-we-fast-yet) (AWFY) is a
 cross-language benchmark suite with a Python port. Python implementers already
 know it, and nobody here wrote it. `awfy.py` runs it on Codename One Python,
-CPython, CPython's JIT and PyPy. The method copies Laurence Tratt's
+CPython and PyPy. The method copies Laurence Tratt's
 [Adapting CPython for yk](https://tratt.net/laurie/blog/2026/adapting_cpython_for_yk.html):
 
 | | |
@@ -14,8 +14,7 @@ CPython, CPython's JIT and PyPy. The method copies Laurence Tratt's
 | Statistic | Mean with a bootstrapped 99% confidence interval; never "best of" |
 | Headline | Whole-process wall clock, start-up and warm-up included |
 | Warm-up | Every iteration's time is kept and printed as a curve |
-| CPython | python-build-standalone: PGO, LTO, `--enable-experimental-jit=yes-off` |
-| CPython JIT | The same binary with `PYTHON_JIT=1`, confirmed on before every round |
+| CPython | python-build-standalone: PGO and LTO |
 
 ## One override, no edits
 

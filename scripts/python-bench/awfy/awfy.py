@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Are We Fast Yet (AWFY), unmodified, on Codename One Python against CPython,
-CPython's JIT and PyPy.
+"""Are We Fast Yet (AWFY), unmodified, on Codename One Python against CPython
+and PyPy.
 
 The method follows Laurence Tratt's "Adapting CPython for yk" (2026), so the
 numbers mean what Python implementers expect them to mean:
@@ -15,9 +15,7 @@ numbers mean what Python implementers expect them to mean:
   bootstrapped 99% confidence interval -- never "best of".
 - The headline is the whole process's wall clock, start-up included; each
   iteration's own time is kept, so warm-up is visible rather than hidden.
-- CPython and CPython's JIT are ONE binary (python-build-standalone, built
-  with PGO, LTO and --enable-experimental-jit=yes-off), with and without
-  PYTHON_JIT=1; every run of the JIT arm confirms the JIT really was on.
+- CPython is python-build-standalone, built with PGO and LTO.
 
 A development machine is never quiet, so nothing here trusts absolute time.
 The arms run interleaved -- every round runs every arm once per benchmark,
@@ -60,7 +58,6 @@ SIZES = {
 }
 EXTRA = {"Havlak": 1500}
 ITERATION = re.compile(r": iterations=1 runtime: (\d+)us")
-JIT_PROBE = "import sys; j = getattr(sys, '_jit', None); print(int(bool(j and j.is_enabled())))"
 
 
 def stage(dest, cache=None):
@@ -87,19 +84,17 @@ def stage(dest, cache=None):
 
 
 class Arm(object):
-    def __init__(self, name, cmd, env=None, jit=None):
-        self.name, self.cmd, self.env, self.jit = name, cmd, env, jit
+    def __init__(self, name, cmd, env=None):
+        self.name, self.cmd, self.env = name, cmd, env
 
     def argv(self, src, bench, iterations, size):
         return self.cmd(src) + [bench, str(iterations), str(size)]
 
 
-def python_arm(name, py, jit):
+def python_arm(name, py):
     env = dict(os.environ)
     env.pop("PYTHON_JIT", None)
-    if jit:
-        env["PYTHON_JIT"] = "1"
-    return Arm(name, lambda src: [py, "-s", os.path.join(src, "harness.py")], env, jit)
+    return Arm(name, lambda src: [py, "-s", os.path.join(src, "harness.py")], env)
 
 
 def execute(arm, src, bench, iterations, size):
@@ -134,11 +129,6 @@ def measure_rss(arm, src, bench, iterations, size):
     return usage.ru_maxrss if sys.platform == "darwin" else usage.ru_maxrss * 1024
 
 
-def jit_enabled(arm):
-    p = subprocess.run(arm.cmd("")[:1] + ["-c", JIT_PROBE], env=arm.env, stdout=subprocess.PIPE, check=True)
-    return p.stdout.strip() == b"1"
-
-
 def mean(xs):
     return sum(xs) / float(len(xs))
 
@@ -166,9 +156,6 @@ def run(args, arms, src):
     data = {b: {a.name: [] for a in arms} for b in benches}
     failed = {}
     for r in range(args.rounds):
-        for a in arms:
-            if a.jit is not None and jit_enabled(a) != a.jit:
-                raise RuntimeError("%s: the JIT is %s, expected %s" % (a.name, not a.jit, a.jit))
         for i, b in enumerate(benches):
             size = max(1, int(sizes[b] * args.scale))
             # Rotate the order every round and benchmark, so no arm always
@@ -234,7 +221,7 @@ def render(report, arms):
     names = [a.name for a in arms]
     others = [n for n in names if n != "cpython"]
     w = []
-    w.append("# Are We Fast Yet: Codename One Python vs CPython, CPython JIT, PyPy\n")
+    w.append("# Are We Fast Yet: Codename One Python vs CPython, PyPy\n")
     w.append("AWFY `%s`, unmodified (one strict-mode override, `overlay/`). %d process executions "
              "per cell, %d in-process iterations, arms interleaved. Machine: %s. "
              "Every figure is a mean with a bootstrapped 99%% confidence interval.\n"
@@ -336,9 +323,8 @@ def main():
     if args.size:
         size_pass(args, src)
         return 0
-    arms = [python_arm("cpython", args.python, False), python_arm("cpython_jit", args.python, True)]
-    desc = {"cpython": describe([args.python]) + " (" + args.python + ")",
-            "cpython_jit": "the same binary with PYTHON_JIT=1"}
+    arms = [python_arm("cpython", args.python)]
+    desc = {"cpython": describe([args.python]) + " (" + args.python + ")"}
     if args.pypy:
         arms.append(Arm("pypy", lambda s, py=args.pypy: [py, os.path.join(s, "harness.py")]))
         desc["pypy"] = describe([args.pypy])
