@@ -4702,7 +4702,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof Same && ((Same) other).value == value;
+            return other instanceof Same && ((Same) other).value == value; // NOPMD CompareObjectsWithEquals - identity is the point of Same
         }
     }
 }

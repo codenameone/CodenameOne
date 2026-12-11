@@ -374,16 +374,16 @@ public final class Wiring {
     /// is [a,b, c]). The CN1 client's Push sends several devices either way.
     /// An absent multi-value parameter with no default: Spring binds null,
     /// not an empty list.
-    public static java.util.List<String> springValuesOrNull(java.util.List<String> values) {
+    public static List<String> springValuesOrNull(List<String> values) {
         return values == null || values.isEmpty() ? null : values;
     }
 
-    /// The `String[]` form of {@link #springValuesOrNull(java.util.List)}.
-    public static String[] springValuesOrNull(java.util.List<String> values, boolean array) {
+    /// The `String[]` form of {@link #springValuesOrNull(List)}.
+    public static String[] springValuesOrNull(List<String> values, boolean array) {
         return values == null || values.isEmpty() ? null : values.toArray(new String[0]);
     }
 
-    public static java.util.List<String> springValues(java.util.List<String> values) {
+    public static List<String> springValues(List<String> values) {
         if (values == null || values.size() != 1) {
             return values;
         }
@@ -391,7 +391,7 @@ public final class Wiring {
         if (one == null || one.indexOf(',') < 0) {
             return values;
         }
-        java.util.List<String> out = new java.util.ArrayList<String>();
+        List<String> out = new ArrayList<String>();
         int start = 0;
         while (true) {
             int comma = one.indexOf(',', start);
@@ -413,7 +413,7 @@ public final class Wiring {
         if (value.length() == 0) {
             return new String[0];
         }
-        java.util.List<String> pieces = springValues(java.util.Collections.singletonList(value));
+        List<String> pieces = springValues(java.util.Collections.singletonList(value));
         String[] out = new String[pieces.size()];
         for (int i = 0; i < out.length; i++) {
             out[i] = pieces.get(i).trim();

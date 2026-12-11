@@ -50,10 +50,12 @@ public abstract class TextMatcher {
     /// Contains `part`.
     public static TextMatcher containsString(final String part) {
         return new TextMatcher() {
+            @Override
             public boolean matches(String text) {
                 return text != null && text.indexOf(part) >= 0;
             }
 
+            @Override
             public String toString() {
                 return "a string containing \"" + part + "\"";
             }
@@ -63,10 +65,12 @@ public abstract class TextMatcher {
     /// Starts with `prefix`.
     public static TextMatcher startsWith(final String prefix) {
         return new TextMatcher() {
+            @Override
             public boolean matches(String text) {
                 return text != null && text.startsWith(prefix);
             }
 
+            @Override
             public String toString() {
                 return "a string starting with \"" + prefix + "\"";
             }
@@ -76,10 +80,12 @@ public abstract class TextMatcher {
     /// Ends with `suffix`.
     public static TextMatcher endsWith(final String suffix) {
         return new TextMatcher() {
+            @Override
             public boolean matches(String text) {
                 return text != null && text.endsWith(suffix);
             }
 
+            @Override
             public String toString() {
                 return "a string ending with \"" + suffix + "\"";
             }
@@ -89,10 +95,12 @@ public abstract class TextMatcher {
     /// Exactly `expected`.
     public static TextMatcher equalTo(final String expected) {
         return new TextMatcher() {
+            @Override
             public boolean matches(String text) {
                 return expected == null ? text == null : expected.equals(text);
             }
 
+            @Override
             public String toString() {
                 return expected == null ? "null" : "\"" + expected + "\"";
             }
@@ -107,10 +115,12 @@ public abstract class TextMatcher {
     /// Does not match `matcher`.
     public static TextMatcher not(final TextMatcher matcher) {
         return new TextMatcher() {
+            @Override
             public boolean matches(String text) {
                 return !matcher.matches(text);
             }
 
+            @Override
             public String toString() {
                 return "not " + matcher;
             }
@@ -120,15 +130,17 @@ public abstract class TextMatcher {
     /// Matches every one of `matchers`.
     public static TextMatcher allOf(final TextMatcher... matchers) {
         return new TextMatcher() {
+            @Override
             public boolean matches(String text) {
-                for (int i = 0; i < matchers.length; i++) {
-                    if (!matchers[i].matches(text)) {
+                for (TextMatcher m : matchers) {
+                    if (!m.matches(text)) {
                         return false;
                     }
                 }
                 return true;
             }
 
+            @Override
             public String toString() {
                 return join(" and ", matchers);
             }
@@ -138,15 +150,17 @@ public abstract class TextMatcher {
     /// Matches at least one of `matchers`.
     public static TextMatcher anyOf(final TextMatcher... matchers) {
         return new TextMatcher() {
+            @Override
             public boolean matches(String text) {
-                for (int i = 0; i < matchers.length; i++) {
-                    if (matchers[i].matches(text)) {
+                for (TextMatcher m : matchers) {
+                    if (m.matches(text)) {
                         return true;
                     }
                 }
                 return false;
             }
 
+            @Override
             public String toString() {
                 return join(" or ", matchers);
             }

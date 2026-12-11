@@ -832,7 +832,7 @@ public final class Web {
     }
 
     /// Whether libcurl's global initialisation has been done successfully.
-    private static volatile boolean curlInitialised;
+    private static volatile boolean curlInitialised; // NOPMD AvoidUsingVolatile - double-checked one-time init
 
     /// Initialises libcurl once, before any thread can be inside the library.
     ///

@@ -53,7 +53,7 @@ public final class Json {
     /// `cn1.json.omitNulls`: a Map entry whose value is null is not written, as
     /// Jackson leaves it out under `default-property-inclusion=non_null`. Set by
     /// the server at start from the setting the build compiled its codecs with.
-    static volatile boolean omitNullMapValues;
+    static volatile boolean omitNullMapValues; // NOPMD AvoidUsingVolatile - set once at startup, read by every request thread
 
     static final String OMIT_NULLS = "cn1.json.omitNulls";
 

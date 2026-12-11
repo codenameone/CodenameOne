@@ -5571,7 +5571,7 @@ public final class HttpServer {
         // The route's own limit, when the endpoint is the one registered at this
         // exact path (a fallback router's endpoint is under the server cap).
         Long routeLimit = (Long) webSocketLimits.get(path);
-        if (routeLimit != null && webSocketRoutes.get(path) == endpoint) {
+        if (routeLimit != null && webSocketRoutes.get(path) == endpoint) { // NOPMD CompareObjectsWithEquals - the same registered endpoint, not an equal one
             socket.messageLimit = Math.min(routeLimit.longValue(), MAX_WS_MESSAGE_BYTES);
         }
         webSockets.put(Integer.valueOf(fd), socket);

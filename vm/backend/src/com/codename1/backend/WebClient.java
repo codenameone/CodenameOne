@@ -227,8 +227,10 @@ public final class WebClient {
         } catch (InterruptedException err) {
             Thread.currentThread().interrupt();
             exchangeEnded(null);
-            throw new java.io.InterruptedIOException("Interrupted while waiting for one of this "
-                    + "client's request slots");
+            java.io.InterruptedIOException stop = new java.io.InterruptedIOException(
+                    "Interrupted while waiting for one of this client's request slots");
+            stop.initCause(err);
+            throw stop;
         }
         if (!got) {
             exchangeEnded(null);

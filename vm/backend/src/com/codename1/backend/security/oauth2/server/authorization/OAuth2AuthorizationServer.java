@@ -105,8 +105,8 @@ public final class OAuth2AuthorizationServer {
     private final AuthorizationServerSettings settings;
     private final String fixedIssuer;
     private final String defaultAudience;
-    private volatile RedirectUriValidator redirectUriValidator;
-    private volatile PrincipalAttributes principalAttributes;
+    private volatile RedirectUriValidator redirectUriValidator; // NOPMD AvoidUsingVolatile - replaced by configuration, read by request threads
+    private volatile PrincipalAttributes principalAttributes; // NOPMD AvoidUsingVolatile - replaced by configuration, read by request threads
     private final RegisteredClientRepository clients;
     private final OAuth2AuthorizationService authorizations;
     private final JwkSource keys;
