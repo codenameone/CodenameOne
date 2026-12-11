@@ -499,6 +499,18 @@ class AndroidGradleBuilderVersionTest {
     }
 
     @Test
+    void handDeclaredCredentialsDecideTheSdkFloor() {
+        String dep = "implementation 'androidx.credentials:credentials:1.5.0'\n"
+                + "implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'";
+        assertEquals("1.5.0", AndroidGradleBuilder.selectedCredentialsVersion(dep, "1.6.0"));
+        assertFalse(AndroidGradleBuilder.credentialsNeedsSdk23(
+                AndroidGradleBuilder.selectedCredentialsVersion(dep, "1.6.0")));
+        assertEquals("1.6.0", AndroidGradleBuilder.selectedCredentialsVersion(
+                dep + " androidx.credentials:credentials:1.6.0", "1.5.0"));
+        assertEquals("1.6.0", AndroidGradleBuilder.selectedCredentialsVersion("", "1.6.0"));
+    }
+
+    @Test
     void credentialsOlderThanTheRestoreClassesAreRaised() {
         assertEquals("1.5.0", AndroidGradleBuilder.credentialsVersion("1.3.0"));
         assertEquals("1.5.0", AndroidGradleBuilder.credentialsVersion("1.4.0-rc01"));

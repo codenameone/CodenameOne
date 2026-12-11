@@ -4068,7 +4068,9 @@ public class AndroidGradleBuilder extends Executor {
             // Passkeys need API 28 at run time anyway, and restore keys need 28 too.
             // 1.5.0 has Restore Credentials and declares 21, so an app that must
             // keep API 21/22 pins android.credentialsVersion=1.5.0 and keeps its floor.
-            if (credentialsNeedsSdk23(credentialsVersion(request.getArg("android.credentialsVersion", "1.6.0")))) {
+            if (credentialsNeedsSdk23(selectedCredentialsVersion(
+                    request.getArg("android.gradleDep", ""),
+                    request.getArg("android.credentialsVersion", "1.6.0")))) {
                 minSDK = maxInt("23", minSDK);
             }
             if ("false".equalsIgnoreCase(request.getArg("android.allowBackup", "true"))) {
@@ -13800,6 +13802,43 @@ public class AndroidGradleBuilder extends Executor {
             return major < 1 || (major == 1 && minor < 5) ? "1.5.0" : version;
         } catch (NumberFormatException e) {
             return version;
+        }
+    }
+
+    /// The credentials version the build ends up with: the highest one the
+    /// project declares by hand (the builder then adds none, and Gradle picks
+    /// the highest), otherwise the build hint's.
+    static String selectedCredentialsVersion(String gradleDep, String hint) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "androidx\\.credentials:credentials(?:-play-services-auth)?:([0-9][^'\"\\s]*)")
+                .matcher(gradleDep == null ? "" : gradleDep);
+        String best = null;
+        while (m.find()) {
+            if (best == null || newerCredentials(m.group(1), best)) {
+                best = m.group(1);
+            }
+        }
+        return best != null ? best : credentialsVersion(hint);
+    }
+
+    private static boolean newerCredentials(String a, String b) {
+        String[] x = a.split("[.-]");
+        String[] y = b.split("[.-]");
+        for (int i = 0; i < 2; i++) {
+            int p = i < x.length ? parseOr(x[i]) : 0;
+            int q = i < y.length ? parseOr(y[i]) : 0;
+            if (p != q) {
+                return p > q;
+            }
+        }
+        return false;
+    }
+
+    private static int parseOr(String s) {
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return 0;
         }
     }
 
