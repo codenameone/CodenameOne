@@ -775,9 +775,10 @@
       "id": "gpu-scene",
       "category": "Media and graphics",
       "name": "three.js-style scene graph",
-      "description": "Checks the com.codename1.gpu.scene layer: stock geometries, PBR materials, instancing, points, fog, shadows and bloom in one scene.",
+      "description": "Checks the com.codename1.gpu.scene layer: stock geometries, PBR materials, instancing, points, fog, shadows and bloom in one scene; sky background, environment reflections, extrusion, toon shading, helpers and the transform gizmo in another.",
       "tests": [
-        "GpuSceneGalleryScreenshotTest"
+        "GpuSceneGalleryScreenshotTest",
+        "GpuSceneToolsScreenshotTest"
       ]
     },
     {
@@ -2064,6 +2065,10 @@
     {
       "pattern": "GpuSceneGallery",
       "test": "GpuSceneGalleryScreenshotTest"
+    },
+    {
+      "pattern": "GpuSceneTools",
+      "test": "GpuSceneToolsScreenshotTest"
     },
     {
       "pattern": "Gpu3DAnimation",

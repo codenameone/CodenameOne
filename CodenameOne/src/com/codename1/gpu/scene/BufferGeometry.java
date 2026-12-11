@@ -29,8 +29,6 @@ import com.codename1.gpu.PrimitiveType;
 import com.codename1.gpu.VertexBuffer;
 import com.codename1.gpu.VertexFormat;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 /// Vertex data on the CPU, shaped like three.js `BufferGeometry`: positions,
@@ -566,7 +564,7 @@ public class BufferGeometry {
     ///
     /// the mesh
     Mesh toMesh(GraphicsDevice device) {
-        if (meshDevice != device && mesh != null) {
+        if (meshDevice != device && mesh != null) { // NOPMD CompareObjectsWithEquals - identity is the intent
             retire(meshDevice, mesh);
             mesh = null;
         }
