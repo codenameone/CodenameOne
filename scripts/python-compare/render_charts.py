@@ -32,7 +32,8 @@ python-startup.svg, python-flask-rps.svg, python-flask-memory.svg,
 python-flask-tradeoff.svg, and with gunicorn rows python-flask-fair-rps.svg and
 python-flask-fair-memory.svg. awfy.json is what
 scripts/python-bench/awfy/awfy.py --rss --json writes: python-awfy-time.svg
-(each program's time as a ratio to CPython, log scale) and python-awfy-rss.svg
+(each program's time as a ratio to CPython, log scale), python-awfy-steady.svg
+(the same with warm-up left out) and python-awfy-rss.svg
 (peak memory). The
 SVGs are self-contained so the website and the PDF build render them alike.
 """
@@ -260,6 +261,13 @@ def main():
         out.append(("python-awfy-time.svg", chart(
             {"arms": arms, "results": ratio}, "v",
             "AWFY: time relative to CPython (lower is better, log scale)", "x", True)))
+        # The same ratio over the later iterations only: warm-up left out,
+        # which favours a JIT (PyPy) and changes nothing for an AOT binary.
+        steady = {b: {n: {"v": 1.0 if k == "cpython" else w["summary"][b][k]["steady_ratio"][0]}
+                      for k, n in names if k in w["arms"]} for b in benches}
+        out.append(("python-awfy-steady.svg", chart(
+            {"arms": arms, "results": steady}, "v",
+            "AWFY warmed up: time relative to CPython, warm-up left out (lower is better, log scale)", "x", True)))
         if w.get("rss"):
             rss = {b: {n: {"v": w["rss"][b][k] / 1048576.0} for k, n in names if k in w["rss"][b]}
                    for b in benches if b in w["rss"]}

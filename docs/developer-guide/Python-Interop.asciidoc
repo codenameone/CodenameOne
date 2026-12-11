@@ -633,8 +633,35 @@ That's the difference between the two. PyPy's JIT compiles a program while it
 runs, so its first iterations are slower: its first CD iteration takes 554 ms
 and its tenth 137 ms. Codename One's code is compiled before the program
 starts, so it has no warm-up: 145 ms for the first CD iteration, 132 ms for the
-tenth. Leaving warm-up out and counting only the later iterations, the
-geometric means are 0.085 for Codename One and 0.12 for PyPy.
+tenth.
+
+The chart and table below leave warm-up out and count only the later
+iterations. That favours PyPy: it drops PyPy's slow early iterations, and
+Codename One has none to drop. The numbers are still fractions of CPython's
+time, so lower is faster. Codename One's geometric mean is 0.085, about a
+twelfth of CPython's time, and PyPy's is 0.12, so Codename One remains about
+30% faster even on the measure that suits PyPy best:
+
+image::img/python-awfy-steady.svg["AWFY run time of each program relative to CPython with warm-up left out, for CPython's JIT, PyPy and Codename One"]
+
+[cols="2,1,1",options="header"]
+|===
+| Program, warmed up | PyPy 3.11 | Codename One
+| Bounce | 0.02 | 0.03
+| CD | 0.13 | 0.12
+| DeltaBlue | 0.17 | 0.20
+| Json | 0.30 | 0.16
+| List | 0.35 | 0.16
+| Mandelbrot | 0.08 | 0.05
+| NBody | 0.08 | 0.02
+| Permute | 0.13 | 0.11
+| Queens | 0.12 | 0.06
+| Richards | 0.05 | 0.05
+| Sieve | 0.07 | 0.06
+| Storage | 0.33 | 0.24
+| Towers | 0.16 | 0.15
+| *Geometric mean* | *0.12* | *0.085*
+|===
 
 The JIT in CPython 3.14 is experimental. On this suite its mean is slower
 than CPython's interpreter on every program but Towers. It's in the
