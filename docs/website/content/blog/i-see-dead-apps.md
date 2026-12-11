@@ -20,7 +20,8 @@ I've buried a few of my own. So has almost every developer I know. And the cause
 ## TL;DR
 
 - **[Selling starts before the first line of code.](#sell-before-you-build)** If you start marketing on launch day, the app is already dead.
-- **[A launch playbook that works for indie apps.](#the-indie-launch-playbook)** A launch page, the first three screenshots, localization, reviews, referrals and the communities that don't hate you.
+- **[A launch playbook that works for indie apps.](#the-indie-launch-playbook)** A launch page, the first three screenshots, localization, reviews, referrals, ads you can measure, niche stores, and a release cadence you don't dread.
+- **[Free apps aren't free.](#sell-before-you-build)** Your users pay with their time and attention. Without a go-to-market plan you have a hobby, not a product.
 - **[Your agent now builds the store listing.](#your-agent-builds-the-store-listing)** Storyboarded screenshots in real device frames, every language, listing copy checked against every field limit, pushed through the build cloud.
 - **[And a big week of code.](#more-this-week)** Mail and chat with ready UI, settings in one annotated class, Google Play's new memory rules, card terminals and POS hardware, agentic photo and video editing, a foldable social network, 3D poker that reads your face, DB Studio and more.
 
@@ -28,10 +29,10 @@ I've buried a few of my own. So has almost every developer I know. And the cause
 
 - **Saturday, December 12:** {{< post-link path="/blog/mail-chat-and-ai-in-one-api" text="Mail, Chat and an AI Assistant in Your App With One API" >}}. IMAP, SMTP, chat and an inbox UI you don't have to draw.
 - **Sunday, December 13:** {{< post-link path="/blog/settings-screen-from-one-class" text="Your Settings Screen From One Annotated Class" >}}. Persisted, searchable, in the right menu on a Mac, with a hidden screen for testers.
-- **Monday, December 14:** {{< post-link path="/blog/google-play-memory-rules" text="Google Play Is About to Police Your App's Memory. You're Covered." >}}. R8 optimization, background bitmap trimming and faster Play Integrity checks.
+- **Monday, December 14:** {{< post-link path="/blog/google-play-memory-rules" text="Google Play Will Rank Apps by Memory. Here's What Changed in Your Build." >}}. R8 optimization, background bitmap trimming and faster Play Integrity checks.
 - **Tuesday, December 15:** {{< post-link path="/blog/card-terminals-and-pos-hardware" text="Take Card Payments and Run a Register From Java" >}}. Tap to Pay, twenty terminal providers, printers, scanners, cash drawers and scales.
 - **Wednesday, December 16:** {{< post-link path="/blog/agentic-photo-and-video-editing" text="Photo and Video Editing Your Users Can Describe in Words" >}}. On phones, desktops and the web.
-- **Thursday, December 17:** {{< post-link path="/blog/build-linux-servers-on-a-mac" text="Build Your Linux Server on a Mac, and Virtual Threads That Never Pin" >}}. Cross compiling the backend and a big round of runtime work.
+- **Thursday, December 17:** {{< post-link path="/blog/build-linux-servers-on-a-mac" text="Build a Static Linux Server Binary on Your Mac" >}}. Cross compiling the backend and a big round of runtime work.
 
 {{< guide-block >}}
 <div class="release-screenshots" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px;align-items:start;margin:24px 0">
@@ -50,7 +51,11 @@ Nobody knew it existed, and by the time the developer thought about that, they w
 
 Marketing is the part we engineers hate. It feels like begging. It's slow, the feedback is vague, and it doesn't compile. So we postpone it until the end, and the end is the worst possible time to start. You need an audience waiting on launch day, and audiences take months to build.
 
-So before you write a line of code, or a prompt, decide that you're going to sell this app, starting now. We want your app to make it, and over the past months we've been building the parts of your app that bring users in: invite a friend with attribution, analytics, review prompts. This week we added the store listing itself. More is coming in the weeks ahead.
+So before you write a line of code, or a prompt, decide that you're going to sell this app, starting now.
+
+"But my app is free." There's no such thing as a free app. Every install costs the user something they value more than a few dollars: their attention, their storage, a slot on their home screen, the ten minutes it takes to learn your app instead of the one they already use. You're asking for all of that, from strangers, in a store with millions of other apps asking for the same thing. A free app competes harder than a paid one, because the price was never the barrier. If you don't have a plan for how people will find it and why they'll pick it, you don't have a product yet. You have a hobby.
+
+We want your app to make it, and over the past months we've been building the parts of your app that bring users in: [invite a friend with attribution](#turn-users-into-a-channel), [analytics that map every dollar](#stop-buying-ads-blind), and [review prompts](#ask-for-reviews-at-the-right-moment). This week we added [the store listing itself](#your-agent-builds-the-store-listing). More is coming in the weeks ahead.
 
 {{< mermaid >}}
 flowchart LR
@@ -82,27 +87,180 @@ Post your progress: a short clip of a screen working, a design you're stuck betw
 
 This sounds backwards, and it's the most useful thing on this list. Write the title, the one line promise and the captions for the first three screenshots before you build the screens. If you can't make those three captions compelling, the app doesn't have a clear story yet, and no amount of code will fix that.
 
-Most people decide from the first three screenshots in a search result, at a size where only a short caption is readable. Build those three screens first, and make them great.
+Most people decide from the first three screenshots in a search result, at a size where only a short caption is readable. Build those three screens first, and make them great. As of today [your agent does most of this for you](#your-agent-builds-the-store-listing).
+
+![The first three Wayline store screenshots at search result size](/blog/media-1211/store-assets-search-preview.png)
 
 ### Speak their language
 
-An English-only listing ignores most of the planet. Localized listings with screenshots of the app actually running in that language beat English screens with a translated caption, and each language has its own keywords and its own search results, so a localized listing competes in a much smaller pond. If your app supports Spanish, German or Hebrew, prove it in the screenshots.
+An English-only listing ignores most of the planet. Each language has its own keywords and its own search results, so a localized listing competes in a much smaller pond. And screenshots of the app actually running in that language beat English screens with a translated caption.
+
+That used to be the most tedious job on this list. Today's update turns it into a request to your agent:
+
+- **Real captures per language.** `mvn cn1:agent -Dcn1.agent.locale=de` runs the app in German, with storage of its own, so the screenshots show your real German strings and the layouts they produce.
+- **Right to left done properly.** Run it with `he` or `ar` and the captions flip, the composition mirrors, and the app itself is captured in its right-to-left layout.
+- **Keywords researched per language.** The agent's store guide tells it to transcreate, not translate: a Spanish user searching for a budget app doesn't type the Spanish word for "budget tracker", and the keyword list per language is its own research.
+- **Limits checked in every language.** German and Finnish run about 30% longer than English. `ListingCopy` checks every field of every locale against the store's limit, so the German subtitle that ran over is caught before Apple truncates it.
+- **One feature graphic per language** for Google Play, from the same storyboard.
+
+The files land in `cn1-metadata/<store>/<locale>/`, one folder per store and language, and the build cloud applies them all in one push. If your app supports Spanish, German or Hebrew, prove it in the screenshots.
 
 ### Ask for reviews at the right moment
 
 The worst time to ask for a review is at launch. The best time is right after the user did something that worked: finished a workout, sent the invoice, won the round. Ask a happy user, and route an unhappy one to you before they reach the store.
 
+`AppReview` has been in Codename One for a while, and it does exactly this. Call it at the moment that matters:
+
+```java {class="cn1-no-try"}
+void invoiceSent() {
+    AppReview.getInstance().requestReview();
+}
+```
+
+Or let it pick the moment from engagement, and never nag more than once a month:
+
+```java {class="cn1-no-try"}
+AppReview.getInstance()
+        .setMinimumLaunches(5)
+        .setMinimumDaysInstalled(3)
+        .setDaysBetweenPrompts(30)
+        .setStoreUrl(storeUrl)
+        .setSupportEmail("support@example.com");
+// once a form is showing
+AppReview.getInstance().registerSession();
+```
+
+On iOS and Android it shows the store's native review prompt. Everywhere else, the desktop and the web included, it shows its own rating sheet:
+
+![The fallback rating sheet asking the user to tap a star](/blog/media-1211/app-review-sheet.png)
+
+That sheet sends a high rating to your store page and a low one to you. Route the unhappy ones to your own backend instead of an email:
+
+```java {class="cn1-no-try"}
+AppReview.getInstance().setFeedbackListener(new FeedbackListener() {
+    public boolean lowRating(int rating) {
+        return false; // true shows your own feedback screen instead
+    }
+
+    public void feedback(int rating, String text) {
+        myBackend.submitFeedback(rating, text);
+    }
+});
+```
+
+A two star review in the store hurts you for years. A two star message in your inbox is a bug report you can fix by Friday.
+
 ### Turn users into a channel
 
-Every app needs a reason to share it and an easy way to do it. Give the sender something, track where installs come from, and double down on what works. Word of mouth is the only marketing channel that grows as you grow.
+Every app needs a reason to share it and an easy way to do it. Word of mouth is the only marketing channel that grows as you grow, and Codename One's invite API tracks it all the way to revenue:
 
-### Go where developers and users already are
+```java {class="cn1-no-try"}
+Invite invite = Invites.create(InviteRequest.create()
+        .campaign("spring")
+        .channel("share_sheet")
+        .title("Join me")
+        .description("I'm using this and thought of you.")
+        .build());
+Invites.share(invite, "Come and try this with me");
+```
 
-Product Hunt, Hacker News, Reddit and niche forums all work, and all punish a drive-by link. Post as a person, tell the story of why you built it, answer every comment, and never ask for upvotes. A "Show HN" with a real story behind it and a founder in the comments has launched more indie apps than any ad budget.
+`Invites.create` works offline, so the share sheet never waits for a server. Or drop an `InviteButton` into a form and the whole flow is one component. On the friend's device, one call in `start()` recovers the invite that produced the install, even when the friend had to go through the store first:
+
+```java {class="cn1-no-try"}
+Invites.setInviteListener(new InviteListener() {
+    public void inviteReceived(InviteAttribution attribution) {
+        // attribution.getCampaign(), getCode(), getPayload()
+        unlockWelcomeGift();
+    }
+
+    public void attributionUnavailable(String reason) {
+        // most installs are not invited
+    }
+});
+Invites.checkForInvite();
+```
+
+The match is exact on both platforms: Android carries the code through the Play install referrer, and on iOS the build generates an App Clip that hands it over. Then you close the loop:
+
+```java {class="cn1-no-try"}
+Invites.conversion("signup");
+Invites.conversion("subscribed", 9.99, "USD");
+```
+
+From then on, every analytics event that user sends carries the campaign, the channel and the invite code, including the `purchase` event the framework already reports for you. You know which campaign brought paying users, not just installs.
+
+### Stop buying ads blind
+
+Here's where most indie developers burn their money. They put $500 into ads, watch the install count go up, and have no idea whether any of those installs ever paid, stayed a week, or opened the app twice. The ad network reports clicks and installs because that's what it sells. It can't tell you what a dollar of ads returned, and that's the only number that matters.
+
+{{< mermaid >}}
+flowchart LR
+    subgraph Blind[Without attribution]
+      A1[$500 in ads] --> A2[2,000 installs] --> A3[???]
+    end
+    subgraph Mapped[With analytics and invites]
+      B1[Campaign and channel] --> B2[Install] --> B3[Signup] --> B4[Purchase]
+      B4 --> B5[Revenue per campaign]
+    end
+{{< /mermaid >}}
+
+`Analytics` and invites give you that map. Every event carries the platform and your own dimensions, invited users carry their campaign and channel to the purchase, and you can tag the rest yourself:
+
+```java {class="cn1-no-try"}
+Analytics.setDimension("acquired_via", "reddit_ads_march");
+```
+
+Now a question like "is a referred user worth more than an ad install?" has an answer, in revenue, per platform. Run that comparison once and you'll know whether the next $500 belongs in ads or in a reward for the users who invite their friends. Nothing is sent until the user consents, and events fan out to Google Analytics, Firebase or our own provider.
+
+### Win where the crowd is thin
+
+Everyone fights for the same Google Play and App Store search terms. Meanwhile there are stores and platforms where the competition is a fraction of that, and where users are hungry for good apps:
+
+- **Huawei AppGallery**, a first-class submission target in the build cloud, next to the App Store and Google Play.
+- **The Android markets of China and beyond.** Xiaomi, OPPO, VIVO, Tencent MyApp, Baidu, 360 and others take a signed APK. The build produces one package per store, stamped with a channel id your app reads back with `Display.getInstance().getProperty("DistributionChannel", "")`.
+- **Android without Google Play Services.** GrapheneOS, CalyxOS, /e/OS, Huawei and Amazon devices. Codename One apps run there, and push goes through UnifiedPush or Huawei Push Kit instead of Google's.
+- **The desktop and the web.** The same app ships to the Mac App Store, Windows, Linux and the browser. Most mobile competitors never show up there at all.
+
+A smaller crowd means you're on the front page of a category instead of page twelve, and the users who find you there are loyal, because you solved a problem nobody else bothered to.
+
+### Let one platform feed the others
+
+This is where it gets interesting. Users don't live on one platform. Their friends don't either.
+
+{{< mermaid >}}
+flowchart LR
+    G[GrapheneOS user<br/>finds you in a niche store] -->|invite| I[Friend on iPhone]
+    H[Huawei user<br/>finds you on AppGallery] -->|invite| S[Friend on Samsung]
+    W[Desktop user<br/>needed the Windows version] -->|invite| A[Colleague on Android]
+    I --> R[Ratings and installs<br/>in the big stores]
+    S --> R
+    A --> R
+{{< /mermaid >}}
+
+A privacy-minded GrapheneOS user who finds your app in a niche store, because you're one of the few that works without Google, invites a friend who runs iOS. A Huawei user invites a friend with a Samsung. A team adopts your Windows version, because nobody else made one, and their phones follow. Each of those invites lands as a ranked install, with a rating, in the big store, where you'd never have broken through on ads alone.
+
+And you can see it happen. Set the invite's channel to where the sender came from, and the invited user's events carry it along with their own platform:
+
+```java {class="cn1-no-try"}
+String store = Display.getInstance().getProperty("DistributionChannel", "");
+Invite invite = Invites.create(InviteRequest.create()
+        .campaign("friends")
+        .channel(store.length() > 0 ? store : CN.getPlatformName())
+        .build());
+```
+
+Now your analytics show "invited from AppGallery, installed on iOS, subscribed." That's segmentation working for you: win a niche, own it, and let it carry you into the markets everyone else is fighting over. One codebase is what makes this affordable. Shipping to seven targets is a build target for you, and a full rewrite for everyone else.
 
 ### Keep shipping
 
-An app that updates every few weeks looks alive, to users and to the store algorithms. Each update is a new reason to post, a new line of release notes and a new chance to ask for that review.
+An app that updates every few weeks looks alive, to users and to the store algorithms. Each update is a new reason to post, a new line of release notes, and a new chance to ask for that review. The trouble is that every release used to cost an afternoon of uploading, clicking and waiting. With Codename One the store submission is part of the build:
+
+- **Submit from the build console.** Pick a finished build and send it to the App Store, the Mac App Store, Google Play, or Huawei AppGallery, to beta or production, with release notes. The console follows Apple's review state for you.
+- **Metadata as code.** Your listing, every language and every screenshot, lives in `cn1-metadata/` next to your source. `mvn cn1:metadata-push` sends it, so a listing change is a commit you can review.
+- **Or let the agent do it.** Through the build cloud's MCP server, your agent picks the build, submits it to beta, uploads the listing, and asks you before anything goes to production.
+- **No Mac needed.** iOS builds and App Store submission run in the cloud, from any machine.
+
+So the release cadence is set by how fast you fix things, not by how much you dread uploading them.
 
 ## Your agent builds the store listing
 
@@ -180,28 +338,7 @@ The agent fills in a privacy policy, support page and account deletion page from
 
 ### The rest of the funnel is already in the box
 
-A listing gets you the download. These keep the user and bring the next one. Invites carry attribution all the way to revenue:
-
-```java {class="cn1-no-try"}
-Invite invite = Invites.create(InviteRequest.create()
-        .campaign("spring")
-        .channel("share_sheet")
-        .build());
-Invites.share(invite, "Come and try this with me");
-```
-
-On the friend's device, `Invites.checkForInvite()` in `start()` recovers the invite that produced the download, and every later analytics event, including purchases, carries the campaign and the referrer. Or drop an `InviteButton` into a form and the whole flow is one component.
-
-`AppReview` asks for the review at the moment you choose, or schedules it from engagement thresholds. It uses the native prompt on iOS and Android, and its fallback sends high ratings to the store and low ones to your inbox:
-
-```java {class="cn1-no-try"}
-AppReview.getInstance()
-        .setStoreUrl(storeUrl)
-        .setSupportEmail("support@example.com")
-        .registerSession();
-```
-
-`Analytics` fans events out to Google Analytics or our own provider, and nothing is sent until the user consents. Together that's the whole funnel, from the search result to the friend they invite, and you wire none of it into each platform by hand.
+A listing gets you the download. The tools from the playbook above keep the user and bring the next one: [`AppReview`](#ask-for-reviews-at-the-right-moment) asks happy users for a rating and sends unhappy ones to you, [`Invites`](#turn-users-into-a-channel) turns each user into a tracked channel, and [`Analytics`](#stop-buying-ads-blind) maps every campaign to the revenue it produced. Together that's the whole funnel, from the search result to the friend they invite, and you wire none of it into each platform by hand.
 
 ## More This Week
 
@@ -238,11 +375,23 @@ public class DisplayPrefs {
 }
 ```
 
+![The generated settings screen with Display and Sync groups](/blog/media-1211/settings-screen.png)
+
 Sunday's {{< post-link path="/blog/settings-screen-from-one-class" text="article" >}} shows both the annotation and the builder style.
 
 ### Ready for Google Play's memory rules
 
-Starting February 15, 2027, Google Play holds apps to memory limits per device tier, including bitmap memory in the background, and requires apps with more than 10 MB of DEX code to be optimized, shrunk, and obfuscated. Apps that miss may lose visibility on the store. Codename One apps already shrink and obfuscate by default, and this week R8 optimization is on by default too, while Android builds now release decoded images the moment your app goes to the background. Monday's {{< post-link path="/blog/google-play-memory-rules" text="article" >}} has the details, plus Play Integrity's faster Standard requests.
+Starting February 15, 2027, Google Play measures every app's memory on real devices, and the limits depend on how much RAM the device has:
+
+| Device RAM | Foreground | User-perceived service | Background |
+| --- | --- | --- | --- |
+| 4 GB | 2 GB | 1 GB | 1 GB |
+| 6 GB | 2.25 GB | 1.25 GB | 1.25 GB |
+| 8 GB | 2.25 GB | 1.5 GB | 1.5 GB |
+| 12 GB | 3.25 GB | 1.75 GB | 1.75 GB |
+| 16 GB | 4.25 GB | 2 GB | 2 GB |
+
+Bitmaps get their own background budget, and apps with more than 10 MB of DEX code must be optimized, shrunk, and obfuscated. Apps that miss may lose visibility on the store. Codename One apps already shrink and obfuscate by default, and this week R8 optimization is on by default too, while Android builds now release decoded images the moment your app goes to the background. Monday's {{< post-link path="/blog/google-play-memory-rules" text="article" >}} has the details, plus Play Integrity's faster Standard requests.
 
 ### Card terminals and the whole register
 

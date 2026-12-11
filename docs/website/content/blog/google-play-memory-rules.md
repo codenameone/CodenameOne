@@ -57,6 +57,70 @@ flowchart LR
 
 That matches exactly what Google asks for, and it needs no code from you. Your own soft references to anything else are left alone. When the user returns, images decode again as they're painted, which costs a few milliseconds on the first frame and keeps you well inside the background budget.
 
+## What the trim code actually does
+
+The change is small, and it's worth reading because it shows why "soft references" weren't enough. Android's runtime clears a `SoftReference` only when the heap is close to exhausted. A backgrounded app with plenty of headroom therefore kept every decoded bitmap until the system killed it, and that's precisely the memory Google samples.
+
+So the port now remembers every soft reference it hands out for a cache value. It tracks images, bitmaps, and the pixel and encoded arrays the caches hold, and nothing else:
+
+```java {class="cn1-no-try"}
+SoftReference ref = new SoftReference(o);
+if (o instanceof com.codename1.ui.Image || o instanceof Bitmap
+        || o instanceof int[] || o instanceof byte[]) {
+    LIVE_SOFT_REFS.put(ref, Boolean.TRUE);
+}
+return ref;
+```
+
+That filter matters. Core also uses soft references as handles to objects that are alive elsewhere, such as JavaScript objects in a `BrowserComponent` bridge and layout registries. Clearing one of those empties the handle while the object stays alive, which breaks it and frees nothing. The map is weakly keyed, so once a cache drops its reference the entry disappears too.
+
+The callback is registered once per process, on the application context rather than on the activity:
+
+```java {class="cn1-no-try"}
+app.registerComponentCallbacks(new ComponentCallbacks2() {
+    @Override
+    public void onTrimMemory(int level) {
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            trimCaches();
+        }
+    }
+    // onLowMemory and onConfigurationChanged do nothing
+});
+```
+
+An activity stops getting callbacks once it's destroyed, yet a cached process with no activity is exactly the state Google measures. The application context hears about it either way.
+
+| Trim level | What it means | What Codename One does |
+| --- | --- | --- |
+| Below `TRIM_MEMORY_UI_HIDDEN` | The app is visible and the system is tight | Nothing, so the screen never flickers or re-decodes |
+| `TRIM_MEMORY_UI_HIDDEN` | The user left the app | Clears every tracked cache reference |
+| Higher levels | The process is a candidate for reclaiming | Clears them again, which is cheap when they're already empty |
+
+`onLowMemory` is deliberately ignored, because it also arrives while the app is visible and clearing every image there would re-decode the screen the user is looking at. And `trimCaches` doesn't call `System.gc()`. The cleared bitmaps are unreachable, and the runtime's own background collection reclaims them and their native pixel memory. The iOS port already dropped its equivalent cache when the app entered the background, so both platforms now behave the same way.
+
+Images you hold in your own fields stay exactly where they are. If your app keeps a list of 300 full-resolution photos in a static `ArrayList`, the framework can't free those for you. Hold an `EncodedImage` or a `URLImage` instead, and the decoded copy goes away with the rest.
+
+## Read your own numbers in Android vitals
+
+Don't take my word for any of this. The data is already in your Play Console:
+
+1. Open the app in the Play Console and go to **Monitor and improve**, then **Android vitals**.
+2. Look at the memory metrics. Google reports them per device RAM tier and per process state, the same axes as the table above.
+3. Compare the 90th percentile in each row with Google's limit for that tier, and filter by app version so you see the build you shipped before this release next to the one after.
+4. For the DEX rule, open **App bundle explorer**, pick a release, and look at the obfuscation, optimization and shrinking figures.
+
+The background bitmap number is the one this release moves the most. Rebuild, ship to a testing track, and the next week of data shows the difference.
+
+{{< mermaid >}}
+flowchart LR
+    A[Rebuild with this release] --> B[Upload to a testing track]
+    B --> C[Seven days of vitals data]
+    C --> D{P90 under the limit<br/>for every RAM tier?}
+    D -- Yes --> E[Promote to production]
+    D -- No --> F[Find the images your code holds]
+    F --> A
+{{< /mermaid >}}
+
 ## All three DEX measures, on by default
 
 Release builds of Codename One apps have always been shrunk and obfuscated. Optimization was the missing third. The build carried a `-dontoptimize` flag that dated back to the ProGuard era, so R8 renamed and removed code but never optimized it, and that measure sat close to zero.
@@ -69,7 +133,18 @@ If an optimized build ever misbehaves, there's a way back:
 codename1.arg.android.dontOptimize=true
 ```
 
-You shouldn't need it. Codename One generates no reflection-based code paths, which is the usual thing that breaks under R8 optimization, and we ran our full Android test app through the optimized build before switching the default.
+You shouldn't need it, and here's when you would. Optimization inlines methods, merges classes and removes branches it can prove dead. Code that finds a class or method by name at run time is invisible to that analysis. So if a native interface of yours, a third-party library pulled in with `android.gradleDep`, or an SDK of your own looks things up by reflection, and a release build crashes or misbehaves where the debug build doesn't, set the hint and rebuild. If the problem goes away, keep rules for that library in its own ProGuard config, then remove the hint, because the hint costs you the optimization measure again.
+
+The details of the switch, for anyone who reads generated Gradle files:
+
+| | Before | Now |
+| --- | --- | --- |
+| Generated `proguard.cfg` | Always carried `-dontoptimize` | Carries it only when `android.dontOptimize=true` |
+| Default ProGuard file | `proguard-android.txt` on older AGP | Always `proguard-android-optimize.txt` |
+| R8 full mode | Off | Still off |
+| Play's optimization measure | Close to zero | Covered |
+
+The flag dated back to ProGuard, whose optimizer broke reflection and native interfaces. It survived the move to R8 without anyone noticing, until Google started measuring. The setting lives in one place in the generated `proguard.cfg`, because R8 honors `-dontoptimize` from any config file, so the escape hatch still works whichever default file the build uses. We ran our full Android test app through the optimized build before switching the default.
 
 ## Play Integrity checks fast enough for every action
 
@@ -96,7 +171,88 @@ codename1.arg.android.playIntegrity=true
 codename1.arg.android.playIntegrity.cloudProjectNumber=123456789012
 ```
 
-On iOS, `ios.appAttest=true` backs the classic call, so one server endpoint can verify both platforms. The Security chapter of the [developer guide](/developer-guide/), under platform attestation, covers the server side for both.
+Here's the whole round trip for a Standard request. Notice that the decision happens on your server, never on the phone:
+
+{{< mermaid >}}
+sequenceDiagram
+    participant App as Your app
+    participant Play as Play Integrity on the device
+    participant Srv as Your server
+    participant G as Google Play Integrity API
+    Note over App,Play: App start: token provider prepared in the background
+    App->>App: hash = SHA-256(account | amount | time)
+    App->>Play: requestStandardIntegrityToken(hash)
+    Play-->>App: token (a few hundred ms)
+    App->>Srv: transfer + token
+    Srv->>G: decode token
+    G-->>Srv: verdict with requestDetails.requestHash
+    Srv->>Srv: recompute hash from the transfer and compare
+    Srv->>Srv: check device and app verdicts
+    Srv-->>App: allow, or ask for a second factor
+{{< /mermaid >}}
+
+The server's checklist is short:
+
+1. Decode the token with Google's Play Integrity API, using the credentials of the Cloud project you linked in the Play Console.
+2. Recompute the SHA-256 from the transfer you received, and compare it with `requestDetails.requestHash`. A mismatch means the request changed in transit.
+3. Check the app verdict, so a repackaged build fails, and the device verdict, so hidden root and unlocked bootloaders fail.
+4. Decide. Allow, block, or ask for step-up authentication.
+
+The provider is prepared again on its own when Google reports it expired, and concurrent requests wait for a preparation already in flight, so you never write retry logic for the warm-up.
+
+## Classic requests and App Attest
+
+Standard requests exist only on Google Play. For sign-in, for iOS, and for anything that should run the same everywhere, the classic call takes a nonce your server issued:
+
+```java {class="cn1-no-try"}
+if (!DeviceIntegrity.isAttestationSupported()) {
+    // simulator, unsupported port, or the build hint is off
+    requireSecondFactor();
+    return;
+}
+DeviceIntegrity.requestIntegrityToken(serverNonce).onResult((token, err) -> {
+    if (err != null) {
+        requireSecondFactor();
+        return;
+    }
+    // POST the token and the nonce to your server
+});
+```
+
+| | Classic (Android) | Standard (Android) | App Attest (iOS) |
+| --- | --- | --- | --- |
+| Call | `requestIntegrityToken(nonce)` | `requestStandardIntegrityToken(hash)` | `requestIntegrityToken(nonce)` |
+| Speed | Seconds | A few hundred milliseconds | Fast after the first attestation |
+| Bound to | A server nonce | A hash of the action | A server nonce |
+| Replay protection | Your nonce table | Google's | Your nonce table and a counter |
+| Build hints | `android.playIntegrity=true` | Plus `android.playIntegrity.cloudProjectNumber` | `ios.appAttest=true` |
+| Best for | Sign-in, occasional checks | Every sensitive action | Everything on iOS |
+
+On iOS, `ios.appAttest=true` backs the classic call, so one server endpoint can verify both platforms. Apple's model differs from Google's. The device generates a hardware key once and attests it once, and every later request is a cheap assertion signed by that key. Codename One prefixes the token so your server can tell the two apart:
+
+```text
+cn1aa1:attest:<base64 keyId>:<base64 attestationObject>
+cn1aa1:assert:<base64 keyId>:<base64 assertion>:<base64 clientData>
+```
+
+The first token in a device's life is an attestation, and your server stores the public key from it. Every token after that is an assertion your server checks against the stored key. Two calls keep that state machine correct:
+
+```java {class="cn1-no-try"}
+// after your server accepted the attestation and recorded the key
+DeviceIntegrity.confirmAttestation(keyId);
+
+// only when your server says it doesn't know this key
+// (reinstall, restore from backup, key invalidated by the OS)
+DeviceIntegrity.resetAttestation();
+```
+
+`confirmAttestation` tells the client the key is registered, so it moves on to assertions right away instead of waiting out a short grace period. `resetAttestation` throws the key away and attests a fresh one. Call it only for an unknown key, never on every failure, because Apple rate limits attestation and a retry loop gets your app throttled.
+
+{{< guide-block >}}
+<img src="/blog/media-1211/security-integrity-trust-boundary.svg" alt="The device integrity trust boundary: launch-time guards and the runtime report run on the device, while only attestation evidence is something your server can verify and act on" loading="lazy" style="width:100%;height:auto;margin:24px 0" />
+{{< /guide-block >}}
+
+The diagram is the rule to remember. Root checks and the runtime report run on a device the attacker may control, so they're great for warnings and for user experience, and useless as a gate. Attestation carries evidence the platform signed, and your server is the only place that should act on it. If you'd rather not build the verification, key storage and rotation yourself, [App Shield](/developer-guide/#app-shield) is this same API with all of that already built. The [Security chapter](/developer-guide/) of the developer guide covers the rest of `DeviceIntegrity`, including accessibility abuse and tapjacking defenses.
 
 ## What to do before February
 
