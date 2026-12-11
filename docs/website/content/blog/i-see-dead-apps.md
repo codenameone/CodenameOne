@@ -164,7 +164,7 @@ Invite invite = Invites.create(InviteRequest.create()
 Invites.share(invite, "Come and try this with me");
 ```
 
-`Invites.create` works offline, so the share sheet never waits for a server. Or drop an `InviteButton` into a form and the whole flow is one component. On the friend's device, one call in `start()` recovers the invite that produced the install, even when the friend had to go through the store first:
+`Invites.create` works offline, so the share sheet never waits for a server. Or drop an `InviteButton` into a form and the whole flow is one component. On the friend's device, one call in `start()` recovers the invite that brought them in, even when the friend had to go through the store first:
 
 ```java {class="cn1-no-try"}
 Invites.setInviteListener(new InviteListener() {
