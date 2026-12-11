@@ -99,7 +99,7 @@ That used to be the most tedious job on this list. Today's update turns it into 
 
 - **Real captures per language.** `mvn cn1:agent -Dcn1.agent.locale=de` runs the app in German, with storage of its own, so the screenshots show your real German strings and the layouts they produce.
 - **Right to left done properly.** Run it with `he` or `ar` and the captions flip, the composition mirrors, and the app itself is captured in its right-to-left layout.
-- **Keywords researched per language.** The agent's store guide tells it to transcreate, not translate: a Spanish user searching for a budget app doesn't type the Spanish word for "budget tracker", and the keyword list per language is its own research.
+- **Keywords researched per language.** The agent's store guide tells it to adapt the copy rather than translate it: a Spanish user searching for a budget app doesn't type the Spanish word for "budget tracker", and the keyword list per language is its own research.
 - **Limits checked in every language.** German and Finnish run about 30% longer than English. `ListingCopy` checks every field of every locale against the store's limit, so the German subtitle that ran over is caught before Apple truncates it.
 - **One feature graphic per language** for Google Play, from the same storyboard.
 
@@ -148,7 +148,7 @@ AppReview.getInstance().setFeedbackListener(new FeedbackListener() {
 });
 ```
 
-A two star review in the store hurts you for years. A two star message in your inbox is a bug report you can fix by Friday.
+A two-star review in the store hurts you for years. A two-star message in your inbox is a bug report you can fix by Friday.
 
 ### Turn users into a channel
 
@@ -191,7 +191,7 @@ From then on, every analytics event that user sends carries the campaign, the ch
 
 ### Stop buying ads blind
 
-Here's where most indie developers burn their money. They put $500 into ads, watch the install count go up, and have no idea whether any of those installs ever paid, stayed a week, or opened the app twice. The ad network reports clicks and installs because that's what it sells. It can't tell you what a dollar of ads returned, and that's the only number that matters.
+Here's where most indie developers burn their money. They put $500 into ads, watch the download count go up, and have no idea whether any of those installs ever paid, stayed a week, or opened the app twice. The ad network reports clicks and installs because that's what it sells. It can't tell you what a dollar of ads returned, and that's the only number that matters.
 
 {{< mermaid >}}
 flowchart LR
@@ -253,10 +253,10 @@ Now your analytics show "invited from AppGallery, installed on iOS, subscribed."
 
 ### Keep shipping
 
-An app that updates every few weeks looks alive, to users and to the store algorithms. Each update is a new reason to post, a new line of release notes, and a new chance to ask for that review. The trouble is that every release used to cost an afternoon of uploading, clicking and waiting. With Codename One the store submission is part of the build:
+An app that updates every few weeks looks alive, to users and to the store algorithms. Each update is a new reason to post, a new line of release notes, and a new chance to ask for that review. The trouble is that every release used to cost an afternoon of uploading, clicking, and waiting. With Codename One the store submission is part of the build:
 
 - **Submit from the build console.** Pick a finished build and send it to the App Store, the Mac App Store, Google Play, or Huawei AppGallery, to beta or production, with release notes. The console follows Apple's review state for you.
-- **Metadata as code.** Your listing, every language and every screenshot, lives in `cn1-metadata/` next to your source. `mvn cn1:metadata-push` sends it, so a listing change is a commit you can review.
+- **Metadata as code.** The listing for every language, screenshots included, lives in `cn1-metadata/` next to your source. `mvn cn1:metadata-push` sends it, so a listing change is a commit you can review.
 - **Or let the agent do it.** Through the build cloud's MCP server, your agent picks the build, submits it to beta, uploads the listing, and asks you before anything goes to production.
 - **No Mac needed.** iOS builds and App Store submission run in the cloud, from any machine.
 
