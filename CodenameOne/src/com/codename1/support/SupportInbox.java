@@ -480,7 +480,7 @@ public class SupportInbox extends MessagingAccount {
             public void actionPerformed(ActionEvent evt) {
                 TextArea t = new TextArea(3, 30);
                 Command add = new Command("Add");
-                if (Dialog.show("Note for the team", t, new Command("Cancel"), add) == add
+                if (Dialog.show("Note for the team", t, new Command("Cancel"), add) == add // NOPMD CompareObjectsWithEquals - Dialog returns the instance it was given
                         && t.getText().trim().length() > 0) {
                     sendNote(c, t.getText().trim());
                 }
