@@ -1,0 +1,23 @@
+import os
+
+from flask import Flask, jsonify
+
+app = Flask(__name__)
+
+
+@app.get("/")
+def hello():
+    return jsonify({"message": "Hello from __DISPLAY_NAME__"})
+
+
+@app.get("/fib/<int:n>")
+def fib(n):
+    a, b = 0, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return jsonify({"n": n, "fib": str(a)})
+
+
+if __name__ == "__main__":
+    # PORT is what a hosting platform sets; 8080 on your own machine.
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "8080")))

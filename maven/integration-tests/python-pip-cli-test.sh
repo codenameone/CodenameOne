@@ -10,6 +10,9 @@
 #  4. A PyPI dependency added to pyproject.toml is downloaded on the next
 #     build, into python-packages with its python.lock.
 #  5. A cloud build stages an upload jar holding the transpiled modules.
+#  6. Every cn1 line of the guide's python-getting-started.sh parses with
+#     cn1's own argument parser, and its server and command-line blocks run:
+#     each is created, run on the JVM, built native and run again.
 #
 # Needs the reactor installed (mvn install) -- see inc/gradle.sh for
 # MAVEN_REPO_LOCAL -- and python3 with venv.
@@ -120,5 +123,53 @@ jar=$(sed -n 's/.*codename1.stageOnly is set: staged \(.*\) ([0-9]* bytes) for .
 [ -n "$jar" ] && [ -f "$jar" ] || { cat "$WORKDIR/stage.log"; fail "no staged jar"; }
 unzip -Z1 "$jar" | grep -q "^com/acme/pipdemo/PipDemo.class$" || fail "the entry point is not in the upload"
 unzip -Z1 "$jar" | grep -q "py_main" || fail "the transpiled main module is not in the upload"
+
+echo "== the guide's commands"
+SNIPPETS="$SCRIPTPATH/../../docs/demos/common/src/main/snippets/developer-guide/python-getting-started.sh"
+"$WORKDIR/venv/bin/python" - "$SNIPPETS" "$(dirname "$SNIPPETS")/python-interop.sh" <<'PY' || fail "a cn1 line in the guide does not parse"
+import shlex, sys
+from codenameone.cli import build_parser
+bad = 0
+for path in sys.argv[1:]:
+  for n, line in enumerate(open(path), 1):
+    words = shlex.split(line, comments=True)
+    if words[:1] != ["cn1"]:
+        continue
+    try:
+        # As cli.main parses: what follows -- is passed on.
+        args, extra = build_parser().parse_known_args(words[1:])
+        if extra and extra[0] != "--" and args.command != "gradle":
+            raise SystemExit(2)
+    except SystemExit:
+        print("%s:%d: %s" % (path, n, line.strip())); bad += 1
+sys.exit(1 if bad else 0)
+PY
+# The same commands as the server and cli blocks of the snippet file.
+cd "$WORKDIR"
+"$CN1" new hello-server --kind server > "$WORKDIR/new-server.log" 2>&1 || { cat "$WORKDIR/new-server.log"; fail "cn1 new --kind server"; }
+cd hello-server
+"$CN1" run > "$WORKDIR/run-server.log" 2>&1 &
+pid=$!
+for i in $(seq 1 150); do out=$(curl -s localhost:8080/fib/10 || true); [ -n "$out" ] && break; sleep 2; done
+pkill -P $pid 2>/dev/null || true; kill $pid 2>/dev/null || true; pkill -f "hello-server/.cn1" 2>/dev/null || true
+echo "$out" | grep -q '"fib":"55"' || { cat "$WORKDIR/run-server.log"; fail "the server did not answer under cn1 run: $out"; }
+"$CN1" build > "$WORKDIR/build-server.log" 2>&1 || { cat "$WORKDIR/build-server.log"; fail "cn1 build (server)"; }
+PORT=9000 ./dist/hello-server > "$WORKDIR/native-server.log" 2>&1 &
+pid=$!
+for i in $(seq 1 30); do out=$(curl -s localhost:9000/fib/20 || true); [ -n "$out" ] && break; sleep 1; done
+kill $pid 2>/dev/null || true
+echo "$out" | grep -q '"fib":"6765"' || { cat "$WORKDIR/native-server.log"; fail "the native server did not answer: $out"; }
+
+cd "$WORKDIR"
+"$CN1" new greet --kind cli > "$WORKDIR/new-cli.log" 2>&1 || { cat "$WORKDIR/new-cli.log"; fail "cn1 new --kind cli"; }
+cd greet
+out=$("$CN1" run -q -- World --count 2 2>"$WORKDIR/run-cli.log") || { cat "$WORKDIR/run-cli.log"; fail "cn1 run (cli)"; }
+[ "$(echo "$out" | grep -c '^Hello, World$')" = 2 ] || fail "cn1 run printed: $out"
+"$CN1" build > "$WORKDIR/build-cli.log" 2>&1 || { cat "$WORKDIR/build-cli.log"; fail "cn1 build (cli)"; }
+[ "$(./dist/greet World --loud)" = "HELLO, WORLD" ] || fail "the native command printed the wrong thing"
+set +e; ./dist/greet > /dev/null 2>&1; status=$?; set -e
+[ "$status" = 2 ] || fail "a rejected command line exited $status, not 2"
+"$WORKDIR/venv/bin/python" -m pip install -q pytest > /dev/null 2>&1 && "$WORKDIR/venv/bin/python" -m pytest -q tests > "$WORKDIR/pytest.log" 2>&1 \
+  || { cat "$WORKDIR/pytest.log"; fail "the cli template's tests"; }
 
 echo "python-pip-cli-test: OK"

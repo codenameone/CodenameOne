@@ -44,7 +44,9 @@ include::../demos/common/src/main/snippets/developer-guide/python-interop.sh[tag
 The first build downloads an Eclipse Temurin JDK and Gradle into
 `~/.codenameone/python`, verifying each against its vendor's checksum.
 Nothing is installed system-wide, and `JAVA_HOME` is neither read nor changed;
-set `CN1_JAVA_HOME` to use a JDK of your own.
+set `CN1_JAVA_HOME` to use a JDK of your own. <<python-getting-started>> walks
+through a project from creation to a device build, a server and a command-line
+tool.
 
 Under the hood `cn1` generates a Gradle build in the project's `.cn1`
 directory from `pyproject.toml` and runs the Codename One Gradle plugin, so

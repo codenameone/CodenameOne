@@ -27,4 +27,4 @@ cn1 = "codenameone.cli:main"
 packages = ["codenameone"]
 
 [tool.setuptools.package-data]
-codenameone = ["templates/icon.png", "templates/new/*", "templates/new/**/*"]
+codenameone = ["templates/icon.png", "templates/*/*", "templates/*/**/*"]

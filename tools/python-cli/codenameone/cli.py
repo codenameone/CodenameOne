@@ -39,7 +39,7 @@ BUILD_TARGETS = {
     "web": ("buildJavascript", "buildJavascriptLocal", None),
     "mac": ("buildMacNative", None, None),
     "windows": ("buildWindowsNative", None, None),
-    "linux": ("buildLinuxDevice", None, None),
+    "linux": ("buildLinuxDevice", "buildLinuxLocal", None),
 }
 
 DEPS_STAMP = "python-dependencies.sha256"
@@ -109,7 +109,7 @@ def cmd_new(args):
         "__PACKAGE__": package,
         "__DISPLAY_NAME__": project.class_name(os.path.basename(name)),
     }
-    source = os.path.join(project.TEMPLATES, "new")
+    source = os.path.join(project.TEMPLATES, {"app": "new"}.get(args.kind, args.kind))
     for dirpath, dirnames, files in os.walk(source):
         dirnames[:] = [d for d in dirnames if d != "__pycache__"]
         rel = os.path.relpath(dirpath, source)
@@ -127,21 +127,64 @@ def cmd_new(args):
                 data = text.encode("utf-8")
             with open(dest, "wb") as fh:
                 fh.write(data)
-    shutil.copyfile(os.path.join(project.TEMPLATES, "icon.png"), os.path.join(target, "icon.png"))
+    if args.kind == "app":
+        shutil.copyfile(os.path.join(project.TEMPLATES, "icon.png"), os.path.join(target, "icon.png"))
     print("Created %s" % target)
     print("")
     shown = os.path.relpath(target)
     print("  cd %s" % (target if shown.startswith("..") else shown))
-    print("  cn1 run              # run it in the simulator")
-    print("  cn1 build android    # build it for a device")
+    if args.kind == "app":
+        print("  cn1 run              # run it in the simulator")
+        print("  cn1 build android    # build it for a device")
+    elif args.kind == "server":
+        print("  cn1 run              # serve it on http://localhost:8080 from this JVM")
+        print("  cn1 build            # build the native server executable")
+    else:
+        print("  cn1 run -- World     # run it on this JVM")
+        print("  cn1 build            # build the native executable")
     return 0
 
 
+def _shell_quote(argv):
+    # cn1.backend.args is split like a shell command line.
+    out = []
+    for a in argv:
+        if a and all(c.isalnum() or c in "-_./=:,@%+" for c in a):
+            out.append(a)
+        else:
+            out.append("'" + a.replace("'", "'\\''") + "'")
+    return " ".join(out)
+
+
 def cmd_run(args):
-    return run_tasks(["debug" if args.debug else "run"], args)
+    proj = project.Project(project.find_root())
+    if not proj.is_backend:
+        return run_tasks(["debug" if args.debug else "run"], args)
+    # A server or a command runs on this JVM; what follows `--` is its command
+    # line, not Gradle's.
+    props = {}
+    program_args, args.gradle_args = args.gradle_args, []
+    if program_args:
+        props["cn1.backend.args"] = _shell_quote(program_args)
+    if args.debug:
+        props["cn1.backend.jvmArgs"] = "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=*:5005"
+    return run_tasks(["runBackend"], args, props)
 
 
 def cmd_build(args):
+    proj = project.Project(project.find_root())
+    if proj.is_backend:
+        if args.target or args.local or args.release or args.open:
+            raise project.ProjectError("a %s project builds one native executable for this machine; "
+                                       "run cn1 build with no target" % proj.kind)
+        status = run_tasks(["backendPackage"], args)
+        if status == 0:
+            os.makedirs(os.path.dirname(proj.binary), exist_ok=True)
+            shutil.copy2(proj.built_binary, proj.binary)
+            print("Built %s" % os.path.relpath(proj.binary))
+        return status
+    if not args.target:
+        raise project.ProjectError("name a target: %s" % ", ".join(sorted(BUILD_TARGETS)))
     cloud, local, release = BUILD_TARGETS[args.target]
     if args.local and args.release:
         raise project.ProjectError("--local and --release cannot be combined")
@@ -156,21 +199,32 @@ def cmd_build(args):
     else:
         task = cloud
     props = {}
+    if args.board:
+        if not (args.target == "linux" and args.local):
+            raise project.ProjectError("--board is for cn1 build linux --local")
+        props["cn1.board"] = args.board
     if args.local and args.target in ("ios", "android"):
         # Never pop an IDE open from a command line build.
         props["codename1.open"] = "true" if args.open else "false"
     return run_tasks([task], args, props)
 
 
+def cmd_device(args):
+    # Builds for the board on this machine, installs it on the device over ssh
+    # as a service, and follows its log.
+    props = {"cn1.board": args.board, "cn1.device.host": args.host}
+    if args.user:
+        props["cn1.device.user"] = args.user
+    return run_tasks(["cn1RunOnDevice"], args, props)
+
+
 def cmd_install(args):
     return run_tasks(["resolvePythonPackages"], args)
 
 
-def cmd_test(args):
-    return run_tasks(["cn1Test"], args)
-
-
 def cmd_css(args):
+    if project.Project(project.find_root()).is_backend:
+        raise project.ProjectError("a server or command has no theme")
     return run_tasks(["cn1Css"], args)
 
 
@@ -231,22 +285,33 @@ def build_parser():
     s.add_argument("name")
     s.add_argument("--package", help="the Java package of the app id, com.example.<name> by default")
     s.add_argument("--directory", help="where to create it, ./<name> by default")
+    s.add_argument("--kind", choices=project.KINDS, default="app",
+                   help="app (mobile, desktop, web, embedded), server (Flask or FastAPI) or cli (a command)")
     s.set_defaults(func=cmd_new)
 
     s = sub.add_parser("run", parents=[common], help="run the app in the simulator")
     s.add_argument("--debug", action="store_true", help="wait for a Java debugger on port 5005")
+    s.epilog = "For a server or command, arguments after -- are its command line."
     s.set_defaults(func=cmd_run)
 
     s = sub.add_parser("build", parents=[common], help="build for a platform")
-    s.add_argument("target", choices=sorted(BUILD_TARGETS))
+    s.add_argument("target", nargs="?", choices=sorted(BUILD_TARGETS),
+                   help="the platform of an app; a server or command builds for this machine")
     s.add_argument("--local", action="store_true",
                    help="build on this machine (Android Studio / Xcode project, or the web app)")
     s.add_argument("--release", action="store_true", help="an App Store build (ios)")
     s.add_argument("--open", action="store_true", help="open the generated IDE project (with --local)")
+    s.add_argument("--board", help="an embedded board, e.g. rpi5 (with linux --local)")
     s.set_defaults(func=cmd_build)
 
+    s = sub.add_parser("device", parents=[common],
+                       help="build for an embedded Linux board, install it on the device and show its log")
+    s.add_argument("--board", required=True, help="the board, e.g. rpi5")
+    s.add_argument("--host", required=True, help="the device's host name or address")
+    s.add_argument("--user", help="the ssh user on the device")
+    s.set_defaults(func=cmd_device)
+
     for name, func, text in (("install", cmd_install, "download the PyPI packages pyproject.toml depends on"),
-                             ("test", cmd_test, "run the tests"),
                              ("css", cmd_css, "compile css/theme.css"),
                              ("clean", cmd_clean, "remove the generated build in .cn1"),
                              ("upgrade", cmd_upgrade, "update the managed JDK to its current build"),

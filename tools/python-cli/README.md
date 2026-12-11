@@ -29,11 +29,12 @@ from java.com.codename1.ui import Form, Button
 
 | Command | Does |
 |---|---|
-| `cn1 new NAME` | creates a project |
-| `cn1 run [--debug]` | runs the app in the simulator |
-| `cn1 build TARGET [--local] [--release]` | `android`, `ios`, `web`, `mac`, `windows`, `linux` |
+| `cn1 new NAME [--kind app/server/cli]` | creates a project |
+| `cn1 run [--debug]` | runs the app in the simulator, or a server or command on the JVM |
+| `cn1 build TARGET [--local] [--release]` | an app for `android`, `ios`, `web`, `mac`, `windows`, `linux` |
+| `cn1 build` | a server or command as a native executable in `dist/` |
+| `cn1 device --board B --host H` | an app on an embedded Linux board |
 | `cn1 install` | downloads the PyPI packages in `[project] dependencies` |
-| `cn1 test` | runs the tests |
 | `cn1 css` | compiles the theme |
 | `cn1 upgrade` | updates the JDK to its current build |
 | `cn1 doctor` | shows what `cn1` uses |

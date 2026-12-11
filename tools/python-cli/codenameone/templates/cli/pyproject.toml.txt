@@ -1,0 +1,17 @@
+[project]
+name = "__NAME__"
+version = "1.0"
+requires-python = ">=3.9"
+# PyPI packages the command uses; `cn1 install` (or the next build) downloads them.
+dependencies = []
+
+[tool.codenameone]
+# A command: `cn1 build` makes one native executable with no JVM.
+kind = "cli"
+package = "__PACKAGE__"
+# The module run as __main__, in src/.
+main = "main"
+
+# The tests in tests/ run under CPython: pip install pytest; python -m pytest tests
+[tool.pytest.ini_options]
+pythonpath = ["src"]
