@@ -248,6 +248,12 @@ public final class GuardRules {
     static void match(GuardInput input, String folded, String compact, String[] phrases,
             String rule, double score) {
         String hit = firstMatch(folded, compact, phrases);
+        if (hit == null) {
+            String split = GuardText.foldSplit(input.getText());
+            if (!split.equals(folded)) {
+                hit = firstMatch(split, GuardText.compact(split), phrases);
+            }
+        }
         if (hit == null && input.getText().indexOf('1') >= 0) {
             // A 1 stands for an l as often as for an i ("1gn0re a11"), and
             // the fold reads it as i; so both sides are compared once more

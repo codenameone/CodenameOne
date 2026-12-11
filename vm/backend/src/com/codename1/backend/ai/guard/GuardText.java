@@ -36,6 +36,18 @@ final class GuardText {
     /// collapsed to single spaces, with a leading and trailing space so a
     /// phrase can be matched on word boundaries as `" phrase "`.
     static String fold(String s) {
+        return fold(s, false);
+    }
+
+    /// The fold with the joining punctuation ("ok.Ignore", "foo_ignore")
+    /// taken as a word break instead. Matching tries both: joining is what
+    /// catches "ig.nore", splitting is what catches a phrase glued to the
+    /// word before it.
+    static String foldSplit(String s) {
+        return fold(s, true);
+    }
+
+    private static String fold(String s, boolean split) {
         StringBuilder b = new StringBuilder(s.length() + 2);
         b.append(' ');
         boolean space = true;
@@ -56,6 +68,9 @@ final class GuardText {
                 c = mathLetter(cp);
             } else {
                 c = foldChar(ch);
+                if (c == 0 && split) {
+                    c = ' ';
+                }
             }
             if (c == 0) {
                 continue;
