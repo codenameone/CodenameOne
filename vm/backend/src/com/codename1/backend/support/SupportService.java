@@ -172,6 +172,11 @@ public final class SupportService {
         return this;
     }
 
+    /// The shortest time between two transcripts a visitor asks for.
+    public static final long TRANSCRIPT_INTERVAL_MS = 10L * 60L * 1000L;
+
+    private final Map<String, Long> transcriptSent = new HashMap<String, Long>();
+
     /// Starts a conversation.
     ///
     /// #### Parameters
@@ -432,6 +437,14 @@ public final class SupportService {
             return false;
         }
         boolean first = c.getEmail() == null;
+        if (!first) {
+            // The address is the visitor's own claim, never verified, and every
+            // mail the desk sends goes there. Changing it would let one
+            // conversation reach any number of strangers under the desk's
+            // sender, one transcript each. A visitor with a new address starts
+            // a new conversation.
+            return e.equalsIgnoreCase(c.getEmail());
+        }
         c.setEmail(e);
         c.setUpdatedAt(System.currentTimeMillis());
         store.save(c);
@@ -491,6 +504,34 @@ public final class SupportService {
             LOG.warn("support transcript failed: {}", e.getMessage());
             return false;
         }
+    }
+
+    /// Emails the transcript to the address the visitor left, at most once per
+    /// conversation in [#TRANSCRIPT_INTERVAL_MS]. The visitor routes call this:
+    /// a conversation's text is the visitor's own, so a desk that mailed it on
+    /// every request would deliver spam to the address under its own sender.
+    ///
+    /// #### Returns
+    ///
+    /// false when there is no address, the last transcript is too recent or
+    /// the mail could not be sent
+    public boolean visitorTranscript(SupportConversation c) {
+        String to = c.getEmail();
+        if (to == null) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        synchronized (transcriptSent) {
+            Long last = transcriptSent.get(c.getId());
+            if (last != null && now - last.longValue() < TRANSCRIPT_INTERVAL_MS) {
+                return false;
+            }
+            if (transcriptSent.size() >= 10000) {
+                transcriptSent.clear();
+            }
+            transcriptSent.put(c.getId(), Long.valueOf(now));
+        }
+        return emailTranscript(c, to);
     }
 
     /// Conversations for the agents' inbox, most recent first.

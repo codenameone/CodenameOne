@@ -285,7 +285,11 @@ public class SupportHandler implements HttpServer.Handler {
             if (text == null || text.trim().length() == 0) {
                 return request.respondJson(400, error("text required"));
             }
-            return request.respondJson(200, messageJson(service.visitorMessage(c, text), false));
+            try {
+                return request.respondJson(200, messageJson(service.visitorMessage(c, text), false));
+            } catch (IllegalArgumentException full) {
+                return request.respondJson(400, error(full.getMessage()));
+            }
         }
         if ("email".equals(action)) {
             if (!service.setEmail(c, str(body, "email"))) {
@@ -309,7 +313,7 @@ public class SupportHandler implements HttpServer.Handler {
             // Only ever to the address on the conversation: taking one from the
             // body would let anyone start a conversation, type anything and
             // have the desk mail it to any address under its own sender.
-            boolean sentOk = c.getEmail() != null && service.emailTranscript(c, c.getEmail());
+            boolean sentOk = service.visitorTranscript(c);
             return request.respondJson(sentOk ? 200 : 400,
                     sentOk ? ok() : error("the transcript could not be emailed"));
         }

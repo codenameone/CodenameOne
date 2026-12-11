@@ -184,6 +184,29 @@ class SupportHandlerTest {
     }
 
     @Test
+    void oneConversationCannotMailManyAddressesOrRepeatedly() throws Exception {
+        start();
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");
+        String base = "/support/api/conversations/" + id;
+        call("POST", base + "/messages", "{\"text\":\"buy pills\"}", null);
+        assertEquals("200", call("POST", base + "/email", "{\"email\":\"ada@example.com\"}", null)[0]);
+        assertEquals("400", call("POST", base + "/email", "{\"email\":\"victim@example.org\"}", null)[0]);
+        assertEquals("200", call("POST", base + "/email", "{\"email\":\"ADA@example.com\"}", null)[0]);
+        assertEquals("200", call("POST", base + "/transcript", "{}", null)[0]);
+        assertEquals("400", call("POST", base + "/transcript", "{}", null)[0]);
+        assertEquals(1, mail.sent().size());
+        assertEquals("ada@example.com", mail.sent().get(0).getTo().get(0));
+    }
+
+    @Test
+    void aMessageThatCleansToNothingIsA400() throws Exception {
+        start();
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");
+        assertEquals("400", call("POST", "/support/api/conversations/" + id + "/messages",
+                "{\"text\":\"\\u0001\"}", null)[0]);
+    }
+
+    @Test
     void unknownConversationIs404AndIdsAreNotGuessable() throws Exception {
         start();
         assertEquals("404", call("GET", "/support/api/conversations/1", null, null)[0]);

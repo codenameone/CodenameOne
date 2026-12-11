@@ -105,7 +105,11 @@ final class SupportWebPages {
         if ("widget/send".equals(rest)) {
             String text = request.param("text");
             if (text != null && text.trim().length() > 0) {
-                service().visitorMessage(c, text);
+                try {
+                    service().visitorMessage(c, text);
+                } catch (IllegalArgumentException full) {
+                    return html(400, extra(c, full.getMessage()));
+                }
             }
             return html(200, "");
         }
@@ -118,9 +122,10 @@ final class SupportWebPages {
             return html(200, extra(c, null));
         }
         if ("widget/transcript".equals(rest)) {
-            boolean ok = service().emailTranscript(c, c.getEmail());
+            boolean ok = service().visitorTranscript(c);
             return html(200, extra(c, ok ? "We emailed you the transcript."
-                    : "Leave your email address first."));
+                    : c.getEmail() == null ? "Leave your email address first."
+                    : "The transcript was sent a few minutes ago."));
         }
         return html(404, "");
     }
