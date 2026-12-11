@@ -482,6 +482,7 @@ public abstract class Login {
                 return;
             }
             callbackEnabled = true;
+            validateErr = null;
             notifyRestoreCredentials();
         }
 
@@ -499,7 +500,6 @@ public abstract class Login {
                     com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(true);
                 }
             });
-            validateErr = null;
         }
 
         @Override
