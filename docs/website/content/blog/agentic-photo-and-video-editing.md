@@ -131,7 +131,7 @@ From a script or a prompt the handler runs inside the session's undo group, and 
 
 ## Background removal and generated images
 
-Two operations reach for models of their own. `remove_background` runs the on-device `SelfieSegmenter` over an image layer and keeps the people in it. No cloud call, no upload. In the desktop simulator the segmenter is a stand-in that returns a centered ellipse rather than the person, so judge the cut-out on a device:
+Two operations reach for models of their own. `remove_background` runs the on-device `SelfieSegmenter` over an image layer and keeps the people in it. No cloud call, no upload. In the desktop simulator that model is a stand-in that returns a centered ellipse rather than the person, so judge the cut-out on a device:
 
 ```java {class="cn1-no-try"}
 String photo = editor.imageLayer().getId();
@@ -205,7 +205,7 @@ flowchart LR
     E --> F[out.mp4<br/>clips' audio mixed]
 {{< /mermaid >}}
 
-Exporting a minute of 720p takes a while on a phone, so `VideoExporter.export` has an overload that takes a `Progress` callback, called after each frame with the position written so far and the total duration. The call blocks until the file is done, so run it off the EDT and post the progress back to it:
+Exporting a minute of 720p takes a while on a phone, so `VideoExporter.export` has an overload that takes a `Progress` callback, called after each frame with the position written so far and the total duration. The call doesn't return until the file is done, so run it off the EDT and post the progress back to it:
 
 ```java {class="cn1-no-try"}
 CN.startThread(() -> {

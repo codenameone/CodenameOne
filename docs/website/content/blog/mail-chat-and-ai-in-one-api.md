@@ -242,7 +242,7 @@ reader.addAttachmentListener(e -> {
 });
 ```
 
-Sent mail goes out with a proper `Message-ID` and is filed in the account's Sent folder. Deleting a message moves it to the trash, the way every mail user expects. Both need the folder roles, which the account learns from `account.listFolders()`, so call it once after connecting. Until it has run, a sent message isn't filed and a delete removes the message instead of moving it.
+Sent mail goes out with a proper `Message-ID` and is filed in the account's Sent folder. Deleting a message moves it to the trash, the way every mail user expects. Both need the folder roles, which the account learns from `account.listFolders()`, so call it once after connecting. Until it has run, the account doesn't file outgoing mail, and deleting a message removes it outright instead of moving it to the trash.
 
 {{< guide-block >}}
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin:24px 0">
