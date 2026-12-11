@@ -125,10 +125,24 @@ for dir in "$@"; do
     # version, because a staging tree only ever holds the release being built.
     # cp cannot delete, which is why it is used here.
     echo "==> uploading $dir"
-    aws s3 cp "$dir" "s3://${R2_BUCKET}/maven2" --recursive \
-        --endpoint-url "$ENDPOINT" \
-        --cache-control "$IMMUTABLE" \
-        --only-show-errors
+    # R2 occasionally loses a part of a multipart upload and answers the final
+    # CompleteMultipartUpload with InvalidPart (a release died on one
+    # multipart jar this way). That is transient, so retry the copy. Re-copying the whole
+    # tree is safe: the staged bytes are the same ones the conflict check above
+    # vetted, and cp re-writes identical content.
+    attempt=1
+    until aws s3 cp "$dir" "s3://${R2_BUCKET}/maven2" --recursive \
+            --endpoint-url "$ENDPOINT" \
+            --cache-control "$IMMUTABLE" \
+            --only-show-errors; do
+        if [ "$attempt" -ge 3 ]; then
+            echo "ERROR: upload of $dir failed after $attempt attempts." >&2
+            exit 1
+        fi
+        echo "    upload attempt $attempt failed; retrying in $((attempt * 30))s" >&2
+        sleep $((attempt * 30))
+        attempt=$((attempt + 1))
+    done
     n=$(find "$dir" -type f | wc -l | tr -d ' ')
     uploaded=$((uploaded + n))
     echo "    uploaded $n files"
