@@ -13,7 +13,7 @@ import syndicate_blog_posts
 from syndicate_blog_posts import Post, State, select_candidate
 from dataclasses import replace
 from syndicate_foojay_posts import (
-    UPSTREAM, accepts, figure_grids_to_galleries, publishable_image, foojay_description, galleries, prune_related, related_posts,
+    UPSTREAM, accepts, existing_pr, foojay_catalog, figure_grids_to_galleries, publishable_image, foojay_description, galleries, related_posts,
     render_body, build_bundle, fork_missing_upstream_workflow_commit, main, pr_result, read_image, submit_bundle,
 )
 
@@ -180,12 +180,25 @@ class FoojayEditorialTest(unittest.TestCase):
         state = Mock()
         state.is_syndicated.side_effect = lambda slug, platform: slug != "unsent"
         self.assertEqual(["linked", "server"], related_posts(me, posts, state))
-        index = b'---\nrelated_posts: ["linked", "server"]\ncanonical: "c"\n---\n'
-        self.assertEqual(b'---\nrelated_posts: ["server"]\ncanonical: "c"\n---\n', prune_related(index, {"server"}))
-        self.assertEqual(b'---\ncanonical: "c"\n---\n', prune_related(index, set()))
+
+
+try:
+    import PIL  # noqa: F401
+    HAVE_PIL = True
+except ImportError:  # CI's syndication job does not install Pillow
+    HAVE_PIL = False
 
 
 class ImageHandlingTest(unittest.TestCase):
+    @unittest.skipUnless(HAVE_PIL, "Pillow not installed")
+    def test_upright_image_keeps_its_bytes(self):
+        from io import BytesIO
+        from PIL import Image
+        out = BytesIO()
+        Image.new("RGB", (40, 20)).save(out, "JPEG")
+        self.assertEqual(out.getvalue(), publishable_image("p.jpg", out.getvalue())[1])
+
+    @unittest.skipUnless(HAVE_PIL, "Pillow not installed")
     def test_exif_orientation_is_applied(self):
         from io import BytesIO
         from PIL import Image
@@ -210,6 +223,41 @@ class ImageHandlingTest(unittest.TestCase):
             text = build_bundle(p, [], TODAY, root)["draft/friday/index.md"].decode()
         self.assertIn("Diagram", text)
         self.assertIn("https://example.com/docs | Documentation", text)
+
+    def test_published_catalog_filters_related_posts_in_frontmatter_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "blog").mkdir()
+            (root / "blog/cover.jpg").write_bytes(JPEG)
+            me = replace(post("me", dt.date(2026, 9, 25)), title="Java server dollar month",
+                         body="![C](/blog/cover.jpg)\n\n```yaml\nrelated_posts: [old]\n```\n")
+            older = [replace(post(s, dt.date(2026, 9, d)), title="Java server dollar month")
+                     for s, d in (("old", 1), ("live", 2))]
+            state = Mock()
+            state.is_syndicated.return_value = True
+            text = build_bundle(me, [me, *older], TODAY, root, state, {"live"})["draft/me/index.md"].decode()
+        self.assertIn('related_posts: ["live"]', text)
+        self.assertIn("related_posts: [old]", text)
+
+
+class RetryReplayTest(unittest.TestCase):
+    def test_existing_branch_reads_catalog_at_its_own_base(self):
+        calls = {
+            "repos/me/website/git/ref/heads/cn1-syndication/friday": {"object": {"sha": "tip"}},
+            "repos/me/website/git/commits/tip": {"parents": [{"sha": "base"}]},
+            "repos/me/website/git/commits/base": {"tree": {"sha": "oldtree"}},
+            f"repos/{UPSTREAM}/git/trees/oldtree?recursive=1": {"tree": [
+                {"path": "content/posts/2026/09/01/old/index.md"}]},
+        }
+        github = Mock()
+        github.api.side_effect = lambda endpoint, *a, **k: calls[endpoint]
+        self.assertEqual({"old"}, foojay_catalog(github, post(), "me/website"))
+
+    def test_existing_pr_is_found_without_rendering(self):
+        github = Mock()
+        github.api.return_value = [{"head": {"repo": {"full_name": "me/website"}}, "state": "open",
+                                    "number": 7, "html_url": "https://x/7"}]
+        self.assertEqual(7, existing_pr(post(), "me/website", github)["id"])
 
 
 class DeveloperGuideImageTest(unittest.TestCase):

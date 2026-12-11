@@ -97,8 +97,17 @@ class TruncatedGuideSnippetTest(unittest.TestCase):
         self.assertEqual([], self._find(f"```ini\n{body}\n```\n"))
 
     def test_marked_excerpt_passes(self):
+        text = ("<!-- snippet-excerpt: only the restart policy -->\n```ini\n[Service]\nExecStart=/opt/app\n"
+                "Restart=on-failure\n```\n")
+        self.assertEqual([], self._find(text))
+
+    def test_bare_marker_does_not_waive(self):
         text = ("<!-- snippet-excerpt -->\n```ini\n[Service]\nExecStart=/opt/app\n"
                 "Restart=on-failure\n```\n")
+        self.assertEqual(1, len(self._find(text)))
+
+    def test_closer_indented_four_spaces_does_not_close(self):
+        text = ("```markdown\n    ```\n```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n```\n")
         self.assertEqual([], self._find(text))
 
     def test_longer_closing_fence_is_still_checked(self):

@@ -30,6 +30,7 @@ import json
 import os
 import re
 import sys
+import http.client
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -485,7 +486,7 @@ _GUIDE_ANCHOR_LINK_RE = re.compile(r"(\]\(|href=[\"'])(?:https://www\.codenameon
 _guide_routes_cache: dict[str, str] | None = None
 
 
-def load_guide_routes() -> dict[str, str]:
+def load_guide_routes(strict: bool = False) -> dict[str, str]:
     """The site's anchor -> chapter map, written by the guide build.
 
     /developer-guide/#id works on codenameone.com only through a script that
@@ -499,7 +500,13 @@ def load_guide_routes() -> dict[str, str]:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             _guide_routes_cache = {k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, http.client.HTTPException) as error:
+            # A truncated body raises IncompleteRead, an HTTPException.
+            if strict:
+                # Foojay's retry must rebuild the bytes already on its branch,
+                # so a submission never goes out with links a later attempt
+                # would resolve differently.
+                raise RuntimeError(f"Developer guide anchor map unavailable: {error}") from error
             _guide_routes_cache = {}
     return _guide_routes_cache
 
@@ -529,7 +536,8 @@ def drop_next_day_teaser(body: str) -> str:
 
 
 def render_syndicated_body(post: Post, posts: list[Post] | None = None, today: dt.date | None = None,
-                           guide_routes: dict[str, str] | None = None, with_dateline: bool = True) -> str:
+                           guide_routes: dict[str, str] | None = None, with_dateline: bool = True,
+                           strict_guide_routes: bool = False) -> str:
     body = post.body.strip("\n")
     body = _HUGO_FOOTER_RE.sub("", body)
     body = render_mermaid_as_images(body)
@@ -539,7 +547,10 @@ def render_syndicated_body(post: Post, posts: list[Post] | None = None, today: d
     body = retitle_weekly_more(body)
     body = _HUGO_SHORTCODE_RE.sub("", body).rstrip()
     body = prefer_png_over_svg(body)
-    body = resolve_guide_anchors(body, load_guide_routes() if guide_routes is None else guide_routes)
+    if guide_routes is None and _GUIDE_ANCHOR_LINK_RE.search(body):
+        # Only a post that links into the guide pays for the live lookup.
+        guide_routes = load_guide_routes(strict=strict_guide_routes)
+    body = resolve_guide_anchors(body, guide_routes or {})
     body = absolutize_links(body)
     body = drop_next_day_teaser(body)
     body = insert_blurb(body, CN1_BLURB)

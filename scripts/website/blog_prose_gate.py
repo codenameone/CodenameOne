@@ -361,16 +361,22 @@ def _fenced_blocks(text):
         i += 1
         body = []
         while i < len(lines):
-            stripped = lines[i].strip()
+            raw = lines[i].rstrip("\r\n")
+            stripped = raw.strip()
             offset += len(lines[i])
             i += 1
-            if len(stripped) >= len(mark) and stripped == mark[0] * len(stripped):
+            # A closer, like an opener, may sit at most three spaces in.
+            if (len(raw) - len(raw.lstrip(" ")) <= 3 and len(stripped) >= len(mark)
+                    and stripped == mark[0] * len(stripped)):
                 break
             body.append(lines[i - 1])
         yield start, opener.group(2), "".join(body)
 
 
-EXCERPT_MARKER = "<!-- snippet-excerpt -->"
+EXCERPT_MARKER = "<!-- snippet-excerpt: <what was left out and why> -->"
+# The waiver must say what it waives, so a reviewer reads the reason next to
+# the block; a bare marker would wave any cut-down config through.
+_EXCERPT_MARKER_RE = re.compile(r"<!--\s*snippet-excerpt:\s*(\S[^>]*?)\s*-->")
 # Code is excerpted on purpose all the time; config is not. A systemd unit,
 # an environment file or a Caddyfile cut down from the guide's copy still
 # looks complete and is exactly what a reader pastes onto a server.
@@ -432,7 +438,7 @@ def run_truncated_guide_snippets(text, rel, tags):
         if lang.lower() not in _EXCERPT_CHECKED_LANGS:
             continue
         before = text[:start].rstrip().rsplit("\n", 1)[-1]
-        if EXCERPT_MARKER in before:
+        if _EXCERPT_MARKER_RE.search(before):
             continue
         block = [n for n in (_snippet_lines(l) for l in content.splitlines()) if n]
         if len(block) < 3:
@@ -462,7 +468,7 @@ def run_truncated_guide_snippets(text, rel, tags):
                 f"TruncatedGuideSnippet: this block copies part of {name} and "
                 f"leaves out {len(missing)} line(s), starting with {missing[0]!r}. "
                 f"Copy the whole snippet, or put {EXCERPT_MARKER} on the line "
-                "above the fence and say in the prose what was left out."
+                "above the fence, and say in the prose what was left out."
             ),
         })
     return out

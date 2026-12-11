@@ -72,7 +72,8 @@ def render_body(post: Post, posts: list[Post], today: dt.date) -> str:
     )
     # Foojay prints "originally published" from canonical:, and its editors
     # drop the week's schedule, which is stale by the time the post runs.
-    body = render_syndicated_body(replace(post, body=body), posts, today, with_dateline=False)
+    body = render_syndicated_body(replace(post, body=body), posts, today, with_dateline=False,
+                                  strict_guide_routes=True)
     return _WEEKLY_SECTION_RE.sub("", body)
 
 
@@ -182,16 +183,34 @@ def figure_grids_to_galleries(body: str) -> str:
     return _FIGURE_GRID_RE.sub(repl, body)
 
 
-def prune_related(index: bytes, published: set[str]) -> bytes:
-    """Foojay's validator fails a PR whose related_posts names a slug it does
-    not have; a recorded submission can still be awaiting its merge."""
-    text = index.decode("utf-8")
-    match = re.search(r'^related_posts: (\[.*\])$', text, re.M)
-    if not match:
-        return index
-    kept = [slug for slug in json.loads(match.group(1)) if slug in published]
-    line = f"related_posts: {json.dumps(kept)}\n" if kept else ""
-    return (text[:match.start()] + line + text[match.end() + 1:]).encode("utf-8")
+def published_slugs(tree: dict) -> set[str]:
+    return {m.group(1) for item in tree["tree"]
+            if (m := re.fullmatch(r"content/posts/(?:[^/]+/)*([^/]+)/index\.(?:md|adoc)", item["path"]))}
+
+
+def foojay_catalog(github: Any, post: Post, head_repo: str) -> set[str]:
+    """The slugs Foojay had published when this submission was first built.
+
+    Foojay's validator fails a PR whose related_posts names a slug it does not
+    have. A retry after a crash must rebuild the bytes already on the branch,
+    so when the branch exists its own base commit is the catalog, not today's
+    upstream, which may have published another of the related posts since."""
+    validate_slug(post.slug)
+    branch = f"cn1-syndication/{post.slug}"
+    ref = github.api(f"repos/{head_repo}/git/ref/heads/{branch}", optional=True)
+    if ref:
+        commit = github.api(f"repos/{head_repo}/git/commits/{ref['object']['sha']}")
+        parents = commit.get("parents") or []
+        if len(parents) != 1:
+            raise RuntimeError(f"Existing {branch} is not a single bundle commit; review it before retrying")
+        tree_sha = github.api(f"repos/{head_repo}/git/commits/{parents[0]['sha']}")["tree"]["sha"]
+    else:
+        base = github.api(f"repos/{UPSTREAM}")["default_branch"]
+        tree_sha = github.api(f"repos/{UPSTREAM}/commits/{base}")["commit"]["tree"]["sha"]
+    tree = github.api(f"repos/{UPSTREAM}/git/trees/{tree_sha}?recursive=1")
+    if tree.get("truncated"):
+        raise RuntimeError("Foojay tree was truncated; cannot list published posts")
+    return published_slugs(tree)
 
 
 def publishable_image(name: str, data: bytes) -> tuple[str, bytes]:
@@ -210,9 +229,11 @@ def publishable_image(name: str, data: bytes) -> tuple[str, bytes]:
         return name, data  # read_image and the cover checks judge the bytes
     # Re-encoding drops the EXIF orientation tag, so a phone photo would
     # come out sideways unless the pixels are rotated first.
-    rotated = ImageOps.exif_transpose(img)
-    turned = rotated is not img
+    # exif_transpose always returns a copy, so ask the tag itself; an image
+    # that needs no turn keeps its bytes (and a small APNG its frames).
+    turned = img.getexif().get(0x0112, 1) not in (0, 1)
     if turned:
+        rotated = ImageOps.exif_transpose(img)
         img.close()
         img = rotated
     with img:
@@ -262,7 +283,8 @@ def read_image(url: str, static_dir: Path) -> bytes:
 
 
 def build_bundle(post: Post, posts: list[Post], today: dt.date,
-                 static_dir: Path = STATIC_DIR, state: State | None = None) -> dict[str, bytes]:
+                 static_dir: Path = STATIC_DIR, state: State | None = None,
+                 published: set[str] | None = None) -> dict[str, bytes]:
     validate_slug(post.slug)
     if str(post.front_matter.get("author", "")).strip() != "Shai Almog":
         raise ValueError("Foojay author mapping is only configured for Shai Almog")
@@ -340,6 +362,8 @@ def build_bundle(post: Post, posts: list[Post], today: dt.date,
         "authors": [AUTHOR], "image": cover, "categories": CATEGORIES,
     }
     related = related_posts(post, posts, state)
+    if published is not None:
+        related = [slug for slug in related if slug in published]
     if related:
         fields["related_posts"] = related
     fields["canonical"] = post.canonical_url
@@ -446,19 +470,31 @@ def fork_missing_upstream_workflow_commit(github: Any, head_repo: str, head: dic
     return None if comparison.get("status") in ("ahead", "identical") else latest[0]["sha"]
 
 
+def existing_pr(post: Post, head_repo: str, github: Any) -> dict | None:
+    """Recover a successful submission even if CN1's state commit was lost.
+
+    Asked before the bundle is rendered, so a guide map or image host that
+    is down cannot stop a retry from recording a PR that already exists."""
+    validate_slug(post.slug)
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", head_repo):
+        raise ValueError("FOOJAY_HEAD_REPO must be owner/repository")
+    branch = f"cn1-syndication/{post.slug}"
+    query = urllib.parse.urlencode({"state": "all", "head": f"{head_repo.split('/')[0]}:{branch}", "per_page": 100})
+    for pr in github.api(f"repos/{UPSTREAM}/pulls?{query}"):
+        if (pr.get("head", {}).get("repo") or {}).get("full_name", "").lower() == head_repo.lower():
+            return pr_result(pr)
+    return None
+
+
 def submit_bundle(post: Post, files: dict[str, bytes], head_repo: str,
                   github: GitHub) -> dict:
     validate_slug(post.slug)
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", head_repo):
         raise ValueError("FOOJAY_HEAD_REPO must be owner/repository")
     branch = f"cn1-syndication/{post.slug}"
-    owner = head_repo.split("/")[0]
-    query = urllib.parse.urlencode({"state": "all", "head": f"{owner}:{branch}", "per_page": 100})
-    existing = github.api(f"repos/{UPSTREAM}/pulls?{query}")
-    for pr in existing:
-        if (pr.get("head", {}).get("repo") or {}).get("full_name", "").lower() == head_repo.lower():
-            # Recover a successful submission even if CN1's state commit was lost.
-            return pr_result(pr)
+    pr = existing_pr(post, head_repo, github)
+    if pr:
+        return pr
 
     upstream = github.api(f"repos/{UPSTREAM}")
     head = github.api(f"repos/{head_repo}")
@@ -479,11 +515,6 @@ def submit_bundle(post: Post, files: dict[str, bytes], head_repo: str,
         if (path.startswith("content/posts/") or path.startswith("draft/")) and re.search(
                 rf"/{re.escape(post.slug)}/index\.(md|adoc)$", path):
             raise RuntimeError(f"Foojay already contains {path}; reconcile state before submitting")
-    published = {m.group(1) for item in tree["tree"]
-                 if (m := re.fullmatch(r"content/posts/(?:[^/]+/)*([^/]+)/index\.(?:md|adoc)", item["path"]))}
-    index = f"draft/{post.slug}/index.md"
-    if index in files:
-        files[index] = prune_related(files[index], published)
 
     # A deterministic branch also recovers a crash after commit but before PR.
     ref = github.api(f"repos/{head_repo}/git/ref/heads/{branch}", optional=True)
@@ -530,7 +561,7 @@ def submit_bundle(post: Post, files: dict[str, bytes], head_repo: str,
                 ) from err
             raise
     pr = github.api(f"repos/{UPSTREAM}/pulls", {
-        "title": post.title, "head": f"{owner}:{branch}", "base": base, "draft": False,
+        "title": post.title, "head": f"{head_repo.split('/')[0]}:{branch}", "base": base, "draft": False,
         "body": (f"Submit **{post.title}** by Shai Almog for editorial review.\n\n"
                  f"Originally published at {post.canonical_url}\n\n"
                  f"The article and its images are in `draft/{post.slug}/`. "
@@ -570,7 +601,17 @@ def main(argv: list[str]) -> int:
             return 0
         if args.submit and os.environ.get("GITHUB_ACTIONS") == "true" and not os.environ.get("FOOJAY_GITHUB_TOKEN"):
             raise RuntimeError("Set FOOJAY_GITHUB_TOKEN: the workflow GITHUB_TOKEN cannot write to Foojay or a fork")
-        files = build_bundle(post, posts, args.today, args.static_dir, state)
+        published = None
+        if args.submit:
+            github = GitHub()
+            found = existing_pr(post, args.head_repo, github)
+            if found:
+                state.record(post.slug, "foojay", found)
+                state.save(args.state_file)
+                print(f"[foojay] {found['status']}: {found['url']} (recovered existing PR)")
+                return 0
+            published = foojay_catalog(github, post, args.head_repo)
+        files = build_bundle(post, posts, args.today, args.static_dir, state, published)
         if args.submit and not canonical_is_live(post):
             raise RuntimeError(f"Canonical page is not live: {post.canonical_url}")
         if args.output_dir:
@@ -580,7 +621,7 @@ def main(argv: list[str]) -> int:
                 target.write_bytes(data)
             print(f"[foojay] Prepared {len(files)} files under {args.output_dir / 'draft' / post.slug}")
         if args.submit:
-            result = submit_bundle(post, files, args.head_repo, GitHub())
+            result = submit_bundle(post, files, args.head_repo, github)
             state.record(post.slug, "foojay", result)
             state.save(args.state_file)
             print(f"[foojay] {result['status']}: {result['url']} (editorial submission, not verified public)")
