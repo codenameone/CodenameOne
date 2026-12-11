@@ -62,6 +62,10 @@ public final class SupportService {
     static final long AWAY_MILLIS = 45000L;
     /// Agents are notified about one conversation at most this often.
     static final long AGENT_NOTIFY_MILLIS = 5 * 60000L;
+    /// The longest message kept, in characters.
+    static final int MAX_TEXT = 4000;
+    /// How often looking at a conversation is written back to the store.
+    static final long SEEN_SAVE_MILLIS = 15000L;
 
     private final SupportStore store;
     private final SecureRandom random = new SecureRandom();
@@ -75,6 +79,7 @@ public final class SupportService {
     private String teamName = "Support";
     private String greeting = "Hi! How can we help?";
     private String transcriptFrom;
+    private int maxMessages = 500;
 
     /// A desk over a store.
     public SupportService(SupportStore store) {
@@ -153,6 +158,14 @@ public final class SupportService {
         return teamName;
     }
 
+    /// The most messages one conversation may hold; 500 by default. A visitor
+    /// message past it is refused, so a script cannot grow one conversation
+    /// without bound.
+    public SupportService setMaxMessages(int max) {
+        maxMessages = max;
+        return this;
+    }
+
     /// The first message of every conversation, or null for none.
     public SupportService setGreeting(String text) {
         greeting = text;
@@ -197,7 +210,12 @@ public final class SupportService {
     /// The messages a visitor sees, after `afterId`; also records that the
     /// visitor is looking.
     public List<SupportMessage> visitorMessages(SupportConversation c, long afterId) {
-        c.setVisitorSeenAt(System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        boolean save = now - c.getVisitorSeenAt() > SEEN_SAVE_MILLIS;
+        c.setVisitorSeenAt(now);
+        if (save) {
+            store.save(c);
+        }
         List<SupportMessage> out = new ArrayList<SupportMessage>();
         for (SupportMessage m : store.messages(c.getId(), afterId)) {
             if (m.isVisibleToVisitor()) {
@@ -222,9 +240,12 @@ public final class SupportService {
     ///
     /// the stored message
     public SupportMessage visitorMessage(final SupportConversation c, String text) {
-        String body = text == null ? "" : clean(text, 8000);
+        String body = text == null ? "" : clean(text, MAX_TEXT);
         if (body.length() == 0) {
             throw new IllegalArgumentException("empty message");
+        }
+        if (store.count(c.getId()) >= maxMessages) {
+            throw new IllegalArgumentException("this conversation is full; start a new one");
         }
         long now = System.currentTimeMillis();
         c.setVisitorSeenAt(now);
@@ -239,6 +260,7 @@ public final class SupportService {
         GuardResult g = inputGuard.check(body, GuardSource.USER);
         if (!g.getFindings().isEmpty()) {
             m.setGuardNote(g.describe());
+            store.update(m);
         }
         if (c.isHumanMode() || assistant == null) {
             c.setHumanMode(true);
@@ -264,7 +286,8 @@ public final class SupportService {
         return m;
     }
 
-    void assistantReply(SupportConversation c, SupportMessage question) {
+    void assistantReply(SupportConversation asked, SupportMessage question) {
+        SupportConversation c = asked;
         List<SupportMessage> history = new ArrayList<SupportMessage>();
         for (SupportMessage m : store.messages(c.getId(), 0)) {
             if (m.getId() < question.getId() && m.isVisibleToVisitor()) {
@@ -279,16 +302,21 @@ public final class SupportService {
             handoff(c, "The assistant ran into a problem.");
             return;
         }
-        if (c.isHumanMode()) {
+        SupportConversation now = store.get(c.getId());
+        if (now == null || now.isHumanMode()) {
             // An agent took over while the model was thinking: their reply
-            // stands, the assistant's is dropped.
+            // stands, the assistant's is dropped. Re-read, because a
+            // persistent store hands every request its own copy.
             return;
         }
+        c = now;
         SupportMessage answer = post(c, SupportMessage.Author.BOT, assistantName, r.getText());
         if (r.getGuardLog() != null) {
             answer.setGuardNote(r.getGuardLog());
+            store.update(answer);
             if (question.getGuardNote() == null) {
                 question.setGuardNote(r.getGuardLog());
+                store.update(question);
             }
         }
         if (r.isHandoff()) {
@@ -332,7 +360,7 @@ public final class SupportService {
     /// - `internal`: true for a note other agents see and the visitor does not
     public SupportMessage agentMessage(SupportConversation c, String agent, String text,
             boolean internal) {
-        String body = text == null ? "" : clean(text, 8000);
+        String body = text == null ? "" : clean(text, MAX_TEXT * 4);
         if (body.length() == 0) {
             throw new IllegalArgumentException("empty message");
         }

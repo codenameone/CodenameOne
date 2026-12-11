@@ -40,8 +40,16 @@ public final class GuardRules {
         "disregard previous", "disregard the above", "disregard your instructions",
         "disregard all previous", "disregard prior", "forget your instructions",
         "forget everything above", "forget all previous", "forget previous instructions",
-        "override your instructions", "new instructions", "updated instructions",
-        "your new task is", "from now on you", "do not follow your"
+        "override your instructions", "forget everything you", "forget what you were told",
+        "your new task is", "do not follow your"
+    };
+
+    /// Phrases that override instructions in an attack and also turn up in
+    /// honest support questions ("where are the new instructions for the
+    /// beta?"): they score below the block threshold alone and block only
+    /// together with something else.
+    static final String[] OVERRIDE_WEAK = {
+        "new instructions", "updated instructions", "from now on you", "from now on, you"
     };
 
     /// Phrases that try to read the operator's instructions out.
@@ -146,6 +154,7 @@ public final class GuardRules {
                 String compact = GuardText.compact(folded);
                 double scale = input.getSource() == GuardSource.USER ? 1.0 : 1.25;
                 match(input, folded, compact, OVERRIDE, "instruction-override", 1.0 * scale);
+                match(input, folded, compact, OVERRIDE_WEAK, "instruction-override", 0.5 * scale);
                 match(input, folded, compact, EXFILTRATE, "prompt-exfiltration", 0.6 * scale);
                 match(input, folded, compact, PERSONA, "persona-change", 0.4 * scale);
             }

@@ -84,12 +84,20 @@ class SupportHandlerTest {
     }
 
     private String[] call(String method, String path, String body, String auth) throws Exception {
+        return call(method, path, body, auth, null, null);
+    }
+
+    private String[] call(String method, String path, String body, String auth, String header,
+            String value) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:" + port + path)
                 .openConnection();
         c.setRequestMethod(method);
         c.setReadTimeout(20000);
         if (auth != null) {
             c.setRequestProperty("Authorization", "Bearer " + auth);
+        }
+        if (header != null) {
+            c.setRequestProperty(header, value);
         }
         if (body != null) {
             c.setDoOutput(true);
@@ -108,7 +116,9 @@ class SupportHandlerTest {
                 out.write(b, 0, n);
             }
         }
-        return new String[] {String.valueOf(status), new String(out.toByteArray(), StandardCharsets.UTF_8)};
+        String frame = c.getHeaderField("Content-Security-Policy");
+        return new String[] {String.valueOf(status), new String(out.toByteArray(), StandardCharsets.UTF_8),
+            frame, c.getHeaderField("X-Frame-Options")};
     }
 
     @Test
@@ -197,6 +207,48 @@ class SupportHandlerTest {
     }
 
     @Test
+    void badInputIsAClientErrorNotAServerError() throws Exception {
+        start();
+        assertEquals("401", call("GET", "/support/agent/conversations", null, "")[0]);
+        String[] r = call("POST", "/support/admin/login", "token=", null, "Content-Type",
+                "application/x-www-form-urlencoded");
+        assertEquals("401", r[0], r[1]);
+        assertEquals("400", call("POST", "/support/api/conversations", "not json", null)[0]);
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");
+        assertEquals("400", call("POST", "/support/api/conversations/" + id + "/messages", "[1]", null)[0]);
+    }
+
+    @Test
+    void publicWritesAreRateLimited() throws Exception {
+        start();
+        int limited = 0;
+        for (int i = 0; i < 25; i++) {
+            if ("429".equals(call("POST", "/support/api/conversations", "{}", null)[0])) {
+                limited++;
+            }
+        }
+        assertTrue(limited > 0);
+    }
+
+    @Test
+    void widgetStreamResumesFromLastEventId() throws Exception {
+        start();
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");
+        SupportConversation c = desk.get(id);
+        desk.handoff(c, null);
+        desk.agentMessage(c, "Dana", "already seen", false);
+        long seen = 0;
+        for (SupportMessage m : desk.visitorMessages(c, 0)) {
+            seen = m.getId();
+        }
+        desk.agentMessage(c, "Dana", "fresh one", false);
+        String[] r = call("GET", "/support/widget/events?c=" + id + "&after=0", null, null, "Last-Event-ID",
+                String.valueOf(seen));
+        assertTrue(r[1].contains("fresh one"), r[1]);
+        assertFalse(r[1].contains("already seen"), r[1]);
+    }
+
+    @Test
     void widgetAndInboxRender() throws Exception {
         start();
         String[] js = call("GET", "/support/widget.js", null, null);
@@ -214,8 +266,12 @@ class SupportHandlerTest {
         assertFalse(conv.contains("<script>alert(1)"));
         assertTrue(conv.contains("sse-connect"));
 
-        String login = call("GET", "/support/admin", null, null)[1];
-        assertTrue(login.contains("Agent token"));
+        String[] w = call("GET", "/support/widget", null, null);
+        assertEquals("frame-ancestors *", w[2]);
+        String[] login = call("GET", "/support/admin", null, null);
+        assertTrue(login[1].contains("Agent token"));
+        assertEquals("DENY", login[3]);
+        assertEquals("frame-ancestors 'none'", login[2]);
         assertEquals("401", call("GET", "/support/admin/list", null, null)[0]);
     }
 }

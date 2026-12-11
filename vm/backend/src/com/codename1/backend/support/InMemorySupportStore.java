@@ -78,6 +78,22 @@ public final class InMemorySupportStore implements SupportStore {
     }
 
     @Override
+    public synchronized void update(SupportMessage message) {
+        // the stored object is the one the caller changed
+    }
+
+    @Override
+    public synchronized int count(String conversationId) {
+        int n = 0;
+        for (SupportMessage m : messages) {
+            if (m.getConversationId().equals(conversationId)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    @Override
     public synchronized List<SupportMessage> messages(String conversationId, long afterId) {
         List<SupportMessage> out = new ArrayList<SupportMessage>();
         for (int i = firstAfter(afterId); i < messages.size(); i++) {

@@ -1,0 +1,336 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.backend.support;
+
+import com.codename1.backend.DataSource;
+import com.codename1.db.sql.Dialect;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/// A [SupportStore] in a SQL database: SQLite, PostgreSQL, MySQL, MariaDB,
+/// SQL Server or Oracle, through the server's [DataSource].
+///
+/// It keeps two tables, `cn1_support_conversation` and `cn1_support_message`,
+/// and creates them the first time it is used when they are missing.
+///
+/// ```java
+/// SupportService desk = new SupportService(new SqlSupportStore(dataSource));
+/// ```
+///
+/// A database the store cannot reach is reported as an
+/// [IllegalStateException]: the desk has nothing sensible to answer without
+/// its conversations, and the handler turns it into a server error.
+public final class SqlSupportStore implements SupportStore {
+    static final String CONVERSATIONS = "cn1_support_conversation";
+    static final String MESSAGES = "cn1_support_message";
+    private static final String CONVERSATION_COLUMNS = "id, visitor_id, channel, created_at,"
+            + " visitor_name, email, status, human_mode, assigned_agent, updated_at, push_target,"
+            + " unread, visitor_seen_at, last_preview";
+    private static final String MESSAGE_COLUMNS = "id, conversation_id, author, author_name, text,"
+            + " created_at, guard_note";
+
+    private final DataSource db;
+    private final AtomicBoolean ready = new AtomicBoolean();
+
+    /// A store over a data source.
+    public SqlSupportStore(DataSource dataSource) {
+        if (dataSource == null) {
+            throw new NullPointerException("dataSource");
+        }
+        this.db = dataSource;
+    }
+
+    /// Creates the tables when they are missing. Called on first use; call it
+    /// at startup to find a schema problem before the first visitor does.
+    public synchronized void createTables() {
+        if (ready.get()) {
+            return;
+        }
+        try {
+            if (!exists(CONVERSATIONS)) {
+                Dialect d = db.dialect();
+                String id = d.varchar(64) + " NOT NULL PRIMARY KEY";
+                String text = d.columnType(Dialect.TEXT);
+                String big = d.columnType(Dialect.BIGINT);
+                String num = d.columnType(Dialect.INTEGER);
+                db.execute("CREATE TABLE " + CONVERSATIONS + " (id " + id + ", visitor_id "
+                        + d.varchar(64) + ", channel " + d.varchar(16) + ", created_at " + big
+                        + ", visitor_name " + text + ", email " + text + ", status " + d.varchar(16)
+                        + ", human_mode " + num + ", assigned_agent " + text + ", updated_at " + big
+                        + ", push_target " + text + ", unread " + num + ", visitor_seen_at " + big
+                        + ", last_preview " + text + ")", new Object[0]);
+                db.execute("CREATE INDEX " + CONVERSATIONS + "_upd ON " + CONVERSATIONS
+                        + " (updated_at)", new Object[0]);
+            }
+            if (!exists(MESSAGES)) {
+                Dialect d = db.dialect();
+                String text = d.columnType(Dialect.TEXT);
+                db.execute("CREATE TABLE " + MESSAGES + " (id "
+                        + d.generatedKeyColumn(Dialect.BIGINT, "id") + ", conversation_id "
+                        + d.varchar(64) + " NOT NULL, author " + d.varchar(16) + ", author_name "
+                        + text + ", text " + text + ", created_at " + d.columnType(Dialect.BIGINT)
+                        + ", guard_note " + text + ")", new Object[0]);
+                db.execute("CREATE INDEX " + MESSAGES + "_conv ON " + MESSAGES
+                        + " (conversation_id, id)", new Object[0]);
+            }
+            ready.set(true);
+        } catch (IOException e) {
+            throw new IllegalStateException("support tables could not be created: " + e.getMessage(), e);
+        }
+    }
+
+    private boolean exists(String table) {
+        try {
+            db.query("SELECT COUNT(*) FROM " + table + " WHERE 1 = 0", new Object[0]);
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private void ensure() {
+        if (!ready.get()) {
+            createTables();
+        }
+    }
+
+    @Override
+    public void save(SupportConversation c) {
+        ensure();
+        Object[] values = {c.getVisitorId(), c.getChannel(), Long.valueOf(c.getCreatedAt()),
+            c.getVisitorName(), c.getEmail(), c.getStatus().name(),
+            Integer.valueOf(c.isHumanMode() ? 1 : 0), c.getAssignedAgent(),
+            Long.valueOf(c.getUpdatedAt()), c.getPushTarget(), Integer.valueOf(c.getUnreadForAgents()),
+            Long.valueOf(c.getVisitorSeenAt()), c.getLastPreview(), c.getId()};
+        try {
+            int n = db.execute("UPDATE " + CONVERSATIONS + " SET visitor_id = ?, channel = ?,"
+                    + " created_at = ?, visitor_name = ?, email = ?, status = ?, human_mode = ?,"
+                    + " assigned_agent = ?, updated_at = ?, push_target = ?, unread = ?,"
+                    + " visitor_seen_at = ?, last_preview = ? WHERE id = ?", values);
+            if (n == 0) {
+                Object[] insert = new Object[values.length];
+                insert[0] = c.getId();
+                System.arraycopy(values, 0, insert, 1, values.length - 1);
+                db.execute("INSERT INTO " + CONVERSATIONS + " (" + CONVERSATION_COLUMNS
+                        + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", insert);
+            }
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public SupportConversation get(String id) {
+        if (id == null || id.length() == 0 || id.length() > 64) {
+            return null;
+        }
+        ensure();
+        try {
+            Map row = db.queryOne("SELECT " + CONVERSATION_COLUMNS + " FROM " + CONVERSATIONS
+                    + " WHERE id = ?", new Object[] {id});
+            return row == null ? null : conversation(row);
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public List<SupportConversation> list(SupportConversation.Status status, int limit) {
+        ensure();
+        Dialect d = db.dialect();
+        String sql = "SELECT " + CONVERSATION_COLUMNS + " FROM " + CONVERSATIONS
+                + (status == null ? "" : " WHERE status = ?") + " ORDER BY updated_at DESC"
+                + d.limit(Math.max(1, limit), 0, true);
+        try {
+            List rows = db.query(sql, status == null ? new Object[0] : new Object[] {status.name()});
+            List<SupportConversation> out = new ArrayList<SupportConversation>();
+            for (Object r : rows) {
+                if (r instanceof Map) {
+                    out.add(conversation((Map) r));
+                }
+            }
+            return out;
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public SupportMessage append(String conversationId, SupportMessage.Author author,
+            String authorName, String text, long timestamp) {
+        ensure();
+        try {
+            long id = db.insert("INSERT INTO " + MESSAGES + " (conversation_id, author, author_name,"
+                    + " text, created_at) VALUES (?, ?, ?, ?, ?)", new Object[] {conversationId,
+                        author.name(), authorName, text, Long.valueOf(timestamp)}, "id");
+            return new SupportMessage(id, conversationId, author, authorName, text, timestamp);
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public void update(SupportMessage m) {
+        ensure();
+        try {
+            db.execute("UPDATE " + MESSAGES + " SET guard_note = ? WHERE id = ?",
+                    new Object[] {m.getGuardNote(), Long.valueOf(m.getId())});
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public int count(String conversationId) {
+        ensure();
+        try {
+            Map row = db.queryOne("SELECT COUNT(*) AS n FROM " + MESSAGES + " WHERE conversation_id = ?",
+                    new Object[] {conversationId});
+            return (int) number(row == null ? null : value(row, "n"));
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public List<SupportMessage> messages(String conversationId, long afterId) {
+        ensure();
+        return messageQuery("SELECT " + MESSAGE_COLUMNS + " FROM " + MESSAGES
+                + " WHERE conversation_id = ? AND id > ? ORDER BY id", new Object[] {conversationId,
+                    Long.valueOf(afterId)});
+    }
+
+    @Override
+    public List<SupportMessage> messagesAfter(long afterId, int limit) {
+        ensure();
+        return messageQuery("SELECT " + MESSAGE_COLUMNS + " FROM " + MESSAGES + " WHERE id > ?"
+                + " ORDER BY id" + db.dialect().limit(Math.max(1, limit), 0, true),
+                new Object[] {Long.valueOf(afterId)});
+    }
+
+    private List<SupportMessage> messageQuery(String sql, Object[] params) {
+        try {
+            List rows = db.query(sql, params);
+            List<SupportMessage> out = new ArrayList<SupportMessage>();
+            for (Object o : rows) {
+                if (!(o instanceof Map)) {
+                    continue;
+                }
+                Map r = (Map) o;
+                SupportMessage m = new SupportMessage(number(value(r, "id")),
+                        str(value(r, "conversation_id")), author(str(value(r, "author"))),
+                        str(value(r, "author_name")), str(value(r, "text")),
+                        number(value(r, "created_at")));
+                m.setGuardNote(str(value(r, "guard_note")));
+                out.add(m);
+            }
+            return out;
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    private static SupportConversation conversation(Map r) {
+        SupportConversation c = new SupportConversation(str(value(r, "id")),
+                str(value(r, "visitor_id")), str(value(r, "channel")), number(value(r, "created_at")));
+        c.setVisitorName(str(value(r, "visitor_name")));
+        c.setEmail(str(value(r, "email")));
+        c.setStatus(status(str(value(r, "status"))));
+        c.setHumanMode(number(value(r, "human_mode")) != 0);
+        c.setAssignedAgent(str(value(r, "assigned_agent")));
+        c.setUpdatedAt(number(value(r, "updated_at")));
+        c.setPushTarget(str(value(r, "push_target")));
+        c.setUnreadForAgents((int) number(value(r, "unread")));
+        c.setVisitorSeenAt(number(value(r, "visitor_seen_at")));
+        c.setLastPreview(str(value(r, "last_preview")));
+        return c;
+    }
+
+    /// A column by name, whatever case the engine reports it in (Oracle
+    /// answers upper case).
+    static Object value(Map row, String column) {
+        Object v = row.get(column);
+        if (v == null && !row.containsKey(column)) {
+            for (Object e : row.entrySet()) {
+                Map.Entry entry = (Map.Entry) e;
+                Object k = entry.getKey();
+                if (k instanceof String && column.equalsIgnoreCase((String) k)) {
+                    return entry.getValue();
+                }
+            }
+        }
+        return v;
+    }
+
+    private static String str(Object o) {
+        if (o == null) {
+            return null;
+        }
+        String s = o.toString();
+        return s.length() == 0 ? null : s;
+    }
+
+    private static long number(Object o) {
+        if (o instanceof Number) {
+            return ((Number) o).longValue();
+        }
+        if (o instanceof Boolean) {
+            return ((Boolean) o).booleanValue() ? 1 : 0;
+        }
+        if (o == null) {
+            return 0;
+        }
+        try {
+            return Long.parseLong(o.toString().trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private static SupportConversation.Status status(String s) {
+        if ("PENDING".equals(s)) {
+            return SupportConversation.Status.PENDING;
+        }
+        if ("CLOSED".equals(s)) {
+            return SupportConversation.Status.CLOSED;
+        }
+        return SupportConversation.Status.OPEN;
+    }
+
+    private static SupportMessage.Author author(String s) {
+        for (SupportMessage.Author a : SupportMessage.Author.values()) {
+            if (a.name().equals(s)) {
+                return a;
+            }
+        }
+        return SupportMessage.Author.SYSTEM;
+    }
+
+    private static IllegalStateException failure(IOException e) {
+        return new IllegalStateException("the support store could not be reached: " + e.getMessage(), e);
+    }
+}

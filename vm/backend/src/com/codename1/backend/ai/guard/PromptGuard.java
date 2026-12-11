@@ -74,7 +74,7 @@ public final class PromptGuard {
     private final SecureRandom random = new SecureRandom();
 
     /// An empty pipeline; add rules with [#addRule(GuardRule)].
-    public PromptGuard() {
+    public PromptGuard() { // NOPMD UnnecessaryConstructor - the public doc of an empty pipeline
     }
 
     /// The built-in rules: invisible characters, an 8000 character bound,

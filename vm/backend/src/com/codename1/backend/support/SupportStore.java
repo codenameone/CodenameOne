@@ -53,6 +53,12 @@ public interface SupportStore {
     SupportMessage append(String conversationId, SupportMessage.Author author, String authorName,
             String text, long timestamp);
 
+    /// Saves a change to a stored message: its guard note.
+    void update(SupportMessage message);
+
+    /// How many messages a conversation holds.
+    int count(String conversationId);
+
     /// A conversation's messages with an id above `afterId`, oldest first.
     List<SupportMessage> messages(String conversationId, long afterId);
 

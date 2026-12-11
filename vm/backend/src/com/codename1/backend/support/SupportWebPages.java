@@ -65,15 +65,21 @@ final class SupportWebPages {
 
     HttpServer.Response widget(HttpServer.Request request, String method, String rest)
             throws IOException {
-        if (rest.equals("widget.js")) {
+        if ("widget.js".equals(rest)) {
             return new HttpServer.Response(200, "text/javascript; charset=utf-8",
                     utf8(loaderScript())).header("Cache-Control", "public, max-age=300");
         }
         SupportConversation c = service().get(request.param("c"));
-        if (rest.equals("widget") && "GET".equals(method)) {
-            return html(200, widgetPage(c));
+        if ("widget".equals(rest) && "GET".equals(method)) {
+            return framable(html(200, widgetPage(c)));
         }
-        if (rest.equals("widget/start") && "POST".equals(method)) {
+        if ("POST".equals(method)) {
+            HttpServer.Response no = handler.limited(request, "widget/start".equals(rest));
+            if (no != null) {
+                return no;
+            }
+        }
+        if ("widget/start".equals(rest) && "POST".equals(method)) {
             String text = request.param("text");
             if (text == null || text.trim().length() == 0) {
                 return html(400, "");
@@ -87,31 +93,31 @@ final class SupportWebPages {
         if (c == null) {
             return html(404, "<p class=\"note\">This conversation has ended.</p>");
         }
-        if (rest.equals("widget/events") && "GET".equals(method)) {
+        if ("widget/events".equals(rest) && "GET".equals(method)) {
             return htmlStream(request, c);
         }
-        if (rest.equals("widget/extra") && "GET".equals(method)) {
+        if ("widget/extra".equals(rest) && "GET".equals(method)) {
             return html(200, extra(c, null));
         }
         if (!"POST".equals(method)) {
             return html(405, "");
         }
-        if (rest.equals("widget/send")) {
+        if ("widget/send".equals(rest)) {
             String text = request.param("text");
             if (text != null && text.trim().length() > 0) {
                 service().visitorMessage(c, text);
             }
             return html(200, "");
         }
-        if (rest.equals("widget/email")) {
+        if ("widget/email".equals(rest)) {
             boolean ok = service().setEmail(c, request.param("email"));
             return html(200, extra(c, ok ? null : "That doesn't look like an email address."));
         }
-        if (rest.equals("widget/human")) {
+        if ("widget/human".equals(rest)) {
             service().handoff(c, "The visitor asked for a person.");
             return html(200, extra(c, null));
         }
-        if (rest.equals("widget/transcript")) {
+        if ("widget/transcript".equals(rest)) {
             boolean ok = service().emailTranscript(c, c.getEmail());
             return html(200, extra(c, ok ? "We emailed you the transcript."
                     : "Leave your email address first."));
@@ -222,25 +228,39 @@ final class SupportWebPages {
 
     private HttpServer.Response htmlStream(HttpServer.Request request, final SupportConversation c) {
         final long start = SupportHandler.after(request);
+        final long life = handler.getStreamMillis();
+        final long poll = handler.getPollMillis();
         return Sse.stream(request, new Sse.Producer() {
             @Override
             public void produce(Sse.Events events) throws IOException {
                 long last = start;
-                long until = System.currentTimeMillis() + 5 * 60000L;
-                int idle = 0;
+                String resume = events.lastEventId();
+                if (resume != null) {
+                    // EventSource reconnects to the same URL after the stream
+                    // ends; without this every message since the page loaded
+                    // would arrive again.
+                    try {
+                        last = Math.max(last, Long.parseLong(resume));
+                    } catch (NumberFormatException e) {
+                        // keep the query's position
+                    }
+                }
+                long until = System.currentTimeMillis() + life;
+                long idle = 0;
                 while (System.currentTimeMillis() < until) {
                     for (SupportMessage m : service().visitorMessages(c, last)) {
                         events.event("message").id(String.valueOf(m.getId())).data(messageHtml(m));
                         last = m.getId();
                         idle = 0;
                     }
-                    if (++idle > 35) {
+                    idle += poll;
+                    if (idle >= 15000) {
                         events.ping();
                         idle = 0;
                     }
                     try {
                         // never Object.wait: see SupportHandler.stream
-                        Thread.sleep(400);
+                        Thread.sleep(poll);
                     } catch (InterruptedException e) {
                         return;
                     }
@@ -273,7 +293,16 @@ final class SupportWebPages {
 
     HttpServer.Response admin(HttpServer.Request request, String method, String rest)
             throws IOException {
-        if (rest.equals("admin/login") && "POST".equals(method)) {
+        return unframable(adminRoute(request, method, rest));
+    }
+
+    private HttpServer.Response adminRoute(HttpServer.Request request, String method, String rest)
+            throws IOException {
+        if ("admin/login".equals(rest) && "POST".equals(method)) {
+            HttpServer.Response no = handler.limited(request, true);
+            if (no != null) {
+                return no;
+            }
             String agent = handler.agentForToken(request.param("token"));
             if (agent == null) {
                 return html(401, loginPage("That token is not valid."));
@@ -286,7 +315,7 @@ final class SupportWebPages {
         }
         String agent = handler.agentFromSession(request);
         if (agent == null) {
-            return html(rest.equals("admin") ? 200 : 401, loginPage(null));
+            return html("admin".equals(rest) ? 200 : 401, loginPage(null));
         }
         HttpSession session = request.getSession(false);
         if ("POST".equals(method)) {
@@ -296,15 +325,15 @@ final class SupportWebPages {
                     || !SupportHandler.constantTimeEquals((String) expected, got)) {
                 return html(403, "<p>Session expired; reload the page.</p>");
             }
-            if (rest.equals("admin/logout")) {
+            if ("admin/logout".equals(rest)) {
                 session.invalidate();
                 return HttpServer.Response.text(200, "").header("HX-Redirect", p() + "/admin");
             }
         }
-        if (rest.equals("admin")) {
+        if ("admin".equals(rest)) {
             return html(200, adminPage(agent, (String) session.getAttribute(CSRF)));
         }
-        if (rest.equals("admin/list")) {
+        if ("admin/list".equals(rest)) {
             return html(200, adminList(request.param("status")));
         }
         if (!rest.startsWith("admin/c/")) {
@@ -384,7 +413,7 @@ final class SupportWebPages {
             b.append("<p class=\"empty\">No conversations.</p>");
         }
         for (SupportConversation c : list) {
-            b.append("<a class=\"item ").append(c.getStatus().name().equals("PENDING") ? "pending" : "")
+            b.append("<a class=\"item ").append("PENDING".equals(c.getStatus().name()) ? "pending" : "")
                     .append("\" hx-get=\"").append(p()).append("/admin/c/").append(c.getId())
                     .append("\" hx-target=\"#conv\"><strong>").append(esc(who(c))).append("</strong>");
             if (c.getUnreadForAgents() > 0) {
@@ -531,6 +560,15 @@ final class SupportWebPages {
             + "#conv form.send{flex-wrap:wrap}#conv textarea{min-height:60px;width:100%}"
             + "@media (max-width:700px){.panes{flex-direction:column}nav{width:auto;max-height:40vh;"
             + "border-right:0;border-bottom:1px solid var(--line)}}";
+
+    private HttpServer.Response framable(HttpServer.Response r) {
+        return r.header("Content-Security-Policy", "frame-ancestors " + handler.getFrameAncestors());
+    }
+
+    private static HttpServer.Response unframable(HttpServer.Response r) {
+        return r.header("X-Frame-Options", "DENY")
+                .header("Content-Security-Policy", "frame-ancestors 'none'");
+    }
 
     private HttpServer.Response html(int status, String body) throws UnsupportedEncodingException {
         return new HttpServer.Response(status, HTML, utf8(body)).header("Cache-Control", "no-store");

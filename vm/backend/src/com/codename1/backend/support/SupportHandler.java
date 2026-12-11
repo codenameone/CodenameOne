@@ -26,6 +26,8 @@ import com.codename1.backend.HttpServer;
 import com.codename1.backend.HttpSession;
 import com.codename1.backend.Json;
 import com.codename1.backend.Sse;
+import com.codename1.backend.security.ratelimit.InMemoryRateLimiter;
+import com.codename1.backend.security.ratelimit.RateLimiter;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -82,6 +84,9 @@ public class SupportHandler implements HttpServer.Handler {
     private final SupportWebPages pages;
     private long streamMillis = 5 * 60000L;
     private long pollMillis = 400;
+    private RateLimiter startLimit = new InMemoryRateLimiter(20, 3600);
+    private RateLimiter postLimit = new InMemoryRateLimiter(30, 60);
+    private String frameAncestors = "*";
 
     /// A handler.
     ///
@@ -133,6 +138,55 @@ public class SupportHandler implements HttpServer.Handler {
         return this;
     }
 
+    /// Limits the public routes by client address: `starts` for new
+    /// conversations (20 an hour by default) and `posts` for every other write
+    /// (30 a minute). Each visitor message can cost a model call, so these are
+    /// what keep an anonymous endpoint from running up the bill. Behind a
+    /// proxy, configure the server's forwarded-address handling so the
+    /// address is the client's.
+    public SupportHandler setRateLimits(RateLimiter starts, RateLimiter posts) {
+        if (starts == null || posts == null) {
+            throw new NullPointerException("limiters");
+        }
+        startLimit = starts;
+        postLimit = posts;
+        return this;
+    }
+
+    /// The pages allowed to frame the web widget, as a CSP `frame-ancestors`
+    /// source list: `*` by default, or for instance
+    /// `https://www.acme.example`. The agents' inbox can never be framed.
+    public SupportHandler setFrameAncestors(String sources) {
+        frameAncestors = sources == null || sources.trim().length() == 0 ? "'none'" : sources.trim();
+        return this;
+    }
+
+    long getStreamMillis() {
+        return streamMillis;
+    }
+
+    long getPollMillis() {
+        return pollMillis;
+    }
+
+    String getFrameAncestors() {
+        return frameAncestors;
+    }
+
+    /// Takes a permit for a public write; null when allowed, else the 429.
+    HttpServer.Response limited(HttpServer.Request request, boolean start) {
+        RateLimiter l = start ? startLimit : postLimit;
+        String key = request.getRemoteAddress();
+        if (key == null) {
+            key = "unknown";
+        }
+        if (l.tryAcquire(key)) {
+            return null;
+        }
+        return HttpServer.Response.text(429, "Too many requests; try again shortly.")
+                .header("Retry-After", String.valueOf(Math.max(1, l.retryAfterSeconds(key))));
+    }
+
     /// The desk.
     public SupportService getService() {
         return service;
@@ -153,6 +207,24 @@ public class SupportHandler implements HttpServer.Handler {
         }
         String rest = path.substring(prefix.length() + 1);
         String method = request.getMethod();
+        try {
+            return route(request, method, rest);
+        } catch (BadRequest e) {
+            return request.respondJson(400, error(e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return request.respondJson(400, error(e.getMessage()));
+        }
+    }
+
+    /// A request body that is not a JSON object.
+    static final class BadRequest extends RuntimeException {
+        BadRequest(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    private HttpServer.Response route(HttpServer.Request request, String method, String rest)
+            throws Exception {
         if (rest.startsWith("api/")) {
             return visitorApi(request, method, rest.substring(4));
         }
@@ -163,10 +235,10 @@ public class SupportHandler implements HttpServer.Handler {
             }
             return agentApi(request, method, rest.substring(6), agent);
         }
-        if (rest.equals("widget.js") || rest.equals("widget") || rest.startsWith("widget/")) {
+        if ("widget.js".equals(rest) || "widget".equals(rest) || rest.startsWith("widget/")) {
             return pages.widget(request, method, rest);
         }
-        if (rest.equals("admin") || rest.startsWith("admin/")) {
+        if ("admin".equals(rest) || rest.startsWith("admin/")) {
             return pages.admin(request, method, rest);
         }
         return null;
@@ -176,7 +248,13 @@ public class SupportHandler implements HttpServer.Handler {
 
     private HttpServer.Response visitorApi(HttpServer.Request request, String method, String rest)
             throws IOException {
-        if (rest.equals("conversations") && "POST".equals(method)) {
+        if ("POST".equals(method)) {
+            HttpServer.Response no = limited(request, "conversations".equals(rest));
+            if (no != null) {
+                return no;
+            }
+        }
+        if ("conversations".equals(rest) && "POST".equals(method)) {
             Map body = body(request);
             SupportConversation c = service.start(str(body, "visitorId"), str(body, "name"),
                     str(body, "email"), "web".equals(str(body, "channel")) ? "web" : "app");
@@ -243,7 +321,7 @@ public class SupportHandler implements HttpServer.Handler {
 
     private HttpServer.Response agentApi(HttpServer.Request request, String method, String rest,
             String agent) throws IOException {
-        if (rest.equals("conversations") && "GET".equals(method)) {
+        if ("conversations".equals(rest) && "GET".equals(method)) {
             SupportConversation.Status status = status(request.queryParam("status"));
             List<Object> list = new ArrayList<Object>();
             for (SupportConversation c : service.inbox(status, 200)) {
@@ -254,17 +332,17 @@ public class SupportHandler implements HttpServer.Handler {
             out.put("agent", agent);
             return request.respondJson(200, out);
         }
-        if (rest.equals("events") && "GET".equals(method)) {
+        if ("events".equals(rest) && "GET".equals(method)) {
             return stream(request, null, true);
         }
-        if (rest.equals("devices") && "POST".equals(method)) {
+        if ("devices".equals(rest) && "POST".equals(method)) {
             String key = str(body(request), "deviceKey");
             if (key != null && service.getNotifier() instanceof MailAndPushNotifier) {
                 ((MailAndPushNotifier) service.getNotifier()).addAgentDevice(key);
             }
             return request.respondJson(200, ok());
         }
-        if (rest.equals("knowledge") && "POST".equals(method)) {
+        if ("knowledge".equals(rest) && "POST".equals(method)) {
             Map body = body(request);
             SupportAi ai = service.getAssistant();
             if (ai == null || ai.getKnowledgeBase() == null) {
@@ -418,6 +496,9 @@ public class SupportHandler implements HttpServer.Handler {
     }
 
     static boolean constantTimeEquals(String a, String b) {
+        if (a == null || b == null || a.length() == 0 || b.length() == 0) {
+            return false;
+        }
         int diff = a.length() ^ b.length();
         for (int i = 0; i < a.length(); i++) {
             diff |= a.charAt(i) ^ b.charAt(i % Math.max(1, b.length()));
@@ -425,12 +506,16 @@ public class SupportHandler implements HttpServer.Handler {
         return diff == 0;
     }
 
-    static Map body(HttpServer.Request request) throws IOException {
+    static Map body(HttpServer.Request request) {
         String b = request.getBody();
         if (b == null || b.trim().length() == 0) {
             return new HashMap();
         }
-        return Json.parseObject(b);
+        try {
+            return Json.parseObject(b);
+        } catch (IOException e) {
+            throw new BadRequest("the body is not a JSON object", e);
+        }
     }
 
     static String str(Map body, String key) {
@@ -454,13 +539,13 @@ public class SupportHandler implements HttpServer.Handler {
         if (s == null || s.length() == 0 || "all".equals(s)) {
             return null;
         }
-        if (s.equalsIgnoreCase("open")) {
+        if ("open".equalsIgnoreCase(s)) {
             return SupportConversation.Status.OPEN;
         }
-        if (s.equalsIgnoreCase("pending")) {
+        if ("pending".equalsIgnoreCase(s)) {
             return SupportConversation.Status.PENDING;
         }
-        if (s.equalsIgnoreCase("closed")) {
+        if ("closed".equalsIgnoreCase(s)) {
             return SupportConversation.Status.CLOSED;
         }
         return null;
@@ -522,8 +607,8 @@ public class SupportHandler implements HttpServer.Handler {
         o.put("name", c.getVisitorName());
         o.put("email", c.getEmail());
         o.put("channel", c.getChannel());
-        o.put("status", c.getStatus().name().equals("OPEN") ? "open"
-                : c.getStatus().name().equals("PENDING") ? "pending" : "closed");
+        o.put("status", "OPEN".equals(c.getStatus().name()) ? "open"
+                : "PENDING".equals(c.getStatus().name()) ? "pending" : "closed");
         o.put("human", Boolean.valueOf(c.isHumanMode()));
         o.put("assigned", c.getAssignedAgent());
         o.put("unread", Integer.valueOf(c.getUnreadForAgents()));
