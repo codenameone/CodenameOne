@@ -233,7 +233,30 @@ public class ThreeToCn1 {
         // Renames.
         s = s.replaceAll("new\\s+Mesh\\s*\\(", "new MeshNode(");
         s = s.replaceAll("([\"'])#([0-9a-fA-F]{6})\\1", "0x$2");
-        s = s.replaceAll("new\\s+Color\\s*\\(\\s*(0x[0-9a-fA-F]+)\\s*\\)", "$1");
+        // A Color held in a variable keeps its methods (lerp, setHSL); one
+        // passed straight to a field or constructor is just the int.
+        s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*new\\s+Color\\s*\\(", "Color $1 = new Color(");
+        s = s.replaceAll("(?<!= )new\\s+Color\\s*\\(\\s*(0x[0-9a-fA-F]+)\\s*\\)", "$1");
+        // material.color.set(x) -> material.color = x (colors are int fields)
+        s = s.replaceAll("\\.(color|emissive)\\.set(?:Hex)?\\s*\\(([^()]*)\\)", ".$1 = $2");
+        // userData is a Map<String, Object>
+        s = s.replaceAll("\\.userData\\.(\\w+)\\s*=(?!=)\\s*([^;]+);", ".userData.put(\"$1\", $2);");
+        s = s.replaceAll("\\.userData\\.(?!put\\b|get\\b)(\\w+)\\b", ".userData.get(\"$1\") /* TODO(three-port): cast after an instanceof check */");
+        // Renderer settings and the composer chain map to the scene.
+        s = s.replaceAll("(?m)^(\\s*)\\w+\\.toneMapping\\s*=[^;]*;",
+                "$1scene.environment = new com.codename1.gpu.Environment().setToneMapping(true); // ACES");
+        s = s.replaceAll("(?m)^(\\s*)\\w+\\.(?:shadowMap\\.enabled|outputColorSpace|toneMappingExposure)\\s*=[^;]*;\\s*$",
+                "$1// three.js renderer setting with nothing to set here");
+        s = s.replaceAll("(?m)^(\\s*).*\\bnew\\s+EffectComposer\\b.*$",
+                "$1scene.postProcessing = new com.codename1.gpu.PostProcess(); // the view draws the chain; no composer");
+        s = s.replaceAll("(?m)^(\\s*)\\w+\\.addPass\\s*\\(\\s*new\\s+RenderPass\\b.*$", "");
+        s = s.replaceAll("(?m)^(\\s*)\\w+\\.addPass\\s*\\(\\s*new\\s+UnrealBloomPass\\s*\\([^,]*\\([^)]*\\)\\s*,\\s*([^,]+),\\s*([^,]+),\\s*([^)]+)\\)\\s*\\)\\s*;",
+                "$1scene.postProcessing.setBloom($4, $2); // threshold, strength; no radius ($3)");
+        s = s.replaceAll("(?m)^(\\s*)\\w+\\.addPass\\s*\\(.*$",
+                "$1// TODO(three-port): map this pass to a PostProcess setting, see three-parity.md\n$0");
+        s = s.replaceAll("\\b\\w+\\.render\\s*\\(\\s*\\)\\s*;", "");
+        s = s.replaceAll("(?m)^(\\s*)(.*\\b(?:setAttribute|BufferAttribute)\\b.*)$",
+                "$1// TODO(three-port): geometry.setPositions(float[]) / setNormals / setUvs / setIndex; no per-vertex colors\n$1$2");
         s = s.replaceAll("new\\s+Fog\\s*\\(\\s*([^,]+),\\s*([^,]+),\\s*([^)]+)\\)", "new FogExp2($1, 1.5f / ($3))");
         // three.js `a.copy(b)` writes b into a; here that is copyFrom, and
         // copy() with no argument is clone() for vectors, colors and quaternions.
@@ -407,7 +430,7 @@ public class ThreeToCn1 {
     private static String declarations(String s) {
         // Loop counters first, or the numeric rule below types them float.
         s = s.replaceAll("for\\s*\\(\\s*(?:let|var)\\s+(\\w+)\\s*=", "for (int $1 =");
-        s = s.replaceAll("for\\s*\\(\\s*(?:const|let|var)\\s+(\\w+)\\s+of\\s+", "for (var $1 : ");
+        s = s.replaceAll("for\\s*\\(\\s*(?:const|let|var)\\s+(\\w+)\\s+of\\s+", "for (Object $1 : /* TODO(three-port): element type */ ");
         // Typed arrays are Java arrays; a JS array of objects is a List.
         s = s.replaceAll("new\\s+Float32Array\\s*\\(", "new float[");
         s = s.replaceAll("new\\s+(?:Uint16Array|Uint32Array|Int32Array)\\s*\\(", "new int[");
@@ -417,11 +440,14 @@ public class ThreeToCn1 {
         // const x = new Foo(...)  ->  Foo x = new Foo(...)
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*new\\s+(\\w+)\\b", "$2 $1 = new $2");
         // const x = 1.5 / -2 / expression with numbers only -> float
+        s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*(-?[0-9]+\\s*;)", "int $1 = $2");
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*(-?[0-9][0-9.]*\\s*;)", "float $1 = $2");
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*(true|false)\\s*;", "boolean $1 = $2;");
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*(['\"])", "String $1 = $2");
         s = s.replaceAll("\\b(?:const|let|var)\\s+(\\w+)\\s*=\\s*\\[\\s*\\]", "java.util.List<Object> $1 = new java.util.ArrayList<>()");
-        s = s.replaceAll("\\b(?:const|let)\\s+(\\w+)\\s*=", "var $1 = /* TODO(three-port): check type */");
+        // Arithmetic on numbers and Math calls is a float.
+        s = s.replaceAll("\\b(?:const|let)\\s+(\\w+)\\s*=\\s*([-\\w.()*+/% ]*(?:\\d|Math\\.|PI)[-\\w.()*+/% ]*;)", "float $1 = $2");
+        s = s.replaceAll("\\b(?:const|let)\\s+(\\w+)\\s*=", "Object $1 = /* TODO(three-port): give it its type */");
         return s;
     }
 

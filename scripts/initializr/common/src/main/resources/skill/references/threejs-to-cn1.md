@@ -37,7 +37,8 @@ JavaScript and desktop.
 | `side: THREE.DoubleSide` | `side = SceneMaterial.DOUBLE_SIDE` |
 | `blending: THREE.AdditiveBlending` | `additive = true` |
 | `transparent: true, opacity: 0.5` | the same two fields |
-| `new THREE.WebGLRenderer()` + `setSize` + `appendChild` | `SceneView view = new SceneView(scene, camera)`; add it to a form; it resizes itself |
+| `new THREE.WebGLRenderer()` + `setSize` + `appendChild` | `SceneView view = new SceneView(scene, camera)`; `Form f = new Form("Title", new BorderLayout()); f.add(BorderLayout.CENTER, view); f.show();` -- it resizes itself |
+| `material.color.set(0xffcc00)`, `material.color.setHex(...)` | `material.color = 0xffcc00` -- `color` and `emissive` are int fields |
 | `renderer.setAnimationLoop(animate)` / `requestAnimationFrame` | `view.setAnimationLoop(time -> { ... })`; **time is seconds**, not milliseconds |
 | `new THREE.Clock()`, `clock.getDelta()` | the same |
 | `new OrbitControls(camera, renderer.domElement)` | `OrbitControls controls = view.enableOrbitControls()`; the view calls `update()` |
@@ -60,9 +61,9 @@ JavaScript and desktop.
 | `raycaster.setFromCamera(pointer, camera)` | `raycaster.setFromCamera(x, y, camera)`: two floats in NDC (-1..1), computed from the view's pointer coordinates |
 | `raycaster.intersectObjects(list)` / `intersectObject(obj, true)` | the same; hits are nearest first, `hit.object` is already a `MeshNode`, `hit.instanceId` names the instance of an `InstancedMesh` |
 | `pointerdown` / `click` / drag listeners | `view.addPointerPressedListener` / `addPointerDraggedListener`; keep the work tiny, see threading |
-| `pointermove` for hover | override `pointerHover(int[] x, int[] y)` in an anonymous `SceneView` subclass (mouse and trackpad); touch screens have no hover, so also listen to drags |
+| `pointermove` for hover | override `public void pointerHover(int[] x, int[] y)` (call `super`; `x[0]`, `y[0]` are absolute screen coordinates, subtract `getAbsoluteX()`/`getAbsoluteY()`) in an anonymous `SceneView` subclass (mouse and trackpad); touch screens have no hover, so also listen to drags |
 | `obj.userData.foo = v` | `userData` is a `Map<String, Object>`: `put("foo", v)`. For per-frame numbers keep a parallel `float[]` or a subclass field instead of boxing every frame |
-| `vertexColors: true` (per point or per vertex color) | not supported. For particles use an `InstancedMesh` of small quads or boxes with `setColorAt` per instance; or split a `Points` cloud into a few `Points`, one color band each |
+| `vertexColors: true` (per point or per vertex color) | not supported. For particles use an `InstancedMesh` of small boxes with `setMatrixAt(i, Matrix4.translation(x, y, z))` and `setColorAt(i, rgb)` per instance (sizes are then in world units, not pixels); or split a `Points` cloud into a few `Points`, one color band each |
 | `renderer.toneMapping = THREE.ACESFilmicToneMapping` | `scene.environment = new Environment().setToneMapping(true)` (ACES; the only curve). `scene.environment` starts null |
 | `EffectComposer` + `RenderPass` + `UnrealBloomPass(res, strength, radius, threshold)` | `scene.postProcessing = new PostProcess().setBloom(threshold, strength)`; there is no radius and no composer to render -- the view draws the chain |
 | `geometry.dispose()`, `material.dispose()` | the same, from any thread; a material frees the textures it uploaded from images. GPU objects are freed with the device too |
@@ -71,6 +72,8 @@ JavaScript and desktop.
 
 ## JavaScript -> Java pitfalls
 
+- **Integer division truncates.** `(i % 3) / 3` is 0 in Java when `i` is an
+  `int`; write `(i % 3) / 3f`.
 - **Every number is a `float`.** `0.5` is a `double` in Java and does not
   assign to a `float` field: write `0.5f`. `Math.*` returns `double`; cast.
 - **`Math.atan2`, `asin`, `acos`, `atan`, `pow`, `exp` and `log` are not on
