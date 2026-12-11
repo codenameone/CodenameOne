@@ -634,6 +634,14 @@ void CN1MacHostSetWindowUndecorated(BOOL undecorated) {
         if (w == nil) {
             return;
         }
+        // The frame is what setFrameAutosaveName saves and restores, so it must come
+        // out of a chrome change exactly as it went in. Adding or removing the full
+        // size content view and the unified toolbar makes AppKit keep the CONTENT
+        // rectangle and move the frame by the title bar/toolbar difference instead:
+        // every launch restored the saved frame, the custom title bar then took
+        // 32pt off it, and that smaller frame was saved again (685, 653, 621...).
+        NSRect frameBefore = w.frame;
+        BOOL keepFrame = (w.styleMask & NSWindowStyleMaskFullScreen) == 0;
         if (undecorated) {
             // Full size content rather than a borderless window: the title bar
             // goes away and the traffic lights stay, which is what a desktop
@@ -684,6 +692,9 @@ void CN1MacHostSetWindowUndecorated(BOOL undecorated) {
             if ([view isKindOfClass:[METALView class]]) {
                 ((METALView *)view).cn1TitleBarRegions = nil;
             }
+        }
+        if (keepFrame && !NSEqualRects(w.frame, frameBefore)) {
+            [w setFrame:frameBefore display:YES];
         }
     });
 }

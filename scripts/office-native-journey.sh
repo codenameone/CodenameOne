@@ -46,7 +46,15 @@ if [ -d "$APP" ]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $JID" "$plist"
   codesign --force --deep --sign - "$APP" >/dev/null 2>&1
   while security delete-generic-password -s "$JID" >/dev/null 2>&1; do :; done
+  # Every launch restores the main window's saved frame and saves it again on quit, so
+  # the size one launch leaves must be the size the next one leaves: a chrome change that
+  # moved the frame once made the window 32pt shorter on every launch.
+  defaults delete "$JID" "NSWindow Frame CN1MainWindow" >/dev/null 2>&1
 fi
+saved_size() { # width x height of the saved main window frame, empty when none
+  [ -n "${JID:-}" ] || return 0
+  defaults read "$JID" "NSWindow Frame CN1MainWindow" 2>/dev/null | awk '{print $3 "x" $4}'
+}
 
 launch() { # $1 script; runs the app until it quits or the timeout passes
   local script="$1" pid
@@ -83,6 +91,7 @@ launch() { # $1 script; runs the app until it quits or the timeout passes
 FAILED=0
 ROWS=""
 n=0
+PREV_SIZE=""
 for spec in "$@"; do
   n=$((n + 1))
   rw=0; file="$spec"
@@ -115,6 +124,19 @@ for spec in "$@"; do
   launch "$script"
   report="$dir/report.txt"
   label="$(printf '%.38s' "$base")"
+  size="$(saved_size)"
+  if [ -n "${JID:-}" ]; then
+    h="${size#*x}"; h="${h%%.*}"
+    if [ -z "$size" ] || [ "${h:-0}" -lt 400 ]; then
+      FAILED=1; v=FAIL
+    elif [ -n "$PREV_SIZE" ] && [ "$size" != "$PREV_SIZE" ]; then
+      FAILED=1; v=FAIL
+    else
+      v=PASS
+    fi
+    ROWS="$ROWS$(printf '%-38s  %-20s %-4s %s' "$label" "window-size-kept" "$v" "${PREV_SIZE:-first} -> ${size:-none}")\n"
+    PREV_SIZE="$size"
+  fi
   if [ ! -s "$report" ]; then
     FAILED=1
     ROWS="$ROWS$(printf '%-38s  %-20s %s' "$label" "report" "FAIL no report ($(tail -1 "$script.log" 2>/dev/null))")\n"
