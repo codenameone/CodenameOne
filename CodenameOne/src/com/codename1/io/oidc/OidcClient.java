@@ -1085,7 +1085,8 @@ public final class OidcClient {
         if (tokens != null) {
             // Zero-tap sign-in restoration: a no-op unless the app set a
             // RestoreCredentials server, and cheap once this install has its key.
-            com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(true);
+            com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(true,
+                    tokens.getSubject());
         }
         if (tokenListener != null) {
             tokenListener.tokensChanged(tokens);

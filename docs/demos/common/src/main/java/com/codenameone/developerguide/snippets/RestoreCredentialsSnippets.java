@@ -22,7 +22,6 @@
  */
 package com.codenameone.developerguide.snippets;
 
-import com.codename1.io.Preferences;
 import com.codename1.io.rest.Rest;
 import com.codename1.io.webauthn.RestoreCredentials;
 import com.codename1.system.Lifecycle;
@@ -57,14 +56,16 @@ public class RestoreCredentialsSnippets {
             if (!firstLaunch) {
                 return;
             }
-            if (Preferences.get("signedIn", false)) {
+            // Blocking is allowed in onReady. A local flag would not do here:
+            // Android's backup copies it to the new device.
+            if (Rest.get(SERVER + "/api/me").getAsJsonMap().getResponseCode() == 200) {
                 showNotes();
                 return;
             }
             // A new device: sign the user in from the old device's restore key.
+            // restore() answers false, never an error, when it cannot.
             RestoreCredentials.restore().ready(restored -> {
                 if (restored) {
-                    Preferences.set("signedIn", true);
                     showNotes();
                 } else {
                     showSignIn();
@@ -77,7 +78,6 @@ public class RestoreCredentialsSnippets {
             Button signIn = new Button("Sign in");
             signIn.addActionListener(e -> {
                 // ... your own sign-in, and when it succeeds:
-                Preferences.set("signedIn", true);
                 RestoreCredentials.signedIn();
                 showNotes();
             });
@@ -89,7 +89,6 @@ public class RestoreCredentialsSnippets {
             Form f = new Form("Notes", BoxLayout.y());
             Button signOut = new Button("Sign out");
             signOut.addActionListener(e -> {
-                Preferences.set("signedIn", false);
                 RestoreCredentials.signedOut();
                 showSignIn();
             });

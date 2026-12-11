@@ -487,4 +487,14 @@ class AndroidGradleBuilderVersionTest {
         newlined.setVersion("1.0\n2.0");
         assertThrows(BuildException.class, () -> AndroidGradleBuilder.gradleVersionName(newlined));
     }
+
+    @Test
+    void credentialsSixAndLaterRaiseTheMinimumSdk() {
+        assertTrue(AndroidGradleBuilder.credentialsNeedsSdk23("1.6.0"));
+        assertTrue(AndroidGradleBuilder.credentialsNeedsSdk23("1.7.0-alpha01"));
+        assertTrue(AndroidGradleBuilder.credentialsNeedsSdk23("2.0.0"));
+        assertTrue(AndroidGradleBuilder.credentialsNeedsSdk23("latest"));
+        assertFalse(AndroidGradleBuilder.credentialsNeedsSdk23("1.5.0"));
+        assertFalse(AndroidGradleBuilder.credentialsNeedsSdk23("1.3.0"));
+    }
 }

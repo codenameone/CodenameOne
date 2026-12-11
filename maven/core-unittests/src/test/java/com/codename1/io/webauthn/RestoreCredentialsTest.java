@@ -52,6 +52,7 @@ public class RestoreCredentialsTest extends UITestBase {
         final List<String> calls = new ArrayList<String>();
         boolean supported = true;
         boolean recorded;
+        boolean clearFails;
         String key;
 
         public boolean isSupported() {
@@ -81,8 +82,11 @@ public class RestoreCredentialsTest extends UITestBase {
             return key == null ? null : "assertion";
         }
 
-        public synchronized void clearRestoreKey() {
+        public synchronized void clearRestoreKey() throws WebAuthnException {
             calls.add("clear");
+            if (clearFails) {
+                throw new WebAuthnException(WebAuthnException.TRANSPORT_ERROR, "clear failed");
+            }
             key = null;
         }
 
@@ -99,6 +103,7 @@ public class RestoreCredentialsTest extends UITestBase {
     static final class FakeServer implements RestoreCredentials.Server {
         final List<String> calls = new ArrayList<String>();
         boolean accepts = true;
+        boolean offline;
 
         public synchronized String creationOptions() {
             calls.add("creationOptions");
@@ -109,8 +114,11 @@ public class RestoreCredentialsTest extends UITestBase {
             calls.add("register " + json);
         }
 
-        public synchronized String requestOptions() {
+        public synchronized String requestOptions() throws IOException {
             calls.add("requestOptions");
+            if (offline) {
+                throw new IOException("no network");
+            }
             return "request-options";
         }
 
@@ -127,6 +135,7 @@ public class RestoreCredentialsTest extends UITestBase {
     public void install() {
         device = new FakeDevice();
         server = new FakeServer();
+        com.codename1.io.Preferences.delete("cn1.restoreKey.user");
         WebAuthnClient.setProvider(device);
         RestoreCredentials.setServer(server);
         RestoreCredentials.setCloudBackup(true);
@@ -191,6 +200,33 @@ public class RestoreCredentialsTest extends UITestBase {
         assertTrue(device.calls.contains("clear"));
         // So the next sign-in makes a key again.
         assertTrue(await(RestoreCredentials.signedIn()));
+    }
+
+    @Test
+    public void noNetworkIsASignedOutLaunchAndKeepsTheKey() throws Exception {
+        device.key = "old";
+        server.offline = true;
+        assertFalse(await(RestoreCredentials.restore()));
+        assertFalse(device.calls.contains("clear"));
+    }
+
+    @Test
+    public void anotherUserGetsAKeyOfTheirOwn() throws Exception {
+        assertTrue(await(RestoreCredentials.signedIn("alice")));
+        assertFalse(await(RestoreCredentials.signedIn("alice")));
+        // Bob signs in without Alice signing out: Alice's key must go.
+        assertTrue(await(RestoreCredentials.signedIn("bob")));
+        assertEquals(2, java.util.Collections.frequency(server.calls, "creationOptions"));
+        assertTrue(device.calls.contains("clear"));
+        assertFalse(await(RestoreCredentials.signedIn("bob")));
+    }
+
+    @Test
+    public void aFailedClearKeepsTheMarkerSoSignOutTriesAgain() throws Exception {
+        await(RestoreCredentials.signedIn());
+        device.clearFails = true;
+        awaitError(RestoreCredentials.signedOut());
+        assertTrue(device.recorded);
     }
 
     @Test

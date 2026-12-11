@@ -430,7 +430,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/R
 
 Restore in `onReady(boolean)`, not in `start()` or `runApp()`. `Lifecycle` calls `onReady` as a task of its own after `start()` has returned (see <<LifecycleNoBlocking>>), so the first form is already on screen and the answer can replace it with the signed-in form or the sign-in form. Only the first launch needs it: on a resume, `firstLaunch` is `false` and the user is still signed in, or isn't, exactly as before.
 
-Skip the restore when the app already has a session. A user who signed in a minute ago doesn't need restoring, and a restore every launch costs the server two requests for nothing. Pick what fits the app for the check: a stored token, a session cookie, or a flag your sign-in code keeps.
+Skip the restore when the app already has a session. A user who signed in a minute ago doesn't need restoring, and a restore every launch costs the server two requests for nothing. Ask the server, as the example does, or check a stored token the server still accepts. Don't trust a flag in `Preferences` or `Storage` alone: Android's backup copies app data to the new device, so the flag says signed in there too while the server session it stood for stayed behind.
 
 `restore()` never blocks and never shows anything. It answers `true` once the server has signed the user in, and `false` in every other case: no restore key on the device, no network, a key the server refused, or a platform with no restore keys. Treat `false` the way you treat a user who never signed in. A key the server refuses, because the user was deleted or the key revoked, is deleted from the device so the next launch doesn't try it again.
 
@@ -438,7 +438,9 @@ Skip the restore when the app already has a session. A user who signed in a minu
 
 Call `RestoreCredentials.signedIn()` after your own sign-in succeeds and `RestoreCredentials.signedOut()` when the user signs out. The first `signedIn()` on an installation makes the key; every later one returns at once without contacting the server, because a marker in Android's no-backup directory records that this installation already has a key. The marker isn't backed up, so a restored installation makes a key of its own.
 
-These sign-in APIs make both calls for you, so an app built on them sets the server and restores, and nothing else:
+When another account can sign in without a sign-out in between, call `signedIn(userId)` with a stable id of the user, such as the subject of an ID token. A key made for a different user is then deleted and a new one made, so the next device restores the user who's signed in now, not the one before.
+
+These sign-in APIs make the calls for you, the last two with the user's id:
 
 [cols="1,1,1",options="header"]
 |===
@@ -449,6 +451,11 @@ These sign-in APIs make both calls for you, so an app built on them sets the ser
 |===
 
 Until the app calls `setServer`, these calls do nothing at all, so an app that doesn't use restore keys sees no change in behaviour and makes no extra requests.
+
+The calls only time the key. Two things remain the app's, because a restore key signs the user in to _your server_, not to Google, Facebook, Firebase or an identity provider:
+
+* The server must know who's signed in when the key is made. A Codename One backend knows it from its own session, so `backend(url)` works when the user signed in to that backend. When the user signed in somewhere else, send proof of it with each request, for example the ID token with `header("Authorization", "Bearer " + idToken)`, and have the server accept it there.
+* After a restore the app is signed in to your server only. If the app also needs a session with the identity provider, the server has to issue one, for example new tokens from a Codename One backend acting as the OpenID provider, or a Firebase custom token the app exchanges itself. An app whose server is only the identity provider's has nothing to restore into, and needs a server of its own for this.
 
 ==== Which devices have it
 
@@ -499,7 +506,7 @@ Every method runs off the EDT and may block, so a plain `Rest` call is the simpl
 
 ==== Android build settings
 
-Restore keys need `androidx.credentials` 1.5.0 or later. When the app uses `com.codename1.io.webauthn`, the build adds version 1.6.0 and raises the app's minimum SDK to 23, which that version requires. Set the build hint `android.credentialsVersion` to use another version.
+Restore keys need `androidx.credentials` 1.5.0 or later. When the app uses `com.codename1.io.webauthn`, the build adds version 1.6.0 and raises the app's minimum SDK to 23, which that version requires. Set the build hint `android.credentialsVersion` to use another version; an app that must still install on Android 5 sets it to `1.5.0`, which has restore keys and keeps the minimum SDK at 21.
 
 The key travels with the cloud backup only when the device's backup is end-to-end encrypted. To keep it out of the cloud backup altogether, call `RestoreCredentials.setCloudBackup(false)` before the first `signedIn()`; the key then moves with device-to-device transfers only. Do that only when a policy forbids credentials in cloud backups.
 

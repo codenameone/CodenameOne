@@ -27,6 +27,7 @@ import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
 import com.codename1.io.Log;
 import com.codename1.io.NetworkManager;
+import com.codename1.io.Preferences;
 import com.codename1.io.Util;
 import com.codename1.util.AsyncResource;
 import com.codename1.util.EasyThread;
@@ -135,16 +136,12 @@ public final class RestoreCredentials {
     ///
     /// - `s`: the server, or null for none
     public static void setServer(Server s) {
-        synchronized (RestoreCredentials.class) {
-            server = s;
-        }
+        server = s;
     }
 
     /// The server set with [#setServer(Server)], or null.
     public static Server getServer() {
-        synchronized (RestoreCredentials.class) {
-            return server;
-        }
+        return server;
     }
 
     /// Whether restore keys may travel through cloud backup as well as a
@@ -156,15 +153,11 @@ public final class RestoreCredentials {
     ///
     /// - `enabled`: false for device-to-device transfer only
     public static void setCloudBackup(boolean enabled) {
-        synchronized (RestoreCredentials.class) {
-            cloudBackup = enabled;
-        }
+        cloudBackup = enabled;
     }
 
     private static boolean isCloudBackup() {
-        synchronized (RestoreCredentials.class) {
-            return cloudBackup;
-        }
+        return cloudBackup;
     }
 
     /// A [Server] for a Codename One backend at `baseUrl`, whose chain enables
@@ -199,6 +192,24 @@ public final class RestoreCredentials {
     /// there was nothing to do
     public static AsyncResource<Boolean> signedIn() {
         return start(Op.SIGNED_IN, null);
+    }
+
+    /// Like [#signedIn()], naming the user. When this installation's key was
+    /// made for a different user -- another account signed in without a
+    /// sign-out in between -- the old key is deleted and a new one made, so the
+    /// next device restores the user who is signed in now.
+    ///
+    /// #### Parameters
+    ///
+    /// - `userId`: a stable id of the user, such as the subject of an ID
+    ///   token; null behaves like [#signedIn()]
+    ///
+    /// #### Returns
+    ///
+    /// completes with true when a key was created and registered, false when
+    /// there was nothing to do
+    public static AsyncResource<Boolean> signedIn(String userId) {
+        return start(Op.SIGNED_IN, userId);
     }
 
     /// Deletes the restore key. Call it when the user signs out, so they are
@@ -258,6 +269,17 @@ public final class RestoreCredentials {
     ///
     /// - `in`: true after a sign-in, false after a sign-out
     public static void notifySignInChanged(boolean in) {
+        notifySignInChanged(in, null);
+    }
+
+    /// [#notifySignInChanged(boolean)] naming the user who signed in; see
+    /// [#signedIn(String)].
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: true after a sign-in, false after a sign-out
+    /// - `userId`: a stable id of the user, or null when unknown
+    public static void notifySignInChanged(boolean in, String userId) {
         // Without a server the app has not opted in: neither direction may
         // touch Credential Manager, or every sign-out of an app that never
         // heard of restore keys would reach the platform.
@@ -267,7 +289,7 @@ public final class RestoreCredentials {
         if (provider() == null) {
             return;
         }
-        AsyncResource<Boolean> r = in ? signedIn() : signedOut();
+        AsyncResource<Boolean> r = in ? signedIn(userId) : signedOut();
         r.except(new LogFailure());
     }
 
@@ -367,14 +389,24 @@ public final class RestoreCredentials {
                 return Boolean.FALSE;
             }
             if (op == SIGNED_IN) {
-                return Boolean.valueOf(register(n, s));
+                return Boolean.valueOf(register(n, s, json));
             }
-            String options = s.requestOptions();
-            String assertion = n.getRestoreKey(options);
-            if (assertion == null) {
+            String assertion;
+            boolean accepted;
+            try {
+                String options = s.requestOptions();
+                assertion = n.getRestoreKey(options);
+                if (assertion == null) {
+                    return Boolean.FALSE;
+                }
+                accepted = s.signIn(assertion);
+            } catch (IOException offline) {
+                // No network, or the server failed: an ordinary signed-out
+                // launch. The key stays; the next launch tries again.
+                Log.p("Restore sign-in failed: " + offline);
                 return Boolean.FALSE;
             }
-            if (!s.signIn(assertion)) {
+            if (!accepted) {
                 // The server no longer knows the key -- the account is gone or
                 // the key was revoked -- so it can never sign anybody in.
                 clear(n);
@@ -383,7 +415,7 @@ public final class RestoreCredentials {
             // This installation has no key of its own yet: the one that signed
             // the user in is the old device's. Best effort; the user is in.
             try {
-                register(n, s);
+                register(n, s, null);
             } catch (IOException e) {
                 Log.e(e);
             }
@@ -391,19 +423,36 @@ public final class RestoreCredentials {
         }
     }
 
-    private static boolean register(RestoreCredentialsNative n, Server s) throws IOException {
+    /// The user the current key was made for. It may travel in the app's
+    /// backup; that is harmless, because the native marker, which never does,
+    /// is checked first.
+    private static final String KEY_USER = "cn1.restoreKey.user";
+
+    private static boolean register(RestoreCredentialsNative n, Server s, String userId)
+            throws IOException {
         if (n.isRestoreKeyRecorded()) {
-            return false;
+            String keyUser = Preferences.get(KEY_USER, (String) null);
+            if (userId == null || userId.equals(keyUser)) {
+                return false;
+            }
+            // Another account signed in without a sign-out in between.
+            clear(n);
         }
         String created = n.createRestoreKey(s.creationOptions(), isCloudBackup());
         s.register(created);
         n.setRestoreKeyRecorded(true);
+        if (userId != null) {
+            Preferences.set(KEY_USER, userId);
+        }
         return true;
     }
 
     private static void clear(RestoreCredentialsNative n) throws WebAuthnException {
-        n.setRestoreKeyRecorded(false);
+        // The key first: if deleting it fails, the marker still says a key
+        // exists and the next sign-out tries again.
         n.clearRestoreKey();
+        n.setRestoreKeyRecorded(false);
+        Preferences.delete(KEY_USER);
     }
 
     private static final class LogFailure implements com.codename1.util.SuccessCallback<Throwable> {

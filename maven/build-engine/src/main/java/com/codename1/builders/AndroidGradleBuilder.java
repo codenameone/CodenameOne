@@ -4066,13 +4066,16 @@ public class AndroidGradleBuilder extends Executor {
             // which added Restore Credentials) declares minSdk 23, and so does
             // credentials-play-services-auth; a lower floor fails the manifest merger.
             // Passkeys need API 28 at run time anyway, and restore keys need 28 too.
-            minSDK = maxInt("23", minSDK);
+            // 1.5.0 has Restore Credentials and declares 21, so an app that must
+            // keep API 21/22 pins android.credentialsVersion=1.5.0 and keeps its floor.
+            if (credentialsNeedsSdk23(request.getArg("android.credentialsVersion", "1.6.0"))) {
+                minSDK = maxInt("23", minSDK);
+            }
             if ("false".equalsIgnoreCase(request.getArg("android.allowBackup", "true"))) {
-                // Google Play's zero-tap sign-in restoration recommends app backup so
-                // the restore runs from BackupAgent.onRestoreFinished(); with it off the
-                // app restores only from its first launch.
-                log("android.allowBackup=false: RestoreCredentials will restore sign-in "
-                        + "only on first launch. Google recommends allowBackup=true.");
+                // Google Play's zero-tap sign-in restoration guidance recommends app
+                // backup; the restore key itself travels through Credential Manager.
+                log("android.allowBackup=false with com.codename1.io.webauthn in use: Google "
+                        + "recommends allowBackup=true for zero-tap sign-in restoration.");
             }
         }
 
@@ -13753,5 +13756,21 @@ public class AndroidGradleBuilder extends Executor {
         String c = debugGuardChecks(checks);
         return "        com.codename1.impl.android.DebugEnvironmentDetector.runDebugGuard(this, \""
                 + c.replace("\\", "\\\\").replace("\"", "\\\"") + "\", " + exit + ");\n";
+    }
+
+    /// True for an androidx.credentials version of 1.6 or later, whose AARs
+    /// declare minSdk 23. An unparsable version is taken as new.
+    static boolean credentialsNeedsSdk23(String version) {
+        if (version == null) {
+            return true;
+        }
+        String[] parts = version.trim().split("[.-]");
+        try {
+            int major = Integer.parseInt(parts[0]);
+            int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            return major > 1 || (major == 1 && minor >= 6);
+        } catch (NumberFormatException e) {
+            return true;
+        }
     }
 }
