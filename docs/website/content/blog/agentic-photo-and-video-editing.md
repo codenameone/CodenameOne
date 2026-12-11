@@ -143,7 +143,7 @@ session.runScript("remove_background id=" + photo + " threshold=0.6\n"
 
 The threshold, from 0 to 1, is how sure the segmentation model must be for a pixel to stay. On a platform without segmentation the operation fails with a clear message, and that message lands in `getErrors()` like any other.
 
-`generate_image` draws a layer from a description, through whatever `ImageGenerator` you give the session. `openai`, `openAiCompatible` and `replicate` reach a cloud. `ImageGenerator.onDevice()` keeps it on the phone, but only with the `cn1-ai-stablediffusion` cn1lib added; without it every request fails with `UnsupportedOperationException`:
+Editing stays on the phone. With `LlmClient.system()` driving the agent, cropping, filters, text, layers and background removal never leave the device. `generate_image` is the one operation that paints pixels nobody took, so it goes to whatever `ImageGenerator` you give the session: `openai`, `openAiCompatible` or `replicate`. Leave the generator unset and the session stays fully on-device:
 
 ```java {class="cn1-no-try"}
 session.setImageGenerator(ImageGenerator.openai("YOUR_API_KEY"));
