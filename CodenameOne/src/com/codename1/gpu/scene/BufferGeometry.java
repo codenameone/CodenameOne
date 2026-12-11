@@ -504,7 +504,46 @@ public class BufferGeometry {
         } else if (o instanceof SceneMaterial) {
             owner = ((SceneMaterial) o).textureDevice();
         }
-        return owner == null || owner == device; // NOPMD CompareObjectsWithEquals - identity is the intent
+        return owner == null || owner == device // NOPMD CompareObjectsWithEquals - identity is the intent
+                || isDead(owner);
+    }
+
+    // Devices whose view was torn down. Their handles died with the context,
+    // so any frame drops a queued entry naming one without freeing anything,
+    // instead of keeping it, and what it pins, forever.
+    private static final AtomicReference<Object[]> DEAD = new AtomicReference<Object[]>(new Object[0]);
+
+    private static boolean isDead(GraphicsDevice d) {
+        Object[] dead = DEAD.get();
+        for (int i = 0; i < dead.length; i++) { // NOPMD ForLoopCanBeForeach - per-frame loop
+            if (dead[i] == d) { // NOPMD CompareObjectsWithEquals - identity is the intent
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Called on the GPU thread as `device` is torn down: frees what is
+    /// queued for it while it can, and marks it so later requests naming it
+    /// are dropped by whichever view draws next.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the device going away
+    static void deviceDisposed(GraphicsDevice device) {
+        releaseRetired(device);
+        while (true) {
+            Object[] cur = DEAD.get();
+            if (isDead(device)) {
+                return;
+            }
+            Object[] next = new Object[cur.length + 1];
+            System.arraycopy(cur, 0, next, 0, cur.length);
+            next[cur.length] = device;
+            if (DEAD.compareAndSet(cur, next)) {
+                return;
+            }
+        }
     }
 
     private void dropWireframe() {
@@ -597,7 +636,11 @@ public class BufferGeometry {
 
     // Ownership is decided on the GPU thread, which is the only writer of
     // meshDevice and of a material's texture device, so the decision made
-    // while filtering still holds when the entry is released.
+    // while filtering still holds when the entry is released. That holds
+    // because a geometry or material is drawn by one view at a time: moving
+    // it to another view is supported (toMesh(device) retires the old
+    // upload), drawing it in two live views on two GPU threads at once is
+    // not, as every other GPU-thread field here would race too.
     private static boolean mine(Object[] cur, int i, GraphicsDevice device) {
         if (cur[i] != null) {
             return cur[i] == device; // NOPMD CompareObjectsWithEquals - identity is the intent

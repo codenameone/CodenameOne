@@ -106,7 +106,7 @@ public class ThreeToCn1 {
         s = singleToDoubleQuotes(s);
         // The view sizes itself; an aspect of 0 follows it, and a resize
         // handler's camera.aspect line has nothing left to do.
-        s = s.replaceAll("(?m)^.*camera\\.aspect\\s*=.*innerWidth.*$\\n?", "");
+        s = s.replaceAll("\\b\\w*camera\\.aspect\\s*=[^;\\n]*innerWidth[^;\\n]*;[ \\t]*", "");
         s = s.replaceAll("(?:window\\.)?innerWidth\\s*/\\s*(?:window\\.)?innerHeight", "0 /* the aspect follows the view */");
         s = s.replaceAll("(?m)^(\\s*)window\\.addEventListener\\s*\\(\\s*\"(resize)\"",
                 "$1// TODO(three-port): delete this resize listener; the view resizes itself\n$1window.addEventListener(\"$2\"");
@@ -194,8 +194,8 @@ public class ThreeToCn1 {
         s = s.replaceAll("(?m)^.*renderer\\.setPixelRatio\\s*\\(.*$\\n?", "");
         s = s.replaceAll("(?m)^.*renderer\\.shadowMap\\.\\w+.*$\\n?", "");
         s = s.replaceAll("(?m)^.*renderer\\.outputColorSpace.*$\\n?", "");
-        s = s.replaceAll("(?m)^.*camera\\.updateProjectionMatrix\\s*\\(\\s*\\).*$\\n?", "");
-        s = s.replaceAll("(?m)^.*camera\\.aspect\\s*=.*innerWidth.*$\\n?", "");
+        s = s.replaceAll("\\b\\w*camera\\.updateProjectionMatrix\\s*\\(\\s*\\)\\s*;[ \\t]*(\\n)?", "");
+        s = s.replaceAll("\\b\\w*camera\\.aspect\\s*=[^;\\n]*innerWidth[^;\\n]*;[ \\t]*", "");
         s = removeCall(s, "window.addEventListener('resize'");
         s = removeCall(s, "window.addEventListener(\"resize\"");
         s = s.replaceAll("(?m)^.*new\\s+WebGLRenderer\\s*\\(.*$", "SceneView view = new SceneView(scene, camera); // three.js WebGLRenderer");
@@ -257,6 +257,9 @@ public class ThreeToCn1 {
         s = s.replaceAll("(?m)^(\\s*)\\w+\\.addPass\\s*\\(.*$",
                 "$1// TODO(three-port): map this pass to a PostProcess setting, see three-parity.md\n$0");
         s = s.replaceAll("\\b\\w+\\.render\\s*\\(\\s*\\)\\s*;", "");
+        // A JavaScript function left empty (a resize handler once its aspect
+        // and setSize lines are gone) has nothing to port.
+        s = s.replaceAll("(?m)^[ \\t]*function\\s+\\w+\\s*\\([^)]*\\)\\s*\\{\\s*\\}[ \\t]*\\n?", "");
         s = s.replaceAll("(?m)^(\\s*)(.*\\b(?:setAttribute|BufferAttribute)\\b.*)$",
                 "$1// TODO(three-port): geometry.setPositions(float[]) / setNormals / setUvs / setIndex; no per-vertex colors\n$1$2");
         s = s.replaceAll("new\\s+Fog\\s*\\(\\s*([^,]+),\\s*([^,]+),\\s*([^)]+)\\)", "new FogExp2($1, 1.5f / ($3))");
@@ -523,8 +526,30 @@ public class ThreeToCn1 {
                     char d = s.charAt(e);
                     if (d == '\\' && e + 1 < s.length()) {
                         char n = s.charAt(e + 1);
-                        lit.append(n == '\'' ? "'" : "\\" + n);
                         e += 2;
+                        if (n == '\'') {
+                            lit.append('\'');
+                        } else if (n == 'x' && e + 2 <= s.length()) {
+                            // JavaScript backslash-x HH is Java backslash-u 00HH
+                            lit.append("\\u00").append(s, e, e + 2);
+                            e += 2;
+                        } else if (n == 'u' && e < s.length() && s.charAt(e) == '{') {
+                            int close = s.indexOf('}', e);
+                            String hex = close < 0 ? "" : s.substring(e + 1, close);
+                            if (hex.length() > 0 && hex.length() <= 4) {
+                                lit.append("\\u");
+                                for (int z = hex.length(); z < 4; z++) {
+                                    lit.append('0');
+                                }
+                                lit.append(hex);
+                                e = close + 1;
+                            } else {
+                                lit.append("TODO(three-port): code point escape outside the BMP");
+                                e = close < 0 ? e : close + 1;
+                            }
+                        } else {
+                            lit.append('\\').append(n);
+                        }
                         continue;
                     }
                     if (d == '\'') {

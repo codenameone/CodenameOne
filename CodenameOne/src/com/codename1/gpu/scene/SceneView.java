@@ -271,6 +271,7 @@ public class SceneView extends RenderView {
         @Override
         public void onDispose(GraphicsDevice device) {
             start = -1;
+            BufferGeometry.deviceDisposed(device);
         }
     }
 }
