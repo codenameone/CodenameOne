@@ -179,8 +179,8 @@ no TLS, and what it does need is exactly what a translated binary is good at.
 `-Dcn1.backend.target=musl-x86_64` or `-Dcn1.backend.target=musl-arm64` makes
 `cn1:backend-package` build a static musl Linux binary on the developer's machine,
 a Mac included, with the host's clang and nothing emulated. Any other target name
-is refused. The result is one file that runs on any Linux distribution, glibc ones
-included; it has been run on Rocky 9, Debian 12 and Alpine 3.20.
+is refused. The result is one file that runs on any Linux distribution, including
+the ones built on glibc; it has been run on Rocky 9, Debian 12 and Alpine 3.20.
 
 Setup is a one-time sysroot:
 
@@ -193,7 +193,7 @@ output directory. It runs a container of the host's own architecture, so nothing
 is emulated, and takes about two minutes. It cross-builds libcurl statically and
 fails if that libcurl lacks HTTP/2, which FCM and APNs require. The goal looks for
 the sysroot in `~/.codenameone/sysroot/<target>` unless `cn1.backend.sysroot`
-names another directory. Linking needs clang and lld: Apple's clang has no lld, so
+names another directory. Linking needs clang and the LLVM linker `lld`: Apple's clang has no `lld`, so
 a Homebrew LLVM is used when one is installed, and the `CC` environment variable
 overrides both.
 
@@ -211,7 +211,7 @@ redistributed and macOS binaries need signing, so a Mac server is built on a
 Mac. On Windows, the backend's virtual threads are compiled out and its native
 I/O layer is POSIX.
 
-musl has trade-offs of its own. Its allocator is slower for native allocation
+The musl C library has trade-offs of its own. Its allocator is slower for native allocation
 from many threads at once, and its resolver doesn't read `nsswitch.conf` and
 treats `search` and `ndots` in `resolv.conf` differently from glibc's. Soak-test
 the binary on the distribution it will run on before relying on it.

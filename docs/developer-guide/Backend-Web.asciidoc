@@ -1169,7 +1169,7 @@ A request beyond the cap waits for one in flight to end -- a virtual thread
 parks meanwhile -- for up to the connect timeout plus the read (or request)
 timeout, and at least 30 seconds, then fails with an `IOException`. An
 interrupted wait fails with `InterruptedIOException`. The cap counts open
-exchanges, so code that holds as many open as the cap allows and then makes
+exchanges, so code that holds as many exchanges open as the cap allows and then makes
 another request on the same client waits for itself until the wait fails. A
 fan-out that nests requests deeper than the cap needs a client of its own or a
 higher cap.
