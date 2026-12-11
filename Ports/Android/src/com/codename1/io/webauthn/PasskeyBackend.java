@@ -1,0 +1,69 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.io.webauthn;
+
+import android.app.Activity;
+
+/// The passkey ceremonies over androidx.credentials, implemented by
+/// `com.codename1.impl.android.credentials.CredentialManagerPasskeys`. The builder
+/// keeps that package, with androidx.credentials, only for an app that uses
+/// `com.codename1.io.webauthn`, and registers it from the generated stub
+/// ([WebAuthnNativeImpl#setBackend(PasskeyBackend)]); the port itself never
+/// names an androidx.credentials type.
+public interface PasskeyBackend {
+
+    /// The outcome of one ceremony.
+    interface Result {
+        /// The ceremony produced a response.
+        ///
+        /// #### Parameters
+        ///
+        /// - `json`: the WebAuthn response JSON, or null
+        void success(String json);
+
+        /// The ceremony failed.
+        ///
+        /// #### Parameters
+        ///
+        /// - `err`: why, with a WebAuthn error code
+        void failure(WebAuthnException err);
+    }
+
+    /// Runs a registration ceremony. Called on the UI thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `activity`: the activity the system sheet is shown over
+    /// - `optionsJson`: the WebAuthn creation options
+    /// - `result`: receives the outcome, on any thread
+    void create(Activity activity, String optionsJson, Result result);
+
+    /// Runs an authentication ceremony. Called on the UI thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `activity`: the activity the system sheet is shown over
+    /// - `optionsJson`: the WebAuthn request options
+    /// - `result`: receives the outcome, on any thread
+    void get(Activity activity, String optionsJson, Result result);
+}

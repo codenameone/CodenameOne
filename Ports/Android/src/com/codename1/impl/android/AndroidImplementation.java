@@ -14814,6 +14814,28 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         Log.d(Display.getInstance().getProperty("AppName", "CodenameOne"), content);
     }
 
+    /// Writes a Codename One log entry to logcat at the matching priority, so
+    /// warnings and errors survive a logcat filtered above debug (the default in
+    /// many tools and on release devices).
+    @Override
+    public void systemOut(String content, int level) {
+        String tag = Display.getInstance().getProperty("AppName", "CodenameOne");
+        switch (level) {
+            case com.codename1.io.Log.ERROR:
+                Log.e(tag, content);
+                break;
+            case com.codename1.io.Log.WARNING:
+                Log.w(tag, content);
+                break;
+            case com.codename1.io.Log.INFO:
+                Log.i(tag, content);
+                break;
+            default:
+                Log.d(tag, content);
+                break;
+        }
+    }
+
 
     /**
      * Indicates whether this is a Google certified device which means that it
@@ -16855,12 +16877,12 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
 
     private boolean tapToPayLoaded;
 
-    /// The Tap to Pay bridge, loaded by name from the optional
-    /// `com.codename1.impl.android.taptopay` package -- the same way the
-    /// WebRTC backend is reached. The builder deletes that package, and
-    /// leaves the Stripe Terminal SDK out, for an app that never referenced
-    /// `com.codename1.payment.terminal.tap`; this then answers null, which
-    /// `TapToPay.isSupported()` reports as unsupported.
+    /// The Tap to Pay bridge, loaded by name from
+    /// `com.codename1.impl.android.taptopay`. Every build has that class: a
+    /// stub answering unsupported, which the builder replaces with the Stripe
+    /// Terminal implementation only for an app that referenced
+    /// `com.codename1.payment.terminal.tap`. Reached by name all the same, so
+    /// this file never names the class the builder swaps.
     @Override
     public synchronized com.codename1.payment.terminal.spi.TapToPayBridge getTapToPayBridge() {
         if (!tapToPayLoaded) {
@@ -17582,6 +17604,49 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         InputStream is;
         OutputStream os;
 
+        /// Wraps the connected socket in TLS (implicit TLS or STARTTLS),
+        /// verifying the certificate chain and that it names `host`.
+        public boolean startTls(String host) {
+            if(socketInstance == null) {
+                errorMessage = "Not connected";
+                return false;
+            }
+            try {
+                javax.net.ssl.SSLSocketFactory f = (javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault();
+                javax.net.ssl.SSLSocket ssl = (javax.net.ssl.SSLSocket) f.createSocket(socketInstance, host, socketInstance.getPort(), true);
+                ssl.setSoTimeout(socketInstance.getSoTimeout());
+                ssl.startHandshake();
+                // SSLParameters.setEndpointIdentificationAlgorithm needs API 24;
+                // the platform verifier does the same host check on every level.
+                if(!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify(host, ssl.getSession())) {
+                    try {
+                        ssl.close();
+                    } catch(IOException ignored) {
+                    }
+                    socketInstance = null;
+                    errorMessage = "TLS certificate does not match " + host;
+                    return false;
+                }
+                socketInstance = ssl;
+                is = null;
+                os = null;
+                return true;
+            } catch(IOException err) {
+                errorMessage = err.toString();
+                return false;
+            }
+        }
+
+        public void setReadTimeout(int millis) {
+            try {
+                if(socketInstance != null) {
+                    socketInstance.setSoTimeout(millis);
+                }
+            } catch(IOException err) {
+                errorMessage = err.toString();
+            }
+        }
+
         public boolean connect(String param, int param1, int connectTimeout) {
             try {
                 socketInstance = new java.net.Socket();
@@ -17643,6 +17708,9 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
                     return arr;
                 }
                 return shrink(arr, size);
+            } catch(java.net.SocketTimeoutException timeout) {
+                // setSocketReadTimeout: no data yet, the socket is still good
+                return new byte[0];
             } catch(IOException err) {
                 err.printStackTrace();
                 errorMessage = err.toString();
@@ -17888,6 +17956,21 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     @Override
     public int getSocketAvailableInput(Object socket) {
         return ((SocketImpl)socket).getAvailableInput();
+    }
+
+    @Override
+    public boolean isSocketTlsAvailable() {
+        return true;
+    }
+
+    @Override
+    public boolean startSocketTls(Object socket, String host) {
+        return ((SocketImpl)socket).startTls(host);
+    }
+
+    @Override
+    public void setSocketReadTimeout(Object socket, int millis) {
+        ((SocketImpl)socket).setReadTimeout(millis);
     }
 
     @Override
@@ -19215,15 +19298,28 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
 
     @Override
     public AsyncResource<String> requestIntegrityToken(final String nonce) {
-        final AsyncResource<String> result = new AsyncResource<String>();
+        final AsyncResource<String> result = logIntegrityFailure(new AsyncResource<String>());
         GoogleServices.requestIntegrityToken(getContext(), nonce, result);
         return result;
     }
 
     @Override
     public AsyncResource<String> requestStandardIntegrityToken(final String requestHash) {
-        final AsyncResource<String> result = new AsyncResource<String>();
+        final AsyncResource<String> result = logIntegrityFailure(new AsyncResource<String>());
         GoogleServices.requestStandardIntegrityToken(getContext(), requestHash, result);
+        return result;
+    }
+
+    /// Logs a failed integrity request. A caller that registers only `ready` never
+    /// hears about a failure (SDK not bundled, R8 renamed a class the port reflects
+    /// on, Play rejected the nonce), and the request then looks as if it never
+    /// answered, with nothing in logcat to say why.
+    private static AsyncResource<String> logIntegrityFailure(AsyncResource<String> result) {
+        result.except(new SuccessCallback<Throwable>() {
+            public void onSucess(Throwable err) {
+                com.codename1.io.Log.e(err);
+            }
+        });
         return result;
     }
 

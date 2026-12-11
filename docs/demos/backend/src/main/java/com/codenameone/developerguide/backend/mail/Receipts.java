@@ -24,7 +24,7 @@ package com.codenameone.developerguide.backend.mail;
 
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.mail.Mail;
-import com.codename1.backend.mail.MailException;
+import com.codename1.mail.MailException;
 import com.codename1.backend.mail.MailSender;
 import com.codename1.backend.mvc.Model;
 import com.codenameone.developerguide.backend.orders.Order;

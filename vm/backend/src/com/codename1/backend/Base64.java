@@ -33,101 +33,32 @@ package com.codename1.backend;
 /// signature comparison ends up accepting more than one encoding of the same
 /// bytes; see the note in [Base64Url].
 public final class Base64 {
-    private static final char[] ALPHABET =
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toCharArray();
-    private static final int[] REVERSE = new int[128];
-
-    static {
-        for (int iter = 0 ; iter < REVERSE.length ; iter++) {
-            REVERSE[iter] = -1;
-        }
-        for (int iter = 0 ; iter < ALPHABET.length ; iter++) {
-            REVERSE[ALPHABET[iter]] = iter;
-        }
-    }
-
     private Base64() {
     }
 
+    /// Encodes with padding.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the bytes, or null
+    ///
+    /// #### Returns
+    ///
+    /// the text, or null for null
     public static String encode(byte[] data) {
-        if (data == null) {
-            return null;
-        }
-        StringBuilder out = new StringBuilder(((data.length + 2) / 3) * 4);
-        int iter = 0;
-        while (iter + 2 < data.length) {
-            int block = ((data[iter] & 0xff) << 16) | ((data[iter + 1] & 0xff) << 8)
-                    | (data[iter + 2] & 0xff);
-            out.append(ALPHABET[(block >> 18) & 0x3f]).append(ALPHABET[(block >> 12) & 0x3f])
-               .append(ALPHABET[(block >> 6) & 0x3f]).append(ALPHABET[block & 0x3f]);
-            iter += 3;
-        }
-        int remaining = data.length - iter;
-        if (remaining == 1) {
-            int block = (data[iter] & 0xff) << 16;
-            out.append(ALPHABET[(block >> 18) & 0x3f]).append(ALPHABET[(block >> 12) & 0x3f])
-               .append('=').append('=');
-        } else if (remaining == 2) {
-            int block = ((data[iter] & 0xff) << 16) | ((data[iter + 1] & 0xff) << 8);
-            out.append(ALPHABET[(block >> 18) & 0x3f]).append(ALPHABET[(block >> 12) & 0x3f])
-               .append(ALPHABET[(block >> 6) & 0x3f]).append('=');
-        }
-        return out.toString();
+        return com.codename1.impl.backend.StrictBase64.encode(data);
     }
 
-    /// The decoded bytes, or null when the input is not valid base64.
+    /// Decodes strictly.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the text
+    ///
+    /// #### Returns
+    ///
+    /// the bytes, or null when the input is not valid base64
     public static byte[] decode(String value) {
-        if (value == null || (value.length() % 4) != 0) {
-            return null;
-        }
-        int padding = 0;
-        int length = value.length();
-        while (padding < 2 && length - padding > 0 && value.charAt(length - padding - 1) == '=') {
-            padding++;
-        }
-        int bytes = (length / 4) * 3 - padding;
-        byte[] out = new byte[bytes];
-        int at = 0;
-        for (int iter = 0 ; iter < length ; iter += 4) {
-            int block = 0;
-            int pads = 0;
-            for (int part = 0 ; part < 4 ; part++) {
-                char c = value.charAt(iter + part);
-                if (c == '=') {
-                    // Padding is only legal in the final group, and only where the
-                    // length says it should be.
-                    if (iter + 4 != length || part < 2) {
-                        return null;
-                    }
-                    pads++;
-                    block <<= 6;
-                    continue;
-                }
-                // CONTIGUOUS, and at the end. "AA=A" satisfied both tests above --
-                // final group, '=' at index 2 -- and then took the 'A' after it as
-                // ordinary data, returning three bytes for a string no encoder can
-                // produce. Once padding starts the group is over.
-                if (pads > 0) {
-                    return null;
-                }
-                if (c >= REVERSE.length || REVERSE[c] < 0) {
-                    return null;
-                }
-                block = (block << 6) | REVERSE[c];
-            }
-            // The bits the padding stands for have to be zero, or one byte sequence
-            // has several spellings -- "AB==" and "AA==" would both decode to a
-            // single 0 byte -- which a strict decoder must not accept.
-            if (pads == 2 && ((block >> 12) & 0x0f) != 0) {
-                return null;
-            }
-            if (pads == 1 && ((block >> 6) & 0x03) != 0) {
-                return null;
-            }
-            for (int part = 16 ; part >= 0 && at < bytes ; part -= 8) {
-                out[at++] = (byte) ((block >> part) & 0xff);
-            }
-        }
-        return out;
+        return com.codename1.impl.backend.StrictBase64.decode(value);
     }
 }

@@ -16745,6 +16745,14 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getSocketAvailableInput___long(CN1_THR
     return b;
 }
 
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_startSocketTls___long_java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG socket, JAVA_OBJECT host) {
+    POOL_BEGIN();
+    SocketImpl* impl = (BRIDGE_CAST SocketImpl*)((void *)socket);
+    JAVA_BOOLEAN b = [impl startTls:toNSString(CN1_THREAD_STATE_PASS_ARG host)];
+    POOL_END();
+    return b;
+}
+
 JAVA_OBJECT com_codename1_impl_ios_IOSNative_readFromSocketStream___long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_LONG socket) {
     POOL_BEGIN();
     SocketImpl* impl = (BRIDGE_CAST SocketImpl*)((void *)socket);

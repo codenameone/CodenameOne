@@ -212,7 +212,8 @@ fi
 # Direct references, so the translator keeps the generated classes.
 BOOTSTRAP_LINES=""
 for boot in MapperBootstrap BinderBootstrap DaoBootstrap RestClientBootstrap ProtoBootstrap \
-            GrpcClientBootstrap GraphQLClientBootstrap IntentBootstrap TelemetryBootstrap; do
+            GrpcClientBootstrap GraphQLClientBootstrap IntentBootstrap TelemetryBootstrap \
+            SettingsBootstrap; do
   if [ -f "$STAGE_CLASSES/cn1app/$boot.class" ]; then
     bj_log "cn1app.$boot detected -- launcher will instantiate it"
     BOOTSTRAP_LINES="${BOOTSTRAP_LINES}        new cn1app.${boot}();

@@ -13,3 +13,4 @@ com.codename1.maven.processors.BackendBeanAnnotationProcessor
 com.codename1.maven.processors.CommandAnnotationProcessor
 com.codename1.maven.processors.RestControllerAnnotationProcessor
 com.codename1.maven.processors.TelemetryAnnotationProcessor
+com.codename1.maven.processors.SettingsAnnotationProcessor
