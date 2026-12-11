@@ -1,0 +1,221 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.backend.support;
+
+import com.codename1.backend.Backend;
+import com.codename1.backend.Config;
+import com.codename1.backend.Json;
+import com.codename1.backend.mail.Mail;
+import com.codename1.backend.mail.MailSender;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.ServerSocket;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.concurrent.Executor;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The support desk over real HTTP: the visitor API, the agent API, the event
+/// stream, the widget and the web inbox.
+class SupportHandlerTest {
+    private static final String TOKEN = "agent-token-0123456789abcdef";
+    private Backend backend;
+    private int port;
+    private final MailSender mail = new MailSender();
+    private SupportService desk;
+
+    @AfterEach
+    void stop() {
+        if (backend != null) {
+            backend.stop();
+        }
+    }
+
+    private void start() throws Exception {
+        ServerSocket s = new ServerSocket(0);
+        port = s.getLocalPort();
+        s.close();
+        Properties settings = new Properties();
+        settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
+        settings.setProperty("cn1.mail.from", "Support <support@example.com>");
+        desk = new SupportService(new InMemorySupportStore())
+                .setAssistant(new SupportAi(new SupportDeskTest.Scripted(), "Acme"))
+                .setExecutor(new Executor() {
+                    @Override
+                    public void execute(Runnable r) {
+                        r.run();
+                    }
+                }).setMailer(mail);
+        SupportHandler h = new SupportHandler(desk, "/support").addAgent(TOKEN, "Dana")
+                .setStreamMillis(1500).setPollMillis(50);
+        backend = Backend.builder(Config.of(settings, "test")).quiet().handler(h).start();
+        mail.clearSent();
+    }
+
+    private String[] call(String method, String path, String body, String auth) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:" + port + path)
+                .openConnection();
+        c.setRequestMethod(method);
+        c.setReadTimeout(20000);
+        if (auth != null) {
+            c.setRequestProperty("Authorization", "Bearer " + auth);
+        }
+        if (body != null) {
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            OutputStream o = c.getOutputStream();
+            o.write(body.getBytes(StandardCharsets.UTF_8));
+            o.close();
+        }
+        int status = c.getResponseCode();
+        InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (in != null) {
+            byte[] b = new byte[4096];
+            int n;
+            while ((n = in.read(b)) > 0) {
+                out.write(b, 0, n);
+            }
+        }
+        return new String[] {String.valueOf(status), new String(out.toByteArray(), StandardCharsets.UTF_8)};
+    }
+
+    @Test
+    void visitorAndAgentCorrespond() throws Exception {
+        start();
+        String[] r = call("POST", "/support/api/conversations", "{\"name\":\"Ada\"}", null);
+        assertEquals("200", r[0], r[1]);
+        String id = (String) Json.parseObject(r[1]).get("id");
+        assertEquals(32, id.length());
+
+        r = call("POST", "/support/api/conversations/" + id + "/messages", "{\"text\":\"How do I sync?\"}", null);
+        assertEquals("200", r[0], r[1]);
+        r = call("GET", "/support/api/conversations/" + id, null, null);
+        assertTrue(r[1].contains("Open Settings and tap Sync."), r[1]);
+
+        r = call("POST", "/support/api/conversations/" + id + "/human", "{}", null);
+        assertEquals("200", r[0]);
+        assertTrue((Boolean) Json.parseObject(call("GET", "/support/api/conversations/" + id, null, null)[1])
+                .get("needsEmail"));
+
+        assertEquals("401", call("GET", "/support/agent/conversations", null, null)[0]);
+        assertEquals("401", call("GET", "/support/agent/conversations", null, "wrong-token-0123456789abcd")[0]);
+        r = call("GET", "/support/agent/conversations?status=pending", null, TOKEN);
+        assertEquals("200", r[0], r[1]);
+        assertTrue(r[1].contains(id), r[1]);
+
+        r = call("POST", "/support/agent/conversations/" + id + "/messages",
+                "{\"text\":\"secret note\",\"internal\":true}", TOKEN);
+        assertEquals("200", r[0], r[1]);
+        r = call("POST", "/support/agent/conversations/" + id + "/messages", "{\"text\":\"Hi Ada\"}", TOKEN);
+        assertEquals("200", r[0], r[1]);
+
+        String visitorView = call("GET", "/support/api/conversations/" + id, null, null)[1];
+        assertTrue(visitorView.contains("Hi Ada"), visitorView);
+        assertFalse(visitorView.contains("secret note"), visitorView);
+        assertTrue(call("GET", "/support/agent/conversations/" + id, null, TOKEN)[1].contains("secret note"));
+
+        assertEquals("400", call("POST", "/support/api/conversations/" + id + "/email",
+                "{\"email\":\"nope\"}", null)[0]);
+        assertEquals("200", call("POST", "/support/api/conversations/" + id + "/email",
+                "{\"email\":\"ada@example.com\"}", null)[0]);
+        assertEquals("200", call("POST", "/support/agent/conversations/" + id + "/close", "{}", TOKEN)[0]);
+        List<Mail> sent = mail.sent();
+        assertEquals(1, sent.size());
+        assertEquals("ada@example.com", sent.get(0).getTo().get(0));
+        assertTrue(sent.get(0).getText().contains("Hi Ada"));
+        assertFalse(sent.get(0).getText().contains("secret note"));
+    }
+
+    @Test
+    void unknownConversationIs404AndIdsAreNotGuessable() throws Exception {
+        start();
+        assertEquals("404", call("GET", "/support/api/conversations/1", null, null)[0]);
+        assertEquals("404", call("POST", "/support/api/conversations/abc/messages", "{\"text\":\"x\"}", null)[0]);
+    }
+
+    @Test
+    void eventStreamDeliversNewMessages() throws Exception {
+        start();
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");
+        SupportConversation c = desk.get(id);
+        desk.handoff(c, null);
+        long after = 0;
+        for (SupportMessage m : desk.visitorMessages(c, 0)) {
+            after = m.getId();
+        }
+
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(200);
+                    desk.agentMessage(c,
+                            "Dana", "streamed reply", false);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        });
+        t.start();
+        String[] r = call("GET", "/support/api/conversations/" + id + "/events?after=" + after, null, null);
+        t.join();
+        assertEquals("200", r[0]);
+        assertTrue(r[1].contains("event: message"), r[1]);
+        assertTrue(r[1].contains("streamed reply"), r[1]);
+    }
+
+    @Test
+    void widgetAndInboxRender() throws Exception {
+        start();
+        String[] js = call("GET", "/support/widget.js", null, null);
+        assertEquals("200", js[0]);
+        assertTrue(js[1].contains("iframe"));
+        String[] page = call("GET", "/support/widget", null, null);
+        assertEquals("200", page[0]);
+        assertTrue(page[1].contains("hx-post=\"/support/widget/start\""), page[1]);
+
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");
+        desk.handoff(desk.get(id), null);
+        desk.visitorMessage(desk.get(id), "<script>alert(1)</script>");
+        String conv = call("GET", "/support/widget?c=" + id, null, null)[1];
+        assertTrue(conv.contains("&lt;script&gt;alert(1)&lt;/script&gt;"), conv);
+        assertFalse(conv.contains("<script>alert(1)"));
+        assertTrue(conv.contains("sse-connect"));
+
+        String login = call("GET", "/support/admin", null, null)[1];
+        assertTrue(login.contains("Agent token"));
+        assertEquals("401", call("GET", "/support/admin/list", null, null)[0]);
+    }
+}

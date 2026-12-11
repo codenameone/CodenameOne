@@ -1,0 +1,62 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.backend.support;
+
+import java.util.List;
+
+/// Where a [SupportService] keeps conversations and messages.
+///
+/// [InMemorySupportStore] is built in. A store over the application's
+/// database implements this interface; every method may be called from any
+/// request thread, so an implementation is thread safe.
+public interface SupportStore {
+    /// Saves a new or changed conversation.
+    void save(SupportConversation conversation);
+
+    /// A conversation by id, or null.
+    SupportConversation get(String id);
+
+    /// Conversations, most recently updated first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `status`: only this status, or null for all
+    ///
+    /// - `limit`: at most this many
+    List<SupportConversation> list(SupportConversation.Status status, int limit);
+
+    /// Appends a message, assigning its id.
+    ///
+    /// #### Returns
+    ///
+    /// the stored message, with its id
+    SupportMessage append(String conversationId, SupportMessage.Author author, String authorName,
+            String text, long timestamp);
+
+    /// A conversation's messages with an id above `afterId`, oldest first.
+    List<SupportMessage> messages(String conversationId, long afterId);
+
+    /// Messages in any conversation with an id above `afterId`, oldest first;
+    /// what the agents' live stream reads.
+    List<SupportMessage> messagesAfter(long afterId, int limit);
+}

@@ -1,0 +1,44 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.backend.ai.rag;
+
+import java.util.List;
+
+/// Where a [KnowledgeBase] keeps its passages.
+///
+/// [InMemoryVectorStore] is the built-in one; it is a flat scan, which answers
+/// a few tens of thousands of passages in milliseconds. A store backed by a
+/// database or a vector index implements this interface.
+public interface VectorStore {
+    /// Adds or replaces passages.
+    void put(List<Chunk> chunks);
+
+    /// Removes every passage of a document.
+    void removeDocument(String documentId);
+
+    /// Every passage, for a lexical search when there are no vectors.
+    List<Chunk> all();
+
+    /// The `k` passages nearest to `vector` by cosine similarity.
+    List<ScoredChunk> nearest(float[] vector, int k);
+}

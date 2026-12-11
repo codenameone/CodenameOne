@@ -1,0 +1,106 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.backend.support;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// A [SupportStore] in memory: conversations are lost on restart. Fine for a
+/// single instance and for tests; implement [SupportStore] over a database to
+/// keep them.
+public final class InMemorySupportStore implements SupportStore {
+    private final Map<String, SupportConversation> conversations =
+            new HashMap<String, SupportConversation>();
+    private final List<SupportMessage> messages = new ArrayList<SupportMessage>();
+    private long nextId = 1;
+
+    @Override
+    public synchronized void save(SupportConversation conversation) {
+        conversations.put(conversation.getId(), conversation);
+    }
+
+    @Override
+    public synchronized SupportConversation get(String id) {
+        return id == null ? null : conversations.get(id);
+    }
+
+    @Override
+    public synchronized List<SupportConversation> list(SupportConversation.Status status, int limit) {
+        List<SupportConversation> out = new ArrayList<SupportConversation>();
+        for (SupportConversation c : conversations.values()) {
+            if (status == null || c.getStatus() == status) {
+                out.add(c);
+            }
+        }
+        // Insertion sort by updatedAt descending: lists are short and this
+        // avoids depending on Collections.sort with a comparator class.
+        for (int i = 1; i < out.size(); i++) {
+            SupportConversation c = out.get(i);
+            int j = i - 1;
+            while (j >= 0 && out.get(j).getUpdatedAt() < c.getUpdatedAt()) {
+                out.set(j + 1, out.get(j));
+                j--;
+            }
+            out.set(j + 1, c);
+        }
+        return out.size() > limit ? new ArrayList<SupportConversation>(out.subList(0, limit)) : out;
+    }
+
+    @Override
+    public synchronized SupportMessage append(String conversationId, SupportMessage.Author author,
+            String authorName, String text, long timestamp) {
+        SupportMessage m = new SupportMessage(nextId++, conversationId, author, authorName, text,
+                timestamp);
+        messages.add(m);
+        return m;
+    }
+
+    @Override
+    public synchronized List<SupportMessage> messages(String conversationId, long afterId) {
+        List<SupportMessage> out = new ArrayList<SupportMessage>();
+        for (int i = firstAfter(afterId); i < messages.size(); i++) {
+            SupportMessage m = messages.get(i);
+            if (m.getConversationId().equals(conversationId)) {
+                out.add(m);
+            }
+        }
+        return out;
+    }
+
+    @Override
+    public synchronized List<SupportMessage> messagesAfter(long afterId, int limit) {
+        List<SupportMessage> out = new ArrayList<SupportMessage>();
+        for (int i = firstAfter(afterId); i < messages.size() && out.size() < limit; i++) {
+            out.add(messages.get(i));
+        }
+        return out;
+    }
+
+    private int firstAfter(long afterId) {
+        // Ids are dense and start at 1, so the index is the id.
+        long idx = afterId < 0 ? 0 : afterId;
+        return idx > messages.size() ? messages.size() : (int) idx;
+    }
+}
