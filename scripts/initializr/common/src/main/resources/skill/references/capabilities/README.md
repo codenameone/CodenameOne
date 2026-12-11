@@ -93,6 +93,7 @@ JDK subset (`references/java-api-subset.md`).
 - `social.md` -- com.codename1.social: Connectors for native social network SDK's
 - `spellcheck.md` -- com.codename1.spellcheck: Spelling and grammar checking.
 - `spreadsheet.md` -- com.codename1.spreadsheet: Spreadsheet files and formulas.
+- `support.md` -- com.codename1.support: A support chat for apps: users talk to an AI assistant and to people on the provider's team, in the style of an in-app help desk.
 - `surfaces.md` -- com.codename1.surfaces: External surfaces: home-screen widgets and live activities from one declarative API.
 - `system.md` -- com.codename1.system: Low level calls into the Codename One system, including support for making platform native API calls.
 - `telemetry.md` -- com.codename1.telemetry: OpenTelemetry tracing for the app, exported over OTLP/HTTP.

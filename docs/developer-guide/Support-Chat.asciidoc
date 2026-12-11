@@ -1,0 +1,177 @@
+[[support-chat]]
+== Support chat
+
+Users ask for help where they already are: inside the app, or on the website
+before they install it. Codename One has a support chat for both. Users talk
+to an AI assistant first and to people when they need to. The support team
+answers everyone from one inbox, either in an admin build of the app or in a
+browser. Services such as Crisp and Intercom sell this as a hosted product.
+Here it's part of the framework, and the server half runs on your own Codename
+One backend.
+
+The chat has three parts:
+
+* `SupportChat` in the app. It runs with a backend or without one.
+* The `com.codename1.backend.support` package on the server. It stores
+  conversations, runs the server's assistant, sends email and push
+  notifications, and serves a web widget and a web inbox.
+* `SupportInbox`, the team's message center. Put it in an admin build of the
+  app.
+
+The chat is built on the messaging API from <<messaging-section>>.
+`SupportAccount` and `SupportInbox` are both `MessagingAccount`
+implementations, so `ChatView`, `ConversationList` and `MessagingBinding`
+show them like any other account.
+
+=== In the app, with a backend
+
+Point the chat at the URL where the server mounts its handler:
+
+[source,java]
+----
+include::
+----
+
+The app keeps the conversation id. When the user opens the chat again, the
+same conversation continues. While the chat is open, new messages arrive
+every few seconds. When the app is in the background, a reply shows up as a
+local notification. To have the server push replies when the app isn't
+running, pass the push key from `PushCallback.registeredForPush` to
+`SupportAccount.registerPush`.
+
+The form's menu has two commands. "Talk to a person" hands the conversation to
+the team. "Email me this conversation" sends the transcript by email. When the
+team takes over and the server has no address for the user yet, the chat asks
+for one. The reply can then reach the user after they close the app.
+
+=== In the app, with no backend
+
+Without a server URL the assistant runs in the app. It uses the model you
+configure. If you configure none, it uses the operating system's on-device
+model where the device has one. The assistant answers from a `SupportKnowledge`
+base of help articles, and it can call `SupportTool` functions the app
+exposes:
+
+[source,java]
+----
+include::
+----
+
+`SupportKnowledge` is a small lexical index (BM25) that needs no embedding
+model, so it also works offline with the on-device model. Each question sends
+only the passages that match it.
+
+A tool created with `readOnly` runs when the model calls it. A tool created
+with `mutating` changes something, so it runs only after the user agrees to
+the confirmation text. If the user declines, the model learns that the user
+said no. The operating system's model doesn't call tools, so tools work only
+with a model you configure.
+
+When the assistant can't help, or the user asks for a person, the chat
+offers to email the team at `supportEmail`, with the transcript attached.
+
+==== Untrusted text
+
+A help article is input to the model, the same as anything the user types.
+The assistant wraps each article in a marker that changes with every request
+and tells the model to treat what's inside as data. If an article contains
+the marker, the marker is removed from the article first.
+
+=== On the server
+
+[source,java]
+----
+include::
+----
+
+`SupportService` holds the conversations and their rules, and
+`SupportHandler` serves them over HTTP. The handler's JSON API is what
+`SupportChat` and `SupportInbox` call. The other parts are optional:
+
+* `SupportAi` answers first. It uses a `KnowledgeBase` for retrieval and the
+  prompt guard described below. It writes no data and calls no tools. It hands
+  the conversation to the team when it can't help, or when the visitor asks
+  for a person.
+* `MailAndPushNotifier` tells visitors when a reply is waiting: a push if the
+  device registered for one, otherwise an email. It also alerts the agents
+  when a conversation needs them.
+* Set `setMailer` and `setTranscriptFrom` to send transcripts when a
+  visitor asks for one, or when an agent closes a conversation.
+* `InMemorySupportStore` is for development. `SqlSupportStore` keeps
+  conversations in the server's database and creates its two tables the
+  first time it's used.
+
+The handler limits how often a client can start a conversation or post a
+message, and answers too-frequent requests with `429`. Live updates are
+server-sent events.
+
+==== The model
+
+`OpenAiCompatibleModel` works with OpenAI, with Gemini through Gemini's
+compatible endpoint, and with any local model server. `AnthropicModel` works
+with Claude. To keep conversations on your own hardware, download a model
+and serve it with a local model server:
+
+[source,java]
+----
+include::
+----
+
+=== Prompt injection
+
+Anyone can type into a support widget. `PromptGuard`
+(`com.codename1.backend.ai.guard`) is the server's defence, and you can use it
+around any model call:
+
+[source,java]
+----
+include::
+----
+
+The guard checks text from three sources: the user, retrieved passages and
+tool output. It looks for text that overrides instructions, impersonates a
+role, smuggles delimiters, hides characters, carries encoded payloads, or is
+too long. It answers with a `GuardResult`: allow, sanitize or block, with the
+findings. The assistant also checks its own reply. The reply must not leak the
+system prompt or a canary planted in it. It must not link to hosts outside
+`setAllowedHosts`, and it must not contain anything that looks like a
+credential. A blocked message doesn't end the conversation: it goes to the
+team, and the agents see what the guard found.
+
+No filter catches every injection, so the main defence is what the model is
+allowed to do. The server's assistant has no tools that change anything, and
+in the app a mutating tool runs only when the user confirms it.
+
+=== The website widget
+
+To add the chat to any page, use one tag:
+
+[source,html]
+----
+<script src="https://api.example.com/support/widget.js" async></script>
+----
+
+The widget is a server-rendered htmx page in an iframe, served from the same
+handler. Its conversations go to the same inbox as the app's. List your
+site's origin in `setFrameAncestors`, or browsers refuse to show the widget
+inside the page. Agents who'd rather not install the app can use the web
+inbox at `/support/admin`. They sign in with their agent token.
+
+=== The team's inbox
+
+[source,java]
+----
+include::
+----
+
+The inbox lists every conversation, with the most recent activity first. Tap
+one to answer it. Replying takes the conversation over from the assistant.
+The menu adds a note that only the team sees, assigns the conversation, gives
+it back to the assistant, or closes it. When the visitor left an email
+address, closing the conversation emails them the transcript. Call
+`registerPush` with the admin device's push key to get push notifications
+for new conversations.
+
+The agent token gives access to every conversation. Ship the inbox only in the
+admin build, and read the token from the agent's sign-in, never from a
+constant.

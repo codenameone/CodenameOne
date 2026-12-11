@@ -125,6 +125,8 @@ include::Network-Connectivity.asciidoc[]
 
 include::Messaging.asciidoc[]
 
+include::Support-Chat.asciidoc[]
+
 include::Annotation-JSON-XML-Mapping.asciidoc[]
 
 include::Annotation-Component-Binding.asciidoc[]
