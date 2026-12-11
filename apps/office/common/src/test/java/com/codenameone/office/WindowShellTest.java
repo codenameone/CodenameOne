@@ -113,6 +113,9 @@ public class WindowShellTest {
     }
 
     private static void dismissDialogs() {
+        // the rename popover is on the editor's form, not a dialog of its own
+        UserInput.onEdt(() -> com.codenameone.office.ui.RenamePopover.close(Display.getInstance().getCurrent()));
+        UserInput.settle();
         for (int i = 0; i < 4 && Display.getInstance().getCurrent() instanceof Dialog; i++) {
             UserInput.onEdt(() -> ((Dialog) Display.getInstance().getCurrent()).dispose());
             UserInput.settle();
@@ -187,10 +190,10 @@ public class WindowShellTest {
         UserInput.onEdt(() -> assertEquals("Plans", ((TextField) field).getSelectedText(),
                 "the whole name is selected"));
         UserInput.onEdt(() -> ((TextField) field).setText("Something else"));
-        // Escape closes the popover (the desktop's Escape disposes the dialog on top)
-        UserInput.onEdt(() -> ((Dialog) Display.getInstance().getCurrent()).dispose());
-        UserInput.settle();
-        assertFalse(Display.getInstance().getCurrent() instanceof Dialog, "Escape closes it");
+        // Escape closes the popover, which sits on the editor and is no form of its own
+        UserInput.key(27);
+        assertNull(UserInput.byUiid("RenameField"), "Escape closes it");
+        assertFalse(Display.getInstance().getCurrent() instanceof Dialog, "and no dialog took the window");
         assertEquals("Plans", text(name()), "and renames nothing");
     }
 
@@ -234,7 +237,8 @@ public class WindowShellTest {
             }
         }
         Form now = Display.getInstance().getCurrent();
-        assertFalse(now instanceof Dialog, "Enter closes the popover: " + (now == null ? null : now.getTitle()
+        assertNull(UserInput.byUiid("RenameField"), "Enter closes the popover");
+        assertFalse(now instanceof Dialog, "and leaves no dialog: " + (now == null ? null : now.getTitle()
                 + " " + UserInput.shown()));
         assertEquals("Budget final", text(name()), "the title area shows the new name");
         assertTrue(fs.exists(after), "the file is renamed on disk: " + after);

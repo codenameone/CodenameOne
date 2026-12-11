@@ -23,6 +23,7 @@
 package com.codenameone.office.ui;
 
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
@@ -153,7 +154,36 @@ public final class EditorShell {
         title.setFocusable(false);
         title.setTooltip("Rename");
         title.setAccessibilityText("Rename " + fileTitle);
-        title.addActionListener(e -> startRename());
+        title.addActionListener(e -> {
+            com.codename1.ui.events.PointerEvent pe = CN.getCurrentPointerEvent();
+            if (pe.isSecondaryButton()) {
+                // a right click is the context menu's, below; its release is not a rename
+                return;
+            }
+            if (pe.isMetaDown()) {
+                // Command-click: the folders the file is in, as a Mac document title lists them
+                TitlePathMenu.show(title);
+                return;
+            }
+            startRename();
+        });
+        // a right click (or a long press) on the name lists the same folders, and is the
+        // name's own: the bar's Customize Toolbar menu stays with the rest of the bar
+        title.addContextMenuListener(e -> {
+            if (title.isEnabled() && TitlePathMenu.show(title)) {
+                e.consume();
+            }
+        });
+        // The form routes a right click to a context menu only inside its panes, and in the
+        // title-bar mode the name is in the toolbar, outside them: the right click reached
+        // nothing. So the form's own press is watched for one on the name.
+        form.addPointerPressedListener(e -> {
+            if (title.isEnabled() && title.getComponentForm() == form //NOPMD CompareObjectsWithEquals - the shown editor
+                    && CN.getCurrentPointerEvent().isSecondaryButton()
+                    && title.containsOrOwns(e.getX(), e.getY())) {
+                TitlePathMenu.show(title);
+            }
+        });
         this.host = host;
         final boolean narrow = HomeScreen.isNarrow();
         Container titleBlock = BoxLayout.encloseXCenter(title, saveStatus);
@@ -300,7 +330,9 @@ public final class EditorShell {
     public void onBarContextMenu(Form form, final Runnable r) {
         form.addLongPressListener(e -> {
             if (topBar != null && topBar.isVisible() && topBar.getParent() != null
-                    && topBar.containsOrOwns(e.getX(), e.getY())) {
+                    && topBar.containsOrOwns(e.getX(), e.getY())
+                    // the name has its own menu, the folders the file is in
+                    && !title.containsOrOwns(e.getX(), e.getY())) {
                 e.consume();
                 r.run();
             }

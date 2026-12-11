@@ -700,6 +700,22 @@ RenameValue {
     margin: 0;
 }
 
+PathMenuItem {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.4pt;
+    text-align: left;
+    padding: 1mm 2mm;
+    margin: 0;
+    border-radius: 1mm;
+}
+
+PathMenuItem.pressed {
+    color: #ffffff;
+    background-color: #5865f2;
+}
+
 SaveStatus {
     color: #8a919e;
     background-color: transparent;
@@ -1939,6 +1955,10 @@ InfoDone.pressed {
     }
 
     RenameValue {
+        color: #e8eaef;
+    }
+
+    PathMenuItem {
         color: #e8eaef;
     }
 
