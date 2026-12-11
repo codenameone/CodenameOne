@@ -534,7 +534,7 @@ final class SupportWebPages {
             + ".widget{display:flex;flex-direction:column;height:100vh}"
             + "#log,.log{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:8px}"
             + ".msg{max-width:80%;padding:8px 12px;border-radius:14px;background:var(--them);"
-            + "align-self:flex-start;word-wrap:break-word}"
+            + "align-self:flex-start;min-width:0;overflow-wrap:anywhere}"
             + ".msg.visitor{align-self:flex-end;background:var(--me);color:var(--me-fg)}"
             + ".msg.system{align-self:center;background:none;color:var(--muted);font-size:13px;text-align:center}"
             + ".msg.note{background:var(--note);align-self:flex-end}"
