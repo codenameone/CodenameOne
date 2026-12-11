@@ -19,7 +19,7 @@ Now your users type "crop to a square, make it moodier and add the caption Frida
 
 ## A complete editor in five lines
 
-`MediaEditor` is a component. Give it an `EditSession` and you have a canvas with undo and redo, plus panels for adjustments, filters, cropping and text. Give it an `EditAgent` and it adds a prompt bar:
+`MediaEditor` is a component. Give it an `EditSession` and you have a canvas with undo and redo, plus panels for adjustments, filters, cropping, and text. Give it an `EditAgent` and it adds a prompt bar:
 
 ```java {class="cn1-no-try"}
 EditSession session = EditSession.forImage(photo);

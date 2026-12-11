@@ -44,7 +44,7 @@ I've buried a few of my own. So has almost every developer I know. And the cause
 
 ## Sell before you build
 
-Here's how most apps die. A developer gets an idea and opens the IDE that night. Months later the app is done, polished and tested. Now they need screenshots, so they grab a few from the simulator. They write a description at midnight the day before submission. They post a link on social media, their friends like it, and then nothing happens. Ever.
+Here's how most apps die. A developer gets an idea and opens the IDE that night. Months later the app is done, polished, and tested. Now they need screenshots, so they grab a few from the simulator. They write a description at midnight the day before submission. They post a link on social media, their friends like it, and then nothing happens. Ever.
 
 Nobody knew it existed, and by the time the developer thought about that, they were out of energy and out of time.
 
@@ -70,7 +70,7 @@ We've walked many developers through launches and watched our own apps die more 
 
 One page. A headline that says what the app does for the person reading it, two or three mockups, and an email field. That's it. Post it wherever your future users hang out and count the signups.
 
-This page does two jobs. It tests the idea before you spend months on it, and it builds the list you'll email on launch day. If a hundred strangers won't give you an email address for the promise, a thousand won't install the app. Rethink the promise, not the code.
+This page does two jobs. It tests the idea before you spend months on it, and it builds the list you'll email on launch day. If a hundred strangers refuse to give you an email address for the promise, a thousand won't install the app. Rethink the promise, not the code.
 
 Write the headline the way your user would say it. "Split rent without the awkward conversation" beats "A modern expense sharing platform" every time.
 
@@ -180,7 +180,7 @@ The agent fills in a privacy policy, support page and account deletion page from
 
 ### The rest of the funnel is already in the box
 
-A listing gets you the install. These keep the user and bring the next one. Invites carry attribution all the way to revenue:
+A listing gets you the download. These keep the user and bring the next one. Invites carry attribution all the way to revenue:
 
 ```java {class="cn1-no-try"}
 Invite invite = Invites.create(InviteRequest.create()
@@ -190,7 +190,7 @@ Invite invite = Invites.create(InviteRequest.create()
 Invites.share(invite, "Come and try this with me");
 ```
 
-On the friend's device, `Invites.checkForInvite()` in `start()` recovers the invite that produced the install, and every later analytics event, including purchases, carries the campaign and the referrer. Or drop an `InviteButton` into a form and the whole flow is one component.
+On the friend's device, `Invites.checkForInvite()` in `start()` recovers the invite that produced the download, and every later analytics event, including purchases, carries the campaign and the referrer. Or drop an `InviteButton` into a form and the whole flow is one component.
 
 `AppReview` asks for the review at the moment you choose, or schedules it from engagement thresholds. It uses the native prompt on iOS and Android, and its fallback sends high ratings to the store and low ones to your inbox:
 
@@ -242,7 +242,7 @@ Sunday's {{< post-link path="/blog/settings-screen-from-one-class" text="article
 
 ### Ready for Google Play's memory rules
 
-Starting February 15, 2027, Google Play holds apps to memory limits per device tier, including bitmap memory in the background, and requires apps with more than 10 MB of DEX code to be optimized, shrunk and obfuscated. Apps that miss may lose visibility on the store. Codename One apps already shrink and obfuscate by default, and this week R8 optimization is on by default too, while Android builds now release decoded images the moment your app goes to the background. Monday's {{< post-link path="/blog/google-play-memory-rules" text="article" >}} has the details, plus Play Integrity's faster Standard requests.
+Starting February 15, 2027, Google Play holds apps to memory limits per device tier, including bitmap memory in the background, and requires apps with more than 10 MB of DEX code to be optimized, shrunk, and obfuscated. Apps that miss may lose visibility on the store. Codename One apps already shrink and obfuscate by default, and this week R8 optimization is on by default too, while Android builds now release decoded images the moment your app goes to the background. Monday's {{< post-link path="/blog/google-play-memory-rules" text="article" >}} has the details, plus Play Integrity's faster Standard requests.
 
 ### Card terminals and the whole register
 
@@ -270,7 +270,7 @@ Wednesday's {{< post-link path="/blog/agentic-photo-and-video-editing" text="art
 
 ### Plaza: a social network that knows where the fold is
 
-Plaza is a complete social network template, app and backend in one project, with four presets: microblog, friends, pinboard and forum. You shape the network from an admin console without code. On a foldable it puts the feed on one side of the hinge and the live activity or the conversation on the other, and moves them as the device folds:
+Plaza is a complete social network template, app and backend in one project, with four presets: microblog, friends, pin board, and forum. You shape the network from an admin console without code. On a foldable it puts the feed on one side of the hinge and the live activity or the conversation on the other, and moves them as the device folds:
 
 <video controls playsinline preload="metadata" poster="/blog/media-1211/plaza-fold.jpg" style="width:100%;max-width:640px;height:auto;display:block;margin:16px auto" aria-label="Plaza on a foldable, the feed and live activity on either side of the hinge"><source src="/blog/media-1211/plaza-fold.mp4" type="video/mp4"><a href="/blog/media-1211/plaza-fold.mp4">Download the Plaza foldable video</a>.</video>
 
@@ -332,7 +332,7 @@ components.md:ToastBar | toast, snackbar, Toast.makeText, status message, notifi
 desktop.md:DesktopNotifications | desktop notification, toast notification on desktop | com.codename1.desktop.DesktopNotifications | ...
 ```
 
-`SharedPreferences` and `UserDefaults` find `Preferences`. It's split into more than a hundred small files, one per package, so a grep returns a line and never floods the agent's context. The build fails if the index falls out of date.
+`SharedPreferences` and `UserDefaults` find `Preferences`. It's split into more than a hundred small files, one per package, so a search returns a line and never floods the agent's context. The build fails if the index falls out of date.
 
 ### Faster Play Integrity checks
 

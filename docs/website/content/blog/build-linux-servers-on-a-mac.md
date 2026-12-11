@@ -96,6 +96,6 @@ Every one of these is the kind of bug you'd only meet in production, at 2 AM, un
 
 ## Try it
 
-The [cross compiling section](/developer-guide/#backend-cross-compile) of the developer guide has the setup, and [Backend Operations](/developer-guide/#backend-operations) covers virtual threads and the two diagnostic switches. Generate a backend project from the [Initializr](https://start.codenameone.com/), build it for `musl-arm64`, and put it on the cheapest ARM server you can find.
+The [Backend Operations chapter](/developer-guide/#backend-operations) of the developer guide covers the cross compiling setup, virtual threads, and the two diagnostic switches. Generate a backend project from the [Initializr](https://start.codenameone.com/), build it for `musl-arm64`, and put it on the cheapest ARM server you can find.
 
 That wraps up this week. Next Friday: a new set of features, and more help getting your app in front of the people who'll use it.

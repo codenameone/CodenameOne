@@ -29,7 +29,7 @@ Google takes your app's anonymous memory plus swap, and its bitmap memory, as a 
 
 Bitmaps get their own budget: 200 MB in the background and 400 MB once the app is cached, and Google tells apps to release them when they leave the foreground. Games get higher limits.
 
-The second rule is about code. Apps with more than 10 MB of DEX must show at least 25% on each of three measures: obfuscation, optimization and shrinking.
+The second rule is about code. Apps with more than 10 MB of DEX must show at least 25% on each of three measures: obfuscation, optimization, and shrinking.
 
 These numbers sound generous until you remember what most Android apps carry. A WebView-based app runs a browser engine. A React Native app runs a JavaScript engine next to the views. A Compose app ships the Compose runtime and builds a node tree for every screen. Each of those layers counts against the same budget your own code does.
 

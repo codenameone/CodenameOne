@@ -26,13 +26,13 @@ flowchart TB
     P --> S[Stripe, Square,<br/>Adyen cloud and local]
     P --> Z[ZVT<br/>Germany, Austria, Switzerland]
     P --> N[nexo<br/>Swedbank Pay, Westpay]
-    P --> R[Regional cloud terminals<br/>SumUp, Clover, Dojo, Mollie, Viva,<br/>Mercado Pago, Moneris, Paystack, Pine Labs, Paytm ...]
+    P --> R[Regional cloud terminals<br/>SumUp, Clover, Dojo, Mollie, Viva,<br/>Mercado Pago, Moneris, Paystack, Pine Labs, Paytm and more]
     P --> V[MDB<br/>vending machines]
 {{< /mermaid >}}
 
-That's more than twenty providers across Europe, the Americas, Africa and Asia. The cloud terminals drive the provider's own reader through its REST API, so they work wherever the app has internet, including a desktop register and a web app. ZVT runs over a serial cable, USB or the network. Adyen's local mode talks to the terminal over the shop's own network, encrypted, with no internet round trip.
+That's more than twenty providers across Europe, the Americas, Africa, and Asia. The cloud terminals drive the provider's own reader through its REST API, so they work wherever the app has internet, including a desktop register and a web app. ZVT runs over a serial cable, USB or the network. Adyen's local mode talks to the terminal over the shop's own network, encrypted, with no internet round trip.
 
-Amounts are in minor units, so 450 is $4.50, and every result is approved, declined, canceled or failed. There's one more outcome that matters a lot: if the connection drops after the card was read, you get `TerminalOutcomeUnknownException`, never "declined." Telling a customer their payment failed when it went through is how you charge someone twice, and the API refuses to let you do it by accident.
+Amounts are in minor units, so 450 is $4.50, and every result is approved, declined, canceled, or failed. There's one more outcome that matters a lot: if the connection drops after the card was read, you get `TerminalOutcomeUnknownException`, never "declined." Telling a customer their payment failed when it went through is how you charge someone twice, and the API refuses to let you do it by accident.
 
 ## The phone is the card reader
 

@@ -11,7 +11,7 @@ series: ["release-2026-12-11"]
 
 ![Your settings screen from one class](/blog/settings-screen-from-one-class.jpg)
 
-Every app grows a settings screen, and nobody wants to write it. Each option needs a `Preferences` key, a component, code to load the component from the stored value, code to save it back, and a menu entry to open the screen. Then the details pile up. On a Mac, "Settings..." belongs in the application menu with Command-comma, and users notice when it isn't there. Testers want a staging server switch, verbose logging and a button that crashes the app on purpose, and none of that can ship to your users.
+Every app grows a settings screen, and nobody wants to write it. Each option needs a `Preferences` key, a component, code to load the component from the stored value, code to save it back, and a menu entry to open the screen. Then the details pile up. On a Mac, "Settings…" belongs in the application menu with Command-comma, and users notice when it isn't there. Testers want a staging server switch, verbose logging and a button that crashes the app on purpose, and none of that can ship to your users.
 
 So you write it again, slightly differently from the last app, with slightly different bugs. As of this week, you write one class.
 
@@ -53,9 +53,9 @@ One line adds the settings command to a form:
 Settings.install(mainForm);
 ```
 
-On a phone it goes in the overflow menu. On a desktop build with a native menu bar it carries the settings role, so it appears as "Settings..." in the macOS application menu, under Tools on Windows and under Edit on Linux, the way native desktop apps place it. You don't write three menu layouts for three desktops.
+On a phone it goes in the overflow menu. On a desktop build with a native menu bar it carries the settings role, so it appears as "Settings…" in the macOS application menu, under Tools on Windows and under Edit on Linux, the way native desktop apps place it. You don't write three menu layouts for three desktops.
 
-The screen groups the settings, gives each type a control, and has a search command that filters by title, description and group. Choices and ranged numbers show their value with a chevron and open a picker from anywhere on the row. Wide numbers and text edit in a dialog. Settings marked `requiresRestart` say so, advanced ones wait behind a switch, and the last row shows the app's name and version.
+The screen groups the settings, gives each type a control, and has a search command that filters by title, description, and group. Choices and ranged numbers show their value with a chevron and open a picker from anywhere on the row. Wide numbers and text edit in a dialog. Settings marked `requiresRestart` say so, advanced ones wait behind a switch, and the last row shows the app's name and version.
 
 ![The generated settings screen with Display and Sync groups](/blog/media-1211/settings-screen.png)
 
