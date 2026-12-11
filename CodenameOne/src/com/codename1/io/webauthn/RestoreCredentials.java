@@ -50,23 +50,20 @@ import java.util.Map;
 /// having verified the signature against the public key it stored, signs the
 /// user in.
 ///
-/// Three calls do the whole job once a [Server] is set:
+/// Set the server in `init(Object)` and restore in
+/// [com.codename1.system.Lifecycle] `onReady(boolean)`, which runs once the
+/// first form is on screen and `start()` has returned; only the first launch
+/// needs it, and only when the application has no session of its own:
 ///
 /// ```java
-/// public void init(Object context) {
-///     RestoreCredentials.setServer(RestoreCredentials.backend("https://api.example.com"));
-/// }
-///
-/// public void start() {
-///     RestoreCredentials.restore().ready(signedIn -> {
-///         Log.p(signedIn ? "signed in again" : "show the sign-in form");
-///     });
-/// }
-///
-/// // after your own sign-in succeeds, and on sign-out:
-/// RestoreCredentials.signedIn();
-/// RestoreCredentials.signedOut();
+/// RestoreCredentials.setServer(RestoreCredentials.backend("https://api.example.com"));
+/// RestoreCredentials.restore().ready(signedIn -> {
+///     Log.p(signedIn ? "signed in again" : "show the sign-in form");
+/// });
 /// ```
+///
+/// Then call [#signedIn()] after your own sign-in succeeds and [#signedOut()]
+/// when the user signs out.
 ///
 /// [com.codename1.social.Login] (Google, Facebook, Auth0 and the other
 /// subclasses), [com.codename1.social.FirebaseAuth] and
@@ -427,7 +424,10 @@ public final class RestoreCredentials {
     /// | `POST /login/webauthn/restore` | verifies it and signs the user in |
     public static final class BackendServer implements Server {
         private final String baseUrl;
-        private final List<String[]> headers = new ArrayList<String[]>();
+        // Replaced whole, never changed in place: header() runs on the EDT and
+        // the requests read it on the worker, which then sees one complete
+        // array or the other.
+        private String[][] headers = new String[0][];
 
         BackendServer(String baseUrl) {
             if (baseUrl == null || baseUrl.length() == 0) {
@@ -438,7 +438,8 @@ public final class RestoreCredentials {
         }
 
         /// Adds a header every request carries, such as an `Authorization`
-        /// bearer token or a CSRF token.
+        /// bearer token or a CSRF token. A header of the same name that was
+        /// added before is replaced, so call it again after a token refresh.
         ///
         /// #### Parameters
         ///
@@ -449,9 +450,15 @@ public final class RestoreCredentials {
         ///
         /// this server, for chaining
         public BackendServer header(String name, String value) {
-            synchronized (headers) {
-                headers.add(new String[] {name, value});
+            String[][] old = headers;
+            List<String[]> next = new ArrayList<String[]>();
+            for (String[] h : old) {
+                if (!h[0].equalsIgnoreCase(name)) {
+                    next.add(h);
+                }
             }
+            next.add(new String[] {name, value});
+            headers = next.toArray(new String[next.size()][]);
             return this;
         }
 
@@ -498,10 +505,8 @@ public final class RestoreCredentials {
             r.setHttpMethod("POST");
             r.setContentType("application/json");
             r.addRequestHeader("Accept", "application/json");
-            synchronized (headers) {
-                for (String[] h : headers) {
-                    r.addRequestHeader(h[0], h[1]);
-                }
+            for (String[] h : headers) {
+                r.addRequestHeader(h[0], h[1]);
             }
             r.setRequestBody(body);
             r.setFailSilently(true);

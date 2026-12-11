@@ -22,39 +22,82 @@
  */
 package com.codenameone.developerguide.snippets;
 
+import com.codename1.io.Preferences;
 import com.codename1.io.rest.Rest;
 import com.codename1.io.webauthn.RestoreCredentials;
+import com.codename1.system.Lifecycle;
+import com.codename1.ui.Button;
+import com.codename1.ui.Form;
+import com.codename1.ui.Label;
+import com.codename1.ui.layouts.BoxLayout;
 
 public class RestoreCredentialsSnippets {
 
     private static final String SERVER = "https://api.example.com";
 
-    public void init() {
-        // tag::restore-credentials-server[]
-        RestoreCredentials.setServer(RestoreCredentials.backend("https://api.example.com"));
-        // end::restore-credentials-server[]
-    }
+    // tag::restore-credentials-lifecycle[]
+    public static class NotesApp extends Lifecycle {
+        @Override
+        public void init(Object context) {
+            super.init(context);
+            // Once, before anything signs in or restores.
+            RestoreCredentials.setServer(RestoreCredentials.backend("https://api.example.com"));
+        }
 
-    public void start() {
-        // tag::restore-credentials-restore[]
-        RestoreCredentials.restore().ready(signedIn -> {
-            if (signedIn) {
-                showHome();
-            } else {
-                showSignIn();
+        @Override
+        public void runApp() {
+            // start() must not wait, so show something neutral first.
+            Form loading = new Form("Notes", BoxLayout.y());
+            loading.add(new Label("Loading..."));
+            loading.show();
+        }
+
+        @Override
+        protected void onReady(boolean firstLaunch) {
+            if (!firstLaunch) {
+                return;
             }
-        });
-        // end::restore-credentials-restore[]
-    }
+            if (Preferences.get("signedIn", false)) {
+                showNotes();
+                return;
+            }
+            // A new device: sign the user in from the old device's restore key.
+            RestoreCredentials.restore().ready(restored -> {
+                if (restored) {
+                    Preferences.set("signedIn", true);
+                    showNotes();
+                } else {
+                    showSignIn();
+                }
+            });
+        }
 
-    public void signInAndOut() {
-        // tag::restore-credentials-sign-in-out[]
-        // After your own sign-in succeeds:
-        RestoreCredentials.signedIn();
-        // When the user signs out:
-        RestoreCredentials.signedOut();
-        // end::restore-credentials-sign-in-out[]
+        void showSignIn() {
+            Form f = new Form("Sign in", BoxLayout.y());
+            Button signIn = new Button("Sign in");
+            signIn.addActionListener(e -> {
+                // ... your own sign-in, and when it succeeds:
+                Preferences.set("signedIn", true);
+                RestoreCredentials.signedIn();
+                showNotes();
+            });
+            f.add(signIn);
+            f.show();
+        }
+
+        void showNotes() {
+            Form f = new Form("Notes", BoxLayout.y());
+            Button signOut = new Button("Sign out");
+            signOut.addActionListener(e -> {
+                Preferences.set("signedIn", false);
+                RestoreCredentials.signedOut();
+                showSignIn();
+            });
+            f.add(signOut);
+            f.show();
+        }
     }
+    // end::restore-credentials-lifecycle[]
 
     public void ownServer() {
         // tag::restore-credentials-own-server[]
@@ -80,9 +123,4 @@ public class RestoreCredentialsSnippets {
         // end::restore-credentials-own-server[]
     }
 
-    private void showHome() {
-    }
-
-    private void showSignIn() {
-    }
 }
