@@ -77,6 +77,10 @@ public class SupportInbox extends MessagingAccount {
     private final Participant desk = new Participant("desk", "Desk");
     private final Object pollLock = new Object();
     private boolean polling;
+    // Each connect starts a poller of its own generation; a poller from an
+    // earlier connect sees a newer generation and exits, even when connect
+    // followed disconnect before it woke and saw polling turn false.
+    private int pollGeneration;
     private int pollMillis = 4000;
 
     /// An inbox.
@@ -115,13 +119,15 @@ public class SupportInbox extends MessagingAccount {
         String me = SupportJson.str(r, "agent");
         setSelf(new Participant("agent:" + me, me == null ? "Me" : me));
         absorb(r);
+        final int generation;
         synchronized (pollLock) {
             polling = true;
+            generation = ++pollGeneration;
         }
         new Thread(new Runnable() {
             @Override
             public void run() {
-                pollLoop();
+                pollLoop(generation);
             }
         }, "support-inbox-poll").start();
     }
@@ -134,17 +140,17 @@ public class SupportInbox extends MessagingAccount {
         }
     }
 
-    void pollLoop() {
+    void pollLoop(int generation) {
         while (true) {
             synchronized (pollLock) {
-                if (polling) {
+                if (polling && generation == pollGeneration) {
                     try {
                         pollLock.wait(pollMillis);
                     } catch (InterruptedException e) {
                         return;
                     }
                 }
-                if (!polling) {
+                if (!polling || generation != pollGeneration) {
                     return;
                 }
             }

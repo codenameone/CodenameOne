@@ -74,6 +74,10 @@ public class SupportAccount extends MessagingAccount {
     private String serverId;
     private long lastServerId;
     private boolean polling;
+    // Each connect starts a poller of its own generation; a poller from an
+    // earlier connect sees a newer generation and exits, even when connect
+    // followed disconnect before it woke and saw polling turn false.
+    private int pollGeneration;
     private boolean pollSoon;
     private boolean handedOff;
     private boolean needsEmail;
@@ -164,13 +168,15 @@ public class SupportAccount extends MessagingAccount {
             serverId = SupportJson.str(c, "id");
         }
         ingest(c, false);
+        final int generation;
         synchronized (pollLock) {
             polling = true;
+            generation = ++pollGeneration;
         }
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
-                pollLoop();
+                pollLoop(generation);
             }
         }, "support-poll");
         t.start();
@@ -196,18 +202,18 @@ public class SupportAccount extends MessagingAccount {
         return base() + "/" + SupportJson.encode(id) + (action == null ? "" : "/" + action);
     }
 
-    void pollLoop() {
+    void pollLoop(int generation) {
         long wait = config.getPollMillis();
         while (true) {
             synchronized (pollLock) {
-                if (!pollSoon && polling) {
+                if (!pollSoon && polling && generation == pollGeneration) {
                     try {
                         pollLock.wait(wait);
                     } catch (InterruptedException e) {
                         return;
                     }
                 }
-                if (!polling) {
+                if (!polling || generation != pollGeneration) {
                     return;
                 }
                 if (pollSoon) {

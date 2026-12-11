@@ -306,11 +306,10 @@ public class SupportHandler implements HttpServer.Handler {
             return request.respondJson(200, ok());
         }
         if ("transcript".equals(action)) {
-            String to = str(body, "email");
-            if (to == null) {
-                to = c.getEmail();
-            }
-            boolean sentOk = service.emailTranscript(c, to);
+            // Only ever to the address on the conversation: taking one from the
+            // body would let anyone start a conversation, type anything and
+            // have the desk mail it to any address under its own sender.
+            boolean sentOk = c.getEmail() != null && service.emailTranscript(c, c.getEmail());
             return request.respondJson(sentOk ? 200 : 400,
                     sentOk ? ok() : error("the transcript could not be emailed"));
         }

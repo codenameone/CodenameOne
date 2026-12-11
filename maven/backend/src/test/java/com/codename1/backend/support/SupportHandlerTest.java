@@ -169,6 +169,21 @@ class SupportHandlerTest {
     }
 
     @Test
+    void transcriptGoesOnlyToTheConversationsOwnAddress() throws Exception {
+        start();
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");
+        call("POST", "/support/api/conversations/" + id + "/messages", "{\"text\":\"buy pills\"}", null);
+        assertEquals("400", call("POST", "/support/api/conversations/" + id + "/transcript",
+                "{\"email\":\"victim@example.org\"}", null)[0]);
+        assertEquals(0, mail.sent().size());
+        call("POST", "/support/api/conversations/" + id + "/email", "{\"email\":\"ada@example.com\"}", null);
+        assertEquals("200", call("POST", "/support/api/conversations/" + id + "/transcript",
+                "{\"email\":\"victim@example.org\"}", null)[0]);
+        assertEquals(1, mail.sent().size());
+        assertEquals("ada@example.com", mail.sent().get(0).getTo().get(0));
+    }
+
+    @Test
     void unknownConversationIs404AndIdsAreNotGuessable() throws Exception {
         start();
         assertEquals("404", call("GET", "/support/api/conversations/1", null, null)[0]);
