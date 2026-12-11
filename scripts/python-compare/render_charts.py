@@ -261,7 +261,7 @@ def main():
             {"arms": arms, "results": ratio}, "v",
             "AWFY: time relative to CPython (lower is better, log scale)", "x", True)))
         # The same ratio over the later iterations only: warm-up left out,
-        # which favours PyPy and changes nothing for an AOT binary.
+        # which favors PyPy and changes nothing for an AOT binary.
         steady = {b: {n: {"v": 1.0 if k == "cpython" else w["summary"][b][k]["steady_ratio"][0]}
                       for k, n in names if k in w["arms"]} for b in benches}
         out.append(("python-awfy-steady.svg", chart(
