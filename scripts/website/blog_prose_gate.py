@@ -334,6 +334,100 @@ def run_developer_guide_anchor_links(text, rel, anchors):
     return out
 
 
+SNIPPET_ROOT = "docs/demos/common/src/main/snippets/developer-guide"
+_TAG_START_RE = re.compile(r"tag::([\w.-]+)\[\]")
+_TAG_END_RE = re.compile(r"end::([\w.-]+)\[\]")
+_FENCE_RE = re.compile(r"^(`{3,}|~{3,})[ \t]*([\w+#.-]*)[^\n]*\n(.*?)^\1[ \t]*$", re.M | re.S)
+EXCERPT_MARKER = "<!-- snippet-excerpt -->"
+# Code is excerpted on purpose all the time; config is not. A systemd unit,
+# an environment file or a Caddyfile cut down from the guide's copy still
+# looks complete and is exactly what a reader pastes onto a server.
+_EXCERPT_CHECKED_LANGS = {"", "ini", "text", "txt", "env", "conf", "caddyfile", "systemd", "properties", "toml", "yaml", "yml"}
+
+
+def _snippet_lines(line):
+    line = line.strip()
+    if not line or line.startswith("#") or line.startswith("//"):
+        return None
+    return line
+
+
+def guide_snippet_tags(repo_root):
+    """Every tagged region of the guide's non-Java snippet files, as line sets."""
+    tags = {}
+    root = os.path.join(repo_root, SNIPPET_ROOT)
+    if not os.path.isdir(root):
+        return tags
+    for dirpath, _dirs, files in os.walk(root):
+        for name in files:
+            if name.endswith((".java", ".kt")):
+                continue
+            path = os.path.join(dirpath, name)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    lines = fh.read().splitlines()
+            except (OSError, UnicodeDecodeError):
+                continue
+            open_tags = {}
+            for line in lines:
+                start = _TAG_START_RE.search(line)
+                end = _TAG_END_RE.search(line)
+                if start:
+                    open_tags[start.group(1)] = []
+                    continue
+                if end:
+                    body = open_tags.pop(end.group(1), None)
+                    if body is not None:
+                        rel = os.path.relpath(path, repo_root)
+                        tags[f"{rel}#{end.group(1)}"] = body
+                    continue
+                norm = _snippet_lines(line)
+                if norm:
+                    for body in open_tags.values():
+                        body.append(norm)
+    return tags
+
+
+def run_truncated_guide_snippets(text, rel, tags):
+    """Find config blocks that copy part of a guide snippet and drop the rest.
+
+    "Server for $1 Per Month" showed the guide's systemd unit without its
+    [Unit] and [Install] sections, so "systemctl enable" registered nothing
+    and the apps did not start after a reboot. Every line of the block was
+    right; the lines it left out were the bug."""
+    out = []
+    for match in _FENCE_RE.finditer(text):
+        if match.group(2).lower() not in _EXCERPT_CHECKED_LANGS:
+            continue
+        before = text[:match.start()].rstrip().rsplit("\n", 1)[-1]
+        if EXCERPT_MARKER in before:
+            continue
+        block = [n for n in (_snippet_lines(l) for l in match.group(3).splitlines()) if n]
+        if len(block) < 3:
+            continue
+        block_set = set(block)
+        for name, body in tags.items():
+            body_set = set(body)
+            if not block_set <= body_set:
+                continue
+            missing = [l for l in body if l not in block_set]
+            if not missing:
+                break
+            out.append({
+                "signature": ("code", "TruncatedGuideSnippet", name),
+                "file": rel,
+                "line": text.count("\n", 0, match.start()) + 1,
+                "message": (
+                    f"TruncatedGuideSnippet: this block copies part of {name} and "
+                    f"leaves out {len(missing)} line(s), starting with {missing[0]!r}. "
+                    f"Copy the whole snippet, or put {EXCERPT_MARKER} on the line "
+                    "above the fence and say in the prose what was left out."
+                ),
+            })
+            break
+    return out
+
+
 def _lt_module():
     """Import run_languagetool lazily; return None if unavailable."""
     try:
@@ -457,7 +551,8 @@ def build_accept_file(repo_root):
 
 
 def gate_file(
-    path, base_sha, repo_root, lt_ctx, head_guide_anchors, base_guide_anchors
+    path, base_sha, repo_root, lt_ctx, head_guide_anchors, base_guide_anchors,
+    snippet_tags=None,
 ):
     head = head_content(path, repo_root)
     base = base_content(base_sha, path, repo_root)
@@ -472,6 +567,11 @@ def gate_file(
         run_developer_guide_anchor_links(head, path, head_guide_anchors),
         run_developer_guide_anchor_links(base, path, base_guide_anchors),
     )
+    if snippet_tags:
+        new += net_new(
+            run_truncated_guide_snippets(head, path, snippet_tags),
+            run_truncated_guide_snippets(base, path, snippet_tags),
+        )
     if lt_ctx:
         head_lt = lt_findings(head, path, lt_ctx)
         base_lt = lt_findings(base, path, lt_ctx)
@@ -505,6 +605,7 @@ def main():
     accept_path = build_accept_file(repo_root)
     head_guide_anchors = developer_guide_anchors(repo_root)
     base_guide_anchors = developer_guide_anchors(repo_root, base_sha)
+    snippet_tags = guide_snippet_tags(repo_root)
     lt_ctx = None if args.no_languagetool else make_lt_context(accept_path)
     try:
         all_new = []
@@ -517,6 +618,7 @@ def main():
                     lt_ctx,
                     head_guide_anchors,
                     base_guide_anchors,
+                    snippet_tags,
                 )
             )
     finally:

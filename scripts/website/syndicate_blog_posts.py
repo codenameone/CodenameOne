@@ -457,17 +457,77 @@ def retitle_weekly_preview(body: str) -> str:
     return _WEEKLY_PREVIEW_HEADING_RE.sub(r"\1 Last Week on the Codename One Blog", body)
 
 
-def render_syndicated_body(post: Post, posts: list[Post] | None = None, today: dt.date | None = None) -> str:
+_WEEKLY_MORE_HEADING_RE = re.compile(r"^(#{2,3})[ \t]+More This Week[ \t]*$", re.M)
+_RELATIVE_TIME_RE = re.compile(r"\b(?:this week|today|tomorrow|next (?:week|friday))\b", re.I)
+
+
+def retitle_weekly_more(body: str) -> str:
+    """The weekly post's "More This Week" section is read days later elsewhere."""
+    return _WEEKLY_MORE_HEADING_RE.sub(r"\1 More From This Release", body)
+
+
+def dateline(post: Post, body: str) -> str:
+    """Prefix the original publication date when the prose uses relative time.
+
+    "This week", "tomorrow" and "next Friday" are written for the day a post
+    goes out on codenameone.com. Syndicated copies appear a week or more
+    later, where those words point at the wrong days; a dateline anchors them
+    without rewriting the author's prose."""
+    if not _RELATIVE_TIME_RE.search(body):
+        return body
+    when = f"{post.date:%B} {post.date.day}, {post.date.year}"
+    line = f"*Originally published on [codenameone.com]({post.canonical_url}) on {when}.*"
+    return f"{line}\n\n{body}"
+
+
+GUIDE_ANCHORS_URL = f"{SITE_BASE_URL}/developer-guide/anchors.json"
+_GUIDE_ANCHOR_LINK_RE = re.compile(r"(\]\(|href=[\"'])(?:https://www\.codenameone\.com)?/developer-guide/#([A-Za-z0-9_.:-]+)")
+_guide_routes_cache: dict[str, str] | None = None
+
+
+def load_guide_routes() -> dict[str, str]:
+    """The site's anchor -> chapter map, written by the guide build.
+
+    /developer-guide/#id works on codenameone.com only through a script that
+    reads this map; a reader without it, a crawler, or an editor checking the
+    link lands on the index page. Fetched from the live site because the file
+    is generated, never committed. An empty map leaves every link as written."""
+    global _guide_routes_cache
+    if _guide_routes_cache is None:
+        try:
+            req = urllib.request.Request(GUIDE_ANCHORS_URL, headers={"User-Agent": "CodenameOneBlogSyndicator/1.0"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            _guide_routes_cache = {k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            _guide_routes_cache = {}
+    return _guide_routes_cache
+
+
+def resolve_guide_anchors(body: str, routes: dict[str, str]) -> str:
+    def repl(m: "re.Match[str]") -> str:
+        target = routes.get(m.group(2))
+        if not target or not target.startswith("/developer-guide/"):
+            return m.group(0)
+        return f"{m.group(1)}{SITE_BASE_URL}{target}"
+    return _GUIDE_ANCHOR_LINK_RE.sub(repl, body)
+
+
+def render_syndicated_body(post: Post, posts: list[Post] | None = None, today: dt.date | None = None,
+                           guide_routes: dict[str, str] | None = None) -> str:
     body = post.body.strip("\n")
     body = _HUGO_FOOTER_RE.sub("", body)
     body = render_mermaid_as_images(body)
     body = strip_fence_attributes(body)
     body = render_post_links(body, posts or [], today or dt.date.today())
     body = retitle_weekly_preview(body)
+    body = retitle_weekly_more(body)
     body = _HUGO_SHORTCODE_RE.sub("", body).rstrip()
     body = prefer_png_over_svg(body)
+    body = resolve_guide_anchors(body, load_guide_routes() if guide_routes is None else guide_routes)
     body = absolutize_links(body)
     body = insert_blurb(body, CN1_BLURB)
+    body = dateline(post, body)
     return body
 
 

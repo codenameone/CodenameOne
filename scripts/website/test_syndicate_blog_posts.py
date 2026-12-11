@@ -23,6 +23,8 @@ syndicate = importlib.util.module_from_spec(spec)
 assert spec.loader is not None
 sys.modules[spec.name] = syndicate
 spec.loader.exec_module(syndicate)
+# Tests never fetch the live guide anchor map.
+syndicate._guide_routes_cache = {}
 
 
 class WeeklyPreviewHeadingTest(unittest.TestCase):
@@ -38,6 +40,32 @@ class WeeklyPreviewHeadingTest(unittest.TestCase):
         post = syndicate.Post(path=Path("x.md"), slug="weekly", title="Weekly", date=dt.date(2026, 11, 20),
                               front_matter={}, body="Intro.\n\n## Coming This Week\n\n- a post\n")
         self.assertIn("## Last Week on the Codename One Blog", syndicate.render_syndicated_body(post, [], dt.date(2026, 11, 27)))
+
+
+class RelativeTimeAndGuideLinksTest(unittest.TestCase):
+    def _post(self, body):
+        return syndicate.Post(path=Path("x.md"), slug="weekly", title="Weekly", date=dt.date(2026, 12, 4),
+                              front_matter={}, body=body)
+
+    def test_more_this_week_is_retitled(self):
+        got = syndicate.render_syndicated_body(self._post("Intro.\n\n## More This Week\n\nStuff.\n"), [], dt.date(2026, 12, 11))
+        self.assertIn("## More From This Release", got)
+        self.assertNotIn("More This Week", got)
+
+    def test_relative_time_gets_a_dateline(self):
+        got = syndicate.render_syndicated_body(self._post("This week the backend got small.\n"), [], dt.date(2026, 12, 11))
+        self.assertTrue(got.startswith("*Originally published on [codenameone.com](https://www.codenameone.com/blog/weekly/) on December 4, 2026.*"))
+
+    def test_no_dateline_without_relative_time(self):
+        got = syndicate.render_syndicated_body(self._post("A timeless post.\n"), [], dt.date(2026, 12, 11))
+        self.assertNotIn("Originally published", got)
+
+    def test_guide_anchor_resolves_to_chapter(self):
+        routes = {"deploy-shared-server": "/developer-guide/deployment/#deploy-shared-server"}
+        got = syndicate.render_syndicated_body(self._post("See [it](/developer-guide/#deploy-shared-server) and [x](/developer-guide/#unknown).\n"),
+                                               [], dt.date(2026, 12, 11), guide_routes=routes)
+        self.assertIn("(https://www.codenameone.com/developer-guide/deployment/#deploy-shared-server)", got)
+        self.assertIn("(https://www.codenameone.com/developer-guide/#unknown)", got)
 
 
 class DraftDiscoveryTest(unittest.TestCase):

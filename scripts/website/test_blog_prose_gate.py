@@ -78,6 +78,34 @@ class SelfCertifyingLanguageTest(unittest.TestCase):
         self.assertEqual(2, findings[0]["line"])
 
 
+class TruncatedGuideSnippetTest(unittest.TestCase):
+    TAGS = {"deployment.txt#unit": ["[Unit]", "After=network-online.target", "[Service]",
+                                     "ExecStart=/opt/app", "Restart=on-failure",
+                                     "[Install]", "WantedBy=multi-user.target"]}
+
+    def _find(self, text):
+        return blog_prose_gate.run_truncated_guide_snippets(text, "post.md", self.TAGS)
+
+    def test_partial_copy_is_reported(self):
+        text = "Unit:\n\n```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n```\n"
+        found = self._find(text)
+        self.assertEqual(1, len(found))
+        self.assertIn("[Unit]", found[0]["message"])
+
+    def test_whole_copy_passes(self):
+        body = "\n".join(self.TAGS["deployment.txt#unit"])
+        self.assertEqual([], self._find(f"```ini\n{body}\n```\n"))
+
+    def test_marked_excerpt_passes(self):
+        text = ("<!-- snippet-excerpt -->\n```ini\n[Service]\nExecStart=/opt/app\n"
+                "Restart=on-failure\n```\n")
+        self.assertEqual([], self._find(text))
+
+    def test_code_is_not_checked(self):
+        text = "```java\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n```\n"
+        self.assertEqual([], self._find(text))
+
+
 class DeveloperGuideAnchorTest(unittest.TestCase):
     def findings(self, text):
         return blog_prose_gate.run_developer_guide_anchor_links(
