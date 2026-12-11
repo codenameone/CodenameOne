@@ -712,6 +712,13 @@ jobs:
     if: always() && needs.build.outputs.published == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # PyPI Trusted Publishing: PyPI accepts this workflow's OIDC token for the
+    # codenameone project, so no API token is stored anywhere. The environment
+    # name must match the one registered as the project's trusted publisher.
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -728,3 +735,7 @@ jobs:
         with:
           name: codenameone-python-wheel
           path: tools/python-cli/dist/*
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: tools/python-cli/dist/
