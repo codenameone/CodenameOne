@@ -138,6 +138,7 @@ CN1_SERVER_ADDRESS=127.0.0.1
 CN1_SERVER_FORWARDHEADERS=true
 CN1_SERVER_TRUSTEDPROXIES=127.0.0.1
 CN1_SESSION_SECURE=true
+# A secret of your own per app: openssl rand -hex 32
 CN1_MANAGEMENT_TOKEN=CHANGE-ME
 ```
 
@@ -217,7 +218,7 @@ A $5 server won't hold every app forever, and you shouldn't have to guess when i
 - An app has requests waiting for a database connection.
 - The kernel has killed a process.
 
-A five minute cron script in the guide logs the load, available memory, CPU steal, and each app's memory and database queue, so you know which app grew. `journalctl -k` shows whether the kernel killed anything, and `free` shows the swap. When one grows, move that one: lower the DNS time to live a day ahead, stop it, copy its database file, start it on the new server. A minute of downtime. When they all grow, resize the box, which every provider does in minutes with the same address and disk. Either way, you decide when to spend more, and only once your users are paying you.
+A five minute cron script in the guide logs the load, available memory, CPU steal, and each app's memory and database queue, so you know which app grew. A failed check logs a question mark, never a reassuring zero. `journalctl -k` shows whether the kernel killed anything, and `free` shows the swap. When one grows, move that one: lower the DNS time to live a day ahead, stop it, copy its database file, start it on the new server. A minute of downtime. When they all grow, resize the box, which every provider does in minutes with the same address and disk. Either way, you decide when to spend more, and only once your users are paying you.
 
 ### The fine print
 
