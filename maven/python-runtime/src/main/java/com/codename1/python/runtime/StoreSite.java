@@ -117,10 +117,10 @@ public final class StoreSite {
             PyInstance i = (PyInstance) o;
             if (setVersion == PyType.version) {
                 PyType t = i.cls;
-                Shape s = i.shape;
+                Shape s = i.shapeRaw();
                 if (ss0 == s && st0 == t) { //NOPMD CompareObjectsWithEquals - identity is meant
                     if (sto0 == null) {
-                        i.slots[si0] = v;
+                        i.slotsRaw()[si0] = v;
                     } else {
                         // A new attribute: the transition is cached too.
                         i.append(sto0, v);
@@ -129,7 +129,7 @@ public final class StoreSite {
                 }
                 if (ss1 == s && st1 == t) { //NOPMD CompareObjectsWithEquals - identity is meant
                     if (sto1 == null) {
-                        i.slots[si1] = v;
+                        i.slotsRaw()[si1] = v;
                     } else {
                         // A new attribute: the transition is cached too.
                         i.append(sto1, v);
@@ -138,7 +138,7 @@ public final class StoreSite {
                 }
                 if (ss2 == s && st2 == t) { //NOPMD CompareObjectsWithEquals - identity is meant
                     if (sto2 == null) {
-                        i.slots[si2] = v;
+                        i.slotsRaw()[si2] = v;
                     } else {
                         // A new attribute: the transition is cached too.
                         i.append(sto2, v);
@@ -147,7 +147,7 @@ public final class StoreSite {
                 }
                 if (ss3 == s && st3 == t) { //NOPMD CompareObjectsWithEquals - identity is meant
                     if (sto3 == null) {
-                        i.slots[si3] = v;
+                        i.slotsRaw()[si3] = v;
                     } else {
                         // A new attribute: the transition is cached too.
                         i.append(sto3, v);
@@ -160,7 +160,7 @@ public final class StoreSite {
                     // A field first set after another attribute: its name
                     // joins the shape as a marker (PyInstance.store). An
                     // unset field never has one, as deleting it drops it.
-                    Shape from = i.shape;
+                    Shape from = i.shapeRaw();
                     Shape to;
                     if (from == markFrom && from != null) { //NOPMD CompareObjectsWithEquals - identity is meant
                         to = markTo;
@@ -193,13 +193,13 @@ public final class StoreSite {
     private void setSlow(PyInstance i, Object v) {
         if (setVersion == PyType.version) {
             PyType t = i.cls;
-            Shape s = i.shape;
+            Shape s = i.shapeRaw();
             if (hTypes != null) {
                 int h = hash(t, s);
                 if (hTypes[h] == t && hShapes[h] == s) { //NOPMD CompareObjectsWithEquals - identity is meant
                     Shape to = hTos[h];
                     if (to == null) {
-                        i.slots[hSlots[h]] = v;
+                        i.slotsRaw()[hSlots[h]] = v;
                     } else {
                         i.append(to, v);
                     }
@@ -210,7 +210,7 @@ public final class StoreSite {
                 if (setTypes[k] == t && setShapes[k] == s) { //NOPMD CompareObjectsWithEquals - identity is meant
                     Shape to = setTos[k];
                     if (to == null) {
-                        i.slots[setSlots[k]] = v;
+                        i.slotsRaw()[setSlots[k]] = v;
                     } else {
                         i.append(to, v);
                     }
@@ -288,7 +288,7 @@ public final class StoreSite {
         boolean plain = !(clsAttr instanceof PyProperty) && !storesThroughSet(clsAttr)
                 && (sa == null || sa instanceof PyBuiltin)
                 && field < 0;
-        Shape before = i.shape;
+        Shape before = i.shapeRaw();
         int version = PyType.version;
         i.setAttr(name, v);
         if (field >= 0 && !(clsAttr instanceof PyProperty) && !storesThroughSet(clsAttr)
@@ -301,7 +301,7 @@ public final class StoreSite {
         if (!plain || setVersion != PyType.version) {
             return;
         }
-        Shape after = i.shape;
+        Shape after = i.shapeRaw();
         if (before == after) { //NOPMD CompareObjectsWithEquals - identity is meant
             addSet(cls, before, after == null ? -1 : after.indexOf(name), null);
         } else {

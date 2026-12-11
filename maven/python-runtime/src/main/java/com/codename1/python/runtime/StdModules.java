@@ -1198,7 +1198,7 @@ public final class StdModules {
         } else {
             PyList list = (PyList) parameters;
             // A list of only ints or only floats keeps them unboxed, and `items` is unused.
-            values = list.ints == null && list.floats == null ? list.items : list.toArray();
+            values = list.ints == null && list.floats == null && list.bools == null ? list.items : list.toArray();
             count = list.size;
         }
         if (count != plan.params) {
@@ -1283,7 +1283,7 @@ public final class StdModules {
             return null;
         }
         PyList list = (PyList) rows;
-        if (list.ints != null || list.floats != null) {
+        if (list.ints != null || list.floats != null || list.bools != null) {
             return null;
         }
         long p = ((Long) pos).longValue();

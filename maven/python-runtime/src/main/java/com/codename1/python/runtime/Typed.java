@@ -66,7 +66,7 @@ public final class Typed {
     /// value, or for a mutable builtin an empty one when the class has an
     /// `__init__` of its own to fill it (see `PyType.newInstance`).
     public static <T extends PyInstance> T withBase(T o, PyType t, boolean ownInit, Object... args) {
-        o.base = t.factory.create(t, BuiltinSubclass.mutable(t) && ownInit ? Py.NO_ARGS : args, Py.NO_KW);
+        o.setBase(t.factory.create(t, BuiltinSubclass.mutable(t) && ownInit ? Py.NO_ARGS : args, Py.NO_KW));
         return o;
     }
 
@@ -124,7 +124,11 @@ public final class Typed {
         if (cp < 256) {
             String s = CHARS[cp];
             if (s == null) {
-                s = String.valueOf((char) cp);
+                // Through the copying constructor, which stores a char under
+                // 256 as Latin-1 on ParparVM; String.valueOf(char) keeps the
+                // char[] it makes, so every one-char str would be UTF-16 and
+                // miss the VM's Latin-1 paths (join, codePointCount, hashing).
+                s = new String(new char[] {(char) cp}, 0, 1);
                 CHARS[cp] = s;
             }
             return s;
@@ -135,6 +139,10 @@ public final class Typed {
     /// `len(s)`: code points, which Java's UTF-16 length overcounts by one
     /// per surrogate pair.
     public static long slen(String s) {
+        PyStr.Count last = PyStr.lastCount;
+        if (last != null && last.s == s) { //NOPMD CompareObjectsWithEquals - identity is meant
+            return s.length() - last.n;
+        }
         // codePointCount counts a lone surrogate as one, as Python does, and
         // on ParparVM answers a Latin-1 string without reading it; a wide
         // string a decoder made has its count in PyStr's cache.
@@ -390,6 +398,10 @@ public final class Typed {
                 if (f != null) {
                     return Double.valueOf(f[(int) k]);
                 }
+                byte[] bl = l.bools;
+                if (bl != null) {
+                    return bl[(int) k] != 0 ? Py.TRUE : Py.FALSE;
+                }
                 return l.items[(int) k];
             }
         }
@@ -419,7 +431,7 @@ public final class Typed {
                         n[(int) k] = (int) ((Long) v).longValue();
                         return;
                     }
-                } else if (l.floats == null) {
+                } else if (l.floats == null && l.bools == null) {
                     l.items[(int) k] = v;
                     return;
                 }
@@ -461,7 +473,7 @@ public final class Typed {
     /// `l[k]` with the index as a long.
     public static Object at(PyList l, long k) {
         nzl(l);
-        if (k >= 0 && k < l.size && l.floats == null) {
+        if (k >= 0 && k < l.size && l.floats == null && l.bools == null) {
             int[] n = l.ints;
             return n != null ? Long.valueOf(n[(int) k]) : l.items[(int) k];
         }
@@ -628,7 +640,7 @@ public final class Typed {
     /// `d.get(k, def)` on a plain `PyDict`: no attribute lookup, no call.
     public static Object dgetd(Object d, Object k, Object def) {
         if (!(d instanceof PyDict)) {
-            return Py.call(Py.getattr(d, "get"), k, def);
+            return Py.callMethod(d, "get", k, def);
         }
         Object v = ((PyDict) d).getOrNull(k);
         return v != null ? v : def;
@@ -750,6 +762,12 @@ public final class Typed {
     /// `ord(s)`: TypeError unless `s` is one character.
     public static Object ord(String s) {
         return Builtins.ord(s);
+    }
+
+    /// `ord(s)` as a long, for what the inline one-char test left over: a
+    /// surrogate pair, a longer string, or None (each raises as ord does).
+    public static long lord(String s) {
+        return ((Long) Builtins.ord(s == null ? (Object) Py.NONE : s)).longValue();
     }
 
     public static boolean truthy(String s) {
@@ -875,7 +893,21 @@ public final class Typed {
     }
 
     public static String sat(String s, long i) {
-        if (i >= 0 && i < s.length() && PyStr.surrogates(s) == 0) {
+        int len = s.length();
+        if (i >= 0 && i < len) {
+            // PyStr's last entry read in place: a lexer's s[i] per character
+            // otherwise paid two calls deep for the same identity test.
+            PyStr.Count last = PyStr.lastCount;
+            if (last != null && last.s == s && last.n == 0) { //NOPMD CompareObjectsWithEquals - identity is meant
+                char c = s.charAt((int) i);
+                String r = c < 256 ? CHARS[c] : null;
+                if (r != null) {
+                    return r;
+                }
+                return ch(c);
+            }
+        }
+        if (i >= 0 && i < len && PyStr.surrogates(s) == 0) {
             return ch(s.charAt((int) i));
         }
         return asStr(Py.getitem(s, Long.valueOf(i)));
@@ -947,6 +979,28 @@ public final class Typed {
     /// `s.lower()` (mode 0) and `s.upper()` (mode 1).
     public static String mapCase(String s, int mode) {
         return TypeMethods.mapCase(s, mode);
+    }
+
+    /// `d[k] = d.get(k, dflt) + inc` where `k` is `s[a:b]` case-mapped by
+    /// `mode` (-1 none, 0 lower, 1 upper): a word a split loop found, never
+    /// made into a str unless the dict must store it.
+    public static void dictCountRegion(Object d, String s, int a, int b, int mode, Object dflt, Object inc) {
+        if (d instanceof PyDict && d.getClass() == PyDict.class && ((PyDict) d).type() == Py.DICT_TYPE //NOPMD CompareObjectsWithEquals - exact class and type identity are meant
+                && ((PyDict) d).countRegion(s, a, b, mode, inc)) {
+            return;
+        }
+        String k = s.substring(a, b);
+        Py.dictCount(d, mode < 0 ? k : TypeMethods.mapCase(k, mode), dflt, inc);
+    }
+
+    /// What a dict loop raises when the body changed the dict's size.
+    public static PyException dictChanged() {
+        return Py.runtimeError("dictionary changed size during iteration");
+    }
+
+    /// `len(s[a:b])`.
+    public static long slenRegion(String s, int a, int b) {
+        return s.codePointCount(a, b);
     }
 
     /// `sep.join(items)`.

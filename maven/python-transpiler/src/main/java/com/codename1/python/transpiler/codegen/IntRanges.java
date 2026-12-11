@@ -703,8 +703,28 @@ final class IntRanges {
         }
         if (o instanceof Subscript) {
             Subscript x = (Subscript) o;
-            if (x.value instanceof Name && x.index instanceof Name && sequence(((Name) x.value).id)) {
-                narrowTo(((Name) x.index).id, INDEX, env);
+            if (x.value instanceof Name && sequence(((Name) x.value).id)) {
+                if (x.index instanceof Name) {
+                    narrowTo(((Name) x.index).id, INDEX, env);
+                } else if (x.index instanceof BinOp) {
+                    // `l[k - 1]`, `l[k + 2]`, `l[1 + k]`: the offset index is
+                    // within a sequence's indexes, so k is within them
+                    // shifted back by the literal.
+                    BinOp ob = (BinOp) x.index;
+                    boolean add = "+".equals(ob.op);
+                    if (add || "-".equals(ob.op)) {
+                        Expr nm = ob.left;
+                        BigInteger c = literal(ob.right);
+                        if (c == null && add) {
+                            nm = ob.right;
+                            c = literal(ob.left);
+                        }
+                        if (c != null && nm instanceof Name) {
+                            BigInteger d = add ? c.negate() : c;
+                            narrowTo(((Name) nm).id, new Iv(INDEX.lo.add(d), INDEX.hi.add(d)), env);
+                        }
+                    }
+                }
             }
         }
         Infer.children(o, c -> indexed(c, env));
