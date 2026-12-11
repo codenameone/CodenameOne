@@ -101,6 +101,21 @@ class TruncatedGuideSnippetTest(unittest.TestCase):
                 "Restart=on-failure\n```\n")
         self.assertEqual([], self._find(text))
 
+    def test_longer_closing_fence_is_still_checked(self):
+        text = "```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n````\n"
+        self.assertEqual(1, len(self._find(text)))
+
+    def test_whole_nested_snippet_passes(self):
+        tags = dict(self.TAGS)
+        tags["deployment.txt#service"] = ["[Service]", "ExecStart=/opt/app", "Restart=on-failure"]
+        text = "```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n```\n"
+        self.assertEqual([], blog_prose_gate.run_truncated_guide_snippets(text, "post.md", tags))
+
+    def test_dropping_one_more_line_changes_the_signature(self):
+        base = "```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n```\n"
+        head = "```ini\n[Service]\nExecStart=/opt/app\n[Install]\n```\n"
+        self.assertNotEqual(self._find(base)[0]["signature"], self._find(head)[0]["signature"])
+
     def test_code_is_not_checked(self):
         text = "```java\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n```\n"
         self.assertEqual([], self._find(text))

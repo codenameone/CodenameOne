@@ -56,6 +56,10 @@ class RelativeTimeAndGuideLinksTest(unittest.TestCase):
         got = syndicate.render_syndicated_body(self._post("This week the backend got small.\n"), [], dt.date(2026, 12, 11))
         self.assertTrue(got.startswith("*Originally published on [codenameone.com](https://www.codenameone.com/blog/weekly/) on December 4, 2026.*"))
 
+    def test_relative_time_wrapped_across_lines_gets_a_dateline(self):
+        got = syndicate.render_syndicated_body(self._post("This\nweek the backend got small.\n"), [], dt.date(2026, 12, 11))
+        self.assertTrue(got.startswith("*Originally published on"))
+
     def test_no_dateline_without_relative_time(self):
         got = syndicate.render_syndicated_body(self._post("A timeless post.\n"), [], dt.date(2026, 12, 11))
         self.assertNotIn("Originally published", got)

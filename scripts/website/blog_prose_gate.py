@@ -337,7 +337,38 @@ def run_developer_guide_anchor_links(text, rel, anchors):
 SNIPPET_ROOT = "docs/demos/common/src/main/snippets/developer-guide"
 _TAG_START_RE = re.compile(r"tag::([\w.-]+)\[\]")
 _TAG_END_RE = re.compile(r"end::([\w.-]+)\[\]")
-_FENCE_RE = re.compile(r"^(`{3,}|~{3,})[ \t]*([\w+#.-]*)[^\n]*\n(.*?)^\1[ \t]*$", re.M | re.S)
+_FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})[ \t]*([\w+#.-]*)")
+
+
+def _fenced_blocks(text):
+    """(start offset, info language, body) for every fenced block.
+
+    CommonMark closes a fence with the same character, at least as many of
+    them as opened it, and nothing but whitespace after; a regex backreference
+    accepts only the exact opener and silently skips a block closed with a
+    longer fence."""
+    lines = text.splitlines(keepends=True)
+    offset, i = 0, 0
+    while i < len(lines):
+        opener = _FENCE_OPEN_RE.match(lines[i])
+        if not opener:
+            offset += len(lines[i])
+            i += 1
+            continue
+        start, mark = offset, opener.group(1)
+        offset += len(lines[i])
+        i += 1
+        body = []
+        while i < len(lines):
+            stripped = lines[i].strip()
+            offset += len(lines[i])
+            i += 1
+            if len(stripped) >= len(mark) and stripped == mark[0] * len(stripped):
+                break
+            body.append(lines[i - 1])
+        yield start, opener.group(2), "".join(body)
+
+
 EXCERPT_MARKER = "<!-- snippet-excerpt -->"
 # Code is excerpted on purpose all the time; config is not. A systemd unit,
 # an environment file or a Caddyfile cut down from the guide's copy still
@@ -396,35 +427,37 @@ def run_truncated_guide_snippets(text, rel, tags):
     and the apps did not start after a reboot. Every line of the block was
     right; the lines it left out were the bug."""
     out = []
-    for match in _FENCE_RE.finditer(text):
-        if match.group(2).lower() not in _EXCERPT_CHECKED_LANGS:
+    for start, lang, content in _fenced_blocks(text):
+        if lang.lower() not in _EXCERPT_CHECKED_LANGS:
             continue
-        before = text[:match.start()].rstrip().rsplit("\n", 1)[-1]
+        before = text[:start].rstrip().rsplit("\n", 1)[-1]
         if EXCERPT_MARKER in before:
             continue
-        block = [n for n in (_snippet_lines(l) for l in match.group(3).splitlines()) if n]
+        block = [n for n in (_snippet_lines(l) for l in content.splitlines()) if n]
         if len(block) < 3:
             continue
         block_set = set(block)
-        for name, body in tags.items():
-            body_set = set(body)
-            if not block_set <= body_set:
-                continue
-            missing = [l for l in body if l not in block_set]
-            if not missing:
-                break
-            out.append({
-                "signature": ("code", "TruncatedGuideSnippet", name),
-                "file": rel,
-                "line": text.count("\n", 0, match.start()) + 1,
-                "message": (
-                    f"TruncatedGuideSnippet: this block copies part of {name} and "
-                    f"leaves out {len(missing)} line(s), starting with {missing[0]!r}. "
-                    f"Copy the whole snippet, or put {EXCERPT_MARKER} on the line "
-                    "above the fence and say in the prose what was left out."
-                ),
-            })
-            break
+        # A whole snippet can sit inside a bigger one (a tag nested in
+        # another), so a block that copies ANY snippet whole is complete; only
+        # otherwise is it held to the closest snippet it is a part of.
+        candidates = [(name, [l for l in body if l not in block_set])
+                      for name, body in tags.items() if block_set <= set(body)]
+        if not candidates or any(not missing for _name, missing in candidates):
+            continue
+        name, missing = min(candidates, key=lambda c: len(c[1]))
+        out.append({
+            # The omitted lines are part of the signature, so dropping one
+            # more line from a block that already left some out is net new.
+            "signature": ("code", "TruncatedGuideSnippet", name, tuple(missing)),
+            "file": rel,
+            "line": text.count("\n", 0, start) + 1,
+            "message": (
+                f"TruncatedGuideSnippet: this block copies part of {name} and "
+                f"leaves out {len(missing)} line(s), starting with {missing[0]!r}. "
+                f"Copy the whole snippet, or put {EXCERPT_MARKER} on the line "
+                "above the fence and say in the prose what was left out."
+            ),
+        })
     return out
 
 

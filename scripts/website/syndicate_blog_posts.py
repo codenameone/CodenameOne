@@ -458,7 +458,7 @@ def retitle_weekly_preview(body: str) -> str:
 
 
 _WEEKLY_MORE_HEADING_RE = re.compile(r"^(#{2,3})[ \t]+More This Week[ \t]*$", re.M)
-_RELATIVE_TIME_RE = re.compile(r"\b(?:this week|today|tomorrow|next (?:week|friday))\b", re.I)
+_RELATIVE_TIME_RE = re.compile(r"\b(?:this\s+week|today|tomorrow|next\s+(?:week|friday))\b", re.I)
 
 
 def retitle_weekly_more(body: str) -> str:
@@ -499,7 +499,7 @@ def load_guide_routes() -> dict[str, str]:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             _guide_routes_cache = {k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
-        except (OSError, ValueError):
+        except (OSError, ValueError, TypeError):
             _guide_routes_cache = {}
     return _guide_routes_cache
 

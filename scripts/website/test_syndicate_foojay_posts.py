@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import syndicate_blog_posts
 from syndicate_blog_posts import Post, State, select_candidate
 from syndicate_foojay_posts import (
     UPSTREAM, accepts, build_bundle, fork_missing_upstream_workflow_commit, main, pr_result, read_image, submit_bundle,
@@ -33,6 +34,10 @@ def pr(state="open", merged_at=None):
     return {"number": 42, "html_url": "https://github.com/foojayio/website/pull/42",
             "state": state, "merged_at": merged_at,
             "head": {"repo": {"full_name": "writer/website"}}}
+
+
+# Bundles resolve guide links through the live site; tests stay offline.
+syndicate_blog_posts._guide_routes_cache = {}
 
 
 class BundleTest(unittest.TestCase):
