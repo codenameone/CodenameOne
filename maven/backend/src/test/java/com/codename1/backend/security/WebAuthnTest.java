@@ -518,6 +518,11 @@ class WebAuthnTest {
         // and a backup taken before then no longer signs anybody in.
         try (SecuredServer server = startWithMfa(totp, false)) {
             assertEquals(200, restore(server, restoreKey).status);
+            // Each DELETE reaches its own kind of credential only.
+            assertEquals(404, server.call("DELETE", "/webauthn/restore/register/"
+                    + Base64Url.encode(touchOnly.credentialId()), null, null).status);
+            assertEquals(404, server.call("DELETE", "/webauthn/register/"
+                    + Base64Url.encode(restoreKey.credentialId()), null, null).status);
             assertEquals(204, server.call("DELETE", "/webauthn/restore/register/"
                     + Base64Url.encode(restoreKey.credentialId()), null, null).status);
             server.post("/logout", "");

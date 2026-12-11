@@ -189,8 +189,11 @@ public final class WebAuthnRegistrationFilter implements SecurityFilter {
                 ? null : operations.getUserCredentials().findByCredentialId(credentialId);
         // Somebody else's credential is, to this user, no credential: the
         // answer does not say that it exists.
+        // Each endpoint deletes its own kind only: the restore DELETE is left
+        // out of CSRF for apps, so it must never reach a passkey.
         if (record == null || !Base64Url.encode(user.getId()).equals(
-                Base64Url.encode(record.getUserEntityUserId()))) {
+                Base64Url.encode(record.getUserEntityUserId()))
+                || restore != RESTORE_LABEL.equals(record.getLabel())) {
             return Responses.status(404, "Not Found");
         }
         operations.getUserCredentials().delete(credentialId);
