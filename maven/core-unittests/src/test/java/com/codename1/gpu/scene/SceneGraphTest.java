@@ -387,4 +387,14 @@ class SceneGraphTest {
         im.updateMatrixWorld();
         assertEquals(1, ray.intersectObject(im, false).size());
     }
+
+    @Test
+    void largeConvexOutlineTriangulatesCompletely() {
+        java.util.List<Vector2> outline = new ArrayList<Vector2>();
+        for (int i = 0; i < 40; i++) {
+            double a = 2 * Math.PI * i / 40;
+            outline.add(new Vector2((float) Math.cos(a), (float) Math.sin(a)));
+        }
+        assertEquals(38, ShapeUtils.triangulateShape(outline, new ArrayList<java.util.List<Vector2>>()).size());
+    }
 }

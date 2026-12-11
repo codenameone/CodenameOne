@@ -81,6 +81,8 @@ abstract class NodeMaterial extends SceneMaterial {
     void beforeDraw(SceneCamera camera, Camera engineCamera, Light light) {
         ShaderMaterial s = shader();
         if (s.getUniformSlot(RIGHT) >= 0 && camera != null) {
+            // the camera's world axes; a mirrored (negatively scaled) camera
+            // is not supported, as the engine view ignores that scale too
             float[] m = camera.getMatrixWorld();
             s.setUniform(RIGHT, unit(m, 0));
             s.setUniform(UP, unit(m, 4));

@@ -105,6 +105,9 @@ public class SceneRenderer {
         sortByRenderOrder(opaque);
         boolean shadows = configureLights(device, scene);
         device.setTime(timeSeconds);
+        // the camera first: setCamera marks the shadow map stale, so setting it
+        // after the pass would hide this frame's shadows
+        device.setCamera(engineCamera);
         if (shadows && device.beginShadowPass(light)) {
             for (int i = 0; i < opaque.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
                 MeshNode m = opaque.get(i);
@@ -117,7 +120,6 @@ public class SceneRenderer {
         boolean post = scene.postProcessing != null
                 && device.beginPostProcess(scene.postProcessing, width, height);
         device.clear(0xff000000 | (scene.background & 0xffffff), true, true);
-        device.setCamera(engineCamera);
         drawBackground(device, scene, camera, engineCamera);
         for (int i = 0; i < opaque.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             draw(device, opaque.get(i));
@@ -414,7 +416,8 @@ public class SceneRenderer {
     }
 
     private boolean inFrustum(MeshNode node, SceneCamera camera) {
-        BufferGeometry g = node.geometry;
+        // the posed geometry of a skinned mesh, not its bind pose
+        BufferGeometry g = node.renderGeometry();
         Vector3 c = g.getBoundingSphereCenter();
         float[] m = node.renderMatrix(camera);
         float x = m[0] * c.x + m[4] * c.y + m[8] * c.z + m[12];

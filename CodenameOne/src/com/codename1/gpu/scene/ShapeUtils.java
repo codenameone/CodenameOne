@@ -217,8 +217,9 @@ public final class ShapeUtils {
     private static List<int[]> earClip(List<Integer> poly, float[] xs, float[] ys) {
         List<int[]> out = new ArrayList<int[]>();
         List<Integer> v = new ArrayList<Integer>(poly);
-        int guard = 0;
-        while (v.size() > 3 && guard < v.size() * v.size() + 16) {
+        // every pass removes one vertex (an ear, or the flattest corner), so
+        // the loop ends without a guard
+        while (v.size() > 3) {
             int n = v.size();
             boolean clipped = false;
             for (int i = 0; i < n; i++) {
@@ -253,7 +254,6 @@ public final class ShapeUtils {
                 }
                 v.remove(worst);
             }
-            guard++;
         }
         if (v.size() == 3 && cross(xs[v.get(0)], ys[v.get(0)], xs[v.get(1)], ys[v.get(1)], xs[v.get(2)],
                 ys[v.get(2)]) > 0f) {
