@@ -272,7 +272,9 @@ Wednesday's {{< post-link path="/blog/agentic-photo-and-video-editing" text="art
 
 Plaza is a complete social network template, app and backend in one project, with four presets: microblog, friends, pin board, and forum. You shape the network from an admin console without code. On a foldable it puts the feed on one side of the hinge and the live activity or the conversation on the other, and moves them as the device folds:
 
+{{< guide-block >}}
 <video controls playsinline preload="metadata" poster="/blog/media-1211/plaza-fold.jpg" style="width:100%;max-width:640px;height:auto;display:block;margin:16px auto" aria-label="Plaza on a foldable, the feed and live activity on either side of the hinge"><source src="/blog/media-1211/plaza-fold.mp4" type="video/mp4"><a href="/blog/media-1211/plaza-fold.mp4">Download the Plaza foldable video</a>.</video>
+{{< /guide-block >}}
 
 That's the new fold-aware layout support. `FoldLayout` puts a primary and a secondary pane on either side of the hinge, side by side on a book fold and above and below on a table-top fold, and falls back to whatever you choose on a regular phone:
 
@@ -295,11 +297,15 @@ Tells is a Texas Hold'em battle royale in a 3D room. Twelve players start, the b
 
 The poker face trainer is the best part. It watches your face through the front camera, on the device, learns your resting expression, then watches the second and a half after you see your cards. Raise an eyebrow at pocket aces and the bots notice, fold, and your grade drops. Nothing from the camera leaves the phone.
 
+{{< guide-block >}}
 <video controls playsinline preload="metadata" poster="/blog/media-1211/tells-phone.jpg" style="width:100%;max-width:360px;height:auto;display:block;margin:16px auto" aria-label="Tells on a phone, a hand of battle royale in a 3D room"><source src="/blog/media-1211/tells-phone.mp4" type="video/mp4"><a href="/blog/media-1211/tells-phone.mp4">Download the Tells phone video</a>.</video>
+{{< /guide-block >}}
 
 The table is a `GameView` with physically based materials, shadows and particles for the cigar smoke, voice chat runs over WebRTC between phones, and the server deals online hands so every phone sees only its own cards. The same game turns its table sideways on the desktop:
 
+{{< guide-block >}}
 <video controls playsinline preload="metadata" poster="/blog/media-1211/tells-desktop.jpg" style="width:100%;height:auto;display:block;margin:16px auto" aria-label="Tells on the desktop with a wide table"><source src="/blog/media-1211/tells-desktop.mp4" type="video/mp4"><a href="/blog/media-1211/tells-desktop.mp4">Download the Tells desktop video</a>.</video>
+{{< /guide-block >}}
 
 It's the "Card game" template in the Initializr.
 

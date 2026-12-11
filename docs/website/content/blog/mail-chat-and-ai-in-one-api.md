@@ -84,10 +84,12 @@ reader.addReplyListener(e -> {
 
 Recipients are chips with names from the address book you supply, an invalid address is marked so the user can fix it, and attachments are chips too.
 
+{{< guide-block >}}
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin:24px 0">
 <img src="/blog/media-1211/messaging-mail-reader.png" alt="MailReader showing the sender, recipients, subject, body and two attachments" loading="lazy" style="width:100%;height:auto" />
 <img src="/blog/media-1211/messaging-mail-composer.png" alt="MailComposer replying to all with recipient chips, the quoted original and an attachment" loading="lazy" style="width:100%;height:auto" />
 </div>
+{{< /guide-block >}}
 
 ## The chat screen you don't have to build
 

@@ -30,10 +30,12 @@ f.add(BorderLayout.CENTER, editor);
 f.show();
 ```
 
+{{< guide-block >}}
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin:24px 0">
 <img src="/blog/media-1211/media-editor.png" alt="The media editor with brightness, contrast, saturation and vibrance sliders, tabs and a Describe an edit prompt bar" loading="lazy" style="width:100%;height:auto" />
 <img src="/blog/media-1211/media-editor-filters.png" alt="The filters panel with a Golden hour caption, a warm filter and a strip of filter previews" loading="lazy" style="width:100%;height:auto" />
 </div>
+{{< /guide-block >}}
 
 The user can drag a slider, type a request, then drag another slider. Hand edits and AI edits go into the same history, and each request is a single undo step however many operations the model ran. So "undo" always undoes what the user thinks of as one thing.
 
