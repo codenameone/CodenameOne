@@ -71,15 +71,16 @@ A sale is the easy case. Restaurants hold an amount and capture it later with th
 | `REVERSAL` | `reverse(transactionId)` | Cancel a payment before it settles, so it never shows on the statement |
 | `REFUND` | `refund(new TerminalRefundRequest(...))` | Return money for an earlier payment |
 | `UNLINKED_REFUND` | `refund(...)` with no original ID | Return money to a card presented now |
-| `LOOKUP` | `lookup(reference)` | Find out what became of a payment, by your own reference |
+| `LOOKUP` | `lookup(reference)` | Find out what became of a payment, by the ID the provider accepts |
 | `RECONCILIATION` | `reconcile()` | Close the day's batch and get its totals |
 | `TIPPING` | `request.setAskForTip(true)` | Let the customer add a tip on the terminal |
 | `CASHBACK` | `request.setCashbackAmount(...)` | Hand the customer cash on top of the purchase |
 
-Here's table service. The card is held for 50 dollars when the guests sit down, and the final bill with the tip is captured when they leave:
+Here's table service. The card is held for 50 dollars when the guests sit down, and the payment is completed when they leave. Square completes a hold at the authorized amount and can't add to it, so hold the whole bill, or take the tip on the terminal with `setAskForTip(true)` on a sale. The token is null because your server adds it, so point the terminal at that server:
 
 ```java {class="cn1-no-try"}
-PaymentTerminal terminal = new SquareTerminal("device-id", null);
+SquareTerminal terminal = new SquareTerminal("device-id", null);
+terminal.setApiBase("https://example.com/square");
 TerminalPaymentRequest hold = new TerminalPaymentRequest(5000, "USD")
         .setReference("table-7")
         .setPreAuthorization(true);
@@ -88,12 +89,17 @@ terminal.collect(hold).ready(auth -> {
         return;
     }
     String id = auth.getTransactionId();
-    // later, for the final amount including the tip
-    terminal.capture(id, 5750, "USD").ready(done -> Log.p("Captured " + done.getStatus()));
+    // later: Square completes at the authorized amount
+    terminal.capture(id, 5000, "USD").ready(done -> Log.p("Captured " + done.getStatus()));
 }).except(err -> {
     if (err instanceof TerminalOutcomeUnknownException) {
-        // the card may have been charged: look it up before charging again
-        terminal.lookup("table-7").ready(found -> Log.p("It was " + found.getStatus()));
+        // the card may have been charged: look it up before charging again.
+        // Square looks up by its payment ID, not by your reference.
+        String txn = ((TerminalOutcomeUnknownException) err).getTransactionId();
+        if (txn != null) {
+            terminal.lookup(txn).ready(found -> Log.p("It was " + found.getStatus()))
+                    .except(e -> Log.p("Still unknown, check the Square dashboard for table-7"));
+        }
     }
 });
 
@@ -102,7 +108,7 @@ if (terminal.supports(TerminalOperation.REFUND)) {
 }
 ```
 
-Notice `setReference("table-7")`. That's your own ID for the payment, and it's what makes recovery possible. Always set one.
+Notice `setReference("table-7")`. That's your own ID for the payment. Some providers can look a payment up by it, Square only by its own payment ID, and either way it's what you search for on the provider's dashboard when nothing else answers. Always set one.
 
 ## When nobody knows if the card was charged
 
@@ -116,7 +122,7 @@ flowchart TB
     R -->|approved, declined,<br/>canceled, failed| D[Show the result]
     R -->|connection lost<br/>after the card was read| U[TerminalOutcomeUnknownException]
     U --> L{supports LOOKUP?}
-    L -->|yes| K["lookup(your reference)"]
+    L -->|yes| K["lookup(an ID the provider accepts)"]
     L -->|no| A[Ask the customer<br/>to check their banking app]
     K --> D
 {{< /mermaid >}}
@@ -133,7 +139,10 @@ terminal.collect(sale).ready(result -> finishOrder(result))
             String txn = ((TerminalOutcomeUnknownException) err).getTransactionId();
             Log.p("Outcome unknown for " + orderId + ", terminal said " + txn);
             if (terminal.supports(TerminalOperation.LOOKUP)) {
-                terminal.lookup(orderId).ready(found -> finishOrder(found));
+                // The transaction ID where there is one; your reference only
+                // on providers that search by it.
+                terminal.lookup(txn != null ? txn : orderId).ready(found -> finishOrder(found))
+                        .except(lookupErr -> askCashierToConfirm(orderId));
             } else {
                 askCashierToConfirm(orderId);
             }
@@ -187,7 +196,10 @@ The `tokens` argument above is a `ConnectionTokenProvider`. The Stripe SDK calls
 ```java {class="cn1-no-try"}
 ConnectionTokenProvider tokens = () -> {
     AsyncResource<String> out = new AsyncResource<>();
-    Rest.post("https://example.com/terminal/token").fetchAsJsonMap(r -> {
+    Rest.post("https://example.com/terminal/token").onError(e -> {
+        e.consume();  // no retry dialog: fail this token request instead
+        out.error(e.getError() != null ? e.getError() : new IOException("token: network error"));
+    }).fetchAsJsonMap(r -> {
         if (r.getResponseCode() == 200) {
             out.complete((String) r.getResponseData().get("secret"));
         } else {
@@ -230,7 +242,8 @@ This is the setup for market stalls, food trucks, delivery drivers, home service
 SumUpTerminal.register();
 TerminalSettings settings = new TerminalSettings()
         .set("readerId", "rdr_1JHCVHG5QJ8T0R4Q1FMA7ZKH0Y")
-        .set("merchantCode", "MH4H92C7");
+        .set("merchantCode", "MH4H92C7")
+        .set("apiBase", "https://example.com/sumup");  // your server adds the API key
 PaymentTerminal terminal = TerminalRegistry.create("sumup", settings);
 
 EscPosPrinter printer = new EscPosPrinter(new TcpLink("192.168.1.60", 9100));
@@ -294,8 +307,12 @@ ReceiptDocument order = new ReceiptDocument().bold(true).line("Order 42").bold(f
 EpsonEposPrinter epson = new EpsonEposPrinter("192.168.1.61");
 epson.print(order).except(err -> Log.p("Epson: " + err.getMessage()));
 
-// On your server: the Star printer polls the URL this queue answers
+// On your server: the Star printer polls a URL you route to this queue
 StarCloudPrnt kitchen = new StarCloudPrnt();
+// POST (the poll)        -> answer kitchen.handlePoll(body) as JSON
+// GET ?token=...         -> answer kitchen.getJobData(token),
+//                           typed kitchen.getJobMediaType(token)
+// DELETE ?token=&code=   -> kitchen.handleConfirm(token, code)
 kitchen.print(order).ready(ok -> Log.p("Kitchen printed"));
 ```
 

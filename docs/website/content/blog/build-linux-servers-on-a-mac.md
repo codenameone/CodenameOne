@@ -52,6 +52,8 @@ The cross compile only changes the last box. Instead of the host's own clang bui
 
 Then ship it. This is the deployment script from the guide's deployment chapter, unchanged. The only difference is that it now runs on your Mac right after the package step:
 
+The script waits on the readiness probe, and the management endpoints are off in a production build. Put `cn1.management.enabled=true` in the backend module's `application.properties` before you package; it is read at build time, so setting it only on the server is not enough.
+
 ```bash
 #!/bin/sh
 # deploy.sh -- run from the project root after packaging
@@ -104,8 +106,12 @@ Prefer containers? The static binary needs nothing underneath it, so the image i
 ```dockerfile
 FROM scratch
 COPY bench-linux-musl-arm64 /server
+COPY ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 ENTRYPOINT ["/server"]
 ```
+
+Empty means no trust store either. A server that calls out over HTTPS needs a CA bundle in the image and `SSL_CERT_FILE` (or `CURL_CA_BUNDLE`) pointing at it; one that only answers requests can drop those two lines.
 
 There's no base image to patch, because there's no base image.
 

@@ -127,11 +127,11 @@ session.addOperation(watermark);
 
 From that moment the model sees `watermark` next to `crop` and `filter`. "Make it brighter and stamp it" calls both. Your scripts can call it, `toTools()` exposes it over MCP, and `removeOperation("generate_image")` takes away anything you'd rather the model didn't touch. The list of operations is the policy, and you own it.
 
-The handler runs on the EDT inside the session's undo group, and returns a short string for the model, such as the ID of the layer it created. `EditArguments` gives you typed getters with defaults, `requireString` and `requireNumber` for mandatory ones, and `getColor` for `#RRGGBB` values.
+From a script or a prompt the handler runs inside the session's undo group, and through `toTools()` it runs on the EDT. A direct `editor.run` or `session.execute` calls it on your own thread with no undo group, so call those from the EDT. The handler returns a short string for the model, such as the ID of the layer it created. `EditArguments` gives you typed getters with defaults, `requireString` and `requireNumber` for mandatory ones, and `getColor` for `#RRGGBB` values.
 
 ## Background removal and generated images
 
-Two operations reach for models of their own. `remove_background` runs the on-device `SelfieSegmenter` over an image layer and keeps the people in it. No cloud call, no upload:
+Two operations reach for models of their own. `remove_background` runs the on-device `SelfieSegmenter` over an image layer and keeps the people in it. No cloud call, no upload. In the desktop simulator the segmenter is a stand-in that returns a centered ellipse rather than the person, so judge the cut-out on a device:
 
 ```java {class="cn1-no-try"}
 String photo = editor.imageLayer().getId();
@@ -143,10 +143,10 @@ session.runScript("remove_background id=" + photo + " threshold=0.6\n"
 
 The threshold, from 0 to 1, is how sure the segmentation model must be for a pixel to stay. On a platform without segmentation the operation fails with a clear message, and that message lands in `getErrors()` like any other.
 
-`generate_image` draws a layer from a description, through whatever `ImageGenerator` you give the session. `ImageGenerator.onDevice()` keeps it on the phone, and `openai`, `openAiCompatible` and `replicate` reach a cloud:
+`generate_image` draws a layer from a description, through whatever `ImageGenerator` you give the session. `openai`, `openAiCompatible` and `replicate` reach a cloud. `ImageGenerator.onDevice()` keeps it on the phone, but only with the `cn1-ai-stablediffusion` cn1lib added; without it every request fails with `UnsupportedOperationException`:
 
 ```java {class="cn1-no-try"}
-session.setImageGenerator(ImageGenerator.onDevice());
+session.setImageGenerator(ImageGenerator.openai("YOUR_API_KEY"));
 editor.runPrompt("Put a hot air balloon in the sky on the left");
 ```
 
@@ -189,10 +189,10 @@ session.getModel().add(second);
 session.runScript("trim_clip id=" + first.getId() + " in_ms=500\n"
         + "add_text text=\"Day one\" x=40 y=600 size=48 color=#ffffff shadow");
 VideoExporter.export(session.getDocument(), new VideoWriterBuilder().path(home + "out.mp4")
-        .width(1280).height(720).frameRate(30));
+        .width(1280).height(720).frameRate(30).hasAudio(true));
 ```
 
-`VideoExporter` renders the document frame by frame with every layer and effect on top of the clips, and mixes the clips' audio. When a document holds video, the editor shows a scrubber, and the model can trim, split, move and set the volume of clips like any other operation. "Cut the first second and put the title over the intro" works.
+`VideoExporter` renders the document frame by frame with every layer and effect on top of the clips, and mixes the clips' audio when the builder has `hasAudio(true)`. When a document holds video, the editor shows a scrubber, and the model can trim, split, move and set the volume of clips like any other operation. "Cut the first second and put the title over the intro" works.
 
 {{< mermaid >}}
 flowchart LR
@@ -205,12 +205,19 @@ flowchart LR
     E --> F[out.mp4<br/>clips' audio mixed]
 {{< /mermaid >}}
 
-Exporting a minute of 720p takes a while on a phone, so `VideoExporter.export` has an overload that takes a `Progress` callback, called after each frame with the position written so far and the total duration. That's your progress bar:
+Exporting a minute of 720p takes a while on a phone, so `VideoExporter.export` has an overload that takes a `Progress` callback, called after each frame with the position written so far and the total duration. The call blocks until the file is done, so run it off the EDT and post the progress back to it:
 
 ```java {class="cn1-no-try"}
-VideoExporter.export(session.getDocument(),
-        new VideoWriterBuilder().path(home + "out.mp4").width(1280).height(720).frameRate(30),
-        (millis, duration) -> CN.callSerially(() -> bar.setProgress((int) (100 * millis / duration))));
+CN.startThread(() -> {
+    try {
+        VideoExporter.export(session.getDocument(),
+                new VideoWriterBuilder().path(home + "out.mp4").width(1280).height(720).frameRate(30)
+                        .hasAudio(true),
+                (millis, duration) -> CN.callSerially(() -> bar.setProgress((int) (100 * millis / duration))));
+    } catch (IOException err) {
+        Log.e(err);
+    }
+}, "export").start();
 ```
 
 `VideoClips` reads and changes a clip's timing directly when you'd rather not go through a script: `getIn`, `getOut`, `getStart`, `getEnd`, `setRange`, `setStart` and `setVolume`, plus `duration(doc)` for the whole timeline.
@@ -236,10 +243,15 @@ And if you design with IMG.LY, `ImglyCoDesign` connects to a CoDesign MCP endpoi
 EditSession session = EditSession.forImage(photo);
 ImglyCoDesign codesign = new ImglyCoDesign("https://design.example.com/mcp", "YOUR_TOKEN");
 codesign.setMaxRounds(8);
+Image before = codesign.getLastImage();
 codesign.edit(LlmClient.anthropic("YOUR_API_KEY"), "An Instagram post for our summer sale, export a PNG")
         .ready(r -> {
-            // Keep refining on the device, in the same session the local agent uses.
-            codesign.importInto(session);
+            // The run can end without an image; import only one this request produced.
+            Image made = codesign.getLastImage();
+            if (made != null && made != before) {
+                // Keep refining on the device, in the same session the local agent uses.
+                codesign.importInto(session);
+            }
         });
 ```
 

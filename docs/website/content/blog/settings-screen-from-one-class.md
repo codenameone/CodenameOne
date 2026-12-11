@@ -81,7 +81,7 @@ public class SyncPrefs {
 }
 ```
 
-`order` sorts groups on the screen and settings inside a group. `SettingVisibility.ADVANCED` puts a setting behind the "Show advanced settings" switch, so the everyday screen stays short. Each setting is stored under `ClassName.fieldName` unless `key` says otherwise. That matters the day you rename a field: set `key` to the old name and every user keeps the value they stored with the previous version of your app.
+`order` sorts groups on the screen and settings inside a group. `SettingVisibility.ADVANCED` puts a setting behind the "Show advanced settings" switch, so the everyday screen stays short. Each setting is stored under `ClassName.fieldName` unless `key` says otherwise. That matters the day you rename a field: set `key` to the old key, the whole `ClassName.fieldName` string such as `SyncPrefs.keepDeleted`, and every user keeps the value they stored with the previous version of your app.
 
 A custom action is any static, no-argument method. "Sync now", "Clear cache", "Sign out", and "Export my data" each take a single annotated method, and they sit in the same searchable list as everything else.
 
@@ -115,7 +115,7 @@ Settings.get("DisplayPrefs.darkMode").addChangeListener(setting -> {
 });
 ```
 
-The listener hears about every change, from the settings screen or from a `Preferences.set` anywhere else in your code, so there's one place to apply a theme switch and you never miss a change. `removeChangeListener` detaches it, and `Setting.reset()` puts a value back to its default.
+The listener hears about every change, from the settings screen or from a `Preferences.set` anywhere else in your code, so there's one place to apply a theme switch and you never miss a change. Read the new value from the `Setting` you're handed, as above. Listeners run newest first, so yours runs before the one that updates the annotated field, and `DisplayPrefs.darkMode` still holds the old value inside it. `removeChangeListener` detaches it, and `Setting.reset()` puts a value back to its default.
 
 ## Show it where each platform expects it
 
@@ -226,7 +226,7 @@ That leaves every debug setting and action out of the generated registrations, s
 | `strip` | No debug settings or actions at all |
 | `unlocked` | A call to `Settings.setDebugUnlock(DebugUnlock.always())` before the app starts. Your own `setDebugUnlock` runs later and wins |
 
-The hint applies to every build that carries it, the simulator included. So set it on the release build or the tester build, never in the project's shared settings, or you'll strip your own debug tools while you develop. It affects annotated settings only. Settings you declare in code are yours to leave out.
+The build reads the hint from `codenameone_settings.properties` as it compiles, and only from there: a `-Dcodename1.arg.settings.debug=strip` on the Maven command line doesn't reach it. It applies to every build that compiles with it, the simulator included. So have your release or tester job add the line to that file before it builds, and keep it out of the copy you develop with, or you'll strip your own debug tools. It affects annotated settings only. Settings you declare in code are yours to leave out.
 
 ## Or build it in code
 

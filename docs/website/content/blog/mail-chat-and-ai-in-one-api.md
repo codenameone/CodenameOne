@@ -224,18 +224,25 @@ Incoming attachments arrive on the message. Small ones carry their bytes, large 
 reader.addAttachmentListener(e -> {
     Attachment a = reader.getSelectedAttachment();
     account.downloadAttachment(a).ready(bytes -> {
-        String path = FileSystemStorage.getInstance().getAppHomePath() + a.getName();
+        // The sender picks the name, so keep only its last segment.
+        String name = a.getName() == null ? "" : a.getName();
+        name = name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
+        if (name.length() == 0 || name.equals(".") || name.equals("..")) {
+            name = "attachment";
+        }
+        String path = FileSystemStorage.getInstance().getAppHomePath() + name;
         try (OutputStream out = FileSystemStorage.getInstance().openOutputStream(path)) {
             out.write(bytes);
         } catch (IOException err) {
             Log.e(err);
+            return;
         }
         Display.getInstance().execute(path);
     });
 });
 ```
 
-Sent mail goes out with a proper `Message-ID` and is filed in the account's Sent folder. Deleting a message moves it to the trash, the way every mail user expects.
+Sent mail goes out with a proper `Message-ID` and is filed in the account's Sent folder. Deleting a message moves it to the trash, the way every mail user expects. Both need the folder roles, which the account learns from `account.listFolders()`, so call it once after connecting. Until it has run, a sent message isn't filed and a delete removes the message instead of moving it.
 
 {{< guide-block >}}
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin:24px 0">
@@ -317,7 +324,7 @@ ChatView chat = new ChatView();
 MessagingBinding.bind(chat, assistant, assistant.getConversation());
 ```
 
-Because it's an account, the assistant's thread sits in the same `ConversationList` as your human threads, goes through the same `MessageStore`, and shows in the same `ChatView`. Your support inbox can list a human agent's thread and the assistant's thread side by side with zero extra UI code.
+Because it's an account, the assistant's thread uses the same `ConversationList`, the same `MessageStore` and the same `ChatView` as your human threads. A `ConversationList` follows one account at a time, so a support screen that shows a human agent's threads and the assistant's thread puts two lists side by side, each bound to its own account, with no other UI code.
 
 When the app only needs one screen that talks to a model, skip the account and wire the view straight to the client:
 
@@ -331,14 +338,14 @@ The two are the same idea at different sizes:
 | | `LlmChatBinding` | `LlmAccount` |
 | --- | --- | --- |
 | Wiring | One call on one `ChatView` | A full `MessagingAccount` |
-| Shows up in `ConversationList` | No | Yes, next to mail and chat |
+| Shows up in `ConversationList` | No | Yes, in a list bound to it |
 | Works with `MessageStore` | No | Yes |
 | Streams replies into the bubble | Yes | Yes |
 | Best for | A single assistant screen | An inbox that mixes people and AI |
 
 The base request's messages are a fixed prefix. They lead every request ahead of the conversation, which makes them the place for the system prompt. The client is any of `LlmClient.openai`, `anthropic`, `gemini`, `ollama` for a model on your own machine, or `localOpenAiCompatible` for anything that speaks that protocol. The [AI chapter](/developer-guide/#ai-and-speech-section) covers the clients and tool calls.
 
-## Offline, and it never sends twice
+## Offline, and it never shows twice
 
 People write messages in elevators and on the subway. `MessageStore` keeps history in your app's database through the ORM, with paging and search, and queues what's written offline:
 
@@ -351,7 +358,7 @@ chat.addMessage(pending);
 store.flush(account);
 ```
 
-The message shows up immediately, survives a restart, and goes out when the connection returns. When the service echoes it back, the store and the view match the echo to the pending copy, so it never appears twice.
+The message shows up immediately, survives a restart, and goes out on the next `flush` after the connection returns. Delivery is at least once: if the app dies after the server took the message but before the store removed it, the next `flush` sends it again with the same client id and `Message-ID`. When the service echoes it back, the store and the view match the echo to the pending copy by that id, so it never appears twice in your history. Whether the recipient sees a duplicate depends on the service; plain SMTP doesn't drop one.
 
 The store is also your offline history and your search index. `load` pages through a conversation from the local database with a cursor, the same shape the network uses, and `search` looks through everything you've stored:
 
@@ -372,7 +379,7 @@ stateDiagram-v2
     Matched --> [*]: one bubble, never two
 {{< /mermaid >}}
 
-Call `flush` when the account reports `CONNECTED` and the queue drains by itself.
+Nothing flushes on its own. Call `store.flush(account)` from a listener when the account reports `CONNECTED`, and again later for messages waiting on a retry.
 
 ## Your own service is one class
 
@@ -520,6 +527,8 @@ plaza.cdn.cloudflare.zone=<zone id>
 plaza.cdn.cloudflare.token=<API token with cache purge permission>
 plaza.media.dir=/var/lib/plaza/media
 ```
+
+Two things the properties don't do. Cloudflare ignores `Vary: Authorization`, so add a cache rule that bypasses the cache for any request carrying an `Authorization` header or the session cookie, and check it before you turn caching on. And the purge is best effort: a failed purge is logged, not reported to the moderator, and the media blob still answers at its own URL until you delete it, so a takedown that must make a picture unreachable deletes the blob too.
 
 To try it, start the server and the simulator from the generated project:
 

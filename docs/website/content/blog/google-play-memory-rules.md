@@ -195,8 +195,9 @@ The server's checklist is short:
 
 1. Decode the token with Google's Play Integrity API, using the credentials of the Cloud project you linked in the Play Console.
 2. Recompute the SHA-256 from the transfer you received, and compare it with `requestDetails.requestHash`. A mismatch means the request changed in transit.
-3. Check the app verdict, so a repackaged build fails, and the device verdict, so hidden root and unlocked bootloaders fail.
-4. Decide. Allow, block, or ask for step-up authentication.
+3. Check `requestDetails.timestampMillis` and refuse a verdict older than a window you choose, a few minutes at most. The hash ties the verdict to this transfer, not to this moment.
+4. Check the app verdict, so a repackaged build fails, and the device verdict, so hidden root and unlocked bootloaders fail.
+5. Decide. Allow, block, or ask for step-up authentication.
 
 The provider is prepared again on its own when Google reports it expired, and concurrent requests wait for a preparation already in flight, so you never write retry logic for the warm-up.
 

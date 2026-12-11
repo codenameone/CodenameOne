@@ -37,9 +37,9 @@ I've buried a few of my own. So has almost every developer I know. And the cause
 {{< guide-block >}}
 <div class="release-screenshots" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px;align-items:start;margin:24px 0">
 <figure style="margin:0"><a href="#your-agent-builds-the-store-listing"><img src="/blog/media-1211/store-assets-search-preview.png" alt="The first three Wayline store screenshots at search result size" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Store screenshots.</figcaption></figure>
-<figure style="margin:0"><a href="/blog/mail-chat-and-ai-in-one-api/"><img src="/blog/media-1211/messaging-chat.png" alt="A group chat in ChatView with replies, reactions and read receipts" loading="lazy" style="width:100%;height:auto" /></a><figcaption>ChatView.</figcaption></figure>
-<figure style="margin:0"><a href="/blog/settings-screen-from-one-class/"><img src="/blog/media-1211/settings-screen.png" alt="A generated settings screen with Display and Sync groups" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Settings.</figcaption></figure>
-<figure style="margin:0"><a href="/blog/agentic-photo-and-video-editing/"><img src="/blog/media-1211/media-editor.png" alt="The media editor with adjustment sliders and a prompt bar" loading="lazy" style="width:100%;height:auto" /></a><figcaption>The media editor.</figcaption></figure>
+<figure style="margin:0"><a href="#mail-chat-and-ai-conversations-with-the-ui"><img src="/blog/media-1211/messaging-chat.png" alt="A group chat in ChatView with replies, reactions and read receipts" loading="lazy" style="width:100%;height:auto" /></a><figcaption>ChatView.</figcaption></figure>
+<figure style="margin:0"><a href="#settings-in-one-class"><img src="/blog/media-1211/settings-screen.png" alt="A generated settings screen with Display and Sync groups" loading="lazy" style="width:100%;height:auto" /></a><figcaption>Settings.</figcaption></figure>
+<figure style="margin:0"><a href="#photo-and-video-editing-your-users-describe"><img src="/blog/media-1211/media-editor.png" alt="The media editor with adjustment sliders and a prompt bar" loading="lazy" style="width:100%;height:auto" /></a><figcaption>The media editor.</figcaption></figure>
 </div>
 {{< /guide-block >}}
 
@@ -103,7 +103,7 @@ That used to be the most tedious job on this list. Today's update turns it into 
 - **Limits checked in every language.** German and Finnish run about 30% longer than English. `ListingCopy` checks every field of every locale against the store's limit, so the German subtitle that ran over is caught before Apple truncates it.
 - **One feature graphic per language** for Google Play, from the same storyboard.
 
-The files land in `cn1-metadata/<store>/<locale>/`, one folder per store and language, and the build cloud applies them all in one push. If your app supports Spanish, German or Hebrew, prove it in the screenshots.
+The files land in `cn1-metadata/<store>/<locale>/`, one folder per store and language, and one push hands them all to the build cloud, which applies them with your next store submission. If your app supports Spanish, German or Hebrew, prove it in the screenshots.
 
 ### Ask for reviews at the right moment
 
@@ -180,7 +180,7 @@ Invites.setInviteListener(new InviteListener() {
 Invites.checkForInvite();
 ```
 
-The match is exact on both platforms: Android carries the code through the Play install referrer, and on iOS the build generates an App Clip that hands it over. Then you close the loop:
+The match is exact on both platforms: Android carries the code through the Play install referrer, and on iOS the build generates an App Clip that hands it over through an app group. Register that group, `group.<your package>.cn1invite` unless you set `ios.invite.appGroup`, in your Apple developer account and provisioning profiles; without it the clip runs and every install reads as organic. If you ship your own clip and set `ios.invite.appClip=false`, your clip must write the code into the same group. Then you close the loop:
 
 ```java {class="cn1-no-try"}
 Invites.conversion("signup");
@@ -218,7 +218,7 @@ Everyone fights for the same Google Play and App Store search terms. Meanwhile t
 
 - **Huawei AppGallery**, a first-class submission target in the build cloud, next to the App Store and Google Play.
 - **The Android markets of China and beyond.** Xiaomi, OPPO, VIVO, Tencent MyApp, Baidu, 360 and others take a signed APK. The build produces one package per store, stamped with a channel id your app reads back with `Display.getInstance().getProperty("DistributionChannel", "")`.
-- **Android without Google Play Services.** GrapheneOS, CalyxOS, /e/OS, Huawei and Amazon devices. Codename One apps run there, and push goes through UnifiedPush or Huawei Push Kit instead of Google's.
+- **Android without Google Play Services.** GrapheneOS, CalyxOS, /e/OS, Huawei and Amazon devices. Codename One apps run there, and push goes through UnifiedPush or Huawei Push Kit instead of Google's. Neither is automatic: UnifiedPush needs the `PushClient` API and your VAPID key in the `android.unifiedPush.vapidKey` build hint, and Push Kit needs `agconnect-services.json` in `native/android`.
 - **The desktop and the web.** The same app ships to the Mac App Store, Windows, Linux and the browser. Most mobile competitors never show up there at all.
 
 A smaller crowd means you're on the front page of a category instead of page twelve, and the users who find you there are loyal, because you solved a problem nobody else bothered to.
@@ -256,7 +256,7 @@ Now your analytics show "invited from AppGallery, installed on iOS, subscribed."
 An app that updates every few weeks looks alive, to users and to the store algorithms. Each update is a new reason to post, a new line of release notes, and a new chance to ask for that review. The trouble is that every release used to cost an afternoon of uploading, clicking, and waiting. With Codename One the store submission is part of the build:
 
 - **Submit from the build console.** Pick a finished build and send it to the App Store, the Mac App Store, Google Play, or Huawei AppGallery, to beta or production, with release notes. The console follows Apple's review state for you.
-- **Metadata as code.** The listing for every language, screenshots included, lives in `cn1-metadata/` next to your source. `mvn cn1:metadata-push` sends it, so a listing change is a commit you can review.
+- **Metadata as code.** The listing for every language, screenshots included, lives in `cn1-metadata/` next to your source. `mvn cn1:metadata-push` sends it to the build cloud and your next submission applies it, so a listing change is a commit you can review.
 - **Or let the agent do it.** Through the build cloud's MCP server, your agent picks the build, submits it to beta, uploads the listing, and asks you before anything goes to production.
 - **No Mac needed.** iOS builds and App Store submission run in the cloud, from any machine.
 
@@ -334,7 +334,7 @@ java .agent-skills/codename-one/tools/ListingCopy.java
 
 It fails on a field over its limit, a URL that isn't `https`, or an image of the wrong size or with an alpha channel. It warns about price words or emoji in a title and Apple keywords that repeat words already in your title, which Apple indexes anyway. That's a keyword slot you just got back.
 
-The agent fills in a privacy policy, support page and account deletion page from templates if you don't have them, runs the store audit, and only then asks for your go-ahead. `mvn cn1:metadata-push` sends everything to the build cloud, which applies it to App Store Connect and Google Play. You don't need a Mac for any of it, and the agent submits to beta first and production only when you say so.
+The agent fills in a privacy policy, support page and account deletion page from templates if you don't have them, runs the store audit, and only then asks for your go-ahead. `mvn cn1:metadata-push` sends everything to the build cloud, which applies it to App Store Connect and Google Play when you next submit a build. You don't need a Mac for any of it, and the agent submits to beta first and production only when you say so.
 
 ### The rest of the funnel is already in the box
 
