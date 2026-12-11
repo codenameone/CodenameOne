@@ -1,5 +1,5 @@
 ---
-title: "Google Play Is About to Police Your App's Memory. You're Covered."
+title: "Google Play Will Rank Apps by Memory. Here's What Changed in Your Build."
 slug: google-play-memory-rules
 url: /blog/google-play-memory-rules/
 date: '2026-12-14'
@@ -13,7 +13,7 @@ series: ["release-2026-12-11"]
 
 Google just told Android developers that bloat now has a price. From February 15, 2027, Google Play holds apps to memory limits measured on real devices, and an app that exceeds them "may affect your app's visibility and publishing capabilities on Google Play." Read that again. An app that uses too much memory can drop in search results.
 
-The rules are in Google's [Memory Usage Optimization](https://support.google.com/googleplay/android-developer/answer/18852573) preview. If you build on Codename One, the short version is that you don't need to do anything. This post explains why, and what we changed this week to make sure.
+The rules are in Google's [Memory Usage Optimization](https://support.google.com/googleplay/android-developer/answer/18852573) preview. If you build on Codename One, rebuild with this release and the framework's part of both rules is handled. Your own images are still yours to watch. Here's what we changed.
 
 ## What Google measures
 
@@ -31,7 +31,7 @@ Bitmaps get their own budget: 200 MB in the background and 400 MB once the app i
 
 The second rule is about code. Apps with more than 10 MB of DEX must show at least 25% on each of three measures: obfuscation, optimization and shrinking.
 
-These numbers sound generous until you remember what most Android apps carry. A WebView-based app runs a browser engine. A React Native app runs a JavaScript engine next to the views. A Compose app ships the Compose runtime and builds a node tree for every screen. That's what these limits are aimed at, and it's why Google is pushing so hard on R8.
+These numbers sound generous until you remember what most Android apps carry. A WebView-based app runs a browser engine. A React Native app runs a JavaScript engine next to the views. A Compose app ships the Compose runtime and builds a node tree for every screen. Each of those layers counts against the same budget your own code does.
 
 ## Why Codename One apps start ahead
 

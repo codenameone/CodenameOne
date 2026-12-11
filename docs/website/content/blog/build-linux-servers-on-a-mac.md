@@ -1,5 +1,5 @@
 ---
-title: "Build Your Linux Server on a Mac, and Virtual Threads That Never Pin"
+title: "Build a Static Linux Server Binary on Your Mac"
 slug: build-linux-servers-on-a-mac
 url: /blog/build-linux-servers-on-a-mac/
 date: '2026-12-17'
@@ -61,7 +61,7 @@ synchronized (state) {
 }
 ```
 
-A waiting virtual thread naps and checks again every 1 to 20 milliseconds, so it resumes at most 20 milliseconds after the `notify` or count-down that released it, while its host serves everyone else. The wait semantics you rely on stay intact: full timeouts on a monotonic clock, interrupts, and the monitor taken back before `wait` returns.
+Yes, it polls. A waiting virtual thread naps and checks again every 1 to 20 milliseconds, so it resumes at most 20 milliseconds after the `notify` or count-down that released it, while its host serves everyone else. The wait semantics you rely on stay intact: full timeouts on a monotonic clock, interrupts, and the monitor taken back before `wait` returns.
 
 ## Find the ones that still pin
 
@@ -92,7 +92,7 @@ The same work closed a long list of gaps:
 - **Session, WebAuthn and OAuth2 fixes**, PKCS#12 key stores, and stricter `wait` argument checks.
 - **Deep recursion.** Each virtual thread gets 64 KB of native stack, plenty for handlers. A recursive parser can ask for more with `@VirtualThreadStack` on any class in the backend module.
 
-Every one of these is the kind of bug you'd only meet in production, at 2 AM, under load. Now you won't.
+Every one of these is the kind of bug you'd only meet in production, at 2 AM, under load. We met them, so you don't have to.
 
 ## Try it
 

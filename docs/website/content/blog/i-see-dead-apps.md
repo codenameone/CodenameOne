@@ -11,9 +11,9 @@ series: ["release-2026-12-11"]
 
 ![I see dead apps](/blog/i-see-dead-apps.jpg)
 
-I see dead apps. They're everywhere. They don't know they're dead.
+I see dead apps. They're everywhere, and they don't know they're dead.
 
-You've seen them too. Scroll any app store category past the first page and you're walking through a graveyard. Beautiful apps with careful animations, thoughtful onboarding and a dark mode, each one built by someone who poured months into it. Four ratings. Last update two years ago. Under a hundred downloads, most of them from the developer's family.
+You've seen them too. Scroll any app store category past the first page and you're walking through a graveyard. Beautiful apps with careful animations, thoughtful onboarding and a dark mode, each one built by someone who poured months into it. Each one has four ratings, hasn't been updated in two years and has under a hundred downloads, most of them from the developer's family.
 
 I've buried a few of my own. So has almost every developer I know. And the cause of death is almost never the code.
 
@@ -46,11 +46,11 @@ I've buried a few of my own. So has almost every developer I know. And the cause
 
 Here's how most apps die. A developer gets an idea and opens the IDE that night. Months later the app is done, polished and tested. Now they need screenshots, so they grab a few from the simulator. They write a description at midnight the day before submission. They post a link on social media, their friends like it, and then nothing happens. Ever.
 
-The app didn't fail because it was bad. It failed because nobody knew it existed, and by the time the developer thought about that, they were out of energy and out of time.
+Nobody knew it existed, and by the time the developer thought about that, they were out of energy and out of time.
 
 Marketing is the part we engineers hate. It feels like begging. It's slow, the feedback is vague, and it doesn't compile. So we postpone it until the end, and the end is the worst possible time to start. You need an audience waiting on launch day, and audiences take months to build.
 
-So before you write a line of code, or a prompt, get your head straight about this one thing: you're going to sell this app, starting now. Codename One was never meant to be just a development tool. We want your app to make it, and over the past months we've been building the parts of your app that bring users in: invite a friend with attribution, analytics, review prompts. This week we added the store listing itself. More is coming in the weeks ahead.
+So before you write a line of code, or a prompt, decide that you're going to sell this app, starting now. We want your app to make it, and over the past months we've been building the parts of your app that bring users in: invite a friend with attribution, analytics, review prompts. This week we added the store listing itself. More is coming in the weeks ahead.
 
 {{< mermaid >}}
 flowchart LR
@@ -62,7 +62,7 @@ flowchart LR
     R --> B
 {{< /mermaid >}}
 
-There's no magic formula, and there's no way to skip ahead to the good part. We've walked many developers through launches and watched our own apps die more than once. What follows is the stuff that works.
+We've walked many developers through launches and watched our own apps die more than once. What follows is the stuff that works.
 
 ## The indie launch playbook
 
@@ -86,7 +86,7 @@ Most people decide from the first three screenshots in a search result, at a siz
 
 ### Speak their language
 
-An English-only listing ignores most of the planet. Localized listings with screenshots of the app actually running in that language convert far better than English screens with a translated caption, and smaller languages have far less competition. If your app supports Spanish, German or Hebrew, prove it in the screenshots.
+An English-only listing ignores most of the planet. Localized listings with screenshots of the app actually running in that language beat English screens with a translated caption, and each language has its own keywords and its own search results, so a localized listing competes in a much smaller pond. If your app supports Spanish, German or Hebrew, prove it in the screenshots.
 
 ### Ask for reviews at the right moment
 
@@ -98,7 +98,7 @@ Every app needs a reason to share it and an easy way to do it. Give the sender s
 
 ### Go where developers and users already are
 
-Product Hunt, Hacker News, Reddit and niche forums all work, and all punish a drive-by link. Post as a person, tell the story of why you built it, answer every comment, and never ask for upvotes. A "Show HN" with a real story behind it and a founder in the comments beats any ad budget you have.
+Product Hunt, Hacker News, Reddit and niche forums all work, and all punish a drive-by link. Post as a person, tell the story of why you built it, answer every comment, and never ask for upvotes. A "Show HN" with a real story behind it and a founder in the comments has launched more indie apps than any ad budget.
 
 ### Keep shipping
 
@@ -108,11 +108,11 @@ An app that updates every few weeks looks alive, to users and to the store algor
 
 All of that is a lot of grunt work, and most of it is exactly the kind of work an AI agent is good at. So we built the tools, and they ship in the agent skill of every Codename One project.
 
-Ask your agent to prepare the store listing. It gathers the facts about your app, its promise, its audience, its brand colors from `theme.css` and the languages it ships, then storyboards five to eight slides with the main story in the first three. Each slide names a screen to capture, a caption of two to five words with one highlighted word, and a layout. It stops and waits for your approval at the storyboard, at the images and at the text.
+Ask your agent to prepare the store listing. It gathers the facts about your app, its promise, its audience, its brand colors from `theme.css` and the languages it ships, then storyboards five to eight slides with the main story in the first three. Each slide names a screen to capture, a caption of two to five words with one highlighted word, and a layout. Then it stops. You approve the storyboard, the images and the text, every caption of it. The agent does the grunt work and the decisions stay yours.
 
 ![A full set of phone screenshots for the Wayline sample, including a Hebrew slide](/blog/media-1211/store-assets-phone-set.png)
 
-These aren't AI-generated pictures of your app. They're real captures of the running app, taken by the agent in the hidden simulator, framed in the same device skins the simulator uses, phones, tablets and foldables included. The composition is deterministic Java, so the same inputs always produce the same pixels and the agent can change one thing, render again and compare.
+If you use fastlane, this is the part it doesn't do: one storyboard for both stores, real right-to-left captures, field limits checked per language, and no Mac required. The agent captures the running app in the hidden simulator, framed in the same device skins the simulator uses, phones, tablets and foldables included. The composition is deterministic Java, so the same inputs always produce the same pixels and the agent can change one thing, render again and compare.
 
 The whole set is one file, `store/storyboard.json`:
 
@@ -201,11 +201,11 @@ AppReview.getInstance()
         .registerSession();
 ```
 
-`Analytics` fans events out to Google Analytics or our own provider, and nothing is sent until the user consents. Together that's the whole funnel, from the search result to the friend they invite, and none of it is a third-party SDK you need to wire into each platform.
+`Analytics` fans events out to Google Analytics or our own provider, and nothing is sent until the user consents. Together that's the whole funnel, from the search result to the friend they invite, and you wire none of it into each platform by hand.
 
 ## More This Week
 
-The marketing tools are the least interesting thing we shipped this week in technical terms. Here's the code.
+The rest of the week was a lot of code.
 
 ### Mail, chat and AI conversations, with the UI
 
@@ -293,7 +293,7 @@ Create it from the Initializr as the "Social network" template.
 
 Tells is a Texas Hold'em battle royale in a 3D room. Twelve players start, the blinds climb like a closing storm, and tables merge as players bust. Nine characters with their own personalities fill the empty seats, and friends join a private table with a six letter code.
 
-The poker face trainer is the part people won't stop playing with. It watches your face through the front camera, on the device, learns your resting expression, then watches the second and a half after you see your cards. Raise an eyebrow at pocket aces and the bots notice, fold, and your grade drops. Nothing from the camera leaves the phone.
+The poker face trainer is the best part. It watches your face through the front camera, on the device, learns your resting expression, then watches the second and a half after you see your cards. Raise an eyebrow at pocket aces and the bots notice, fold, and your grade drops. Nothing from the camera leaves the phone.
 
 <video controls playsinline preload="metadata" poster="/blog/media-1211/tells-phone.jpg" style="width:100%;max-width:360px;height:auto;display:block;margin:16px auto" aria-label="Tells on a phone, a hand of battle royale in a 3D room"><source src="/blog/media-1211/tells-phone.mp4" type="video/mp4"><a href="/blog/media-1211/tells-phone.mp4">Download the Tells phone video</a>.</video>
 
@@ -340,6 +340,6 @@ desktop.md:DesktopNotifications | desktop notification, toast notification on de
 
 ## Start selling today
 
-Your app deserves users. Not likes from friends, actual users who rely on it. Open the [Initializr](https://start.codenameone.com/), generate a project, and before you write a line of the app, ask your agent to write the store listing for the app you're about to build. If it can't make the first three screenshots exciting, you've just saved yourself six months. If it can, put up that launch page tonight.
+Your app deserves users who rely on it. Open the [Initializr](https://start.codenameone.com/), generate a project, and before you write a line of the app, ask your agent to write the store listing for the app you're about to build. If it can't make the first three screenshots exciting, you've just saved yourself six months. If it can, put up that launch page tonight.
 
 Tomorrow: {{< post-link path="/blog/mail-chat-and-ai-in-one-api" text="mail, chat and an AI assistant in one API" >}}.

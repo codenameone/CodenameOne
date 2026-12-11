@@ -15,7 +15,7 @@ Your users take photos inside your app. A listing in a marketplace, a profile pi
 
 Adding an editor used to mean licensing an SDK per platform, wiring its native views into your UI, and accepting whatever it looked like. Adding AI on top meant a different SDK again, usually iOS and Android only.
 
-Now your users type "crop to a square, make it moodier and add the caption Friday," and it happens. On a phone, on a desktop and in a browser.
+Now your users type "crop to a square, make it moodier and add the caption Friday," and it happens, on a phone, a desktop or in a browser.
 
 ## A complete editor in five lines
 

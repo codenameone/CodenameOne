@@ -4,7 +4,7 @@ slug: card-terminals-and-pos-hardware
 url: /blog/card-terminals-and-pos-hardware/
 date: '2026-12-15'
 author: Shai Almog
-description: "com.codename1.payment.terminal takes in-person card payments through Tap to Pay on iPhone and Android, Stripe, Square and Adyen readers, ZVT, nexo, vending machines and a dozen regional cloud terminals, all behind one PaymentTerminal class. com.codename1.pos adds the rest of the register: receipt printers, cash drawers, customer displays, barcode scanners and scales."
+description: "com.codename1.payment.terminal takes in-person card payments through Tap to Pay on iPhone and Android, Stripe, Square and Adyen readers, ZVT, nexo, vending machines and more than a dozen regional cloud terminals, all behind one PaymentTerminal class. com.codename1.pos adds the rest of the register: receipt printers, cash drawers, customer displays, barcode scanners and scales."
 feed_html: "<img src=\"https://www.codenameone.com/blog/card-terminals-and-pos-hardware.jpg\" alt=\"Card payments and a whole register from Java\" /> Tap to Pay, more than twenty terminal providers and the printers, drawers, scanners and scales around them, with one checkout that works on phones, tablets and desktops."
 series: ["release-2026-12-11"]
 ---
@@ -36,7 +36,7 @@ Amounts are in minor units, so 450 is $4.50, and every result is approved, decli
 
 ## The phone is the card reader
 
-Tap to Pay turns an iPhone or an Android phone into the reader. The customer holds a card or a phone to the back of yours, and that's it. No dongle, no Bluetooth pairing:
+Tap to Pay turns an iPhone or an Android phone into the reader. The customer holds a card or a phone to the back of yours, and that's it. There's nothing to pair:
 
 ```java {class="cn1-no-try"}
 if (TapToPay.isSupported()) {
@@ -54,7 +54,7 @@ if (TapToPay.isSupported()) {
 
 Your server issues the Stripe connection tokens and creates the payment intent, the phone collects the card. The build does the platform work as soon as your code references Tap to Pay: it adds the Stripe Terminal SDK, the NFC and location permissions, and Apple's proximity reader entitlement. Apple grants that entitlement per developer account, so request it before your first iOS build. In the simulator a fake phone stands in for the reader, so you can build the whole checkout flow at your desk.
 
-This is the setup for market stalls, food trucks, delivery drivers, home services and pop-up shops. Anyone with a phone can take cards.
+This is the setup for market stalls, food trucks, delivery drivers, home services and pop-up shops. Anyone with a Stripe account and a recent phone can take cards.
 
 ## The rest of the register
 

@@ -11,7 +11,7 @@ series: ["release-2026-12-11"]
 
 ![Mail, chat and AI in one API](/blog/mail-chat-and-ai-in-one-api.jpg)
 
-Sooner or later your app needs to talk to people. A support inbox in a field service app. A team chat in a project tracker. Order emails your users can read without leaving. An AI assistant that answers in the same thread as the humans do.
+Sooner or later your app needs to talk to people. It might be a support inbox in a field service app, a team chat in a project tracker, order emails your users read without leaving, or an AI assistant that answers in the same thread as the humans.
 
 Each of those usually means a different SDK, a different data model and another chat screen you build from scratch. The chat screen alone is a week: day separators, avatars that show once per run of messages, quoted replies, reactions, read ticks, loading history as the user scrolls up, and a list that doesn't choke at ten thousand messages.
 
