@@ -83,6 +83,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /// | 12 | `cn1_persistent_logins.user_agent`, `cn1_persistent_logins.ip_address` | The device a remember-me sign-in came from |
 /// | 13 | `cn1_one_time_token`, `cn1_mfa_email`, `cn1_verified_email` | [com.codename1.backend.security.mail.JdbcOneTimeTokenRepository], [com.codename1.backend.security.mfa.JdbcEmailCodeRepository], [com.codename1.backend.security.mail.JdbcVerifiedEmailRepository] |
 /// | 14 | `cn1_oauth2_token.claims` | Opaque access tokens: the claims introspection answers with |
+/// | 15 | `cn1_webauthn_credential.attestation_object`, `attestation_client_data_json` | A passkey's registration attestation, kept as Spring Security keeps it |
 ///
 /// #### Adopting an existing schema
 ///
@@ -269,7 +270,7 @@ public final class SecuritySchema {
         "users and authorities", "api keys", "persistent logins", "second factors",
         "rate limits", "federated identities", "oauth2 registered clients",
         "oauth2 authorizations", "passkeys", "rate limit expiry", "remember me rotation grace",
-        "remember me devices", "mail tokens", "oauth2 token claims"
+        "remember me devices", "mail tokens", "oauth2 token claims", "passkey attestation"
     };
 
     /// The set, for `Migrations.register`.
@@ -329,6 +330,7 @@ public final class SecuritySchema {
                 case 12: statements = rememberMeDevices(d); break;
                 case 13: statements = mailTokens(d); break;
                 case 14: statements = oauth2TokenClaims(d); break;
+                case 15: statements = passkeyAttestation(d); break;
                 default: throw new IOException("The security schema has no version " + version);
             }
             for (String statement : statements) {
@@ -437,6 +439,15 @@ public final class SecuritySchema {
         // other secret in the table has none.
         return new String[] {"ALTER TABLE " + table("cn1_oauth2_token") + " ADD COLUMN claims "
                 + d.columnType(Dialect.TEXT)};
+    }
+
+    private static String[] passkeyAttestation(Dialect d) {
+        // Nullable: credentials registered before this version have none.
+        return new String[] {
+            "ALTER TABLE " + table("cn1_webauthn_credential") + " ADD COLUMN attestation_object "
+                + d.columnType(Dialect.TEXT),
+            "ALTER TABLE " + table("cn1_webauthn_credential")
+                + " ADD COLUMN attestation_client_data_json " + d.columnType(Dialect.TEXT)};
     }
 
     private static String[] rememberMeRotationGrace() {

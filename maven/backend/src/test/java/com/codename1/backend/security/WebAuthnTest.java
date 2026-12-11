@@ -23,6 +23,7 @@
 package com.codename1.backend.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -171,6 +172,19 @@ class WebAuthnTest {
         Reply options = postJson(server, "/webauthn/authenticate/options", null);
         assertEquals(200, options.status, options.toString());
         return postJson(server, "/login/webauthn", passkey.get(json(options)));
+    }
+
+    @Test
+    @DisplayName("Spring's /login/webauthn.js reaches a signed-out browser through a chain that protects everything")
+    void clientScriptIsServedSignedOut() throws Exception {
+        try (SecuredServer server = start(w -> { })) {
+            SecuredServer.Reply script = server.get("/login/webauthn.js");
+            assertEquals(200, script.status, script.body);
+            assertEquals("no-cache", script.header("Cache-Control"));
+            assertTrue(script.body.contains("window.setupLogin"));
+            // Only that path: its neighbours stay protected.
+            assertNotEquals(200, server.get("/login/webauthn.jsx").status);
+        }
     }
 
     @Test

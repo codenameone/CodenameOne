@@ -413,6 +413,26 @@ public class Thread implements java.lang.Runnable{
         if (interrupted()) {
             throw new InterruptedException();
         }
+        com.codename1.impl.JdkHost host = com.codename1.impl.JdkHost.get();
+        if (millis > 0 && host.napsCurrentThread()) {
+            // A virtual thread: the native sleep is a usleep that would hold its
+            // host, and every virtual thread on it, for the whole sleep. Naps of
+            // at most 50 ms keep an interrupt as prompt as the native's checks.
+            long until = System.currentTimeMillis() + millis;
+            if (until < 0) {
+                until = Long.MAX_VALUE;
+            }
+            while (true) {
+                if (interrupted()) {
+                    throw new InterruptedException();
+                }
+                long left = until - System.currentTimeMillis();
+                if (left <= 0) {
+                    return;
+                }
+                host.napUntil(System.currentTimeMillis() + Math.min(50, left));
+            }
+        }
         sleepImpl(millis);
         if (interrupted()) {
             throw new InterruptedException();

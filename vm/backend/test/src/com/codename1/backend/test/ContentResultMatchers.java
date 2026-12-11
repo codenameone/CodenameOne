@@ -34,6 +34,20 @@ public final class ContentResultMatchers {
         return stringMatcher(expected);
     }
 
+    /// The body matches `matcher`: `content().string(containsString("ok"))`.
+    public ResultMatcher string(TextMatcher matcher) {
+        return textMatcher(matcher);
+    }
+
+    private static ResultMatcher textMatcher(final TextMatcher matcher) {
+        return new ResultMatcher() {
+            @Override
+            public void match(MvcResult result) {
+                TextMatcher.check("Response content", matcher, result.getResponse().getContentAsString());
+            }
+        };
+    }
+
     /// The body is exactly these bytes.
     public ResultMatcher bytes(byte[] expected) {
         return bytesMatcher(expected);

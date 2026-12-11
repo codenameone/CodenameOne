@@ -1598,7 +1598,7 @@ PickerMaterialTab.pressed { color: var(--accent-color, #007aff); background-colo
     MailRecipients { color: #8e8e93; }
     MailDate { color: #8e8e93; }
     MailBody { color: #ffffff; }
-    MailAttachment { border: 1px solid #38383a; }
+    MailAttachment { border: 1px solid #38383a; border-radius: 2mm; }
     MailComposerLabel { color: #8e8e93; }
     MailComposerField { color: #ffffff; }
     MailComposerRow { border-bottom: 1px solid #38383a; }

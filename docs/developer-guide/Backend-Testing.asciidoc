@@ -78,7 +78,9 @@ the server the build produces. `@Autowired` fields of the test class are filled
 from its beans, and `MockMvc` is one of them. `perform` runs a request through
 the server's dispatch -- the router, the sessions, the scoped beans and the error
 handling -- without opening a socket. Each `andExpect` checks one thing about the
-response and fails the test with a message saying what it saw.
+response and fails the test with a message saying what it saw. A `MockMvc`
+request comes from `127.0.0.1`, as it does in Spring, so code that reads the
+client's address sees a loopback one.
 
 The request builders are static methods of `MockMvcRequestBuilders`:
 
@@ -275,6 +277,19 @@ returns, whether it passed or failed, so tests can't see each other's rows;
 `rollback = false` keeps what a test wrote. A test can inject a repository
 interface the application never implements and gets the generated one.
 
+Because the whole test shares one transaction, an entity read before a bulk
+`@Modifying` query is still the one in the session afterward.
+`Transactions.currentSession()` returns that transaction's ORM session, so a test
+can `clear()` it and read the row again to see what the statement wrote, or
+`flush()` it to send pending writes. It's `null` when the transaction hasn't used
+the ORM yet.
+
+----
+assertEquals(1, jobs.claimOutcome(id));        // a conditional UPDATE
+Transactions.currentSession().clear();
+assertEquals("claimed", jobs.findById(id).getOutcome());
+----
+
 Both slices take `properties`, `profile` and `classes` as `@BackendTest` does, and
 both run compiled, as the next sections describe.
 
@@ -415,11 +430,14 @@ Most of a Spring Boot test carries over with its imports changed:
   `includes` or mock them with `@MockitoBean`. The build error says which.
 * `@DataJpaTest` stays `@DataJpaTest`. `@AutoConfigureTestDatabase` has no
   equivalent, because the slice always has its own database; name it with
-  `database`. `TestEntityManager` has no equivalent either; use the repositories.
+  `database`. `TestEntityManager` has no equivalent either; use the repositories, and
+  `Transactions.currentSession()` where a test flushed or cleared it.
 * `@MockBean` and `@MockitoBean` become `@MockitoBean`, and `@TestConfiguration`
   classes carry over. Mockito tests run on the JVM only.
 * `MockMvc`, `TestRestTemplate`, `@LocalServerPort` and the JUnit 5 assertions keep
   their names and the common methods.
+* `@DynamicPropertySource` methods carry over, including ones that declare checked
+  exceptions; one that throws fails the test's start-up with that exception.
 * A test of `/actuator/health` becomes one of `/manage/health/liveness` and
   `/manage/health/readiness` with `features = Feature.MANAGEMENT`, and a test of
   `/actuator/prometheus` one of `/manage/prometheus` with the management token.

@@ -296,6 +296,10 @@ build weaves a static accessor for a non-public callback into the class that
 declares it, as it does for fields, so no reflection is involved. Static and
 abstract callback methods fail the build.
 Entities with lifecycle callbacks require `openSession()`, even without relationships or version fields.
+`@PrePersist` runs inside `persist()`, as JPA providers run it: before the key is
+read or generated, so a callback can assign the key, and a callback that throws
+fails the `persist()` or `save()` call itself rather than a later flush. It runs
+once; the INSERT doesn't run it again.
 Relationships added by `@PrePersist`, `@PostPersist`, or `@PreUpdate` follow `PERSIST` cascades in the current
 flush, including newly created collections.
 Flush rechecks entries changed by later callbacks, including newly inserted rows,
@@ -837,11 +841,16 @@ Derived methods support the following bounded grammar:
   not a uniqueness assertion; an entity return answers null when there is no row,
   and an `Optional` answers `Optional.empty()`. A declared `@Query` select can
   return `Optional` of its scalar the same way.
-* `countBy` returns `long`; `existsBy` returns `boolean`; `deleteBy` returns `int`
+* `countBy` returns `long`, `Long`, `int` or `Integer`; `existsBy` returns `boolean`; `deleteBy` returns `int`
   (affected rows) or `void`.
 * Direct scalar property names combine with `And` and `Or`; AND has higher precedence than OR.
   Comparison suffixes are `Not`, `GreaterThan`, `GreaterThanEqual`, `LessThan`,
-  `LessThanEqual`, `Before`, `After`, `Between`, `Like`, and `In`. `Between`
+  `LessThanEqual`, `Before`, `After`, `Between`, `Like`, `NotLike`, `In`, `NotIn`,
+  `StartingWith`, `EndingWith`, and `Containing` (with the aliases `StartsWith`,
+  `EndsWith`, `Contains`, and `NotContaining`). An `Is` before a suffix is optional,
+  so `AgeIsLessThan` and `AgeLessThan` are the same. `StartingWith`, `EndingWith`
+  and `Containing` escape `\`, `%` and `_` in the argument, as Spring Data does,
+  so a search for `50%` matches that text. `Between`
   takes two parameters. `IgnoreCase` after a text property compares both sides
   in lower case. No suffix means equality. `IsNull`,
   `IsNotNull`, `True`, and `False` consume no parameter. `In` takes an Iterable or
@@ -849,8 +858,9 @@ Derived methods support the following bounded grammar:
   collections are rejected at build time. `Like` requires String properties with
   text storage. `True` and `False` require Boolean
   properties with Boolean storage. Use `IsNull` to match NULL; equality retains SQL NULL semantics.
-* Find methods can end with `OrderByScoreDescIdAsc`; every field needs an explicit
-  `Asc` or `Desc`. Relationship paths and ambiguous property names containing
+* Find methods can end with `OrderByScoreDescIdAsc`; a field without `Asc` or
+  `Desc` sorts ascending, as in `OrderByLastnameAscFirstnameDesc` or
+  `OrderBySnapshotDate`. Relationship paths and ambiguous property names containing
   grammar keywords should use `@Query` instead.
 * A list select can take one final `PageRequest(offset, size)`. Offset must be
   nonnegative and size positive. It returns the requested list without a separate
@@ -890,9 +900,14 @@ execution. Native SQL syntax beyond the supported envelope is checked by the
 database. Generic methods, additional parent interfaces, default methods, dynamic
 sort arguments, and arbitrary DTO projections aren't supported.
 
-Repositories never open, commit, roll back, or close transactions or sessions.
-The caller owns those boundaries, including when the supplied Session is injected
-into a backend `@Transactional` service. Writes require an active usable
+Repositories never open, commit, roll back, or close sessions. They don't
+manage transactions either, with one backend exception: `@Transactional` on a
+`@Repository` interface or on one of its abstract methods brackets each generated
+method in that transaction, as Spring Data does. Outside a transaction such a
+method commits in one of its own; inside one it joins it and rolls back with it.
+Default methods still can't carry it. Otherwise the caller owns those boundaries,
+including when the supplied Session is injected into a backend `@Transactional`
+service. Writes require an active usable
 transaction. Reads follow Session's automatic flush rules. Put `@Lock` on
 `findById(Key)`, a derived find or a declared `@Query` select to request a lock;
 counts, existence checks, deletes and modifications refuse it at build time; pessimistic locks need an active

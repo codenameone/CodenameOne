@@ -101,6 +101,11 @@ public class Object{
      * This method should only be called by a thread that is the owner of this object's monitor. See the notify method for a description of the ways in which a thread can become the owner of a monitor.
      */
     public final void wait(long timeout) throws java.lang.InterruptedException{
+        // The JDK contract. Natively a negative timeout read as "until notified"
+        // and waited forever.
+        if (timeout < 0) {
+            throw new IllegalArgumentException("timeout value is negative");
+        }
         wait(timeout, 0);
     }
 

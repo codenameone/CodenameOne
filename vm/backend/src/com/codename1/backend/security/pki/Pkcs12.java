@@ -129,7 +129,9 @@ public final class Pkcs12 {
         }
         String pass = password == null ? "" : password;
         try {
-            Asn1.Reader top = new Asn1.Reader(pfx).open(Asn1.SEQUENCE);
+            // BER as Windows and older JDKs write it, read as OpenSSL and the JDK
+            // read it. Applied again to each decrypted part, which is BER too.
+            Asn1.Reader top = new Asn1.Reader(Ber.toDer(pfx)).open(Asn1.SEQUENCE);
             if (top.smallInteger() != 3) {
                 throw new CertificateException("Not a version 3 PKCS#12 file");
             }
@@ -165,8 +167,7 @@ public final class Pkcs12 {
                     Asn1.Reader contentInfo = encrypted.open(Asn1.SEQUENCE);
                     contentInfo.oid();
                     byte[] algorithm = contentInfo.raw(Asn1.SEQUENCE);
-                    byte[] sealed = contentInfo.read(Asn1.implicit(0));
-                    bags = decrypt(algorithm, sealed, pass);
+                    bags = Ber.toDer(decrypt(algorithm, encryptedContent(contentInfo), pass));
                 } else {
                     throw new CertificateException("A PKCS#12 content of type " + type
                             + " is not read");
@@ -197,7 +198,7 @@ public final class Pkcs12 {
                         Asn1.Reader shrouded = value.open(Asn1.SEQUENCE);
                         byte[] algorithm = shrouded.raw(Asn1.SEQUENCE);
                         byte[] sealed = shrouded.read(Asn1.OCTET_STRING);
-                        keys.add(decrypt(algorithm, sealed, pass));
+                        keys.add(Ber.toDer(decrypt(algorithm, sealed, pass)));
                         keyIds.add(id);
                         keyNames.add(name);
                     } else if (CERT_BAG.equals(bagType)) {
@@ -225,6 +226,21 @@ public final class Pkcs12 {
             throw new CertificateException("Not a PKCS#12 file this runtime reads: "
                     + err.getMessage(), err);
         }
+    }
+
+    /// EncryptedContentInfo's `[0] IMPLICIT OCTET STRING`, primitive as DER has it
+    /// or constructed -- its chunks, each an OCTET STRING -- as BER may.
+    private static byte[] encryptedContent(Asn1.Reader contentInfo) throws IOException {
+        if (contentInfo.peek() != Asn1.explicit(0)) {
+            return contentInfo.read(Asn1.implicit(0));
+        }
+        Asn1.Reader chunks = contentInfo.open(Asn1.explicit(0));
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        while (chunks.hasMore()) {
+            byte[] chunk = chunks.read(Asn1.OCTET_STRING);
+            out.write(chunk, 0, chunk.length);
+        }
+        return out.toByteArray();
     }
 
     /// The index of the key's certificate: the one with the same local key ID,

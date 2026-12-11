@@ -37,6 +37,11 @@ final class JavascriptNativeRegistry {
     private static final Set<String> RUNTIME_IMPLEMENTED = new HashSet<String>(Arrays.asList(
             // java.io on a host-supplied file system (jvm.fileSystem in
             // parparvm_runtime.js); without one they throw the message below.
+            // No resolver in a browser: null, so a host name that is not a
+            // literal is an UnknownHostException there, as it always was.
+            "cn1_java_net_InetAddress_resolveImpl_java_lang_String_R_byte_1ARRAY",
+            // No working directory in a browser.
+            "cn1_java_lang_System_workingDirectoryImpl_R_java_lang_String",
             "cn1_java_io_FileInputStream_availableImpl_long_R_int",
             "cn1_java_io_FileInputStream_closeImpl_long_R_int",
             "cn1_java_io_FileInputStream_openImpl_java_lang_String_R_long",

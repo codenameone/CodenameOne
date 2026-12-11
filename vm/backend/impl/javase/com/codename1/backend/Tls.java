@@ -80,6 +80,10 @@ public final class Tls {
     static void closeSession(long session) {
     }
 
+    static int pending(long session) {
+        return 0;
+    }
+
     public static String negotiatedProtocol(long session) {
         return null;
     }

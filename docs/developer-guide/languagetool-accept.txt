@@ -557,6 +557,7 @@ subpaths
 Pango
 musl
 glibc
+lld
 libc
 libcurl
 libsecret

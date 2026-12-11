@@ -44,6 +44,8 @@ public final class CredentialRecord {
     private final String label;
     private final long created;
     private final long lastUsed;
+    private final byte[] attestationObject;
+    private final byte[] attestationClientDataJSON;
 
     private CredentialRecord(Builder b) {
         if (b.credentialId == null || b.credentialId.length == 0 || b.credentialId.length > 1023) {
@@ -67,6 +69,9 @@ public final class CredentialRecord {
         this.label = b.label == null ? "" : b.label;
         this.created = b.created;
         this.lastUsed = b.lastUsed;
+        this.attestationObject = b.attestationObject == null ? null : b.attestationObject.clone();
+        this.attestationClientDataJSON = b.attestationClientDataJSON == null ? null
+                : b.attestationClientDataJSON.clone();
     }
 
     public static Builder builder() {
@@ -88,6 +93,8 @@ public final class CredentialRecord {
         b.label = record.label;
         b.created = record.created;
         b.lastUsed = record.lastUsed;
+        b.attestationObject = record.attestationObject;
+        b.attestationClientDataJSON = record.attestationClientDataJSON;
         return b;
     }
 
@@ -100,6 +107,21 @@ public final class CredentialRecord {
     /// [PublicKeyCredentialUserEntity#getId].
     public byte[] getUserEntityUserId() {
         return userEntityUserId.clone();
+    }
+
+    /// The attestation object the credential was registered with, as the
+    /// authenticator sent it, or null for a record made without one. Kept as
+    /// Spring Security keeps it, so the attestation can be examined again later
+    /// -- a fleet policy on authenticator models, an audit -- and so a store
+    /// moved between the two loses nothing.
+    public byte[] getAttestationObject() {
+        return attestationObject == null ? null : attestationObject.clone();
+    }
+
+    /// The client data JSON of the registration, the bytes the attestation
+    /// signed over with the authenticator data, or null.
+    public byte[] getAttestationClientDataJSON() {
+        return attestationClientDataJSON == null ? null : attestationClientDataJSON.clone();
     }
 
     /// The COSE identifier of the key's algorithm; see [CoseKey].
@@ -171,6 +193,8 @@ public final class CredentialRecord {
         private String label;
         private long created;
         private long lastUsed;
+        private byte[] attestationObject;
+        private byte[] attestationClientDataJSON;
 
         Builder() {
         }
@@ -228,6 +252,18 @@ public final class CredentialRecord {
 
         public Builder created(long created) {
             this.created = created;
+            return this;
+        }
+
+        /// What [CredentialRecord#getAttestationObject] answers; may be null.
+        public Builder attestationObject(byte[] attestationObject) {
+            this.attestationObject = attestationObject;
+            return this;
+        }
+
+        /// What [CredentialRecord#getAttestationClientDataJSON] answers; may be null.
+        public Builder attestationClientDataJSON(byte[] attestationClientDataJSON) {
+            this.attestationClientDataJSON = attestationClientDataJSON;
             return this;
         }
 
