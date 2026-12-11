@@ -266,8 +266,16 @@ public class SupportAccount extends MessagingAccount {
 
     /// Records a server message once; null when it was already shown.
     synchronized ConversationMessage fromServer(Map o) {
+        return fromServer(o, true);
+    }
+
+    /// `advance` is false for the answer to the visitor's own POST: a reply the
+    /// team wrote just before it has a lower id and has not been polled yet, so
+    /// moving the cursor past the POSTed message would skip that reply for
+    /// good. The next poll returns the POSTed message again and `seen` drops it.
+    synchronized ConversationMessage fromServer(Map o, boolean advance) {
         long id = SupportJson.num(o, "id");
-        if (id > lastServerId) {
+        if (advance && id > lastServerId) {
             lastServerId = id;
         }
         String key = "s" + id;
@@ -352,7 +360,7 @@ public class SupportAccount extends MessagingAccount {
             if (m == null) {
                 throw new java.io.IOException("the message could not be sent");
             }
-            ConversationMessage sent = fromServer(m);
+            ConversationMessage sent = fromServer(m, false);
             synchronized (pollLock) {
                 pollSoon = true;
                 pollLock.notifyAll();

@@ -527,7 +527,17 @@ public final class SupportService {
                 return false;
             }
             if (transcriptSent.size() >= 10000) {
-                transcriptSent.clear();
+                // Only entries past their interval go; clearing the whole map
+                // would let a flood of conversations reset every limit.
+                java.util.Iterator<Long> it = transcriptSent.values().iterator();
+                while (it.hasNext()) {
+                    if (now - it.next().longValue() >= TRANSCRIPT_INTERVAL_MS) {
+                        it.remove();
+                    }
+                }
+                if (transcriptSent.size() >= 10000) {
+                    return false;
+                }
             }
             transcriptSent.put(c.getId(), Long.valueOf(now));
         }

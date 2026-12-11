@@ -65,6 +65,10 @@ public final class KnowledgeBase {
     }
 
     private final VectorStore store;
+    /// The cosine similarity under which the nearest passage is taken as no
+    /// match and the search falls back to lexical ranking.
+    static final double MIN_SIMILARITY = 0.05;
+
     private final Embedder embedder;
     private final Chunker chunker;
 
@@ -125,7 +129,13 @@ public final class KnowledgeBase {
                 inputs.add(c.getTitle() + "\n" + c.getText());
             }
             List<float[]> vectors = embedder.embed(inputs);
-            for (int i = 0; i < chunks.size() && i < vectors.size(); i++) {
+            if (vectors == null || vectors.size() != chunks.size()) {
+                // A passage without a vector can never be found once others
+                // have one, so a short answer is a failure, not a partial save.
+                throw new IOException("the embedder returned " + (vectors == null ? 0 : vectors.size())
+                        + " vectors for " + chunks.size() + " passages");
+            }
+            for (int i = 0; i < chunks.size(); i++) {
                 chunks.get(i).setVector(vectors.get(i));
             }
         }
@@ -154,7 +164,10 @@ public final class KnowledgeBase {
                 List<float[]> v = embedder.embed(q);
                 if (!v.isEmpty()) {
                     List<ScoredChunk> hits = store.nearest(v.get(0), k);
-                    if (!hits.isEmpty()) {
+                    // A query vector that resembles nothing (all zeros, or a
+                    // question the documents do not cover) would otherwise
+                    // return k arbitrary passages; lexical ranking does better.
+                    if (!hits.isEmpty() && hits.get(0).getScore() >= MIN_SIMILARITY) {
                         return hits;
                     }
                 }

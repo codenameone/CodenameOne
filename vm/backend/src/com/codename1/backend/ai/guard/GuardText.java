@@ -40,7 +40,17 @@ final class GuardText {
         b.append(' ');
         boolean space = true;
         for (int i = 0; i < s.length(); i++) {
-            char c = foldChar(s.charAt(i));
+            char ch = s.charAt(i);
+            char c;
+            if (ch >= 0xD800 && ch <= 0xDBFF && i + 1 < s.length()) {
+                // Mathematical alphanumerics (U+1D400..U+1D7FF) are bold,
+                // italic and script Latin letters: fold each to its letter.
+                int cp = 0x10000 + ((ch - 0xD800) << 10) + (s.charAt(i + 1) - 0xDC00);
+                i++;
+                c = mathLetter(cp);
+            } else {
+                c = foldChar(ch);
+            }
             if (c == 0) {
                 continue;
             }
@@ -58,6 +68,16 @@ final class GuardText {
             b.append(' ');
         }
         return b.toString();
+    }
+
+    static char mathLetter(int cp) {
+        if (cp >= 0x1D400 && cp <= 0x1D6A3) {
+            return (char) ('a' + ((cp - 0x1D400) % 52) % 26);
+        }
+        if (cp >= 0x1D7CE && cp <= 0x1D7FF) {
+            return foldChar((char) ('0' + (cp - 0x1D7CE) % 10));
+        }
+        return ' ';
     }
 
     /// The folded form with every space removed.
@@ -93,7 +113,19 @@ final class GuardText {
         return i < 0 ? c : CONFUSABLE_TO.charAt(i);
     }
 
+    // Base letters of U+00C0..U+017F, so one accented letter ("\u00efgnore")
+    // does not fold to a space and split the word it hides in.
+    private static final String LATIN_BASE =
+            "aaaaaaaceeeeiiiidnooooo ouuuuytsaaaaaaaceeeeiiiidnooooo ouuuuytyaaaaaaccccccccddddeeeeeeeeeegggg"
+            + "gggghhhhiiiiiiiiii  jjkkkllllll  llnnnnnn nnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzz ";
+
     static char foldChar(char c) {
+        if (c >= 0xC0 && c < 0x180 && c != 0xD7 && c != 0xF7) {
+            char base = LATIN_BASE.charAt(c - 0xC0);
+            if (base != ' ') {
+                c = base;
+            }
+        }
         if (c >= 0xFF21 && c <= 0xFF3A) {
             c = (char) (c - 0xFF21 + 'a');
         } else if (c >= 0xFF41 && c <= 0xFF5A) {

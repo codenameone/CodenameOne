@@ -225,6 +225,26 @@ class SupportChatTest extends UITestBase {
     }
 
     @FormTest
+    void aReplyWrittenJustBeforeTheVisitorSendsIsNotSkipped() {
+        final FakeDesk d = desk();
+        SupportAccount a = new SupportAccount(new SupportConfig("Notes").server(SERVER).pollMillis(60000));
+        a.connect().get();
+        final ChatView v = new ChatView();
+        MessagingBinding.bind(v, a, a.getConversation());
+        until(() -> has(v, "Hi! How can we help?"));
+        // The team answers; the next scheduled poll is a minute away, and the
+        // visitor types before it, so the POST's id is past the reply's.
+        synchronized (d) {
+            d.add("agent", "Dana", "Try signing out and in");
+        }
+        v.getInput().setText("still broken");
+        v.getInput().getSendButton().pressed();
+        v.getInput().getSendButton().released();
+        until(() -> has(v, "still broken"));
+        until(() -> has(v, "Try signing out and in"));
+    }
+
+    @FormTest
     void backendConversationRoundTrip() {
         final FakeDesk d = desk();
         SupportAccount a = new SupportAccount(new SupportConfig("Notes").server(SERVER).pollMillis(500));

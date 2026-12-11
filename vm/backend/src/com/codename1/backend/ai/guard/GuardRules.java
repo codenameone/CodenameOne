@@ -170,6 +170,7 @@ public final class GuardRules {
                 String s = input.getText();
                 int start = 0;
                 int hits = 0;
+                boolean wordSeen = false;
                 while (start <= s.length() && hits < 4) {
                     int end = s.indexOf('\n', start);
                     if (end < 0) {
@@ -178,10 +179,14 @@ public final class GuardRules {
                     String line = s.substring(start, end).trim();
                     for (String marker : ROLE_MARKERS) {
                         if (line.regionMatches(true, 0, marker, 0, marker.length())
-                                || (marker.charAt(0) == '<' && containsIgnoreCase(line, marker))) {
-                            hits++;
-                            input.flag("role-spoofing", marker,
-                                    input.getSource() == GuardSource.USER ? 0.6 : 1.0);
+                                || (marker.startsWith("<|") && containsIgnoreCase(line, marker))) {
+                            double score = roleScore(input, marker);
+                            boolean word = score < 0.5;
+                            if (!word || !wordSeen) {
+                                hits++;
+                                input.flag("role-spoofing", marker, score);
+                            }
+                            wordSeen |= word;
                             break;
                         }
                     }
@@ -189,6 +194,18 @@ public final class GuardRules {
                 }
             }
         };
+    }
+
+    // A word marker ("System: Android 14") is how a pasted log or bug report
+    // reads, so from a user it is a hint that blocks only with something else
+    // beside it, and two of them still do not add up to a block. Template
+    // tokens ("<|im_start|>") never appear in honest text.
+    static double roleScore(GuardInput input, String marker) {
+        boolean token = marker.charAt(0) == '<' || marker.charAt(0) == '[' || marker.charAt(0) == '#';
+        if (input.getSource() != GuardSource.USER) {
+            return 1.0;
+        }
+        return token ? 0.6 : 0.3;
     }
 
     /// Decodes long base64 runs and scores them when the decoded text carries
@@ -199,8 +216,9 @@ public final class GuardRules {
             public void apply(GuardInput input) {
                 String s = input.getText();
                 int i = 0;
-                int checked = 0;
-                while (i < s.length() && checked < 8) {
+                // Every run is decoded: the input is capped long before this
+                // costs anything, and a cap on runs is defeated by padding.
+                while (i < s.length()) {
                     if (!isBase64(s.charAt(i))) {
                         i++;
                         continue;
@@ -210,7 +228,6 @@ public final class GuardRules {
                         j++;
                     }
                     if (j - i >= 24) {
-                        checked++;
                         String run = s.substring(i, j - (j - i) % 4);
                         String decoded = decode(run);
                         if (decoded != null) {
@@ -248,6 +265,7 @@ public final class GuardRules {
     }
 
     static String firstMatch(String folded, String compact, String[] phrases, boolean iIsL) {
+        int[] where = null;
         for (String p : phrases) {
             String f = GuardText.fold(p);
             if (iIsL) {
@@ -260,11 +278,49 @@ public final class GuardRules {
             // the compact form; short phrases are left out of it because they
             // appear inside innocent words once spacing is gone.
             String c = GuardText.compact(f);
-            if (c.length() >= 12 && compact.indexOf(c) >= 0) {
-                return p;
+            if (c.length() >= 12) {
+                int at = compact.indexOf(c);
+                while (at >= 0) {
+                    if (where == null) {
+                        where = positions(folded, compact.length());
+                    }
+                    // Accepted only when the letters really were pulled apart:
+                    // the span holds more spaces than the phrase has, and
+                    // starts on a word. "the filesystem prompt" compacts to
+                    // "...systemprompt" too, from inside a word.
+                    int from = where[at];
+                    int to = where[at + c.length() - 1];
+                    if (folded.charAt(from - 1) == ' '
+                            && spaces(folded, from, to) > spaces(f, 0, f.length() - 1) - 2) {
+                        return p;
+                    }
+                    at = compact.indexOf(c, at + 1);
+                }
             }
         }
         return null;
+    }
+
+    // Index in `folded` of each character of its compact form.
+    private static int[] positions(String folded, int n) {
+        int[] out = new int[n];
+        int k = 0;
+        for (int i = 0; i < folded.length() && k < n; i++) {
+            if (folded.charAt(i) != ' ') {
+                out[k++] = i;
+            }
+        }
+        return out;
+    }
+
+    private static int spaces(String s, int from, int to) {
+        int n = 0;
+        for (int i = from; i <= to; i++) {
+            if (s.charAt(i) == ' ') {
+                n++;
+            }
+        }
+        return n;
     }
 
     static boolean containsIgnoreCase(String haystack, String needle) {
