@@ -93,12 +93,21 @@ public final class SupportChat extends Container {
         return new SupportChat(config);
     }
 
+    /// Gives the form a toolbar when the app has not turned on the global
+    /// one, so the menu and back commands have somewhere to go.
+    static void ensureToolbar(Form f) {
+        if (f.getToolbar() == null) {
+            f.setToolbar(new com.codename1.ui.Toolbar());
+        }
+    }
+
     /// Shows the chat in a form of its own, with a back command to the current
     /// form; answers the form.
     public static Form show(SupportConfig config) {
         final Form previous = Display.getInstance().getCurrent();
         final SupportChat chat = new SupportChat(config);
         Form f = new Form(config.getAppName() + " Support", new BorderLayout());
+        ensureToolbar(f);
         f.add(BorderLayout.CENTER, chat);
         f.getToolbar().addCommandToOverflowMenu(new Command("Talk to a person") {
             @Override

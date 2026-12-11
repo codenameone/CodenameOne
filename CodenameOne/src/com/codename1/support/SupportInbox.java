@@ -442,6 +442,7 @@ public class SupportInbox extends MessagingAccount {
     public static Form show(String server, String agentToken) {
         final SupportInbox inbox = new SupportInbox(server, agentToken);
         final Form f = new Form("Support inbox", new BorderLayout());
+        SupportChat.ensureToolbar(f);
         final ConversationList list = new ConversationList();
         f.add(BorderLayout.CENTER, list);
         inbox.connect().ready(new com.codename1.util.SuccessCallback<Boolean>() {
@@ -480,6 +481,7 @@ public class SupportInbox extends MessagingAccount {
 
     void openChat(final Conversation c, final Form back) {
         final Form f = new Form(c.getTitle(), new BorderLayout());
+        SupportChat.ensureToolbar(f);
         ChatView view = new ChatView();
         view.setShowSenders(true);
         f.add(BorderLayout.CENTER, view);
