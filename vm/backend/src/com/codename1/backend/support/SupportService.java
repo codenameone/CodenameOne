@@ -187,7 +187,7 @@ public final class SupportService {
         long now = System.currentTimeMillis();
         SupportConversation c = new SupportConversation(randomId(), visitorId == null ? randomId()
                 : visitorId, channel, now);
-        c.setVisitorName(clean(name, 80));
+        c.setVisitorName(cleanLine(name, 80));
         if (email != null && Mail.isAddress(email.trim())) {
             c.setEmail(email.trim());
         }
@@ -364,7 +364,7 @@ public final class SupportService {
         if (body.length() == 0) {
             throw new IllegalArgumentException("empty message");
         }
-        String name = agent == null || agent.length() == 0 ? teamName : clean(agent, 80);
+        String name = agent == null || agent.length() == 0 ? teamName : cleanLine(agent, 80);
         if (internal) {
             return post(c, SupportMessage.Author.NOTE, name, body);
         }
@@ -444,7 +444,7 @@ public final class SupportService {
 
     /// Records the visitor's name.
     public void setVisitorName(SupportConversation c, String name) {
-        c.setVisitorName(clean(name, 80));
+        c.setVisitorName(cleanLine(name, 80));
         store.save(c);
     }
 
@@ -561,6 +561,22 @@ public final class SupportService {
             return null;
         }
         String t = s.trim();
+        return t.length() > max ? t.substring(0, max) : t;
+    }
+
+    /// A one-line value, such as a name. Control characters and line
+    /// separators become spaces: a name ends up in a mail subject, where a
+    /// line break makes the mail unsendable.
+    static String cleanLine(String s, int max) {
+        if (s == null) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            b.append(c < ' ' || c == 0x7f || c == 0x2028 || c == 0x2029 ? ' ' : c);
+        }
+        String t = b.toString().trim();
         return t.length() > max ? t.substring(0, max) : t;
     }
 }

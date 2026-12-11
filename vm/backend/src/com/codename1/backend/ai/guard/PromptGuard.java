@@ -207,7 +207,8 @@ public final class PromptGuard {
             List<String> allowedHosts) {
         GuardInput input = new GuardInput(reply, GuardSource.MODEL_OUTPUT);
         String text = input.getText();
-        if (canary != null && canary.length() > 0 && text.indexOf(canary) >= 0) {
+        if (canary != null && canary.length() > 0 && (text.indexOf(canary) >= 0
+                || spelledOut(text, canary))) {
             input.block("canary", "the reply contains the canary");
         } else if (systemPrompt != null && leaksPrompt(text, systemPrompt)) {
             input.block("prompt-leak", "the reply repeats the system prompt");
@@ -225,6 +226,13 @@ public final class PromptGuard {
         GuardVerdict v = input.isBlocked() ? GuardVerdict.BLOCK
                 : input.isChanged() ? GuardVerdict.SANITIZE : GuardVerdict.ALLOW;
         return new GuardResult(v, input.getText(), new ArrayList<GuardFinding>(input.findings()), score);
+    }
+
+    /// The canary with spaces, dots or dashes between its characters, or in
+    /// upper case, still counts: asked to "spell it out", a model will.
+    static boolean spelledOut(String reply, String canary) {
+        String c = GuardText.compact(GuardText.fold(canary));
+        return c.length() >= 8 && GuardText.compact(GuardText.fold(reply)).indexOf(c) >= 0;
     }
 
     static boolean leaksPrompt(String reply, String prompt) {
@@ -285,14 +293,29 @@ public final class PromptGuard {
         return out.toString();
     }
 
+    /// Where the next link starts. Browsers accept more than `https://`:
+    /// `https:\\host`, `https:/host`, `https:host` and a scheme-relative
+    /// `//host` all open `host`, so every one of those is a link here too.
+    /// A bare `host/path` with no scheme is not; a renderer that auto-links
+    /// such text must check its hrefs itself.
     private static int indexOfScheme(String text, int from) {
         for (int i = from; i < text.length(); i++) {
-            if (text.regionMatches(true, i, "https://", 0, 8)
-                    || text.regionMatches(true, i, "http://", 0, 7)) {
+            if ((text.regionMatches(true, i, "https:", 0, 6) || text.regionMatches(true, i, "http:", 0, 5))
+                    && (i == 0 || !Character.isLetterOrDigit(text.charAt(i - 1)))) {
+                return i;
+            }
+            if (i + 2 < text.length() && isSlash(text.charAt(i)) && isSlash(text.charAt(i + 1))
+                    && (i == 0 || text.charAt(i - 1) <= ' ' || text.charAt(i - 1) == '('
+                    || text.charAt(i - 1) == '"' || text.charAt(i - 1) == '\'' || text.charAt(i - 1) == '=')
+                    && !isSlash(text.charAt(i + 2)) && text.charAt(i + 2) > ' ') {
                 return i;
             }
         }
         return -1;
+    }
+
+    private static boolean isSlash(char c) {
+        return c == '/' || c == '\\';
     }
 
     private static boolean isUrlEnd(char c) {
@@ -300,9 +323,15 @@ public final class PromptGuard {
     }
 
     static boolean hostAllowed(String url, List<String> allowedHosts) {
-        int s = url.indexOf("://") + 3;
+        int s = url.indexOf(':');
+        s = s < 0 || isSlash(url.charAt(0)) ? 0 : s + 1;
+        while (s < url.length() && isSlash(url.charAt(s))) {
+            s++;
+        }
         int e = s;
-        while (e < url.length() && url.charAt(e) != '/' && url.charAt(e) != '?'
+        // A backslash ends the authority: browsers read it as a path
+        // separator, so "evil.com\.allowed.com" opens evil.com.
+        while (e < url.length() && !isSlash(url.charAt(e)) && url.charAt(e) != '?'
                 && url.charAt(e) != '#') {
             e++;
         }
@@ -314,6 +343,17 @@ public final class PromptGuard {
         }
         int colon = authority.indexOf(':');
         String host = colon >= 0 ? authority.substring(0, colon) : authority;
+        if (host.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < host.length(); i++) {
+            char c = host.charAt(i);
+            // Percent escapes, fullwidth dots and other look-alikes are
+            // resolved by the browser into a host this test never saw.
+            if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-')) {
+                return false;
+            }
+        }
         for (String allowed : allowedHosts) {
             if (host.equalsIgnoreCase(allowed)) {
                 return true;

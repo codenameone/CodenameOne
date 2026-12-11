@@ -72,12 +72,34 @@ final class GuardText {
         return b.toString();
     }
 
+    // Cyrillic and Greek letters that render like Latin ones; without this a
+    // single one ("d\u0456sregard") folds to a space and splits the word.
+    private static final String CONFUSABLE_FROM =
+            "\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u0458\u0455\u0501\u043d\u0442\u043c\u043a"
+            + "\u0410\u0415\u041e\u0420\u0421\u0423\u0425\u0406\u0408\u0405\u041d\u0422\u041c\u041a\u0412"
+            + "\u03b1\u03b5\u03bf\u03b9\u03bd\u03c1\u03ba\u03c4\u03c5"
+            + "\u0391\u0395\u039f\u0399\u039d\u03a1\u039a\u03a4\u03a5\u0392\u0397\u0396\u03a7\u039c";
+    private static final String CONFUSABLE_TO =
+            "aeopcyxijsdhtmk"
+            + "AEOPCYXIJSHTMKB"
+            + "aeoivpktu"
+            + "AEOINPKTYBHZXM";
+
+    static char confusable(char c) {
+        if (c < 0x370) {
+            return c;
+        }
+        int i = CONFUSABLE_FROM.indexOf(c);
+        return i < 0 ? c : CONFUSABLE_TO.charAt(i);
+    }
+
     static char foldChar(char c) {
         if (c >= 0xFF21 && c <= 0xFF3A) {
             c = (char) (c - 0xFF21 + 'a');
         } else if (c >= 0xFF41 && c <= 0xFF5A) {
             c = (char) (c - 0xFF41 + 'a');
         }
+        c = confusable(c);
         if (c >= 'A' && c <= 'Z') {
             return (char) (c + ('a' - 'A'));
         }
