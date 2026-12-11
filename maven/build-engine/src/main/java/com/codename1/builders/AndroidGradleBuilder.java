@@ -8859,12 +8859,21 @@ public class AndroidGradleBuilder extends Executor {
             java.util.regex.Matcher old = java.util.regex.Pattern.compile(
                     "androidx\\.credentials:credentials(?:-play-services-auth)?:([0-9][^'\"\\s]*)")
                     .matcher(additionalDependencies + " " + declared);
+            // Gradle resolves several declarations to the highest, so only fail
+            // when every hand-declared version predates the restore classes.
+            String tooOld = null;
+            boolean recent = false;
             while (old.find()) {
-                if (!credentialsVersion(old.group(1)).equals(old.group(1))) {
-                    throw new BuildException(old.group(0) + " is declared by hand, and the passkey "
-                            + "provider needs androidx.credentials 1.5.0 or later: raise it, "
-                            + "or drop it and let android.credentialsVersion choose.");
+                if (credentialsVersion(old.group(1)).equals(old.group(1))) {
+                    recent = true;
+                } else {
+                    tooOld = old.group(0);
                 }
+            }
+            if (tooOld != null && !recent) {
+                throw new BuildException(tooOld + " is declared by hand, and the passkey "
+                        + "provider needs androidx.credentials 1.5.0 or later: raise it, "
+                        + "or drop it and let android.credentialsVersion choose.");
             }
             if (!additionalDependencies.contains("androidx.credentials:credentials")
                     && !declared.contains("androidx.credentials:credentials")) {

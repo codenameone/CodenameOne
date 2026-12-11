@@ -497,6 +497,12 @@ public abstract class Login {
             CN.callSerially(new Runnable() {
                 @Override
                 public void run() {
+                    // A callback may have logged out already; doLogout()
+                    // deletes the stored token, and its signedOut is queued.
+                    if (Preferences.get(Login.this.getClass().getName() + "Token",
+                            (String) null) == null) {
+                        return;
+                    }
                     com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(true);
                 }
             });

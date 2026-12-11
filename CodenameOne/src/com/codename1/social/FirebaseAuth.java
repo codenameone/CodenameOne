@@ -542,6 +542,10 @@ public final class FirebaseAuth {
                                                 final String contentType,
                                                 final boolean refreshFlow) {
         final AsyncResource<FirebaseUser> out = new AsyncResource<FirebaseUser>();
+        // Only a refresh of a stored session can be overtaken by signOut(); an
+        // explicit refresh(token) with nothing stored is persisted as before.
+        final boolean refreshesStoredSession = refreshFlow
+                && Preferences.get(PREF_REFRESH, (String) null) != null;
         if (apiKey == null) {
             out.error(new IllegalStateException(
                     "FirebaseAuth.withApiKey(\"...\") must be called first"));
@@ -572,7 +576,8 @@ public final class FirebaseAuth {
                 }
                 // A refresh answered after signOut() must not bring the session
                 // (and the restore key) back.
-                if (refreshFlow && Preferences.get(PREF_REFRESH, (String) null) == null) {
+                if (refreshesStoredSession
+                        && Preferences.get(PREF_REFRESH, (String) null) == null) {
                     out.error(new IOException("Signed out while refreshing"));
                     return;
                 }
