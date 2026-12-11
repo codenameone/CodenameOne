@@ -238,21 +238,13 @@
     </Match>
 
     <!--
-    Frida detection legitimately terminates the process when tampering is
-    detected — DM_EXIT is part of the intended behavior.
+    The Android launch gates (rootCheck, fridaDetection, debugGuard, accessibilityGuard,
+    playIntegrity.verifyUrl) terminate the process when they trip; that is their purpose.
+    They all end the app through SecurityGateExit.terminate, which removes the task first.
     -->
     <Match>
-        <Class name="com.codename1.impl.android.FridaDetectionUtil" />
-        <Bug pattern="DM_EXIT" />
-    </Match>
-
-    <!--
-    The android.debugGuard launch gate terminates the process when its mode is exit;
-    that is the gate's purpose, the same as the Frida gate above.
-    -->
-    <Match>
-        <Class name="com.codename1.impl.android.DebugEnvironmentDetector" />
-        <Method name="runDebugGuard" />
+        <Class name="com.codename1.impl.android.SecurityGateExit" />
+        <Method name="terminate" />
         <Bug pattern="DM_EXIT" />
     </Match>
 
