@@ -532,25 +532,8 @@ public class ThreeToCn1 {
                         e += 2;
                         if (n == '\'') {
                             lit.append('\'');
-                        } else if (n == 'x' && e + 2 <= s.length()) {
-                            // JavaScript backslash-x HH is Java backslash-u 00HH
-                            lit.append("\\u00").append(s, e, e + 2);
-                            e += 2;
-                        } else if (n == 'u' && e < s.length() && s.charAt(e) == '{') {
-                            int close = s.indexOf('}', e);
-                            String hex = close < 0 ? "" : s.substring(e + 1, close);
-                            if (hex.length() > 0 && hex.length() <= 4) {
-                                lit.append("\\u");
-                                for (int z = hex.length(); z < 4; z++) {
-                                    lit.append('0');
-                                }
-                                lit.append(hex);
-                                e = close + 1;
-                            } else {
-                                lit.append("TODO(three-port): code point escape outside the BMP");
-                                e = close < 0 ? e : close + 1;
-                            }
                         } else {
+                            // other escapes go through jsEscapes below
                             lit.append('\\').append(n);
                         }
                         continue;
@@ -563,7 +546,7 @@ public class ThreeToCn1 {
                     e++;
                 }
                 if (closed) {
-                    out.append(lit).append('"');
+                    out.append(jsEscapes(lit.append('"').toString()));
                     i = e + 1;
                 } else {
                     out.append(c);
@@ -590,27 +573,49 @@ public class ThreeToCn1 {
                 continue;
             }
             char n = lit.charAt(i + 1);
-            if (n == 'x' && i + 4 <= lit.length()) {
-                b.append("\\u00").append(lit, i + 2, i + 4);
-                i += 4;
+            if (n == 'x') {
+                if (isHex(lit, i + 2, i + 4)) {
+                    b.append("\\u00").append(lit, i + 2, i + 4);
+                    i += 4;
+                } else {
+                    // malformed in JavaScript too; keep it as visible text
+                    b.append("\\\\x");
+                    i += 2;
+                }
             } else if (n == 'u' && i + 2 < lit.length() && lit.charAt(i + 2) == '{') {
-                int close = lit.indexOf('}', i);
-                String hex = close < 0 ? "" : lit.substring(i + 3, close);
-                if (hex.length() > 0 && hex.length() <= 4) {
+                int close = lit.indexOf('}', i + 3);
+                int len = close - (i + 3);
+                if (close > 0 && len >= 1 && len <= 4 && isHex(lit, i + 3, close)) {
                     b.append("\\u");
-                    for (int z = hex.length(); z < 4; z++) {
+                    for (int z = len; z < 4; z++) {
                         b.append('0');
                     }
-                    b.append(hex);
-                } else {
+                    b.append(lit, i + 3, close);
+                    i = close + 1;
+                } else if (close > 0 && len >= 5 && len <= 6 && isHex(lit, i + 3, close)) {
                     b.append("TODO(three-port): code point escape outside the BMP");
+                    i = close + 1;
+                } else {
+                    b.append("\\\\u");
+                    i += 2;
                 }
-                i = close < 0 ? lit.length() : close + 1;
             } else {
                 b.append(c).append(n);
                 i += 2;
             }
         }
         return b.toString();
+    }
+
+    private static boolean isHex(String s, int from, int to) {
+        if (from >= to || to > s.length()) {
+            return false;
+        }
+        for (int i = from; i < to; i++) {
+            if (Character.digit(s.charAt(i), 16) < 0) {
+                return false;
+            }
+        }
+        return true;
     }
 }
