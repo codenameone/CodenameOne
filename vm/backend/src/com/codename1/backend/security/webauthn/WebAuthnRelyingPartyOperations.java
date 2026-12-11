@@ -342,7 +342,8 @@ public final class WebAuthnRelyingPartyOperations {
                 .backupEligible(data.has(AuthenticatorData.BE))
                 .backupState(data.has(AuthenticatorData.BS))
                 .transports(transports(response.get("transports")))
-                .label(label(label)).created(now).lastUsed(now).build();
+                .label(label(label)).created(now).lastUsed(now)
+                .attestationObject(attestation).attestationClientDataJSON(clientData).build();
         // One step: of two answers with one id, the second finds it taken.
         if (!credentials.save(record)) {
             throw new WebAuthnException(WebAuthnException.CREDENTIAL_EXISTS,

@@ -39,6 +39,9 @@
 /* cn1_virtual_thread.c asks cn1_globals.m whether the process has a memory
    budget before releasing a retired stack; this test links without the VM. */
 int cn1ProcessHasMemoryBudget(void) { return 0; }
+/* Likewise for the pinned-thread trace and the GC handshake: no collector here. */
+void cn1TracePinned(const char* what) { (void)what; }
+int cn1GcStateBlockedByGc(void* state) { (void)state; return 0; }
 
 static int failures = 0;
 static void check(const char* what, int ok) {

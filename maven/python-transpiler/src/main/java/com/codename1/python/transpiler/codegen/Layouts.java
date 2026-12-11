@@ -136,6 +136,14 @@ final class Layouts {
         Infer.children(o, x -> collectBindings(x, own, subs));
     }
 
+    /// The test generated code puts before a typed call of method `m` of
+    /// `k` on `recv`: whether the class was patched at run time. A
+    /// constant `false` for a sealed method ([Cls#sealed]), which javac
+    /// folds away with the generic branch behind it.
+    static String patchedTest(Cls k, String m, String recv) {
+        return k != null && k.sealed.contains(m) ? "false" : recv + ".cls.patched";
+    }
+
     static final class Cls {
         final ClassDef def;
         final String javaName;
@@ -163,6 +171,10 @@ final class Layouts {
         /// `methods`, plus the plain methods with too many parameters for a
         /// generic dispatch: those `Infer` and the typed code still see.
         final Map<String, FunctionDef> typable = new LinkedHashMap<String, FunctionDef>();
+        /// The names of [#typable] whose typed calls omit the
+        /// `recv.cls.patched` test: no patch can reach them
+        /// (WholeProgram#seal argues why).
+        final Set<String> sealed = new HashSet<String>();
 
         /// Names the extra bases of this class bind, which the class
         /// reaches through its MRO after the compiled chain (see
@@ -485,7 +497,8 @@ final class Layouts {
     static Set<String> selfStores(ClassDef m) {
         Set<String> r = new HashSet<String>();
         for (Stmt s : m.body) {
-            if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()) {
+            if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()
+                    && !decoratedAs((FunctionDef) s, "staticmethod")) {
                 selfStores(((FunctionDef) s).body, ((FunctionDef) s).args.names().get(0), r);
             }
         }
@@ -620,7 +633,8 @@ final class Layouts {
         Set<String> body = bodyBindings(c);
         Set<String> stored = new HashSet<String>();
         for (Stmt s : c.body) {
-            if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()) {
+            if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()
+                    && !decoratedAs((FunctionDef) s, "staticmethod")) {
                 selfStores(((FunctionDef) s).body, ((FunctionDef) s).args.names().get(0), stored);
             }
         }
@@ -633,7 +647,8 @@ final class Layouts {
         Set<String> baseStored = new HashSet<String>();
         for (Cls a = base; a != null; a = a.parent) {
             for (Stmt s : a.def.body) {
-                if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()) {
+                if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()
+                        && !decoratedAs((FunctionDef) s, "staticmethod")) {
                     selfStores(((FunctionDef) s).body, ((FunctionDef) s).args.names().get(0), baseStored);
                 }
             }
@@ -2062,7 +2077,13 @@ final class Layouts {
             }
             Set<String> stored = new LinkedHashSet<String>();
             for (Stmt s : k.def.body) {
-                if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()) {
+                // A staticmethod's first parameter is an argument, not the
+                // instance: Richards' `_RBObject.append(packet, queue_head)`
+                // storing `packet.link` made `link` a field of every
+                // `_RBObject`, one Java field for packets and tasks alike,
+                // and every task read through it came out as the base class.
+                if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()
+                        && !decoratedAs((FunctionDef) s, "staticmethod")) {
                     selfStores(((FunctionDef) s).body, ((FunctionDef) s).args.names().get(0), stored);
                 }
             }
@@ -2235,7 +2256,54 @@ final class Layouts {
     /// at the top of a module captures anything: its body becomes a static
     /// Java method, which can capture nothing.
     private static boolean hasFree(FunctionDef f) {
-        return f.scope.used.contains("super") || f.scope.used.contains("__class__");
+        if (f.scope.used.contains("__class__")) {
+            return true;
+        }
+        if (!f.scope.used.contains("super")) {
+            return false;
+        }
+        // `super().m(...)` alone: Infer resolves the call to the parent's
+        // method (Program#superCalls) and the typed body calls that
+        // directly, so the class cell is never read. Any other use of
+        // `super` keeps the method generic.
+        int[] n = new int[2];
+        for (Stmt s : f.body) {
+            superUses(s, n);
+        }
+        return n[0] != n[1];
+    }
+
+    /// Counts every `super` name in `o` (outside nested scopes) into
+    /// `n[0]`, and those of the form `super().m(...)` into `n[1]`.
+    private static void superUses(Object o, int[] n) {
+        if (o instanceof FunctionDef || o instanceof Lambda || o instanceof ClassDef) {
+            n[0] += mentionsSuper(o) ? 1 : 0;
+            return;
+        }
+        if (o instanceof Name && "super".equals(((Name) o).id)) {
+            n[0]++;
+        }
+        if (o instanceof Call && ((Call) o).func instanceof Attribute) {
+            Expr v = ((Attribute) ((Call) o).func).value;
+            if (v instanceof Call && ((Call) v).func instanceof Name && "super".equals(((Name) ((Call) v).func).id)
+                    && ((Call) v).args.isEmpty() && ((Call) v).keywords.isEmpty()) {
+                n[1]++;
+            }
+        }
+        Infer.children(o, x -> superUses(x, n));
+    }
+
+    private static boolean mentionsSuper(Object o) {
+        boolean[] r = {false};
+        mentions(o, r);
+        return r[0];
+    }
+
+    private static void mentions(Object o, boolean[] r) {
+        if (o instanceof Name && ("super".equals(((Name) o).id) || "__class__".equals(((Name) o).id))) {
+            r[0] = true;
+        }
+        Infer.children(o, x -> mentions(x, r));
     }
 
     /// The attribute names `self.<name> = ...` stores in `body`, outside
@@ -2337,6 +2405,20 @@ final class Layouts {
 
     /// What `name` resolves to for class `k`: the class whose body binds it
     /// first along the compiled chain, or null when none does.
+    /// The top of `k`'s compiled parent chain. Methods of one name and
+    /// arity share a virtual signature only within one family: a typed call
+    /// dispatches among the subclasses of its receiver's class, which are
+    /// all of that class's family. Unrelated classes with a method of the
+    /// same name (two vector classes' `plus`) keep their own types; a call
+    /// whose candidates span families is lowered generically.
+    static String family(Cls k) {
+        Cls r = k;
+        while (r.parent != null) {
+            r = r.parent;
+        }
+        return r.ref != null ? r.ref : r.javaName;
+    }
+
     static Cls resolver(Cls k, String name) {
         for (Cls c = k; c != null; c = c.parent) {
             if (c.bodyNames.contains(name)) {
@@ -2667,6 +2749,18 @@ final class Layouts {
                     abs |= "abstractmethod".equals(dn);
                 }
                 return abs;
+            }
+        }
+        return false;
+    }
+
+    /// Whether `def` defines `name` as a plain method whose one decorator
+    /// is `@abstractmethod` (Infer#candidates).
+    static boolean abstractOnly(ClassDef def, String name) {
+        for (Stmt s : def.body) {
+            if (s instanceof FunctionDef && name.equals(((FunctionDef) s).name)) {
+                FunctionDef f = (FunctionDef) s;
+                return f.decorators.size() == 1 && abstractIn(def, name) && !f.isAsync;
             }
         }
         return false;

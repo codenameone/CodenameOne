@@ -8,11 +8,6 @@ on:
         required: false
         default: false
         type: boolean
-      cn1ss_capture:
-        description: Golden capture only (golden-capture.yml) - the tests without goldens, for the log; the full suite runs
-        required: false
-        default: ''
-        type: string
   schedule:
   # The watchdog's cron (nightly-watchdog.yml judges exactly this line): the
   # warning census runs only on this run.
@@ -58,36 +53,13 @@ jobs:
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: python3 scripts/ci/select-apple-checks.py
-      # A capture (golden-capture.yml) needs only the legs whose golden
-      # directory has a gap; the rest would render nothing to harvest and
-      # hold macOS runners, the scarcest ones, for an hour each. Everything
-      # else runs every leg the plan above selected.
       - id: legs
         env:
-          CAPTURE: ${{ inputs.cn1ss_capture || '' }}
           IOS: ${{ steps.plan.outputs.ios }}
           MACOS: ${{ steps.plan.outputs.macos }}
         run: |
-          set -euo pipefail
-          metal27="$IOS" tv="$IOS" watch="$IOS" macos="$MACOS"
-          if [ -n "$CAPTURE" ]; then
-            metal27=false tv=false watch=false macos=false
-            for dir in $(python3 scripts/ci/cn1ss-golden-plan.py --pairs | cut -f2 | sort -u); do
-              case "$dir" in
-                scripts/ios/screenshots-metal-27) metal27=true ;;
-                scripts/ios/screenshots-tv) tv=true ;;
-                scripts/ios/screenshots-watch) watch=true ;;
-                scripts/macos/screenshots) macos=true ;;
-              esac
-            done
-            # The plan above still bounds a capture: a leg it skipped has
-            # nothing built for it.
-            [ "$IOS" = true ] || metal27=false tv=false watch=false
-            [ "$MACOS" = true ] || macos=false
-            echo "Capture legs: metal27=$metal27 tv=$tv watch=$watch macos=$macos"
-          fi
           {
-            echo "metal27=$metal27"; echo "tv=$tv"; echo "watch=$watch"; echo "macos=$macos"
+            echo "metal27=$IOS"; echo "tv=$IOS"; echo "watch=$IOS"; echo "macos=$MACOS"
           } >> "$GITHUB_OUTPUT"
 
   build-port:
@@ -106,7 +78,7 @@ jobs:
     # build-port produced (iOS and macOS ports together). The suites run in
     # sequence and the job STOPS at the first failure: a red step ends it, and
     # only the failed suite's own uploads (gated on that suite having run) and
-    # the golden capture upload follow. Running every later suite after a
+    # the uploads of screenshots that have no golden follow. Running every later suite after a
     # failure cost an hour or more per red run and buried the failure under
     # their output. xcodebuild output goes to files (cn1_xcodebuild_quiet in
     # scripts/lib/xcode.sh) and is uploaded with each suite's artifacts; the job
@@ -251,15 +223,12 @@ jobs:
           done
         timeout-minutes: 15
 
-      - name: Enter golden capture mode
+      - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture
-        with:
-          tests: ${{ inputs.cn1ss_capture }}
-          mode: ${{ inputs.cn1ss_capture != '' && 'capture' || 'harvest' }}
 
       # ---- iOS Metal (iOS 27) ----
       - name: Build sample iOS app and compile workspace (Metal)
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
@@ -277,7 +246,7 @@ jobs:
       # Runs on the project the step above already generated, so it costs seconds
       # and it never links a Swift object, a pod or an extension.
       - name: Check the port links only frameworks the project declares (Metal)
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
@@ -304,7 +273,7 @@ jobs:
       # sources, and fails on any import that is exported but undeclared. The linked
       # binary is checked the same way in ios-packaging.yml.
       - name: Check the port references no private Apple API
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
@@ -333,7 +302,7 @@ jobs:
       # it at exactly the moment a toolchain moves, which is the moment nobody
       # has spare attention.
       - name: Compare the port against the next iOS SDK
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
@@ -345,7 +314,7 @@ jobs:
         timeout-minutes: 20
 
       - name: Boot an iPhone 16 on iOS 27
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
         id: sim27
         # run-ios-ui-tests.sh asks xcodebuild for a destination named "iPhone 16",
         # and -showdestinations lists only simulators that ALREADY EXIST. This
@@ -374,7 +343,7 @@ jobs:
 
       - name: Run iOS UI screenshot tests (Metal)
         id: metal-tests
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
@@ -434,9 +403,8 @@ jobs:
           # "Nightly CI failures" issue the next morning.
           CN1_WARNING_CENSUS: ${{ github.event_name == 'schedule' && '1' || '0' }}
           CN1_WARNING_LEG: ios-sim-debug-xcode27
-          # -O2 keeps the in-suite benchmarks honest (see run-ios-ui-tests.sh). A
-          # golden capture gates no performance, so it compiles at -O0.
-          CN1_TEST_OPT_LEVEL: ${{ inputs.cn1ss_capture != '' && '0' || '2' }}
+          # -O2 keeps the in-suite benchmarks honest (see run-ios-ui-tests.sh).
+          CN1_TEST_OPT_LEVEL: '2'
           # build-ios-app.sh stages the manifest under the default artifacts dir,
           # which is not the per-step one above.
           CN1_WARNING_MANIFEST: ${{ github.workspace }}/artifacts/cn1-source-manifest.txt
@@ -467,7 +435,7 @@ jobs:
           retention-days: 14
 
       - name: The suite must have compared screenshots
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && inputs.cn1ss_capture == '' }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') }}
         # The control that was missing.
         #
         # The screenshot step can be tolerated while a baseline set is being
@@ -483,8 +451,6 @@ jobs:
         # Deliberately NOT expressed as a count against the reference directory:
         # that guard exists inside run-ios-ui-tests.sh and is disabled by an empty
         # reference set, which is exactly the situation a seeding run is in.
-        # Not in a capture (cn1ss_capture): it renders goldens nobody has, so
-        # there is no comparison report, and the capture artifact is the check.
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
@@ -575,8 +541,8 @@ jobs:
       # macOS runner lost mid-suite ("lost communication with the server", seen
       # in tvOS) ends the job without running any later step, the end-of-job
       # upload included, and every image the earlier suites rendered was lost
-      # with it. The harvest collects every cn1ss-capture-* artifact.
-      - name: Upload golden capture so far (metal)
+      # with it. A missing golden is copied from this artifact.
+      - name: Upload screenshots that have no golden so far (metal)
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -592,7 +558,7 @@ jobs:
       # step builds only when the Metal leg did not run (watch_only, or the
       # selector skipped Metal); it used to regenerate the project for ~19 min.
       - name: Build sample iOS app (watchOS and tvOS targets)
-        if: ${{ steps.build-metal.outcome != 'success' && (success() || (inputs.cn1ss_capture != '' && !cancelled())) && ((needs.select.outputs.watch == 'true') || (!inputs.watch_only && needs.select.outputs.tv == 'true')) }}
+        if: ${{ steps.build-metal.outcome != 'success' && success() && ((needs.select.outputs.watch == 'true') || (!inputs.watch_only && needs.select.outputs.tv == 'true')) }}
         id: build-watchtv
         run: ./scripts/build-ios-app.sh -q -DskipTests
         # One step builds the watch and the tvOS targets, which were two jobs
@@ -602,7 +568,7 @@ jobs:
 
       # ---- watchOS ----
       - name: Ensure watchOS simulator runtime
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (needs.select.outputs.watch == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
+        if: ${{ success() && (needs.select.outputs.watch == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
         run: |
           set -euo pipefail
           if ! xcrun simctl list runtimes available 2>/dev/null | grep -qi watchOS; then
@@ -614,7 +580,7 @@ jobs:
 
       - name: Run watchOS UI screenshot tests
         id: watch-tests
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (needs.select.outputs.watch == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
+        if: ${{ success() && (needs.select.outputs.watch == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
         env:
           # The watch app the Metal build compiled (empty when Metal did not run).
           CN1_WATCH_PREBUILT_PRODUCTS: ${{ steps.metal-tests.outputs.products_dir }}
@@ -666,8 +632,8 @@ jobs:
       # macOS runner lost mid-suite ("lost communication with the server", seen
       # in tvOS) ends the job without running any later step, the end-of-job
       # upload included, and every image the earlier suites rendered was lost
-      # with it. The harvest collects every cn1ss-capture-* artifact.
-      - name: Upload golden capture so far (watch)
+      # with it. A missing golden is copied from this artifact.
+      - name: Upload screenshots that have no golden so far (watch)
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -686,7 +652,7 @@ jobs:
       # LocalAuthentication) and no job builds it. The tvOS app itself is binary-checked by
       # run-tv-ui-tests.sh after its build.
       - name: Check the port compiles for tvOS and references no private Apple API
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
         run: |
           set -euo pipefail
           # shellcheck source=/dev/null
@@ -718,7 +684,7 @@ jobs:
         timeout-minutes: 5
 
       - name: Ensure tvOS simulator runtime
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
         run: |
           set -euo pipefail
           if ! xcrun simctl list runtimes available 2>/dev/null | grep -qi tvOS; then
@@ -730,7 +696,7 @@ jobs:
 
       - name: Run tvOS UI screenshot tests
         id: tv-tests
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
         env:
           ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/tv-ui-tests
           SCREENSHOT_REF_DIR: ${{ github.workspace }}/scripts/ios/screenshots-tv
@@ -782,8 +748,8 @@ jobs:
       # macOS runner lost mid-suite ("lost communication with the server", seen
       # in tvOS) ends the job without running any later step, the end-of-job
       # upload included, and every image the earlier suites rendered was lost
-      # with it. The harvest collects every cn1ss-capture-* artifact.
-      - name: Upload golden capture so far (tv)
+      # with it. A missing golden is copied from this artifact.
+      - name: Upload screenshots that have no golden so far (tv)
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -794,7 +760,7 @@ jobs:
 
       # ---- macOS (AppKit) ----
       - name: Build sample macOS app and compile workspace
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
         id: build-macos-app
         run: ./scripts/build-macos-app.sh -q -DskipTests
         timeout-minutes: 30
@@ -807,9 +773,7 @@ jobs:
       # got it, and JDK 25 is fetched privately so no later step sees a different JDK.
       - name: ParparVM vs JDK 25 (performance gate)
         id: perf-gate
-        # Golden capture renders screenshots and nothing else; the gate ran 26+
-        # minutes there ahead of the macOS suite and its verdict is never read.
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.macos == 'true') && inputs.cn1ss_capture == '' }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
         # Names this pull request's overlay (perf-baseline/pr/<number>.json) in the
         # comment. A workflow_dispatch run carries no pull request, so the gate asks gh.
         env:
@@ -829,7 +793,7 @@ jobs:
 
       - name: Run macOS UI screenshot tests
         id: macos-tests
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.macos == 'true') && steps.build-macos-app.outcome == 'success' }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && steps.build-macos-app.outcome == 'success' }}
         env:
           ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/macos-ui-tests
           CN1SS_EXTRA_MARKDOWN: ${{ github.workspace }}/artifacts/macos-ui-tests/perf/perf-comment.md
@@ -924,15 +888,13 @@ jobs:
           retention-days: 14
 
       - name: Fail on a ParparVM performance regression
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.macos == 'true') && inputs.cn1ss_capture == '' }}
-        # Not in a capture (cn1ss_capture): that run exists to render goldens,
-        # and a timing gate failing it only marks the capture red.
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
         run: vm/selfhost/ci-perf-gate.sh verdict artifacts/macos-ui-tests/perf
 
       # Last, because it regenerates the native themes in the workspace.
       # ---- Native theme fidelity (iOS Modern 27, Metal) ----
       - name: Regenerate native themes from CSS
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.fidelity == 'true') }}
         env:
           CN1SS_FAIL_ON_MISMATCH: '1'
           CN1SS_FIDELITY_EPSILON: '2.0'
@@ -944,7 +906,7 @@ jobs:
         run: ./scripts/build-native-themes.sh
 
       - name: Build fidelity app (iOS, Metal)
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.fidelity == 'true') }}
         env:
           # The ios-27-metal fidelity goldens were measured under 27.1, as
           # the Metal suite above is; unpinned, this step took 27.2.
@@ -960,7 +922,7 @@ jobs:
           ./scripts/build-fidelity-app.sh ios -q -DskipTests
 
       - name: Build simulator app
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           CN1SS_FAIL_ON_MISMATCH: '1'
@@ -992,7 +954,7 @@ jobs:
           echo "app_path=$APP" >> "$GITHUB_OUTPUT"
 
       - name: Boot simulator (runtime matching the golden set)
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           CN1SS_FAIL_ON_MISMATCH: '1'
@@ -1015,7 +977,7 @@ jobs:
 
       - name: Run fidelity suite (simulator, Metal)
         id: fid-tests
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           CN1SS_FAIL_ON_MISMATCH: '1'
@@ -1028,7 +990,7 @@ jobs:
         run: ./scripts/run-ios-fidelity-tests.sh "${{ steps.fid-simapp.outputs.app_path }}" "${{ steps.fid-sim.outputs.udid }}"
 
       - name: Upload fidelity artifacts
-        if: ${{ !cancelled() && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && (steps.fid-build.outcome == 'failure' || steps.fid-tests.outcome == 'success' || steps.fid-tests.outcome == 'failure') }}
+        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.fidelity == 'true') && (steps.fid-build.outcome == 'failure' || steps.fid-tests.outcome == 'success' || steps.fid-tests.outcome == 'failure') }}
         uses: actions/upload-artifact@v7
         with:
           name: ios-fidelity-27
@@ -1053,7 +1015,7 @@ jobs:
 
       # One capture artifact for every suite of the job: each image is filed at
       # its golden's repository path, so the legs cannot collide.
-      - name: Upload golden capture
+      - name: Upload screenshots that have no golden
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -1064,8 +1026,7 @@ jobs:
 
   native:
     needs: [select, build-port]
-    # Not a screenshot suite: a golden capture skips it.
-    if: ${{ (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.native == 'true') }}
+    if: ${{ (!inputs.watch_only && needs.select.outputs.native == 'true') }}
     uses: ./.github/workflows/scripts-ios-native.yml
     with:
       port_prepared: true
@@ -1073,8 +1034,7 @@ jobs:
 
   packaging:
     needs: [select, build-port]
-    # Not a screenshot suite: a golden capture skips it.
-    if: ${{ (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.packaging == 'true') }}
+    if: ${{ (!inputs.watch_only && needs.select.outputs.packaging == 'true') }}
     uses: ./.github/workflows/ios-packaging.yml
     with:
       port_prepared: true

@@ -765,6 +765,15 @@ public final class WindowsNative {
     /** True while the socket peer is open. */
     public static native boolean socketConnected(long socket);
 
+    /** Upgrades the socket to TLS (Schannel, verified against host); false on failure. */
+    public static native boolean socketStartTls(long socket, String host);
+
+    /** Bounds a read; socketRead then returns 0 on timeout. 0 = no timeout. */
+    public static native void socketSetReadTimeout(long socket, int millis);
+
+    /** The last TLS error text, or null. */
+    public static native String socketErrorMessage(long socket);
+
     /** The local host name (used by Socket.getHostOrIP). */
     public static native String getHostOrIP();
 

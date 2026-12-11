@@ -32,6 +32,14 @@
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include <winsock2.h>   /* before windows.h; only this unit may see it */
+#include <ws2tcpip.h>
+/* The console (clean) target links no Windows import libraries, only the GUI
+ * target lists ws2_32; asking for it here links it wherever this lookup is
+ * compiled. A UWP build gets these imports from WindowsApp.lib instead. */
+#if !defined(CN1_WINDOWS_UWP)
+#pragma comment(lib, "ws2_32.lib")
+#endif
 #include <windows.h>
 #include <process.h>   /* _beginthreadex */
 #include <stdlib.h>
@@ -640,6 +648,37 @@ FILE* cn1_win_fopen_utf8(const char* path, const char* mode) {
     free(full);
     free(wide);
     return f;
+}
+
+/* java.net.InetAddress lookup: every IPv4/IPv6 address of host, handed to add. */
+void cn1_win_resolve(const char* host, void (*add)(void* ctx, const unsigned char* addr, int len),
+                     void* ctx) {
+    static volatile LONG wsaStarted;
+    struct addrinfo hints;
+    struct addrinfo* res = NULL;
+    struct addrinfo* it;
+    if(!wsaStarted) {
+        WSADATA wsa;
+        /* Racing first lookups may each start Winsock; WSAStartup is reference
+           counted, so an extra start is harmless. */
+        if(WSAStartup(MAKEWORD(2, 2), &wsa) == 0) {
+            InterlockedExchange(&wsaStarted, 1);
+        }
+    }
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    if(getaddrinfo(host, NULL, &hints, &res) != 0) {
+        return;
+    }
+    for(it = res ; it != NULL ; it = it->ai_next) {
+        if(it->ai_family == AF_INET) {
+            add(ctx, (const unsigned char*)&((struct sockaddr_in*)it->ai_addr)->sin_addr, 4);
+        } else if(it->ai_family == AF_INET6) {
+            add(ctx, (const unsigned char*)&((struct sockaddr_in6*)it->ai_addr)->sin6_addr, 16);
+        }
+    }
+    freeaddrinfo(res);
 }
 
 #endif /* _WIN32 */

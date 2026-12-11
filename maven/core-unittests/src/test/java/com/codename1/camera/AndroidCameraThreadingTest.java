@@ -78,7 +78,9 @@ class AndroidCameraThreadingTest {
         Path size = temporary.resolve("android/util/Size.java");
         Files.createDirectories(size.getParent());
         Files.write(size, ("package android.util; public class Size { "
-                + "public Size(int w, int h) {} }").getBytes(StandardCharsets.UTF_8));
+                + "private final int w, h; public Size(int w, int h) { this.w = w; this.h = h; } "
+                + "public int getWidth() { return w; } public int getHeight() { return h; } }")
+                .getBytes(StandardCharsets.UTF_8));
         assertNotNull(ToolProvider.getSystemJavaCompiler(), "A JDK is required");
         assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
                 "-d", temporary.toString(), source.toString(), preview.toString(), size.toString()));

@@ -675,6 +675,14 @@ public final class HttpServer {
             this.attributes = null;
         }
 
+        /// The peer of a request dispatched without a connection (MockMvc's), which
+        /// Spring's mock gives as 127.0.0.1 and code reading [#getRemoteAddress]
+        /// relies on; a request off a listener resolves its socket's instead.
+        void simulatedPeer(byte[] address) {
+            peerBytes = address;
+            peerResolved = true;
+        }
+
         private byte[] peer() {
             if (!peerResolved) {
                 peerResolved = true;
@@ -1033,6 +1041,67 @@ public final class HttpServer {
         public Object getAttribute(String name) {
             return attributes == null ? null : attributes.get(name);
         }
+
+        /// The body limit of the route this request is for, from its head, or
+        /// -1 for the server's own; see [BodyLimits].
+        long bodyLimit = -1;
+
+        /// The chain serving this request, set when it starts to; null for a
+        /// request no Backend serves.
+        Dispatching dispatching;
+
+        /// Answers this request as the application would answer it at `path`
+        /// -- a route, a static file -- as a servlet forward does: the same
+        /// request object, so its session, attributes and scoped beans carry
+        /// over, and the method and query kept. Spring's `forward:` view and
+        /// view controller (`/console/` -> `forward:/console/index.html`).
+        ///
+        /// The security filters ran for the request as it arrived and are not
+        /// run again for `path`: the target is the application's choice, never
+        /// the client's, so forward only to what the arriving path may see.
+        /// [com.codename1.backend.web.RequestDispatcher#FORWARD_REQUEST_URI]
+        /// carries the path the request arrived at.
+        ///
+        /// @param path where to dispatch, starting with `/`; a query on it
+        ///        replaces the request's own
+        /// @return the answer there, or a 404 when nothing serves `path`
+        /// @throws IllegalStateException off a served request, or forwarding
+        ///         more than 8 deep (a forward loop)
+        public Response forward(String path) throws Exception {
+            if (path == null || !path.startsWith("/") || path.startsWith("//")) {
+                throw new IllegalArgumentException("a forward needs a path on this server, "
+                        + "starting with a single '/': " + path);
+            }
+            Dispatching chain = dispatching;
+            if (chain == null) {
+                throw new IllegalStateException("this request is not being served by a Backend");
+            }
+            Object depth = getAttribute(FORWARD_DEPTH);
+            int deep = depth instanceof Integer ? ((Integer) depth).intValue() : 0;
+            if (deep >= 8) {
+                throw new IllegalStateException("forwarded more than 8 times; a forward loop "
+                        + "ending at " + path);
+            }
+            String arrived = getTarget();
+            int query = arrived == null ? -1 : arrived.indexOf('?');
+            String newTarget = path.indexOf('?') >= 0 || query < 0 ? path
+                    : path + arrived.substring(query);
+            if (getAttribute(com.codename1.backend.web.RequestDispatcher.FORWARD_REQUEST_URI) == null) {
+                setAttribute(com.codename1.backend.web.RequestDispatcher.FORWARD_REQUEST_URI,
+                        query < 0 ? arrived : arrived.substring(0, query));
+            }
+            setAttribute(FORWARD_DEPTH, Integer.valueOf(deep + 1));
+            Object[] saved = retarget(newTarget);
+            try {
+                Response answer = chain.forward(this, newTarget);
+                return answer != null ? answer : Response.text(404, "Not Found");
+            } finally {
+                restoreTarget(saved);
+                setAttribute(FORWARD_DEPTH, deep == 0 ? null : Integer.valueOf(deep));
+            }
+        }
+
+        private static final String FORWARD_DEPTH = "cn1.forward.depth";
 
         /// Attaches `value` under `name`; null removes it.
         public void setAttribute(String name, Object value) {
@@ -1903,6 +1972,31 @@ public final class HttpServer {
             return this;
         }
 
+        /// Adds a value to the header, keeping any already set under that exact
+        /// name, as the Servlet API's `addHeader` does: each value goes out on its
+        /// own line (`Set-Cookie`, `Vary`). [#header] replaces instead.
+        public Response addHeader(String name, String value) {
+            Map copy = new LinkedHashMap();
+            if (extraHeaders != null) {
+                copy.putAll(extraHeaders);
+            }
+            Object old = copy.get(name);
+            if (old == null) {
+                copy.put(name, value);
+            } else {
+                List values = new ArrayList();
+                if (old instanceof List) {
+                    values.addAll((List) old);
+                } else {
+                    values.add(old);
+                }
+                values.add(value);
+                copy.put(name, values);
+            }
+            extraHeaders = copy;
+            return this;
+        }
+
         /// Whether a header of this name, in any case, has been set.
         boolean hasHeader(String name) {
             return headerValue(name) != null;
@@ -2022,6 +2116,28 @@ public final class HttpServer {
         ForwardedHeaders forwardedHeaders();
     }
 
+    /// A handler that knows, from a request's head alone, the most body the
+    /// route it is for accepts -- `@RequestBodyLimit` -- so the server refuses
+    /// a larger one before reading it. Package-private: only Backend's chain.
+    interface BodyLimits {
+        /// The route's limit in bytes, or -1 for the server's own.
+        long bodyLimit(Request head);
+    }
+
+    /// The most body `head`'s route accepts, or `cap` when that is the smaller
+    /// or the route sets none.
+    private long bodyCap(Request head, long cap) {
+        long route = head.bodyLimit;
+        return route >= 0 && route < cap ? route : cap;
+    }
+
+    /// The chain a request is being served by, for [Request#forward].
+    /// Package-private: only Backend's chain is one.
+    interface Dispatching {
+        /// The chain's answer for `request` re-pointed at `path`, or null.
+        Response forward(Request request, String path) throws Exception;
+    }
+
     /// The status-only answer for `request`, decorated by the handler when it asks.
     private Response fallback(Request request, int status, String text) {
         Response response = Response.text(status, text);
@@ -2119,6 +2235,14 @@ public final class HttpServer {
         /// left unreachable.
         void route(String path, WebSocket endpoint);
 
+        /// Serves `path` with `endpoint`, refusing with 1009 any message larger
+        /// than `maxMessageBytes` -- Spring's per-container text and binary
+        /// buffer size (8192 by default there). The server-wide cap still
+        /// applies when it is the smaller.
+        ///
+        /// @param maxMessageBytes the largest message, at least 1
+        void route(String path, WebSocket endpoint, long maxMessageBytes);
+
         /// Consulted for any upgrade [#route] did not claim.
         void fallback(WebSocketHandler router);
     }
@@ -2144,17 +2268,23 @@ public final class HttpServer {
                         + "its query string, so register the path alone, not: " + path);
             }
             webSocketRoutes.put(path, endpoint);
+            webSocketLimits.remove(path);
+        }
+
+        @Override
+        public void route(String path, WebSocket endpoint, long maxMessageBytes) {
+            if (maxMessageBytes < 1) {
+                throw new IllegalArgumentException("a websocket message limit must be at least "
+                        + "1 byte, not " + maxMessageBytes);
+            }
+            route(path, endpoint);
+            webSocketLimits.put(path, Long.valueOf(maxMessageBytes));
         }
 
         @Override
         public void fallback(WebSocketHandler router) {
             webSocketRouter = router;
         }
-    }
-
-    /// How large a single websocket message may be before it is refused with 1009.
-    long getMaxWebSocketMessageBytes() {
-        return MAX_WS_MESSAGE_BYTES;
     }
 
     /// How long stop() waits, after closing the sockets, for workers to unwind before
@@ -2171,7 +2301,7 @@ public final class HttpServer {
     /// grows a buffer to match. 8MB is generous for a control protocol and small
     /// enough that a few hundred connections cannot exhaust the machine between
     /// them.
-    private static final long MAX_WS_MESSAGE_BYTES =
+    static final long MAX_WS_MESSAGE_BYTES =
             (long) envIntAtLeast("CN1_WS_MAX_MESSAGE_MB", 8, 1) * 1024L * 1024L;
 
     /// How long a websocket may be idle before it is shed, or 0 for never.
@@ -2587,7 +2717,7 @@ public final class HttpServer {
 
     private static void trace(String message) {
         if (TRACE) {
-            System.err.println("[http] " + message);
+            System.err.println("[http] " + (System.currentTimeMillis() % 100000) + " " + message);
         }
     }
 
@@ -2615,6 +2745,9 @@ public final class HttpServer {
     /// Path to WebSocket endpoint. Written at startup, read on every upgrade.
     private final Map webSocketRoutes =
             java.util.Collections.synchronizedMap(new LinkedHashMap());
+    /// Path to the message limit its route was registered with, when it has one.
+    private final Map webSocketLimits =
+            java.util.Collections.synchronizedMap(new java.util.HashMap());
     /// Held across the part of a websocket turn that touches shared state, and
     /// NEVER across a park -- the same rule http2Turns follows, and for the same
     /// reason: stop() must not free a session under a thread inside it, but it also
@@ -2729,17 +2862,12 @@ public final class HttpServer {
     /// Whether THIS server runs on virtual threads, which is not the same question as
     /// whether the build supports them.
     ///
-    /// A TLS server does not, however POLL_MODE is set. Tls.readImpl maps
-    /// SSL_ERROR_WANT_READ to a hard error rather than parking, so a TLS descriptor
-    /// has to stay blocking -- and a blocking descriptor on a virtual thread holds
-    /// its host OS thread for the whole read. With one host per core, one idle TLS
-    /// client per core occupies every host and unrelated connections stop being
-    /// served. A thread pool has a worse ceiling and an honest one; virtual threads
-    /// here have a better ceiling that a single slow client removes.
-    ///
-    /// So TLS falls back to the pool until the TLS layer can park. This is decided
-    /// once, here, rather than tested at each use, because half a server in each mode
-    /// is neither.
+    /// TLS servers included. A TLS descriptor is non-blocking for the session's
+    /// life and Tls.readImpl parks on SSL_ERROR_WANT_READ the way a plaintext read
+    /// parks on EAGAIN, so an idle TLS client costs a parked virtual thread, not a
+    /// host. (It once forced the pool, whose ceiling is workerCount open
+    /// websockets; past that nothing was accepted -- the 2026-12-08 BuildCloud
+    /// outage.) Decided once, here, because half a server in each mode is neither.
     private final boolean virtualThreads;
 
     private HttpServer(ServerSocket listener, Reactor reactor, ExecutorService workers,
@@ -2838,6 +2966,12 @@ public final class HttpServer {
     static HttpServer start(String host, int port, int backlog, int workerCount,
                             Handler handler, Tls tls, WebSocketRoutes webSockets,
                             Tracer tracer) throws IOException {
+        // The class library's host, as Backend installs it: it is what lets a
+        // java.util.concurrent wait on one of this server's virtual threads nap
+        // instead of blocking the host under it. A server started without the
+        // framework (a bare handler) otherwise ran with the default host, and two
+        // Semaphore waiters took both hosts. Idempotent.
+        ClassLibraryHost.install();
         // BEFORE THE BIND, because the two arms failed this differently and both
         // badly. Java SE's Executors.newFixedThreadPool throws for a non-positive
         // count -- but only after the listener and the reactor are open, so the
@@ -2886,7 +3020,12 @@ public final class HttpServer {
         // size was the only variable -- WORKERS=64 segfaulted 2 runs in 6 and
         // WORKERS=4 survived 6 of 6. Throughput was unaffected when it did not
         // crash (265k either way), so this buys robustness rather than speed.
-        boolean useVirtualThreads = VIRTUAL_THREADS && tls == null;
+        // TLS included: Tls.readImpl parks on WANT_READ exactly as a plaintext recv
+        // parks on EAGAIN, so a TLS connection costs a parked virtual thread like
+        // any other. It used to force the pool, and a pool is a hard ceiling: a
+        // websocket holds a worker for its whole life, so a server with as many
+        // open websockets as workers stopped accepting anything at all.
+        boolean useVirtualThreads = VIRTUAL_THREADS;
         // The native virtual thread carries the accepted descriptor and nothing
         // else, so the Java side finds its server through one process-global. A
         // second virtual-thread server would replace it, and every connection the
@@ -2902,12 +3041,6 @@ public final class HttpServer {
                     + "descriptor is all a virtual thread carries, and it cannot say "
                     + "which server to hand it to.");
             useVirtualThreads = false;
-        }
-        if (VIRTUAL_THREADS && tls != null) {
-            System.out.println("TLS is configured, so this server runs on a thread "
-                    + "pool rather than virtual threads: the TLS layer cannot park a "
-                    + "read yet, and a blocking read on a virtual thread holds its "
-                    + "host for the duration.");
         }
         final HttpServer server = new HttpServer(listener, reactor,
                 useVirtualThreads ? null : Executors.newFixedThreadPool(workerCount),
@@ -4044,6 +4177,20 @@ public final class HttpServer {
         VirtualThread.yieldNow();
     }
 
+    /// [#napUntil] for Object.wait's nap on a virtual thread, reached from native
+    /// code only (which also keeps it from being dead-code eliminated). It must
+    /// not throw: the wait has released its monitor and takes it back after this
+    /// returns, and an exception escaping here would leave the caller's
+    /// synchronized block exiting a monitor it no longer owns. A failed nap is a
+    /// plain yield instead -- the wait looks again sooner, nothing else changes.
+    static void napUntilQuietly(long untilMillis) {
+        try {
+            napUntil(untilMillis);
+        } catch (Throwable err) {
+            VirtualThread.yieldNow();
+        }
+    }
+
     /// Puts a virtual thread that yielded back on the ring -- or, when it asked
     /// to nap and the time is still ahead, on this host's nap table instead.
     private void ringOrNap(VtHost me, long handle) {
@@ -4116,7 +4263,7 @@ public final class HttpServer {
     /// every time somebody adds a __thread; pinning the virtual thread to its
     /// host makes every one of them correct by construction, including the ones
     /// nobody has written yet.
-    private static final class VtHost {
+    static final class VtHost {
         final Reactor poller;
 
         /// The connection whose request currently lives in this host's zero-copy
@@ -4369,7 +4516,9 @@ public final class HttpServer {
         }
 
         long handleFor(int fd) {
-            return fd < vtByFd.length ? vtByFd[fd] : 0;
+            // fd >= 0 too: the host loop reads this for a ready[] slot that
+            // wakeWaiterAt blanked to -1, and vtByFd[-1] killed the host.
+            return fd >= 0 && fd < vtByFd.length ? vtByFd[fd] : 0;
         }
 
         /// Makes room for this descriptor in all three tables.
@@ -4456,6 +4605,9 @@ public final class HttpServer {
         }
 
         void setHandle(int fd, long handle) {
+            if (fd < 0) {
+                return;
+            }
             ensureCapacity(fd);
             vtByFd[fd] = handle;
             if (handle == 0) {
@@ -4519,6 +4671,9 @@ public final class HttpServer {
     private int nextVtHost;
 
     private void setVtOwner(int fd, int host) {
+        if (fd < 0) {
+            return;
+        }
         if (fd >= vtOwnerByFd.length) {
             int size = vtOwnerByFd.length;
             while (size <= fd) {
@@ -4532,7 +4687,7 @@ public final class HttpServer {
     }
 
     private VtHost ownerOf(int fd) {
-        int index = fd < vtOwnerByFd.length ? vtOwnerByFd[fd] : 0;
+        int index = fd >= 0 && fd < vtOwnerByFd.length ? vtOwnerByFd[fd] : 0;
         if (index < 0 || index >= vtHosts.length) {
             index = 0;
         }
@@ -4706,6 +4861,17 @@ public final class HttpServer {
         VtHost me = vtHosts[index];
         try {
             runVirtualThreadHostLoop(me, index);
+        } catch (RuntimeException | Error err) {
+            // Said NOW, not after the drain below: that waits out its whole window
+            // for tasks first, and a host that died this way left every virtual
+            // thread on it stranded -- the server stops answering while this
+            // line would still be minutes away.
+            if (running) {
+                System.err.println("virtual thread host " + index + " died while the server "
+                        + "was running: " + err);
+                err.printStackTrace();
+            }
+            throw err;
         } finally {
             // Every way out, the early returns on a failed poller included, or
             // stop() would wait out the whole window for a flag never set.
@@ -4758,7 +4924,17 @@ public final class HttpServer {
             }
             for (int iter = 0 ; iter < n ; iter++) {
                 int fd = ready[iter];
-                if (fd == me.wakeRead && fd >= 0) {
+                // A slot wakeWaiterAt blanked: an outbound wait with several
+                // descriptors (curl's) that came back ready in the same batch
+                // was woken by the first, and the rest are -1 here. Skipped as
+                // the waiter-only loop above skips them. Reaching handleFor(-1)
+                // threw ArrayIndexOutOfBounds out of this loop, which ended the
+                // host and stranded every virtual thread on it -- the server
+                // stopped answering mid push burst (1 boot in ~20).
+                if (fd < 0) {
+                    continue;
+                }
+                if (fd == me.wakeRead) {
                     // A task was queued; the top of the loop picks it up.
                     Reactor.drainWake(fd);
                     continue;
@@ -4975,6 +5151,8 @@ public final class HttpServer {
                 continue;
             }
             long handle = me.handleFor(fd);
+            trace("deadline fd=" + fd + " handle=" + handle + " ws=" + me.isWebSocket(fd)
+                    + " late=" + (now - at) + "ms");
             me.setDeadline(fd, 0);
             if (handle != 0) {
                 me.setHandle(fd, 0);
@@ -5122,8 +5300,10 @@ public final class HttpServer {
     /// removal is what decides which call owns the teardown.
     private void drop(int fd) {
         if (liveConnections.remove(Integer.valueOf(fd)) == null) {
+            trace("drop fd=" + fd + " (not live)");
             return;
         }
+        trace("drop fd=" + fd);
         // Before anything else: a descriptor number is reused as soon as it is
         // closed, so an entry left behind here would time out the NEXT connection
         // to be handed that number.
@@ -5140,6 +5320,7 @@ public final class HttpServer {
         // freeing a number that thread is about to write into.
         Object socket = webSockets.remove(Integer.valueOf(fd));
         if (socket != null && !((WebSocketSession) socket).retire()) {
+            trace("drop fd=" + fd + " deferred: a writer is inside");
             deferredCloses.put(Integer.valueOf(fd), socket);
             // The TLS session goes with it, or this early return skips the
             // Tls.closeSession below and the sweep -- which only closes the
@@ -5387,6 +5568,12 @@ public final class HttpServer {
         WebSocketSession socket = new WebSocketSession(this, fd, session, endpoint, path, query,
                 handshakeHeaders, subprotocol, webSocketIds.incrementAndGet(),
                 pending, pendingLength);
+        // The route's own limit, when the endpoint is the one registered at this
+        // exact path (a fallback router's endpoint is under the server cap).
+        Long routeLimit = (Long) webSocketLimits.get(path);
+        if (routeLimit != null && webSocketRoutes.get(path) == endpoint) { // NOPMD CompareObjectsWithEquals - the same registered endpoint, not an equal one
+            socket.messageLimit = Math.min(routeLimit.longValue(), MAX_WS_MESSAGE_BYTES);
+        }
         webSockets.put(Integer.valueOf(fd), socket);
         armWebSocketDeadline(fd);
         applyWebSocketReadTimeout(fd);
@@ -5544,6 +5731,7 @@ public final class HttpServer {
                     webSocketTurns.decrementAndGet();
                 }
                 if (socket.isFinished()) {
+                    trace("ws fd=" + fd + " finished");
                     break;
                 }
                 boolean more;
@@ -5555,10 +5743,12 @@ public final class HttpServer {
                     // too, and WebSocket.onError promises to name I/O failures.
                     // Without this an application cannot tell a broken connection
                     // from a clean EOF.
+                    trace("ws fd=" + fd + " fill threw " + err);
                     reportWebSocketError(socket, err);
                     break;
                 }
                 if (!more) {
+                    trace("ws fd=" + fd + " fill: end of stream");
                     break;
                 }
                 armWebSocketDeadline(fd);      // re-armed from the last activity
@@ -5767,6 +5957,7 @@ public final class HttpServer {
         for (Object item : done) {
             Integer key = (Integer) item;
             int fd = key.intValue();
+            trace("deferred close fd=" + fd);
             Object tls = deferredTlsSessions.remove(key);
             if (tls != null) {
                 Tls.closeSession(((Long) tls).longValue());
@@ -6875,10 +7066,10 @@ public final class HttpServer {
             // are always already there; a client sending one byte per timeout pins a
             // host and starves every connection scheduled on it.
             //
-            // TLS is the exception, and stays blocking below: Tls.readImpl maps
-            // SSL_ERROR_WANT_READ to a hard error rather than parking, so a
-            // non-blocking descriptor would break TLS reads outright. Giving the TLS
-            // layer a park path is the real fix and is not this change.
+            // A TLS session leaves the descriptor non-blocking in either mode once
+            // the handshake is done (Tls.acceptImpl): its reads and writes wait
+            // outside OpenSSL, parking on a virtual thread and polling against the
+            // socket's own timeouts on a pool worker.
             boolean parking = virtualThreads;
             if (!parking) {
                 ServerSocket.setBlocking(fd, true);
@@ -7206,7 +7397,7 @@ public final class HttpServer {
             // virtual thread costing a stack and nothing else, which is exactly
             // the resource an idle keep-alive connection should cost.
             int linger = virtualThreads ? -1 : KEEPALIVE_LINGER_MILLIS;
-            if (virtualThreads || linger > 0) {
+            if (virtualThreads || linger > 0 || Tls.pending(session) > 0) {
                 boolean more;
                 // BEFORE THE WAIT, not after it. Under virtual threads this parks
                 // until the client sends something, which may be never, and an
@@ -7222,7 +7413,12 @@ public final class HttpServer {
                     // Not on a virtual thread: there fill() reads straight away and
                     // parks only when nothing has arrived, so asking first would be
                     // a syscall per request spent learning what the read learns.
-                    if (!virtualThreads && !ServerSocket.awaitReadable(fd, linger)) {
+                    // Decrypted bytes OpenSSL already holds never make the socket
+                    // readable, so a TLS connection asks the session first: a
+                    // pipelined request in the same record would otherwise wait
+                    // here, or on the poller, until the client sent something else.
+                    if (!virtualThreads && Tls.pending(session) == 0
+                            && !ServerSocket.awaitReadable(fd, linger)) {
                         break;                  // quiet client; the poller can have it
                     }
                     // The request this buffer was parsed from has been ANSWERED,
@@ -7428,6 +7624,27 @@ public final class HttpServer {
                             continue;
                         }
                         h2RequestBody = loaded;
+                    }
+                }
+                // The route's @RequestBodyLimit. The native receiver has already
+                // taken the body under the server's own limits -- so memory is
+                // bounded by those, not by the route's -- and this refuses what
+                // the route would not accept, as HTTP/1 refuses it before reading.
+                long h2Length = h2Spool != null ? h2Spool.length()
+                        : h2RequestBody == null ? 0 : h2RequestBody.length;
+                if (h2Length > 0 && handler instanceof BodyLimits) {
+                    long routeLimit = ((BodyLimits) handler).bodyLimit(new Request(
+                            stream.getMethod(), stream.getPath(), "HTTP/2", headers, null));
+                    if (routeLimit >= 0 && h2Length > routeLimit) {
+                        if (h2Spool != null) {
+                            h2Spool.close();
+                        }
+                        if (!h2.respond(stream.getId(), 413, "text/plain", new ArrayList(),
+                                asciiBytes("request body too large"))) {
+                            h2.respond(stream.getId(), 413, "text/plain", new ArrayList(), null);
+                        }
+                        requestsServed.incrementAndGet();
+                        continue;
                     }
                 }
                 // The body read through the same decision HTTP/1 makes -- gzip,
@@ -9315,6 +9532,12 @@ public final class HttpServer {
         // The body read below relies on these having run; they used to sit there
         // instead, which is why a request with no Expect behaved correctly and
         // one that politely asked first did not.
+        // The route's own limit, from the head, so a body past it is refused
+        // before a byte of it is read -- what Spring's readNBytes(LIMIT + 1)
+        // bounded. Only when there is a body to bound.
+        if ((chunked || contentLength != null) && handler instanceof BodyLimits) {
+            request.bodyLimit = ((BodyLimits) handler).bodyLimit(request);
+        }
         if (contentLength != null) {
             // sliceToInt returns -1 for anything that is not a plain non-negative
             // decimal, which covers the malformed and the negative cases the two
@@ -9322,7 +9545,8 @@ public final class HttpServer {
             if (declaredLength < 0) {
                 throw new ProtocolException(400, "malformed Content-Length");
             }
-            if (declaredLength > (spoolable ? MAX_SPOOLED_BODY_BYTES : MAX_BODY_BYTES)) {
+            if (declaredLength > bodyCap(request,
+                    spoolable ? MAX_SPOOLED_BODY_BYTES : MAX_BODY_BYTES)) {
                 throw new ProtocolException(413, "request body too large");
             }
         }
@@ -9360,10 +9584,12 @@ public final class HttpServer {
             // worth whatever the client declared. Closed here on every way out
             // but success; on success the Request owns it and the serving loop
             // closes it when the exchange ends.
-            Spool spool = new Spool(SPOOL_THRESHOLD, MAX_SPOOLED_BODY_BYTES, SPOOL_DIRECTORY);
+            Spool spool = new Spool(SPOOL_THRESHOLD, bodyCap(request, MAX_SPOOLED_BODY_BYTES),
+                    SPOOL_DIRECTORY);
             boolean kept = false;
             try {
-                boolean complete = chunked ? readChunked(conn, spool) != null
+                boolean complete = chunked
+                        ? readChunked(conn, spool, bodyCap(request, MAX_SPOOLED_BODY_BYTES)) != null
                         : conn.spoolTo(spool, declaredLength);
                 if (!complete) {
                     return null;
@@ -9381,7 +9607,7 @@ public final class HttpServer {
             }
         }
         if (chunked) {
-            byte[] decoded = readChunked(conn, null);
+            byte[] decoded = readChunked(conn, null, bodyCap(request, MAX_BODY_BYTES));
             if (decoded == null) {
                 return null;
             }
@@ -9576,7 +9802,7 @@ public final class HttpServer {
     /// chunk as it arrives, never a whole chunk in the connection buffer -- and
     /// under MAX_SPOOLED_BODY_BYTES; the answer is then an empty array, or null
     /// for a peer that went away.
-    private byte[] readChunked(Conn conn, Spool spool) throws IOException {
+    private byte[] readChunked(Conn conn, Spool spool, long cap) throws IOException {
         // Charged against the SAME process-wide budget the fixed-length path uses.
         // Bounding only that path left this one open: a chunked body is capped per
         // request at MAX_BODY_BYTES and by nothing at all across requests, so
@@ -9729,7 +9955,7 @@ public final class HttpServer {
                 // unauthenticated client to take the process out. Both sides here are
                 // non-negative, so there is nothing left to overflow.
                 if (spool != null) {
-                    if (size > MAX_SPOOLED_BODY_BYTES - spool.length()) {
+                    if (size > cap - spool.length()) {
                         throw new ProtocolException(413, "chunked body too large");
                     }
                     int left = size;
@@ -9763,7 +9989,7 @@ public final class HttpServer {
                     conn.pos += 2;
                     continue;
                 }
-                if (size > MAX_BODY_BYTES - body.length()) {
+                if (size > cap - body.length()) {
                     throw new ProtocolException(413, "chunked body too large");
                 }
                 // The chunk and its trailing CRLF must both be present before it is taken.

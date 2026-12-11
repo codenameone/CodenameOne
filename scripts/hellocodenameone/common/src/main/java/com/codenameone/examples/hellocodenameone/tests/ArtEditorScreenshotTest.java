@@ -38,8 +38,7 @@ import java.io.IOException;
 /// a filter drop shadow and text on a path, all drawn by the software renderer, so every
 /// port should produce the same canvas.
 public class ArtEditorScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         if (CN.isWatch()) {

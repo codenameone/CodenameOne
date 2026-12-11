@@ -557,6 +557,7 @@ subpaths
 Pango
 musl
 glibc
+lld
 libc
 libcurl
 libsecret
@@ -1014,3 +1015,6 @@ Sunmi
 royale
 throwables
 Royale
+Tratt
+yk
+Json

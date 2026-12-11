@@ -45,7 +45,7 @@ import java.lang.annotation.Target;
 /// and its backend has one JSON form on both sides.
 @com.codename1.impl.SharedWithBackend
 @Retention(RetentionPolicy.CLASS)
-@Target({ElementType.FIELD, ElementType.PARAMETER})
+@Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.METHOD})
 public @interface JsonProperty {
     /// The JSON key; empty for the field's own name.
     String value() default "";

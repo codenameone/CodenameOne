@@ -39,8 +39,7 @@ import com.codename1.ui.util.UITimer;
 /// path of a module with `.riv` files. The image is paused and advanced
 /// to a fixed point, so the capture does not depend on the animation clock.
 public class RiveGpuScreenshotTest extends BaseTest {
-    // cn1ss-skip: macos, watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: macos, watchos -- captures nothing on these ports (the guard below).
 
     @Override
     public boolean runTest() {

@@ -69,6 +69,15 @@
 #define CN1_VIRTUAL_THREADS 1
 #endif
 
+/*
+ * The native counterpart of the JDK's -Djdk.tracePinnedThreads. Called where a
+ * PINNED virtual thread (one holding a monitor) is about to wait on its host
+ * instead of parking -- the wait stalls every other virtual thread on that host.
+ * With CN1_TRACE_PINNED=1 in the environment it prints the Java stack, once per
+ * distinct call site (up to 512 sites); otherwise it costs one load.
+ */
+void cn1TracePinned(const char* what);
+
 #ifdef CN1_VIRTUAL_THREADS
 
 #include <stddef.h>
@@ -138,6 +147,28 @@ int cn1VirtualThreadYieldIfVirtual(void);
  */
 int cn1VirtualThreadPinned(void);
 
+/*
+ * OBJECT.WAIT ON A VIRTUAL THREAD.
+ *
+ * pthread_cond_wait would block the host and every virtual thread on it. When
+ * the monitor being waited on is the ONLY one the virtual thread holds, wait
+ * releases it, naps through this hook (installed by the backend server, which
+ * owns the scheduler; null without one), takes it back and returns. That is a
+ * spurious wakeup, which Object.wait is allowed and every correct caller loops
+ * on. Holding another monitor as well, it is pinned and blocks as before.
+ */
+extern void (*cn1VirtualThreadNapHook)(void* threadStateData, long long untilMillis);
+/* Runs fn(arg) off the virtual-thread host (a blocking libc call such as
+ * getaddrinfo). The backend installs it; NULL in a plain app, where the caller
+ * runs fn inline. A hook, not a direct call: the translator's natives must link
+ * without the backend's native sources. */
+extern void (*cn1VirtualThreadOffloadHook)(void (*fn)(void* arg), void* arg);
+
+/* The running virtual thread's nap backoff for Object.wait (ms), or 0 off one. */
+int* cn1VirtualThreadWaitNap(void);
+/* The monitor that backoff belongs to: a wait on a different one starts again at 1 ms. */
+void** cn1VirtualThreadWaitNapObject(void);
+
 /* The running virtual thread's monitor count, or 0 off one. */
 extern __thread int* cn1VirtualThreadMonitorCount;
 
@@ -199,6 +230,12 @@ int cn1VirtualThreadIsRunning(struct cn1VirtualThread* vt);
  * to. See the comment on gcClaim.
  */
 int cn1VirtualThreadGcClaim(struct cn1VirtualThread* vt);
+/*
+ * Called by a thread the collector has blocked. On a virtual thread it waits the
+ * block out in place with its stack published, which the claim accepts as switched
+ * out; on any other thread it returns at once.
+ */
+void cn1VirtualThreadGcStopIfVirtual(void);
 void cn1VirtualThreadGcRelease(struct cn1VirtualThread* vt);
 void cn1VirtualThreadSpinHint(void);
 
@@ -282,6 +319,8 @@ struct cn1VirtualThread;
 
 static inline int   cn1VirtualThreadYieldIfVirtual(void) { return 0; }
 static inline int   cn1VirtualThreadPinned(void) { return 0; }
+static inline int*  cn1VirtualThreadWaitNap(void) { return 0; }
+static inline void** cn1VirtualThreadWaitNapObject(void) { return 0; }
 static inline void  cn1VirtualThreadMonitorEntered(void) { }
 static inline void  cn1VirtualThreadMonitorExited(void) { }
 static inline void  cn1VirtualThreadGcScanBegin(void) { }
@@ -303,6 +342,7 @@ static inline int   cn1VirtualThreadIsRunning(struct cn1VirtualThread* co) { (vo
  * since without virtual threads no thread state ever resolves to one.
  */
 static inline int   cn1VirtualThreadGcClaim(struct cn1VirtualThread* co) { (void)co; return 0; }
+static inline void  cn1VirtualThreadGcStopIfVirtual(void) { }
 static inline void  cn1VirtualThreadGcRelease(struct cn1VirtualThread* co) { (void)co; }
 static inline void  cn1VirtualThreadSpinHint(void) { }
 static inline void  cn1VirtualThreadStackBounds(struct cn1VirtualThread* co, void** lo, void** hi) {

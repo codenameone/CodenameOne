@@ -44,18 +44,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The gate every PR workflow waits on: a PR missing a golden is known to
-  # fail as a whole, so nothing here runs until Golden capture
-  # (golden-capture.yml) has committed them.
-  golden-plan:
-    if: github.event.pull_request.draft != true
-    uses: ./.github/workflows/golden-plan.yml
-    permissions:
-      contents: read
-
   self-test:
-    needs: golden-plan
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     name: Canary assertions still fire
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -69,10 +59,9 @@ jobs:
       - run: python scripts/ci/starter-canary/test_starter_canary.py
 
   canary:
-    needs: golden-plan
     # Never talk to production from a pull request: forks get no secrets, and a
     # PR must not spend the canary account's build credits.
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true' && (github.event_name != 'pull_request')) }}
+    if: ${{ github.event.pull_request.draft != true && ((github.event_name != 'pull_request')) }}
     strategy:
       # One runner must not mask the other: past breakages have been
       # unix-only (the execute bit) and Windows-only (the batch launcher).
@@ -179,8 +168,8 @@ jobs:
         run: exit 1
 
   alert:
-    needs: [golden-plan, canary]
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true' && (always() && github.event_name != 'pull_request')) }}
+    needs: canary
+    if: ${{ github.event.pull_request.draft != true && ((always() && github.event_name != 'pull_request')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

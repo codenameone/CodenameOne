@@ -1,0 +1,39 @@
+[False, False, False, False, False, False] [False, False, False, False, False, False] [False, False, False, False, False]
+25
+4 [True, False, False, True, False, False, True, False, False, True]
+[True, True, True, True, True] 5 [True, True, True, True, True]
+[True, False, True, True, False] False True
+[False, True] [True, True, False] [False, True, True, False, True]
+True True True True False False
+True True False
+3 3 1
+[True, False, True, True, False] [False, False, True, True, False]
+[True, False, True, True, False, True, False, True, True, False] [True, False, True, True, False, True, False, True, True, False] [True, False, True, True, False, 7]
+[False, False, True, True, True] [True, True, True, False, False]
+[False, False, True, True, True]
+[True, True, True, False, False]
+[False, False, True, True, True]
+[True, 5, True]
+[None, False, False]
+[True, True, True, False, 1]
+[True, True, True, False, True]
+[True, True, True, False, True, 2, 'x']
+[False, True] True True [False, True]
+[True]
+[False, False]
+[True, False, True]
+[9, 8, False, True]
+[True, False] bool
+[True, False, True] True True
+[True, False, True, False, True, False] [True, False, True, False, True, False]
+[True, True, True, True, True, True]
+[] 0 False
+[]
+False True True
+True True [True, 1]
+IndexError list index out of range
+IndexError list assignment index out of range
+IndexError list assignment index out of range
+IndexError list assignment index out of range
+False True [True, True, True] [False, True, True, False, True]
+[True]

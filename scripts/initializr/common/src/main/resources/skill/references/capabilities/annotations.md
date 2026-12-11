@@ -20,6 +20,7 @@ com.codename1.annotations.db |  | com.codename1.annotations.db | Mapping annotat
 com.codename1.annotations.graphql |  | com.codename1.annotations.graphql | Annotations for declaring type safe GraphQL clients. | 
 com.codename1.annotations.grpc |  | com.codename1.annotations.grpc | gRPC-Web client annotations. | 
 com.codename1.annotations.rest |  | com.codename1.annotations.rest | Annotations for declaring type safe REST clients. | 
+com.codename1.annotations.settings |  | com.codename1.annotations.settings | Annotations that declare application settings. | 
 Concrete |  | com.codename1.annotations.Concrete | Indicates that a class has a known concrete implementation that ParparVM can target directly in native (C/Objective-C) pipelines. | 
 Convert |  | com.codename1.annotations.db.Convert | A public no-arg converter for a basic field; converters also receive null values. | 
 Cookie |  | com.codename1.annotations.rest.Cookie | Binds an interface method parameter to a Cookie request-header entry. | 
@@ -107,6 +108,9 @@ PostLoad |  | com.codename1.annotations.db.PostLoad | Invokes a public no-argume
 PostPersist |  | com.codename1.annotations.db.PostPersist | Invokes a public no-argument callback after the entity insert succeeds, before commit. | 
 PostRemove |  | com.codename1.annotations.db.PostRemove | Invokes a public no-argument callback after the entity row is deleted, before commit. | 
 PostUpdate |  | com.codename1.annotations.db.PostUpdate | Invokes a public no-argument callback after the entity update succeeds, before commit. | 
+Preference |  | com.codename1.annotations.settings.Preference | Makes a static field of a PreferenceGroup class an application setting. | 
+PreferenceAction |  | com.codename1.annotations.settings.PreferenceAction | Makes a static method with no parameters of a PreferenceGroup class a button in the settings screen -- "Clear cache", "Send logs". | 
+PreferenceGroup |  | com.codename1.annotations.settings.PreferenceGroup | Marks a class whose static fields annotated Preference, and static methods annotated PreferenceAction, are application settings. | 
 PrePersist |  | com.codename1.annotations.db.PrePersist | Invokes a public no-argument callback before inserting a new entity during flush. | 
 PreRemove |  | com.codename1.annotations.db.PreRemove | Invokes a public no-argument callback before the entity row is deleted during flush. | 
 PreUpdate |  | com.codename1.annotations.db.PreUpdate | Invokes a public no-argument callback before a dirty entity update during flush. | 
@@ -122,6 +126,7 @@ RestClient | Retrofit interface, Feign client, declarative REST client, OpenAPI 
 Route | route annotation, @Route, URL route to screen, deep link mapping | com.codename1.annotations.Route | Binds a Form class -- or a static method that returns a Form -- to a URL path so the framework can show it in response to a deep link. | 
 RouteParam |  | com.codename1.annotations.RouteParam | Binds a constructor or static-factory parameter to a path variable or query parameter from an incoming deep link. | 
 Rpc |  | com.codename1.annotations.grpc.Rpc | Binds a method to a gRPC RPC: a GrpcClient interface method in an application or a backend, or a method of a backend @GrpcService. | 
+SettingVisibility |  | com.codename1.annotations.settings.SettingVisibility | Who sees a Preference in the generated settings screen. | 
 Subscription |  | com.codename1.annotations.graphql.Subscription | Declares a GraphQLClient method as a GraphQL subscription, streamed over a WebSocket using the graphql-transport-ws protocol. | 
 Temporal |  | com.codename1.annotations.db.Temporal | Stores a java.util.Date, java.time.Instant, LocalDate or LocalDateTime field in a native date or timestamp column instead of the portable default, a number in an integer column: epoch milliseconds, or epoch days for a... | 
 TemporalType |  | com.codename1.annotations.db.TemporalType | The native column a Temporal java.util.Date field is stored in. | 

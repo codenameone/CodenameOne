@@ -252,9 +252,12 @@ public final class Wiring {
                 if (end < 0) {
                     throw fail("unclosed quote");
                 }
+                // Spring resolves placeholders over the whole expression before
+                // SpEL reads it, so '${key:}' is the property quoted -- the
+                // "is it configured" idiom compares it to ''.
                 String literal = text.substring(at + 1, end);
                 at = end + 1;
-                return literal;
+                return substitute(literal);
             }
             if (text.startsWith("${", at)) {
                 int end = text.indexOf('}', at);
@@ -263,19 +266,7 @@ public final class Wiring {
                 }
                 String reference = text.substring(at + 2, end);
                 at = end + 1;
-                String fallback = "";
-                int colon = reference.indexOf(':');
-                if (colon >= 0) {
-                    fallback = reference.substring(colon + 1);
-                    reference = reference.substring(0, colon);
-                }
-                String value;
-                try {
-                    value = config.get(reference.trim());
-                } catch (IOException err) {
-                    throw new IllegalStateException(reference + ": " + err.getMessage(), err);
-                }
-                return value == null ? fallback : value;
+                return lookup(reference);
             }
             if (take("true")) {
                 return Boolean.TRUE;
@@ -284,6 +275,42 @@ public final class Wiring {
                 return Boolean.FALSE;
             }
             throw fail("unsupported expression");
+        }
+
+        /// `literal` with each `${key:default}` in it replaced by its value.
+        private String substitute(String literal) {
+            StringBuilder out = new StringBuilder();
+            int from = 0;
+            while (true) {
+                int open = literal.indexOf("${", from);
+                if (open < 0) {
+                    return out.append(literal.substring(from)).toString();
+                }
+                int close = literal.indexOf('}', open + 2);
+                if (close < 0) {
+                    throw fail("unclosed ${");
+                }
+                out.append(literal.substring(from, open)).append(lookup(literal.substring(open + 2, close)));
+                from = close + 1;
+            }
+        }
+
+        /// The value of `key` or `key:default`; the default, or "", when unset.
+        private String lookup(String reference) {
+            String key = reference;
+            String fallback = "";
+            int colon = reference.indexOf(':');
+            if (colon >= 0) {
+                fallback = reference.substring(colon + 1);
+                key = reference.substring(0, colon);
+            }
+            String value;
+            try {
+                value = config.get(key.trim());
+            } catch (IOException err) {
+                throw new IllegalStateException(key + ": " + err.getMessage(), err);
+            }
+            return value == null ? fallback : value;
         }
     }
 
@@ -337,6 +364,59 @@ public final class Wiring {
             if (element != null) {
                 out.add(element);
             }
+        }
+        return out;
+    }
+
+    /// A multi-value @RequestParam as Spring MVC binds it: ONE value is split on
+    /// commas and each piece trimmed (`d=a, b` is [a, b]), as its String-to-
+    /// collection converter does; repeated values are taken as sent (`d=a,b&d=c`
+    /// is [a,b, c]). The CN1 client's Push sends several devices either way.
+    /// An absent multi-value parameter with no default: Spring binds null,
+    /// not an empty list.
+    public static List<String> springValuesOrNull(List<String> values) {
+        return values == null || values.isEmpty() ? null : values;
+    }
+
+    /// The `String[]` form of {@link #springValuesOrNull(List)}.
+    public static String[] springValuesOrNull(List<String> values, boolean array) {
+        return values == null || values.isEmpty() ? null : values.toArray(new String[0]);
+    }
+
+    public static List<String> springValues(List<String> values) {
+        if (values == null || values.size() != 1) {
+            return values;
+        }
+        String one = values.get(0);
+        if (one == null || one.indexOf(',') < 0) {
+            return values;
+        }
+        List<String> out = new ArrayList<String>();
+        int start = 0;
+        while (true) {
+            int comma = one.indexOf(',', start);
+            String piece = (comma < 0 ? one.substring(start) : one.substring(start, comma)).trim();
+            out.add(piece);
+            if (comma < 0) {
+                return out;
+            }
+            start = comma + 1;
+        }
+    }
+
+    /// A `@Value` String[] as Spring converts one: split on commas, each piece
+    /// trimmed, and an empty value an empty array (`a, b` -> [a, b]).
+    public static String[] toStrings(String value) {
+        if (value == null) {
+            return null;
+        }
+        if (value.length() == 0) {
+            return new String[0];
+        }
+        List<String> pieces = springValues(java.util.Collections.singletonList(value));
+        String[] out = new String[pieces.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = pieces.get(i).trim();
         }
         return out;
     }

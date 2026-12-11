@@ -294,6 +294,14 @@ A task on a virtual thread keeps running on its host thread through that window.
 One still running when it ends is abandoned and reported, and its `Future` never
 completes.
 
+Executors stop the same way. `shutdown(waitMillis)` on a `TaskExecutor` stops
+taking tasks and waits for the queued and running ones; a task that hasn't started
+when the wait runs out is dropped, and `getDroppedCount()` counts it. A task that
+needs to know it was dropped implements `Tasks.Abandonable`: its `abandoned()` is
+called once instead of `run()`, on the stopping thread, so it must not block.
+Code that counts what it submitted uses it to count the drop, or it waits for a
+task that's gone.
+
 === Pitfalls
 
 * **SQLite or file work on a virtual thread** blocks the host thread under it,

@@ -3834,6 +3834,31 @@
         "url": "https://dev.to/codenameone/let-your-agent-freeze-time-in-the-simulator-and-run-the-phones-own-ai-model-2l4m",
         "syndicated_at": "2026-12-10T04:12:46+00:00"
       }
+    },
+    "server-for-1-dollar-per-month": {
+      "hashnode": {
+        "url": "https://debugagent.com/server-for-1-per-month",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b1b4b209d1f94bf021454d9",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-11T01:01:10+00:00"
+      },
+      "foojay": {
+        "id": 564,
+        "url": "https://github.com/foojayio/website/pull/564",
+        "pull_request_url": "https://github.com/foojayio/website/pull/564",
+        "status": "submitted",
+        "published": false,
+        "syndicated_at": "2026-12-11T01:01:39+00:00"
+      },
+      "devto": {
+        "id": 5237733,
+        "url": "https://dev.to/codenameone/server-for-1-per-month-1hog",
+        "syndicated_at": "2026-12-11T07:40:09+00:00"
+      }
     }
   }
 }

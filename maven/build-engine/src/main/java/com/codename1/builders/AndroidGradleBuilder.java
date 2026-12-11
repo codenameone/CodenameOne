@@ -960,6 +960,28 @@ public class AndroidGradleBuilder extends Executor {
     /// - `pay`: whether the application references `PlatformPay`
     /// - `updates`: whether it references `AppUpdates`
     /// - `cast`: whether it references `GoogleCast`
+    /// Copies an implementation that names an optional SDK into the generated
+    /// project, over a stub of the same name where the port has one. `resource` is
+    /// relative to the port jar's `com/codename1/android/optional/`, where it is
+    /// stored with a `.txt` suffix so no source set ever picks it up. Called only
+    /// when the SDK is added, so a missing resource is a broken port jar, and fails
+    /// the build rather than leaving out a feature the app asked for.
+    static void installOptionalPortSource(File srcDir, String resource, String target,
+            java.util.function.Function<String, InputStream> resources) throws IOException {
+        String path = "/com/codename1/android/optional/" + resource + ".txt";
+        InputStream in = resources.apply(path);
+        if (in == null) {
+            throw new IOException("The Android port is missing " + path);
+        }
+        File dest = new File(srcDir, target);
+        try {
+            dest.getParentFile().mkdirs();
+            copy(in, new FileOutputStream(dest));
+        } finally {
+            in.close();
+        }
+    }
+
     static void pruneOptionalPlayProviders(File srcDir, boolean pay, boolean updates, boolean cast) {
         if (!pay) {
             deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/wallet"));
@@ -1009,6 +1031,153 @@ public class AndroidGradleBuilder extends Executor {
                     + "com.codename1.impl.android.cast.GoogleCastProvider());\n");
         }
         return out.toString();
+    }
+
+    /// Optional port packages that call a library directly instead of by
+    /// reflection: `{package under com/codename1/impl/android, the stub statement
+    /// that registers its provider}`. Each compiles only against a dependency the
+    /// builder adds for the same condition that keeps the package, so the port
+    /// itself never names the library and builds the same for every store, while
+    /// R8 shrinks and obfuscates the library like any other code.
+    static final String[][] LIBRARY_PROVIDERS = {
+        {"integrity", "com.codename1.impl.android.GoogleServices.setIntegrityProvider("
+                + "new com.codename1.impl.android.integrity.PlayIntegrityProvider());"},
+        {"review", "com.codename1.impl.android.AppReviewSupport.setProvider("
+                + "new com.codename1.impl.android.review.PlayInAppReviewProvider());"},
+        {"window", "com.codename1.impl.android.AndroidFoldablePosture.setSource("
+                + "new com.codename1.impl.android.window.WindowLayoutPostureSource());"},
+        {"credentials", "com.codename1.io.webauthn.WebAuthnNativeImpl.setBackend("
+                + "new com.codename1.impl.android.credentials.CredentialManagerPasskeys());"},
+        {"camerax", "com.codename1.impl.android.AndroidCameraImpl.setBackend("
+                + "new com.codename1.impl.android.camerax.CameraXDirectBackend());"}
+    };
+
+    /// The [#LIBRARY_PROVIDERS] packages this build keeps: exactly those whose
+    /// library the build bundles.
+    private final java.util.Set<String> libraryProviders = new java.util.HashSet<String>();
+
+    /// Whether `dependencies` carries every CameraX artifact the port's camerax
+    /// package compiles against.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dependencies`: the build's Gradle dependency lines
+    ///
+    /// #### Returns
+    ///
+    /// true when camera-lifecycle, camera-view and camera-video are all present
+    static boolean bundlesCameraX(String dependencies) {
+        return dependencies.contains("androidx.camera:camera-lifecycle")
+                && dependencies.contains("androidx.camera:camera-view")
+                && dependencies.contains("androidx.camera:camera-video");
+    }
+
+    /// The provider class a [#LIBRARY_PROVIDERS] row registers, without its package.
+    static String libraryProviderClass(String[] row) {
+        String prefix = "new com.codename1.impl.android." + row[0] + ".";
+        int at = row[1].indexOf(prefix) + prefix.length();
+        return row[1].substring(at, row[1].indexOf('(', at));
+    }
+
+    /// Copies each kept [#LIBRARY_PROVIDERS] class into the generated project.
+    ///
+    /// The classes are not in the port's sources: they live in
+    /// `Ports/Android/optional` and ship in the port jar as
+    /// `com/codename1/android/optional/<package>/<Class>.java.txt`. So the port's
+    /// sources compile in every project whatever builder unpacks them -- a builder
+    /// that knows nothing of a provider simply leaves it out, and the feature
+    /// falls back as if its library were absent. A builder that deleted packages
+    /// instead failed every app the moment it ran against a newer port.
+    ///
+    /// #### Parameters
+    ///
+    /// - `srcDir`: the generated project's Java source root
+    /// - `kept`: the packages whose library the build bundles
+    /// - `resources`: opens a port resource by absolute path, null when absent
+    static void installLibraryProviders(File srcDir, java.util.Set<String> kept,
+            java.util.function.Function<String, InputStream> resources) throws IOException {
+        for (String[] row : LIBRARY_PROVIDERS) {
+            if (kept.contains(row[0])) {
+                String cls = libraryProviderClass(row);
+                installOptionalPortSource(srcDir, row[0] + "/" + cls + ".java",
+                        "com/codename1/impl/android/" + row[0] + "/" + cls + ".java", resources);
+            }
+        }
+    }
+
+    /// The stub statements that register each kept [#LIBRARY_PROVIDERS] package.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kept`: the packages whose library the build bundles
+    ///
+    /// #### Returns
+    ///
+    /// Java statements, empty when none is kept
+    static String libraryProviderRegistrations(java.util.Set<String> kept) {
+        StringBuilder out = new StringBuilder();
+        for (String[] row : LIBRARY_PROVIDERS) {
+            if (kept.contains(row[0])) {
+                out.append("            ").append(row[1]).append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    /// Fails the build for an `android.playIntegrityVersion` older than 1.3.0, the
+    /// first release with `StandardIntegrityManager`, which the integrity package
+    /// compiles against. Without this the generated project fails to compile in a
+    /// file the developer never wrote.
+    ///
+    /// #### Parameters
+    ///
+    /// - `version`: the requested version, or null for the default
+    static void checkPlayIntegrityVersion(String version) throws BuildException {
+        if (version == null || version.trim().length() == 0) {
+            return;
+        }
+        String[] parts = version.trim().split("[.-]");
+        int major = parseLeadingInt(parts.length > 0 ? parts[0] : "");
+        int minor = parseLeadingInt(parts.length > 1 ? parts[1] : "0");
+        if (major < 1 || (major == 1 && minor < 3)) {
+            throw new BuildException("android.playIntegrityVersion=" + version + " is older than 1.3.0, "
+                    + "the first Play Integrity release Codename One supports. Remove the hint or raise it.");
+        }
+    }
+
+    /// The version in the first `<prefix><version>` coordinate of `deps`, or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deps`: Gradle dependency text
+    /// - `prefix`: `group:artifact:`
+    ///
+    /// #### Returns
+    ///
+    /// the version, or null when the coordinate is absent
+    static String handAddedVersion(String deps, String prefix) {
+        int at = deps.indexOf(prefix);
+        if (at < 0) {
+            return null;
+        }
+        int start = at + prefix.length();
+        int end = start;
+        while (end < deps.length() && " \t\r\n'\"@)".indexOf(deps.charAt(end)) < 0) {
+            end++;
+        }
+        String v = deps.substring(start, end);
+        // A dynamic or property version (1.+, $ver) cannot be judged here; Gradle resolves it.
+        return v.matches("[0-9]+\\.[0-9]+.*") ? v : null;
+    }
+
+    private static int parseLeadingInt(String s) {
+        int v = 0;
+        int i = 0;
+        while (i < s.length() && Character.isDigit(s.charAt(i))) {
+            v = v * 10 + (s.charAt(i) - '0');
+            i++;
+        }
+        return i == 0 ? -1 : v;
     }
 
 
@@ -4657,17 +4826,19 @@ public class AndroidGradleBuilder extends Executor {
         }
 
         // Foldable / dual-screen support. The com.codename1.ui.DevicePosture API reads the device
-        // fold posture through androidx.window using reflection, so the gradle dependency is added
-        // ONLY when the app opts in with the build hint android.foldableSupport=true. Apps that do
-        // not use the foldable APIs get zero added weight. The version can be overridden with
-        // android.windowVersion.
+        // fold posture through the port's window package, which compiles against androidx.window
+        // and is kept (and registered by the stub) only when the app opts in with the build hint
+        // android.foldableSupport=true. Apps that do not use the foldable APIs get zero added
+        // weight. The version can be overridden with android.windowVersion. window-java carries
+        // the callback adapter the package uses; window alone has only the Kotlin flow, which is
+        // why the reflective reader this replaced never saw a fold.
         boolean useFoldableSupport = "true".equals(request.getArg("android.foldableSupport", "false"));
         if (useFoldableSupport) {
-            if (!request.getArg("gradleDependencies", "").contains("androidx.window:window")) {
+            if (!request.getArg("gradleDependencies", "").contains("androidx.window:window-java")) {
                 request.putArgument(
                         "gradleDependencies",
                         request.getArg("gradleDependencies", "") +
-                                "\n"+compile+" \"androidx.window:window:" +
+                                "\n"+compile+" \"androidx.window:window-java:" +
                                 request.getArg("android.windowVersion", "1.3.0") + "\"\n"
                 );
             }
@@ -5724,20 +5895,18 @@ public class AndroidGradleBuilder extends Executor {
             webRtcPackage.delete();
         }
 
-        if (!tapToPaySupport) {
-            // Compiles against the Stripe Terminal SDK, which the catalog adds
-            // only for an app that referenced com.codename1.payment.terminal.tap.
-            // AndroidImplementation reaches it by name, so deleting it costs
-            // other apps nothing -- and keeps the SDK, its native libraries and
-            // its minSdk 26 out of every app that never takes a card.
-            File tapPackage = new File(srcDir, "com/codename1/impl/android/taptopay");
-            File[] tapFiles = tapPackage.listFiles();
-            if (tapFiles != null) {
-                for (File f : tapFiles) {
-                    f.delete();
-                }
+        if (tapToPaySupport) {
+            // The port ships a Stripe-free stub of AndroidTapToPay in its sources,
+            // so the project compiles whatever is decided here. Only an app that
+            // referenced com.codename1.payment.terminal.tap -- the same decision
+            // that adds the Stripe Terminal SDK to the Gradle project -- gets the
+            // real implementation copied over the stub.
+            try {
+                installOptionalPortSource(srcDir, "taptopay/AndroidTapToPay.java",
+                        "com/codename1/impl/android/taptopay/AndroidTapToPay.java", this::getResourceAsStream);
+            } catch (IOException ex) {
+                throw new BuildException("Failed to install the Tap to Pay implementation", ex);
             }
-            tapPackage.delete();
         }
 
         if (!dbCipherSupport) {
@@ -5756,6 +5925,42 @@ public class AndroidGradleBuilder extends Executor {
         }
 
         pruneOptionalPlayProviders(srcDir, usesPlatformPay, usesAppUpdates, usesGoogleCast);
+        // A coordinate the developer added by hand, through either argument, bundles the
+        // library as surely as the builder's own; its package must survive with it.
+        String handDeps = request.getArg("gradleDependencies", "") + "\n"
+                + request.getArg("android.gradleDep", "");
+        if (playIntegrity || handDeps.contains("com.google.android.play:integrity")) {
+            checkPlayIntegrityVersion(handAddedVersion(handDeps, "com.google.android.play:integrity:"));
+            libraryProviders.add("integrity");
+        }
+        if (usesAppReview || handDeps.contains("com.google.android.play:review")) {
+            libraryProviders.add("review");
+        }
+        // Runs after the foldable block above, so the coordinate is there whether the hint or
+        // the developer added it.
+        if (handDeps.contains("androidx.window:window-java")) {
+            libraryProviders.add("window");
+        }
+        // The same condition that adds androidx.credentials further down (or a coordinate
+        // the developer added by hand, which that block then leaves alone).
+        if (usesWebauthn && (useAndroidX
+                || request.getArg("gradleDependencies", "").contains("androidx.credentials:credentials")
+                || request.getArg("android.gradleDep", "").contains("androidx.credentials:credentials"))) {
+            libraryProviders.add("credentials");
+        }
+        // The camerax package compiles against camera-lifecycle, camera-view and camera-video,
+        // which PlatformFeatureCatalog adds (into aiExtraGradleDependencies, filled well
+        // above) for com.codename1.camera and the camera-backed vision classes; a developer
+        // may also add them through gradleDependencies. Keep it only when all three are there.
+        if (bundlesCameraX(aiExtraGradleDependencies.toString() + "\n"
+                + request.getArg("gradleDependencies", ""))) {
+            libraryProviders.add("camerax");
+        }
+        try {
+            installLibraryProviders(srcDir, libraryProviders, this::getResourceAsStream);
+        } catch (IOException ex) {
+            throw new BuildException("Failed to install the Android library providers", ex);
+        }
         File castPackage = new File(srcDir, "com/codename1/impl/android/cast");
         if (usesGoogleCast) {
             String receiver = request.getArg("android.googleCastReceiverAppId", "").trim();
@@ -7405,6 +7610,7 @@ public class AndroidGradleBuilder extends Executor {
         }
         inviteRegisterInstall += optionalPlayProviderRegistrations(usesPlatformPay, usesAppUpdates,
                 usesGoogleCast);
+        inviteRegisterInstall += libraryProviderRegistrations(libraryProviders);
 
         String consumableCode;
         consumableCode = "public boolean isConsumable(String sku) {\n"
@@ -7497,6 +7703,7 @@ public class AndroidGradleBuilder extends Executor {
         String playIntegrityCall = "";
         if (playIntegrity) {
             if (!request.getArg("gradleDependencies", "").contains("com.google.android.play:integrity")) {
+                checkPlayIntegrityVersion(request.getArg("android.playIntegrityVersion", null));
                 String integrityVersion = request.getArg("android.playIntegrityVersion", "1.4.0");
                 request.putArgument(
                         "gradleDependencies",
@@ -8335,11 +8542,7 @@ public class AndroidGradleBuilder extends Executor {
                 || localLlmSupport || systemLlmSupport
                 ? "-keep class com.codename1.impl.android.ai.** { *; }\n\n"
                 : "";
-        // The port reaches Play Integrity only by reflection (GoogleServices), so R8
-        // sees no reference and would strip or rename every class it looks up.
-        String keepIntegrity = playIntegrity
-                ? "-keep class com.google.android.play.core.integrity.** { *; }\n\n"
-                : "";
+        String keepReflected = reflectedLibraryKeepRules();
         String keepInferenceRuntime =
                 androidInferenceProguardRules(inferenceSupport);
         // R8 optimizes by default. -dontoptimize dated from the ProGuard era (its optimizer broke
@@ -8357,7 +8560,7 @@ public class AndroidGradleBuilder extends Executor {
                 + "\n"
                 + "-dontwarn com.google.android.gms.**\n"
                 + keepFirebase
-                + keepIntegrity
+                + keepReflected
                 + keepAi
                 + keepInferenceRuntime
                 + "-keep class com.codename1.impl.android.AndroidBrowserComponentCallback {\n"
@@ -9471,6 +9674,36 @@ public class AndroidGradleBuilder extends Executor {
             return "AndroidTextRecognitionKoreanAdapter.java";
         }
         return null;
+    }
+
+    /// Classes of third-party libraries the Android port reaches only by reflection,
+    /// as R8 class specifications. A `.**` entry covers a feature SDK's whole
+    /// package. `com.google.android.gms` and `com.google.firebase` are kept
+    /// wholesale elsewhere. `ReflectedLibraryKeepRulesTest` fails when the port reflects on
+    /// a class no entry matches.
+    static final String[] REFLECTED_LIBRARY_CLASSES = {
+        "androidx.browser.customtabs.**",
+        "androidx.wear.tiles.**",
+        "androidx.wear.watchface.complications.datasource.**",
+        "com.scottyab.rootbeer.**"
+    };
+
+    /// Keep rules for [#REFLECTED_LIBRARY_CLASSES].
+    ///
+    /// R8 rewrites a constant `Class.forName` string to the class's obfuscated name,
+    /// so the lookup still finds the class, but the method names handed to
+    /// `getMethod` are not rewritten. Without these rules the first reflective call
+    /// fails in a release build -- for Play Integrity, `NoSuchMethodException:
+    /// <obfuscated>.create[class android.content.Context]` -- while the simulator,
+    /// which never loads these libraries, keeps working. A rule for a library the
+    /// application does not bundle matches nothing, so every rule is always
+    /// written rather than tracking each library's build hint.
+    static String reflectedLibraryKeepRules() {
+        StringBuilder rules = new StringBuilder();
+        for (String spec : REFLECTED_LIBRARY_CLASSES) {
+            rules.append("-keep class ").append(spec).append(" { *; }\n");
+        }
+        return rules.append('\n').toString();
     }
 
     static String androidInferenceProguardRules(boolean inferenceIncluded) {

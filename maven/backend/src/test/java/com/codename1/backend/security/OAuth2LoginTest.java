@@ -972,6 +972,31 @@ class OAuth2LoginTest {
                         .tokenUri("https://a/c").build())));
     }
 
+    @Test
+    @DisplayName("resolve(request, registrationId) builds the request for a named registration on any path")
+    void resolverResolvesANamedRegistration() throws Exception {
+        InMemoryClientRegistrationRepository registrations = new InMemoryClientRegistrationRepository(
+                ClientRegistration.withRegistrationId("narrow").clientId("c")
+                        .authorizationUri("https://idp.example/auth").tokenUri("https://idp.example/token")
+                        .build());
+        DefaultOAuth2AuthorizationRequestResolver resolver =
+                new DefaultOAuth2AuthorizationRequestResolver(registrations);
+        HttpServer.Handler handler = request -> {
+            com.codename1.backend.security.oauth2.client.OAuth2AuthorizationRequest named =
+                    resolver.resolve(request, "narrow");
+            return HttpServer.Response.text(200, (named == null ? "null"
+                    : named.getRegistrationId() + ":" + named.getAuthorizationRequestUri()
+                            .startsWith("https://idp.example/auth?") + ":" + (named.getState() != null))
+                    + "|" + (resolver.resolve(request, "missing") == null)
+                    // The one-argument form still only answers its own path.
+                    + "|" + (resolver.resolve(request) == null));
+        };
+        try (SecuredServer server = SecuredServer.start(SecuredServer.settings(), "test", new Object[0], handler,
+                http -> http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll()).build())) {
+            assertEquals("narrow:true:true|true|true", server.get("/account/link/start").body);
+        }
+    }
+
     // ------------------------------------ what a later request sees
 
     /// What a controller's `@AuthenticationPrincipal OAuth2User` parameter is

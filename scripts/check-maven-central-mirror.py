@@ -133,6 +133,15 @@ def check_file(path, fix):
             is_setup_java = bool(re.search(r"uses:\s*actions/setup-java@", body)) or (
                 bool(re.search(r"uses:\s*actions/cache(/restore)?@", body))
                 and bool(re.search(r"\.m2/?\s*$", body, re.M)))
+            # A container a step starts itself does not see the runner's ~/.m2: Maven in
+            # it reads only Central, with no fallback and Maven's default 429 retries. The
+            # Alpine (musl) leg ran that way, unnoticed, until a bare `mvn test` in it died
+            # on a 429. The fix is a read-only mount of the installed settings.xml.
+            if (re.search(r"\b(docker|podman) run\b", body) and re.search(r"\bmvnw?\b", body)
+                    and ".m2/settings.xml" not in body):
+                findings.append(where + " runs Maven inside `docker run` without mounting the"
+                                " installed settings: add -v \"$HOME/.m2/settings.xml\":"
+                                "<container user.home>/.m2/settings.xml:ro")
             if ACTION in body:
                 opener = None
                 continue

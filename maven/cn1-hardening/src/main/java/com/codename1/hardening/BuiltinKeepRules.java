@@ -41,7 +41,7 @@ public final class BuiltinKeepRules {
     private static final String[] BOOTSTRAPS = {
             "MapperBootstrap", "BinderBootstrap", "DaoBootstrap", "RestClientBootstrap",
             "ProtoBootstrap", "GrpcClientBootstrap", "GraphQLClientBootstrap",
-            "IntentBootstrap", "TelemetryBootstrap"
+            "IntentBootstrap", "TelemetryBootstrap", "SettingsBootstrap"
     };
 
     private BuiltinKeepRules() {

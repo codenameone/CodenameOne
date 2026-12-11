@@ -68,7 +68,7 @@ public final class MailSender {
     }
 
     /// Sends `mail` on the calling thread and returns when the mail server
-    /// has taken it, or throws a [MailException] saying why it did not. No
+    /// has taken it, or throws a `MailException` saying why it did not. No
     /// queue, no retry, and no regard for a transaction.
     public void sendNow(Mail mail) throws IOException {
         Mailers.current().sendNow(mail);

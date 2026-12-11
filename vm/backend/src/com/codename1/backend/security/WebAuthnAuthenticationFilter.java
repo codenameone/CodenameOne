@@ -80,6 +80,11 @@ public final class WebAuthnAuthenticationFilter implements SecurityFilter {
     @Override
     public HttpServer.Response doFilter(HttpServer.Request request, FilterChain chain)
             throws Exception {
+        if ("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod())) {
+            // Spring Security's client script, for a page written against it.
+            return WebAuthnScript.PATH.equals(SecurityExchange.path(request))
+                    ? WebAuthnScript.response() : chain.doFilter(request);
+        }
         if (!"POST".equals(request.getMethod())) {
             return chain.doFilter(request);
         }

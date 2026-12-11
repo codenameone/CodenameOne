@@ -47,7 +47,8 @@ public final class GuideFigures {
         FigureVariant[] slides = PresentationFigures.variants();
         FigureVariant[] mediaEdit = MediaEditFigures.variants();
         FigureVariant[] newComponents = NewComponentFigures.variants();
-        FigureVariant[][] parts = {general, scheduling, graph, grid, kanban, charts, secureKeyboard, art, slides, newComponents, mediaEdit};
+        FigureVariant[] messaging = MessagingFigures.variants();
+        FigureVariant[][] parts = {general, scheduling, graph, grid, kanban, charts, secureKeyboard, art, slides, newComponents, mediaEdit, messaging};
         int count = 0;
         for (FigureVariant[] part : parts) {
             count += part.length;
@@ -79,6 +80,10 @@ public final class GuideFigures {
                     "components-radiobutton-checkbox.png"),
             new FigureVariant(new MultiButtonFigure(), FigureDevice.ANDROID, false,
                     "components-multibutton.png"),
+            new FigureVariant(new SettingsFigure(false), FigureDevice.ANDROID, false,
+                    "settings-screen.png"),
+            new FigureVariant(new SettingsFigure(true), FigureDevice.ANDROID, false,
+                    "settings-debug-unlocked.png"),
             new FigureVariant(new SpanLabelFigure(), FigureDevice.ANDROID, false,
                     "components-spanlabel.png"),
             new FigureVariant(new L10nBasicFigure(), FigureDevice.ANDROID, false, "l10n-basic.png"),

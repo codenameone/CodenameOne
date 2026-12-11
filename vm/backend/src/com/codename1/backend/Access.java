@@ -117,6 +117,12 @@ final class Access extends BackendAccess {
     @Override
     public HttpServer.Response dispatch(Backend backend, String method, String target,
                                         Map headers, byte[] body) throws Exception {
+        return dispatchFrom(backend, null, method, target, headers, body);
+    }
+
+    @Override
+    public HttpServer.Response dispatchFrom(Backend backend, byte[] peer, String method, String target,
+                                            Map headers, byte[] body) throws Exception {
         Map lower = new LinkedHashMap();
         if (headers != null) {
             Iterator it = headers.entrySet().iterator();
@@ -131,6 +137,9 @@ final class Access extends BackendAccess {
         // tests to a real port.
         HttpServer.Request request = new HttpServer.Request(method, target, "HTTP/1.1", lower,
                 null);
+        if (peer != null) {
+            request.simulatedPeer(peer.clone());
+        }
         if (body != null && body.length > 0) {
             Object[] content;
             try {
@@ -232,6 +241,17 @@ final class Access extends BackendAccess {
                 response.discard();
             }
         }
+        if (response.bodyWriter != null) {
+            // A streamed body runs its writer as the server would, so a test sees what
+            // a client receives (it used to see an empty body) and whatever the writer
+            // holds until it has run -- an admission permit, a file -- is released.
+            HttpServer.BodyWriter writer = response.bodyWriter;
+            response.bodyWriter = null;
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            writer.writeTo(out);
+            out.close();
+            return out.toByteArray();
+        }
         return response.body == null ? new byte[0] : response.body;
     }
 
@@ -259,6 +279,32 @@ final class Access extends BackendAccess {
     @Override
     public Object[] sessionBeans(HttpSession session, int count) {
         return session.scopedBeans(count);
+    }
+
+    @Override
+    public void attachSessions(Backend backend, HttpServer.Request request) {
+        request.sessions = backend.getSessions();
+    }
+
+    @Override
+    public String finishSessions(Backend backend, HttpServer.Request request) {
+        HttpServer.Response answered = Backend.finishHandshakeSessions(backend.getSessions(),
+                request, HttpServer.Response.text(200, ""));
+        String cookie = null;
+        List all = answered == null ? null : headers(answered);
+        for (int i = 0; all != null && i < all.size(); i++) {
+            String[] header = (String[]) all.get(i);
+            if (!"set-cookie".equalsIgnoreCase(header[0])) {
+                continue;
+            }
+            String value = header[1];
+            int semi = value.indexOf(';');
+            String pair = semi < 0 ? value : value.substring(0, semi);
+            if (pair.indexOf('=') > 0 && pair.indexOf('=') < pair.length() - 1) {
+                cookie = pair;
+            }
+        }
+        return cookie;
     }
 
     @Override

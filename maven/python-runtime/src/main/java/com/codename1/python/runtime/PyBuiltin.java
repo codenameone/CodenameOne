@@ -377,7 +377,7 @@ public final class PyBuiltin extends PyObject {
                     + Py.typeOf(self).name + "' object");
         }
         if (owner != Py.OBJECT_TYPE && self instanceof PyInstance) { //NOPMD CompareObjectsWithEquals - identity is meant
-            Object b = ((PyInstance) self).base;
+            Object b = ((PyInstance) self).baseValue();
             if (b != null) {
                 return b;
             }
@@ -467,7 +467,7 @@ public final class PyBuiltin extends PyObject {
     /// extends, or `self` itself.
     static Object base(PyType owner, Object self) {
         if (owner != Py.OBJECT_TYPE && self instanceof PyInstance) { //NOPMD CompareObjectsWithEquals - identity is meant
-            Object b = ((PyInstance) self).base;
+            Object b = ((PyInstance) self).baseValue();
             if (b != null) {
                 return b;
             }
@@ -482,7 +482,7 @@ public final class PyBuiltin extends PyObject {
     static Object[] unwrap(PyType owner, Object[] args) {
         Object self = args[0];
         if (owner != Py.OBJECT_TYPE && self instanceof PyInstance) { //NOPMD CompareObjectsWithEquals - identity is meant
-            Object b = ((PyInstance) self).base;
+            Object b = ((PyInstance) self).baseValue();
             if (b != null) {
                 Object[] a = args.clone();
                 a[0] = b;

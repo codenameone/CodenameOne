@@ -86,6 +86,105 @@ public final class Socket {
     ///
     /// - `sc`: callback for when the connection is established or fails
     public static void connect(final String host, final int port, final SocketConnection sc) {
+        connectImpl(host, port, sc, false);
+    }
+
+    /// Connects to a remote host over TLS (implicit TLS, as on ports 993, 995
+    /// and 465). The handshake completes, and the server certificate is
+    /// verified against the platform trust store and `host`, before
+    /// [SocketConnection#connectionEstablished(InputStream, OutputStream)] is
+    /// called. To upgrade a plaintext connection after a STARTTLS exchange use
+    /// [SocketConnection#startTls(String)] instead.
+    ///
+    /// #### Parameters
+    ///
+    /// - `host`: the host, also the name the certificate must match
+    ///
+    /// - `port`: the connection port
+    ///
+    /// - `sc`: callback for when the connection is established or fails
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalStateException`: if [#isTlsSupported()] is false
+    public static void connectSecure(final String host, final int port, final SocketConnection sc) {
+        if (!isTlsSupported()) {
+            throw new IllegalStateException("TLS sockets are not supported on this platform");
+        }
+        connectImpl(host, port, sc, true);
+    }
+
+    /// True if this platform can encrypt a socket: [#connectSecure(String, int, SocketConnection)],
+    /// [SocketConnection#startTls(String)] and a secure [#open(String, int, int, boolean)].
+    /// False in the browser, which has no raw sockets, and on watchOS, where
+    /// Apple allows low-level networking only to audio streaming and VoIP apps.
+    /// True on every other port.
+    ///
+    /// #### Returns
+    ///
+    /// true if TLS sockets work here
+    public static boolean isTlsSupported() {
+        return isSupported() && Util.getImplementation().isSocketTlsAvailable();
+    }
+
+    /// Opens a blocking connection, the form protocol code is written in.
+    /// Unlike [#connect(String, int, SocketConnection)] this runs on the
+    /// calling thread, so never call it on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `host`: the host, also the name a certificate must match
+    ///
+    /// - `port`: the port
+    ///
+    /// - `connectTimeoutMillis`: connect timeout, 0 for the platform default
+    ///
+    /// - `secure`: true for implicit TLS; false to start in plaintext (and
+    /// perhaps call [StreamConnection#startTls(String)] later)
+    ///
+    /// #### Returns
+    ///
+    /// the open connection
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: if the connection or the handshake fails, or TLS was
+    /// requested where it is unsupported
+    public static StreamConnection open(String host, int port, int connectTimeoutMillis, boolean secure)
+            throws IOException {
+        if (!isSupported()) {
+            throw new IOException("Sockets are not supported on this platform");
+        }
+        if (secure && !isTlsSupported()) {
+            throw new IOException("TLS sockets are not supported on this platform");
+        }
+        if (Display.isInitialized() && Display.getInstance().isEdt()) {
+            throw new IllegalStateException("Socket.open blocks and must not be called on the EDT");
+        }
+        Object connection = Util.getImplementation().connectSocket(host, port, connectTimeoutMillis);
+        if (connection == null) {
+            throw new IOException("Failed to connect to " + host + ":" + port);
+        }
+        BlockingConnection bc = new BlockingConnection(connection);
+        if (secure) {
+            bc.startTls(host);
+        }
+        return bc;
+    }
+
+    private static boolean startTlsOrFail(Object connection, String host, SocketConnection sc) {
+        if (Util.getImplementation().startSocketTls(connection, host)) {
+            sc.setSecure(true);
+            return true;
+        }
+        String msg = Util.getImplementation().getSocketErrorMessage(connection);
+        Util.getImplementation().disconnectSocket(connection);
+        sc.setConnected(false);
+        sc.connectionError(-1, msg == null ? "TLS handshake failed" : msg);
+        return false;
+    }
+
+    private static void connectImpl(final String host, final int port, final SocketConnection sc, final boolean secure) {
         if (host.indexOf('.') > -1 && host.indexOf(':') > -1) {
             throw new IllegalArgumentException("Port should be provided separately");
         }
@@ -94,7 +193,11 @@ public final class Socket {
             public void run() {
                 Object connection = Util.getImplementation().connectSocket(host, port, sc.getConnectTimeout());
                 if (connection != null) {
+                    if (secure && !startTlsOrFail(connection, host, sc)) {
+                        return;
+                    }
                     sc.setConnected(true);
+                    sc.connection = connection;
                     sc.input = new SocketInputStream(connection, sc);
                     sc.output = new SocketOutputStream(connection, sc);
                     sc.connectionEstablished(sc.input, sc.output);
@@ -130,6 +233,7 @@ public final class Socket {
                 connection[0] = Util.getImplementation().connectSocket(host, port, sc.getConnectTimeout());
                 if (connection[0] != null) {
                     sc.setConnected(true);
+                    sc.connection = connection[0];
                     sc.input = new SocketInputStream(connection[0], sc);
                     sc.output = new SocketOutputStream(connection[0], sc);
                     sc.connectionEstablished(sc.input, sc.output);
@@ -353,6 +457,7 @@ public final class Socket {
         private byte[] buffer;
         private int bufferOffset;
         private boolean closed;
+        private int readTimeout;
 
         SocketInputStream(Object impl, SocketConnection con) {
             this.impl = impl;
@@ -374,9 +479,23 @@ public final class Socket {
                 closed = true;
                 if (Util.getImplementation().isSocketConnected(impl)) {
                     Util.getImplementation().disconnectSocket(impl);
-                    con.setConnected(false);
+                    if (con != null) {
+                        con.setConnected(false);
+                    }
                 }
             }
+        }
+
+        /// Bounds how long a read waits for data; 0 waits forever.
+        void setReadTimeout(int millis) {
+            readTimeout = millis;
+            Util.getImplementation().setSocketReadTimeout(impl, millis);
+        }
+
+        /// True if bytes already read from the socket are waiting here. Used to
+        /// refuse a TLS upgrade when plaintext followed the STARTTLS reply.
+        boolean hasBufferedData() {
+            return buffer != null && bufferOffset < buffer.length;
         }
 
         @Override
@@ -418,7 +537,8 @@ public final class Socket {
         // Observed on IOS, isSocketConnected returned true even though
         // closing it has been tried.  Add closed to the set of conditions
         // ddyer 4/2017
-        private boolean getSomeData() {    // upon entry, there may be data leftover from the previous call to read
+        private boolean getSomeData() throws IOException {    // upon entry, there may be data leftover from the previous call to read
+            long deadline = readTimeout > 0 ? System.currentTimeMillis() + readTimeout : 0;
             while (!closed
                     && ((buffer == null)
                     || (bufferOffset >= buffer.length))) {    // we want new data, but if the socket is closed we won't get it.
@@ -431,6 +551,9 @@ public final class Socket {
                 if (((buffer == null) || (buffer.length == 0))
                         && !closed
                         && Util.getImplementation().isSocketConnected(impl)) {    // wait a while if there's still hope
+                    if (deadline > 0 && System.currentTimeMillis() >= deadline) {
+                        throw new IOException("Read timed out");
+                    }
                     try {
                         Thread.sleep(10);
                     } catch (InterruptedException err) {
@@ -508,9 +631,11 @@ public final class Socket {
 
         @Override
         public synchronized void close() throws IOException {
-            if (con.isConnected() && Util.getImplementation().isSocketConnected(impl)) {
+            if ((con == null || con.isConnected()) && Util.getImplementation().isSocketConnected(impl)) {
                 Util.getImplementation().disconnectSocket(impl);
-                con.setConnected(false);
+                if (con != null) {
+                    con.setConnected(false);
+                }
             }
         }
 
@@ -518,10 +643,13 @@ public final class Socket {
         public void flush() throws IOException {
         }
 
-        private void handleSocketError() {
+        private void handleSocketError() throws IOException {
             int code = Util.getImplementation().getSocketErrorCode(impl);
             String msg = Util.getImplementation().getSocketErrorMessage(impl);
             if (code > 0 || msg != null) {
+                if (con == null) {
+                    throw new IOException(msg == null ? "Socket error " + code : msg);
+                }
                 con.connectionError(code, msg);
             }
         }
@@ -566,6 +694,75 @@ public final class Socket {
             try {
                 close();
             } catch (Throwable err) {
+                Log.e(err);
+            }
+        }
+    }
+
+    /// Starts TLS on a socket whose input stream is `in`. Shared by the
+    /// callback API and the blocking one so both refuse the same injection.
+    static void startTls(Object impl, SocketInputStream in, String host) throws IOException {
+        if (in != null && in.hasBufferedData()) {
+            // Bytes that arrived before the handshake were sent in the clear by
+            // whoever is on the wire; carrying them into the TLS session is the
+            // classic STARTTLS command injection.
+            Util.getImplementation().disconnectSocket(impl);
+            throw new IOException("Plaintext received after the STARTTLS reply; connection closed");
+        }
+        if (!Util.getImplementation().startSocketTls(impl, host)) {
+            String msg = Util.getImplementation().getSocketErrorMessage(impl);
+            Util.getImplementation().disconnectSocket(impl);
+            throw new IOException(msg == null ? "TLS handshake failed" : msg);
+        }
+    }
+
+    /// The [StreamConnection] returned by [#open(String, int, int, boolean)].
+    static final class BlockingConnection implements StreamConnection {
+        private final Object impl;
+        private final SocketInputStream in;
+        private final SocketOutputStream out;
+        private boolean secure;
+
+        BlockingConnection(Object impl) {
+            this.impl = impl;
+            in = new SocketInputStream(impl, null);
+            out = new SocketOutputStream(impl, null);
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            return in.read(buffer, offset, length);
+        }
+
+        @Override
+        public void write(byte[] buffer, int offset, int length) throws IOException {
+            out.write(buffer, offset, length);
+        }
+
+        @Override
+        public void startTls(String host) throws IOException {
+            if (!isTlsSupported()) {
+                throw new IOException("TLS sockets are not supported on this platform");
+            }
+            Socket.startTls(impl, in, host);
+            secure = true;
+        }
+
+        @Override
+        public boolean isSecure() {
+            return secure;
+        }
+
+        @Override
+        public void setReadTimeout(int millis) {
+            in.setReadTimeout(millis);
+        }
+
+        @Override
+        public void close() {
+            try {
+                in.close();
+            } catch (IOException err) {
                 Log.e(err);
             }
         }

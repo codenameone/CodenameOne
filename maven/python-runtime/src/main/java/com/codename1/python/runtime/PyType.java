@@ -188,6 +188,28 @@ public final class PyType extends PyObject {
         return this;
     }
 
+    /// Methods whose typed calls the transpiler emitted without a
+    /// [#patched] test, having proved over the whole program that nothing
+    /// writes them (WholeProgram.seal in the transpiler). Marking one
+    /// patched would leave those calls running the compiled body, so it
+    /// raises instead: a path the proof missed fails loudly.
+    private String[] sealedMethods;
+
+    public PyType sealed(String[] names) {
+        sealedMethods = names;
+        return this;
+    }
+
+    /// Raises if `attr` is a sealed method of `t` or a class above it.
+    private static void checkSealed(PyType t, String attr) {
+        for (PyType u = t; u != null; u = u.layoutParent()) {
+            if (contains(u.sealedMethods, attr)) {
+                throw Py.typeError("cannot replace method '" + attr + "' of class '" + u.name
+                        + "' at run time: the build proved nothing does and compiled its calls directly");
+            }
+        }
+    }
+
     /// Set for a frozen dataclass: generated code stores none of its fields
     /// directly (the transpiler gives it a layout only then), so the
     /// `__setattr__` and `__delattr__` the decorator adds after the class is
@@ -432,7 +454,7 @@ public final class PyType extends PyObject {
         PyInstance o = layout != null ? layout.create(this) : new PyInstance(this);
         if (solidBase != null && BuiltinSubclass.mutable(solidBase)) {
             // Filled by the builtin's __init__ (or the subclass's, through super()).
-            o.base = solidBase.factory.create(solidBase, Py.NO_ARGS, Py.NO_KW);
+            o.setBase(solidBase.factory.create(solidBase, Py.NO_ARGS, Py.NO_KW));
         }
         return o;
     }
@@ -499,7 +521,10 @@ public final class PyType extends PyObject {
                 // subclass's kind. The fields stay compiled: bs4's
                 // BeautifulSoupHTMLParser overrides the handle_* hooks of
                 // HTMLParser, whose tokenizer it runs millions of times.
-                overrides |= beforeA && methodOf(a, k);
+                if (beforeA && methodOf(a, k)) {
+                    checkSealed(a, k);
+                    overrides = true;
+                }
             }
         }
         layout = a.layout;
@@ -591,6 +616,7 @@ public final class PyType extends PyObject {
                         + "' after it is built: its attributes are compiled");
             }
             // A compiled method t inherits counts as much as its own.
+            checkSealed(t, attr);
             for (PyType u = t; u != null && !t.patched; u = u.layoutParent()) {
                 if (contains(u.compiledMethods, attr)) {
                     t.patched = true;
@@ -1300,6 +1326,24 @@ public final class PyType extends PyObject {
         return customGetattribute;
     }
 
+    /// Whether the class (or a base) defines `__eq__`, kept against [#version]
+    /// as [#hasCustomGetattribute()] is. `x == None` is how much Python spells
+    /// an identity test, and without this answer every such comparison hashed
+    /// `__eq__` through the MRO to learn the class has none (AWFY Richards).
+    private boolean customEq;
+    private int customEqVersion = -1;
+
+    boolean hasCustomEq() {
+        if (customEqVersion != version) {
+            // Only object's own `__eq__` (identity) counts as none: a builtin base's
+            // (a list or dict subclass) compares contents and must still be called.
+            Object e = lookup("__eq__");
+            customEq = e != null && e != Py.OBJECT_TYPE.lookup("__eq__"); //NOPMD CompareObjectsWithEquals - identity is meant
+            customEqVersion = version;
+        }
+        return customEq;
+    }
+
     /// Whether `__getitem__` is the builtin one (a dict subclass that does
     /// not override it), and the class's `__missing__` (null for none), kept
     /// against [#version] as [#hasCustomGetattribute()] is: a subscript of a
@@ -1616,7 +1660,7 @@ public final class PyType extends PyObject {
     void truthMethods() {
         truthBool = lookup("__bool__");
         truthLen = truthBool == null ? lookup("__len__") : null;
-        truthConst = truthBool instanceof PyFunction ? ((PyFunction) truthBool).constant : null;
+        truthConst = truthBool instanceof PyFunction ? ((PyFunction) truthBool).constant() : null;
         // A builtin's own __bool__, or (str, list, dict: no __bool__) its
         // own __len__, both answer the truth of the value an instance wraps.
         // A Python override is a function, never a builtin.

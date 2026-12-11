@@ -264,6 +264,18 @@ public final class JsonCodec {
     /// A date as an ISO-8601 instant in UTC, `2026-10-25T08:30:00.000Z`, for a
     /// field marked `@JsonFormat(STRING)`. [#readDate] reads it back.
     public static void writeIsoDate(Date value, ByteSink out) {
+        writeIso(value, out, "Z\"");
+    }
+
+    /// A date exactly as Jackson writes one in a Spring Boot application
+    /// (`write-dates-as-timestamps=false`, its default): `2026-10-25T08:30:00.000+00:00`.
+    /// The same instant as [#writeIsoDate], but a client that compares the text,
+    /// or a test diffing a port against the Spring original, sees the difference.
+    public static void writeJacksonDate(Date value, ByteSink out) {
+        writeIso(value, out, "+00:00\"");
+    }
+
+    private static void writeIso(Date value, ByteSink out, String suffix) {
         if (value == null) {
             out.putAscii("null");
             return;
@@ -277,7 +289,7 @@ public final class JsonCodec {
         CivilTime.pad(sb, ms / 3600000L, 2).append(':');
         CivilTime.pad(sb, ms / 60000L % 60, 2).append(':');
         CivilTime.pad(sb, ms / 1000L % 60, 2).append('.');
-        CivilTime.pad(sb, ms % 1000L, 3).append("Z\"");
+        CivilTime.pad(sb, ms % 1000L, 3).append(suffix);
         out.putAscii(sb.toString());
     }
 

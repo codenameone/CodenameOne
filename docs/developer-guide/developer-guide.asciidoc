@@ -123,9 +123,13 @@ include::Processes.asciidoc[]
 
 include::Network-Connectivity.asciidoc[]
 
+include::Messaging.asciidoc[]
+
 include::Annotation-JSON-XML-Mapping.asciidoc[]
 
 include::Annotation-Component-Binding.asciidoc[]
+
+include::App-Settings.asciidoc[]
 
 include::Annotation-SQLite-ORM.asciidoc[]
 

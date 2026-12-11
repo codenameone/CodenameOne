@@ -52,7 +52,7 @@ final class PyCollections {
 
     private static Object item(Object self, int i) {
         if (self instanceof PyInstance) {
-            Object b = ((PyInstance) self).base;
+            Object b = ((PyInstance) self).baseValue();
             if (b instanceof PyTuple) {
                 Object[] items = ((PyTuple) b).arr();
                 if (i < items.length) {
@@ -67,7 +67,7 @@ final class PyCollections {
     private static Object build(Object cls, Object[] vals) {
         if (cls instanceof PyType && cls != Py.TUPLE_TYPE && ((PyType) cls).isSubtype(Py.TUPLE_TYPE)) { //NOPMD CompareObjectsWithEquals - identity is meant
             PyInstance o = ((PyType) cls).newInstance();
-            o.base = new PyTuple(vals);
+            o.setBase(new PyTuple(vals));
             return o;
         }
         return Py.obj(Py.getattr(Py.TUPLE_TYPE, "__new__")).call2(cls, new PyTuple(vals));

@@ -38,8 +38,7 @@ import com.codename1.ui.layouts.Layout;
 /// around the lit button and the bubble with its counter and buttons, in light
 /// and dark, with the unstyled fallback look.
 public class CoachMarksScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     private CoachMarks tour;
 
     @Override

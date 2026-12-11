@@ -204,11 +204,11 @@ if selected pr; then
     --step "Validate Java 25 markdown docs style (CodenameOne + CLDC11)"
 fi
 
-# Not only workflow changes: its golden-plan tests check the CURRENT tree's
+# Not only workflow changes: its tests check the CURRENT tree's
 # screenshot tests against docs/website/data/port_status.json, so a new
 # hellocodenameone test or a manifest edit can fail it with no file under
 # .github/ touched -- a test without a screenshot_mappings entry reached CI that
-# way, and failed golden-plan, detect and check-workflows together.
+# way, and failed detect and check-workflows together.
 if changed '^\.github/|^scripts/ci/|^scripts/hellocodenameone/|^docs/website/data/port_status'; then
   gate "check-workflows.yml (all steps)" $RUN $WF/check-workflows.yml --job check-workflows \
     --all-run-steps --keep-going --base "$BASE"
