@@ -11,8 +11,10 @@ from unittest.mock import Mock, patch
 
 import syndicate_blog_posts
 from syndicate_blog_posts import Post, State, select_candidate
+from dataclasses import replace
 from syndicate_foojay_posts import (
-    UPSTREAM, accepts, build_bundle, fork_missing_upstream_workflow_commit, main, pr_result, read_image, submit_bundle,
+    UPSTREAM, accepts, figure_grids_to_galleries, foojay_description, galleries, prune_related, related_posts,
+    render_body, build_bundle, fork_missing_upstream_workflow_commit, main, pr_result, read_image, submit_bundle,
 )
 
 FRIDAY = dt.date(2026, 9, 4)
@@ -53,7 +55,7 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(2, len(files))
         text = files["draft/friday/index.md"].decode()
         self.assertIn('authors: ["shai-almog"]', text)
-        self.assertIn('categories: ["Java"]', text)
+        self.assertIn('categories: ["Java", "Codename One"]', text)
         self.assertIn('date: "2026-09-11"', text)
         self.assertIn('canonical: "https://www.codenameone.com/blog/friday/"', text)
         self.assertIn('title: ' + json.dumps(post().title), text)
@@ -62,7 +64,8 @@ class BundleTest(unittest.TestCase):
         self.assertNotIn('{{<', text)
         self.assertNotIn('Website-only comments', text)
         self.assertIn('[guide](https://www.codenameone.com/guide/)', text)
-        self.assertIn('![A phone beside a laptop](cover-', text)
+        # Foojay shows image: as the hero, so the body must not repeat it.
+        self.assertNotIn('A phone beside a laptop', text)
         self.assertIn('String example = "![fake]', text)
         self.assertEqual(JPEG, next(data for path, data in files.items() if path.endswith('.jpg')))
 
@@ -131,6 +134,57 @@ class BundleTest(unittest.TestCase):
                                            platform_filters={'foojay': accepts}))
 
 
+class FoojayEditorialTest(unittest.TestCase):
+    """What Foojay's editors changed by hand on foojayio/website#564."""
+
+    def test_description_keeps_whole_sentences(self):
+        text = ("A new app's backend is either serverless or a server of your own. Five Codename One "
+                "backends fit on one $5 server, so your own server now costs about a dollar a month per "
+                "app. The real difference is the bill you can't predict.")
+        got = foojay_description(text)
+        self.assertTrue(got.startswith("Five Codename One backends"), got)
+        self.assertTrue(got.endswith("per app."), got)
+        self.assertLess(len(got), 160)
+
+    def test_weekly_schedule_and_teaser_are_dropped(self):
+        body = ("Intro.\n\n## Coming This Week\n\n- **Saturday:** [A](/blog/a/).\n\n"
+                "<div class=\"release-screenshots\">\n<figure><img src=\"x.png\" alt=\"X\" /></figure>\n</div>\n\n"
+                "## Next\n\nClosing words. Tomorrow: [faster reads](/blog/reads/).\n")
+        got = render_body(replace(post(), body=body), [], TODAY)
+        self.assertNotIn("Coming This Week", got)
+        self.assertNotIn("Last Week", got)
+        self.assertNotIn("release-screenshots", got)
+        self.assertNotIn("Tomorrow", got)
+        self.assertNotIn("Originally published", got)
+        self.assertIn("Closing words.", got)
+
+    def test_adjacent_images_share_a_gallery(self):
+        got = galleries(["![One](a.png)", "![Two](b.png)", "", "![Three](c.png)", "```", "![Code](d.png)", "```"])
+        self.assertEqual(['{{< gallery cols="2" >}}', "a.png | One", "b.png | Two", "{{< /gallery >}}", "",
+                          '{{< gallery cols="1" >}}', "c.png | Three", "{{< /gallery >}}",
+                          "```", "![Code](d.png)", "```"], got)
+
+    def test_figure_grid_becomes_a_gallery(self):
+        html = ('<div class="release-screenshots" style="x">\n'
+                '<figure style="margin:0"><a href="/blog/a/"><img src="https://x/a.png" alt="Alt A" /></a>'
+                '<figcaption>Cap A.</figcaption></figure>\n</div>\n')
+        self.assertEqual('{{< gallery cols="1" >}}\nhttps://x/a.png | Cap A. | Alt A\n{{< /gallery >}}\n',
+                         figure_grids_to_galleries(html))
+
+    def test_related_posts_come_from_earlier_foojay_posts_and_are_pruned(self):
+        def mk(slug, title, day):
+            return replace(post(slug), title=title, date=dt.date(2026, 9, day), front_matter={"description": title})
+        me = replace(mk("me", "A Java server for a dollar per month", 20), body="See [it](/blog/linked/).")
+        posts = [me, mk("linked", "Unrelated words", 1), mk("server", "Why another Java server per month", 2),
+                 mk("other", "Painting pixels", 3), mk("unsent", "Java server dollar month", 4)]
+        state = Mock()
+        state.is_syndicated.side_effect = lambda slug, platform: slug != "unsent"
+        self.assertEqual(["linked", "server"], related_posts(me, posts, state))
+        index = b'---\nrelated_posts: ["linked", "server"]\ncanonical: "c"\n---\n'
+        self.assertEqual(b'---\nrelated_posts: ["server"]\ncanonical: "c"\n---\n', prune_related(index, {"server"}))
+        self.assertEqual(b'---\ncanonical: "c"\n---\n', prune_related(index, set()))
+
+
 class DeveloperGuideImageTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -149,7 +203,8 @@ class DeveloperGuideImageTest(unittest.TestCase):
         with patch('syndicate_foojay_posts.urllib.request.urlopen') as network:
             files = build_bundle(p, [], TODAY, self.static)
         self.assertIn(b"guide-image", files.values())
-        self.assertIn('![Settings](settings-', files['draft/friday/index.md'].decode())
+        self.assertRegex(files['draft/friday/index.md'].decode(),
+                         r'\{\{< gallery cols="1" >\}\}\nsettings-[0-9a-f]{10}\.png \| Settings\n\{\{< /gallery >\}\}')
         network.assert_not_called()
 
     def test_generated_static_image_takes_precedence(self):

@@ -20,6 +20,7 @@ import sys
 import urllib.parse
 import urllib.request
 from dataclasses import replace
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,21 @@ MAX_BUNDLE_BYTES = 15_000_000
 STATIC_DIR = REPO_ROOT / "docs/website/static"
 IMAGE_RE = re.compile(r'(!\[[^\]]*\]\()([^\s)]+)([^)]*\))')
 HTML_IMAGE_RE = re.compile(r'(<img\b[^>]*\bsrc=["\'])([^"\']+)(["\'])', re.I)
+# Foojay's category for posts about Codename One (template/categories.md).
+CATEGORIES = ["Java", "Codename One"]
+MAX_RELATED = 6
+MAX_DESCRIPTION = 159
+# Foojay's editors cap the long edge and turn a large PNG into a JPEG before
+# publishing (.claude/skills/foojay-schedule-posts-single/resize_images.py).
+MAX_IMAGE_EDGE = 1600
+PNG_TO_JPEG_BYTES = 100_000
+_WEEKLY_SECTION_RE = re.compile(
+    r"^## (?:Coming This Week|Last Week on the Codename One Blog)[ \t]*\n.*?(?=^## |\Z)", re.M | re.S)
+_LONE_IMAGE_RE = re.compile(r"^!\[([^\]]*)\]\(([^\s)]+)\)\s*$")
+_FIGURE_GRID_RE = re.compile(r'^<div class="release-screenshots"[^>]*>\n(.*?)^</div>[ \t]*$', re.M | re.S)
+_FIGURE_RE = re.compile(r'<figure\b.*?</figure>', re.S)
+_STOPWORDS = set("""a an and are as at be by for from how in into is it its of on or that the this to
+your you we our with without what why when who will can new one app apps java codename""".split())
 
 
 def accepts(post: Post) -> bool:
@@ -54,7 +70,157 @@ def render_body(post: Post, posts: list[Post], today: dt.date) -> str:
     body = _MERMAID_BLOCK_RE.sub(
         lambda m: "\n```mermaid\n" + m.group(1).strip() + "\n```\n", post.body,
     )
-    return render_syndicated_body(replace(post, body=body), posts, today)
+    # Foojay prints "originally published" from canonical:, and its editors
+    # drop the week's schedule, which is stale by the time the post runs.
+    body = render_syndicated_body(replace(post, body=body), posts, today, with_dateline=False)
+    return _WEEKLY_SECTION_RE.sub("", body)
+
+
+def foojay_description(text: str) -> str:
+    """Whole sentences under Foojay's 160 character limit, never a cut one.
+
+    The earliest run of sentences that fits and says something (100+
+    characters) wins; otherwise the longest that fits. Only a description
+    with no sentence short enough is cut, at a word."""
+    if len(text) <= MAX_DESCRIPTION:
+        return text
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    runs = []
+    for i in range(len(sentences)):
+        for j in range(i + 1, len(sentences) + 1):
+            run = " ".join(sentences[i:j])
+            if len(run) > MAX_DESCRIPTION:
+                break
+            runs.append((i, run))
+    substantial = [run for _i, run in runs if len(run) >= 100]
+    if substantial:
+        return substantial[0]
+    if runs:
+        return max((run for _i, run in runs), key=len)
+    return text[:MAX_DESCRIPTION - 3].rsplit(" ", 1)[0] + "..."
+
+
+def _words(post: Post) -> set[str]:
+    text = f"{post.title} {post.front_matter.get('description') or ''}".lower()
+    return {w for w in re.findall(r"[a-z0-9]+", text) if len(w) > 2 and w not in _STOPWORDS}
+
+
+def related_posts(post: Post, posts: list[Post], state: State | None) -> list[str]:
+    """Earlier posts already on Foojay, most related first.
+
+    Foojay's editors add up to six genuinely related posts to every article.
+    A post this one links to comes first; the rest rank by words shared
+    with the title and description, newest first on a tie."""
+    if state is None:
+        return []
+    on_foojay = {p.slug: p for p in posts
+                 if p.slug != post.slug and p.date < post.date and state.is_syndicated(p.slug, "foojay")}
+    linked = [slug for slug in on_foojay if f"/blog/{slug}/" in post.body]
+    mine = _words(post)
+    scored = sorted(((len(mine & _words(p)), p.date, slug) for slug, p in on_foojay.items()
+                     if slug not in linked), reverse=True)
+    ranked = linked + [slug for score, _date, slug in scored if score >= 2]
+    return ranked[:MAX_RELATED]
+
+
+def _gallery(items: list[tuple[str, str]]) -> list[str]:
+    cols = min(len(items), 3)
+    return ([f'{{{{< gallery cols="{cols}" >}}}}'] +
+            [f"{name} | {caption.replace('|', '-')}" for name, caption in items] +
+            ["{{< /gallery >}}"])
+
+
+def galleries(lines: list[str]) -> list[str]:
+    """Bare body images become Foojay gallery shortcodes, which enlarge on click.
+
+    Adjacent images share one gallery, as Foojay's editors group them."""
+    out: list[str] = []
+    group: list[tuple[str, str]] = []
+    fence: str | None = None
+    for line in lines:
+        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if marker:
+            value = marker.group(1)
+            if fence is None:
+                fence = value
+            elif value[0] == fence[0] and len(value) >= len(fence):
+                fence = None
+        image = None if fence is not None or marker else _LONE_IMAGE_RE.match(line)
+        if image and "://" not in image.group(2):
+            group.append((image.group(2), image.group(1)))
+            continue
+        if group:
+            out += _gallery(group)
+            group = []
+        out.append(line)
+    if group:
+        out += _gallery(group)
+    return out
+
+
+def figure_grids_to_galleries(body: str) -> str:
+    """A raw HTML screenshot grid becomes a gallery: figcaption is the caption,
+    alt the description. The shortcode has no links; the text nearby has them."""
+    def repl(m: "re.Match[str]") -> str:
+        items = []
+        for fig in _FIGURE_RE.findall(m.group(1)):
+            src = re.search(r'\bsrc=["\']([^"\']+)', fig)
+            if not src:
+                continue
+            alt = re.search(r'\balt=["\']([^"\']*)', fig)
+            cap = re.search(r"<figcaption>(.*?)</figcaption>", fig, re.S)
+            caption = re.sub(r"<[^>]+>", "", cap.group(1)).strip() if cap else ""
+            items.append(f"{src.group(1)} | {caption or (alt.group(1) if alt else '')}"
+                         + (f" | {alt.group(1)}" if alt and caption else ""))
+        if not items:
+            return m.group(0)
+        return "\n".join([f'{{{{< gallery cols="{min(len(items), 3)}" >}}}}', *items, "{{< /gallery >}}"])
+    return _FIGURE_GRID_RE.sub(repl, body)
+
+
+def prune_related(index: bytes, published: set[str]) -> bytes:
+    """Foojay's validator fails a PR whose related_posts names a slug it does
+    not have; a recorded submission can still be awaiting its merge."""
+    text = index.decode("utf-8")
+    match = re.search(r'^related_posts: (\[.*\])$', text, re.M)
+    if not match:
+        return index
+    kept = [slug for slug in json.loads(match.group(1)) if slug in published]
+    line = f"related_posts: {json.dumps(kept)}\n" if kept else ""
+    return (text[:match.start()] + line + text[match.end() + 1:]).encode("utf-8")
+
+
+def publishable_image(name: str, data: bytes) -> tuple[str, bytes]:
+    """Cap the long edge and turn a large PNG into a JPEG, as Foojay's editors
+    do before publishing. Without Pillow the image goes as it is."""
+    if not name.lower().endswith((".png", ".jpg", ".jpeg")):
+        return name, data
+    try:
+        from PIL import Image
+    except ImportError:
+        return name, data
+    try:
+        img = Image.open(BytesIO(data))
+        img.load()
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return name, data  # read_image and the cover checks judge the bytes
+    with img:
+        to_jpeg = name.lower().endswith(".png") and len(data) > PNG_TO_JPEG_BYTES
+        if max(img.size) <= MAX_IMAGE_EDGE and not to_jpeg:
+            return name, data
+        if max(img.size) > MAX_IMAGE_EDGE:
+            img.thumbnail((MAX_IMAGE_EDGE, MAX_IMAGE_EDGE), Image.LANCZOS)
+        out = BytesIO()
+        if to_jpeg or name.lower().endswith((".jpg", ".jpeg")):
+            if img.mode in ("RGBA", "LA", "P"):
+                rgba = img.convert("RGBA")
+                flat = Image.new("RGB", rgba.size, (255, 255, 255))
+                flat.paste(rgba, mask=rgba.split()[-1])
+                img = flat
+            img.convert("RGB").save(out, "JPEG", quality=85, optimize=True, progressive=True)
+            return re.sub(r"\.png$", ".jpg", name, flags=re.I), out.getvalue()
+        img.save(out, "PNG", optimize=True)
+        return name, out.getvalue()
 
 
 def read_image(url: str, static_dir: Path) -> bytes:
@@ -85,15 +251,14 @@ def read_image(url: str, static_dir: Path) -> bytes:
 
 
 def build_bundle(post: Post, posts: list[Post], today: dt.date,
-                 static_dir: Path = STATIC_DIR) -> dict[str, bytes]:
+                 static_dir: Path = STATIC_DIR, state: State | None = None) -> dict[str, bytes]:
     validate_slug(post.slug)
     if str(post.front_matter.get("author", "")).strip() != "Shai Almog":
         raise ValueError("Foojay author mapping is only configured for Shai Almog")
     description = " ".join(str(post.front_matter.get("description") or "").split())
     if not description or not post.title.strip():
         raise ValueError("Foojay requires a title and description")
-    if len(description) >= 160:
-        description = description[:156].rsplit(" ", 1)[0] + "..."
+    description = foojay_description(description)
     if not post.cover_image:
         raise ValueError("Foojay requires a preview image")
     files: dict[str, bytes] = {}
@@ -109,7 +274,8 @@ def build_bundle(post: Post, posts: list[Post], today: dt.date,
         # URL digest avoids collisions between different images with the same name.
         stem = re.sub(r"[^a-zA-Z0-9_-]", "-", Path(parsed.path).stem)[:80]
         name = f"{stem}-{hashlib.sha256(url.encode()).hexdigest()[:10]}{suffix}"
-        files[name] = read_image(url, static_dir)
+        name, files_data = publishable_image(name, read_image(url, static_dir))
+        files[name] = files_data
         names[url] = name
         return name
 
@@ -121,7 +287,13 @@ def build_bundle(post: Post, posts: list[Post], today: dt.date,
         raise ValueError("Foojay preview image must be a still JPEG or PNG")
     if len(cover_data) > MAX_HERO_BYTES:
         raise ValueError("Compress the Foojay preview below 800 KB (recommended: below 300 KB)")
-    body = render_body(post, posts, today)
+    body = figure_grids_to_galleries(render_body(post, posts, today))
+    # The layout shows image: as the hero; the same picture opening the body
+    # would show it twice.
+    opener = body.lstrip("\n").split("\n", 1)
+    first = _LONE_IMAGE_RE.match(opener[0])
+    if first and Path(urllib.parse.urlsplit(first.group(2)).path).name == Path(urllib.parse.urlsplit(post.cover_image).path).name:
+        body = opener[1] if len(opener) > 1 else ""
     # Leave code examples alone; URLs there are source code, not image assets.
     fence: str | None = None
     lines = []
@@ -138,14 +310,21 @@ def build_bundle(post: Post, posts: list[Post], today: dt.date,
         if fence is None:
             line = IMAGE_RE.sub(lambda m: m[1] + bundle_image(m[2]) + m[3], line)
             line = HTML_IMAGE_RE.sub(lambda m: m[1] + bundle_image(m[2]) + m[3], line)
+            gallery_line = re.match(r"^(https?://\S+)( \|.*)$", line)
+            if gallery_line:
+                line = bundle_image(gallery_line.group(1)) + gallery_line.group(2)
             if re.match(r"^#\s", line):
                 raise ValueError("Foojay body headings must start at H2")
         lines.append(line)
+    lines = galleries(lines)
     fields = {
         "title": post.title, "date": (post.date + dt.timedelta(days=MIN_AGE_DAYS)).isoformat(), "description": description,
-        "authors": [AUTHOR], "image": cover, "categories": ["Java"],
-        "canonical": post.canonical_url,
+        "authors": [AUTHOR], "image": cover, "categories": CATEGORIES,
     }
+    related = related_posts(post, posts, state)
+    if related:
+        fields["related_posts"] = related
+    fields["canonical"] = post.canonical_url
     # JSON scalars/arrays are valid YAML and correctly escape quotes/newlines.
     frontmatter = "\n".join(f"{key}: {json.dumps(value, ensure_ascii=False)}"
                             for key, value in fields.items())
@@ -282,6 +461,11 @@ def submit_bundle(post: Post, files: dict[str, bytes], head_repo: str,
         if (path.startswith("content/posts/") or path.startswith("draft/")) and re.search(
                 rf"/{re.escape(post.slug)}/index\.(md|adoc)$", path):
             raise RuntimeError(f"Foojay already contains {path}; reconcile state before submitting")
+    published = {m.group(1) for item in tree["tree"]
+                 if (m := re.fullmatch(r"content/posts/(?:[^/]+/)*([^/]+)/index\.(?:md|adoc)", item["path"]))}
+    index = f"draft/{post.slug}/index.md"
+    if index in files:
+        files[index] = prune_related(files[index], published)
 
     # A deterministic branch also recovers a crash after commit but before PR.
     ref = github.api(f"repos/{head_repo}/git/ref/heads/{branch}", optional=True)
@@ -368,7 +552,7 @@ def main(argv: list[str]) -> int:
             return 0
         if args.submit and os.environ.get("GITHUB_ACTIONS") == "true" and not os.environ.get("FOOJAY_GITHUB_TOKEN"):
             raise RuntimeError("Set FOOJAY_GITHUB_TOKEN: the workflow GITHUB_TOKEN cannot write to Foojay or a fork")
-        files = build_bundle(post, posts, args.today, args.static_dir)
+        files = build_bundle(post, posts, args.today, args.static_dir, state)
         if args.submit and not canonical_is_live(post):
             raise RuntimeError(f"Canonical page is not live: {post.canonical_url}")
         if args.output_dir:

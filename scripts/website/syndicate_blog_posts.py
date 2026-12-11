@@ -513,8 +513,23 @@ def resolve_guide_anchors(body: str, routes: dict[str, str]) -> str:
     return _GUIDE_ANCHOR_LINK_RE.sub(repl, body)
 
 
+_NEXT_DAY_TEASER_RE = re.compile(
+    r"[ \t]*\b(?:Tomorrow|Next\s+(?:week|Friday)):\s*\[[^\]]+\]\([^)]+\)\.?[ \t]*$")
+
+
+def drop_next_day_teaser(body: str) -> str:
+    """Drop a closing "Tomorrow: [next post](...)" sentence.
+
+    It points at the day after the post went out on codenameone.com, which
+    a syndicated copy read a week later has long passed. Only the sentence
+    goes, never the paragraph it ends."""
+    lines = body.rstrip("\n").split("\n")
+    lines[-1] = _NEXT_DAY_TEASER_RE.sub("", lines[-1]).rstrip()
+    return "\n".join(lines)
+
+
 def render_syndicated_body(post: Post, posts: list[Post] | None = None, today: dt.date | None = None,
-                           guide_routes: dict[str, str] | None = None) -> str:
+                           guide_routes: dict[str, str] | None = None, with_dateline: bool = True) -> str:
     body = post.body.strip("\n")
     body = _HUGO_FOOTER_RE.sub("", body)
     body = render_mermaid_as_images(body)
@@ -526,8 +541,10 @@ def render_syndicated_body(post: Post, posts: list[Post] | None = None, today: d
     body = prefer_png_over_svg(body)
     body = resolve_guide_anchors(body, load_guide_routes() if guide_routes is None else guide_routes)
     body = absolutize_links(body)
+    body = drop_next_day_teaser(body)
     body = insert_blurb(body, CN1_BLURB)
-    body = dateline(post, body)
+    if with_dateline:
+        body = dateline(post, body)
     return body
 
 
