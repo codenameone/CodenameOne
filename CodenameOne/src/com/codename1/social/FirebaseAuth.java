@@ -119,6 +119,9 @@ public final class FirebaseAuth {
         Preferences.delete(PREF_UID);
         Preferences.delete(PREF_EXPIRES);
         // A signed-out user must not be signed back in on their next device.
+        // Runs after the session is gone, so a Server needing it cannot revoke
+        // here; the device key still goes. Apps that revoke call signedOut()
+        // and wait before signing out (documented with the wrapper table).
         com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(false);
     }
 

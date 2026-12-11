@@ -4068,7 +4068,7 @@ public class AndroidGradleBuilder extends Executor {
             // Passkeys need API 28 at run time anyway, and restore keys need 28 too.
             // 1.5.0 has Restore Credentials and declares 21, so an app that must
             // keep API 21/22 pins android.credentialsVersion=1.5.0 and keeps its floor.
-            if (credentialsNeedsSdk23(request.getArg("android.credentialsVersion", "1.6.0"))) {
+            if (credentialsNeedsSdk23(credentialsVersion(request.getArg("android.credentialsVersion", "1.6.0")))) {
                 minSDK = maxInt("23", minSDK);
             }
             if ("false".equalsIgnoreCase(request.getArg("android.allowBackup", "true"))) {
@@ -8845,8 +8845,14 @@ public class AndroidGradleBuilder extends Executor {
         // requires credentials-play-services-auth, so we inject both here.
         // The versions can be overridden by the user via build hints.
         if (usesWebauthn && useAndroidX) {
-            String credentialsVersion = request.getArg(
+            String requestedCredentials = request.getArg(
                     "android.credentialsVersion", "1.6.0");
+            String credentialsVersion = credentialsVersion(requestedCredentials);
+            if (!credentialsVersion.equals(requestedCredentials)) {
+                log("android.credentialsVersion=" + requestedCredentials + " predates the restore "
+                        + "credential classes the passkey provider compiles against; using "
+                        + credentialsVersion + ", which keeps minSdk 21.");
+            }
             String credentialsPlayVersion = request.getArg(
                     "android.credentialsPlayServicesVersion", credentialsVersion);
             if (!additionalDependencies.contains("androidx.credentials:credentials")
@@ -13760,6 +13766,24 @@ public class AndroidGradleBuilder extends Executor {
 
     /// True for an androidx.credentials version of 1.6 or later, whose AARs
     /// declare minSdk 23. An unparsable version is taken as new.
+    /// The credentials version to build with: a pin older than 1.5.0 lacks the
+    /// restore credential classes CredentialManagerPasskeys compiles against,
+    /// so it is raised to 1.5.0, the oldest that has them and still allows
+    /// minSdk 21. Newer and unparsable versions are taken as they are.
+    static String credentialsVersion(String version) {
+        if (version == null) {
+            return "1.6.0";
+        }
+        String[] parts = version.trim().split("[.-]");
+        try {
+            int major = Integer.parseInt(parts[0]);
+            int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            return major < 1 || (major == 1 && minor < 5) ? "1.5.0" : version;
+        } catch (NumberFormatException e) {
+            return version;
+        }
+    }
+
     static boolean credentialsNeedsSdk23(String version) {
         if (version == null) {
             return true;

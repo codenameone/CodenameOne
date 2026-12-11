@@ -381,6 +381,8 @@ public final class RestoreCredentials {
                 if (op == CREATE) {
                     String r = n.createRestoreKey(json, isCloudBackup());
                     n.setRestoreKeyRecorded(true);
+                    // Kept so a Server set later can still revoke it on sign-out.
+                    rememberId(r);
                     return r;
                 }
                 if (op == GET) {
@@ -456,16 +458,23 @@ public final class RestoreCredentials {
             clear(n);
         }
         String created = n.createRestoreKey(s.creationOptions(), isCloudBackup());
+        // Before register(): a reply lost after the server stored the key must
+        // not leave a key this installation cannot revoke. A revoke of a key
+        // the server never stored answers 404, which is not an error.
+        rememberId(created);
         s.register(created);
         n.setRestoreKeyRecorded(true);
         if (userId != null) {
             Preferences.set(KEY_USER, userId);
         }
-        String id = credentialId(created);
+        return true;
+    }
+
+    private static void rememberId(String registrationJson) {
+        String id = credentialId(registrationJson);
         if (id != null) {
             Preferences.set(KEY_ID, id);
         }
-        return true;
     }
 
     /// The id of the key this installation registered, kept so sign-out can
@@ -628,6 +637,9 @@ public final class RestoreCredentials {
             }
             r.setFailSilently(true);
             r.setReadResponseForErrors(true);
+            // The headers carry the app's credentials; a redirect would resend
+            // them to wherever it points. A 3xx is a failed request instead.
+            r.setFollowRedirects(false);
             r.setDuplicateSupported(true);
             NetworkManager.getInstance().addToQueueAndWait(r);
             return r;

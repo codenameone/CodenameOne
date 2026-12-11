@@ -229,6 +229,9 @@ public abstract class Login {
         }
         Preferences.delete(getClass().getName() + "Token");
         // A signed-out user must not be signed back in on their next device.
+        // Runs after the session is gone, so a Server needing it cannot revoke
+        // here; the device key still goes. Apps that revoke call signedOut()
+        // and wait before signing out (documented with the wrapper table).
         com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(false);
     }
 
@@ -460,6 +463,9 @@ public abstract class Login {
 
             // Zero-tap sign-in restoration: a no-op unless the app set a
             // RestoreCredentials server, and never throws into the login flow.
+            // Login has no stable user id to pass, so an account switch without
+            // a logout keeps the first account's key; apps that allow one call
+            // RestoreCredentials.signedIn(userId) themselves (documented).
             com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(true);
 
             if (callbackEnabled) {

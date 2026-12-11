@@ -162,7 +162,9 @@ public final class WebAuthnRegistrationFilter implements SecurityFilter {
             }
             if (restore) {
                 label = RESTORE_LABEL;
-            } else if (RESTORE_LABEL.equals(label)) {
+            } else if (label instanceof String
+                    && RESTORE_LABEL.equals(((String) label).trim())) {
+                // Trimmed as registerCredential() trims it before storing.
                 // Reserved: it is what lets a credential through the restore
                 // sign-in, which asks for no second factor.
                 label = null;

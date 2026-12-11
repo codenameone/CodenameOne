@@ -22,6 +22,7 @@
  */
 package com.codenameone.developerguide.snippets;
 
+import com.codename1.io.rest.Response;
 import com.codename1.io.rest.Rest;
 import com.codename1.io.webauthn.RestoreCredentials;
 import com.codename1.system.Lifecycle;
@@ -29,6 +30,8 @@ import com.codename1.ui.Button;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.layouts.BoxLayout;
+
+import java.io.IOException;
 
 public class RestoreCredentialsSnippets {
 
@@ -89,8 +92,12 @@ public class RestoreCredentialsSnippets {
             Form f = new Form("Notes", BoxLayout.y());
             Button signOut = new Button("Sign out");
             signOut.addActionListener(e -> {
-                RestoreCredentials.signedOut();
-                showSignIn();
+                // Revoking the key needs the session, so end the session only
+                // once signedOut() has settled, whatever its outcome.
+                RestoreCredentials.signedOut().onResult((done, error) -> {
+                    Rest.post(SERVER + "/logout").getAsString();
+                    showSignIn();
+                });
             });
             f.add(signOut);
             f.show();
@@ -101,26 +108,45 @@ public class RestoreCredentialsSnippets {
     public void ownServer() {
         // tag::restore-credentials-own-server[]
         RestoreCredentials.setServer(new RestoreCredentials.Server() {
-            public String creationOptions() {
-                return Rest.post(SERVER + "/restore-key/options").getAsString().getResponseData();
+            public String creationOptions() throws IOException {
+                return ok(Rest.post(SERVER + "/restore-key/options").getAsString());
             }
 
-            public void register(String registrationResponseJson) {
-                Rest.post(SERVER + "/restore-key").jsonContent()
-                        .body(registrationResponseJson).getAsString();
+            public void register(String registrationResponseJson) throws IOException {
+                ok(Rest.post(SERVER + "/restore-key").jsonContent()
+                        .body(registrationResponseJson).getAsString());
             }
 
-            public String requestOptions() {
-                return Rest.post(SERVER + "/restore/options").getAsString().getResponseData();
+            public String requestOptions() throws IOException {
+                return ok(Rest.post(SERVER + "/restore/options").getAsString());
             }
 
-            public void revoke(String credentialId) {
-                Rest.delete(SERVER + "/restore-key/" + credentialId).getAsString();
+            public void revoke(String credentialId) throws IOException {
+                Response<String> r = Rest.delete(SERVER + "/restore-key/" + credentialId)
+                        .getAsString();
+                if (r.getResponseCode() != 404) {
+                    ok(r);
+                }
             }
 
-            public boolean signIn(String authenticationResponseJson) {
-                return Rest.post(SERVER + "/restore").jsonContent()
-                        .body(authenticationResponseJson).getAsString().getResponseCode() == 200;
+            public boolean signIn(String authenticationResponseJson) throws IOException {
+                Response<String> r = Rest.post(SERVER + "/restore").jsonContent()
+                        .body(authenticationResponseJson).getAsString();
+                // false deletes the key on the device: answer it only for a key
+                // the server refused, never for an outage.
+                if (r.getResponseCode() == 401 || r.getResponseCode() == 403) {
+                    return false;
+                }
+                ok(r);
+                return true;
+            }
+
+            private String ok(Response<String> r) throws IOException {
+                int code = r.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    throw new IOException("Server answered HTTP " + code);
+                }
+                return r.getResponseData();
             }
         });
         // end::restore-credentials-own-server[]

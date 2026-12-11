@@ -497,4 +497,13 @@ class AndroidGradleBuilderVersionTest {
         assertFalse(AndroidGradleBuilder.credentialsNeedsSdk23("1.5.0"));
         assertFalse(AndroidGradleBuilder.credentialsNeedsSdk23("1.3.0"));
     }
+
+    @Test
+    void credentialsOlderThanTheRestoreClassesAreRaised() {
+        assertEquals("1.5.0", AndroidGradleBuilder.credentialsVersion("1.3.0"));
+        assertEquals("1.5.0", AndroidGradleBuilder.credentialsVersion("1.4.0-rc01"));
+        assertEquals("1.5.0", AndroidGradleBuilder.credentialsVersion("1.5.0"));
+        assertEquals("1.6.0", AndroidGradleBuilder.credentialsVersion("1.6.0"));
+        assertEquals("latest", AndroidGradleBuilder.credentialsVersion("latest"));
+    }
 }

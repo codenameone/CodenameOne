@@ -438,7 +438,7 @@ Skip the restore when the app already has a session. A user who signed in a minu
 
 Call `RestoreCredentials.signedIn()` after your own sign-in succeeds and `RestoreCredentials.signedOut()` when the user signs out. The first `signedIn()` on an installation makes the key; every later one returns at once without contacting the server, because a marker in Android's no-backup directory records that this installation already has a key. The marker isn't backed up, so a restored installation makes a key of its own.
 
-`signedOut()` first asks the server to revoke this installation's key, then deletes it from the device. Call it while the user's session on the server is still valid, before your own sign-out ends it, because revoking needs that session. If the revoke fails, for example with no network, the device key is deleted anyway. The server then still accepts that key from a backup taken before the sign-out, until the server deletes it.
+`signedOut()` first asks the server to revoke this installation's key, then deletes it from the device. Revoking needs the user's session on the server, so end that session only after the resource `signedOut()` returns has settled, as the sign-out button above does; calling `signedOut()` first isn't enough, because it returns before the revoke is sent. If the revoke fails, for example with no network, the device key is deleted anyway. The server then still accepts that key from a backup taken before the sign-out, until the server deletes it.
 
 A session that ends without the user signing out, such as a refresh token the provider refused, isn't a sign-out: the key stays, so the user is still restored on their next device.
 
@@ -453,6 +453,8 @@ These sign-in APIs make the calls for you, the last two with the user's id:
 | `FirebaseAuth` | A session is persisted, after sign-in or a refresh | `signOut()`
 | `OidcClient` | Tokens are handed to the token listener | `clearStoredTokens()`, and `OidcRequestAuthorizer.signOut()`; not a session that ended because a refresh was refused
 |===
+
+These hooks run after the wrapper has already dropped its session, so their revoke usually carries no credentials and fails; the device key is still deleted. To revoke as well, call `signedOut()` yourself and wait for it before calling the wrapper's sign-out. `Login` knows no stable id for the user, so its hook passes none: if another account can sign in to it without signing out first, call `signedIn(userId)` yourself after each sign-in.
 
 Until the app calls `setServer`, these calls do nothing at all, so an app that doesn't use restore keys sees no change in behaviour and makes no extra requests.
 
@@ -511,7 +513,7 @@ Every method runs off the EDT and may block, so a plain `Rest` call is the simpl
 
 ==== Android build settings
 
-Restore keys need `androidx.credentials` 1.5.0 or later. When the app uses `com.codename1.io.webauthn`, the build adds version 1.6.0 and raises the app's minimum SDK to 23, which that version requires. Set the build hint `android.credentialsVersion` to use another version; an app that must still install on Android 5 sets it to `1.5.0`, which has restore keys and keeps the minimum SDK at 21.
+Restore keys need `androidx.credentials` 1.5.0 or later. When the app uses `com.codename1.io.webauthn`, the build adds version 1.6.0 and raises the app's minimum SDK to 23, which that version requires. Set the build hint `android.credentialsVersion` to use another version; an app that must still install on Android 5 sets it to `1.5.0`, which has restore keys and keeps the minimum SDK at 21. A pin older than 1.5.0, from before restore keys, is raised to 1.5.0 with a build warning.
 
 The key travels with the cloud backup only when the device's backup is end-to-end encrypted. To keep it out of the cloud backup altogether, call `RestoreCredentials.setCloudBackup(false)` before the first `signedIn()`; the key then moves with device-to-device transfers only. Do that only when a policy forbids credentials in cloud backups.
 
