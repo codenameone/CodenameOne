@@ -227,7 +227,7 @@ final class HeapqBisect {
             }
             return ilo;
         }
-        if (l != null && k == null && l.ints == null && l.floats == null) {
+        if (l != null && k == null && l.ints == null && l.floats == null && l.bools == null) {
             return searchObjects(l, x, lo, hi, right);
         }
         while (lo < hi) {
@@ -281,7 +281,7 @@ final class HeapqBisect {
                 before = right ? t < e : e < t;
             } else {
                 before = right ? Py.ltBool(x, v) : Py.ltBool(v, x);
-                if (l.ints != null || l.floats != null) {
+                if (l.ints != null || l.floats != null || l.bools != null) {
                     l.objects();
                 }
                 it = l.items;

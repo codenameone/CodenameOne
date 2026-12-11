@@ -34,6 +34,7 @@
  * cipher list that goes stale.
  */
 #include "cn1_globals.h"
+#include "cn1_virtual_thread.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -43,6 +44,8 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <time.h>
+#include <pthread.h>
+#include <sys/socket.h>
 #endif
 #include <openssl/ssl.h>
 #include <openssl/err.h>
@@ -184,6 +187,10 @@ static long long cn1TlsNowMillis(void) {
  * stubbed -- so the reference has to disappear with the client's own TLS code,
  * which it does, both being inside CN1_BACKEND_NO_TLS.
  */
+/* Below, beside the read and write paths that need them. */
+static int cn1TlsAttachLock(SSL* ssl);
+static int cn1TlsNonBlocking(int fd);
+
 /* Defined in cn1_backend_server.c: parks a virtual thread, polls anywhere else. */
 int cn1BackendAwaitFd(int fd, int events, long long deadline);
 long long cn1BackendDeadline(long long millis);
@@ -266,6 +273,14 @@ JAVA_LONG com_codename1_backend_Tls_acceptImpl___long_int_long_R_long(CODENAME_O
         return 0;
     }
 #ifndef _WIN32
+    /* Reads and writes wait outside OpenSSL (see cn1TlsAwait), so a write is
+       retried after WANT_WRITE -- possibly with the Java array moved by the
+       collector in between, which OpenSSL refuses unless told it is fine. */
+    SSL_set_mode(ssl, SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
+    if(!cn1TlsAttachLock(ssl)) {
+        SSL_free(ssl);
+        return 0;
+    }
     if(budgetMillis > 0) {
         rc = cn1BackendTlsHandshakeWithin(ssl, (int)fd, (long long)budgetMillis, 0);
     } else {
@@ -291,41 +306,224 @@ JAVA_LONG com_codename1_backend_Tls_acceptImpl___long_int_long_R_long(CODENAME_O
         SSL_free(ssl);
         return 0;
     }
+#ifndef _WIN32
+    /* Non-blocking for the rest of the session, in pool mode and on virtual
+       threads alike: the lock above may only be held for one call, never for a
+       sleep in the kernel, so every wait happens in cn1TlsAwait instead. */
+    if(!cn1TlsNonBlocking((int)fd)) {
+        SSL_free(ssl);
+        return 0;
+    }
+#endif
     return (JAVA_LONG)(intptr_t)ssl;
 }
 
-/* -1 at end of stream, -2 on error, otherwise the byte count. */
+#ifndef _WIN32
+/*
+ * One lock per session, held around each SSL_read / SSL_write / SSL_shutdown
+ * call and NEVER across a wait.
+ *
+ * OpenSSL forbids two threads inside the same SSL object, and a websocket has
+ * exactly that shape: its own thread reads while a broadcast (any other thread)
+ * writes. WebSocketSession's writeLock orders the writers among themselves but
+ * the reader takes no lock, so a send landing during a read raced inside
+ * OpenSSL. The lock lives on the SSL object as ex_data, so a session handle is
+ * still just the SSL pointer and nothing that passes one around changes.
+ *
+ * It can be held only briefly because the descriptor is NON-BLOCKING for the
+ * session's whole life: SSL_read answers WANT_READ instead of sleeping in the
+ * kernel, the lock is dropped, and the wait happens outside it -- a virtual
+ * thread parks on its host's poller, any other thread polls against the
+ * socket's own SO_RCVTIMEO / SO_SNDTIMEO, which is the bound the blocking call
+ * used to give.
+ */
+static int cn1TlsLockIndex = -1;
+static pthread_once_t cn1TlsLockOnce = PTHREAD_ONCE_INIT;
+
+static void cn1TlsLockFree(void* parent, void* ptr, CRYPTO_EX_DATA* ad, int idx,
+                           long argl, void* argp) {
+    (void)parent; (void)ad; (void)idx; (void)argl; (void)argp;
+    if(ptr != NULL) {
+        pthread_mutex_destroy((pthread_mutex_t*)ptr);
+        free(ptr);
+    }
+}
+
+static void cn1TlsLockInit(void) {
+    cn1TlsLockIndex = SSL_get_ex_new_index(0, NULL, NULL, NULL, cn1TlsLockFree);
+}
+
+/* Attaches the lock; 0 when it could not be made, and the session is refused. */
+static int cn1TlsAttachLock(SSL* ssl) {
+    pthread_mutex_t* lock;
+    pthread_once(&cn1TlsLockOnce, cn1TlsLockInit);
+    if(cn1TlsLockIndex < 0) {
+        return 0;
+    }
+    lock = (pthread_mutex_t*)malloc(sizeof(pthread_mutex_t));
+    if(lock == NULL || pthread_mutex_init(lock, NULL) != 0) {
+        free(lock);
+        return 0;
+    }
+    if(SSL_set_ex_data(ssl, cn1TlsLockIndex, lock) != 1) {
+        pthread_mutex_destroy(lock);
+        free(lock);
+        return 0;
+    }
+    return 1;
+}
+
+static pthread_mutex_t* cn1TlsLockOf(SSL* ssl) {
+    return cn1TlsLockIndex < 0 ? NULL
+            : (pthread_mutex_t*)SSL_get_ex_data(ssl, cn1TlsLockIndex);
+}
+
+/* Defined in cn1_backend_server.c. */
+int cn1BackendCanPark(void);
+
+/* The socket's own timeout in one direction, in milliseconds; -1 for none. */
+static int cn1TlsSocketTimeout(int fd, int option) {
+    struct timeval tv;
+    socklen_t len = (socklen_t)sizeof(tv);
+    if(getsockopt(fd, SOL_SOCKET, option, (char*)&tv, &len) == 0) {
+        long millis = (long)tv.tv_sec * 1000L + (long)(tv.tv_usec / 1000);
+        if(millis > 0) {
+            return (int)millis;
+        }
+    }
+    return -1;
+}
+
+/*
+ * Waits for the descriptor after OpenSSL asked for it. 1 to retry the call, 0
+ * when the socket's deadline passed (the caller answers -3), -1 on failure.
+ *
+ * A read wait on a virtual thread is the SAME park the plaintext recv does
+ * (CN1_VT_YIELD_IO): the descriptor is registered with the host's poller for
+ * reading, the poller resumes this thread when bytes arrive, and the host's
+ * deadline bookkeeping expires an idle connection exactly as it does a
+ * plaintext one. Parking only after WANT_READ is what keeps buffered records
+ * safe: OpenSSL answers WANT_READ only once it holds nothing decrypted, so the
+ * socket really is the thing to wait for.
+ *
+ * A write wait polls even on a virtual thread, for the reason the plaintext
+ * send gives in cn1AwaitWritable: the poller watches connections for READ
+ * only, so a thread parked on writability would never be resumed.
+ */
+static int cn1TlsAwait(int fd, int wantRead) {
+    struct pollfd p;
+    int rc;
+    if(wantRead && cn1BackendCanPark()) {
+        cn1VirtualThreadSetYieldReason(CN1_VT_YIELD_IO);
+        cn1VirtualThreadYield();
+        return 1;
+    }
+    p.fd = fd;
+    p.events = wantRead ? POLLIN : POLLOUT;
+    p.revents = 0;
+    do {
+        rc = poll(&p, 1, cn1TlsSocketTimeout(fd, wantRead ? SO_RCVTIMEO : SO_SNDTIMEO));
+    } while(rc < 0 && errno == EINTR);
+    if(rc < 0) {
+        return -1;
+    }
+    return rc == 0 ? 0 : 1;
+}
+
+/* Leaves the descriptor non-blocking for the session; 0 if it cannot be. */
+static int cn1TlsNonBlocking(int fd) {
+    int flags = fcntl(fd, F_GETFL, 0);
+    if(flags < 0) {
+        return 0;
+    }
+    return (flags & O_NONBLOCK) != 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
+}
+#endif
+
+/* -1 at end of stream, -2 on error, -3 when the socket's read deadline passed,
+   otherwise the byte count. */
 JAVA_INT com_codename1_backend_Tls_readImpl___long_byte_1ARRAY_int_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_OBJECT buffer, JAVA_INT offset, JAVA_INT length) {
     SSL* ssl = (SSL*)(intptr_t)handle;
     JAVA_ARRAY_BYTE* data;
     int n;
+    int err;
+#ifndef _WIN32
+    pthread_mutex_t* lock;
+    int fd;
+#endif
     if(ssl == NULL || buffer == JAVA_NULL) {
         return -2;
     }
+#ifdef _WIN32
     data = (JAVA_ARRAY_BYTE*)CN1_ARRAY_DATA(buffer);
     CN1_YIELD_THREAD;
     n = SSL_read(ssl, &data[offset], length);
+    err = n > 0 ? SSL_ERROR_NONE : SSL_get_error(ssl, n);
+    ERR_clear_error();
     CN1_RESUME_THREAD;
     if(n > 0) {
         return (JAVA_INT)n;
     }
-    {
-        int err = SSL_get_error(ssl, n);
-        ERR_clear_error();
-        if(err == SSL_ERROR_ZERO_RETURN) {
-            return -1; /* the peer closed the session cleanly */
+    return err == SSL_ERROR_ZERO_RETURN ? -1 : -2;
+#else
+    lock = cn1TlsLockOf(ssl);
+    fd = SSL_get_fd(ssl);
+    CN1_YIELD_THREAD;
+    for(;;) {
+        int waited;
+        /* Re-read every pass: a park is a safepoint and the collector can move
+           the array while this thread is away. */
+        data = (JAVA_ARRAY_BYTE*)CN1_ARRAY_DATA(buffer);
+        if(lock != NULL) {
+            pthread_mutex_lock(lock);
         }
-        return -2;
+        /* Emptied before the call and classified before anything else runs:
+           the error queue is per OS thread, and virtual threads share a host's. */
+        ERR_clear_error();
+        n = SSL_read(ssl, &data[offset], length);
+        err = n > 0 ? SSL_ERROR_NONE : SSL_get_error(ssl, n);
+        ERR_clear_error();
+        if(lock != NULL) {
+            pthread_mutex_unlock(lock);
+        }
+        if(n > 0) {
+            break;
+        }
+        if(err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE) {
+            waited = cn1TlsAwait(fd, err == SSL_ERROR_WANT_READ);
+            if(waited > 0) {
+                continue;
+            }
+            CN1_RESUME_THREAD;
+            return waited == 0 ? -3 : -2;
+        }
+        if(err == SSL_ERROR_SYSCALL && n == 0) {
+            /* EOF with no close_notify -- a client that just closed the socket,
+               which is what most of them do. End of stream, not a fault. */
+            CN1_RESUME_THREAD;
+            return -1;
+        }
+        CN1_RESUME_THREAD;
+        return err == SSL_ERROR_ZERO_RETURN ? -1 : -2;
     }
+    CN1_RESUME_THREAD;
+    return (JAVA_INT)n;
+#endif
 }
 
+/* The whole length, -1 on error, or -3 when the socket's send deadline passed. */
 JAVA_INT com_codename1_backend_Tls_writeImpl___long_byte_1ARRAY_int_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_OBJECT buffer, JAVA_INT offset, JAVA_INT length) {
     SSL* ssl = (SSL*)(intptr_t)handle;
     JAVA_ARRAY_BYTE* data;
     JAVA_INT written = 0;
+#ifndef _WIN32
+    pthread_mutex_t* lock;
+    int fd;
+#endif
     if(ssl == NULL || buffer == JAVA_NULL) {
         return -1;
     }
+#ifdef _WIN32
     data = (JAVA_ARRAY_BYTE*)CN1_ARRAY_DATA(buffer);
     CN1_YIELD_THREAD;
     while(written < length) {
@@ -339,6 +537,73 @@ JAVA_INT com_codename1_backend_Tls_writeImpl___long_byte_1ARRAY_int_int_R_int(CO
     }
     CN1_RESUME_THREAD;
     return written;
+#else
+    lock = cn1TlsLockOf(ssl);
+    fd = SSL_get_fd(ssl);
+    CN1_YIELD_THREAD;
+    while(written < length) {
+        int n;
+        int err;
+        int waited;
+        data = (JAVA_ARRAY_BYTE*)CN1_ARRAY_DATA(buffer);
+        if(lock != NULL) {
+            pthread_mutex_lock(lock);
+        }
+        ERR_clear_error();
+        /* A retry after WANT_WRITE must repeat the same arguments, which it does:
+           `written` only advances on success, and the session accepts a moving
+           buffer (SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER, set at accept) because the
+           collector may relocate the array between attempts. */
+        n = SSL_write(ssl, &data[offset + written], length - written);
+        err = n > 0 ? SSL_ERROR_NONE : SSL_get_error(ssl, n);
+        ERR_clear_error();
+        if(lock != NULL) {
+            pthread_mutex_unlock(lock);
+        }
+        if(n > 0) {
+            written += (JAVA_INT)n;
+            continue;
+        }
+        if(err == SSL_ERROR_WANT_WRITE || err == SSL_ERROR_WANT_READ) {
+            waited = cn1TlsAwait(fd, err == SSL_ERROR_WANT_READ);
+            if(waited > 0) {
+                continue;
+            }
+            CN1_RESUME_THREAD;
+            return waited == 0 ? -3 : -1;
+        }
+        CN1_RESUME_THREAD;
+        return -1;
+    }
+    CN1_RESUME_THREAD;
+    return written;
+#endif
+}
+
+/* Decrypted bytes OpenSSL already holds, which the socket will not report as
+   readable. A wait for readability must ask this first or strand them. */
+JAVA_INT com_codename1_backend_Tls_pendingImpl___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle) {
+    SSL* ssl = (SSL*)(intptr_t)handle;
+    int n;
+#ifndef _WIN32
+    pthread_mutex_t* lock;
+#endif
+    if(ssl == NULL) {
+        return 0;
+    }
+#ifndef _WIN32
+    lock = cn1TlsLockOf(ssl);
+    if(lock != NULL) {
+        pthread_mutex_lock(lock);
+    }
+#endif
+    n = SSL_pending(ssl);
+#ifndef _WIN32
+    if(lock != NULL) {
+        pthread_mutex_unlock(lock);
+    }
+#endif
+    return (JAVA_INT)n;
 }
 
 /* The protocol ALPN settled on: "h2", "http/1.1", or null when there was none. */
@@ -366,9 +631,23 @@ JAVA_VOID com_codename1_backend_Tls_closeImpl___long(CODENAME_ONE_THREAD_STATE, 
     }
     /* One shutdown, not the two-step wait for the peer's close_notify: a client
        that has already gone would otherwise hold the worker until the deadline. */
+#ifndef _WIN32
+    {
+        pthread_mutex_t* lock = cn1TlsLockOf(ssl);
+        if(lock != NULL) {
+            pthread_mutex_lock(lock);
+        }
+        SSL_shutdown(ssl);
+        ERR_clear_error();
+        if(lock != NULL) {
+            pthread_mutex_unlock(lock);
+        }
+    }
+#else
     SSL_shutdown(ssl);
     ERR_clear_error();
-    SSL_free(ssl);
+#endif
+    SSL_free(ssl);  /* frees the lock too, through its ex_data free callback */
 }
 
 /* Client certificates (RFC 8705).

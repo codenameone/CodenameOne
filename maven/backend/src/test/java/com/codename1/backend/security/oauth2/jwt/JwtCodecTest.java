@@ -819,4 +819,23 @@ class JwtCodecTest {
                                 "https://gone.example.com", absent)).getMessage());
         assertEquals(2, absent.asked.size(), "an issuer without a path has two places, not three");
     }
+
+    /// Spring's hand-built token, which tests set as the current authentication.
+    @Test
+    void aBuiltTokenCarriesItsHeadersAndClaimsAndNamesTheAuthentication() {
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "none")
+                .subject("user-1").issuer("https://issuer.example").claim("email", "a@example.com").build();
+        assertEquals("t", jwt.getTokenValue());
+        assertEquals("none", jwt.getHeaders().get("alg"));
+        assertEquals("user-1", jwt.getSubject());
+        assertEquals("https://issuer.example", jwt.getClaims().get("iss"));
+        assertEquals("a@example.com", jwt.getClaimAsString("email"));
+        com.codename1.backend.security.oauth2.server.resource.JwtAuthenticationToken auth =
+                new com.codename1.backend.security.oauth2.server.resource.JwtAuthenticationToken(jwt);
+        assertEquals("user-1", auth.getName());
+        assertTrue(auth.isAuthenticated());
+        assertTrue(auth.getAuthorities().isEmpty());
+        assertSame(jwt, auth.getToken());
+        assertThrows(IllegalArgumentException.class, () -> Jwt.withTokenValue("t").build(), "no header");
+    }
 }

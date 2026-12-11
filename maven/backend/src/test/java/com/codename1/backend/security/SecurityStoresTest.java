@@ -149,7 +149,7 @@ class SecurityStoresTest {
             }
         }
         MigrationInfo[] info = Migrations.of(pool, SecuritySchema.migrations()).info();
-        assertEquals(14, info.length);
+        assertEquals(15, info.length);
         for (int i = 0; i < info.length; i++) {
             assertEquals(String.valueOf(i + 1), info[i].getVersion());
             assertEquals(MigrationState.SUCCESS, info[i].getState());
@@ -162,12 +162,12 @@ class SecurityStoresTest {
         assertEquals("passkeys", info[8].getDescription());
         assertEquals("rate limit expiry", info[9].getDescription());
         // Its own history, not the application's.
-        assertEquals(14L, ((Number) pool.queryOne("SELECT COUNT(*) AS n FROM "
+        assertEquals(15L, ((Number) pool.queryOne("SELECT COUNT(*) AS n FROM "
                 + "cn1_security_schema_history", null).get("n")).longValue());
         // And a second run finds nothing to do.
         MigrateResult again = Migrations.of(pool, SecuritySchema.migrations()).migrate();
         assertEquals(0, again.getMigrationsExecuted());
-        assertEquals("14", again.getTargetVersion());
+        assertEquals("15", again.getTargetVersion());
         assertEquals("security", SecuritySchema.migrations().getName());
         assertEquals("cn1_security_schema_history", SecuritySchema.migrations().getTable());
     }
@@ -272,7 +272,7 @@ class SecurityStoresTest {
         pool.execute("INSERT INTO cn1_webauthn_user VALUES (?, ?, ?, ?, 1)",
                 new Object[] {key, name, name, name});
         pool.execute("INSERT INTO cn1_webauthn_credential VALUES (?, ?, ?, -7, 'key', 1, 1, 0, 0, "
-                + "'[]', 'phone', 1, 1)", new Object[] {name, name, name});
+                + "'[]', 'phone', 1, 1, NULL, NULL)", new Object[] {name, name, name});
         pool.execute("INSERT INTO cn1_api_key VALUES (?, ?, ?, '[]', 'cn1_', 'last', 0, 1)",
                 new Object[] {name, name, name});
         pool.execute("INSERT INTO cn1_oauth2_authorization VALUES (?, 'client', ?, 'authorization_code', "

@@ -21,6 +21,31 @@ spectral norm, fannkuch, the Richards scheduler) plus a text-processing
 workload. They avoid generators and other constructs the transpiler does not
 support yet.
 
+## Micro-kernels (`mb_*`)
+
+Each `mb_*` kernel is one hot shape of an AWFY program, alone and written
+from scratch (AWFY's files are never copied here): `mb_flags` is Sieve's
+flag loop, `mb_fields` Bounce's step, `mb_alloc_tree` Storage's
+allocation, `mb_backtrack` Queens' search, `mb_scan` Json's lexer, and
+`mb_closure_each` and `mb_poly_call` DeltaBlue's plan extraction and
+execute loop. A whole AWFY run says a program is slow; its kernel says
+which construct is, in a binary small enough to profile and read.
+
+They keep AWFY's constants for every shape and use the run-time size only
+as a repeat count, so nothing the harness passes in reaches them untyped.
+Helpers they import from another module, as AWFY's programs do (`som`'s
+Vector and Random), are the `_`-prefixed modules beside them; both
+builds copy every one.
+
+The figure to watch for them is the ratio to PyPy, in the container:
+
+```bash
+scripts/python-bench/container/run.sh --rounds 3 mb_flags mb_scan
+```
+
+The gate below holds their ratio to CPython like every other kernel's,
+which catches a regression; the PyPy column is the progress.
+
 ## Running it
 
 ```bash

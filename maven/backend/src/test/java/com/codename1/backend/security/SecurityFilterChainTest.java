@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.codename1.backend.Base64;
 import com.codename1.backend.ByteSink;
 import com.codename1.backend.HttpServer;
+import com.codename1.backend.HttpSession;
 import com.codename1.backend.WebSocket;
 import com.codename1.backend.WebSocketSession;
 import com.codename1.backend.mvc.Html;
@@ -364,6 +365,37 @@ class SecurityFilterChainTest {
                 Reply signedIn = server.post("/login", "username=ada&password=ada-pw&_csrf=" + csrf);
                 assertEquals("/", signedIn.header("Location"), target);
             }
+        }
+    }
+
+    @Test
+    @DisplayName("a request cache keeps its own session slot and saves only what its matcher allows")
+    void requestCacheAttributeNameAndMatcher() throws Exception {
+        HttpServer.Handler app = request -> {
+            HttpSession session = request.getSession(false);
+            return HttpServer.Response.text(200, session == null ? "none"
+                    : session.getAttribute("WEB_SAVED") + "|"
+                    + session.getAttribute(HttpSessionRequestCache.SAVED_REQUEST));
+        };
+        HttpSessionRequestCache cache = new HttpSessionRequestCache();
+        cache.setSessionAttrName("WEB_SAVED");
+        MediaTypeRequestMatcher html = new MediaTypeRequestMatcher("text/html");
+        html.setIgnoredMediaTypes("*/*");
+        cache.setRequestMatcher(html);
+        try (SecuredServer server = SecuredServer.start(dev(), "test", beans(), app,
+                http -> http.authorizeHttpRequests(auth -> auth.requestMatchers("/peek").permitAll()
+                                .anyRequest().authenticated())
+                        .requestCache(c -> c.requestCache(cache))
+                        .formLogin(Customizer.withDefaults()).build())) {
+            // A fetch that accepts anything is not a navigation: not saved.
+            server.get("/data", "Accept", "*/*");
+            assertEquals("none", server.get("/peek").body);
+            // A page navigation is saved, under the cache's own name only.
+            server.get("/console/apps?x=1", "Accept", "text/html,application/xhtml+xml,*/*;q=0.8");
+            assertEquals("/console/apps?x=1|null", server.get("/peek").body);
+            // A later JSON call does not overwrite it.
+            server.get("/api/me", "Accept", "application/json");
+            assertEquals("/console/apps?x=1|null", server.get("/peek").body);
         }
     }
 

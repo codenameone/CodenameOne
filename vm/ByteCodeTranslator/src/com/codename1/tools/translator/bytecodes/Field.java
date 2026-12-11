@@ -353,7 +353,10 @@ public class Field extends Instruction implements AssignableExpression {
                     switch(desc.charAt(0)) {
                         case 'L':
                         case '[':
-                            b.append("PEEK_OBJ(1), PEEK_OBJ(2));\n    POP_MANY(2);\n");
+                            // Two single-slot references: a fixed pop, as the
+                            // other kinds have. POP_MANY walked the slot types
+                            // at run time; it was 7.6% of AWFY Richards.
+                            b.append("PEEK_OBJ(1), PEEK_OBJ(2));\n    SP -= 2;\n");
                             sbOut.append(b);
                             return;
                         case 'D':

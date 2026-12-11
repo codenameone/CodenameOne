@@ -32,8 +32,7 @@ import com.codename1.ui.layouts.Layout;
 /// The slide editor: thumbnails, the shapes slide with the gradient card selected and its
 /// resize and rotate handles, and the speaker notes below.
 public class SlideEditorScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         if (CN.isWatch()) {

@@ -116,10 +116,36 @@ public final class WholeProgram {
         /// Whether the module reads an attribute whose name it computes
         /// (`getattr(o, name)`): any method of its classes may be the one.
         boolean computedRead;
+        /// Names this module reads by a string literal (`getattr(o, "m")`).
+        final Set<String> literals = new HashSet<String>();
+        /// Names any module of the program reads by a string literal.
+        Set<String> literalNames = new HashSet<String>();
+        /// Per attribute name, the positional argument counts of this
+        /// module's plain calls `x.name(a, b)` (no star, no keyword).
+        final Map<String, Set<Integer>> callArities = new HashMap<String, Set<Integer>>();
+        /// [#callArities] of the other modules (or of several), merged as
+        /// [#mentioned] is.
+        final Map<String, Set<Integer>> calledArities = new HashMap<String, Set<Integer>>();
+        /// While scanning: whether the statements are a class body's own,
+        /// and the first parameter of the method being scanned (null in a
+        /// function that is not directly a method, or a staticmethod).
+        boolean classBody;
+        String methodSelf;
         /// Whether the module gets at the class of a value (`type(x)`,
         /// `x.__class__`, a `classmethod`'s first parameter), which it may
         /// then call.
         boolean classValues;
+        /// Whether the module declares a `classmethod`, whose first
+        /// parameter is the class it was called through. Unlike
+        /// [#classValues], the type pass follows that value: the call names
+        /// the class (or an instance of a followed class), and a `cls(...)`
+        /// in the body constructs that class where the pass sees it.
+        boolean classmethods;
+        /// Whether the module reads annotations (`__annotations__`,
+        /// `get_type_hints`, `inspect.signature`): a class named in an
+        /// annotation anywhere is then a class value it may call, as a
+        /// dependency injector does with `f: Service = Depends()`.
+        boolean annotationReads;
         /// Whether the module takes the attributes of an instance as a
         /// dict (`o.__dict__`, `vars(o)`), through which it may remove any
         /// of them: no field of its classes is then known to be set.
@@ -263,6 +289,24 @@ public final class WholeProgram {
         /// that name read anywhere else, or one this module computes.
         boolean calledByName(String name) {
             return computedRead || mentioned.contains(name);
+        }
+
+        /// [#calledByName] in a closed program, where the pass follows each
+        /// method read as a value ([Infer#escapeMethods], a bound method
+        /// kept past a local escaping its methods): what remains unseen is a
+        /// name computed here, one spelled as a literal anywhere
+        /// (`getattr(o, "m")`), and a call by name, which binds only with
+        /// its argument count ([#calledArities]; the pass follows a call on
+        /// a method's own `self`, so those are not counted).
+        boolean calledByNameClosed(String name) {
+            return computedRead || literalNames.contains(name);
+        }
+
+        /// The positional argument counts other modules call a method
+        /// `name` with (`x.name(a, b)`); the caller checks whether one binds.
+        Set<Integer> calledArities(String name) {
+            Set<Integer> a = calledArities.get(name);
+            return a == null ? java.util.Collections.<Integer>emptySet() : a;
         }
 
         /// Whether attribute `name` of an instance may hold a value this
@@ -409,6 +453,132 @@ public final class WholeProgram {
                 throw new IllegalStateException(b.toString());
             }
         }
+        if (main != null) {
+            seal();
+        }
+    }
+
+    /// Decides, per compiled class, the methods whose typed calls need no
+    /// `recv.cls.patched` test ([Layouts.Cls#sealed]).
+    ///
+    /// The test defends a typed direct call against the class resolving the
+    /// name to something else at run time. `PyType.patched` is set in two
+    /// places only: `PyType.changed`, when a class in the receiver's MRO
+    /// has an attribute of the name written or deleted after it was built,
+    /// and `PyType.borrowLayout`, when a class built at run time takes a
+    /// compiled class's layout and overrides one of its methods. A method
+    /// is sealed when neither can happen, which holds in an application
+    /// (`main` set: nothing outside the program extends it) that passed
+    /// strict mode, because:
+    ///
+    /// - every attribute write the program makes names its attribute: a
+    ///   computed setattr/delattr name is a strict error, `exec`/`eval` are
+    ///   refused, and a class's `__dict__` is a copy;
+    /// - a write by name that reaches the method's class, an ancestor or a
+    ///   descendant took the method out of `typable` already (the
+    ///   `morePatched` fixpoint) only when the name passes a by-name test
+    ///   (`__init__` deliberately does not, and keeps its typed calls behind
+    ///   the test), so here the name must never be stored at all on a class
+    ///   of the family or on an instance of one (`clsStored` does not tell
+    ///   the two apart), nor on a value of no known class, by a computed but
+    ///   enumerated name, by setattr/a patcher by literal, or deleted --
+    ///   anywhere;
+    /// - no class of the family (the method's class, its ancestors and every
+    ///   descendant) lets its class object or an instance go where the pass
+    ///   does not follow (loose), is open, decorated, has a metaclass or
+    ///   keyword, a base that is not its compiled parent, or merged mixins:
+    ///   runtime code (a decorator, `total_ordering`, a metaclass) is what
+    ///   could write to it unseen;
+    ///   A class handed to a builtin `classmethod`'s `cls` by a call the
+    ///   pass follows is not loose: `cls` is seeded with nothing and joins
+    ///   the classes its call sites pass, so `cls()` builds an instance of
+    ///   a known class. Only a classmethod the pass cannot follow (escaped,
+    ///   or reached by no direct call) widens `cls` to an object, which
+    ///   loosens what is joined into it, as before;
+    /// - nothing builds a class at run time (`type(name, bases, ns)`,
+    ///   `types.new_class`), the only way to get a layout-borrowing subclass
+    ///   once every class statement has a layout of its own.
+    ///
+    /// The generated layout registers the sealed names with the runtime
+    /// (`PyType.sealed`), which raises instead of marking such a method
+    /// patched, so a path this argument missed fails loudly instead of
+    /// silently running the compiled body.
+    private void seal() {
+        boolean[] dynamicClasses = new boolean[1];
+        for (Infer m : types.modules.values()) {
+            classBuilders(m.body, dynamicClasses);
+        }
+        if (dynamicClasses[0]) {
+            return;
+        }
+        List<Layouts.Cls> all = new ArrayList<Layouts.Cls>();
+        for (Infer m : types.modules.values()) {
+            all.addAll(m.layouts.all().values());
+        }
+        for (Layouts.Cls k : all) {
+            Layouts.Cls root = k;
+            while (root.parent != null) {
+                root = root.parent;
+            }
+            boolean clean = true;
+            Set<String> stored = new HashSet<String>();
+            for (Layouts.Cls x : all) {
+                Layouts.Cls r = x;
+                while (r.parent != null) {
+                    r = r.parent;
+                }
+                if (r == root) { //NOPMD CompareObjectsWithEquals - identity is meant
+                    clean &= sealable(x);
+                    Set<String> s = types.clsStored.get(x);
+                    if (s != null) {
+                        stored.addAll(s);
+                    }
+                }
+            }
+            Infer home = types.home.get(k);
+            if (!clean || home == null) {
+                continue;
+            }
+            for (String n : k.typable.keySet()) {
+                if (!stored.contains(n) && !types.dynStored.contains(n) && !types.computedStoredNames.contains(n)
+                        && !home.facts.methodPatched(n) && !home.facts.deletedName(n)) {
+                    k.sealed.add(n);
+                }
+            }
+        }
+    }
+
+    private boolean sealable(Layouts.Cls x) {
+        ClassDef d = x.def;
+        if (!x.compiled || types.loose.contains(x) || types.open.contains(x) || !d.decorators.isEmpty()
+                || d.dataclass || !d.keywords.isEmpty() || !x.mixedFrom.isEmpty()) {
+            return false;
+        }
+        int bases = 0;
+        for (Expr b : d.bases) {
+            if (!(b instanceof Name && "object".equals(((Name) b).id))) {
+                bases++;
+            }
+        }
+        return bases == (x.parent == null ? 0 : 1);
+    }
+
+    /// Sets `found[0]` at a call that may build a class at run time: a
+    /// three-argument `type(...)` or anything named `new_class`.
+    private static void classBuilders(Object o, boolean[] found) {
+        if (found[0]) {
+            return;
+        }
+        if (o instanceof Call) {
+            Call c = (Call) o;
+            if (c.func instanceof Name && "type".equals(((Name) c.func).id) && c.args.size() + c.keywords.size() > 1
+                    || c.func instanceof Name && "new_class".equals(((Name) c.func).id)
+                    || c.func instanceof Attribute && "new_class".equals(((Attribute) c.func).attr)) {
+                found[0] = true;
+                return;
+            }
+        }
+        Infer.children(o, x -> classBuilders(x, found));
     }
 
     /// Reads every module of the program (dotted name to body).
@@ -490,8 +660,38 @@ public final class WholeProgram {
                 starred.add(st);
             }
         }
+        Set<String> literal = new HashSet<String>();
+        Map<String, Map<Integer, Integer>> acount = new HashMap<String, Map<Integer, Integer>>();
+        for (Module m : p.modules.values()) {
+            literal.addAll(m.literals);
+            for (Map.Entry<String, Set<Integer>> en : m.callArities.entrySet()) {
+                Map<Integer, Integer> per = acount.get(en.getKey());
+                if (per == null) {
+                    per = new HashMap<Integer, Integer>();
+                    acount.put(en.getKey(), per);
+                }
+                for (Integer a : en.getValue()) {
+                    Integer c = per.get(a);
+                    per.put(a, Integer.valueOf(c == null ? 1 : c.intValue() + 1));
+                }
+            }
+        }
         for (Map.Entry<String, Module> e : p.modules.entrySet()) {
             Module m = e.getValue();
+            m.literalNames = literal;
+            for (Map.Entry<String, Map<Integer, Integer>> en : acount.entrySet()) {
+                Set<Integer> mine = m.callArities.get(en.getKey());
+                for (Map.Entry<Integer, Integer> c : en.getValue().entrySet()) {
+                    if (c.getValue().intValue() > 1 || mine == null || !mine.contains(c.getKey())) {
+                        Set<Integer> out = m.calledArities.get(en.getKey());
+                        if (out == null) {
+                            out = new HashSet<Integer>();
+                            m.calledArities.put(en.getKey(), out);
+                        }
+                        out.add(c.getKey());
+                    }
+                }
+            }
             for (Map.Entry<String, Integer> c : mcount.entrySet()) {
                 if (c.getValue().intValue() > 1 || !m.mentions.contains(c.getKey())) {
                     m.mentioned.add(c.getKey());
@@ -503,6 +703,15 @@ public final class WholeProgram {
             for (String st : starred) {
                 m.starImported |= e.getKey().equals(st) || e.getKey().endsWith("." + st);
             }
+        }
+        // Annotations read anywhere hand out the classes every module names
+        // in one.
+        boolean annotationReads = false;
+        for (Module m : p.modules.values()) {
+            annotationReads |= m.annotationReads;
+        }
+        for (Module m : p.modules.values()) {
+            m.classValues |= annotationReads;
         }
         // A name is foreign to a module when a module other than it stores
         // it: stored by two modules, or by one that is not this one.
@@ -1180,7 +1389,17 @@ public final class WholeProgram {
                     shadow.add(n);
                 }
             }
+            boolean staticDef = false;
+            for (Expr d : ((FunctionDef) o).decorators) {
+                staticDef |= d instanceof Name && "staticmethod".equals(((Name) d).id);
+            }
+            boolean savedBody = m.classBody;
+            String savedSelf = m.methodSelf;
+            m.methodSelf = m.classBody && !staticDef ? first : null;
+            m.classBody = false;
             Infer.children(o, x -> scan(x, first, shadow, m, all));
+            m.classBody = savedBody;
+            m.methodSelf = savedSelf;
             return;
         }
         if (o instanceof ClassDef && m.named != null) {
@@ -1189,7 +1408,10 @@ public final class WholeProgram {
             Set<String> outer = m.named;
             m.named = new HashSet<String>();
             m.classDepth++;
+            boolean savedBody = m.classBody;
+            m.classBody = true;
             Infer.children(o, x -> scan(x, null, fs, m, all));
+            m.classBody = savedBody;
             m.classDepth--;
             if (m.classDepth == 0) {
                 m.named.remove(((ClassDef) o).name);
@@ -1199,8 +1421,37 @@ public final class WholeProgram {
             return;
         }
         if (o instanceof Lambda || o instanceof ClassDef) {
+            boolean savedBody = m.classBody;
+            String savedSelf = m.methodSelf;
+            m.classBody = o instanceof ClassDef;
+            if (o instanceof Lambda) {
+                m.methodSelf = null;
+            }
             Infer.children(o, x -> scan(x, null, fs, m, all));
+            m.classBody = savedBody;
+            m.methodSelf = savedSelf;
             return;
+        }
+        if (o instanceof Call && ((Call) o).func instanceof Attribute) {
+            // The pass follows a call on the method's own `self` to the
+            // method the class has; a plain positional call binds only a
+            // method whose parameters take that many arguments.
+            Call c = (Call) o;
+            Attribute f = (Attribute) c.func;
+            boolean onSelf = m.methodSelf != null && f.value instanceof Name
+                    && m.methodSelf.equals(((Name) f.value).id);
+            boolean plain = c.keywords.isEmpty();
+            for (Expr x : c.args) {
+                plain &= !(x instanceof Starred);
+            }
+            if (!onSelf && plain) {
+                Set<Integer> ar = m.callArities.get(f.attr);
+                if (ar == null) {
+                    ar = new HashSet<Integer>();
+                    m.callArities.put(f.attr, ar);
+                }
+                ar.add(Integer.valueOf(c.args.size()));
+            }
         }
         // Only the builtin hands the namespace out: bs4's `BeautifulSoup`
         // keeps a frame's globals in a local named `globals`, which had made
@@ -1221,15 +1472,27 @@ public final class WholeProgram {
                 m.named.add(((Attribute) o).attr);
             }
             m.classValues |= "__class__".equals(((Attribute) o).attr);
+            Attribute at = (Attribute) o;
+            m.annotationReads |= "__annotations__".equals(at.attr)
+                    || ("get_type_hints".equals(at.attr) || "signature".equals(at.attr)) && at.value instanceof Name
+                    && ("inspect".equals(((Name) at.value).id) || "typing".equals(((Name) at.value).id));
             m.dictViews |= "__dict__".equals(((Attribute) o).attr);
         } else if (o instanceof Name) {
             if (m.named != null) {
                 m.named.add(((Name) o).id);
             }
-            m.classValues |= "classmethod".equals(((Name) o).id);
+            m.classmethods |= "classmethod".equals(((Name) o).id);
             m.dictViews |= "vars".equals(((Name) o).id);
+        } else if (o instanceof Constant) {
+            // getattr(f, "__annotations__"), as inspect reads them.
+            m.annotationReads |= ((Constant) o).kind == Constant.Kind.STR && "__annotations__".equals(((Constant) o).text);
         } else if (o instanceof ImportFrom) {
             ImportFrom f = (ImportFrom) o;
+            if ("inspect".equals(f.module) || "typing".equals(f.module) || "typing_extensions".equals(f.module)) {
+                for (Alias a : f.names) {
+                    m.annotationReads |= "signature".equals(a.name) || "get_type_hints".equals(a.name);
+                }
+            }
             for (Alias a : f.names) {
                 if ("*".equals(a.name)) {
                     m.stars.add(f.module == null ? "" : f.module);
@@ -1263,6 +1526,7 @@ public final class WholeProgram {
                 for (Expr a : c.args) {
                     if (a instanceof Constant && ((Constant) a).kind == Constant.Kind.STR) {
                         m.mentions.add(((Constant) a).text);
+                        m.literals.add(((Constant) a).text);
                         // A name read by a literal in this module may be
                         // one of its own methods.
                         m.mentioned.add(((Constant) a).text);

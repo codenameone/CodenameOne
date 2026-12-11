@@ -22,6 +22,7 @@
  */
 package com.codename1.impl.backend.test;
 
+import com.codename1.backend.TransactionException;
 import com.codename1.backend.Transactions;
 
 /// Runs a test method in a transaction that never commits: what a
@@ -44,6 +45,10 @@ public final class TestTransactions {
         final Throwable[] thrown = new Throwable[1];
         try {
             execute(body, thrown);
+        } catch (TransactionException.UnexpectedRollback intended) {
+            // The test's transaction was always going to roll back; that a call inside
+            // it marked it rollback-only too (a refused write the test expected) is no
+            // failure of the test, as it is none under Spring's test transactions.
         } catch (Exception rollback) {
             // A test that failed inside the transaction usually leaves it unusable,
             // and ending it then throws too; the test's own failure is the one

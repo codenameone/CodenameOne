@@ -43,8 +43,7 @@ import com.codename1.ui.layouts.Layout;
 /// a colour per type, wires in the colour of what they carry, and the value
 /// of each unconnected input shown by its editor.
 public class NodeEditorThemeScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         // A watch face has no room for a palette and a graph side by side.

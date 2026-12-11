@@ -260,6 +260,22 @@ public final class Transactions {
         }
     }
 
+    /// The ORM session of the calling thread's transaction, or null when there is
+    /// no transaction or it has not used the ORM yet. What a test reaches for
+    /// where Spring's `TestEntityManager` flushed or cleared the persistence
+    /// context: `flush()` to send pending writes, `clear()` so the next lookup
+    /// reads the row a bulk UPDATE changed instead of the managed copy.
+    ///
+    /// ```java
+    /// assertEquals(1, jobs.claimOutcome(id));        // a conditional UPDATE
+    /// Transactions.currentSession().clear();
+    /// assertEquals("claimed", jobs.findById(id).getOutcome());
+    /// ```
+    public static com.codename1.orm.session.Session currentSession() {
+        Physical p = used ? (Physical) CURRENT.get() : null;
+        return p == null || p.completed ? null : p.session;
+    }
+
     /// Whether the calling thread is inside a transaction.
     public static boolean isActive() {
         Physical p = used ? (Physical) CURRENT.get() : null;

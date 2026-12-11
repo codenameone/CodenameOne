@@ -226,6 +226,10 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
     private JwtEncoder encoder;
     private PasswordEncoder secrets;
     private OAuth2TokenCustomizer customizer;
+    private com.codename1.backend.security.oauth2.server.authorization.RedirectUriValidator
+            redirectUriValidator;
+    private com.codename1.backend.security.oauth2.server.authorization.PrincipalAttributes
+            principalAttributes;
     private OidcUserInfoMapper userInfo;
     private RateLimiter verificationLimiter;
     private Clock clock;
@@ -332,6 +336,26 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
             com.codename1.backend.security.oauth2.server.authorization.ClientRegistrationPolicy
                     policy) {
         this.registration = policy;
+        return this;
+    }
+
+    /// Replaces the check of an authorization request's `redirect_uri`, as
+    /// Spring Authorization Server's authentication validator does; see
+    /// [com.codename1.backend.security.oauth2.server.authorization.RedirectUriValidator].
+    public AuthorizationServerConfigurer redirectUriValidator(
+            com.codename1.backend.security.oauth2.server.authorization.RedirectUriValidator
+                    validator) {
+        this.redirectUriValidator = validator;
+        return this;
+    }
+
+    /// Records facts about the signed-in principal on each authorization, for a token
+    /// customizer to read; what Spring's stored `Authentication` was used for. See
+    /// [com.codename1.backend.security.oauth2.server.authorization.PrincipalAttributes].
+    public AuthorizationServerConfigurer principalAttributes(
+            com.codename1.backend.security.oauth2.server.authorization.PrincipalAttributes
+                    attributes) {
+        this.principalAttributes = attributes;
         return this;
     }
 
@@ -609,6 +633,8 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
                 verificationAttempts, verificationWindow, clock);
         server.clientRegistration(registration);
         server.authorizationConsent(consent, consentPage);
+        server.redirectUriValidator(redirectUriValidator);
+        server.principalAttributes(principalAttributes);
         backChannel.target = server.backChannelLogout();
         server.endSessionHandler(new AllHandlers(http.logoutHooks().handlers, backChannel));
         http.addFilter(new OAuth2AuthorizationServerFilter(server),

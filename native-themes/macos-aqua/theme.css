@@ -930,7 +930,13 @@ RightSideCommand.hover { color: var(--text-color, #000000); background-color: #e
     MailRecipients { color: #98989d; }
     MailDate { color: #98989d; }
     MailBody { color: #f5f5f7; }
-    MailAttachment { border: 1px solid #38383a; }
+    MailAttachment { border: 1px solid #38383a; border-radius: 2mm; }
+    /* cn1-derive flattens against the light parent, so each of these needs a dark entry of its own. */
+    ConversationTitleUnread { cn1-derive: ConversationTitle; font-weight: bold; }
+    ChatAttachmentImage { cn1-derive: Button; background-color: transparent; padding: 0; margin: 0 0 1mm 0; border: none; }
+    MailAction { background-color: transparent; color: var(--accent-color, #007aff); padding: 1mm; margin: 0; font-size: 2.5mm; text-align: center; }
+    ConversationSwipeAction { background-color: var(--accent-color, #007aff); color: #ffffff; padding: 2mm 4mm 2mm 4mm; margin: 0; font-size: 2.5mm; text-align: center; }
+    MailComposerSend { background-color: var(--accent-color, #007aff); color: #ffffff; padding: 1.5mm 3mm 1.5mm 3mm; margin: 1mm; font-size: 3mm; font-weight: bold; border-radius: 5mm; }
     MailComposerLabel { color: #98989d; }
     MailComposerField { color: #f5f5f7; }
     MailComposerRow { border-bottom: 1px solid #38383a; }

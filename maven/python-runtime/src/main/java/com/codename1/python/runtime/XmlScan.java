@@ -1082,7 +1082,7 @@ final class XmlScan {
                 return false;
             }
             PyInstance i = (PyInstance) el;
-            if (i.shape().size() != 0 || i.base != null || i.nonStrKeys != null) {
+            if (i.shape().size() != 0 || i.baseValue() != null || i.nonStrKeysRaw() != null) {
                 return false;
             }
             Shape s = elementShape(i.cls);
@@ -1109,8 +1109,8 @@ final class XmlScan {
             v[10] = Py.NONE;
             v[11] = Py.NONE;
             v[12] = lx.cnt;
-            i.slots = v;
-            i.shape = s;
+            i.side().slots = v;
+            i.side().shape = s;
             // Attributes outside the compiled fields, as `PyInstance.extra`
             // promises to every reader that skips a lookup on its word.
             i.extra = true;

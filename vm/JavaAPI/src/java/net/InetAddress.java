@@ -24,13 +24,13 @@ package java.net;
 
 /// An IP address, [Inet4Address] or [Inet6Address].
 ///
-/// Only address LITERALS are resolved here: `getByName("10.0.0.1")`,
-/// `getByName("::1")`, `getByName("[fe80::1]")`, plus `localhost` and the
-/// empty or null name, which mean the loopback address as in the JDK. This
-/// class library has no name resolver -- the backend's `getaddrinfo` lives
-/// in its own TCP natives (`com.codename1.backend.Tcp`), which `vm/JavaAPI`
-/// cannot depend on -- so any other host name throws
-/// `UnknownHostException`, and [#getHostName] never does a reverse lookup.
+/// Address literals (`10.0.0.1`, `::1`, `[fe80::1]`) are parsed here;
+/// `localhost` and the empty or null name mean the loopback address, as in the
+/// JDK. Any other name goes to the platform resolver (getaddrinfo) and yields
+/// every address it returns, IPv4 and IPv6, in its order. On a backend build the
+/// lookup runs on the offload pool, so a slow DNS server parks the calling
+/// virtual thread rather than its host. [#getHostName] never does a reverse
+/// lookup.
 public class InetAddress implements java.io.Serializable {
 
     final byte[] addr;
@@ -69,11 +69,41 @@ public class InetAddress implements java.io.Serializable {
             }
         }
         if (a == null) {
-            // No resolver in this class library; see the class comment.
-            throw new UnknownHostException(host);
+            return resolve(host);
         }
         return new InetAddress[] {make(null, a)};
     }
+
+    private static InetAddress[] resolve(String host) throws UnknownHostException {
+        byte[] packed = resolveImpl(host);
+        if (packed == null || packed.length == 0) {
+            throw new UnknownHostException(host);
+        }
+        int count = 0;
+        for (int pos = 0; pos < packed.length; pos += 1 + packed[pos]) {
+            count++;
+        }
+        // IPv4 first, each family in the resolver's order: the JDK's default
+        // (java.net.preferIPv6Addresses=false), so getByName answers the same
+        // address the JVM build does.
+        InetAddress[] out = new InetAddress[count];
+        int i = 0;
+        for (int family = 4; family <= 16; family += 12) {
+            for (int pos = 0; pos < packed.length; pos += 1 + packed[pos]) {
+                if (packed[pos] != family) {
+                    continue;
+                }
+                byte[] a = new byte[family];
+                System.arraycopy(packed, pos + 1, a, 0, family);
+                out[i++] = make(host, a);
+            }
+        }
+        return out;
+    }
+
+    /// Every address of `host`, each as its length (4 or 16) then its bytes,
+    /// or null when the name does not resolve.
+    private static native byte[] resolveImpl(String host);
 
     public static InetAddress getByAddress(byte[] addr) throws UnknownHostException {
         return getByAddress(null, addr);
