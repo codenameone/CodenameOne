@@ -504,46 +504,20 @@ public class BufferGeometry {
         } else if (o instanceof SceneMaterial) {
             owner = ((SceneMaterial) o).textureDevice();
         }
-        return owner == null || owner == device // NOPMD CompareObjectsWithEquals - identity is the intent
-                || isDead(owner);
+        return owner == null || owner == device; // NOPMD CompareObjectsWithEquals - identity is the intent
     }
 
-    // Devices whose view was torn down. Their handles died with the context,
-    // so any frame drops a queued entry naming one without freeing anything,
-    // instead of keeping it, and what it pins, forever.
-    private static final AtomicReference<Object[]> DEAD = new AtomicReference<Object[]>(new Object[0]);
-
-    private static boolean isDead(GraphicsDevice d) {
-        Object[] dead = DEAD.get();
-        for (int i = 0; i < dead.length; i++) { // NOPMD ForLoopCanBeForeach - per-frame loop
-            if (dead[i] == d) { // NOPMD CompareObjectsWithEquals - identity is the intent
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// Called on the GPU thread as `device` is torn down: frees what is
-    /// queued for it while it can, and marks it so later requests naming it
-    /// are dropped by whichever view draws next.
+    /// Called on the GPU thread as `device` is torn down, while its context is
+    /// still current: frees everything queued for it. A dispose or move that
+    /// names it afterwards waits for that device's next frame. The GPU layer
+    /// has no notion of a lost context, so nothing else may free its handles
+    /// on its behalf.
     ///
     /// #### Parameters
     ///
     /// - `device`: the device going away
     static void deviceDisposed(GraphicsDevice device) {
         releaseRetired(device);
-        while (true) {
-            Object[] cur = DEAD.get();
-            if (isDead(device)) {
-                return;
-            }
-            Object[] next = new Object[cur.length + 1];
-            System.arraycopy(cur, 0, next, 0, cur.length);
-            next[cur.length] = device;
-            if (DEAD.compareAndSet(cur, next)) {
-                return;
-            }
-        }
     }
 
     private void dropWireframe() {
@@ -559,6 +533,13 @@ public class BufferGeometry {
             return;
         }
         enqueue(device, m);
+    }
+
+    /// Queues a texture uploaded on `device` for its next frame to free.
+    static void retireTexture(GraphicsDevice device, com.codename1.gpu.Texture t) {
+        if (device != null && t != null) {
+            enqueue(device, t);
+        }
     }
 
     private static void enqueue(GraphicsDevice device, Object m) {
@@ -655,6 +636,8 @@ public class BufferGeometry {
             ((BufferGeometry) o).dropNow(device);
         } else if (o instanceof SceneMaterial) {
             ((SceneMaterial) o).releaseTextures(device);
+        } else if (o instanceof com.codename1.gpu.Texture) {
+            device.dispose((com.codename1.gpu.Texture) o);
         }
     }
 

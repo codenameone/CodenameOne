@@ -120,6 +120,11 @@ public abstract class SceneMaterial {
     ///
     /// - `device`: the device about to draw
     protected void prepare(GraphicsDevice device) {
+        if (textureDevice != null && textureDevice != device) { // NOPMD CompareObjectsWithEquals - identity is the intent
+            // Moved to another view: its textures belong to the old device.
+            // That device's next frame frees them; they upload again here.
+            moveTextures(textureDevice);
+        }
         textureDevice = device;
         if (mapImage != null && mapImage != uploadedImage) { // NOPMD CompareObjectsWithEquals
             uploadedImage = mapImage;
@@ -129,6 +134,25 @@ public abstract class SceneMaterial {
             if (old != null) {
                 device.dispose(old);
             }
+        }
+    }
+
+    /// Hands the textures this material uploaded on `oldDevice` back to that
+    /// device to free, and forgets them so they upload again on the device
+    /// now drawing. Subclasses that upload their own call
+    /// `super.moveTextures`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `oldDevice`: the device that uploaded them
+    protected void moveTextures(GraphicsDevice oldDevice) {
+        if (ownedMap != null) {
+            BufferGeometry.retireTexture(oldDevice, ownedMap);
+            if (map == ownedMap) { // NOPMD CompareObjectsWithEquals - identity is the intent
+                map = null;
+            }
+            ownedMap = null;
+            uploadedImage = null;
         }
     }
 

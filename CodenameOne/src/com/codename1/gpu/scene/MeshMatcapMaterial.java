@@ -66,6 +66,19 @@ public class MeshMatcapMaterial extends NodeMaterial {
     }
 
     @Override
+    protected void moveTextures(GraphicsDevice oldDevice) {
+        super.moveTextures(oldDevice);
+        if (ownedMatcap != null) {
+            BufferGeometry.retireTexture(oldDevice, ownedMatcap);
+            if (matcap == ownedMatcap) { // NOPMD CompareObjectsWithEquals - identity is the intent
+                matcap = null;
+            }
+            ownedMatcap = null;
+            uploaded = null;
+        }
+    }
+
+    @Override
     protected void releaseTextures(GraphicsDevice device) {
         super.releaseTextures(device);
         if (ownedMatcap != null) {

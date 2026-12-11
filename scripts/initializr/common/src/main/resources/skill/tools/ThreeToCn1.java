@@ -106,6 +106,7 @@ public class ThreeToCn1 {
         s = singleToDoubleQuotes(s);
         // The view sizes itself; an aspect of 0 follows it, and a resize
         // handler's camera.aspect line has nothing left to do.
+        s = s.replaceAll("(\\)[ \\t]*)\\w*camera\\.aspect\\s*=[^;\\n]*innerWidth[^;\\n]*;", "$1{ }");
         s = s.replaceAll("\\b\\w*camera\\.aspect\\s*=[^;\\n]*innerWidth[^;\\n]*;[ \\t]*", "");
         s = s.replaceAll("(?:window\\.)?innerWidth\\s*/\\s*(?:window\\.)?innerHeight", "0 /* the aspect follows the view */");
         s = s.replaceAll("(?m)^(\\s*)window\\.addEventListener\\s*\\(\\s*\"(resize)\"",
@@ -194,7 +195,9 @@ public class ThreeToCn1 {
         s = s.replaceAll("(?m)^.*renderer\\.setPixelRatio\\s*\\(.*$\\n?", "");
         s = s.replaceAll("(?m)^.*renderer\\.shadowMap\\.\\w+.*$\\n?", "");
         s = s.replaceAll("(?m)^.*renderer\\.outputColorSpace.*$\\n?", "");
+        s = s.replaceAll("(\\)[ \\t]*)\\w*camera\\.updateProjectionMatrix\\s*\\(\\s*\\)\\s*;", "$1{ }");
         s = s.replaceAll("\\b\\w*camera\\.updateProjectionMatrix\\s*\\(\\s*\\)\\s*;[ \\t]*(\\n)?", "");
+        s = s.replaceAll("(\\)[ \\t]*)\\w*camera\\.aspect\\s*=[^;\\n]*innerWidth[^;\\n]*;", "$1{ }");
         s = s.replaceAll("\\b\\w*camera\\.aspect\\s*=[^;\\n]*innerWidth[^;\\n]*;[ \\t]*", "");
         s = removeCall(s, "window.addEventListener('resize'");
         s = removeCall(s, "window.addEventListener(\"resize\"");
@@ -516,7 +519,7 @@ public class ThreeToCn1 {
                     e += s.charAt(e) == '\\' ? 2 : 1;
                 }
                 e = Math.min(s.length(), e + 1);
-                out.append(s, i, e);
+                out.append(c == '"' ? jsEscapes(s.substring(i, e)) : s.substring(i, e));
                 i = e;
             } else if (c == '\'') {
                 StringBuilder lit = new StringBuilder("\"");
@@ -572,5 +575,42 @@ public class ThreeToCn1 {
             }
         }
         return out.toString();
+    }
+
+    /// JavaScript escapes Java lacks inside a double-quoted string:
+    /// backslash-x HH and backslash-u {H..H} become backslash-u HHHH.
+    static String jsEscapes(String lit) {
+        StringBuilder b = new StringBuilder(lit.length());
+        int i = 0;
+        while (i < lit.length()) {
+            char c = lit.charAt(i);
+            if (c != '\\' || i + 1 >= lit.length()) {
+                b.append(c);
+                i++;
+                continue;
+            }
+            char n = lit.charAt(i + 1);
+            if (n == 'x' && i + 4 <= lit.length()) {
+                b.append("\\u00").append(lit, i + 2, i + 4);
+                i += 4;
+            } else if (n == 'u' && i + 2 < lit.length() && lit.charAt(i + 2) == '{') {
+                int close = lit.indexOf('}', i);
+                String hex = close < 0 ? "" : lit.substring(i + 3, close);
+                if (hex.length() > 0 && hex.length() <= 4) {
+                    b.append("\\u");
+                    for (int z = hex.length(); z < 4; z++) {
+                        b.append('0');
+                    }
+                    b.append(hex);
+                } else {
+                    b.append("TODO(three-port): code point escape outside the BMP");
+                }
+                i = close < 0 ? lit.length() : close + 1;
+            } else {
+                b.append(c).append(n);
+                i += 2;
+            }
+        }
+        return b.toString();
     }
 }
