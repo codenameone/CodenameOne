@@ -83,6 +83,9 @@ public class SupportHandler implements HttpServer.Handler {
     private final Map<String, String> agents = new HashMap<String, String>();
     private final SupportWebPages pages;
     private long streamMillis = 5 * 60000L;
+    /// Live streams per conversation, visitor and agent side together.
+    static final int MAX_STREAMS_PER_CONVERSATION = 6;
+    private final Map<String, int[]> openStreams = new java.util.HashMap<String, int[]>();
     private long pollMillis = 400;
     private RateLimiter startLimit = new InMemoryRateLimiter(20, 3600);
     private RateLimiter postLimit = new InMemoryRateLimiter(30, 60);
@@ -490,9 +493,26 @@ public class SupportHandler implements HttpServer.Handler {
                 ? service.getStore().lastMessageId() : after(request);
         final long until = System.currentTimeMillis() + streamMillis;
         final long poll = pollMillis;
+        // Each stream polls the store until it expires, so a visitor's
+        // conversation may hold only a few at once (a tab or two per device);
+        // a script opening hundreds would otherwise tie up the server.
+        final String key = c == null ? null : c.getId();
+        if (key != null && !openStream(key)) {
+            return HttpServer.Response.text(429, "Too many open streams.");
+        }
         return Sse.stream(request, new Sse.Producer() {
             @Override
             public void produce(Sse.Events events) throws IOException {
+                try {
+                    produceEvents(events);
+                } finally {
+                    if (key != null) {
+                        closeStream(key);
+                    }
+                }
+            }
+
+            private void produceEvents(Sse.Events events) throws IOException {
                 long last = start;
                 String resume = events.lastEventId();
                 if (resume != null) {
@@ -557,6 +577,26 @@ public class SupportHandler implements HttpServer.Handler {
                 }
             }
         });
+    }
+
+    private synchronized boolean openStream(String id) {
+        int[] n = openStreams.get(id);
+        if (n == null) {
+            n = new int[1];
+            openStreams.put(id, n);
+        }
+        if (n[0] >= MAX_STREAMS_PER_CONVERSATION) {
+            return false;
+        }
+        n[0]++;
+        return true;
+    }
+
+    private synchronized void closeStream(String id) {
+        int[] n = openStreams.get(id);
+        if (n != null && --n[0] <= 0) {
+            openStreams.remove(id);
+        }
     }
 
     // ------------------------------------------------------------------ helpers
@@ -642,6 +682,8 @@ public class SupportHandler implements HttpServer.Handler {
             o.put("visitorSeenAt", Long.valueOf(c.getVisitorSeenAt()));
         }
         List<Object> history = new ArrayList<Object>();
+        // Grouped by the visitorId the client claims, never verified: the
+        // inbox shows it as context for the agent, not as proof of identity.
         for (SupportConversation h : service.visitorHistory(c, 11)) {
             if (!h.getId().equals(c.getId()) && history.size() < 10) {
                 history.add(summaryJson(h));

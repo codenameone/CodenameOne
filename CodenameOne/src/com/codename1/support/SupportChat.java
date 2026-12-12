@@ -239,7 +239,7 @@ public final class SupportChat extends Container {
                         ToastBar.showErrorMessage("That file is larger than 5MB.");
                         return;
                     }
-                    InputStream in = fs.openInputStream(path);
+                    InputStream in = fs.openInputStream(path); //NOPMD CloseResource - closed in the finally below
                     byte[] data;
                     try {
                         data = Util.readInputStream(in);

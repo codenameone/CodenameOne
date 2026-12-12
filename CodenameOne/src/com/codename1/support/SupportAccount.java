@@ -102,6 +102,8 @@ public class SupportAccount extends MessagingAccount {
     /// The prefix of a human agent's participant id.
     public static final String AGENT_PREFIX = "agent:";
 
+    private final Map<String, String> origin;
+
     /// An account for a configuration. Connect it before showing it.
     public SupportAccount(SupportConfig config) {
         super(config.getAppName(), Capability.HISTORY);
@@ -111,6 +113,9 @@ public class SupportAccount extends MessagingAccount {
         this.assistant = new Participant(ASSISTANT_ID, "AI assistant");
         this.desk = new Participant("desk", config.getAppName());
         this.email = config.getEmail();
+        // Read the UI state now, on the EDT, while the app's own form is still
+        // current: connect() runs off the EDT, after the chat form has replaced it.
+        this.origin = Display.isInitialized() && Display.getInstance().isEdt() ? collectContext() : null;
         conversation.addParticipant(assistant);
     }
 
@@ -215,6 +220,23 @@ public class SupportAccount extends MessagingAccount {
     /// version, the platform and device, the locale, the time zone, the
     /// current form, the reason and the app's own context values.
     Map<String, String> context() {
+        if (origin != null) {
+            return origin;
+        }
+        if (!Display.isInitialized() || Display.getInstance().isEdt()) {
+            return collectContext();
+        }
+        final Map<String, String> out = new java.util.LinkedHashMap<String, String>();
+        Display.getInstance().callSeriallyAndWait(new Runnable() {
+            @Override
+            public void run() {
+                out.putAll(collectContext());
+            }
+        });
+        return out;
+    }
+
+    private Map<String, String> collectContext() {
         Map<String, String> m = new java.util.LinkedHashMap<String, String>();
         m.put("app", config.getAppName());
         if (Display.isInitialized()) {

@@ -196,7 +196,9 @@ panes. On the left are the views (Open, assigned to the agent, Unassigned, Snooz
 with their counts, and the switch that turns the assistant on or off for the
 whole desk. In the middle is the list, with search. On the right is the
 conversation, next to the visitor's details: where they came from, their
-tags, their priority and their earlier conversations. From the header an agent
+tags, their priority and their earlier conversations. Earlier conversations are grouped by
+the visitor id the client sends, which a visitor could copy from someone else.
+Treat that history as a hint, not as proof of who the person is. From the header an agent
 assigns the conversation, pauses the assistant for it, sets its priority,
 snoozes it, and resolves or reopens it. The composer sends replies, internal
 notes, files, quick replies and saved replies (type `/`). Keyboard shortcuts:
