@@ -579,7 +579,7 @@ public class SupportHandler implements HttpServer.Handler {
         });
     }
 
-    private synchronized boolean openStream(String id) {
+    synchronized boolean openStream(String id) {
         int[] n = openStreams.get(id);
         if (n == null) {
             n = new int[1];
@@ -592,7 +592,7 @@ public class SupportHandler implements HttpServer.Handler {
         return true;
     }
 
-    private synchronized void closeStream(String id) {
+    synchronized void closeStream(String id) {
         int[] n = openStreams.get(id);
         if (n == null) {
             return;

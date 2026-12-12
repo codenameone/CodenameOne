@@ -314,4 +314,17 @@ class SupportHandlerTest {
         assertEquals("frame-ancestors 'none'", login[2]);
         assertEquals("401", call("GET", "/support/admin/list", null, null)[0]);
     }
+
+    @Test
+    void streamsPerConversationAreCapped() throws Exception {
+        SupportHandler h = new SupportHandler(new SupportService(new InMemorySupportStore()), "/support");
+        for (int i = 0; i < SupportHandler.MAX_STREAMS_PER_CONVERSATION; i++) {
+            assertTrue(h.openStream("c1"), "slot " + i);
+        }
+        assertFalse(h.openStream("c1"), "one stream past the cap");
+        assertTrue(h.openStream("c2"), "another conversation has its own slots");
+        h.closeStream("c1");
+        assertTrue(h.openStream("c1"), "a closed stream frees its slot");
+        h.closeStream("unknown");
+    }
 }
