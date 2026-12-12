@@ -374,50 +374,9 @@ final class BackendSupport {
     }
 
     /// Splits `-Pcn1.backend.args` and `-Pcn1.backend.jvmArgs` as a POSIX
-    /// shell splits a command line: on whitespace, with single quotes taken
-    /// literally, and double quotes and backslashes escaping. `cn1 run -- ...`
-    /// quotes each argument this way, so one holding a space or a quote
-    /// reaches the program whole.
+    /// shell would; see [com.codename1.build.CommandLines#split].
     static List<String> split(String s) {
-        List<String> out = new ArrayList<String>();
-        StringBuilder word = new StringBuilder();
-        boolean inWord = false;
-        char quote = 0;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (quote == '\'') {
-                if (c == '\'') {
-                    quote = 0;
-                } else {
-                    word.append(c);
-                }
-            } else if (c == '\\' && i + 1 < s.length() && (quote == 0 || "\"\\$`".indexOf(s.charAt(i + 1)) >= 0)) {
-                word.append(s.charAt(++i));
-                inWord = true;
-            } else if (quote == '"') {
-                if (c == '"') {
-                    quote = 0;
-                } else {
-                    word.append(c);
-                }
-            } else if (c == '\'' || c == '"') {
-                quote = c;
-                inWord = true;
-            } else if (Character.isWhitespace(c)) {
-                if (inWord) {
-                    out.add(word.toString());
-                    word.setLength(0);
-                    inWord = false;
-                }
-            } else {
-                word.append(c);
-                inWord = true;
-            }
-        }
-        if (inWord) {
-            out.add(word.toString());
-        }
-        return out;
+        return com.codename1.build.CommandLines.split(s);
     }
 
     /// `addBackend` on an application: creates the `backend/` subproject.

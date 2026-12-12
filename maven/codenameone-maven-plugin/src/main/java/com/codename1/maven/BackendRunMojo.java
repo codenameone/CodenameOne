@@ -36,7 +36,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -80,11 +79,11 @@ public class BackendRunMojo extends AbstractMojo {
     @Parameter(property = "cn1.backend.mainClass")
     private String mainClass;
 
-    /** Arguments for the program, space separated. */
+    /** Arguments for the program, split as a POSIX shell splits them. */
     @Parameter(property = "cn1.backend.args")
     private String args;
 
-    /** Extra JVM options, space separated. */
+    /** Extra JVM options, split as a POSIX shell splits them. */
     @Parameter(property = "cn1.backend.jvmArgs")
     private String jvmArgs;
 
@@ -133,7 +132,7 @@ public class BackendRunMojo extends AbstractMojo {
         List<String> command = new ArrayList<String>();
         command.add(javaExecutable());
         if (jvmArgs != null && jvmArgs.trim().length() > 0) {
-            command.addAll(Arrays.asList(jvmArgs.trim().split("\\s+")));
+            command.addAll(com.codename1.build.CommandLines.split(jvmArgs));
         }
         // What cn1:backend-webapp staged. The server looks for its application in
         // `webapp` in its working directory, which here is the module -- and build
@@ -154,7 +153,7 @@ public class BackendRunMojo extends AbstractMojo {
         command.add(join(classpath, File.pathSeparator));
         command.add(main);
         if (args != null && args.trim().length() > 0) {
-            command.addAll(Arrays.asList(args.trim().split("\\s+")));
+            command.addAll(com.codename1.build.CommandLines.split(args));
         }
 
         getLog().info("Running " + main + " on " + System.getProperty("java.version"));

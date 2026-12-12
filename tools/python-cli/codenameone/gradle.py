@@ -25,6 +25,7 @@ its cache and runs it on the managed JDK, against the build it generates in
 the project's ``.cn1`` directory. The developer never sees a build script.
 """
 import os
+import shlex
 import shutil
 import subprocess
 
@@ -80,8 +81,16 @@ def run(project_dir, java_home, tasks, properties=None, quiet=False, extra_args=
     env.setdefault("GRADLE_USER_HOME", home.path("gradle-home"))
     java = os.path.join(java_home, "bin", "java.exe" if os.name == "nt" else "java")
     # The options bin/gradle starts its client with.
-    cmd = [java, "-Xmx64m", "-Xms64m", "-Dorg.gradle.appname=gradle", "-jar", launcher(gradle_dir),
-           "--project-dir", project_dir, "--console=plain"]
+    agent = os.path.join(gradle_dir, "lib", "agents", "gradle-instrumentation-agent-%s.jar" % VERSION)
+    cmd = [java, "-Xmx64m", "-Xms64m"]
+    # JAVA_OPTS and GRADLE_OPTS reach the client JVM, as bin/gradle passes
+    # them: a proxy set there must hold for the download it makes.
+    for name in ("JAVA_OPTS", "GRADLE_OPTS"):
+        cmd.extend(shlex.split(env.get(name, ""), posix=os.name != "nt"))
+    cmd += ["-Dorg.gradle.appname=gradle"]
+    if os.path.isfile(agent):
+        cmd.append("-javaagent:" + agent)
+    cmd += ["-jar", launcher(gradle_dir), "--project-dir", project_dir, "--console=plain"]
     if quiet:
         cmd.append("--quiet")
     for key, value in sorted((properties or {}).items()):

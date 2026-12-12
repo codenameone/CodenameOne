@@ -44,6 +44,7 @@ class BackendArgsSplitTest {
         assertEquals(Arrays.asList("it's"), BackendSupport.split("'it'\\''s'"));
         assertEquals(Arrays.asList("say \"hi\"", ""), BackendSupport.split("\"say \\\"hi\\\"\" ''"));
         assertEquals(Arrays.asList("a b"), BackendSupport.split("a\\ b"));
+        assertEquals(Arrays.asList("ab", "c\\\nd"), BackendSupport.split("a\\\nb 'c\\\nd'"));
     }
 
     @Test
