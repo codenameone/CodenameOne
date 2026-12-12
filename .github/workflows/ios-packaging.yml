@@ -276,6 +276,8 @@ jobs:
             exit 1
           fi
           scripts/check-ios-private-api.py --developer-dir "$DEVELOPER_DIR" --binary "$APP"
+          # ITMS-90683: an API the binary references needs its purpose string.
+          scripts/check-ios-purpose-strings.py --binary "$APP"
         timeout-minutes: 10
 
       - name: Cache iOS derived data

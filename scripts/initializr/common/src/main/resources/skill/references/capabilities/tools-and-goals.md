@@ -75,7 +75,7 @@ cn1:import-design |  | cn1:import-design | Imports a Figma, Sketch, PSD or SVG d
 cn1:import-desktop-project |  | cn1:import-desktop-project | Imports a Swing or JavaFX project into this Codename One application. | 
 cn1:import-flutter-project |  | cn1:import-flutter-project | Imports a Flutter project into this Codename One application. | 
 cn1:import-kmp-project |  | cn1:import-kmp-project | Imports a Kotlin Multiplatform / Compose Multiplatform module into this Codename One application. | 
-cn1:import-python-project |  | cn1:import-python-project | Imports a Python project into this Codename One application. | 
+cn1:import-python-project | pip install codenameone, cn1 new, cn1 command, pyproject.toml, python project, pip, poetry, uv, python app, write app in python | cn1:import-python-project | Imports a Python project into this Codename One application. | 
 cn1:import-unity-project |  | cn1:import-unity-project | Imports a Unity project into this Codename One application. | 
 cn1:install-cn1lib |  | cn1:install-cn1lib | A goal that installs a legacy cn1lib as a dependency. | 
 cn1:install-codenameone |  | cn1:install-codenameone | Installs the Codename One jars into the project. | 

@@ -126,6 +126,12 @@ static void _resume() {
     // false there, so this is only reached by a caller that did not ask.
     errorMessage = @"TLS sockets are not supported on watchOS";
     return NO;
+#elif !defined(CN1_INCLUDE_SOCKET_TLS)
+    // The builder compiles TLS in when the application references an API that
+    // can start it (see CN1_INCLUDE_SOCKET_TLS in SocketImpl.h); this one
+    // references none.
+    errorMessage = @"TLS sockets were not compiled into this application";
+    return NO;
 #else
     NSDictionary *settings = [NSDictionary dictionaryWithObjectsAndKeys:
             host, (BRIDGE_CAST NSString *)kCFStreamSSLPeerName,
@@ -173,7 +179,7 @@ static void _resume() {
 #endif
 }
 
-#if !TARGET_OS_WATCH
+#if defined(CN1_INCLUDE_SOCKET_TLS) && !TARGET_OS_WATCH
 // Secure Transport's status codes for the failures a user can act on; CFNetwork
 // reports them as the stream error's code with no useful description.
 +(NSString*)tlsErrorText:(NSError*)e {

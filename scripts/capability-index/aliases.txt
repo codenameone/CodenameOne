@@ -354,6 +354,7 @@ com.codename1.testing.TestUtils | UI test helpers, click button in test, screens
 cn1:run | run app, start simulator, launch emulator, run in simulator, mvn run | references/build-and-run.md | Runs the application in the Codename One simulator.
 cn1:debug | debug app, attach debugger, jdwp simulator | references/debugging.md | Runs the application in the simulator with a Java debugger port open.
 cn1:simulator | simulator, run simulator | references/build-and-run.md | Launches the Codename One simulator.
+cn1:import-python-project | pip install codenameone, cn1 new, cn1 command, pyproject.toml, python project, pip, poetry, uv, python app, write app in python
 cn1:test | run tests, unit tests in simulator, cn1 test | references/testing-and-screenshots.md
 cn1:build | cloud build, build server, build apk, build ipa, release build | references/build-and-run.md
 cn1:buildAndroid | build APK, build AAB, Android build, Play Store upload build | references/build-and-run.md | Sends an Android build to the Codename One build server.

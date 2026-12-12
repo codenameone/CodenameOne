@@ -54,6 +54,14 @@ public final class Tls {
         throw new IllegalStateException(UNSUPPORTED);
     }
 
+    public long begin(int fd) {
+        throw new IllegalStateException(UNSUPPORTED);
+    }
+
+    static int step(long session, long budgetMillis) {
+        return 0;
+    }
+
     public void requestClientCertificates(int mode, String caPath) throws IOException {
         throw new IOException(UNSUPPORTED);
     }
@@ -73,6 +81,16 @@ public final class Tls {
         throw new IOException(UNSUPPORTED);
     }
 
+    static final int WOULD_BLOCK = -4;
+
+    static int writeNow(long session, byte[] buffer, int offset, int length) throws IOException {
+        throw new IOException(UNSUPPORTED);
+    }
+
+    static int readNow(long session, byte[] buffer, int offset, int length) throws IOException {
+        throw new IOException(UNSUPPORTED);
+    }
+
     static void write(long session, byte[] buffer, int offset, int length) throws IOException {
         throw new IOException(UNSUPPORTED);
     }
@@ -82,6 +100,10 @@ public final class Tls {
 
     static int pending(long session) {
         return 0;
+    }
+
+    static boolean wantsWrite(long session) {
+        return false;
     }
 
     public static String negotiatedProtocol(long session) {

@@ -54,6 +54,11 @@ public abstract class Cn1Task extends DefaultTask {
     @Internal
     public abstract DirectoryProperty getBuildDirectory();
 
+    /// The CSS directory, when the build moved it (`codename1.cssDir`); unset
+    /// it is the layout's `src/main/css`.
+    @Internal
+    public abstract DirectoryProperty getCssDirectory();
+
     /// This project's directory.
     @Internal
     public abstract DirectoryProperty getProjectDirectory();
@@ -75,7 +80,8 @@ public abstract class Cn1Task extends DefaultTask {
     protected ProjectLayout layout() {
         File root = getRootDirectory().get().getAsFile();
         File dir = getProjectDirectory().get().getAsFile();
-        ProjectLayout layout = ProjectLayouts.of(BuildSystem.GRADLE, ProjectKind.valueOf(getKind().get()), root, dir);
+        ProjectLayout layout = ProjectLayouts.of(BuildSystem.GRADLE, ProjectKind.valueOf(getKind().get()), root, dir)
+                .withCssDir(getCssDirectory().getAsFile().getOrNull());
         return getBuildDirectory().isPresent() ? layout.withBuildDir(getBuildDirectory().get().getAsFile()) : layout;
     }
 

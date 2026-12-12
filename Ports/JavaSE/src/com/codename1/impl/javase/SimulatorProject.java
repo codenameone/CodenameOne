@@ -100,6 +100,11 @@ public final class SimulatorProject {
     /// processed resources all live under it.
     static final String BUILD_DIR_PROPERTY = "cn1.buildDir";
 
+    /// Where the build reads the CSS from, when it moved it (the Gradle
+    /// plugin's `codename1.cssDir`), so the live CSS watcher finds the theme
+    /// the developer edits. Kept in sync with the Gradle plugin's run task.
+    static final String CSS_DIR_PROPERTY = "cn1.cssDir";
+
     /// The Gradle project path a launch names (`cn1.gradleProjectPath`), which a
     /// build can decouple from the directory the path would otherwise follow.
     static final String GRADLE_PATH_PROPERTY = "cn1.gradleProjectPath";
@@ -111,6 +116,10 @@ public final class SimulatorProject {
         String dir = System.getProperty(BUILD_DIR_PROPERTY);
         if (dir != null && dir.length() > 0) {
             layout = layout.withBuildDir(new File(dir));
+        }
+        String css = System.getProperty(CSS_DIR_PROPERTY);
+        if (css != null && css.length() > 0) {
+            layout = layout.withCssDir(new File(css));
         }
         String path = System.getProperty(GRADLE_PATH_PROPERTY);
         if (path != null && path.length() > 0) {
