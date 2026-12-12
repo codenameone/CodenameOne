@@ -9,9 +9,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import syndicate_blog_posts
 from syndicate_blog_posts import Post, State, select_candidate
+from dataclasses import replace
 from syndicate_foojay_posts import (
-    UPSTREAM, accepts, build_bundle, fork_missing_upstream_workflow_commit, main, pr_result, read_image, submit_bundle,
+    UPSTREAM, accepts, existing_pr, foojay_catalog, figure_grids_to_galleries, publishable_image, foojay_description, galleries, related_posts,
+    render_body, build_bundle, fork_missing_upstream_workflow_commit, main, pr_result, read_image, submit_bundle,
 )
 
 FRIDAY = dt.date(2026, 9, 4)
@@ -35,6 +38,10 @@ def pr(state="open", merged_at=None):
             "head": {"repo": {"full_name": "writer/website"}}}
 
 
+# Bundles resolve guide links through the live site; tests stay offline.
+syndicate_blog_posts._guide_routes_cache = {}
+
+
 class BundleTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -48,7 +55,7 @@ class BundleTest(unittest.TestCase):
         self.assertEqual(2, len(files))
         text = files["draft/friday/index.md"].decode()
         self.assertIn('authors: ["shai-almog"]', text)
-        self.assertIn('categories: ["Java"]', text)
+        self.assertIn('categories: ["Java", "Codename One"]', text)
         self.assertIn('date: "2026-09-11"', text)
         self.assertIn('canonical: "https://www.codenameone.com/blog/friday/"', text)
         self.assertIn('title: ' + json.dumps(post().title), text)
@@ -57,7 +64,8 @@ class BundleTest(unittest.TestCase):
         self.assertNotIn('{{<', text)
         self.assertNotIn('Website-only comments', text)
         self.assertIn('[guide](https://www.codenameone.com/guide/)', text)
-        self.assertIn('![A phone beside a laptop](cover-', text)
+        # Foojay shows image: as the hero, so the body must not repeat it.
+        self.assertNotIn('A phone beside a laptop', text)
         self.assertIn('String example = "![fake]', text)
         self.assertEqual(JPEG, next(data for path, data in files.items() if path.endswith('.jpg')))
 
@@ -126,6 +134,132 @@ class BundleTest(unittest.TestCase):
                                            platform_filters={'foojay': accepts}))
 
 
+class FoojayEditorialTest(unittest.TestCase):
+    """What Foojay's editors changed by hand on foojayio/website#564."""
+
+    def test_description_keeps_whole_sentences(self):
+        text = ("A new app's backend is either serverless or a server of your own. Five Codename One "
+                "backends fit on one $5 server, so your own server now costs about a dollar a month per "
+                "app. The real difference is the bill you can't predict.")
+        got = foojay_description(text)
+        self.assertTrue(got.startswith("Five Codename One backends"), got)
+        self.assertTrue(got.endswith("per app."), got)
+        self.assertLess(len(got), 160)
+
+    def test_weekly_schedule_and_teaser_are_dropped(self):
+        body = ("Intro.\n\n## Coming This Week\n\n- **Saturday:** [A](/blog/a/).\n\n"
+                "<div class=\"release-screenshots\">\n<figure><img src=\"x.png\" alt=\"X\" /></figure>\n</div>\n\n"
+                "## Next\n\nClosing words. Tomorrow: [faster reads](/blog/reads/).\n")
+        got = render_body(replace(post(), body=body), [], TODAY)
+        self.assertNotIn("Coming This Week", got)
+        self.assertNotIn("Last Week", got)
+        self.assertNotIn("release-screenshots", got)
+        self.assertNotIn("Tomorrow", got)
+        self.assertNotIn("Originally published", got)
+        self.assertIn("Closing words.", got)
+
+    def test_adjacent_images_share_a_gallery(self):
+        got = galleries(["![One](a.png)", "![Two](b.png)", "", "![Three](c.png)", "```", "![Code](d.png)", "```"])
+        self.assertEqual(['{{< gallery cols="2" >}}', "a.png | One", "b.png | Two", "{{< /gallery >}}", "",
+                          '{{< gallery cols="1" >}}', "c.png | Three", "{{< /gallery >}}",
+                          "```", "![Code](d.png)", "```"], got)
+
+    def test_figure_grid_becomes_a_gallery(self):
+        html = ('<div class="release-screenshots" style="x">\n'
+                '<figure style="margin:0"><a href="/blog/a/"><img src="https://x/a.png" alt="Alt A" /></a>'
+                '<figcaption>Cap A.</figcaption></figure>\n</div>\n')
+        self.assertEqual('{{< gallery cols="1" >}}\nhttps://x/a.png | Cap A. | Alt A\n{{< /gallery >}}\n',
+                         figure_grids_to_galleries(html))
+
+    def test_related_posts_come_from_earlier_foojay_posts_and_are_pruned(self):
+        def mk(slug, title, day):
+            return replace(post(slug), title=title, date=dt.date(2026, 9, day), front_matter={"description": title})
+        me = replace(mk("me", "A Java server for a dollar per month", 20), body="See [it](/blog/linked/).")
+        posts = [me, mk("linked", "Unrelated words", 1), mk("server", "Why another Java server per month", 2),
+                 mk("other", "Painting pixels", 3), mk("unsent", "Java server dollar month", 4)]
+        state = Mock()
+        state.is_syndicated.side_effect = lambda slug, platform: slug != "unsent"
+        self.assertEqual(["linked", "server"], related_posts(me, posts, state))
+
+
+try:
+    import PIL  # noqa: F401
+    HAVE_PIL = True
+except ImportError:  # CI's syndication job does not install Pillow
+    HAVE_PIL = False
+
+
+class ImageHandlingTest(unittest.TestCase):
+    @unittest.skipUnless(HAVE_PIL, "Pillow not installed")
+    def test_upright_image_keeps_its_bytes(self):
+        from io import BytesIO
+        from PIL import Image
+        out = BytesIO()
+        Image.new("RGB", (40, 20)).save(out, "JPEG")
+        self.assertEqual(out.getvalue(), publishable_image("p.jpg", out.getvalue())[1])
+
+    @unittest.skipUnless(HAVE_PIL, "Pillow not installed")
+    def test_exif_orientation_is_applied(self):
+        from io import BytesIO
+        from PIL import Image
+        img = Image.new("RGB", (2000, 1000), (200, 10, 10))
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        out = BytesIO()
+        img.save(out, "JPEG", exif=exif)
+        _name, data = publishable_image("p.jpg", out.getvalue())
+        self.assertEqual((800, 1600), Image.open(BytesIO(data)).size)
+
+    def test_opener_sharing_cover_file_name_is_kept_and_tables_untouched(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "blog").mkdir()
+            (root / "other").mkdir()
+            (root / "blog/cover.jpg").write_bytes(JPEG)
+            (root / "other/cover.jpg").write_bytes(JPEG)
+            p = replace(post(), body="![Diagram](/other/cover.jpg)\n\nText.\n\n"
+                        "| Link | What |\n|---|---|\nhttps://example.com/docs | Documentation\n\n"
+                        "![Cover](/blog/cover.jpg)\n")
+            text = build_bundle(p, [], TODAY, root)["draft/friday/index.md"].decode()
+        self.assertIn("Diagram", text)
+        self.assertIn("https://example.com/docs | Documentation", text)
+
+    def test_published_catalog_filters_related_posts_in_frontmatter_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "blog").mkdir()
+            (root / "blog/cover.jpg").write_bytes(JPEG)
+            me = replace(post("me", dt.date(2026, 9, 25)), title="Java server dollar month",
+                         body="![C](/blog/cover.jpg)\n\n```yaml\nrelated_posts: [old]\n```\n")
+            older = [replace(post(s, dt.date(2026, 9, d)), title="Java server dollar month")
+                     for s, d in (("old", 1), ("live", 2))]
+            state = Mock()
+            state.is_syndicated.return_value = True
+            text = build_bundle(me, [me, *older], TODAY, root, state, {"live"})["draft/me/index.md"].decode()
+        self.assertIn('related_posts: ["live"]', text)
+        self.assertIn("related_posts: [old]", text)
+
+
+class RetryReplayTest(unittest.TestCase):
+    def test_existing_branch_reads_catalog_at_its_own_base(self):
+        calls = {
+            "repos/me/website/git/ref/heads/cn1-syndication/friday": {"object": {"sha": "tip"}},
+            "repos/me/website/git/commits/tip": {"parents": [{"sha": "base"}]},
+            "repos/me/website/git/commits/base": {"tree": {"sha": "oldtree"}},
+            f"repos/{UPSTREAM}/git/trees/oldtree?recursive=1": {"tree": [
+                {"path": "content/posts/2026/09/01/old/index.md"}]},
+        }
+        github = Mock()
+        github.api.side_effect = lambda endpoint, *a, **k: calls[endpoint]
+        self.assertEqual({"old"}, foojay_catalog(github, post(), "me/website"))
+
+    def test_existing_pr_is_found_without_rendering(self):
+        github = Mock()
+        github.api.return_value = [{"head": {"repo": {"full_name": "me/website"}}, "state": "open",
+                                    "number": 7, "html_url": "https://x/7"}]
+        self.assertEqual(7, existing_pr(post(), "me/website", github)["id"])
+
+
 class DeveloperGuideImageTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -144,7 +278,8 @@ class DeveloperGuideImageTest(unittest.TestCase):
         with patch('syndicate_foojay_posts.urllib.request.urlopen') as network:
             files = build_bundle(p, [], TODAY, self.static)
         self.assertIn(b"guide-image", files.values())
-        self.assertIn('![Settings](settings-', files['draft/friday/index.md'].decode())
+        self.assertRegex(files['draft/friday/index.md'].decode(),
+                         r'\{\{< gallery cols="1" >\}\}\nsettings-[0-9a-f]{10}\.png \| Settings\n\{\{< /gallery >\}\}')
         network.assert_not_called()
 
     def test_generated_static_image_takes_precedence(self):
