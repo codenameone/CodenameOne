@@ -243,13 +243,16 @@ public final class Tours {
 
     private static void deck(Tour t, final Form form) {
         t.step("slides", "slide.new", "Slides",
-                "Add a slide, duplicate the current one or delete it. The Slides section moves and hides slides.")
-                .step("text", "insert.textBox", "Text boxes and shapes",
-                        "Add a text box, a rectangle, an ellipse or a triangle to the slide.")
-                .step("arrange", "arrange.front", "Arrange",
-                        "Bring the selected object to the front or send it to the back.")
+                "Add Slide adds a slide. Duplicate, delete, move and hide slides from the Slide menu or the "
+                        + "Slides section.")
+                .step("text", "insert.textBox", "Text boxes",
+                        "Add a text box to the slide. Table, Chart and Media beside it add the rest.")
+                .step("shapes", "insert.shapes", "Shapes",
+                        "Shape adds a rectangle, an ellipse, a triangle, a line or an arrow.")
                 .step("inspector", "view.format", "Open the Format inspector",
-                        "Click Format to open the inspector, where the selection's style, text and arrangement are.")
+                        "Click Format to open the inspector, where the selection's style, text and arrangement "
+                                + "are. Its Arrange tab, and the Arrange menu, bring objects to the front or "
+                                + "send them to the back.")
                 .waitFor(() -> TourPlayer.find(form, "deck.inspector") != null)
                 .step("animate", "inspector.pane:Animate", "Animate",
                         "Animate holds the slide's transition and the builds that bring objects in and out.")

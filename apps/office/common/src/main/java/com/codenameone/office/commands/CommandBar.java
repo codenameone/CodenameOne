@@ -29,7 +29,9 @@ import com.codename1.ui.FontImage;
 import com.codename1.ui.Label;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.Layout;
 import com.codenameone.office.ui.Shell;
 import java.util.ArrayList;
 import java.util.List;
@@ -74,7 +76,10 @@ public final class CommandBar extends Container {
     private final List<OfficeCommand> iconCommands = new ArrayList<OfficeCommand>();
     private final List<Button> menuButtons = new ArrayList<Button>();
     private int labelsShown = -1;
-    private final Container row = new Container(BoxLayout.xCenter());
+    private final Container row = new Container(new StripLayout());
+    // the ">>" tool that holds whatever the row has no room for
+    private final Button overflow;
+    private final List<Component> collapsed = new ArrayList<Component>();
     private final Container contextual = new Container(BoxLayout.xCenter());
     private final List<Button> tools = new ArrayList<Button>();
     private final List<OfficeCommand> toolCommands = new ArrayList<OfficeCommand>();
@@ -87,7 +92,7 @@ public final class CommandBar extends Container {
     private final Button panelToggle;
     private int contextualShown = -1;
 
-    /// A bar over a command set.
+    /// A bar over a command set, its tools in one group at the start.
     ///
     /// #### Parameters
     ///
@@ -99,54 +104,64 @@ public final class CommandBar extends Container {
     /// - `panelSections`: the sections the side panel lists
     public CommandBar(CommandSet commands, List<OfficeCommand> lead, String[] essential, List<String> menus,
             List<String> panelSections) {
+        this(commands, lead, essential, new String[0], new String[0], menus, panelSections);
+    }
+
+    /// A bar laid out as Keynote, Pages and Numbers lay theirs out: tools at the start, a
+    /// centred group, and a group pinned at the end that is always shown whole. When the
+    /// start and the centre do not fit they lose tools from their end into a ">>" menu, and
+    /// nothing is ever cut off at the window's edge.
+    ///
+    /// Each entry is a command id, null to start a new group, `menu:<section>` for a menu of a
+    /// section, or `pick:<name>:<id>|<id>...` for one tool that opens a menu of those commands
+    /// (Keynote's Shape and Media).
+    ///
+    /// #### Parameters
+    ///
+    /// - `commands`: the commands
+    /// - `lead`: the commands at the very start of the row
+    /// - `leading`: the entries at the start
+    /// - `centre`: the entries centred in the room left over
+    /// - `trailing`: the entries pinned at the end, before search and the side panel
+    /// - `menus`: the sections shown at the end of the centre group as a menu, such as Insert
+    /// - `panelSections`: the sections the side panel lists
+    public CommandBar(CommandSet commands, List<OfficeCommand> lead, String[] leading, String[] centre,
+            String[] trailing, List<String> menus, List<String> panelSections) {
         super(new BorderLayout(), "CommandBar");
         this.commands = commands;
         this.panelSections = panelSections;
+        overflow = Shell.tool(FontImage.MATERIAL_KEYBOARD_DOUBLE_ARROW_RIGHT, "More tools", e -> showOverflow());
+        overflow.setName("commands.overflow");
         for (OfficeCommand c : lead) {
-            row.add(tool(c));
+            add(row, tool(c), 0);
         }
-        boolean groupStart = !lead.isEmpty();
-        for (String id : essential) {
-            if (id == null) {
-                groupStart = true;
-                continue;
-            }
-            OfficeCommand c = commands.get(id);
-            if (c == null) {
-                continue;
-            }
-            if (groupStart && row.getComponentCount() > 0) {
-                row.add(Shell.divider());
-            }
-            groupStart = false;
-            row.add(tool(c));
-        }
+        addEntries(row, leading, 0);
+        // with no centred group the menus and the contextual sections follow the start's tools
+        int menuZone = centre.length > 0 ? 1 : 0;
+        addEntries(row, centre, 1);
         for (final String m : menus) {
-            row.add(Shell.divider());
-            row.add(menuButton(m, FontImage.MATERIAL_ADD));
+            add(row, Shell.divider(), menuZone);
+            add(row, menuButton(m, FontImage.MATERIAL_ADD), menuZone);
         }
-        row.add(contextual);
-        Container scroller = new Container(BoxLayout.x());
-        scroller.setScrollableX(true);
-        // a swipe or a trackpad scrolls it; a visible bar only reserved height under the tools
-        scroller.setScrollVisible(false);
-        scroller.add(row);
+        add(row, contextual, menuZone);
+        row.add(overflow);
 
-        // a phone keeps the row for tools: search is an icon there
-        Button search = com.codenameone.office.ui.HomeScreen.isNarrow()
-                ? Shell.tool(FontImage.MATERIAL_SEARCH, "Search commands", e -> TellMe.show(commands))
-                : Shell.button("Search commands", FontImage.MATERIAL_SEARCH, "CommandSearch",
-                        e -> TellMe.show(commands));
-        search.setFocusable(false);
+        // search is an icon that opens the command search, so the row keeps its room for tools
+        Button search = Shell.tool(FontImage.MATERIAL_SEARCH, "Search commands", e -> TellMe.show(commands));
         search.setTooltip("Search commands (Cmd or Ctrl + /)");
         search.setName("commands.search");
         panelToggle = Shell.tool(FontImage.MATERIAL_TUNE, "More: layout, references, review, view",
                 e -> togglePanel());
         panelToggle.setName("commands.panel");
-        // a divider, as between the row's groups: the row scrolls under this edge on a phone,
-        // and without one its last tool read as crowded against search rather than cut off
-        Container east = BoxLayout.encloseXCenter(Shell.divider(), search, panelToggle);
-        add(BorderLayout.CENTER, scroller);
+        Container east = new Container(BoxLayout.xCenter());
+        east.add(Shell.divider());
+        east.add(search);
+        if (trailing.length > 0) {
+            east.add(Shell.divider());
+            addEntries(east, trailing, 2);
+        }
+        east.add(panelToggle);
+        add(BorderLayout.CENTER, row);
         add(BorderLayout.EAST, east);
 
         Label title = new Label("More", "PanelTitle");
@@ -530,5 +545,359 @@ public final class CommandBar extends Container {
             }
         }
         return null;
+    }
+    // the icons of the menus and pickers a bar names in its entries
+    private static final String[] ENTRY_NAMES = {"View", "Zoom", "Shape", "Media", "Insert", "Arrange"};
+    private static final char[] ENTRY_ICONS = {FontImage.MATERIAL_VIEW_SIDEBAR, FontImage.MATERIAL_ZOOM_IN,
+        FontImage.MATERIAL_CATEGORY, FontImage.MATERIAL_PERM_MEDIA, FontImage.MATERIAL_ADD,
+        FontImage.MATERIAL_FLIP_TO_FRONT};
+    /// The client property a tool the row had no room for carries: the ">>" tool that now
+    /// holds it, for a tour to point at instead.
+    public static final String COLLAPSED_INTO = "office.collapsedInto";
+    private static final String ZONE = "office.zone";
+    private static final String PICK = "office.pick";
+    private static final String SECTION = "office.section";
+
+    private static char entryIcon(String name) {
+        for (int i = 0; i < ENTRY_NAMES.length; i++) {
+            if (ENTRY_NAMES[i].equals(name)) {
+                return ENTRY_ICONS[i];
+            }
+        }
+        return FontImage.MATERIAL_MORE_HORIZ;
+    }
+
+    private static void add(Container to, Component c, int zone) {
+        c.putClientProperty(ZONE, Integer.valueOf(zone));
+        to.add(c);
+    }
+
+    private void addEntries(Container to, String[] entries, int zone) {
+        boolean groupStart = false;
+        boolean any = false;
+        for (String e : entries) {
+            if (e == null) {
+                groupStart = true;
+                continue;
+            }
+            Component c = entry(e);
+            if (c == null) {
+                continue;
+            }
+            if (groupStart && any) {
+                add(to, Shell.divider(), zone);
+            }
+            groupStart = false;
+            any = true;
+            add(to, c, zone);
+        }
+    }
+
+    // a tool, a menu or a picker for one entry; null for a command the editor does not have
+    private Component entry(String e) {
+        if (e.startsWith("menu:")) {
+            final String section = e.substring(5);
+            if (commands.groups(section).isEmpty()) {
+                return null;
+            }
+            // drawn as a tool, its name under its icon like the tools beside it
+            OfficeCommand open = new OfficeCommand("menu:" + section, section, section, section,
+                    entryIcon(section), a -> {
+                        if (a != null) {
+                            showMenu(a, section);
+                        }
+                    });
+            Button b = tool(open);
+            b.putClientProperty(SECTION, section);
+            return b;
+        }
+        if (e.startsWith("pick:")) {
+            int colon = e.indexOf(':', 5);
+            final String name = e.substring(5, colon);
+            final List<OfficeCommand> picks = new ArrayList<OfficeCommand>();
+            int at = colon + 1;
+            while (at <= e.length()) {
+                int bar = e.indexOf('|', at);
+                int end = bar < 0 ? e.length() : bar;
+                OfficeCommand c = commands.get(e.substring(at, end));
+                if (c != null) {
+                    picks.add(c);
+                }
+                at = end + 1;
+            }
+            if (picks.isEmpty()) {
+                return null;
+            }
+            final OfficeCommand pick = new OfficeCommand(pickId(name), picks.get(0).getTab(), name, name,
+                    entryIcon(name), a -> showPick(a, name, picks));
+            Button b = tool(pick);
+            b.putClientProperty(PICK, picks);
+            return b;
+        }
+        OfficeCommand c = commands.get(e);
+        if (c == null) {
+            return null;
+        }
+        return tool(c);
+    }
+
+    // the name a picker's tool goes by, for tours and tests: insert.shapes, insert.media
+    private static String pickId(String name) {
+        if ("Shape".equals(name)) {
+            return "insert.shapes";
+        }
+        if ("Media".equals(name)) {
+            return "insert.media";
+        }
+        if ("Zoom".equals(name)) {
+            return "view.zoomMenu";
+        }
+        return "pick." + name;
+    }
+
+    private void showPick(Component anchor, String name, List<OfficeCommand> picks) {
+        Popover d = new Popover();
+        d.getContent().add(new Label(name, "MenuHeaderFirst"));
+        for (OfficeCommand c : picks) {
+            d.getContent().add(row(c, d));
+        }
+        if (anchor != null) {
+            d.show(anchor);
+        }
+    }
+
+    // the ">>" menu: everything the row had no room for, in the row's order
+    private void showOverflow() {
+        Popover d = new Popover();
+        boolean first = true;
+        for (Component k : collapsed) {
+            Object pick = k.getClientProperty(PICK);
+            Object section = k.getClientProperty(SECTION);
+            if (k == contextual) { //NOPMD CompareObjectsWithEquals - the same component
+                for (String t : commands.tabs()) {
+                    if (commands.isContextual(t) && commands.isShown(t)) {
+                        first = overflowSection(d, t, first);
+                    }
+                }
+            } else if (pick instanceof List) {
+                String name = k instanceof Button ? ((Button) k).getTooltip() : "";
+                d.getContent().add(new Label(name, first ? "MenuHeaderFirst" : "MenuHeader"));
+                first = false;
+                for (Object o : (List<?>) pick) {
+                    if (o instanceof OfficeCommand) {
+                        d.getContent().add(row((OfficeCommand) o, d));
+                    }
+                }
+            } else if (section instanceof String) {
+                first = overflowSection(d, (String) section, first);
+            } else {
+                int i = tools.indexOf(k);
+                if (i >= 0) {
+                    d.getContent().add(row(toolCommands.get(i), d));
+                }
+            }
+        }
+        d.show(overflow);
+    }
+
+    private boolean overflowSection(Popover d, String section, boolean first) {
+        d.getContent().add(new Label(Text.section(section), first ? "MenuHeaderFirst" : "MenuHeader"));
+        for (List<OfficeCommand> group : commands.groups(section)) {
+            for (OfficeCommand c : group) {
+                d.getContent().add(row(c, d));
+            }
+        }
+        return false;
+    }
+
+    /// The tools the row has no room for at its present width, which the ">>" menu holds.
+    ///
+    /// #### Returns
+    ///
+    /// the collapsed components, in the row's order
+    public List<Component> getCollapsed() {
+        return new ArrayList<Component>(collapsed);
+    }
+
+    /// Lays the row out: the start's tools from the left, the centre's centred in the room
+    /// left, and when they do not fit, tools leave from the end into the ">>" menu, whose
+    /// tool then sits at the end. A divider shows only between two tools that show.
+    private final class StripLayout extends Layout {
+        @Override
+        public void layoutContainer(Container parent) {
+            int left = parent.getStyle().getPaddingLeftNoRTL();
+            int avail = parent.getLayoutWidth() - left - parent.getStyle().getPaddingRightNoRTL();
+            int top = parent.getStyle().getPaddingTop();
+            int height = parent.getLayoutHeight() - top - parent.getStyle().getPaddingBottom();
+            int n = parent.getComponentCount();
+            boolean[] keep = new boolean[n];
+            boolean[] shown = new boolean[n];
+            for (int i = 0; i < n; i++) {
+                keep[i] = parent.getComponentAt(i) != overflow; //NOPMD CompareObjectsWithEquals - the same component
+            }
+            int ow = outerW(overflow);
+            boolean any = false;
+            while (true) {
+                int total = shown(parent, keep, shown);
+                if (total + (any ? ow : 0) <= avail) {
+                    break;
+                }
+                int drop = -1;
+                for (int i = n - 1; i >= 0; i--) {
+                    Component c = parent.getComponentAt(i);
+                    if (keep[i] && !isDivider(c)) {
+                        drop = i;
+                        break;
+                    }
+                }
+                if (drop < 0) {
+                    break;
+                }
+                keep[drop] = false;
+                any = true;
+            }
+            int startW = 0;
+            int centreW = 0;
+            for (int i = 0; i < n; i++) {
+                if (shown[i]) {
+                    if (zone(parent.getComponentAt(i)) == 1) {
+                        centreW += outerW(parent.getComponentAt(i));
+                    } else {
+                        startW += outerW(parent.getComponentAt(i));
+                    }
+                }
+            }
+            int room = avail - (any ? ow : 0);
+            // centred in the whole bar, as Keynote centres its middle group in the window
+            int centreX = Math.max(startW, (CommandBar.this.getWidth() - centreW) / 2 - parent.getX() - left);
+            if (centreX + centreW > room) {
+                centreX = Math.max(startW, room - centreW);
+            }
+            int x = left;
+            int cx = left + centreX;
+            collapsed.clear();
+            for (int i = 0; i < n; i++) {
+                Component c = parent.getComponentAt(i);
+                if (c == overflow) { //NOPMD CompareObjectsWithEquals - the same component
+                    continue;
+                }
+                if (!shown[i]) {
+                    if (!isDivider(c) && c.getPreferredW() > 0) {
+                        collapsed.add(c);
+                        c.putClientProperty(COLLAPSED_INTO, overflow);
+                    }
+                    hide(c);
+                    continue;
+                }
+                c.putClientProperty(COLLAPSED_INTO, null);
+                c.setVisible(true);
+                if (zone(c) == 1) {
+                    cx = place(c, cx, top, height);
+                } else {
+                    x = place(c, x, top, height);
+                }
+            }
+            if (any) {
+                overflow.setVisible(true);
+                place(overflow, left + avail - ow, top, height);
+            } else {
+                hide(overflow);
+            }
+        }
+
+        private void hide(Component c) {
+            c.setVisible(false);
+            c.setX(0);
+            c.setY(0);
+            c.setWidth(0);
+            c.setHeight(0);
+        }
+
+        private int place(Component c, int x, int top, int height) {
+            int w = c.getPreferredW();
+            int h = Math.min(height, c.getPreferredH());
+            int ml = c.getStyle().getMarginLeftNoRTL();
+            c.setX(x + ml);
+            c.setWidth(w);
+            c.setHeight(h);
+            c.setY(top + (height - h) / 2);
+            return x + outerW(c);
+        }
+
+        // which components show when `keep` are kept, and their width
+        private int shown(Container parent, boolean[] keep, boolean[] shown) {
+            int n = parent.getComponentCount();
+            int total = 0;
+            boolean afterTool = false;
+            for (int i = 0; i < n; i++) {
+                Component c = parent.getComponentAt(i);
+                shown[i] = false;
+                if (!keep[i]) {
+                    continue;
+                }
+                if (isDivider(c)) {
+                    boolean next = false;
+                    for (int j = i + 1; j < n; j++) {
+                        Component d = parent.getComponentAt(j);
+                        if (!isDivider(d) && d != overflow && d.getPreferredW() > 0) { //NOPMD CompareObjectsWithEquals - the same component
+                            next = keep[j];
+                            break;
+                        }
+                    }
+                    shown[i] = afterTool && next && zone(c) == zoneBefore(parent, i);
+                    if (shown[i]) {
+                        afterTool = false;
+                    }
+                } else {
+                    shown[i] = true;
+                    if (c.getPreferredW() > 0) {
+                        afterTool = true;
+                    }
+                }
+                if (shown[i]) {
+                    total += outerW(c);
+                }
+            }
+            return total;
+        }
+
+        // the zone of the nearest tool before a divider, so a divider never opens a group
+        private int zoneBefore(Container parent, int i) {
+            for (int j = i - 1; j >= 0; j--) {
+                Component c = parent.getComponentAt(j);
+                if (!isDivider(c)) {
+                    return zone(c);
+                }
+            }
+            return -1;
+        }
+
+        @Override
+        public Dimension getPreferredSize(Container parent) {
+            int w = 0;
+            int h = 0;
+            for (int i = 0; i < parent.getComponentCount(); i++) {
+                Component c = parent.getComponentAt(i);
+                if (c != overflow) { //NOPMD CompareObjectsWithEquals - the same component
+                    w += outerW(c);
+                }
+                h = Math.max(h, c.getPreferredH() + c.getStyle().getVerticalMargins());
+            }
+            return new Dimension(w + parent.getStyle().getHorizontalPadding(),
+                    h + parent.getStyle().getVerticalPadding());
+        }
+    }
+
+    private static int outerW(Component c) {
+        return c.getPreferredW() + c.getStyle().getHorizontalMargins();
+    }
+
+    private static int zone(Component c) {
+        Object z = c.getClientProperty(ZONE);
+        return z instanceof Integer ? ((Integer) z).intValue() : 0;
+    }
+
+    private static boolean isDivider(Component c) {
+        return "ToolDivider".equals(c.getUIID());
     }
 }

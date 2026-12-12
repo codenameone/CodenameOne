@@ -660,7 +660,35 @@ public final class TourPlayer {
     ///
     /// the component, or null
     public static Component find(Form form, String name) {
-        return find((Container) form, name);
+        Component c = find((Container) form, name);
+        if (c == null) {
+            // a tool the bar had no room for is in its ">>" menu: point at that
+            Component gone = collapsed(form, name);
+            if (gone != null) {
+                Object into = gone.getClientProperty(com.codenameone.office.commands.CommandBar.COLLAPSED_INTO);
+                if (into instanceof Component && ((Component) into).getWidth() > 0) {
+                    return (Component) into;
+                }
+            }
+        }
+        return c;
+    }
+
+    private static Component collapsed(Container c, String name) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            Component k = c.getComponentAt(i);
+            if (name.equals(k.getName()) && k.getClientProperty(
+                    com.codenameone.office.commands.CommandBar.COLLAPSED_INTO) != null) {
+                return k;
+            }
+            if (k instanceof Container) {
+                Component in = collapsed((Container) k, name);
+                if (in != null) {
+                    return in;
+                }
+            }
+        }
+        return null;
     }
 
     private static Component find(Container c, String name) {

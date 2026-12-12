@@ -239,7 +239,8 @@ public final class HelpGuides {
                 "Set up an AI provider first in Quantum Office > Settings..."),
         new Guide("all.search", null, "Find any command", "search",
                 new String[] {"tools.search"},
-                "Press Cmd-/ (Ctrl-/ elsewhere), or use Search commands on the bar, and type what you want to do."),
+                "Press Cmd-/ (Ctrl-/ elsewhere), or click the magnifying glass at the right of the bar, "
+                        + "and type what you want to do."),
     };
 
     private HelpGuides() {

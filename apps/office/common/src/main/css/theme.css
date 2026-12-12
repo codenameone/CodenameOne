@@ -1557,7 +1557,143 @@ InfoDone.pressed {
     background-color: #3a45b8;
 }
 
+/* Keynote's inspector: a right-aligned label column, one column of controls */
+InspectorRow {
+    background-color: transparent;
+    padding: 0.4mm 1.5mm 0.4mm 0;
+    margin: 0;
+}
+
+InspectorLabel {
+    color: #4a505c;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    text-align: right;
+    padding: 1.2mm 2mm 1.2mm 0.5mm;
+    margin: 0;
+}
+
+InspectorSection {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 7.2pt;
+    padding: 1.5mm 1.5mm 1mm 2mm;
+    margin: 0;
+}
+
+InspectorRule {
+    background-color: #dde1e7;
+    padding: 0;
+    margin: 2mm 1.5mm 0.5mm 1.5mm;
+}
+
+InspectorNumber {
+    background-color: #ffffff;
+    border: 1px solid #c9ced8;
+    border-radius: 1mm;
+    padding: 0 0.3mm 0 0;
+    margin: 0.3mm 0;
+}
+
+InspectorField {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+    border: none;
+    padding: 0.9mm 1.2mm;
+    margin: 0;
+}
+
+InspectorUnit {
+    color: #8a919e;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.4pt;
+    padding: 0 0.8mm;
+    margin: 0;
+}
+
+InspectorStepper {
+    color: #5f6673;
+    background-color: transparent;
+    border: none;
+    padding: 0 0.4mm;
+    margin: 0;
+}
+
+InspectorStepper.pressed {
+    color: #1a1d23;
+    background-color: #e3e6ec;
+}
+
+PopUpButton, ColorWell {
+    background-color: #ffffff;
+    border: 1px solid #c9ced8;
+    border-radius: 1.2mm;
+    padding: 0 0.6mm 0 0;
+    margin: 0.3mm 0;
+}
+
+PopUpButton.pressed, ColorWell.pressed {
+    background-color: #eef0f4;
+}
+
+PopUpButtonText, ColorWellText {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+    text-align: left;
+    border: none;
+    padding: 1mm 1.5mm;
+    margin: 0;
+}
+
+PopUpChevron {
+    color: #5f6673;
+    background-color: transparent;
+    padding: 0 0.6mm;
+    margin: 0;
+}
+
 @media (prefers-color-scheme: dark) {
+    InspectorLabel {
+        color: #b4bac5;
+    }
+
+    InspectorSection {
+        color: #e8eaef;
+    }
+
+    InspectorRule {
+        background-color: #343a45;
+    }
+
+    InspectorNumber, PopUpButton, ColorWell {
+        background-color: #23272f;
+        border: 1px solid #3a404b;
+    }
+
+    PopUpButton.pressed, ColorWell.pressed {
+        background-color: #2a2f38;
+    }
+
+    InspectorField, PopUpButtonText, ColorWellText {
+        color: #e8eaef;
+    }
+
+    InspectorUnit, InspectorStepper, PopUpChevron {
+        color: #a0a7b4;
+    }
+
+    InspectorStepper.pressed {
+        color: #e8eaef;
+        background-color: #2a2f38;
+    }
+
     InfoDialog {
         background-color: #1f232a;
         border: 1px solid #343a45;

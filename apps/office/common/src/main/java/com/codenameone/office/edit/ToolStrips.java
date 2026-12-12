@@ -151,12 +151,16 @@ public final class ToolStrips {
         final CommandSet set = new CommandSet();
         List<OfficeCommand> lead =
                 new ArrayList<OfficeCommand>();
-        lead.add(set.add(new OfficeCommand("edit.undo", "Home", "Undo", "Undo",
+        OfficeCommand undoCmd = set.add(new OfficeCommand("edit.undo", "Home", "Undo", "Undo",
                 FontImage.MATERIAL_UNDO, a -> undo.run()).hide()
-                .enabledWhen(() -> view.getModel().canUndo(), "There is nothing to undo")));
-        lead.add(set.add(new OfficeCommand("edit.redo", "Home", "Undo", "Redo",
+                .enabledWhen(() -> view.getModel().canUndo(), "There is nothing to undo"));
+        OfficeCommand redoCmd = set.add(new OfficeCommand("edit.redo", "Home", "Undo", "Redo",
                 FontImage.MATERIAL_REDO, a -> redo.run()).hide()
-                .enabledWhen(() -> view.getModel().canRedo(), "There is nothing to redo")));
+                .enabledWhen(() -> view.getModel().canRedo(), "There is nothing to redo"));
+        if (com.codenameone.office.ui.HomeScreen.isNarrow()) {
+            lead.add(undoCmd);
+            lead.add(redoCmd);
+        }
         set.addRepeat();
         new DocHome(view, doc.getProfile()).register(set);
         new DocCaret(view).register(set);
@@ -184,8 +188,8 @@ public final class ToolStrips {
             }
         }
         commands = set;
-        CommandBar bar = new CommandBar(set, lead,
-                DOC_ESSENTIALS, java.util.Arrays.asList("Insert"),
+        CommandBar bar = new CommandBar(set, lead, VIEW_ENTRIES, DOC_ESSENTIALS, new String[0],
+                java.util.Arrays.asList("Insert"),
                 java.util.Arrays.asList("Layout", "References", "Mailings", "Review", "View", "Home"));
         new DocViewModes(view, bar).register(set);
         refreshers.add(bar::refresh);
@@ -295,7 +299,8 @@ public final class ToolStrips {
         }
         embedCommands(set, insert, PartKind.SHEET);
         commands = set;
-        CommandBar bar = new CommandBar(set, lead, SHEET_ESSENTIALS, java.util.Arrays.asList("Insert"),
+        CommandBar bar = new CommandBar(set, phoneOnly(lead), VIEW_ENTRIES, SHEET_ESSENTIALS, new String[0],
+                java.util.Arrays.asList("Insert"),
                 java.util.Arrays.asList("Format", "Rows", "View"));
         refreshers.add(bar::refresh);
         grid.addSelectionListener((was, now) -> refresh());
@@ -336,10 +341,24 @@ public final class ToolStrips {
         refresh();
     }
 
-    private static final String[] DECK_ESSENTIALS = {
-        "slide.new", "slide.duplicate", "slide.delete", null,
-        "insert.textBox", "insert.rect", "insert.ellipse", "insert.triangle", null,
-        "arrange.front", "arrange.back", null, "slide.present", null, "view.format", "view.animate", "view.document"};
+    // Keynote's toolbar: View, Zoom and Add Slide at the start; Play and what goes on a slide
+    // in the middle; Format, Animate and Document pinned at the end. Undo, Duplicate, Delete
+    // and the stacking order live in the Edit, Slide and Arrange menus, the inspector's
+    // Arrange tab and the command search.
+    private static final String[] DECK_LEADING = {"menu:View", "pick:Zoom:view.zoomIn|view.zoomOut", null,
+        "slide.new"};
+    private static final String[] DECK_CENTRE = {"slide.present", null, "insert.table", "insert.chart",
+        "insert.textBox", "pick:Shape:insert.rect|insert.ellipse|insert.triangle|insert.line|insert.arrow",
+        "pick:Media:insert.image|insert.video"};
+    private static final String[] DECK_TRAILING = {"view.format", "view.animate", "view.document"};
+    // Pages and Numbers start their bars with View and Zoom too
+    private static final String[] VIEW_ENTRIES = {"menu:View", "pick:Zoom:view.zoomIn|view.zoomOut"};
+
+    // undo and redo are tools on a phone, which has no menu bar; elsewhere the Edit menu,
+    // the keyboard and the command search have them
+    private static List<OfficeCommand> phoneOnly(List<OfficeCommand> lead) {
+        return com.codenameone.office.ui.HomeScreen.isNarrow() ? lead : new ArrayList<OfficeCommand>();
+    }
 
     private Component deckBar(final PartEditors.DeckEditor deck, Runnable undo, Runnable redo, InsertHandler insert) {
         final SlideView view = deck.getView();
@@ -376,7 +395,8 @@ public final class ToolStrips {
         DeckSlides.register(set, view, model);
         embedCommands(set, insert, PartKind.DECK);
         commands = set;
-        CommandBar bar = new CommandBar(set, lead, DECK_ESSENTIALS, java.util.Arrays.asList("Insert"),
+        CommandBar bar = new CommandBar(set, phoneOnly(lead), DECK_LEADING, DECK_CENTRE, DECK_TRAILING,
+                new ArrayList<String>(),
                 java.util.Arrays.asList("Slides", "Arrange"));
         // Keynote's Format, Animate and Document sidebars, docked at the right of the slide
         bar.dock(inspector.getDock());
@@ -541,9 +561,11 @@ public final class ToolStrips {
         Presenting.start(model, from);
     }
 
+    private static final String[] DRAW_LEADING = {"menu:" + DrawingCommands.VIEW,
+        "pick:Zoom:art.zoomIn|art.zoomOut"};
     private static final String[] DRAWING_ESSENTIALS = {
         "art.select", "art.rectangle", "art.ellipse", "art.line", "art.pen", "art.text", "art.insertImage", null,
-        "art.fillColor", "art.strokeColor", null, "art.front", "art.back", null, "art.panels"};
+        "art.fillColor", "art.strokeColor", null, "art.front", "art.back"};
 
     private Component drawingBar(final ArtEditor art, Runnable undo, Runnable redo) {
         final com.codename1.art.ArtModel model = art.getModel();
@@ -551,7 +573,8 @@ public final class ToolStrips {
         List<OfficeCommand> lead = undoRedo(set, undo, redo, model::canUndo, model::canRedo);
         new DrawingCommands(art).register(set);
         commands = set;
-        CommandBar bar = new CommandBar(set, lead, DRAWING_ESSENTIALS, java.util.Arrays.asList(DrawingCommands.DRAW),
+        CommandBar bar = new CommandBar(set, phoneOnly(lead), DRAW_LEADING, DRAWING_ESSENTIALS,
+                new String[] {"art.panels"}, java.util.Arrays.asList(DrawingCommands.DRAW),
                 java.util.Arrays.asList(DrawingCommands.HOME, DrawingCommands.FORMAT, DrawingCommands.ARRANGE,
                         DrawingCommands.LAYERS, DrawingCommands.VIEW));
         refreshers.add(bar::refresh);

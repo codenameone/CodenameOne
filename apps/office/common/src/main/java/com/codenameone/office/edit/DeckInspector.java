@@ -480,20 +480,125 @@ final class DeckInspector extends Container {
         void run();
     }
 
+    // a section's title, under a hairline that separates it from the one before, as in Keynote
     private void section(String title) {
-        Label l = new Label(title, "InfoSectionTitle");
-        body.add(l);
+        if (body.getComponentCount() > 0) {
+            Container rule = new Container();
+            rule.setUIID("InspectorRule");
+            rule.setPreferredH(Math.max(1, CN.convertToPixels(0.2f)));
+            body.add(rule);
+        }
+        body.add(new Label(title, "InspectorSection"));
     }
 
+    // the width of the label column: every control starts at the same x, whatever its label
+    private static int labelWidth() {
+        return Shell.mm(21);
+    }
+
+    // a labelled row: the label right-aligned in its fixed column, the control filling the rest,
+    // so every control of the pane is as wide as every other
     private void row(String label, Component c) {
-        Label l = new Label(label, "FieldLabel");
-        body.add(BorderLayout.centerEastWest(c, null, l));
+        Label l = new Label(label, "InspectorLabel");
+        l.setPreferredW(labelWidth());
+        Container r = new Container(new BorderLayout(), "InspectorRow");
+        r.add(BorderLayout.WEST, l);
+        r.add(BorderLayout.CENTER, c);
+        body.add(r);
+    }
+
+    // the unit a number field's label names, as "Size (pt)" or "Opacity %"; null for none
+    private static String unitOf(String name, String label) {
+        int open = label.lastIndexOf(" (");
+        if (open > 0 && label.endsWith(")")) {
+            return label.substring(open + 2, label.length() - 1);
+        }
+        if (label.endsWith(" %")) {
+            return "%";
+        }
+        if (name.startsWith("arrange.") || "style.borderWidth".equals(name) || "text.before".equals(name)
+                || "text.after".equals(name)) {
+            return "pt";
+        }
+        if ("slide.bgAngle".equals(name)) {
+            return "deg";
+        }
+        return null;
+    }
+
+    // the label without its unit, which the field's suffix shows instead
+    private static String bareLabel(String label) {
+        int open = label.lastIndexOf(" (");
+        if (open > 0 && label.endsWith(")")) {
+            return label.substring(0, open);
+        }
+        if (label.endsWith(" %")) {
+            return label.substring(0, label.length() - 2);
+        }
+        return label;
+    }
+
+    // how far one click of a stepper moves a value
+    private static float stepOf(String unit, String name) {
+        if ("s".equals(unit) || "text.lineSpacing".equals(name)) {
+            return 0.1f;
+        }
+        return 1;
+    }
+
+    // a stepper arrow; a selection whose values disagree steps from what the field shows
+    private Button stepper(char icon, final String label, final float by, final TextField f, final Num get,
+            final NumSet put) {
+        Button b = new Button("", "InspectorStepper");
+        b.setMaterialIcon(icon, 2.2f);
+        b.setFocusable(false);
+        b.setAccessibilityText(label);
+        b.addActionListener(e -> {
+            Float v = get.get();
+            float base = v != null ? v.floatValue() : Ask.number(f.getText(), 0);
+            if (Float.isNaN(base)) {
+                base = 0;
+            }
+            put.set(Math.round((base + by) * 100) / 100f);
+        });
+        return b;
+    }
+
+    // a control drawn as a macOS pop-up button: rounded, its value at the left and the up-down
+    // chevrons at the right; the whole button opens the menu
+    private static Container popUp(Button b, String uiid) {
+        b.setUIID(uiid + "Text");
+        Label chevrons = new Label("", "PopUpChevron");
+        chevrons.setMaterialIcon(FontImage.MATERIAL_UNFOLD_MORE, 2.6f);
+        Container c = new Container(new BorderLayout(), uiid);
+        c.add(BorderLayout.CENTER, b);
+        c.add(BorderLayout.EAST, chevrons);
+        c.setLeadComponent(b);
+        return c;
+    }
+
+    // a colour well's swatch: the colour, or white with a red stroke for none, framed
+    private static Image swatch(int argb, boolean none) {
+        int w = Shell.mm(9);
+        int h = Shell.mm(3.2f);
+        Image img = Image.createImage(w, h, 0);
+        com.codename1.ui.Graphics g = img.getGraphics();
+        g.setAntiAliased(true);
+        g.setColor(none ? 0xffffff : argb & 0xffffff);
+        g.fillRoundRect(0, 0, w - 1, h - 1, h / 2, h / 2);
+        if (none) {
+            g.setColor(0xd93025);
+            g.drawLine(1, h - 2, w - 2, 1);
+        }
+        g.setColor(0x9aa1ad);
+        g.drawRoundRect(0, 0, w - 1, h - 1, h / 2, h / 2);
+        return img;
     }
 
     private TextField number(String name, String label, final Num get, final NumSet put) {
         final TextField f = new TextField("", "", 6, TextArea.DECIMAL);
         f.setName(name);
-        f.setUIID("TextField");
+        f.setUIID("InspectorField");
         f.setAccessibilityText(label);
         final Runnable commit = () -> {
             if (syncing) {
@@ -515,7 +620,20 @@ final class DeckInspector extends Container {
                 f.setText(v == null ? "" : DocHome.sizeLabel(Math.round(v * 100) / 100f));
             }
         });
-        row(label, f);
+        String unit = unitOf(name, label);
+        float step = stepOf(unit, name);
+        Container steps = new Container(BoxLayout.y());
+        steps.add(stepper(FontImage.MATERIAL_EXPAND_LESS, "Increase " + bareLabel(label), step, f, get, put));
+        steps.add(stepper(FontImage.MATERIAL_EXPAND_MORE, "Decrease " + bareLabel(label), -step, f, get, put));
+        Container east = new Container(BoxLayout.xCenter());
+        if (unit != null) {
+            east.add(new Label(unit, "InspectorUnit"));
+        }
+        east.add(steps);
+        Container cell = new Container(new BorderLayout(), "InspectorNumber");
+        cell.add(BorderLayout.CENTER, f);
+        cell.add(BorderLayout.EAST, east);
+        row(bareLabel(label), cell);
         return f;
     }
 
@@ -556,7 +674,7 @@ final class DeckInspector extends Container {
             int i = get.get();
             b.setText(i < 0 || i >= labels.length ? "Mixed" : labels[i]);
         });
-        row(label, b);
+        row(label, popUp(b, "PopUpButton"));
         return b;
     }
 
@@ -576,20 +694,23 @@ final class DeckInspector extends Container {
         });
         syncs.add(() -> {
             Float v = get.get();
+            // the well shows the colour itself; its name is what a screen reader and a tip say
             if (v == null) {
                 b.setText("Mixed");
                 b.setIcon(null);
+                b.setTooltip(label + ": mixed");
             } else if (v < 0) {
-                b.setText("None");
-                b.setIcon(null);
+                b.setText("");
+                b.setIcon(swatch(0, true));
+                b.setTooltip(label + ": none");
             } else {
                 int c = (int) v.floatValue();
-                b.setText(colorName(c));
-                int s = Shell.mm(3);
-                b.setIcon(Image.createImage(s, s, 0xff000000 | c));
+                b.setText("");
+                b.setIcon(swatch(c, false));
+                b.setTooltip(label + ": " + colorName(c));
             }
         });
-        row(label, b);
+        row(label, popUp(b, "ColorWell"));
         return b;
     }
 
@@ -634,11 +755,7 @@ final class DeckInspector extends Container {
         for (Component i : items) {
             c.add(i);
         }
-        if (label == null) {
-            body.add(c);
-        } else {
-            row(label, c);
-        }
+        row(label == null ? "" : label, c);
     }
 
     // a command of the deck, run with a value as the menus and voice run it

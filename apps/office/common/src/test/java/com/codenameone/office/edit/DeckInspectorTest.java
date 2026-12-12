@@ -195,6 +195,48 @@ public class DeckInspectorTest {
         shot("inspector-style");
     }
 
+    // the cell of the row that holds a named control: the row is a direct child of the
+    // inspector's body, the cell that row's child the control sits in
+    private Component cellOf(String name) {
+        Component c = named(name);
+        assertNotNull(c, name);
+        Component cell = c;
+        while (cell.getParent() != null && cell.getParent().getParent() != null
+                && !"inspector.body".equals(cell.getParent().getParent().getName())) {
+            cell = cell.getParent();
+        }
+        assertNotNull(cell.getParent(), name + " sits in an inspector row");
+        return cell;
+    }
+
+    /// Keynote's inspector: labels in one right-aligned column, every control in one column of
+    /// the same x and the same width, whatever the label's length.
+    @Test
+    public void labelsAndControlsLineUpInTwoColumns() throws Exception {
+        open();
+        ShapeElement box = addText("Columns", 30);
+        assertNull(set.run("view.format", null));
+        ed.getView().setSelection(box.id);
+        settle();
+        ((Button) named("inspector.tab:" + DeckInspector.ARRANGE)).released();
+        settle();
+        String[] ids = {"arrange.width", "arrange.height", "arrange.x", "arrange.y", "arrange.rotation"};
+        Component first = cellOf(ids[0]);
+        for (String id : ids) {
+            Component cell = cellOf(id);
+            assertEquals(first.getX(), cell.getX(), id + " starts where the other controls start");
+            assertEquals(first.getWidth(), cell.getWidth(), id + " is as wide as the other controls");
+        }
+        shot("inspector-arrange-columns");
+        ((Button) named("inspector.tab:" + DeckInspector.STYLE)).released();
+        settle();
+        Component a = cellOf("style.opacity");
+        Component b = cellOf("style.fillKind");
+        assertEquals(a.getX(), b.getX(), "a pop-up lines up with a number field");
+        assertEquals(a.getWidth(), b.getWidth(), "and is as wide");
+        shot("inspector-style-columns");
+    }
+
     @Test
     public void nothingSelectedShowsTheSlideAndItsTransition() throws Exception {
         open();
