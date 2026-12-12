@@ -336,9 +336,6 @@ public final class SupportConversation {
         } catch (java.io.IOException e) {
             return;
         }
-        if (m == null) {
-            return;
-        }
         Object ctx = m.get("context");
         if (ctx instanceof Map) {
             for (Object e : ((Map) ctx).entrySet()) {

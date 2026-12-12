@@ -39,11 +39,11 @@ local notification. To have the server push replies when the app isn't
 running, pass the push key from `PushCallback.registeredForPush` to
 `SupportAccount.registerPush`.
 
-The header always says who is answering. While the AI assistant answers, it
+The header names whoever is answering. While the AI assistant answers, it
 shows the assistant's name, an AI badge and a "Talk to a person" button. Once
 someone from the team joins, it shows their name. Every message shows who
-wrote it. The user's own messages are on the right. The assistant's are
-tinted purple and labelled as AI. A person's carry their name and team.
+wrote it. The user's own messages are on the right. Replies from the
+assistant are tinted purple and labelled as AI. A person's carry their name and team.
 Changes such as "Dana joined" are centered lines. The toolbar icon emails the
 transcript to the user. When the team needs an address to reply to, a card
 asks for one and folds into a small chip once the user scrolls.
@@ -192,7 +192,7 @@ refuse to show the widget inside the page.
 
 Agents who'd rather not install the app can use the web inbox at
 `/support/admin`. They sign in with their agent token. The inbox has three
-panes. On the left are the views (Open, Mine, Unassigned, Snoozed, Resolved)
+panes. On the left are the views (Open, assigned to the agent, Unassigned, Snoozed, Resolved)
 with their counts, and the switch that turns the assistant on or off for the
 whole desk. In the middle is the list, with search. On the right is the
 conversation, next to the visitor's details: where they came from, their
