@@ -54,6 +54,14 @@ public final class Tls {
         throw new IllegalStateException(UNSUPPORTED);
     }
 
+    public long begin(int fd) {
+        throw new IllegalStateException(UNSUPPORTED);
+    }
+
+    static int step(long session) {
+        return 0;
+    }
+
     public void requestClientCertificates(int mode, String caPath) throws IOException {
         throw new IOException(UNSUPPORTED);
     }

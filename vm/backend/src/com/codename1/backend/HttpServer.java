@@ -2763,6 +2763,15 @@ public final class HttpServer {
     /// with. It would stay open past the drain deadline while the server reported
     /// itself fully stopped.
     private final Map liveConnections = java.util.Collections.synchronizedMap(new java.util.HashMap());
+    /// Pool mode: fd to the native handle of a TLS handshake that is waiting for
+    /// the client, parked in the reactor between steps. See stepPooledHandshake.
+    private final Map pooledHandshakes = java.util.Collections.synchronizedMap(new java.util.HashMap());
+    /// Pool mode: fd to the absolute deadline of its handshake, which a client
+    /// that drip-feeds cannot extend by parking and resuming.
+    private final Map pooledHandshakeDeadlines = java.util.Collections.synchronizedMap(new java.util.HashMap());
+    /// Pool mode: fd to a connection parked partway through a request head, with
+    /// the bytes that arrived so far. See ParkConnection.
+    private final Map parkedConns = java.util.Collections.synchronizedMap(new java.util.HashMap());
 
     /// When each PARKED pooled connection stops being worth keeping.
     ///
@@ -3803,6 +3812,14 @@ public final class HttpServer {
             }
             int fd = ((Integer) entry.getKey()).intValue();
             pooledDeadlines.remove(entry.getKey());
+            Object parked = webSockets.get(entry.getKey());
+            if (parked != null) {
+                // An idle websocket, parked here between turns. It gets its
+                // onClose, as it did when the worker's read timed out.
+                trace("websocket idle deadline reached, closing fd=" + fd);
+                expireParkedWebSocket(fd, (WebSocketSession) parked);
+                continue;
+            }
             trace("idle deadline reached, dropping fd=" + fd);
             drop(fd);
         }
@@ -5308,6 +5325,12 @@ public final class HttpServer {
         // closed, so an entry left behind here would time out the NEXT connection
         // to be handed that number.
         pooledDeadlines.remove(Integer.valueOf(fd));
+        parkedConns.remove(Integer.valueOf(fd));
+        pooledHandshakeDeadlines.remove(Integer.valueOf(fd));
+        Object handshaking = pooledHandshakes.remove(Integer.valueOf(fd));
+        if (handshaking != null) {
+            Tls.closeSession(((Long) handshaking).longValue());
+        }
         // The same rule for the virtual-thread tables, which had no equivalent and
         // were cleared AFTER the close instead, from advance(). The descriptor is
         // still open on this line, so ownerOf() still names this connection's host
@@ -5321,6 +5344,12 @@ public final class HttpServer {
         Object socket = webSockets.remove(Integer.valueOf(fd));
         if (socket != null && !((WebSocketSession) socket).retire()) {
             trace("drop fd=" + fd + " deferred: a writer is inside");
+            if (!virtualThreads) {
+                // A pooled websocket may be parked in the reactor. Left there, the
+                // peer's next frame would be handed to a worker that no longer
+                // finds the session and parses websocket bytes as HTTP.
+                reactor.remove(fd);
+            }
             deferredCloses.put(Integer.valueOf(fd), socket);
             // The TLS session goes with it, or this early return skips the
             // Tls.closeSession below and the sweep -- which only closes the
@@ -5629,6 +5658,15 @@ public final class HttpServer {
     /// socket. Measured with a two-second HTTP timeout and a five-second idle: the
     /// connection was gone both with the default and with 0.
     private void applyWebSocketReadTimeout(int fd) {
+        if (!virtualThreads) {
+            // NOT on a pool worker. A pooled websocket is idle in the reactor, under
+            // the parked deadline, and reads only in a turn the poller started --
+            // so the receive deadline bounds a read that has already begun, and
+            // that stays the request one. At five minutes, half a TLS record
+            // (a mobile link splitting one across packets is routine) held the
+            // worker in SSL_read's wait for all of it.
+            return;
+        }
         try {
             // THE RECEIVE DEADLINE ONLY. setTimeout sets both directions, and
             // using it here quietly moved the SEND bound from fifteen seconds to
@@ -5671,50 +5709,71 @@ public final class HttpServer {
     // Blocking, which is the right shape on a virtual thread: the park inside the
     // read is the same one an idle keep-alive connection already does, and a
     // parked virtual thread costs a stack rather than a host thread. On a pool
-    // worker it does cost the worker for the life of the connection -- the JavaSE
-    // arm is always pooled, and so is any TLS server -- which is why a pooled
-    // deployment serving many websockets needs its worker count sized for them.
+    // worker it is one turn at a time: see webSocketLoop.
 
-    /// Warns, once, when websockets are using up the worker pool.
-    ///
-    /// In pool mode a websocket holds its worker for the whole life of the
-    /// connection, so `workerCount` is the ceiling on how many can be open at
-    /// once -- and the failure past that ceiling is silent and misleading: the
-    /// process is healthy, the listener is bound, `kill -0` says it is alive, and
-    /// new connections are simply refused because no worker ever comes back to
-    /// accept them.
-    ///
-    /// Measured with the Autobahn suite against an eight-worker server: the run
-    /// reached case 9.4.4 and every case after it failed to connect. Diagnosing
-    /// that from the outside took a bisect. One line of warning is cheaper.
-    private void warnIfWebSocketsAreEatingThePool() {
-        if (virtualThreads || webSocketPoolWarningIssued) {
-            return;
-        }
-        if (webSockets.size() * 2 < workerCount) {
-            return;
-        }
-        webSocketPoolWarningIssued = true;
-        System.out.println("[http] " + webSockets.size() + " of " + workerCount
-                + " workers are held by websockets. This server is not running on "
-                + "virtual threads, so a websocket occupies its worker until the "
-                + "connection ends -- past workerCount, new connections are accepted "
-                + "by nobody. Raise the worker count, or shorten "
-                + "CN1_WS_IDLE_TIMEOUT_MS so abandoned connections are shed sooner.");
-    }
-
-    private volatile boolean webSocketPoolWarningIssued; //NOPMD AvoidUsingVolatile - set and read by the pool workers
 
     private void runWebSocket(int fd, WebSocketSession socket) {
-        warnIfWebSocketsAreEatingThePool();
+        webSocketLoop(fd, socket, false);
+    }
+
+    /// Runs a websocket for as long as it has something to do.
+    ///
+    /// On a virtual thread that is the life of the connection: the read parks the
+    /// virtual thread, which costs a stack and nothing else. On a pool worker it
+    /// is ONE TURN. When the peer has nothing more to say the descriptor goes back
+    /// to the reactor under the websocket idle deadline and the worker returns to
+    /// the pool; the next frame brings it back through handOff and serve, which
+    /// finds the session in `webSockets` and lands here with `readFirst`.
+    ///
+    /// It used to block in fill() for the life of the connection, so `workerCount`
+    /// was the ceiling on open websockets and past it the server accepted nothing
+    /// -- the 2026-12-08 BuildCloud outage, and the reason a pool deployment could
+    /// not serve devices that hold an idle socket open. A websocket holds a worker
+    /// only while it has bytes to decode or a callback to run.
+    ///
+    /// @param readFirst true when the reactor handed back a parked session: the
+    ///        descriptor is readable and the buffered frames were already pumped.
+    private void webSocketLoop(int fd, WebSocketSession socket, boolean readFirst) {
         // serve() raised activeRequests for this descriptor, and workOutstanding()
         // counts it -- so an idle websocket would make stop() wait out its entire
         // drain window, every time, for a peer with nothing to say. Give it back
         // here and take it again in the finally, so serve()'s own decrement stays
         // balanced. A turn that is actually running is counted by webSocketTurns.
         activeRequests.decrementAndGet();
+        boolean parked = false;
+        if (!virtualThreads) {
+            // A pooled idle deadline exists only while the descriptor is PARKED.
+            // Left armed during a turn, the reactor's sweep could expire a session
+            // a worker is still inside and run onClose under it. parkWebSocket
+            // arms it again on the way out.
+            pooledDeadlines.remove(Integer.valueOf(fd));
+        }
         try {
+            boolean read = readFirst;
             while (!socket.isFinished()) {
+                if (read) {
+                    boolean more;
+                    try {
+                        more = socket.fill();
+                    } catch (IOException err) {
+                        // Usually the peer going away, which is 1006 and entirely
+                        // ordinary -- but a reset or a genuine read error arrives
+                        // here too, and WebSocket.onError promises to name I/O
+                        // failures. Without this an application cannot tell a
+                        // broken connection from a clean EOF.
+                        trace("ws fd=" + fd + " fill threw " + err);
+                        reportWebSocketError(socket, err);
+                        break;
+                    }
+                    if (!more) {
+                        trace("ws fd=" + fd + " fill: end of stream");
+                        break;
+                    }
+                    if (virtualThreads) {
+                        armWebSocketDeadline(fd);  // re-armed from the last activity
+                    }
+                }
+                read = true;
                 webSocketTurns.incrementAndGet();
                 SERVING_WS.set(Boolean.TRUE);
                 try {
@@ -5723,10 +5782,10 @@ public final class HttpServer {
                     reportWebSocketError(socket, err);
                     break;
                 } finally {
-                    // Never held across the read below. An idle websocket would
-                    // otherwise hold it for the life of the connection, and stop()
-                    // would wait out its whole drain window for a peer that has
-                    // nothing to say.
+                    // Never held across a read. An idle websocket would otherwise
+                    // hold it for the life of the connection, and stop() would
+                    // wait out its whole drain window for a peer that has nothing
+                    // to say.
                     SERVING_WS.set(null);
                     webSocketTurns.decrementAndGet();
                 }
@@ -5734,28 +5793,84 @@ public final class HttpServer {
                     trace("ws fd=" + fd + " finished");
                     break;
                 }
-                boolean more;
-                try {
-                    more = socket.fill();
-                } catch (IOException err) {
-                    // Usually the peer going away, which is 1006 and entirely
-                    // ordinary -- but a reset or a genuine read error arrives here
-                    // too, and WebSocket.onError promises to name I/O failures.
-                    // Without this an application cannot tell a broken connection
-                    // from a clean EOF.
-                    trace("ws fd=" + fd + " fill threw " + err);
-                    reportWebSocketError(socket, err);
+                if (!virtualThreads && quietWebSocket(fd)) {
+                    // The session is NOT touched after this: once the reactor
+                    // holds the descriptor another worker may already be in it.
+                    parked = parkWebSocket(fd);
                     break;
                 }
-                if (!more) {
-                    trace("ws fd=" + fd + " fill: end of stream");
-                    break;
-                }
-                armWebSocketDeadline(fd);      // re-armed from the last activity
             }
         } finally {
             activeRequests.incrementAndGet();
-            finishWebSocket(fd, socket);
+            if (!parked) {
+                finishWebSocket(fd, socket);
+            }
+        }
+    }
+
+    /// Whether a pooled websocket has nothing to read right now, after the same
+    /// short linger a keep-alive connection gets. Decrypted bytes OpenSSL already
+    /// holds never make the socket readable, so the TLS session is asked first --
+    /// parked with a record inside it, the frame would wait for the peer's next one.
+    private boolean quietWebSocket(int fd) {
+        try {
+            if (Tls.pending(sessionOf(fd)) > 0) {
+                return false;
+            }
+            return !ServerSocket.awaitReadable(fd, KEEPALIVE_LINGER_MILLIS);
+        } catch (IOException err) {
+            // A poll that fails is a descriptor that is going; the read reports it.
+            return false;
+        }
+    }
+
+    /// Gives a quiet pooled websocket back to the reactor. False when it cannot be
+    /// registered, and the caller finishes the session.
+    private boolean parkWebSocket(int fd) {
+        armWebSocketDeadline(fd);
+        try {
+            ServerSocket.setBlocking(fd, false);
+            reactor.add(fd, CONN_EVENTS);
+            trace("ws fd=" + fd + " parked");
+            return true;
+        } catch (IOException err) {
+            trace("ws fd=" + fd + " could not park: " + err);
+            return false;
+        }
+    }
+
+    /// A parked websocket the reactor handed back. The descriptor is readable.
+    private void resumeWebSocket(int fd, WebSocketSession socket) {
+        try {
+            // As it was in the turn that parked it: pool reads block, bounded by
+            // the websocket receive deadline applyWebSocketReadTimeout installed.
+            ServerSocket.setBlocking(fd, true);
+        } catch (IOException err) {
+            reportWebSocketError(socket, err);
+            activeRequests.decrementAndGet();
+            try {
+                finishWebSocket(fd, socket);
+            } finally {
+                activeRequests.incrementAndGet();
+            }
+            return;
+        }
+        webSocketLoop(fd, socket, true);
+    }
+
+    /// A parked websocket whose idle deadline passed. Finished on a worker, not on
+    /// the reactor thread: onClose is application code and may block.
+    private void expireParkedWebSocket(final int fd, final WebSocketSession socket) {
+        reactor.remove(fd);
+        try {
+            workers.execute(new Runnable() {
+                @Override
+                public void run() {
+                    finishWebSocket(fd, socket);
+                }
+            });
+        } catch (RuntimeException err) {
+            drop(fd);
         }
     }
 
@@ -6175,6 +6290,11 @@ public final class HttpServer {
         /// -1 when none was. A websocket handshake's span reads it: tryUpgrade
         /// answers through several writers, and each records what it sent.
         int writtenStatus = -1;
+        /// Pool mode: a head that is not all here yet parks the connection
+        /// instead of blocking the worker. See ParkConnection.
+        boolean parkable;
+        /// The head's deadline, carried across a park. 0 when none is running.
+        long headDeadline;
         final int fd;
         final long session;
         byte[] buffer = new byte[0];
@@ -7045,6 +7165,83 @@ public final class HttpServer {
     ///
     /// A wrapper rather than a try around the body, because the body has many
     /// returns and the point is that EVERY one of them is covered.
+    /// Thrown out of a pooled head read when the client has stopped sending
+    /// partway: the connection is parked with what it has, and the worker leaves.
+    /// One preallocated instance, because it is control flow and thrown often.
+    private static final class ParkConnection extends IOException {
+        static final ParkConnection INSTANCE = new ParkConnection();
+
+        private ParkConnection() {
+            super("parked");
+        }
+    }
+
+    /// Advances a pooled TLS handshake. True when the session is established and
+    /// the caller serves on; false when the connection was parked or dropped.
+    private boolean stepPooledHandshake(int fd) {
+        Integer key = Integer.valueOf(fd);
+        Long pending = (Long) pooledHandshakes.get(key);
+        long handle;
+        if (pending == null) {
+            handle = tls.begin(fd);
+            if (handle == 0) {
+                drop(fd);
+                return false;
+            }
+            pooledHandshakes.put(key, Long.valueOf(handle));
+            pooledHandshakeDeadlines.put(key,
+                    Long.valueOf(System.currentTimeMillis() + SOCKET_TIMEOUT_MILLIS));
+        } else {
+            handle = pending.longValue();
+        }
+        try {
+            // serveOneRelease made it blocking; a step must never wait in OpenSSL.
+            ServerSocket.setBlocking(fd, false);
+        } catch (IOException err) {
+            drop(fd);
+            return false;
+        }
+        int step = Tls.step(handle);
+        if (step == 1) {
+            // Moved, not copied: drop() closes whichever map holds the handle.
+            pooledHandshakes.remove(key);
+            pooledHandshakeDeadlines.remove(key);
+            sessions.put(key, Long.valueOf(handle));
+            return true;
+        }
+        Long deadline = (Long) pooledHandshakeDeadlines.get(key);
+        if (step != 2 || deadline == null
+                || System.currentTimeMillis() >= deadline.longValue()) {
+            drop(fd);
+            return false;
+        }
+        parkPooled(fd, deadline.longValue());
+        return false;
+    }
+
+    /// Parks a connection whose request head is only partly here, keeping the
+    /// bytes and the head's deadline.
+    private void parkPartialHead(Conn conn) {
+        int fd = conn.fd;
+        conn.releaseBorrowed();
+        long at = conn.headDeadline != 0 ? conn.headDeadline
+                : System.currentTimeMillis() + SOCKET_TIMEOUT_MILLIS;
+        parkedConns.put(Integer.valueOf(fd), conn);
+        parkPooled(fd, at);
+    }
+
+    /// Hands a pool connection back to the reactor with an absolute deadline.
+    private void parkPooled(int fd, long deadline) {
+        try {
+            ServerSocket.setBlocking(fd, false);
+            pooledDeadlines.put(Integer.valueOf(fd), Long.valueOf(deadline));
+            reactor.add(fd, CONN_EVENTS);
+            trace("parked fd=" + fd);
+        } catch (IOException err) {
+            drop(fd);
+        }
+    }
+
     private void serveOne(int fd) {
         try {
             serveOneRelease(fd);
@@ -7055,6 +7252,18 @@ public final class HttpServer {
     }
 
     private void serveOneRelease(int fd) {
+        if (!virtualThreads) {
+            if (!liveConnections.containsKey(Integer.valueOf(fd))) {
+                // Dropped while the dispatch was queued: nothing here to serve.
+                return;
+            }
+            Object parked = webSockets.get(Integer.valueOf(fd));
+            if (parked != null) {
+                // Not a new request: a websocket that was parked between turns.
+                resumeWebSocket(fd, (WebSocketSession) parked);
+                return;
+            }
+        }
         long session;
         try {
             // A POOL worker owns its descriptor and blocks on it: there is no one to
@@ -7073,6 +7282,17 @@ public final class HttpServer {
             boolean parking = virtualThreads;
             if (!parking) {
                 ServerSocket.setBlocking(fd, true);
+            }
+            if (tls != null && sessionOf(fd) == 0 && !virtualThreads) {
+                // A POOL WORKER NEVER WAITS FOR THE CLIENT here: the handshake goes
+                // as far as the bytes that arrived allow, and when it needs more the
+                // descriptor goes back to the reactor and this worker to the pool.
+                // Blocking here held a worker for the whole budget per client that
+                // connected and said nothing -- scanners, probes, a radio waking --
+                // and a few dozen of those starved every real request.
+                if (!stepPooledHandshake(fd)) {
+                    return;             // parked, or failed and dropped
+                }
             }
             if (tls != null && sessionOf(fd) == 0) {
                 // The handshake runs here, on the worker, because the descriptor is
@@ -7107,7 +7327,12 @@ public final class HttpServer {
             return;
         }
 
-        Conn conn = new Conn(fd, session);
+        Conn conn = virtualThreads ? null : (Conn) parkedConns.remove(Integer.valueOf(fd));
+        boolean resumed = conn != null;
+        if (conn == null) {
+            conn = new Conn(fd, session);
+        }
+        conn.parkable = !virtualThreads;
         // Which stripe this connection's requests count into. Resolved once here
         // rather than per request: the owner cannot change for a live descriptor.
         if (virtualThreads && fd >= 0 && fd < vtOwnerByFd.length && servedStripes.length > 0) {
@@ -7140,7 +7365,7 @@ public final class HttpServer {
         // built with offerHttp2=false spoke h2 to whoever asked in the one way the
         // operator had turned off. RFC 9113 puts prior knowledge on the cleartext
         // side for exactly this reason.
-        if (session == 0) {
+        if (session == 0 && !resumed) {
             try {
                 while (conn.available() < HTTP2_PREFACE.length) {
                     if (!conn.fill()) {
@@ -7173,6 +7398,9 @@ public final class HttpServer {
             Request request;
             try {
                 request = readRequest(conn);
+            } catch (ParkConnection park) {
+                parkPartialHead(conn);
+                return;
             } catch (ProtocolException err) {
                 trace("fd=" + fd + " rejected: " + err.getMessage());
                 writeStatusOnly(conn, err.status, err.getMessage());
@@ -9100,6 +9328,8 @@ public final class HttpServer {
         while (true) {
             try {
                 return readRequestOnce(conn);
+            } catch (ParkConnection park) {
+                throw park;
             } catch (IOException err) {
                 if (!rewindPrivatisedHead(conn)) {
                     throw err;
@@ -9145,7 +9375,9 @@ public final class HttpServer {
         // timeout between reads, and a wall-clock bound on it would refuse a
         // large upload over a slow link, which is a real client rather than an
         // attack.
-        long headDeadline = 0;
+        // Carried across a park, so parking and resuming cannot extend it.
+        long headDeadline = conn.headDeadline;
+        conn.headDeadline = 0;
         while (headerEnd < 0) {
             if (conn.available() > MAX_HEADER_BYTES) {
                 throw new ProtocolException(431, "request head too large");
@@ -9155,6 +9387,12 @@ public final class HttpServer {
             }
             if (headDeadline != 0 && System.currentTimeMillis() > headDeadline) {
                 throw new ProtocolException(408, "the request head did not arrive in time");
+            }
+            if (conn.parkable && Tls.pending(conn.session) == 0
+                    && !ServerSocket.awaitReadable(conn.fd, KEEPALIVE_LINGER_MILLIS)) {
+                // Nothing more has arrived: wait in the reactor, not on a worker.
+                conn.headDeadline = headDeadline;
+                throw ParkConnection.INSTANCE;
             }
             if (!conn.fill()) {
                 return null;

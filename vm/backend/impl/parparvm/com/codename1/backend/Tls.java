@@ -83,6 +83,24 @@ public final class Tls {
         return acceptImpl(context, fd, budgetMillis);
     }
 
+    /// Starts a handshake that [#step] advances without blocking; for a pool
+    /// server, which parks the descriptor between steps instead of holding a
+    /// worker while the client takes its time. 0 when it cannot start. The
+    /// descriptor is non-blocking from here on, as after [#accept].
+    public long begin(int fd) {
+        return beginImpl(context, fd);
+    }
+
+    /// Advances a handshake [#begin] started: 1 done, 2 waiting for the client
+    /// (park until readable and call again), 0 failed. A session that is not
+    /// finished is released with [#closeSession].
+    static int step(long session) {
+        return session == 0 ? 0 : stepImpl(session);
+    }
+
+    private static native long beginImpl(long context, int fd);
+    private static native int stepImpl(long session);
+
     /// Asks every client for a certificate. `mode` 1 asks, 2 also refuses a
     /// client that sends none. The handshake accepts any certificate, a
     /// self-signed one included; [#peerVerified] says whether it chained to

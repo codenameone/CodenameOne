@@ -318,6 +318,95 @@ JAVA_LONG com_codename1_backend_Tls_acceptImpl___long_int_long_R_long(CODENAME_O
     return (JAVA_LONG)(intptr_t)ssl;
 }
 
+/*
+ * A STEPWISE handshake, for a pool server that must not hold a worker while a
+ * client takes its time: beginImpl prepares the session on a non-blocking
+ * descriptor, and stepImpl advances it as far as the bytes that have arrived
+ * allow. 1 is done, 2 is "waiting for the client" -- the caller hands the
+ * descriptor back to its poller and calls again when it is readable -- and 0 is
+ * failure. A session that is abandoned is released with closeImpl.
+ *
+ * acceptImpl blocks a worker for up to the whole budget, which is the right
+ * shape on a virtual thread (it parks) and the wrong one on a pool: a client that
+ * connects and says nothing -- a scanner, a load balancer probe, a mobile radio
+ * waking up -- held a worker for every second of it.
+ */
+JAVA_LONG com_codename1_backend_Tls_beginImpl___long_int_R_long(CODENAME_ONE_THREAD_STATE, JAVA_LONG ctxHandle, JAVA_INT fd) {
+#ifndef _WIN32
+    SSL_CTX* ctx = (SSL_CTX*)(intptr_t)ctxHandle;
+    SSL* ssl;
+    if(ctx == NULL || fd < 0) {
+        return 0;
+    }
+    ssl = SSL_new(ctx);
+    if(ssl == NULL) {
+        return 0;
+    }
+    if(SSL_set_fd(ssl, fd) != 1) {
+        SSL_free(ssl);
+        return 0;
+    }
+    SSL_set_mode(ssl, SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
+    if(!cn1TlsAttachLock(ssl) || !cn1TlsNonBlocking((int)fd)) {
+        SSL_free(ssl);
+        return 0;
+    }
+    SSL_set_accept_state(ssl);
+    return (JAVA_LONG)(intptr_t)ssl;
+#else
+    return 0;
+#endif
+}
+
+JAVA_INT com_codename1_backend_Tls_stepImpl___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle) {
+#ifndef _WIN32
+    SSL* ssl = (SSL*)(intptr_t)handle;
+    int fd;
+    /* A write that would block is the server's own flight not fitting the send
+       buffer, which drains on the network's schedule rather than the client's
+       whim -- so it is waited for here, briefly, rather than parked on a poller
+       that only watches for reads. */
+    long long writeDeadline = cn1TlsNowMillis() + 2000;
+    if(ssl == NULL) {
+        return 0;
+    }
+    fd = SSL_get_fd(ssl);
+    for(;;) {
+        int out;
+        int err;
+        CN1_YIELD_THREAD;
+        ERR_clear_error();
+        out = SSL_do_handshake(ssl);
+        err = out == 1 ? SSL_ERROR_NONE : SSL_get_error(ssl, out);
+        ERR_clear_error();
+        CN1_RESUME_THREAD;
+        if(out == 1) {
+            return 1;
+        }
+        if(err == SSL_ERROR_WANT_READ) {
+            return 2;
+        }
+        if(err == SSL_ERROR_WANT_WRITE) {
+            long long remaining = writeDeadline - cn1TlsNowMillis();
+            int polled;
+            if(remaining <= 0) {
+                return 0;
+            }
+            CN1_YIELD_THREAD;
+            polled = cn1BackendAwaitFd(fd, 2, cn1BackendDeadline(remaining));
+            CN1_RESUME_THREAD;
+            if(polled <= 0) {
+                return 0;
+            }
+            continue;
+        }
+        return 0;
+    }
+#else
+    return 0;
+#endif
+}
+
 #ifndef _WIN32
 /*
  * One lock per session, held around each SSL_read / SSL_write / SSL_shutdown
