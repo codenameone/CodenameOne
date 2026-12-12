@@ -187,10 +187,12 @@ public abstract class JavaBridge {
         return v instanceof PyList ? ((PyList) v).get(i) : ((PyTuple) v).get(i);
     }
 
-    /// A Java exception thrown into Python code, as a `RuntimeError` naming
-    /// the Java class and message.
+    /// A Java exception thrown into Python code, under its Python name.
     public static PyException javaError(Exception e) {
-        return Py.runtimeError(e.toString());
+        // The same names a try in Python code gives a Java failure: an
+        // IOException is an OSError, an IndexOutOfBoundsException an
+        // IndexError, anything else a RuntimeError naming the Java type.
+        return Py.convert(e);
     }
 
     /// Whether `v` can go to a parameter of reference type `t`, whose

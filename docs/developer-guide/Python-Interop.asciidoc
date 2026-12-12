@@ -160,9 +160,12 @@ Values cross the boundary as follows:
 |===
 
 Java collections behave as their Python counterparts in Python code: `len`,
-indexing, `in` and iteration work on an `ArrayList` or a `HashMap`, and a
-Java exception arrives as a Python exception whose message names the Java
-type.
+indexing, `in` and iteration work on an `ArrayList` or a `HashMap`. A Java
+exception arrives under its Python name: an `IOException` is an `OSError`,
+an `IllegalArgumentException` (`NumberFormatException` among them) a
+`ValueError`, an `IndexOutOfBoundsException` an `IndexError`, an
+`ArithmeticException` a `ZeroDivisionError`, and anything else a
+`RuntimeError` whose message names the Java type.
 
 To call into Python from Java, import the module through the runtime and call
 its attributes. The build generates
