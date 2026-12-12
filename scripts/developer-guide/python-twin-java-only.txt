@@ -102,3 +102,32 @@ nativeCallbackString declares Java static methods native code calls back
 nativeCallbackReturn declares Java static methods native code calls back
 fireMapChangeEvent declares Java static methods native code calls back
 nativeCallbackUsage declares Java static methods native code calls back
+device-input-and-form-factors-java-006 subclasses a Java class
+device-input-and-form-factors-java-008 subclasses a Java class
+background-transfer implements a multi-method Java interface
+monetization-java-030 implements a multi-method Java interface
+monetization-java-032 implements a multi-method Java interface
+monetization-java-041 implements a multi-method Java interface
+monetization-java-034 implements a multi-method Java interface
+monetization-java-035 implements a multi-method Java interface
+monetization-java-036 implements a multi-method Java interface
+annotation-sqlite-orm-java-001 declares an annotated Java entity, record or repository
+existing-schema-entity declares an annotated Java entity, record or repository
+record-entity-note declares an annotated Java entity, record or repository
+record-entity-customer declares an annotated Java entity, record or repository
+record-entity-purchase declares an annotated Java entity, record or repository
+record-entity-line declares an annotated Java entity, record or repository
+record-embeddable-geo declares an annotated Java entity, record or repository
+record-embeddable-address declares an annotated Java entity, record or repository
+record-entity-venue declares an annotated Java entity, record or repository
+generated-repository declares an annotated Java entity, record or repository
+managed-orm-unit-of-work needs the Class of a Java class the snippet defines
+managed-orm-builder-query needs the Class of a Java class the snippet defines
+managed-orm-jpql-query needs the Class of a Java class the snippet defines
+record-save needs the Class of a Java class the snippet defines
+record-read needs the Class of a Java class the snippet defines
+record-move needs the Class of a Java class the snippet defines
+record-venue needs the Class of a Java class the snippet defines
+repository-unit-of-work needs the Class of a Java class the snippet defines
+desktop-windows-java-013 needs the Class of a Java class the snippet defines
+monetization-java-005 uses a Java synchronized block, which Python has no form of
