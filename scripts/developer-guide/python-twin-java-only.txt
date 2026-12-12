@@ -157,3 +157,13 @@ game-development-java-005 subclasses a Java class
 game-development-java-010 subclasses a Java class
 platformer-custom-ability subclasses a Java class
 platformer-add-ability uses Java classes declared in a Java-only snippet
+analytics-java-011 subclasses a Java class
+provider subclasses a Java class
+relay subclasses a Java class
+performance-java-009 implements a multi-method Java interface
+performance-java-010 implements a multi-method Java interface
+scheduler-events implements a multi-method Java interface
+gantt-events implements a multi-method Java interface
+scheduler-renderer implements a multi-method Java interface
+performance-java-011 declares an annotated Java class
+performance-java-fused is about a Java volatile field, which Python has no form of

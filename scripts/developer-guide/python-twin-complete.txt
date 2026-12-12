@@ -24,3 +24,11 @@ Maps.asciidoc
 App-Shield.asciidoc
 Accessibility-Semantics.asciidoc
 Node-Graphs.asciidoc
+Analytics.asciidoc
+performance.asciidoc
+State-Restoration-And-Continuity.asciidoc
+Scheduling-And-Gantt.asciidoc
+Card-Terminals.asciidoc
+Advanced-Theming.asciidoc
+Rich-Text-And-Code-Editing.asciidoc
+Crypto-Wallets.asciidoc
