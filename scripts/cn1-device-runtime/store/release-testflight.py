@@ -34,6 +34,7 @@ import base64
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -107,6 +108,43 @@ def require(name):
     if not value:
         raise ReleaseFailure(f"{name} is not set; Instant cannot be built for TestFlight.")
     return value
+
+
+# cn1:set-user-token writes the build client's login into the java Preferences
+# node below, the same one a developer's own login lives in. Run by hand, the
+# script must hand that login back: it once left a developer's machine signed in
+# as the release account. Export and import keep every key (token, user,
+# tokenLoginKey, tokenAt) without this script reading any of them.
+LOGIN_NODE = "/com/codename1/ui"
+LOGIN_KEYS = ("token", "user", "tokenLoginKey", "tokenAt")
+PREFS_TOOL = """
+import java.io.*;
+import java.util.prefs.Preferences;
+public class LoginPrefs {
+    public static void main(String[] a) throws Exception {
+        Preferences p = Preferences.userRoot().node("%s");
+        if (a[0].equals("save")) {
+            try (OutputStream out = new FileOutputStream(a[1])) { p.exportNode(out); }
+        } else {
+            for (String k : new String[] {%s}) { p.remove(k); }
+            try (InputStream in = new FileInputStream(a[1])) { Preferences.importPreferences(in); }
+            p.flush();
+        }
+    }
+}
+""" % (LOGIN_NODE, ", ".join('"%s"' % k for k in LOGIN_KEYS))
+
+
+def login_prefs(action, workdir):
+    """Save or restore the build client's login (see LOGIN_NODE)."""
+    tool = Path(workdir) / "LoginPrefs.java"
+    if not tool.exists():
+        tool.write_text(PREFS_TOOL, encoding="utf-8")
+    java = str(Path(os.environ["JAVA_HOME"]) / "bin" / "java") if os.environ.get("JAVA_HOME") else "java"
+    out = subprocess.run([java, str(tool), action, str(Path(workdir) / "login.xml")],
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        raise ReleaseFailure(f"could not {action} the build client's login: {out.stderr.strip()[:300]}")
 
 
 def is_upload(build):
@@ -203,6 +241,7 @@ def main():
         p12.write_bytes(p12_data)
         provision.write_bytes(provision_data)
         os.chmod(p12, 0o600)
+        login_prefs("save", tmp)
         try:
             SETTINGS.write_text(stamp(original, release_settings(
                 version, p12, p12_password, provision)), encoding="utf-8")
@@ -231,6 +270,9 @@ def main():
             # The runner is discarded, but the stamped file holds the
             # certificate password: never leave it behind for a later step.
             SETTINGS.write_text(original, encoding="utf-8")
+            # The build is on the cloud by now; nothing below needs the build
+            # client, so the developer's own login goes back at once.
+            login_prefs("restore", tmp)
 
     build = await_build(opener, base, known, False, BUILD_TIMEOUT)
     if (build.get("status") or "").lower() != "success":
