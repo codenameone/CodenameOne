@@ -145,7 +145,7 @@ public class BackendRunMojo extends AbstractMojo {
         try {
             if (webApp != null && new File(webApp, BackendWebApp.INDEX).isFile()
                     && !BackendWebApp.rootIsConfigured(project.getBasedir(), System.getenv(),
-                            String.join(" ", jvmOptions))) {
+                            propertyOptions(jvmOptions))) {
                 command.add("-D" + BackendWebApp.ROOT_PROPERTY + "=" + webApp.getAbsolutePath());
                 getLog().info("Serving the web app staged in " + webApp);
             }
@@ -194,6 +194,19 @@ public class BackendRunMojo extends AbstractMojo {
                 out.append(separator);
             }
             out.append(parts.get(iter));
+        }
+        return out.toString();
+    }
+
+    /// Only the options that set the web root or the profile, each a whole
+    /// token: a value that merely mentions one (`-Ddesc="-Dcn1.webapp.root=x"`)
+    /// is not that option, and joining every token would make it look like one.
+    static String propertyOptions(List<String> jvmOptions) {
+        StringBuilder out = new StringBuilder();
+        for (String o : jvmOptions) {
+            if (o.startsWith("-D" + BackendWebApp.ROOT_PROPERTY + "=") || o.startsWith("-Dcn1.profile=")) {
+                out.append(o).append(' ');
+            }
         }
         return out.toString();
     }

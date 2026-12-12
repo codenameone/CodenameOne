@@ -182,7 +182,7 @@ include::../../tools/python-cli/codenameone/templates/server/src/main.py.txt[]
 include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=build-server,indent=0]
 ----
 
-The executable is built for the machine you build on; build on Linux for a Linux server. It links the system's OpenSSL and nghttp2, so building on Linux needs their headers (`libssl-dev`, `libnghttp2-dev` and `clang` on Debian and Ubuntu), and the server that runs it needs the libraries (`libssl3` and `libnghttp2-14`), as <<deployment,Deployment>> describes. FastAPI applications work the same way. The same file still runs under CPython, so `python src/main.py` works during development too. The <<_writing_applications_and_backends_in_python,Python>> chapter lists the supported Flask and FastAPI features, and the <<_server_side_backend,server-side backend>> chapter the runtime underneath.
+The executable is built for the machine you build on; build on Linux for a Linux server. It links the system's OpenSSL and nghttp2, so building on Linux needs their headers (`libssl-dev`, `libnghttp2-dev` and `clang` on Debian and Ubuntu), and the server that runs it needs the libraries (`libssl3` and `libnghttp2-14`), as <<deployment,Deployment>> describes. FastAPI applications work the same way. The same file still runs under CPython, so with Flask installed there (`pip install flask`), `python src/main.py` works during development too. The <<_writing_applications_and_backends_in_python,Python>> chapter lists the supported Flask and FastAPI features, and the <<_server_side_backend,server-side backend>> chapter the runtime underneath.
 
 === Command-line tools
 

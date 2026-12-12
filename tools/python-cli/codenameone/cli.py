@@ -92,6 +92,11 @@ def run_tasks(tasks, args, properties=None, resolve_dependencies=True):
     if resolve_dependencies and previous != digest and (_has_dependencies(proj.root) or installed):
         # The dependency list changed since the last build: download first.
         tasks = ["resolvePythonPackages"] + [t for t in tasks if t != "resolvePythonPackages"]
+        # Forget the old list first: a resolution that fails half way (after
+        # removing packages, say) must not leave a stamp that says the tree
+        # matches, or restoring that list would skip the repair.
+        if os.path.isfile(stamp):
+            os.remove(stamp)
     status = gradle.run(out, java_home, tasks, props, quiet=args.quiet, extra_args=args.gradle_args)
     # Gradle succeeds without running anything under --dry-run, and skips a
     # task -x names: neither has resolved the packages.

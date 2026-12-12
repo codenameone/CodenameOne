@@ -163,9 +163,15 @@ def _extract_tar(archive, dest):
         # name checks above cannot see. tarfile's data filter, where Python has
         # it, checks the same thing again.
         for m in members:
-            parent = os.path.dirname(os.path.join(dest, m.name))
+            target = os.path.join(dest, m.name)
+            parent = os.path.dirname(target)
             if not _inside(dest, parent):
                 raise DownloadError("Refusing archive entry outside the destination: " + m.name)
+            # A link an earlier member left at this very path would be written
+            # through (a chain of links can point it anywhere): an archive of
+            # a JDK or Gradle never writes one entry over another.
+            if os.path.islink(target) or not _inside(dest, target):
+                raise DownloadError("Refusing archive entry written through a link: " + m.name)
             if m.issym():
                 if not _inside(dest, os.path.join(parent, m.linkname)):
                     raise DownloadError("Refusing link outside the destination: %s -> %s"

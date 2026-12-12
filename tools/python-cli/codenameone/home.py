@@ -33,39 +33,68 @@ def path(*parts):
     return os.path.join(root(), *parts)
 
 
+
 class lock(object):
     """Holds ``<CN1_HOME>/<name>.lock`` for one install, so two cn1 processes
-    sharing the cache never unpack over each other. A lock older than
-    ``stale`` seconds is taken to be left by a process that died."""
+    sharing the cache never unpack over each other.
 
-    def __init__(self, name, stale=1800, poll=1.0):
+    The lock is the operating system's (fcntl, or msvcrt on Windows), on an
+    open file: it is released when the holder exits however it exits, so it
+    never goes stale and nobody has to guess, from its age, that the holder
+    died. The file itself stays; only the lock on it matters."""
+
+    def __init__(self, name):
         self.file = path(name + ".lock")
-        self.stale = stale
-        self.poll = poll
+        self.handle = None
 
     def __enter__(self):
-        import time
         os.makedirs(os.path.dirname(self.file), exist_ok=True)
-        announced = False
-        while True:
-            try:
-                os.close(os.open(self.file, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-                return self
-            except FileExistsError:
-                try:
-                    if time.time() - os.path.getmtime(self.file) > self.stale:
-                        os.remove(self.file)
-                        continue
-                except OSError:
-                    continue
-                if not announced:
-                    print("cn1: waiting for another cn1 to finish installing (%s)" % self.file)
-                    announced = True
-                time.sleep(self.poll)
+        self.handle = open(self.file, "a+b")
+        if not _try_lock(self.handle):
+            print("cn1: waiting for another cn1 to finish installing (%s)" % self.file)
+            _lock(self.handle)
+        return self
 
     def __exit__(self, *exc):
         try:
-            os.remove(self.file)
-        except OSError:
-            pass
+            _unlock(self.handle)
+        finally:
+            self.handle.close()
         return False
+
+
+if os.name == "nt":
+    import msvcrt
+    import time
+
+    def _try_lock(f):
+        f.seek(0)
+        try:
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            return True
+        except OSError:
+            return False
+
+    def _lock(f):
+        # LK_LOCK gives up after ten seconds; an install takes longer.
+        while not _try_lock(f):
+            time.sleep(1)
+
+    def _unlock(f):
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _try_lock(f):
+        try:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            return False
+
+    def _lock(f):
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+
+    def _unlock(f):
+        fcntl.flock(f.fileno(), fcntl.LOCK_UN)
