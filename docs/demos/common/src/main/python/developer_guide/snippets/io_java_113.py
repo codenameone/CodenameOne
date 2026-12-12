@@ -3,7 +3,7 @@ from java.com.codename1.io import CSVParser, Log
 from java.com.codename1.ui import Form
 from java.com.codename1.ui.layouts import BorderLayout
 from java.com.codename1.ui.table import DefaultTableModel, Table
-from java.java.io import CharArrayReader
+from java.java.io import StringReader
 
 
 def snippet():
@@ -11,7 +11,7 @@ def snippet():
     hi = Form("CSV Parsing", BorderLayout())
     parser = CSVParser()
     try:
-        with CharArrayReader(list('1997,Ford,E350,"Super, ""luxurious"" truck"')) as r:
+        with StringReader('1997,Ford,E350,"Super, ""luxurious"" truck"') as r:
             data = parser.parse(r)
             columnNames = [None] * len(data[0])
             for iter in range(len(columnNames)):

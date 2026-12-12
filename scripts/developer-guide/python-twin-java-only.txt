@@ -39,3 +39,9 @@ audio-waveform passes a Java short[]; a Python list reaches Java as a java.util.
 paginator passes Java arrays; a Python list reaches Java as a java.util.List
 the-components-of-codename-one-java-208 subclasses a Java class
 the-components-of-codename-one-java-121 implements a multi-method Java interface
+io-java-037 subclasses a Java class
+io-java-098 subclasses a Java class
+io-java-106 subclasses a Java class
+io-java-108 subclasses a Java class
+io-java-095 implements a multi-method Java interface
+io-java-004 a path relative to the calling class's package has no Python form
