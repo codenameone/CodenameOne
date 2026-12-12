@@ -156,6 +156,7 @@ Values cross the boundary as follows:
 | `bytes` | `byte[]`
 | `None` | `null`
 | `list`, `dict` | `java.util.List`, `java.util.Map`
+| `list`, `tuple` passed to an array parameter | a new array of that type, nested lists for `Object[][]`
 |===
 
 Java collections behave as their Python counterparts in Python code: `len`,
@@ -975,7 +976,8 @@ Guidelines for choosing what to move:
   converts its arguments, so a Java method called once per element gains
   little; one called once per batch gains the most.
 * Pass primitive values and Java arrays where possible. A Python `list` passed
-  to Java arrives as a `java.util.List` of boxed values.
+  to Java arrives as a `java.util.List` of boxed values, or is copied element
+  by element into a new array when the parameter is an array.
 * Annotate the Python that stays. Codename One compiles functions whose
   parameters and locals have known types (`int`, `float`, `bool`, `str`,
   lists of them and classes with `__slots__`) to typed Java code. The rest
