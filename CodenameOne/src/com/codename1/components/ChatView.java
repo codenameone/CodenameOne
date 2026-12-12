@@ -529,6 +529,16 @@ public class ChatView extends Container {
         });
     }
 
+    /// Scrolls to the newest message once the view is on a form. Messages
+    /// that arrive while the view is off screen cannot scroll it, so a view
+    /// that is shown again (a chat panel reopened over a form) calls this.
+    public void scrollToLatest() {
+        if (messages.getComponentCount() == 0) {
+            return;
+        }
+        relayout(messages.getComponentAt(messages.getComponentCount() - 1));
+    }
+
     private int contentHeight() {
         return messages.getComponentForm() == null ? -1 : messages.getScrollDimension().getHeight();
     }

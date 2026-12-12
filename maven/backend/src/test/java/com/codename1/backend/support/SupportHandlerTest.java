@@ -248,9 +248,7 @@ class SupportHandlerTest {
     void badInputIsAClientErrorNotAServerError() throws Exception {
         start();
         assertEquals("401", call("GET", "/support/agent/conversations", null, "")[0]);
-        String[] r = call("POST", "/support/admin/login", "token=", null, "Content-Type",
-                "application/x-www-form-urlencoded");
-        assertEquals("401", r[0], r[1]);
+        assertEquals("404", call("GET", "/support/admin", null, null)[0]);
         assertEquals("400", call("POST", "/support/api/conversations", "not json", null)[0]);
         String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");
         assertEquals("400", call("POST", "/support/api/conversations/" + id + "/messages", "[1]", null)[0]);
@@ -308,11 +306,6 @@ class SupportHandlerTest {
 
         String[] w = call("GET", "/support/widget", null, null);
         assertEquals("frame-ancestors *", w[2]);
-        String[] login = call("GET", "/support/admin", null, null);
-        assertTrue(login[1].contains("Agent token"));
-        assertEquals("DENY", login[3]);
-        assertEquals("frame-ancestors 'none'", login[2]);
-        assertEquals("401", call("GET", "/support/admin/list", null, null)[0]);
     }
 
     @Test

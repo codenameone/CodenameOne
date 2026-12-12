@@ -4,8 +4,7 @@
 Users ask for help where they already are: inside the app, or on the website
 before they install it. Codename One has a support chat for both. Users talk
 to an AI assistant first and to people when they need to. The support team
-answers everyone from one inbox, either in an admin build of the app or in a
-browser. Services such as Crisp and Intercom sell this as a hosted product.
+answers everyone from one inbox, a Codename One app of its own. Services such as Crisp and Intercom sell this as a hosted product.
 Here it's part of the framework, and the server half runs on your own Codename
 One backend.
 
@@ -14,7 +13,7 @@ The chat has three parts:
 * `SupportChat` in the app. It runs with a backend or without one.
 * The `com.codename1.backend.support` package on the server. It stores
   conversations, runs the server's assistant, sends email and push
-  notifications, and serves a web widget and a web inbox.
+  notifications, and serves the web widget.
 * `SupportInbox`, the team's message center. Put it in an admin build of the
   app.
 
@@ -25,7 +24,27 @@ show them like any other account.
 
 === In the app, with a backend
 
-Point the chat at the URL where the server mounts its handler:
+The usual way to offer support is a chat bubble in the corner of the app's
+own forms, as Crisp and Intercom put one on a web page. `SupportLauncher`
+draws it over any form you install it on. Point it at the URL where the server
+mounts its handler:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/support/SupportSnippets.java[tag=support-launcher,indent=0]
+----
+
+Tapping the bubble opens the chat. On a phone it slides over the whole form,
+and on a tablet or desktop it opens as a card above the bubble, so the form
+stays in view. The arrow in the chat's header and the device's back key fold
+it back into the bubble without ending the conversation. While the chat is
+folded, a reply from the team adds a count to the bubble and a short preview
+beside it. Nothing is sent to the server until the user opens the chat for
+the first time.
+
+To give the chat a form of its own instead, for example from a Help menu,
+call `SupportChat.show`. `SupportChat.createComponent` returns the chat as a
+component to place in a layout of your own:
 
 [source,java]
 ----
@@ -193,21 +212,6 @@ passes those after the `#` in the frame's address, so they never reach a
 server log. List your site's origin in `setFrameAncestors`, or browsers
 refuse to show the widget inside the page.
 
-Agents who'd rather not install the app can use the web inbox at
-`/support/admin`. They sign in with their agent token. The inbox has three
-panes. On the left are the views (Open, assigned to the agent, Unassigned, Snoozed, Resolved)
-with their counts, and the switch that turns the assistant on or off for the
-whole desk. In the middle is the list, with search. On the right is the
-conversation, next to the visitor's details: where they came from, their
-tags, their priority and their earlier conversations. Earlier conversations are grouped by
-the visitor id the client sends, which a visitor could copy from someone else.
-Treat that history as a hint, not as proof of identity. From the header an agent
-assigns the conversation, pauses the assistant for it, sets its priority,
-snoozes it, and resolves or reopens it. The composer sends replies, internal
-notes, files, quick replies and saved replies (type `/`). Keyboard shortcuts:
-`j` and `k` move through the list, `r` replies, `n` writes a note, `e`
-resolves and `/` searches.
-
 === The team's inbox
 
 [source,java]
@@ -215,10 +219,18 @@ resolves and `/` searches.
 include::../demos/common/src/main/java/com/codenameone/developerguide/support/SupportSnippets.java[tag=support-inbox,indent=0]
 ----
 
-The inbox lists every conversation, with the most recent activity first. Tap
-one to answer it. Replying takes the conversation over from the assistant.
-The menu adds a note that only the team sees, assigns the conversation, gives
-it back to the assistant, or closes it. When the visitor left an email
+The inbox lists every conversation, with the most recent activity first,
+under views: Open, assigned to the agent, Unassigned, Snoozed and Resolved,
+with search and unread counts. Tap one to answer it. Replying takes the
+conversation over from the assistant. Next to the conversation are the
+visitor's details: where they came from, their tags, their priority, their
+earlier conversations and what they're typing. Earlier conversations are
+grouped by the visitor id the client sends, which a visitor could copy from
+someone else, so treat that history as a hint, not as proof of identity. The
+actions assign the conversation, pause the assistant for it, set its
+priority, snooze it, and resolve or reopen it. The composer sends replies,
+notes that only the team sees, files, quick replies and saved replies (type
+`/`). When the visitor left an email
 address, closing the conversation emails them the transcript. Call
 `registerPush` with the admin device's push key to get push notifications
 for new conversations.

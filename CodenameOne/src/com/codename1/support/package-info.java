@@ -27,7 +27,7 @@
 /// [SupportChat] shows it. With a server URL in its [SupportConfig] the
 /// conversation lives on a Codename One backend running
 /// `com.codename1.backend.support.SupportHandler`, so agents answer it from
-/// the web inbox or from an admin app using [SupportInbox], and the backend
+/// an admin app using [SupportInbox], and the backend
 /// can run its own assistant over its own knowledge base. Without a server the
 /// chat is AI only and runs on the device: [SupportBot] answers from a
 /// [SupportKnowledge] base with the operating system's model when there is

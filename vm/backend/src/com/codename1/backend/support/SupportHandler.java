@@ -23,7 +23,6 @@
 package com.codename1.backend.support;
 
 import com.codename1.backend.HttpServer;
-import com.codename1.backend.HttpSession;
 import com.codename1.backend.Json;
 import com.codename1.backend.Sse;
 import com.codename1.backend.security.ratelimit.InMemoryRateLimiter;
@@ -75,11 +74,10 @@ import java.util.Set;
 /// | `POST agent/knowledge` | agent | `{"id","title","text","url"}` into the knowledge base |
 /// | `GET agent/events?after=N` | agent | live messages of every conversation (SSE) |
 /// | `GET widget.js`, `GET widget` | web | the widget |
-/// | `GET admin` | web | the agents' web inbox |
 ///
 /// A visitor proves which conversation is theirs by its id, which is 128
-/// random bits. Agents authenticate with a bearer token from [#addAgent], or
-/// in the web inbox by entering it once per session.
+/// random bits. Agents authenticate with a bearer token from [#addAgent]; they
+/// work in the Codename One inbox, `com.codename1.support.SupportInbox`.
 public class SupportHandler implements HttpServer.Handler {
     private final SupportService service;
     private final String prefix;
@@ -240,19 +238,12 @@ public class SupportHandler implements HttpServer.Handler {
         if (rest.startsWith("agent/")) {
             String agent = agentFromBearer(request);
             if (agent == null) {
-                // the web inbox: its session cookie, plus the CSRF header on writes
-                agent = pages.sessionAgent(request, method);
-            }
-            if (agent == null) {
                 return request.respondJson(401, error("agent token required"));
             }
             return agentApi(request, method, rest.substring(6), agent);
         }
         if ("widget.js".equals(rest) || "widget".equals(rest) || rest.startsWith("widget/")) {
             return pages.widget(request, method, rest);
-        }
-        if ("admin".equals(rest) || rest.startsWith("admin/")) {
-            return pages.admin(request, method, rest);
         }
         return null;
     }
@@ -746,15 +737,6 @@ public class SupportHandler implements HttpServer.Handler {
             }
         }
         return found;
-    }
-
-    String agentFromSession(HttpServer.Request request) {
-        HttpSession s = request.getSession(false);
-        if (s == null) {
-            return null;
-        }
-        Object a = s.getAttribute("cn1.support.agent");
-        return a instanceof String ? (String) a : null;
     }
 
     static boolean constantTimeEquals(String a, String b) {

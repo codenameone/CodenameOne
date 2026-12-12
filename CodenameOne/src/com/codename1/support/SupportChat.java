@@ -94,6 +94,7 @@ public final class SupportChat extends Container {
     private final Container banner = new Container(BoxLayout.y());
     private final Button emailChip = new Button("Get replies by email");
     private MessagingBinding binding;
+    private boolean ready;
     private boolean emailAsked;
     private boolean emailCollapsed;
     private boolean emailWanted;
@@ -136,6 +137,7 @@ public final class SupportChat extends Container {
             @Override
             public void onSucess(Boolean value) {
                 binding = MessagingBinding.bind(view, account, account.getConversation());
+                ready = true;
                 wireComposer();
                 refreshHeader();
             }
@@ -163,6 +165,8 @@ public final class SupportChat extends Container {
                 com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_BOLD,
                 com.codename1.ui.Font.SIZE_MEDIUM));
         headerSubtitle.setUIID("Label");
+        headerSubtitle.setEndsWith3Points(true);
+        headerTitle.setEndsWith3Points(true);
         headerSubtitle.getAllStyles().setFgColor(MUTED);
         headerSubtitle.getAllStyles().setFont(com.codename1.ui.Font.createSystemFont(
                 com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_PLAIN,
@@ -310,6 +314,25 @@ public final class SupportChat extends Container {
         return f;
     }
 
+    /// True once the conversation is loaded; messages before that are history.
+    boolean isReady() {
+        return ready;
+    }
+
+    /// Adds a button at the end of the header, which [SupportLauncher] uses to
+    /// fold the chat back into its bubble.
+    void addHeaderAction(char icon, String label, ActionListener action) {
+        Button b = new Button();
+        b.setUIID("Label");
+        b.getAllStyles().setFgColor(MUTED);
+        FontImage.setMaterialIcon(b, icon, 4);
+        b.setAccessibilityText(label);
+        b.addActionListener(action);
+        Container east = new Container(new FlowLayout(Component.RIGHT, Component.CENTER));
+        east.add(b);
+        header.add(BorderLayout.EAST, east);
+    }
+
     /// The account behind the chat.
     public SupportAccount getAccount() {
         return account;
@@ -376,7 +399,7 @@ public final class SupportChat extends Container {
             headerAvatar.setInitials("AI");
             headerAvatar.setRingColor(AI_COLOR);
             headerTitle.setText(account.getAssistantName());
-            headerSubtitle.setText("AI assistant \u00b7 a person from " + team + " can take over");
+            headerSubtitle.setText("AI assistant \u00b7 " + team);
         } else if (agent != null) {
             headerAvatar.setPersonName(agent.getDisplayName());
             headerAvatar.setInitials(Avatar.initials(agent.getDisplayName()));
@@ -455,6 +478,9 @@ public final class SupportChat extends Container {
         cs.setMargin(1, 1, 2, 2);
         SpanLabel text = new SpanLabel(emailPrompt);
         text.getTextAllStyles().setFgColor(0x374151);
+        text.getTextAllStyles().setFont(com.codename1.ui.Font.createSystemFont(
+                com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_PLAIN,
+                com.codename1.ui.Font.SIZE_SMALL));
         Button close = new Button();
         close.setUIID("Label");
         FontImage.setMaterialIcon(close, FontImage.MATERIAL_CLOSE);

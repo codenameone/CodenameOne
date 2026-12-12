@@ -760,6 +760,13 @@ public class SupportAccount extends MessagingAccount {
         return b.toString();
     }
 
+    /// Whether this device already has a conversation on that server, so a
+    /// launcher can follow it before the user opens the chat again.
+    static boolean hasConversation(SupportConfig config) {
+        return config.getServer() != null
+                && Preferences.get(PREF + "conversation." + config.getServer(), null) != null;
+    }
+
     /// Forgets the stored conversation, so the next connect starts a new one.
     public static void forgetConversation(String server) {
         Preferences.delete(PREF + "conversation." + server);

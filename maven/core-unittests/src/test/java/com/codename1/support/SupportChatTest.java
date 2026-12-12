@@ -459,4 +459,50 @@ class SupportChatTest extends UITestBase {
         assertTrue(inbox.close(c).get());
         inbox.disconnect().get();
     }
+
+    @FormTest
+    void launcherCountsRepliesWhileClosedAndKeepsTheChatAcrossForms() {
+        final FakeDesk d = desk();
+        com.codename1.ui.Form first = new com.codename1.ui.Form("First");
+        first.show();
+        final SupportLauncher l = SupportLauncher.create(new SupportConfig("Notes").server(SERVER)
+                .pollMillis(200));
+        l.install(first);
+        assertNull(l.getChat(), "nothing is created before the user opens the chat");
+        l.open();
+        assertTrue(l.isOpen());
+        final SupportChat chat = l.getChat();
+        until(() -> chat.isReady());
+        l.close();
+        assertFalse(l.isOpen());
+        synchronized (d) {
+            d.add("agent", "Dana", "Which device?");
+        }
+        until(() -> l.getUnreadCount() == 1);
+
+        com.codename1.ui.Form second = new com.codename1.ui.Form("Second");
+        second.show();
+        l.install(second);
+        assertSame(chat, l.getChat(), "moving to another form keeps the conversation");
+        assertEquals(1, l.getUnreadCount());
+        l.open();
+        assertEquals(0, l.getUnreadCount(), "opening reads the replies");
+        assertTrue(has(chat.getChatView(), "Which device?"));
+        l.dispose();
+        assertNull(l.getChat());
+    }
+
+    @org.junit.jupiter.api.Test
+    void previewTextWrapsToThreeLinesWithAnEllipsis() {
+        com.codename1.ui.Font f = com.codename1.ui.Font.getDefaultFont();
+        int w = f.stringWidth("abcdefghij");
+        List<String> lines = SupportLauncher.wrap("one two three four five six seven eight nine ten"
+                + " eleven twelve thirteen", f, w, 3);
+        assertEquals(3, lines.size());
+        assertTrue(lines.get(2).endsWith("..."), lines.toString());
+        for (String line : lines) {
+            assertTrue(f.stringWidth(line) <= w, line);
+        }
+        assertEquals(Collections.singletonList("short"), SupportLauncher.wrap("short", f, w, 3));
+    }
 }

@@ -71,8 +71,7 @@ import java.util.Map;
 
 /// The screens of [SupportInbox#show(String, String)]: the conversation list
 /// with its views, and a conversation with the desk's actions, the visitor's
-/// details and their live draft. The layout follows the web inbox that
-/// `SupportWebPages` serves, so an agent finds the same things in both.
+/// details and their live draft.
 final class SupportInboxScreen {
     static final int BRAND = 0x2563eb;
     static final int AI = SupportChat.AI_COLOR;
