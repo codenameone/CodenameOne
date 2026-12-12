@@ -39,7 +39,7 @@ and on a tablet or desktop it opens as a card above the bubble, so the form
 stays in view. The arrow in the chat's header and the device's back key fold
 it back into the bubble without ending the conversation. While the chat is
 folded, a reply from the team adds a count to the bubble and a short preview
-beside it. A new user is not connected until they open the chat for the first
+beside it. A new user isn't connected until they open the chat for the first
 time; a user with a conversation in progress is connected when the bubble is
 created, so the team's replies reach the bubble.
 
