@@ -40,6 +40,10 @@ if ! javac -nowarn -encoding UTF-8 -proc:none -cp "$CP" -d "$WORK/classes" "@$WO
   echo "FAILED: transpiled twins do not compile" >&2
   exit 1
 fi
-python3 "${ROOT}/scripts/developer-guide/lint-python-twins.py" "$CP" "$WORK"/src/developer_guide/snippets/*.py
+# The device's java.* (vm/JavaAPI's API, as the java-runtime jar), so a twin
+# may use java.util.Date but not a JDK class no device has.
+JAVA_RUNTIME="${REPO}/com/codenameone/java-runtime/${V}/java-runtime-${V}.jar"
+[ -f "$JAVA_RUNTIME" ] || { echo "Missing $JAVA_RUNTIME -- install it into ${REPO} first." >&2; exit 2; }
+python3 "${ROOT}/scripts/developer-guide/lint-python-twins.py" "${CP}:${JAVA_RUNTIME}" "$WORK"/src/developer_guide/snippets/*.py
 python3 "${ROOT}/scripts/developer-guide/python-twin-coverage.py" --summary
 echo "Python twins OK: $(grep -c . "$WORK/sources.txt") generated sources compiled."

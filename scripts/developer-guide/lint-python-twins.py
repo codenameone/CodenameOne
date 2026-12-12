@@ -86,7 +86,10 @@ def main(argv):
     # packages the twins use is enough to know a camelCase name is real.
     packages = {c.rsplit(".", 1)[0] for c in wanted}
     known_all = set()
-    extra = {c for c in available if BINARY.get(c, c).rsplit(".", 1)[0] in packages}
+    # Every API class, not just the imported packages': an instance's type is
+    # unknown, and a twin must not import a class only to satisfy this check.
+    extra = {c for c in available if c.startswith(("com.codename1.", "java."))
+             and ".impl." not in c}
     # Nested classes too: GroupLayout.SequentialGroup's members are reached
     # through instances the twin never imports.
     all_members, all_supers = javap(classpath, {c for c in extra if not re.search(r"\.\d", c)})

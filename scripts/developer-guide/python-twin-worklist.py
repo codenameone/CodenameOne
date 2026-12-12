@@ -7,7 +7,10 @@ twin can be written without opening the wrapper. Imports are omitted: the
 wrappers import whole packages, and lint-python-twins.py checks every
 ``from java.<pkg> import <Name>`` a twin writes.
 
-Usage: python-twin-worklist.py <chapter.asciidoc>...
+Usage: python-twin-worklist.py [--part K/N] <chapter.asciidoc>...
+
+--part K/N prints only the K-th of N equal slices of the entries, so a long
+chapter can be split between runs.
 """
 import re
 import sys
@@ -81,5 +84,27 @@ def main(argv):
     return 0
 
 
+def run(argv):
+    import io
+    import contextlib
+    part = None
+    if len(argv) > 2 and argv[1] == "--part":
+        k, n = (int(x) for x in argv[2].split("/"))
+        part, argv = (k, n), [argv[0]] + argv[3:]
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        main(argv)
+    text = buf.getvalue()
+    if part is None:
+        sys.stdout.write(text)
+        return 0
+    head, _, rest = text.partition("\n=== ")
+    entries = ["=== " + e for e in rest.split("\n=== ")] if rest else []
+    k, n = part
+    size = -(-len(entries) // n)
+    sys.stdout.write(head + "\n" + "\n".join(entries[(k - 1) * size:k * size]) + "\n")
+    return 0
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(run(sys.argv))

@@ -19,3 +19,19 @@ graphics-java-060 java.util.Calendar is not on the twin class path
 graphics-java-061 java.util.Calendar is not on the twin class path
 graphics-java-070 declares a Java interface
 animations-java-002 declares a Java interface
+the-components-of-codename-one-java-164 passes Java arrays; a Python list reaches Java as a java.util.List
+the-components-of-codename-one-java-165 subclasses a Java class
+the-components-of-codename-one-java-068 subclasses a Java class
+the-components-of-codename-one-java-069 subclasses a Java class
+the-components-of-codename-one-java-070 subclasses a Java class
+the-components-of-codename-one-java-071 subclasses a Java class
+the-components-of-codename-one-java-173 subclasses a Java class
+the-components-of-codename-one-java-174 subclasses a Java class
+the-components-of-codename-one-java-183 subclasses a Java class
+the-components-of-codename-one-java-168 implements a multi-method Java interface
+the-components-of-codename-one-java-169 implements a multi-method Java interface
+the-components-of-codename-one-java-182 implements a multi-method Java interface
+the-components-of-codename-one-java-184 implements a multi-method Java interface
+the-components-of-codename-one-java-189 implements a multi-method Java interface
+the-components-of-codename-one-java-170 declares a Java interface
+the-components-of-codename-one-java-072 passes Java arrays; a Python list reaches Java as a java.util.List
