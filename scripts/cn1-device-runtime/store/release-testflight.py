@@ -126,7 +126,9 @@ def await_build(opener, base, known, want_upload, timeout, interval=30):
     while time.time() < deadline:
         fresh = [b for b in cloud.list_builds(opener, base)
                  if b.get("id") not in known and is_upload(b) == want_upload
-                 and APP_NAME in (b.get("name") or "")]
+                 # A queued or running build can list with no name yet.
+                 and (APP_NAME in (b.get("name") or "")
+                      or (not b.get("name") and b.get("platform") == "ios"))]
         if fresh:
             fresh.sort(key=lambda b: b.get("submittedAt") or 0)
             seen = fresh[-1]

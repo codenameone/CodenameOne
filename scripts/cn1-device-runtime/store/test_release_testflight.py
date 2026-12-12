@@ -110,6 +110,14 @@ class AwaitBuildTest(unittest.TestCase):
         self.assertEqual("arch", self.run_await([page], False)["id"])
         self.assertEqual("up", self.run_await([page, done], True)["id"])
 
+    def test_a_build_listed_without_a_name_is_still_ours(self):
+        # The console listed the 7.0.289 retry with an empty name for its whole
+        # life (a564aae2, 2026-12-11), and filtering on the name alone waited
+        # the full 90 minutes for a build that was right there.
+        nameless = dict(self.b("me", "", "success"), platform="ios")
+        android = dict(self.b("droid", "", "success", 9), platform="android")
+        self.assertEqual("me", self.run_await([[nameless, android]], False)["id"])
+
     def test_nothing_ever_submitted_fails_with_a_reason(self):
         with self.assertRaises(rt.ReleaseFailure) as ctx:
             self.run_await([[]], False, timeout=120)
