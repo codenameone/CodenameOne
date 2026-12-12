@@ -7659,6 +7659,12 @@ public final class HttpServer {
         /// Writes the streamed head and returns the output the rest goes to.
         abstract OutputStream takeover() throws IOException;
 
+        /// Releases the spool; the direct output belongs to the connection.
+        @Override
+        public void close() {
+            spool.close();
+        }
+
         /// True: the response is now a plain body or file. False: it overflowed
         /// and has been written out in full already.
         final boolean run(Response response) throws IOException {
@@ -8380,7 +8386,7 @@ public final class HttpServer {
                     } else {
                         requestsServed.incrementAndGet();  // reactor mode, no stripes
                     }
-                } catch (Exception err) {
+                } catch (IOException | RuntimeException err) {
                     trace("fd=" + fd + " write failed: " + err);
                     drop(fd);
                     return;
@@ -8991,6 +8997,8 @@ public final class HttpServer {
                             handlerError = error;
                             h2.resetStream(stream.getId());
                             streamAnswered = true;
+                        } finally {
+                            sink.close();
                         }
                     }
                     if (streamAnswered) {
@@ -9514,7 +9522,7 @@ public final class HttpServer {
         Integer key = Integer.valueOf(fd);
         H2Pending pending = (H2Pending) http2Pending.get(key);
         byte[] out = h2.drain();
-        while (out != null && out.length > 0) {
+        while (!isEmpty(out)) {
             if (pending == null) {
                 pending = new H2Pending();
                 http2Pending.put(key, pending);
@@ -9538,6 +9546,11 @@ public final class HttpServer {
         }
         http2Pending.remove(key);
         return true;
+    }
+
+    /// The native session's drain() returns null when it has nothing.
+    private static boolean isEmpty(byte[] data) {
+        return data == null || data.length == 0;
     }
 
     private void flushHttp2(int fd, long session, Http2 h2) throws IOException {
@@ -11454,7 +11467,13 @@ public final class HttpServer {
                     return direct;
                 }
             };
-            if (!sink.run(response)) {
+            boolean plain;
+            try {
+                plain = sink.run(response);
+            } finally {
+                sink.close();
+            }
+            if (!plain) {
                 return;     // overflowed and was written straight out
             }
             // Now a plain body or file: Content-Length, parked like any other.
