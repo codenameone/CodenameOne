@@ -1876,7 +1876,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             com.codenameone.office.commands.Customizations.install(f, strips.getCommands());
         }
         // Cmd-J is Justify, as in Word, so the assistant takes Cmd-Shift-J
-        m.item("Assistant", 'j', AppMenus.CMD | AppMenus.SHIFT, () -> new AiPanel(tools).show(f))
+        m.item("Assistant...", 'j', AppMenus.CMD | AppMenus.SHIFT, () -> new AiPanel(tools).show(f))
                 .item("Scripts...", () -> ScriptConsole.show(f, file, editor, scripting, installFunctions))
                 .command(cmds, "tools.autocorrect", "AutoCorrect...", (char) 0, 0)
                 .command(cmds, "tools.customizeKeyboard", "Customize Keyboard...", (char) 0, 0);

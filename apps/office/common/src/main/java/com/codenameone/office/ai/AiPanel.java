@@ -30,9 +30,14 @@ import com.codename1.ai.Tool;
 import com.codename1.ai.ToolCall;
 import com.codename1.components.ChatView;
 import com.codename1.ui.CN;
+import com.codename1.ui.Button;
+import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.util.AsyncResource;
+import com.codenameone.office.ui.DockedPanel;
+import com.codenameone.office.ui.Shell;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -75,17 +80,22 @@ public final class AiPanel {
         });
     }
 
-    /// Shows the panel as its own form, returning to `back`.
+    /// Docks the panel beside the document in `back`, the way Keynote docks a sidebar; the
+    /// document stays in view so what the assistant changes shows as it happens.
     ///
     /// #### Parameters
     ///
-    /// - `back`: the form to return to
+    /// - `back`: the document's form
     public void show(final Form back) {
-        Form f = new Form("Assistant", new BorderLayout());
-        f.add(BorderLayout.CENTER, view);
-        f.getToolbar().setBackCommand("", e -> back.showBack());
-        f.getToolbar().addCommandToOverflowMenu("Ask your documents", null, e -> askDocuments());
-        f.show();
+        DockedPanel p = DockedPanel.open(back, "Assistant", "Ask for a change in plain words and the "
+                + "assistant makes it in this file with the same commands as the menus. Ask your documents "
+                + "answers from your files instead.");
+        Container c = new Container(new BorderLayout());
+        c.add(BorderLayout.CENTER, view);
+        Button docs = Shell.button("Ask your documents", FontImage.MATERIAL_TRAVEL_EXPLORE, "Button",
+                e -> askDocuments());
+        c.add(BorderLayout.SOUTH, docs);
+        p.setContent(c);
     }
 
     /// Answers the typed question from the person's files (see [DocumentAsk]) instead

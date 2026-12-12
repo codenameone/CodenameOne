@@ -17,6 +17,13 @@
     <Class name="com.codenameone.office.edit.Presenting"/>
     <Bug pattern="EI_EXPOSE_REP"/>
   </Match>
+  <!-- DockedPanel hands out its own container so tests and the accessibility tree can find
+       the docked panel on screen: a component, not state to copy. -->
+  <Match>
+    <Class name="com.codenameone.office.ui.DockedPanel"/>
+    <Method name="getComponent"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
   <Match>
     <Class name="com.codenameone.office.model.OfficeFile$Part"/>
     <Method name="getData"/>

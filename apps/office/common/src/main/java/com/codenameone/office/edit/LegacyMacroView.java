@@ -39,6 +39,7 @@ import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.layouts.GridLayout;
 import com.codenameone.office.model.OfficeFile;
+import com.codenameone.office.ui.DockedPanel;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -151,8 +152,10 @@ public final class LegacyMacroView {
     }
 
     static void show(final Form back, final OfficeFile file, final List<LegacyMacros.Module> mods, int index) {
-        Form f = new Form("Legacy macros", new BorderLayout());
-        f.getToolbar().setBackCommand("", e -> back.showBack());
+        DockedPanel open = DockedPanel.current(back);
+        DockedPanel panel = open != null && "Legacy macros".equals(open.getTitle()) ? open
+                : DockedPanel.open(back, "Legacy macros", "The VBA or Basic macros this file came with, "
+                + "read only: they never run here. Each shows above its converted JavaScript draft.");
         Container tabs = new Container(new FlowLayout());
         tabs.setUIID("Segmented");
         tabs.setScrollableX(true);
@@ -173,10 +176,12 @@ public final class LegacyMacroView {
                 "PanelTitle")).add(BorderLayout.CENTER, legacy);
         Container right = BorderLayout.north(new Label(d == null ? "Converted draft" : d[0], "PanelTitle"))
                 .add(BorderLayout.CENTER, converted);
-        Container sides = new Container(CN.isTablet() || CN.isDesktop() ? new GridLayout(1, 2) : new GridLayout(2, 1));
+        // stacked: the panel is a sidebar, too narrow for two editors side by side
+        Container sides = new Container(new GridLayout(2, 1));
         sides.add(left).add(right);
-        f.add(BorderLayout.NORTH, BoxLayout.encloseY(tabs));
-        f.add(BorderLayout.CENTER, sides);
-        f.show();
+        Container content = new Container(new BorderLayout());
+        content.add(BorderLayout.NORTH, BoxLayout.encloseY(tabs));
+        content.add(BorderLayout.CENTER, sides);
+        panel.setContent(content);
     }
 }

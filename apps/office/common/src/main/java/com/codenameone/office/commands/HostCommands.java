@@ -242,7 +242,7 @@ public final class HostCommands {
         final CommandSet all = set;
         set.add(new OfficeCommand("tools.search", "Tools", "Tools", "Search commands", FontImage.MATERIAL_SEARCH,
                 a -> TellMe.show(all)).hide().keywords("find command palette tell me"));
-        set.add(new OfficeCommand("tools.macros", "Tools", "Tools", "Scripts", FontImage.MATERIAL_CODE,
+        set.add(new OfficeCommand("tools.macros", "Tools", "Tools", "Scripts...", FontImage.MATERIAL_CODE,
                 a -> host.scripts()).hide().keywords("macros automation javascript python"));
         // a recording runs until the command is run again, then opens in the script editor
         // to be named, saved with the file and replayed

@@ -212,6 +212,16 @@ public final class UserInput {
         return null;
     }
 
+    /// The first shown component with a name.
+    public static Component byName(String name) {
+        for (Component c : shown()) {
+            if (name.equals(c.getName())) {
+                return c;
+            }
+        }
+        return null;
+    }
+
     /// The first shown component of a type.
     public static <T> T byType(Class<T> type) {
         for (Component c : shown()) {

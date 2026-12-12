@@ -69,6 +69,12 @@ final class DeckCommands {
         // Keynote opens a deck with the presenter notes closed and the slide fitted to the
         // whole canvas; shown by default, the empty notes page sat under every slide as a
         // stray white sheet. View > Speaker notes opens them.
+        //
+        // The notes are one continuous sheet the pane's width, as in Keynote's presenter notes.
+        // Laid out as a letter page fitted to the width, the page's inch of top margin was
+        // taller than the pane: the notes opened as a blank white strip, and showed only once a
+        // click put the caret in them and scrolled the text into view.
+        view.getNotesView().setReflow(true);
         showNotes(false);
     }
 
