@@ -31,10 +31,9 @@ import com.codename1.ui.Container;
 import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Label;
-import com.codename1.ui.Painter;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
-import com.codename1.ui.geom.Rectangle;
+import com.codename1.ui.geom.GeneralPath;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.LayeredLayout;
@@ -47,8 +46,11 @@ import java.util.List;
 /// steps. Escape ends the tour too. The step reached is remembered, so the tour picks up
 /// there the next time it is started.
 ///
-/// The dimming is the form's glass pane, which paints over the form and takes no presses:
-/// the target stays usable, which is what a step that waits for the person to act needs.
+/// The dimming is a shade in the form's own layered pane, over the whole window -- the
+/// toolbar and the title bar drawn by the app included -- and under the callout. It takes no
+/// presses, so the target stays usable, which is what a step that waits for the person to
+/// act needs. Around the target it cuts a rounded hole with an accent ring, and the callout
+/// points at it.
 /// Targets are found by their component name, never by position; a step whose target is
 /// not on screen is skipped.
 public final class TourPlayer {
@@ -58,10 +60,18 @@ public final class TourPlayer {
     private static final String PREF = "office.tour.";
     private static final int TICK = 200;
     private static final int PENDING_TICKS = 5;
+    // the shade's darkness, and the width of the ring around the hole, in pixels
+    private static final int DIM_ALPHA = 140;
+    private static final int RING = 3;
 
     private final Form form;
     private final Tour tour;
-    private final Painter previousGlass;
+    private final Component shade = new Component() {
+        @Override
+        public void paint(Graphics g) {
+            paintDim(g);
+        }
+    };
     private final Container callout = new Container(BoxLayout.y(), "PopupDialog");
     private final Label counter = new Label("", "SecondaryLabel");
     private final Label title = new Label("", "PanelTitle");
@@ -87,7 +97,15 @@ public final class TourPlayer {
     private TourPlayer(Form form, Tour tour) {
         this.form = form;
         this.tour = tour;
-        this.previousGlass = form.getGlassPane();
+        shade.setName("tour.shade");
+        // it paints the dim itself; a theme's opaque default background would hide the window
+        shade.setUIID("Container");
+        shade.getAllStyles().setBgTransparency(0);
+        shade.getAllStyles().setBorder(com.codename1.ui.plaf.Border.createEmpty());
+        // a layer passes a press on to what is under it unless the component there responds
+        // to one: the shade must not, or the target it leaves bright takes no click
+        shade.setFocusable(false);
+        shade.setGrabsPointerEvents(false);
         callout.setName(CALLOUT);
         callout.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
         callout.getAllStyles().setPadding(3, 3, 3, 3);
@@ -261,9 +279,11 @@ public final class TourPlayer {
             form.setBackCommand(previousBack);
         }
         form.removePointerReleasedListener(released);
-        form.setGlassPane(previousGlass);
         if (callout.getParent() != null) {
             callout.remove();
+        }
+        if (shade.getParent() != null) {
+            shade.remove();
         }
         if (form.getClientProperty(KEY) == this) { //NOPMD CompareObjectsWithEquals - this player's own entry
             form.putClientProperty(KEY, null);
@@ -273,20 +293,17 @@ public final class TourPlayer {
 
     private void open() {
         showing = true;
-        layer = form.getLayeredPane(TourPlayer.class, true);
+        // the form's layered pane, not the content pane's: it covers the toolbar too, so the
+        // whole window dims and nothing but the target stands out
+        layer = form.getFormLayeredPane(TourPlayer.class, true);
         if (!(layer.getLayout() instanceof LayeredLayout)) {
             layer.setLayout(new LayeredLayout());
         }
+        layer.add(shade);
         layer.add(callout);
         previousBack = form.getBackCommand();
         form.setBackCommand(escape);
         form.addPointerReleasedListener(released);
-        form.setGlassPane(new Painter() {
-            @Override
-            public void paint(Graphics g, Rectangle rect) {
-                paintDim(g, rect);
-            }
-        });
         timer = UITimer.timer(TICK, true, form, this::check);
     }
 
@@ -471,29 +488,113 @@ public final class TourPlayer {
         return m;
     }
 
-    private void paintDim(Graphics g, Rectangle rect) {
+    // The shade: the window dimmed but for a rounded hole around the target, an accent ring
+    // around the hole, and the callout's arrow pointing at it. The callout paints over the
+    // shade, so it needs no hole of its own: cutting one left its rounded corners undimmed.
+    private void paintDim(Graphics g) {
         if (target == null) {
             return;
         }
+        // from absolute coordinates to the ones this paint is translated to
+        int ox = shade.getX() - shade.getAbsoluteX();
+        int oy = shade.getY() - shade.getAbsoluteY();
         int pad = CN.convertToPixels(1);
-        int[] hole = {target.getAbsoluteX() - pad, target.getAbsoluteY() - pad,
+        int[] hole = {target.getAbsoluteX() - pad + ox, target.getAbsoluteY() - pad + oy,
             target.getWidth() + 2 * pad, target.getHeight() + 2 * pad};
-        int[] box = {callout.getAbsoluteX(), callout.getAbsoluteY(), callout.getWidth(), callout.getHeight()};
+        int r = Math.min(CN.convertToPixels(1.5f), Math.min(hole[2], hole[3]) / 2);
         int alpha = g.getAlpha();
         int color = g.getColor();
+        boolean aa = g.isAntiAliased();
         g.setColor(0x000000);
-        g.setAlpha(150);
-        List<int[]> dim = TourPlayer.subtract(rect.getX(), rect.getY(), rect.getWidth(), rect.getHeight(), hole, box);
-        for (int[] r : dim) {
-            g.fillRect(r[0], r[1], r[2], r[3]);
+        g.setAlpha(DIM_ALPHA);
+        List<int[]> dim = TourPlayer.subtract(shade.getX(), shade.getY(), shade.getWidth(), shade.getHeight(),
+                hole, new int[4]);
+        for (int[] d : dim) {
+            g.fillRect(d[0], d[1], d[2], d[3]);
+        }
+        g.setAntiAliased(true);
+        if (g.isShapeSupported()) {
+            // the hole's corners are dimmed too, so the hole is rounded
+            for (int[] c : roundedCorners(hole, r)) {
+                GeneralPath p = new GeneralPath();
+                p.moveTo(c[0], c[1]);
+                p.lineTo(c[2], c[3]);
+                p.quadTo(c[0], c[1], c[4], c[5]);
+                p.closePath();
+                g.fillShape(p);
+            }
         }
         g.setAlpha(255);
         g.setColor(Appearance.isDark() ? 0x64a8ff : 0x0a66d8);
-        for (int k = 0; k < 2; k++) {
-            g.drawRect(hole[0] - k, hole[1] - k, hole[2] + 2 * k, hole[3] + 2 * k);
+        for (int k = 0; k < RING; k++) {
+            g.drawRoundRect(hole[0] - k, hole[1] - k, hole[2] + 2 * k - 1, hole[3] + 2 * k - 1, 2 * (r + k), 2 * (r + k));
         }
+        paintArrow(g, ox, oy, hole);
+        g.setAntiAliased(aa);
         g.setAlpha(alpha);
         g.setColor(color);
+    }
+
+    // a triangle from the callout's edge toward the target, in the callout's own colour
+    private void paintArrow(Graphics g, int ox, int oy, int[] hole) {
+        if (callout.getWidth() == 0 || callout.getHeight() == 0) {
+            return;
+        }
+        int[] a = arrow(callout.getAbsoluteX() + ox, callout.getAbsoluteY() + oy, callout.getWidth(),
+                callout.getHeight(), hole, CN.convertToPixels(1.5f), CN.convertToPixels(2.5f));
+        if (a == null) {
+            return;
+        }
+        g.setColor(callout.getStyle().getBgColor());
+        g.setAlpha(255);
+        g.fillTriangle(a[0], a[1], a[2], a[3], a[4], a[5]);
+    }
+
+    /// The callout's arrow: a triangle on the edge of the callout that faces the hole, its tip
+    /// toward the hole's middle, as {x0, y0, x1, y1, tipX, tipY}.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`, `y`, `w`, `h`: the callout
+    /// - `hole`: the target's hole as {x, y, width, height}
+    /// - `depth`: how far the tip stands out from the callout
+    /// - `width`: the width of its base
+    ///
+    /// #### Returns
+    ///
+    /// the triangle, or null when the callout overlaps the hole and has no edge facing it
+    public static int[] arrow(int x, int y, int w, int h, int[] hole, int depth, int width) {
+        int margin = width / 2 + depth;
+        if (w < 2 * margin) {
+            return null;
+        }
+        int cx = Math.max(x + margin, Math.min(x + w - margin, hole[0] + hole[2] / 2));
+        int half = width / 2;
+        if (y >= hole[1] + hole[3]) {
+            // below the target: the arrow on the top edge, pointing up
+            int tip = Math.max(hole[1] + hole[3], y - depth);
+            return new int[] {cx - half, y + 1, cx + half, y + 1, cx, tip};
+        }
+        if (y + h <= hole[1]) {
+            int tip = Math.min(hole[1], y + h + depth);
+            return new int[] {cx - half, y + h - 1, cx + half, y + h - 1, cx, tip};
+        }
+        return null;
+    }
+
+    // the four corners outside a rounded rectangle of radius r, each as the corner and the two
+    // points where the curve leaves the edges: {cornerX, cornerY, x1, y1, x2, y2}
+    private static int[][] roundedCorners(int[] b, int r) {
+        int x0 = b[0];
+        int y0 = b[1];
+        int x1 = b[0] + b[2];
+        int y1 = b[1] + b[3];
+        return new int[][] {
+            {x0, y0, x0 + r, y0, x0, y0 + r},
+            {x1, y0, x1, y0 + r, x1 - r, y0},
+            {x1, y1, x1 - r, y1, x1, y1 - r},
+            {x0, y1, x0, y1 - r, x0 + r, y1},
+        };
     }
 
     /// A rectangle less two holes, as rectangles that cover what is left exactly once.

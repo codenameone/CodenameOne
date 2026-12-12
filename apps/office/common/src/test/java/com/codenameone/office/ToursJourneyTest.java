@@ -208,6 +208,7 @@ public class ToursJourneyTest {
         assertEquals(0, p[0].getIndex());
         assertEquals("One", ((com.codename1.ui.Label) byName("tour.title")).getText());
         shot("engine-step-one");
+        spotlight(f, p[0]);
         clickNamed("tour.next");
         assertEquals(2, p[0].getIndex(), "the step with no target is passed over");
         assertEquals(1, p[0].getSkipped());
@@ -315,6 +316,44 @@ public class ToursJourneyTest {
         assertNotNull(p, "Take the tour starts it");
         assertTrue(p.isShowing());
         escape();
+    }
+
+    // Keynote's coach mark: the whole window dimmed, the title bar too; the target left
+    // bright inside a rounded hole; and the callout pointing at it with an arrow in its own
+    // colour, its rounded corners dimmed like the rest rather than left as white squares
+    private static void spotlight(Form f, TourPlayer p) {
+        final int w = Display.getInstance().getDisplayWidth();
+        int[] px = UserInput.snapshot();
+        Component target = p.getTarget();
+        Component callout = byName(TourPlayer.CALLOUT);
+        assertNotNull(callout);
+        int pad = Display.getInstance().convertToPixels(1);
+        int hx = target.getAbsoluteX() - pad;
+        int hy = target.getAbsoluteY() - pad;
+        // the title bar is the form's: dimmed like the rest of the window
+        Component titleArea = f.getTitleArea();
+        int tx = titleArea.getAbsoluteX() + titleArea.getWidth() - 4;
+        int ty = titleArea.getAbsoluteY() + titleArea.getHeight() / 2;
+        assertTrue(lum(px[ty * w + tx]) < 200, "the title bar is dimmed: " + Integer.toHexString(px[ty * w + tx]));
+        // the very corner of the hole is outside its rounding, so dimmed (where it is on screen)
+        assertTrue(hx < 0 || hy < 0 || lum(px[(hy + 1) * w + hx + 1]) < lum(px[(target.getAbsoluteY() + target.getHeight() / 2) * w
+                + target.getAbsoluteX() + 4]), "the hole is rounded");
+        int[] a = TourPlayer.arrow(callout.getAbsoluteX(), callout.getAbsoluteY(), callout.getWidth(),
+                callout.getHeight(), new int[] {hx, hy, target.getWidth() + 2 * pad, target.getHeight() + 2 * pad},
+                Display.getInstance().convertToPixels(1.5f), Display.getInstance().convertToPixels(2.5f));
+        assertNotNull(a, "the callout faces its target");
+        int ay = (a[1] + a[5]) / 2;
+        int bg = callout.getStyle().getBgColor() & 0xffffff;
+        assertEquals(Integer.toHexString(bg), Integer.toHexString(px[ay * w + a[4]] & 0xffffff),
+                "an arrow in the callout's colour points at the target");
+        int cx = callout.getAbsoluteX();
+        int cy = callout.getAbsoluteY() + callout.getHeight() - 1;
+        assertTrue(lum(px[cy * w + cx]) < 200, "the callout's rounded corner is not a white square: "
+                + Integer.toHexString(px[cy * w + cx]));
+    }
+
+    private static int lum(int p) {
+        return (((p >> 16) & 0xff) + ((p >> 8) & 0xff) + (p & 0xff)) / 3;
     }
 
     private static void shot(String name) throws Exception {
