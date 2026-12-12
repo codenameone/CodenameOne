@@ -5,6 +5,30 @@
        "parameters" key: it always does for a method or constructor, including
        one that takes none, and never does for a field. */ -}}
 <code class="cn1-api-signature">
+  {{- if .python -}}
+  {{- /* The Python reference (doclet --audience python): the same member as
+         Python code calls it. A constructor is the class called as a
+         function; an instance method shows self, as Python declares it. */ -}}
+  {{- with .modifiers }}<span class="cn1-api-mod">{{ . }}</span> {{ end -}}
+  {{- if isset . "parameters" -}}
+    {{- if .returnType }}<span class="cn1-api-mod">def</span> {{ end -}}
+    <span class="cn1-api-name">{{ .name }}</span><span class="cn1-api-punct">(</span>
+    {{- $first := true -}}
+    {{- if and .returnType (ne .modifiers "@staticmethod") }}<span class="cn1-api-arg">self</span>{{ $first = false }}{{ end -}}
+    {{- range .parameters -}}
+      {{- if .type.label -}}
+        {{- if not $first }}<span class="cn1-api-punct">, </span>{{ end }}{{ $first = false -}}
+        <span class="cn1-api-arg">{{ .name }}</span><span class="cn1-api-punct">: </span>{{ partial "javadoc/type-ref.html" .type }}
+      {{- end -}}
+    {{- end -}}
+    <span class="cn1-api-punct">)</span>
+    {{- with .returnType }}<span class="cn1-api-punct"> -&gt; </span>{{ partial "javadoc/type-ref.html" . }}{{ end -}}
+  {{- else -}}
+    <span class="cn1-api-name">{{ .name }}</span>
+    {{- with .fieldType }}<span class="cn1-api-punct">: </span>{{ partial "javadoc/type-ref.html" . }}{{ end -}}
+    {{- with .constant }}<span class="cn1-api-punct"> = </span><span class="cn1-api-const">{{ . }}</span>{{ end -}}
+  {{- end -}}
+  {{- else -}}
   {{- with .modifiers }}<span class="cn1-api-mod">{{ . }}</span> {{ end -}}
   {{- if isset . "parameters" -}}
     {{- with .typeParameters }}<span class="cn1-api-mod">{{ . }}</span> {{ end -}}
@@ -26,5 +50,6 @@
     {{- with .fieldType }}{{ partial "javadoc/type-ref.html" . }} {{ end -}}
     <span class="cn1-api-name">{{ .name }}</span>
     {{- with .constant }}<span class="cn1-api-punct"> = </span><span class="cn1-api-const">{{ . }}</span>{{ end -}}
+  {{- end -}}
   {{- end -}}
 </code>

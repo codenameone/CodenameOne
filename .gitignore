@@ -126,6 +126,9 @@ dependency-reduced-pom.xml
 # The backend API reference, generated beside it the same way.
 /docs/website/content/backend/
 /docs/website/static/backend-javadoc-search.json
+# The Python API reference (doclet --audience python plus the bundled modules).
+/docs/website/content/python/api/
+/docs/website/static/python/api-search.json
 # Left behind by the previous integration, which copied the whole standard
 # doclet tree into static/ and served it through a scoping script.
 /docs/website/static/javadoc/

@@ -298,6 +298,37 @@ build_javadocs_for_site() {
     grep -rlE '"audience": "client"' "${backend_content_dir}" | head >&2
     exit 1
   fi
+
+  # The Python reference: the client sources again, rendered as Python code
+  # calls them (java.-prefixed imports, Python types). It lives under /python/,
+  # the Python track of the site, and has its own search index so a Python
+  # reader's search never lists Java signatures.
+  local python_content_dir="${WEBSITE_DIR}/content/python/api"
+  rm -rf "${python_content_dir}"
+  mkdir -p "${python_content_dir}" "${WEBSITE_DIR}/static/python"
+  echo "Generating Hugo Python API content..." >&2
+  "${javadoc_bin}" \
+    -doclet com.codename1.doclet.hugo.HugoDoclet \
+    -docletpath "${doclet_classes}" \
+    --release 8 \
+    -d "${python_content_dir}" \
+    --search-index "${WEBSITE_DIR}/static/python/api-search.json" \
+    --audience python \
+    --url-root /python/api/ \
+    -sourcepath "${temp_sources}:${REPO_ROOT}/Ports/CLDC11/src" \
+    -quiet \
+    -protected \
+    "@${sources_argfile}"
+  if [ ! -f "${python_content_dir}/com/codename1/ui/Component.md" ]; then
+    echo "Hugo Python API generation produced no com.codename1.ui content; aborting." >&2
+    exit 1
+  fi
+  # The other half of the Python reference: the Python packages and standard
+  # library modules the translator bundles, appended to the same search index.
+  python3 "${REPO_ROOT}/scripts/website/generate_python_module_docs.py" \
+    "${REPO_ROOT}/maven/python-transpiler/src/main/resources/com/codename1/python" \
+    "${python_content_dir}" \
+    "${WEBSITE_DIR}/static/python/api-search.json"
   # And the client reference must not have picked up a server class.
   if [ -e "${content_dir}/com/codename1/backend" ]; then
     echo "Hugo client API generation documented com.codename1.backend; it belongs to the backend reference." >&2
