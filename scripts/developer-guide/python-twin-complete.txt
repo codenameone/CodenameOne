@@ -7,3 +7,7 @@ graphics.asciidoc
 Animations.asciidoc
 The-Components-Of-Codename-One.asciidoc
 io.asciidoc
+Miscellaneous-Features.asciidoc
+security.asciidoc
+Advanced-Topics-Under-The-Hood.asciidoc
+Ai-And-Speech.asciidoc
