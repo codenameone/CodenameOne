@@ -28,6 +28,10 @@ if [ $# -gt 0 ]; then
 else
   cp "$SNIPPETS"/*.py "$WORK/src/developer_guide/snippets/"
 fi
+if LC_ALL=C grep -n '[^[:print:][:space:]]' "$WORK"/src/developer_guide/snippets/*.py >&2; then
+  echo "FAILED: twins must be ASCII; write \\uXXXX escapes" >&2
+  exit 1
+fi
 CP="${CORE}:${RUNTIME}"
 java -cp "${TRANSPILER}" com.codename1.python.transpiler.api.Main -cp "$CP" "$WORK/src" "$WORK/java"
 find "$WORK/java" -name '*.java' > "$WORK/sources.txt"

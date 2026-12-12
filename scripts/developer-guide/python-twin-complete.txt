@@ -1,2 +1,7 @@
 # Chapters whose every Java snippet has a Python twin. A chapter here that
 # loses one fails python-twin-coverage.py.
+basics.asciidoc
+Events.asciidoc
+The-EDT---Event-Dispatch-Thread.asciidoc
+graphics.asciidoc
+Animations.asciidoc

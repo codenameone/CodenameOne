@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / "docs/developer-guide"
 SNIPPETS = ROOT / "docs/demos/common/src/main/python/developer_guide/snippets"
 COMPLETE = Path(__file__).with_name("python-twin-complete.txt")
+# Snippets with no Python form, each with its reason (a Python class cannot
+# extend a Java class, for one): the guide shows them as Java on purpose.
+JAVA_ONLY = Path(__file__).with_name("python-twin-java-only.txt")
 INCLUDE = re.compile(r"^include::([^\[]+\.java)\[tag=([^,\]]+)")
 CALLOUT = re.compile(r"<(\d+)>\s*$")
 
@@ -74,6 +77,8 @@ def main(argv):
     complete = set()
     if COMPLETE.exists():
         complete = {l.strip() for l in COMPLETE.read_text().splitlines() if l.strip() and not l.startswith("#")}
+    java_only = {l.split()[0] for l in JAVA_ONLY.read_text().splitlines()
+                 if l.strip() and not l.startswith("#")} if JAVA_ONLY.exists() else set()
     total = ported = 0
     failures = []
     gated = java_only_chapters()
@@ -86,6 +91,8 @@ def main(argv):
         missing = []
         for tag, body in tags:
             twin = SNIPPETS / (tag.replace("-", "_") + ".py")
+            if tag in java_only:
+                continue
             if not twin.exists():
                 missing.append(tag)
                 continue

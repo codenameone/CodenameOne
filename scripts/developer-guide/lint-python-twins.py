@@ -28,6 +28,9 @@ HEADER = re.compile(r"^(?:public\s+)?(?:abstract\s+|final\s+|static\s+|sealed\s+
                     r"(?:\s+extends\s+([\w.$<>, ?]+?))?(?:\s+implements\s+([\w.$<>, ?]+?))?\s*\{")
 
 
+BINARY = {}
+
+
 def classes_in(jars):
     names = set()
     for jar in jars:
@@ -35,12 +38,14 @@ def classes_in(jars):
             for n in z.namelist():
                 if n.endswith(".class"):
                     # Nested classes are named the way Python imports them: Outer.Inner.
-                    names.add(n[:-6].replace("/", ".").replace("$", "."))
+                    dotted = n[:-6].replace("/", ".").replace("$", ".")
+                    names.add(dotted)
+                    BINARY[dotted] = n[:-6].replace("/", ".")
     return names
 
 
 def javap(classpath, classes):
-    out = subprocess.run(["javap", "-public", "-cp", classpath] + sorted(classes),
+    out = subprocess.run(["javap", "-public", "-cp", classpath] + sorted(BINARY.get(c, c) for c in classes),
                          capture_output=True, text=True).stdout
     members, supers, current = {}, {}, None
     for line in out.splitlines():
@@ -81,8 +86,10 @@ def main(argv):
     # packages the twins use is enough to know a camelCase name is real.
     packages = {c.rsplit(".", 1)[0] for c in wanted}
     known_all = set()
-    extra = {c for c in available if c.rsplit(".", 1)[0] in packages and "." in c}
-    all_members, all_supers = javap(classpath, {c for c in extra if c.count(".") == c.rsplit(".", 1)[0].count(".") + 1})
+    extra = {c for c in available if BINARY.get(c, c).rsplit(".", 1)[0] in packages}
+    # Nested classes too: GroupLayout.SequentialGroup's members are reached
+    # through instances the twin never imports.
+    all_members, all_supers = javap(classpath, {c for c in extra if not re.search(r"\.\d", c)})
     members.update({k: v for k, v in all_members.items() if k not in members})
     supers.update({k: v for k, v in all_supers.items() if k not in supers})
     for names in members.values():

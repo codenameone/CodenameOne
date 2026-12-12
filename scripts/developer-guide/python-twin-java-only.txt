@@ -1,0 +1,21 @@
+# <tag> <reason>: snippets the Python guide shows as Java on purpose.
+graphics-java-001 subclasses a Java class
+graphics-java-007 subclasses a Java class
+graphics-java-012 subclasses a Java class
+graphics-java-026 subclasses a Java class
+graphics-java-027 subclasses a Java class
+graphics-java-052 subclasses a Java class
+graphics-java-053 subclasses a Java class
+graphics-java-054 subclasses a Java class
+graphics-java-062 subclasses a Java class
+graphics-java-063 subclasses a Java class
+graphics-java-064 subclasses a Java class
+graphics-java-065 subclasses a Java class
+lowLevelAnimate subclasses a Java class
+events-java-007 subclasses a Java class
+events-java-009 subclasses a Java class
+events-java-014 subclasses a Java class
+graphics-java-060 java.util.Calendar is not on the twin class path
+graphics-java-061 java.util.Calendar is not on the twin class path
+graphics-java-070 declares a Java interface
+animations-java-002 declares a Java interface
