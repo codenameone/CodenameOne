@@ -29,7 +29,6 @@ import com.codename1.messaging.Participant;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Command;
-import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
@@ -138,7 +137,7 @@ public final class SupportLauncher {
     /// it from each form that should offer support, before or after showing
     /// the form.
     public SupportLauncher install(Form f) {
-        if (f == form) {
+        if (f == form) { // NOPMD CompareObjectsWithEquals - the same form instance
             return this;
         }
         if (open) {
