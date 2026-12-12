@@ -419,6 +419,38 @@ public class SlideShow extends Container {
         tickRecording(0);
     }
 
+    /// Plays the recorded narration from the slide on screen, as Keynote does when a show
+    /// with a recording is played from a later slide: the recording is joined at the moment
+    /// it first arrived on this slide, and the narration plays from that point on. A slide
+    /// the recording never reached plays nothing.
+    ///
+    /// #### Returns
+    ///
+    /// true when the narration is playing
+    public boolean playRecordingFromCurrentSlide() {
+        Recording r = presentation.getRecording();
+        stopRecording();
+        if (r == null) {
+            return false;
+        }
+        int found = -1;
+        for (int i = 0; i < r.steps() && found < 0; i++) {
+            if (presentation.indexOf(r.stepSlide(i)) == index) {
+                found = i;
+            }
+        }
+        if (found < 0) {
+            return false;
+        }
+        long at = r.stepAt(found);
+        recording = r;
+        recordingStartedAt = AnimationTime.now() - at;
+        recordingStep = found - 1;
+        narrationSegment = -1;
+        tickRecording(at);
+        return recording != null;
+    }
+
     /// Stops a recorded narration that is playing, leaving the show where it is.
     public void stopRecording() {
         recording = null;

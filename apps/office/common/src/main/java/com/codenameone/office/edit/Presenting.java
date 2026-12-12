@@ -69,7 +69,7 @@ public final class Presenting {
     // the key help sheet of a show with no presenter display
     private Container help;
     // the slide number being typed, for number + Return
-    private final StringBuilder jumpDigits = new StringBuilder();
+    private String jumpDigits = "";
     private com.codename1.ui.Label jumpLabel;
     private Window audienceWindow;
     private Window presenterWindow;
@@ -150,12 +150,15 @@ public final class Presenting {
             s.goTo(Math.min(from, model.getPresentation().slides.size() - 1));
         }
         p.open(rehearse);
-        if (!rehearse && s.hasRecording() && s.getSlideIndex() == first) {
-            // Keynote's "Play Recording": a deck with a narration recorded over it plays it,
-            // but only a show that starts where the recording does. The recording replays
-            // its own first step, which is the first slide, so playing it from slide 3 put
-            // Play back on slide 1 -- Play is the current slide, Play from Start the first.
-            s.playRecording();
+        if (!rehearse && s.hasRecording()) {
+            // Keynote's "Play Recording": a deck with a narration recorded over it plays it.
+            // From the first slide the recording plays from its start; from a later slide it
+            // is joined where it reached that slide, so Play does not jump back to slide 1.
+            if (s.getSlideIndex() == first) {
+                s.playRecording();
+            } else {
+                s.playRecordingFromCurrentSlide();
+            }
         }
         p.refreshBar();
         return p;
@@ -491,26 +494,26 @@ public final class Presenting {
             return true;
         }
         if (k >= '0' && k <= '9') {
-            jumpDigits.append((char) k);
+            jumpDigits = jumpDigits + (char) k;
             showJump();
             return true;
         }
         if (jumpDigits.length() > 0) {
             if (k == 10 || k == 13) {
-                int n = Integer.parseInt(jumpDigits.toString());
-                jumpDigits.setLength(0);
+                int n = Integer.parseInt(jumpDigits);
+                jumpDigits = "";
                 showJump();
                 int count = show.getPresentation().slides.size();
                 show.goTo(Math.max(0, Math.min(count, n) - 1));
                 return true;
             }
             if (k == 8 || k == 127) {
-                jumpDigits.setLength(jumpDigits.length() - 1);
+                jumpDigits = jumpDigits.substring(0, jumpDigits.length() - 1);
                 showJump();
                 return true;
             }
             if (k == 27) {
-                jumpDigits.setLength(0);
+                jumpDigits = "";
                 showJump();
                 return true;
             }
@@ -553,7 +556,7 @@ public final class Presenting {
     }
 
     private void showJump() {
-        String d = jumpDigits.length() == 0 ? null : jumpDigits.toString();
+        String d = jumpDigits.length() == 0 ? null : jumpDigits;
         if (presenterView != null) {
             presenterView.setJump(d);
         }

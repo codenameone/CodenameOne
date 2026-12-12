@@ -212,6 +212,9 @@ public class PresenterDisplayTest {
         Presenting p = Presenting.active();
         assertNotNull(p, "Play started the show");
         assertEquals(1, p.getShow().getSlideIndex(), "Play starts on the slide being edited");
+        // Keynote joins the recording where it reached this slide, rather than going back
+        assertTrue(p.getShow().isPlayingRecording(), "the narration plays from the slide's moment");
+        assertEquals(1, p.getShow().getSlideIndex(), "and the show stays on the slide played from");
         UserInput.onEdt(() -> p.exit());
         UserInput.settle();
 

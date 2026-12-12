@@ -246,6 +246,11 @@ public class CN1CefBrowser extends CefBrowser_N {
         component_ = componentFactory.createComponent(new ComponentDelegate() {
             @Override
             public void boundsChanged(int x, int y, int w, int h) {
+                // An empty view rect is CEF issue #1437 again: a peer laid out at 0x0 (a
+                // CardLayout card before it is shown) reached libcef as a 0x0 resize and a
+                // release-build CHECK took the whole JVM down with SIGTRAP. Keep it 1x1.
+                w = Math.max(1, w);
+                h = Math.max(1, h);
                 if (browser_rect_.getX() == x && browser_rect_.getY() == y && browser_rect_.getWidth() == w && browser_rect_.getHeight() == h) {
                     return;
                 }
@@ -263,7 +268,7 @@ public class CN1CefBrowser extends CefBrowser_N {
 
             @Override
             public void wasResized(int width, int height) {
-                CN1CefBrowser.this.wasResized(width, height);
+                CN1CefBrowser.this.wasResized(Math.max(1, width), Math.max(1, height));
             }
 
             @Override

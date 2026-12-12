@@ -131,6 +131,41 @@ class SlideShowRecordingTest extends UITestBase {
     }
 
     @Test
+    void playingFromALaterSlideJoinsTheRecordingThere() {
+        Slide a = new Slide("a");
+        Slide b = new Slide("b");
+        Slide c = new Slide("c");
+        Slide d = new Slide("d");
+        List<Slide> l = new ArrayList<Slide>();
+        l.add(a);
+        l.add(b);
+        l.add(c);
+        l.add(d);
+        Recording r = new Recording(10000);
+        r.addStep(0, "a", 0);
+        r.addStep(3000, "b", 0);
+        r.addStep(7000, "c", 0);
+        Presentation p = new Presentation(960, 540, l, null, null, 1, null).withRecording(r);
+        SlideShow show = new SlideShow(p);
+        show.goTo(1);
+        assertTrue(show.playRecordingFromCurrentSlide(), "slide 2 was recorded, so it plays");
+        assertTrue(show.isPlayingRecording());
+        assertEquals(1, show.getSlideIndex(), "joining the recording does not go back to slide 1");
+        show.tickRecording(6999);
+        assertEquals(1, show.getSlideIndex());
+        show.tickRecording(7000);
+        assertEquals(2, show.getSlideIndex(), "the recording goes on from where it was joined");
+        show.goTo(3);
+        assertFalse(show.playRecordingFromCurrentSlide(), "a slide the recording never reached");
+        assertFalse(show.isPlayingRecording());
+        assertEquals(3, show.getSlideIndex());
+        show.goTo(0);
+        assertTrue(show.playRecordingFromCurrentSlide(), "the first slide plays from the start");
+        show.tickRecording(3000);
+        assertEquals(1, show.getSlideIndex());
+    }
+
+    @Test
     void deckWithoutRecordingHasNone() {
         Presentation p = new Presentation();
         assertNull(p.getRecording());
