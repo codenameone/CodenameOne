@@ -58,7 +58,7 @@ public final class Tls {
         throw new IllegalStateException(UNSUPPORTED);
     }
 
-    static int step(long session) {
+    static int step(long session, long budgetMillis) {
         return 0;
     }
 
@@ -78,6 +78,16 @@ public final class Tls {
     }
 
     static int read(long session, byte[] buffer, int offset, int length) throws IOException {
+        throw new IOException(UNSUPPORTED);
+    }
+
+    static final int WOULD_BLOCK = -4;
+
+    static int writeNow(long session, byte[] buffer, int offset, int length) throws IOException {
+        throw new IOException(UNSUPPORTED);
+    }
+
+    static int readNow(long session, byte[] buffer, int offset, int length) throws IOException {
         throw new IOException(UNSUPPORTED);
     }
 

@@ -358,15 +358,17 @@ JAVA_LONG com_codename1_backend_Tls_beginImpl___long_int_R_long(CODENAME_ONE_THR
 #endif
 }
 
-JAVA_INT com_codename1_backend_Tls_stepImpl___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle) {
+JAVA_INT com_codename1_backend_Tls_stepImpl___long_long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_LONG budgetMillis) {
 #ifndef _WIN32
     SSL* ssl = (SSL*)(intptr_t)handle;
     int fd;
     /* A write that would block is the server's own flight not fitting the send
        buffer, which drains on the network's schedule rather than the client's
        whim -- so it is waited for here, briefly, rather than parked on a poller
-       that only watches for reads. */
-    long long writeDeadline = cn1TlsNowMillis() + 2000;
+       that only watches for reads. The flight is a few KB and the send buffer is
+       empty on a fresh socket, so this is in practice never reached; it is
+       bounded by the handshake's own remaining budget, never past it. */
+    long long writeDeadline = cn1TlsNowMillis() + (budgetMillis < 2000 ? budgetMillis : 2000);
     if(ssl == NULL) {
         return 0;
     }
@@ -600,6 +602,70 @@ JAVA_INT com_codename1_backend_Tls_readImpl___long_byte_1ARRAY_int_int_R_int(COD
 #endif
 }
 
+/* One read that never waits for the peer: -4 when OpenSSL holds no complete
+   record (WANT_READ), otherwise as readImpl. A pool-mode worker reads with this,
+   so a client that sends half a TLS record -- a slow link, or an attacker --
+   leaves the connection in the reactor instead of holding the worker until the
+   socket timeout. WANT_WRITE (renegotiation, or a peer not draining) is waited
+   for briefly, as stepImpl does, since it is the network's pace, not the peer's. */
+JAVA_INT com_codename1_backend_Tls_readNowImpl___long_byte_1ARRAY_int_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_OBJECT buffer, JAVA_INT offset, JAVA_INT length) {
+#ifndef _WIN32
+    SSL* ssl = (SSL*)(intptr_t)handle;
+    JAVA_ARRAY_BYTE* data;
+    pthread_mutex_t* lock;
+    int fd;
+    int n;
+    int err;
+    long long writeDeadline = cn1TlsNowMillis() + 2000;
+    if(ssl == NULL || buffer == JAVA_NULL) {
+        return -2;
+    }
+    lock = cn1TlsLockOf(ssl);
+    fd = SSL_get_fd(ssl);
+    for(;;) {
+        CN1_YIELD_THREAD;
+        data = (JAVA_ARRAY_BYTE*)CN1_ARRAY_DATA(buffer);
+        if(lock != NULL) {
+            pthread_mutex_lock(lock);
+        }
+        ERR_clear_error();
+        n = SSL_read(ssl, &data[offset], length);
+        err = n > 0 ? SSL_ERROR_NONE : SSL_get_error(ssl, n);
+        ERR_clear_error();
+        if(lock != NULL) {
+            pthread_mutex_unlock(lock);
+        }
+        CN1_RESUME_THREAD;
+        if(n > 0) {
+            return (JAVA_INT)n;
+        }
+        if(err == SSL_ERROR_WANT_READ) {
+            return -4;
+        }
+        if(err == SSL_ERROR_WANT_WRITE) {
+            long long remaining = writeDeadline - cn1TlsNowMillis();
+            int polled;
+            if(remaining <= 0) {
+                return -2;
+            }
+            CN1_YIELD_THREAD;
+            polled = cn1BackendAwaitFd(fd, 2, cn1BackendDeadline(remaining));
+            CN1_RESUME_THREAD;
+            if(polled <= 0) {
+                return -2;
+            }
+            continue;
+        }
+        if(err == SSL_ERROR_SYSCALL && n == 0) {
+            return -1;
+        }
+        return err == SSL_ERROR_ZERO_RETURN ? -1 : -2;
+    }
+#else
+    return com_codename1_backend_Tls_readImpl___long_byte_1ARRAY_int_int_R_int(CN1_THREAD_STATE_PASS_ARG handle, buffer, offset, length);
+#endif
+}
+
 /* The whole length, -1 on error, or -3 when the socket's send deadline passed. */
 JAVA_INT com_codename1_backend_Tls_writeImpl___long_byte_1ARRAY_int_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_OBJECT buffer, JAVA_INT offset, JAVA_INT length) {
     SSL* ssl = (SSL*)(intptr_t)handle;
@@ -666,6 +732,54 @@ JAVA_INT com_codename1_backend_Tls_writeImpl___long_byte_1ARRAY_int_int_R_int(CO
     }
     CN1_RESUME_THREAD;
     return written;
+#endif
+}
+
+/* Writes what the socket takes right now, one record (16 KB) per SSL_write,
+   and returns the plaintext count -- 0 when nothing more fits -- or -1. On
+   WANT_WRITE OpenSSL keeps the record it already built; the caller's next call
+   starts at the same offset with the same remaining length, so the retry
+   repeats that SSL_write exactly, as OpenSSL requires (the buffer may move:
+   SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER). */
+JAVA_INT com_codename1_backend_Tls_writeNowImpl___long_byte_1ARRAY_int_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_OBJECT buffer, JAVA_INT offset, JAVA_INT length) {
+#ifndef _WIN32
+    SSL* ssl = (SSL*)(intptr_t)handle;
+    JAVA_ARRAY_BYTE* data;
+    JAVA_INT written = 0;
+    pthread_mutex_t* lock;
+    if(ssl == NULL || buffer == JAVA_NULL) {
+        return -1;
+    }
+    lock = cn1TlsLockOf(ssl);
+    while(written < length) {
+        int n;
+        int err;
+        int piece = length - written > 16384 ? 16384 : length - written;
+        CN1_YIELD_THREAD;
+        data = (JAVA_ARRAY_BYTE*)CN1_ARRAY_DATA(buffer);
+        if(lock != NULL) {
+            pthread_mutex_lock(lock);
+        }
+        ERR_clear_error();
+        n = SSL_write(ssl, &data[offset + written], piece);
+        err = n > 0 ? SSL_ERROR_NONE : SSL_get_error(ssl, n);
+        ERR_clear_error();
+        if(lock != NULL) {
+            pthread_mutex_unlock(lock);
+        }
+        CN1_RESUME_THREAD;
+        if(n > 0) {
+            written += (JAVA_INT)n;
+            continue;
+        }
+        if(err == SSL_ERROR_WANT_WRITE || err == SSL_ERROR_WANT_READ) {
+            break;
+        }
+        return -1;
+    }
+    return written;
+#else
+    return com_codename1_backend_Tls_writeImpl___long_byte_1ARRAY_int_int_R_int(CN1_THREAD_STATE_PASS_ARG handle, buffer, offset, length);
 #endif
 }
 

@@ -94,12 +94,12 @@ public final class Tls {
     /// Advances a handshake [#begin] started: 1 done, 2 waiting for the client
     /// (park until readable and call again), 0 failed. A session that is not
     /// finished is released with [#closeSession].
-    static int step(long session) {
-        return session == 0 ? 0 : stepImpl(session);
+    static int step(long session, long budgetMillis) {
+        return session == 0 ? 0 : stepImpl(session, budgetMillis);
     }
 
     private static native long beginImpl(long context, int fd);
-    private static native int stepImpl(long session);
+    private static native int stepImpl(long session, long budgetMillis);
 
     /// Asks every client for a certificate. `mode` 1 asks, 2 also refuses a
     /// client that sends none. The handshake accepts any certificate, a
@@ -147,6 +147,30 @@ public final class Tls {
         }
         if (n < -1) {
             throw new IOException("TLS read failed");
+        }
+        return n;
+    }
+
+    /// One read that never waits for the peer: WOULD_BLOCK when no complete
+    /// record has arrived. Pool-mode workers read with this so half a record
+    /// leaves the connection in the reactor instead of holding a thread.
+    static final int WOULD_BLOCK = -4;
+
+    static int readNow(long session, byte[] buffer, int offset, int length) throws IOException {
+        checkRange(buffer, offset, length);
+        int n = readNowImpl(session, buffer, offset, length);
+        if (n == WOULD_BLOCK || n >= -1) {
+            return n;
+        }
+        throw new IOException("TLS read failed");
+    }
+
+    /// Writes what the socket takes now (see writeNowImpl); 0 when nothing fits.
+    static int writeNow(long session, byte[] buffer, int offset, int length) throws IOException {
+        checkRange(buffer, offset, length);
+        int n = writeNowImpl(session, buffer, offset, length);
+        if (n < 0) {
+            throw new IOException("TLS write failed");
         }
         return n;
     }
@@ -206,6 +230,8 @@ public final class Tls {
     }
 
     private static native int readImpl(long session, byte[] buffer, int offset, int length);
+    private static native int readNowImpl(long session, byte[] buffer, int offset, int length);
+    private static native int writeNowImpl(long session, byte[] buffer, int offset, int length);
     private static native int writeImpl(long session, byte[] buffer, int offset, int length);
     private static native void closeImpl(long session);
 }
