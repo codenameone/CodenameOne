@@ -64,7 +64,7 @@
                     </button>
                     <ul class="sub-menu">
                         {{- range .Children }}
-                        <li>
+                        <li{{ with .Params.track }} data-cn1-lang-show="{{ . }}"{{ if eq . "python" }} hidden{{ end }}{{ end }}>
                             <a href="{{ .URL }}">
                                 <span>{{- .Name -}}</span>
                             </a>
@@ -86,6 +86,9 @@
                 {{- end }}
                 {{- end }}
             </ul>
+        </div>
+        <div class="cn1-lang-switch" role="group" aria-label="Language">
+            <a href="/java/" data-cn1-lang="java">Java</a><a href="/python/" data-cn1-lang="python">Python</a>
         </div>
         <div class="cn1-theme-controls">
             <button class="cn1-theme-toggle-btn" type="button" data-cn1-theme-toggle accesskey="t" aria-label="Switch color theme">

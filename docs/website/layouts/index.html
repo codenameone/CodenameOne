@@ -3,19 +3,28 @@
   <section class="cn1-v2-hero">
     <div class="cn1-v2-hero__copy">
       <p class="cn1-eyebrow">100% native. Fast.</p>
-      <h1>Full-stack Java.<br><span>Compiled to native.</span></h1>
+      <h1>One codebase.<br><span>Compiled to native.</span></h1>
       <p class="cn1-v2-hero__lead">
-        Share Java from UI to server. Build native apps for phones and desktops, plus JavaScript for the web. Open source and free.
+        Write your app in Java, Kotlin or Python. Build native apps for phones and desktops, plus JavaScript for the web, with a backend in the same language. Open source and free.
       </p>
+      <div class="cn1-lang-choice" role="group" aria-label="Choose your language">
+        <a class="cn1-lang-choice__card" href="/java/" data-cn1-lang="java" data-cn1-conversion="home-lang-java">
+          <strong>Java &amp; Kotlin</strong>
+          <span>Maven or Gradle, any JVM IDE.</span>
+        </a>
+        <a class="cn1-lang-choice__card" href="/python/" data-cn1-lang="python" data-cn1-conversion="home-lang-python">
+          <strong>Python</strong>
+          <span><code>pip install codenameone</code>, a <code>pyproject.toml</code> and your editor.</span>
+        </a>
+      </div>
       <div class="cn1-action-row">
-        {{ partial "cn1-cta.html" (dict "label" "Create a Java project" "href" "/initializr/" "event" "home-primary-project") }}
         {{ partial "cn1-cta.html" (dict "label" "Try it in your browser" "href" "https://cloud.codenameone.com/ide/" "event" "home-primary-browser-ide" "variant" "secondary" "external" true) }}
         {{ partial "cn1-cta.html" (dict "label" "View source on GitHub" "href" "https://github.com/codenameone/CodenameOne?utm_source=codenameone&utm_medium=website&utm_campaign=homepage&utm_content=source" "event" "home-source" "variant" "secondary" "external" true) }}
       </div>
       <p class="cn1-v2-hero__note">GPLv2 with the Classpath Exception. Free for commercial use. No royalties.</p>
     </div>
-    <div class="cn1-v2-hero__product" aria-label="Java source and real Codename One runtime captures">
-      <div class="cn1-code-window">
+    <div class="cn1-v2-hero__product" aria-label="Application source and real Codename One runtime captures">
+      <div class="cn1-code-window" data-cn1-lang-show="java">
         <div class="cn1-code-window__bar"><span></span><span></span><span></span><strong>Main.java</strong></div>
         <pre><code><span class="cn1-code-keyword">Form</span> app = <span class="cn1-code-keyword">new</span> Form(
     <span class="cn1-code-string">"Explore"</span>, <span class="cn1-code-keyword">new</span> BorderLayout()
@@ -24,6 +33,16 @@
 app.add(CENTER, buildContent());
 app.add(SOUTH, buildTabs());
 app.show();</code></pre>
+      </div>
+      <div class="cn1-code-window" data-cn1-lang-show="python" hidden>
+        <div class="cn1-code-window__bar"><span></span><span></span><span></span><strong>main.py</strong></div>
+        <pre><code><span class="cn1-code-keyword">from</span> java.com.codename1.ui <span class="cn1-code-keyword">import</span> Form
+<span class="cn1-code-keyword">from</span> java.com.codename1.ui.layouts <span class="cn1-code-keyword">import</span> BorderLayout
+
+app = Form(<span class="cn1-code-string">"Explore"</span>, BorderLayout())
+app.add(BorderLayout.CENTER, build_content())
+app.add(BorderLayout.SOUTH, build_tabs())
+app.show()</code></pre>
       </div>
       <a class="cn1-runtime-proof" href="/blog/ios27-glass-from-measurements/" data-cn1-conversion="home-ui-proof" aria-label="See the iOS 27 tab animation comparison">
         <div class="cn1-runtime-proof__comparison cn1-runtime-proof__comparison--ios27">

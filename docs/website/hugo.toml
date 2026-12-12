@@ -77,18 +77,21 @@ weight = 20
 parent = "docs"
 name = "Getting Started"
 url = "/getting-started/"
+params = { track = "java" }
 weight = 21
 
 [[menu.main]]
 parent = "docs"
 name = "Developer Guide HTML"
 url = "/developer-guide/"
+params = { track = "java" }
 weight = 22
 
 [[menu.main]]
 parent = "docs"
 name = "Developer Guide PDF"
 url = "/files/developer-guide.pdf"
+params = { track = "java" }
 weight = 23
 
 # Two references, one per audience: the framework an app is built on, and the
@@ -98,19 +101,52 @@ weight = 23
 parent = "docs"
 name = "Client API Reference"
 url = "/javadoc/"
+params = { track = "java" }
 weight = 24
 
 [[menu.main]]
 parent = "docs"
 name = "Backend API Reference"
 url = "/backend/javadoc/"
+params = { track = "java" }
 weight = 25
 
 [[menu.main]]
 parent = "docs"
 name = "How Do I?"
 url = "/how-do-i/"
+params = { track = "java" }
 weight = 26
+
+# Python track: shown instead of the Java entries above when the reader's
+# track is Python (assets/js/cn1-lang.js). No root URL moves for this.
+[[menu.main]]
+parent = "docs"
+name = "Getting Started"
+url = "/python/getting-started/"
+weight = 21
+params = { track = "python" }
+
+[[menu.main]]
+parent = "docs"
+name = "Developer Guide HTML"
+url = "/python/developer-guide/"
+weight = 22
+params = { track = "python" }
+
+[[menu.main]]
+parent = "docs"
+name = "Developer Guide PDF"
+url = "/files/developer-guide-python.pdf"
+weight = 23
+params = { track = "python" }
+
+[[menu.main]]
+parent = "docs"
+name = "API Reference"
+url = "/python/api/"
+weight = 24
+params = { track = "python" }
 
 [[menu.main]]
 identifier = "tools"
