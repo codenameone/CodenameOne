@@ -192,7 +192,7 @@ final class SupportInboxScreen {
         Button b = new Button();
         b.setUIID("Label");
         b.getAllStyles().setFgColor(color);
-        FontImage.setMaterialIcon(b, icon, 4);
+        FontImage.setMaterialIcon(b, icon, 3.2f);
         b.setAccessibilityText(label);
         pad(b, 1, 1, 1, 1);
         b.addActionListener(l);
@@ -350,6 +350,8 @@ final class SupportInboxScreen {
             SupportChat.pill(aiSwitch, on ? AI : SOFT, on ? 0xffffff : MUTED);
             FontImage.setMaterialIcon(aiSwitch, FontImage.MATERIAL_AUTO_AWESOME, 3);
         }
+        tabs.setScrollableX(true);
+        tabs.setScrollVisible(false);
         tabs.revalidateLater();
         listForm.revalidateLater();
     }
@@ -465,8 +467,19 @@ final class SupportInboxScreen {
                 openConversation(c);
             }
         });
-        Container l1 = BorderLayout.centerEastWest(title,
-                text(rel(SupportJson.num(s, "updated")), MUTED, Font.STYLE_PLAIN, Font.SIZE_SMALL), null);
+        Label when = text(rel(SupportJson.num(s, "updated")), unread > 0 ? BRAND : MUTED,
+                Font.STYLE_PLAIN, Font.SIZE_SMALL);
+        Component east = when;
+        if (unread > 0) {
+            // a compact count beside the time, as mail and chat apps show it
+            Label count = text(unread > 99 ? "99+" : String.valueOf(unread), 0xffffff, Font.STYLE_BOLD,
+                    Font.SIZE_SMALL);
+            box(count, BRAND, -1, 1.5f);
+            pad(count, 0, 0, 1, 1);
+            margin(count, 0, 0, 1, 0);
+            east = BoxLayout.encloseXCenter(when, count);
+        }
+        Container l1 = BorderLayout.centerEastWest(title, east, null);
 
         String draft = null;
         Map d = inbox.details(id);
@@ -501,9 +514,6 @@ final class SupportInboxScreen {
         String assigned = SupportJson.str(s, "assigned");
         if (assigned != null) {
             l3.add(text("\u2192 " + assigned, MUTED, Font.STYLE_PLAIN, Font.SIZE_SMALL));
-        }
-        if (unread > 0) {
-            l3.add(chip(unread > 99 ? "99+" : String.valueOf(unread), BRAND, 0xffffff));
         }
         Container body = BoxLayout.encloseY(l1, pv, l3);
         r.add(BorderLayout.WEST, left);
@@ -722,8 +732,8 @@ final class SupportInboxScreen {
                 savedReplies();
             }
         }));
-        Container strip = BorderLayout.centerEastWest(null, tools, FlowLayout.encloseIn(replyMode, noteMode));
-        pad(strip, 0, 0, 1, 1);
+        Container strip = BorderLayout.centerEastWest(null, tools, BoxLayout.encloseXCenter(replyMode, noteMode));
+        pad(strip, 1, 0, 2, 1);
         bottom.addComponent(2, strip);
 
         field.addDataChangedListener(new DataChangedListener() {
@@ -744,7 +754,13 @@ final class SupportInboxScreen {
     private void styleModes(TextField field) {
         SupportChat.pill(replyMode, note ? SOFT : BRAND, note ? INK : 0xffffff);
         SupportChat.pill(noteMode, note ? NOTE_LINE : SOFT, INK);
-        field.setHint(note ? "Internal note, only the team sees it" : "Reply to the visitor, / for saved replies");
+        // a compact segmented switch above the field, not two large buttons
+        for (Button b : new Button[] {replyMode, noteMode}) {
+            b.getAllStyles().setFont(font(Font.STYLE_BOLD, Font.SIZE_SMALL));
+            pad(b, 1, 1, 2, 2);
+            margin(b, 0, 0, 0, 1);
+        }
+        field.setHint(note ? "Note for the team" : "Reply");
         Style s = field.getAllStyles();
         if (note) {
             s.setBgColor(NOTE_BG);
