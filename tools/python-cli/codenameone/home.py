@@ -31,3 +31,41 @@ def root():
 
 def path(*parts):
     return os.path.join(root(), *parts)
+
+
+class lock(object):
+    """Holds ``<CN1_HOME>/<name>.lock`` for one install, so two cn1 processes
+    sharing the cache never unpack over each other. A lock older than
+    ``stale`` seconds is taken to be left by a process that died."""
+
+    def __init__(self, name, stale=1800, poll=1.0):
+        self.file = path(name + ".lock")
+        self.stale = stale
+        self.poll = poll
+
+    def __enter__(self):
+        import time
+        os.makedirs(os.path.dirname(self.file), exist_ok=True)
+        announced = False
+        while True:
+            try:
+                os.close(os.open(self.file, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(self.file) > self.stale:
+                        os.remove(self.file)
+                        continue
+                except OSError:
+                    continue
+                if not announced:
+                    print("cn1: waiting for another cn1 to finish installing (%s)" % self.file)
+                    announced = True
+                time.sleep(self.poll)
+
+    def __exit__(self, *exc):
+        try:
+            os.remove(self.file)
+        except OSError:
+            pass
+        return False

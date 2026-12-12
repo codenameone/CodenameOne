@@ -25,6 +25,8 @@ cn1 = "codenameone.cli:main"
 
 [tool.setuptools]
 packages = ["codenameone"]
+# A copy of the repository's LICENSE: the GPL asks that it travel with the code.
+license-files = ["LICENSE"]
 
 [tool.setuptools.package-data]
 codenameone = ["templates/icon.png", "templates/*/*", "templates/*/**/*"]

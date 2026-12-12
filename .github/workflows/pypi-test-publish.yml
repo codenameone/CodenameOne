@@ -5,7 +5,7 @@ name: Publish codenameone to TestPyPI
 # environment, no token), then installs it back from TestPyPI and runs it.
 #
 # TestPyPI never accepts a version twice either, so each run publishes
-# <latest release tag>.dev<run number>; the Codename One version the package
+# <latest release tag>.dev<run number * 1000 + attempt>; the Codename One version the package
 # builds against stays the release's own.
 on:
   workflow_dispatch:
@@ -38,7 +38,9 @@ jobs:
           release=$(git tag --list '[0-9]*' --sort=-v:refname | head -1)
           [ -n "$release" ] || { echo "no release tag"; exit 1; }
           python3 tools/stamp_version.py "$release"
-          version="$release.dev$GITHUB_RUN_NUMBER"
+          # One .dev number per attempt (PEP 440 allows only one), so a re-run
+          # never meets the version its first attempt uploaded.
+          version="$release.dev$((GITHUB_RUN_NUMBER * 1000 + GITHUB_RUN_ATTEMPT))"
           sed -i "s/^version = \".*\"$/version = \"$version\"/" pyproject.toml
           grep -q "^version = \"$version\"$" pyproject.toml
           python3 -m pip install -q build

@@ -175,14 +175,14 @@ include::../demos/common/src/main/snippets/developer-guide/python-getting-starte
 include::../../tools/python-cli/codenameone/templates/server/src/main.py.txt[]
 ----
 
-`cn1 run` serves it from a JVM on `http://localhost:8080`, with the debugger available through `--debug` as for an app. `cn1 build` compiles it into one native executable in `dist`, named after the project, which needs nothing installed on the machine that runs it:
+`cn1 run` serves it from a JVM on `http://localhost:8080`, with the debugger available through `--debug` as for an app. `cn1 build` compiles it into one native executable in `dist`, named after the project, with no JVM or Python to install beside it:
 
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=build-server,indent=0]
 ----
 
-The executable is built for the machine you build on; build on Linux for a Linux server. FastAPI applications work the same way. The same file still runs under CPython, so `python src/main.py` works during development too. The <<_writing_applications_and_backends_in_python,Python>> chapter lists the supported Flask and FastAPI features, and the <<_server_side_backend,server-side backend>> chapter the runtime underneath.
+The executable is built for the machine you build on; build on Linux for a Linux server. It links the system's OpenSSL and nghttp2, so building on Linux needs their headers (`libssl-dev`, `libnghttp2-dev` and `clang` on Debian and Ubuntu), and the server that runs it needs the libraries (`libssl3` and `libnghttp2-14`), as <<deployment,Deployment>> describes. FastAPI applications work the same way. The same file still runs under CPython, so `python src/main.py` works during development too. The <<_writing_applications_and_backends_in_python,Python>> chapter lists the supported Flask and FastAPI features, and the <<_server_side_backend,server-side backend>> chapter the runtime underneath.
 
 === Command-line tools
 
@@ -198,7 +198,7 @@ include::../demos/common/src/main/snippets/developer-guide/python-getting-starte
 include::../../tools/python-cli/codenameone/templates/cli/src/main.py.txt[]
 ----
 
-`cn1 build` compiles it into a native executable in `dist`, which starts in milliseconds:
+`cn1 build` compiles it into a native executable in `dist`, which starts in milliseconds. It's built and linked as a server is, with the same libraries on Linux:
 
 [source,bash]
 ----

@@ -26,6 +26,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 
@@ -86,11 +87,18 @@ def run_tasks(tasks, args, properties=None, resolve_dependencies=True):
     if os.path.isfile(stamp):
         with open(stamp) as f:
             previous = f.read().strip()
-    if resolve_dependencies and previous != digest and _has_dependencies(proj.root):
+    installed = os.path.isdir(os.path.join(proj.root, "python-packages"))
+    # A list that shrank to nothing still has packages on disk to remove.
+    if resolve_dependencies and previous != digest and (_has_dependencies(proj.root) or installed):
         # The dependency list changed since the last build: download first.
         tasks = ["resolvePythonPackages"] + [t for t in tasks if t != "resolvePythonPackages"]
     status = gradle.run(out, java_home, tasks, props, quiet=args.quiet, extra_args=args.gradle_args)
-    if status == 0 and ("resolvePythonPackages" in tasks or not _has_dependencies(proj.root)):
+    # Gradle succeeds without running anything under --dry-run, and skips a
+    # task -x names: neither has resolved the packages.
+    skipped = any(a in ("--dry-run", "-m", "-x", "--exclude-task") or a.startswith("--exclude-task=")
+                  for a in (args.gradle_args or []) + list(tasks))
+    if status == 0 and not skipped and ("resolvePythonPackages" in tasks
+                                        or not (_has_dependencies(proj.root) or installed)):
         with open(stamp, "w") as f:
             f.write(digest + "\n")
     return status
@@ -101,6 +109,10 @@ def cmd_new(args):
     target = os.path.abspath(args.directory or name)
     if os.path.exists(target) and os.listdir(target):
         raise project.ProjectError("%s already exists and is not empty" % target)
+    # A PyPI project name (PEP 508), which also needs no escaping in TOML.
+    if not re.match(r"^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$", os.path.basename(name)):
+        raise project.ProjectError("%r is not a valid project name: use letters, digits and . _ -, "
+                                   "starting and ending with a letter or digit" % os.path.basename(name))
     package = args.package or "com.example." + project.identifier(os.path.basename(name))
     if not project.valid_package(package):
         raise project.ProjectError("%r is not a valid Java package name" % package)
@@ -341,6 +353,13 @@ def main(argv=None):
         else:
             parser.error("unrecognized arguments: " + " ".join(extra))
     args.gradle_args = extra
+    if args.command == "gradle":
+        # Gradle reads its own command line: a task option must stay right
+        # after its task (`help --task cn1Css`), so pass it on as written.
+        raw = list(sys.argv[1:] if argv is None else argv)
+        args.tasks = raw[raw.index("gradle") + 1:]
+        args.gradle_args = []
+        args.property = None
     try:
         return args.func(args)
     except (project.ProjectError, download.DownloadError) as e:

@@ -98,8 +98,10 @@ jobs:
         uses: ./.github/actions/maven-central-mirror
       # xvfb for the reactor build's JavaSE port; the application builds below
       # compile CSS headless and need no display.
-      - name: Install xvfb
-        run: bash scripts/ci/apt-get-install.sh xvfb
+      # The pip CLI step builds a Python server and command natively: clang
+      # and the OpenSSL and nghttp2 headers the backend runtime links.
+      - name: Install xvfb and the native backend toolchain
+        run: bash scripts/ci/apt-get-install.sh xvfb clang libssl-dev libnghttp2-dev libcurl4-openssl-dev
       - name: Build Codename One Maven artifacts (includes archetypes and both plugins)
         env:
           RETRY_ONLY_MATCHING: transient

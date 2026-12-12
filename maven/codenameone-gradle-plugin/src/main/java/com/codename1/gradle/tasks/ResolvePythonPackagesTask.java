@@ -78,9 +78,14 @@ public abstract class ResolvePythonPackagesTask extends Cn1Task {
         String pyproject = read(getPyproject().getAsFile().getOrNull());
         String requirements = read(getRequirementsFile().getAsFile().getOrNull());
         List<String> specs = PythonProjectImporter.requirementSpecs(pyproject, requirements);
+        File packages = getPackagesDirectory().get().getAsFile();
         if (specs.isEmpty()) {
             getLogger().lifecycle("The project depends on no Python packages");
-            return;
+            if (!packages.isDirectory()) {
+                return;
+            }
+            // The last dependency was removed: resolving nothing downloads
+            // nothing and removes what an earlier resolution installed.
         }
         try {
             PythonPackageResolver resolver = new PythonPackageResolver(log());
@@ -89,7 +94,7 @@ public abstract class ResolvePythonPackagesTask extends Cn1Task {
                 resolver.index(index.trim());
             }
             PythonPackageResolver.Result r = resolver.resolve(specs,
-                    getPackagesDirectory().get().getAsFile(), getJavaStubDirectory().get().getAsFile());
+                    packages, getJavaStubDirectory().get().getAsFile());
             if (!r.provided.isEmpty()) {
                 getLogger().lifecycle("Provided by the Codename One Python runtime: " + r.provided);
             }

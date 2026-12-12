@@ -137,6 +137,15 @@ def install(update=False, quiet=False):
     have = _installed()
     if have and not update:
         return have[-1][1]
+    with home.lock("jdk-install"):
+        return _install(update, quiet)
+
+
+def _install(update, quiet):
+    # Read again under the lock: another cn1 may have installed it meanwhile.
+    have = _installed()
+    if have and not update:
+        return have[-1][1]
     name, url, sha256 = latest_release()
     for installed_name, java_home in have:
         if installed_name == name:

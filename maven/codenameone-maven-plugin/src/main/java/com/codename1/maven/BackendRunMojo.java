@@ -131,9 +131,11 @@ public class BackendRunMojo extends AbstractMojo {
 
         List<String> command = new ArrayList<String>();
         command.add(javaExecutable());
-        if (jvmArgs != null && jvmArgs.trim().length() > 0) {
-            command.addAll(com.codename1.build.CommandLines.split(jvmArgs));
-        }
+        // Parsed once: what the JVM is given is also what says whether the
+        // web root is already set (a quoted -D"cn1.webapp.root"=... included).
+        List<String> jvmOptions = jvmArgs == null ? new ArrayList<String>()
+                : com.codename1.build.CommandLines.split(jvmArgs);
+        command.addAll(jvmOptions);
         // What cn1:backend-webapp staged. The server looks for its application in
         // `webapp` in its working directory, which here is the module -- and build
         // output does not belong in a source directory, so it is under target and
@@ -142,7 +144,8 @@ public class BackendRunMojo extends AbstractMojo {
         // would override a setting somebody wrote down.
         try {
             if (webApp != null && new File(webApp, BackendWebApp.INDEX).isFile()
-                    && !BackendWebApp.rootIsConfigured(project.getBasedir(), System.getenv(), jvmArgs)) {
+                    && !BackendWebApp.rootIsConfigured(project.getBasedir(), System.getenv(),
+                            String.join(" ", jvmOptions))) {
                 command.add("-D" + BackendWebApp.ROOT_PROPERTY + "=" + webApp.getAbsolutePath());
                 getLog().info("Serving the web app staged in " + webApp);
             }

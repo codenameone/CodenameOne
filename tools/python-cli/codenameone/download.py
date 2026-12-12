@@ -46,8 +46,11 @@ def open_url(url, timeout=60):
 
 
 def read_text(url):
-    with open_url(url) as response:
-        return response.read().decode("utf-8")
+    try:
+        with open_url(url) as response:
+            return response.read().decode("utf-8")
+    except (OSError, ValueError) as e:
+        raise DownloadError("Could not read %s: %s" % (url, e))
 
 
 def fetch(url, dest_dir, sha256=None, label=None, quiet=False):
@@ -110,10 +113,13 @@ def extract(archive, dest_dir):
     os.makedirs(parent, exist_ok=True)
     work = tempfile.mkdtemp(prefix=".extract-", dir=parent)
     try:
-        if archive.endswith(".zip"):
-            _extract_zip(archive, work)
-        else:
-            _extract_tar(archive, work)
+        try:
+            if archive.endswith(".zip"):
+                _extract_zip(archive, work)
+            else:
+                _extract_tar(archive, work)
+        except (tarfile.TarError, zipfile.BadZipFile, EOFError, OSError) as e:
+            raise DownloadError("Could not unpack %s: %s" % (os.path.basename(archive), e))
         if os.path.exists(dest_dir):
             shutil.rmtree(dest_dir)
         os.replace(work, dest_dir)
@@ -152,7 +158,19 @@ def _extract_tar(archive, dest):
                                         % (m.name, m.linkname))
             elif not (m.isfile() or m.isdir()):
                 raise DownloadError("Refusing special archive entry: " + m.name)
-        if hasattr(tarfile, "data_filter"):
-            t.extractall(dest, members=members, filter="data")
-        else:
-            t.extractall(dest, members=members)
+        # One member at a time, each checked against what is on disk by then:
+        # a link an earlier member made can redirect a later path, which the
+        # name checks above cannot see. tarfile's data filter, where Python has
+        # it, checks the same thing again.
+        for m in members:
+            parent = os.path.dirname(os.path.join(dest, m.name))
+            if not _inside(dest, parent):
+                raise DownloadError("Refusing archive entry outside the destination: " + m.name)
+            if m.issym():
+                if not _inside(dest, os.path.join(parent, m.linkname)):
+                    raise DownloadError("Refusing link outside the destination: %s -> %s"
+                                        % (m.name, m.linkname))
+            if hasattr(tarfile, "data_filter"):
+                t.extract(m, dest, filter="data")
+            else:
+                t.extract(m, dest)

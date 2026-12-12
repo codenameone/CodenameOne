@@ -47,10 +47,56 @@ def launcher(gradle_dir):
     return os.path.join(gradle_dir, "lib", "gradle-gradle-cli-main-%s.jar" % VERSION)
 
 
+def windows_split(line):
+    """Splits a command line as Windows programs do (CommandLineToArgvW):
+    quotes group and are removed, even inside a word, and a backslash is
+    literal unless it precedes a quote. ``-Dx="C:\\Program Files\\a"`` is one
+    argument, ``-Dx=C:\\Program Files\\a``."""
+    out, word, in_word, quoted, i = [], [], False, False, 0
+    while i < len(line):
+        c = line[i]
+        if c == "\\":
+            n = 0
+            while i < len(line) and line[i] == "\\":
+                n += 1
+                i += 1
+            if i < len(line) and line[i] == '"':
+                word.append("\\" * (n // 2))
+                if n % 2:
+                    word.append('"')
+                    i += 1
+            else:
+                word.append("\\" * n)
+            in_word = True
+            continue
+        if c == '"':
+            quoted = not quoted
+            in_word = True
+        elif c in " \t" and not quoted:
+            if in_word:
+                out.append("".join(word))
+                word, in_word = [], False
+        else:
+            word.append(c)
+            in_word = True
+        i += 1
+    if in_word:
+        out.append("".join(word))
+    return out
+
+
 def install(quiet=False):
     target = gradle_home()
     if os.path.isfile(launcher(target)):
         return target
+    with home.lock("gradle-install"):
+        # Another cn1 may have installed it while this one waited.
+        if os.path.isfile(launcher(target)):
+            return target
+        return _install(target, quiet)
+
+
+def _install(target, quiet):
     unpacked = target + ".unpack"
     # What an interrupted install left behind.
     for leftover in (target, unpacked):
@@ -86,11 +132,8 @@ def run(project_dir, java_home, tasks, properties=None, quiet=False, extra_args=
     # JAVA_OPTS and GRADLE_OPTS reach the client JVM, as bin/gradle passes
     # them: a proxy set there must hold for the download it makes.
     for name in ("JAVA_OPTS", "GRADLE_OPTS"):
-        for token in shlex.split(env.get(name, ""), posix=os.name != "nt"):
-            # Windows' shlex keeps quotes, which the Java launcher would strip.
-            if os.name == "nt" and len(token) > 1 and token[0] == token[-1] and token[0] in "\"'":
-                token = token[1:-1]
-            cmd.append(token)
+        value = env.get(name, "")
+        cmd.extend(windows_split(value) if os.name == "nt" else shlex.split(value))
     cmd += ["-Dorg.gradle.appname=gradle"]
     if os.path.isfile(agent):
         cmd.append("-javaagent:" + agent)
