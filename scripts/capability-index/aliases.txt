@@ -176,6 +176,7 @@ com.codename1.io.mqtt.MqttClient | MQTT, IoT messaging, paho, pub/sub broker
 com.codename1.io.oidc.OidcClient | OAuth, OIDC, OpenID Connect, AppAuth, login with Keycloak, Okta, Auth0 PKCE, SSO
 com.codename1.io.Oauth2 | legacy OAuth2 web flow (use OidcClient)
 com.codename1.io.webauthn.WebAuthnClient | passkeys, WebAuthn, FIDO2, passwordless login
+com.codename1.io.webauthn.RestoreCredentials | Restore Credentials, restore key, zero-tap sign-in, zero tap sign in restoration, Block Store, BlockStore, sign in on new device, device transfer login, backup login, CreateRestoreCredentialRequest, Google Play sign-in requirement
 com.codename1.io.Util | utilities, copy stream, read input stream to bytes, url encode, download url to file
 com.codename1.io.NetworkGuard | offline detection, connectivity check, network reachability, is online
 com.codename1.io.outbox.Outbox | offline queue, retry later, sync queue, offline first writes

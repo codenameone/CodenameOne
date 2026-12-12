@@ -169,6 +169,11 @@
         <Class name="~com\.codename1\.calendar\..*" />
         <Bug pattern="SIC_INNER_SHOULD_BE_STATIC_ANON" />
     </Match>
+    <!-- RestoreCredentials.JsonPost is a one-shot request; identity equality is right. -->
+    <Match>
+        <Class name="com.codename1.io.webauthn.RestoreCredentials$JsonPost" />
+        <Bug pattern="EQ_DOESNT_OVERRIDE_EQUALS" />
+    </Match>
     <Match>
         <Class name="~com\.codename1\.calendar\.DefaultCalendarHttpTransport\$.*" />
         <Bug pattern="EQ_DOESNT_OVERRIDE_EQUALS" />

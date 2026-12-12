@@ -23,18 +23,26 @@
 package com.codename1.impl.android.credentials;
 
 import android.app.Activity;
+import androidx.credentials.ClearCredentialStateRequest;
 import androidx.credentials.CreateCredentialResponse;
 import androidx.credentials.CreatePublicKeyCredentialRequest;
 import androidx.credentials.CreatePublicKeyCredentialResponse;
+import androidx.credentials.CreateRestoreCredentialRequest;
+import androidx.credentials.CreateRestoreCredentialResponse;
 import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
 import androidx.credentials.CredentialManagerCallback;
 import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.GetPublicKeyCredentialOption;
+import androidx.credentials.GetRestoreCredentialOption;
 import androidx.credentials.PublicKeyCredential;
+import androidx.credentials.RestoreCredential;
+import androidx.credentials.exceptions.ClearCredentialException;
 import androidx.credentials.exceptions.CreateCredentialException;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.NoCredentialException;
+import androidx.credentials.exceptions.restorecredential.E2eeUnavailableException;
 import com.codename1.io.webauthn.PasskeyBackend;
 import com.codename1.io.webauthn.WebAuthnException;
 import java.util.concurrent.Executor;
@@ -86,6 +94,83 @@ public final class CredentialManagerPasskeys implements PasskeyBackend {
                     }
 
                     public void onError(GetCredentialException err) {
+                        result.failure(map(err.getType(), err));
+                    }
+                });
+    }
+
+    public void createRestore(final Activity activity, final String optionsJson,
+                              boolean cloudBackup, final Result result) {
+        CredentialManager.create(activity).createCredentialAsync(activity,
+                new CreateRestoreCredentialRequest(optionsJson, cloudBackup), null, INLINE,
+                new CredentialManagerCallback<CreateCredentialResponse, CreateCredentialException>() {
+                    public void onResult(CreateCredentialResponse response) {
+                        if (response instanceof CreateRestoreCredentialResponse) {
+                            result.success(((CreateRestoreCredentialResponse) response)
+                                    .getResponseJson());
+                        } else {
+                            result.failure(new WebAuthnException(WebAuthnException.INVALID_RESPONSE,
+                                    "Unexpected CreateCredentialResponse type"));
+                        }
+                    }
+
+                    public void onError(CreateCredentialException err) {
+                        // No end-to-end encrypted backup on this device: Google's
+                        // guide is to fall back to a key that travels by
+                        // device-to-device transfer alone.
+                        if (err instanceof E2eeUnavailableException) {
+                            createRestore(activity, optionsJson, false, result);
+                            return;
+                        }
+                        result.failure(map(err.getType(), err));
+                    }
+                });
+    }
+
+    public void getRestore(Activity activity, String optionsJson, final Result result) {
+        // A restore option must be the only option of its request.
+        GetCredentialRequest request = new GetCredentialRequest.Builder()
+                .addCredentialOption(new GetRestoreCredentialOption(optionsJson)).build();
+        CredentialManager.create(activity).getCredentialAsync(activity, request, null, INLINE,
+                new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    public void onResult(GetCredentialResponse response) {
+                        Credential credential = response.getCredential();
+                        if (credential instanceof RestoreCredential) {
+                            result.success(((RestoreCredential) credential)
+                                    .getAuthenticationResponseJson());
+                        } else {
+                            result.failure(new WebAuthnException(WebAuthnException.INVALID_RESPONSE,
+                                    "Unexpected Credential type"));
+                        }
+                    }
+
+                    public void onError(GetCredentialException err) {
+                        if (err instanceof NoCredentialException) {
+                            // The ordinary first launch: nothing was restored.
+                            result.success(null);
+                            return;
+                        }
+                        result.failure(map(err.getType(), err));
+                    }
+                });
+    }
+
+    public void clearRestore(final Activity activity, final Result result) {
+        // Only the restore key. The plain ClearCredentialStateRequest would
+        // also sign the user out of every other provider (Google sign-in
+        // included), which is the app's call, not ours.
+        clearRestoreKey(CredentialManager.create(activity), result);
+    }
+
+    private static void clearRestoreKey(CredentialManager manager, final Result result) {
+        manager.clearCredentialStateAsync(new ClearCredentialStateRequest(
+                        ClearCredentialStateRequest.TYPE_CLEAR_RESTORE_CREDENTIAL), null, INLINE,
+                new CredentialManagerCallback<Void, ClearCredentialException>() {
+                    public void onResult(Void ignored) {
+                        result.success(null);
+                    }
+
+                    public void onError(ClearCredentialException err) {
                         result.failure(map(err.getType(), err));
                     }
                 });

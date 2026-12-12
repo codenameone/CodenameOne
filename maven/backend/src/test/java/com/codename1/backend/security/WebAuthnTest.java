@@ -421,6 +421,115 @@ class WebAuthnTest {
         }
     }
 
+    private static Reply restore(SecuredServer server, Passkeys key) throws Exception {
+        Reply options = postJson(server, "/webauthn/restore/options", null);
+        assertEquals(200, options.status, options.toString());
+        return postJson(server, "/login/webauthn/restore", key.get(json(options)));
+    }
+
+    private SecuredServer startWithMfa(TotpService totp, final boolean secondFactor)
+            throws Exception {
+        return SecuredServer.start(SecuredServer.settings(), "dev",
+                new Object[] {users, totp}, APP, http -> http
+                        .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+                        .csrf(csrf -> csrf.disable())
+                        .formLogin(Customizer.withDefaults())
+                        .mfa(mfa -> mfa.clock(clock))
+                        .webAuthn(passkeys(w -> w.restoreCredentials()
+                                .restoreCredentialsRequireSecondFactor(secondFactor))).build());
+    }
+
+    @Test
+    @DisplayName("a restore key signs in on a new device with no second step, and only a restore key does")
+    void restoreKeys() throws Exception {
+        final TotpService totp = new TotpService(new InMemoryTotpRepository(), "Acme");
+        totp.setClock(clock);
+        totp.beginEnrollment("ada");
+        assertTrue(totp.confirmEnrollment("ada", totp.currentCode("ada")));
+        clock.now += 30000;
+        // Android reads a restore key with no UI: present, never verified.
+        Passkeys restoreKey = new Passkeys(false, RP, ORIGIN).userVerified(false);
+        Passkeys touchOnly = new Passkeys(false, RP, ORIGIN).userVerified(false);
+        try (SecuredServer server = startWithMfa(totp, false)) {
+            // Anybody may ask to restore; only a signed-in user may make a key.
+            Reply anonymous = postJson(server, "/webauthn/restore/register/options", null);
+            assertEquals(302, anonymous.status, anonymous.toString());
+            assertEquals(200, postJson(server, "/webauthn/restore/options", null).status);
+
+            server.post("/login", "username=ada&password=ada-pw");
+            assertEquals(302, server.post("/login/mfa", "code=" + totp.currentCode("ada")).status);
+            clock.now += 30000;
+            assertEquals(Boolean.TRUE, register(server, touchOnly, null).get("success"));
+
+            // The options of a restore key: on this device, found without a
+            // name, no verification, and nothing excluded -- the device may
+            // hold the key restored from the old one, which this replaces.
+            Reply options = postJson(server, "/webauthn/restore/register/options", null);
+            assertEquals(200, options.status, options.toString());
+            Map asked = json(options);
+            assertEquals("[]", String.valueOf(asked.get("excludeCredentials")));
+            Map selection = (Map) asked.get("authenticatorSelection");
+            assertEquals("required", selection.get("residentKey"));
+            assertEquals("discouraged", selection.get("userVerification"));
+            assertEquals("platform", selection.get("authenticatorAttachment"));
+            Reply made = postJson(server, "/webauthn/restore/register?label=mine",
+                    restoreKey.create(asked));
+            assertEquals(200, made.status, made.toString());
+            assertEquals(WebAuthnRegistrationFilter.RESTORE_LABEL,
+                    credentials.findByCredentialId(restoreKey.credentialId()).getLabel());
+
+            // A passkey cannot take the restore key's label.
+            Passkeys sneaky = new Passkeys(false, RP, ORIGIN).userVerified(false);
+            assertEquals(Boolean.TRUE, register(server, sneaky,
+                    WebAuthnRegistrationFilter.RESTORE_LABEL).get("success"));
+            assertFalse(WebAuthnRegistrationFilter.RESTORE_LABEL.equals(
+                    credentials.findByCredentialId(sneaky.credentialId()).getLabel()));
+            server.post("/logout", "");
+
+            // The new device: signed in by the restore key, no code asked.
+            Reply restored = restore(server, restoreKey);
+            assertEquals("200 {authenticated=true, redirectUrl=/}", restored.status + " "
+                    + json(restored));
+            assertTrue(server.get("/me").body.contains("WebAuthnAuthentication uv=false "
+                    + "credential=" + Base64Url.encode(restoreKey.credentialId())),
+                    server.get("/me").body);
+            server.post("/logout", "");
+
+            // A passkey that did not verify the user is one factor, and does
+            // not get through the restore sign-in -- nor does the one that
+            // tried to take the label.
+            assertEquals(401, restore(server, touchOnly).status);
+            assertEquals(401, restore(server, sneaky).status);
+            // A passkey sign-in's challenge does not answer a restore.
+            Reply passkeyOptions = postJson(server, "/webauthn/authenticate/options", null);
+            assertEquals(401, postJson(server, "/login/webauthn/restore",
+                    restoreKey.get(json(passkeyOptions))).status);
+            assertEquals(Arrays.asList("credential_not_allowed", "credential_not_allowed",
+                    "no_challenge"), refusals);
+        }
+        refusals.clear();
+        // Asked for, the second factor applies to a restore as to any one-factor sign-in.
+        try (SecuredServer server = startWithMfa(totp, true)) {
+            Reply pending = restore(server, restoreKey);
+            assertEquals("302 /login/mfa", pending.status + " " + pending.header("Location"));
+            assertTrue(refusals.isEmpty(), refusals.toString());
+        }
+        // Signing out revokes the key: the device asks the server to forget it,
+        // and a backup taken before then no longer signs anybody in.
+        try (SecuredServer server = startWithMfa(totp, false)) {
+            assertEquals(200, restore(server, restoreKey).status);
+            // Each DELETE reaches its own kind of credential only.
+            assertEquals(404, server.call("DELETE", "/webauthn/restore/register/"
+                    + Base64Url.encode(touchOnly.credentialId()), null, null).status);
+            assertEquals(404, server.call("DELETE", "/webauthn/register/"
+                    + Base64Url.encode(restoreKey.credentialId()), null, null).status);
+            assertEquals(204, server.call("DELETE", "/webauthn/restore/register/"
+                    + Base64Url.encode(restoreKey.credentialId()), null, null).status);
+            server.post("/logout", "");
+            assertEquals(401, restore(server, restoreKey).status);
+        }
+    }
+
     @Test
     @DisplayName("a passkey that verified the user needs no second factor; one that did not is asked for it")
     void secondFactor() throws Exception {
