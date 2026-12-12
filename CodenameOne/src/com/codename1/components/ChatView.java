@@ -691,12 +691,12 @@ public class ChatView extends Container {
 
     /// Listens to the message list scrolling, e.g. to collapse a banner
     /// once the reader scrolls.
-    public void addMessagesScrollListener(com.codename1.ui.events.ScrollListener l) {
+    public void addMessagesScrollListener(ScrollListener l) {
         messages.addScrollListener(l);
     }
 
     /// Stops listening to the message list scrolling.
-    public void removeMessagesScrollListener(com.codename1.ui.events.ScrollListener l) {
+    public void removeMessagesScrollListener(ScrollListener l) {
         messages.removeScrollListener(l);
     }
 

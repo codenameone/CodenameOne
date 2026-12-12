@@ -240,8 +240,12 @@ public final class SupportChat extends Container {
                         return;
                     }
                     InputStream in = fs.openInputStream(path);
-                    byte[] data = Util.readInputStream(in);
-                    Util.cleanup(in);
+                    byte[] data;
+                    try {
+                        data = Util.readInputStream(in);
+                    } finally {
+                        Util.cleanup(in);
+                    }
                     String name = path.substring(path.lastIndexOf('/') + 1);
                     account.sendFile(name, data).ready(new SuccessCallback<Boolean>() {
                         @Override
@@ -361,7 +365,6 @@ public final class SupportChat extends Container {
 
     void refreshHeader() {
         String team = account.getTeamName();
-        String typing = null;
         Participant agent = null;
         List<Participant> agents = account.getAgents();
         if (!agents.isEmpty()) {
@@ -638,7 +641,7 @@ public final class SupportChat extends Container {
 
         void addExtra(Component extra) {
             Component body = getBody();
-            if (body.getParent() != this) {
+            if (body.getParent() != this) { // NOPMD CompareObjectsWithEquals - identity of the parent
                 return;
             }
             Container column = new Container(BoxLayout.y());

@@ -847,8 +847,12 @@ final class SupportInboxScreen {
                         return;
                     }
                     InputStream in = fs.openInputStream(path);
-                    byte[] data = Util.readInputStream(in);
-                    Util.cleanup(in);
+                    byte[] data;
+                    try {
+                        data = Util.readInputStream(in);
+                    } finally {
+                        Util.cleanup(in);
+                    }
                     String name = path.substring(path.lastIndexOf('/') + 1);
                     report(inbox.sendFile(c, name, data), null);
                 } catch (java.io.IOException e) {
