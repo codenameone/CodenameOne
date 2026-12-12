@@ -13462,6 +13462,18 @@ public class JavaSEPort extends CodenameOneImplementation {
         }
     }
 
+    private boolean hasSelection(java.awt.Component c) {
+        if (c instanceof java.awt.TextComponent) {
+            java.awt.TextComponent t = (java.awt.TextComponent) c;
+            return t.getSelectionStart() != t.getSelectionEnd();
+        }
+        if (c instanceof JTextComponent) {
+            JTextComponent t = (JTextComponent) c;
+            return t.getSelectionStart() != t.getSelectionEnd();
+        }
+        return false;
+    }
+
     private int getCaretPosition(java.awt.Component c) {
         if (c instanceof java.awt.TextComponent) {
             return ((java.awt.TextComponent) c).getCaretPosition();
@@ -15375,9 +15387,12 @@ public class JavaSEPort extends CodenameOneImplementation {
             }
 
             public void focusGained(FocusEvent e) {
-                setCaretPosition(tf, getText(tf).length());
-                
-                
+                // A selection made before focus arrived (TextArea.selectAll on a field
+                // that opens selected) stays: focus reaches the editor asynchronously, and
+                // where it came after the selection, the caret moved to the end wiped it.
+                if (!hasSelection(tf)) {
+                    setCaretPosition(tf, getText(tf).length());
+                }
             }
 
             public void focusLost(FocusEvent e) {
