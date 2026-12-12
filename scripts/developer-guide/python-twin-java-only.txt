@@ -205,3 +205,6 @@ component-selector-java-005 calls the $ method, which is not a Python identifier
 component-selector-java-006 calls the $ method, which is not a Python identifier
 component-selector-java-007 calls the $ method, which is not a Python identifier
 process-version fills a Java byte array in place
+python-interop-java-001 shows the Java side of Java-Python interop
+python-interop-java-002 shows the Java side of Java-Python interop
+python-interop-java-003 shows the Java side of Java-Python interop
