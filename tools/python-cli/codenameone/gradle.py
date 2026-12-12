@@ -25,6 +25,7 @@ its cache and runs it on the managed JDK, against the build it generates in
 the project's ``.cn1`` directory. The developer never sees a build script.
 """
 import os
+import shutil
 import subprocess
 
 from . import download, home
@@ -39,17 +40,24 @@ def gradle_home():
 
 
 def launcher(gradle_dir):
-    return os.path.join(gradle_dir, "bin", "gradle.bat" if os.name == "nt" else "gradle")
+    """The jar bin/gradle runs. cn1 runs it with java itself rather than
+    through bin/gradle.bat, because cmd.exe re-parses a .bat's arguments and
+    a -P value holding & or % would be read as a command."""
+    return os.path.join(gradle_dir, "lib", "gradle-gradle-cli-main-%s.jar" % VERSION)
 
 
 def install(quiet=False):
     target = gradle_home()
     if os.path.isfile(launcher(target)):
         return target
+    unpacked = target + ".unpack"
+    # What an interrupted install left behind.
+    for leftover in (target, unpacked):
+        if os.path.isdir(leftover):
+            shutil.rmtree(leftover)
     url = URL % VERSION
     sha256 = download.read_text(url + ".sha256").split()[0]
     archive = download.fetch(url, home.path("downloads"), sha256, label="Gradle " + VERSION, quiet=quiet)
-    unpacked = target + ".unpack"
     try:
         download.extract(archive, unpacked)
     finally:
@@ -70,7 +78,10 @@ def run(project_dir, java_home, tasks, properties=None, quiet=False, extra_args=
     # Gradle's own caches live with the rest of cn1's downloads, not in the
     # developer's ~/.gradle, unless they point GRADLE_USER_HOME elsewhere.
     env.setdefault("GRADLE_USER_HOME", home.path("gradle-home"))
-    cmd = [launcher(gradle_dir), "--project-dir", project_dir, "--console=plain"]
+    java = os.path.join(java_home, "bin", "java.exe" if os.name == "nt" else "java")
+    # The options bin/gradle starts its client with.
+    cmd = [java, "-Xmx64m", "-Xms64m", "-Dorg.gradle.appname=gradle", "-jar", launcher(gradle_dir),
+           "--project-dir", project_dir, "--console=plain"]
     if quiet:
         cmd.append("--quiet")
     for key, value in sorted((properties or {}).items()):

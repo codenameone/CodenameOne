@@ -165,6 +165,9 @@ cd "$WORKDIR"
 cd greet
 out=$("$CN1" run -q -- World --count 2 2>"$WORKDIR/run-cli.log") || { cat "$WORKDIR/run-cli.log"; fail "cn1 run (cli)"; }
 [ "$(echo "$out" | grep -c '^Hello, World$')" = 2 ] || fail "cn1 run printed: $out"
+# An argument with a space and a quote reaches the program whole.
+out=$("$CN1" run -q -- "it's a test" --loud 2>"$WORKDIR/run-cli.log") || { cat "$WORKDIR/run-cli.log"; fail "cn1 run (quoted)"; }
+[ "$out" = "HELLO, IT'S A TEST" ] || fail "a quoted argument arrived as: $out"
 "$CN1" build > "$WORKDIR/build-cli.log" 2>&1 || { cat "$WORKDIR/build-cli.log"; fail "cn1 build (cli)"; }
 [ "$(./dist/greet World --loud)" = "HELLO, WORLD" ] || fail "the native command printed the wrong thing"
 set +e; ./dist/greet > /dev/null 2>&1; status=$?; set -e

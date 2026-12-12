@@ -360,19 +360,6 @@ public class BackendPackager {
      * BOOTCLASSPATH. See the class comment for why that matters.
      */
     /**
-     * Generates the routers and the bootstrap for this module's `@RestController`
-     * classes, into the directory this goal has just compiled into.
-     *
-     * Not left to the `process-annotations` goal, which writes into Maven's
-     * target/classes: that is a different build, made against a JDK rather than
-     * against the backend's class library, and the translator never reads it. A
-     * router generated there would be absent from the binary while looking present
-     * in the project. Generating into the tree that is about to be translated is
-     * what makes the wiring real.
-     *
-     * Sets mainClass to the generated bootstrap when the module did not name one.
-     */
-    /**
      * The module's application.properties as on disk, which the processors read
      * as the compile-time pass gave it to them -- the Python source directory
      * among them -- or empty.
@@ -390,6 +377,19 @@ public class BackendPackager {
         return p;
     }
 
+    /**
+     * Generates the routers and the bootstrap for this module's `@RestController`
+     * classes, into the directory this goal has just compiled into.
+     *
+     * Not left to the `process-annotations` goal, which writes into Maven's
+     * target/classes: that is a different build, made against a JDK rather than
+     * against the backend's class library, and the translator never reads it. A
+     * router generated there would be absent from the binary while looking present
+     * in the project. Generating into the tree that is about to be translated is
+     * what makes the wiring real.
+     *
+     * Sets mainClass to the generated bootstrap when the module did not name one.
+     */
     private void generateControllers(File classes, File work) throws BuildExecutionException {
         Map<String, AnnotatedClass> index;
         try {

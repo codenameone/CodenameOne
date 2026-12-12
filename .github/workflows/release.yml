@@ -705,8 +705,8 @@ jobs:
         run: python3 scripts/cn1-device-runtime/store/release-testflight.py "${GITHUB_REF_NAME}"
 
   # The `codenameone` pip package (tools/python-cli), stamped with this release
-  # so a fresh `pip install` builds against it. It is uploaded as a workflow
-  # artifact only: publishing it to PyPI is a manual step (twine upload).
+  # so a fresh `pip install` builds against it, and published to PyPI by
+  # Trusted Publishing (the pypi environment; no token).
   python-wheel:
     needs: build
     if: always() && needs.build.outputs.published == 'success'

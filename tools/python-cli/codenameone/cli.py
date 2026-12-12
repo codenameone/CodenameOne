@@ -146,7 +146,9 @@ def cmd_new(args):
 
 
 def _shell_quote(argv):
-    # cn1.backend.args is split like a shell command line.
+    # cn1.backend.args is split by BackendSupport.split, which honours POSIX
+    # single quotes, double quotes and backslashes, so every argument survives
+    # whatever it holds.
     out = []
     for a in argv:
         if a and all(c.isalnum() or c in "-_./=:,@%+" for c in a):
@@ -179,8 +181,12 @@ def cmd_build(args):
                                        "run cn1 build with no target" % proj.kind)
         status = run_tasks(["backendPackage"], args)
         if status == 0:
+            built = proj.built_binary
+            if built is None:
+                raise project.ProjectError("the build reported success but wrote no executable in %s"
+                                           % os.path.join(proj.build_dir, "build"))
             os.makedirs(os.path.dirname(proj.binary), exist_ok=True)
-            shutil.copy2(proj.built_binary, proj.binary)
+            shutil.copy2(built, proj.binary)
             print("Built %s" % os.path.relpath(proj.binary))
         return status
     if not args.target:

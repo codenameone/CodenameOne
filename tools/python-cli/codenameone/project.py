@@ -180,7 +180,14 @@ class Project(object):
     def _main_from_scripts(project):
         scripts = project.get("scripts") or project.get("gui-scripts") or {}
         for target in scripts.values():
-            return str(target).strip()
+            target = str(target).strip()
+            # "module:function" names a function to call, and Codename One runs
+            # a module, top to bottom; dropping the function would start an
+            # app that does nothing.
+            if ":" in target:
+                raise ProjectError("[project.scripts] names %s; set [tool.codenameone] main to the module "
+                                   "that runs at start-up, as `python -m` would run it" % target)
+            return target
         return None
 
     @property
@@ -287,13 +294,16 @@ class Project(object):
             _write(os.path.join(out, name), text)
         return out
 
-    def _binary_name(self):
-        return identifier(self.name) + (".exe" if os.name == "nt" else "")
-
     @property
     def built_binary(self):
-        """Where the Gradle build writes a server's or command's executable."""
-        return os.path.join(self.build_dir, "build", self._binary_name())
+        """Where the Gradle build wrote a server's or command's executable,
+        or None. The packager names it after the project, with ``.exe`` on
+        Windows only when the linker added one, so both are looked for."""
+        base = os.path.join(self.build_dir, "build", identifier(self.name))
+        for candidate in (base + ".exe", base) if os.name == "nt" else (base,):
+            if os.path.isfile(candidate):
+                return candidate
+        return None
 
     @property
     def binary(self):

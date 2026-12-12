@@ -100,9 +100,19 @@ class ProjectTest(unittest.TestCase):
 
     def test_main_comes_from_project_scripts(self):
         with tempfile.TemporaryDirectory() as tmp:
+            self.write(tmp, '[project]\nname = "demo"\n[project.scripts]\ndemo = "demo.app"\n'
+                            '[tool.codenameone]\n')
+            self.assertEqual("demo.app", project.Project(tmp).main_module)
+
+    def test_a_script_naming_a_function_needs_main(self):
+        with tempfile.TemporaryDirectory() as tmp:
             self.write(tmp, '[project]\nname = "demo"\n[project.scripts]\ndemo = "demo.app:run"\n'
                             '[tool.codenameone]\n')
-            self.assertEqual("demo.app:run", project.Project(tmp).main_module)
+            with self.assertRaises(project.ProjectError):
+                project.Project(tmp)
+            self.write(tmp, '[project]\nname = "demo"\n[project.scripts]\ndemo = "demo.app:run"\n'
+                            '[tool.codenameone]\nmain = "demo.app"\n')
+            self.assertEqual("demo.app", project.Project(tmp).main_module)
 
     def test_a_pyproject_without_the_table_is_not_a_project(self):
         with tempfile.TemporaryDirectory() as tmp:
