@@ -127,7 +127,7 @@ Packages Codename One already provides, such as `six`, `idna` and `numpy`, aren'
 include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=build-mobile,indent=0]
 ----
 
-The first cloud build asks you to sign in with your Codename One account.
+The first cloud build signs you in to your Codename One account, in the browser; https://www.codenameone.com/build-server.html[a free account] is enough. `cn1` returns once the build is sent, and the build, then the file to install, appear at https://cloud.codenameone.com/secure/index.html[the build server]. An Android build with no keystore of yours is signed with a temporary debug certificate: fine for testing on a device, but not for the Play Store.
 
 `--local` builds on your own machine instead: an Android Studio project, an Xcode project on a Mac, or the web app:
 

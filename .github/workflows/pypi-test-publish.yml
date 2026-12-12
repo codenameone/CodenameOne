@@ -9,12 +9,6 @@ name: Publish codenameone to TestPyPI
 # builds against stays the release's own.
 on:
   workflow_dispatch:
-  # TEMPORARY, until this file is on master (workflow_dispatch only runs
-  # workflows the default branch has): a push to the branch that adds it.
-  push:
-    branches: [ python-pip-cli ]
-    paths:
-      - '.github/workflows/pypi-test-publish.yml'
 
 concurrency:
   group: pypi-test-publish
