@@ -133,7 +133,7 @@ jobs:
           # here pulls in; they are
           # in the reactor because this job runs on JDK 17 (the flutter-modules profile).
           RETRY_ONLY_MATCHING=transient xvfb-run -a bash scripts/ci/retry.sh mvn -B -ntp -f maven/pom.xml \
-            -pl core,javase,android,css-compiler,codenameone-maven-plugin,annotation-processor,backend,backend-test,dart-runtime,flutter-runtime,python-runtime,rive-runtime \
+            -pl core,javase,android,css-compiler,codenameone-maven-plugin,annotation-processor,backend,backend-test,dart-runtime,flutter-runtime,python-runtime,python-transpiler,rive-runtime \
             -am install \
             -Plocal-dev-javase \
             -DskipTests \
@@ -218,6 +218,16 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/developer-guide/validate-guide-snippets.py
+
+      - name: Check Python twins of the guide snippets
+        if: github.event_name != 'pull_request' || steps.changes.outputs.docs == 'true' || steps.changes.outputs.demos == 'true' || steps.changes.outputs.workflow == 'true'
+        run: |
+          set -euo pipefail
+          # The Python edition of the guide shows these in place of the Java
+          # snippets: each is linted against the real API, transpiled and
+          # compiled, and the coverage report fails when a chapter listed as
+          # complete loses a twin or a twin's callouts drift from the Java.
+          MAVEN_REPO_LOCAL="$HOME/.m2/repository" scripts/developer-guide/check-python-twins.sh
 
       - name: Determine publication metadata
         run: |
