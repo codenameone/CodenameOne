@@ -14,3 +14,8 @@ try:
     ArrayList().get(3)
 except IndexError:
     print("IndexError")
+
+# A Java member named after a Python keyword is reached with a trailing
+# underscore (PEP 8): Promise.except is p.except_, Optional.or is o.or_.
+from java.java.util import Optional
+print(Optional.empty().or_(lambda: Optional.of(5)).get())

@@ -132,11 +132,40 @@ public final class JavaInteropGenerator {
         return g.emit(pkg);
     }
 
+    /// Python keywords that are legal Java identifiers; the same table as
+    /// `PyJavaObject.keywordMember`, which resolves `name_` at run time (the
+    /// transpiler runs on Java 8 and cannot depend on the runtime).
+    private static final String[] KEYWORDS = {"and", "as", "async", "await", "def", "del", "elif",
+        "except", "from", "global", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise",
+        "with", "yield"};
+
+    /// The Java member a Python attribute `name_` stands for when `name` is a
+    /// Python keyword, or null.
+    static String keywordMember(String name) {
+        int n = name.length();
+        if (n < 3 || name.charAt(n - 1) != '_' || name.charAt(n - 2) == '_') {
+            return null;
+        }
+        String bare = name.substring(0, n - 1);
+        for (String k : KEYWORDS) {
+            if (k.equals(bare)) {
+                return bare;
+            }
+        }
+        return null;
+    }
+
     private void collect(Map<String, Node.Module> trees) {
         for (Map.Entry<String, Node.Module> e : trees.entrySet()) {
             for (Node n : all(e.getValue())) {
                 if (n instanceof Node.Attribute) {
-                    names.add(((Node.Attribute) n).attr);
+                    String attr = ((Node.Attribute) n).attr;
+                    names.add(attr);
+                    // p.except_(f) reaches Java's Promise.except (PyJavaObject.keywordMember).
+                    String bare = keywordMember(attr);
+                    if (bare != null) {
+                        names.add(bare);
+                    }
                 } else if (n instanceof Node.Import) {
                     for (Node.Alias a : ((Node.Import) n).names) {
                         if (isJava(a.name, 0)) {

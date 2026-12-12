@@ -59,3 +59,46 @@ io-java-076 declares a PropertyBusinessObject; a Python class cannot implement a
 io-java-088 declares a PropertyBusinessObject; a Python class cannot implement a Java interface
 io-java-155 declares a PropertyBusinessObject; a Python class cannot implement a Java interface
 io-java-172 implements a multi-method Java interface
+miscellaneous-features-java-030 subclasses a Java class
+miscellaneous-features-java-039 subclasses a Java class
+security-java-030 subclasses a Java class
+smsListener subclasses a Java class
+walletBridgeActivity subclasses a Java class
+centerLayout subclasses a Java class
+vision-overlay subclasses a Java class
+ai-and-speech-java-017 subclasses a Java class
+ai-and-speech-java-026 subclasses a Java class
+ai-and-speech-java-028 subclasses a Java class
+miscellaneous-features-java-019 implements a multi-method Java interface
+miscellaneous-features-java-047 implements a multi-method Java interface
+androidPermissionPromptCallback implements a multi-method Java interface
+vision-camera-view implements a multi-method Java interface
+vision-text-live implements a multi-method Java interface
+vision-pose implements a multi-method Java interface
+miscellaneous-features-java-046 needs the Class of a Java class the snippet defines
+nativeLookup needs the Class of a Java class the snippet defines
+myNativeInterface declares a Java interface (a native interface is declared in Java)
+jsPrintMethod declares a Java interface (a native interface is declared in Java)
+jsAddTwoArgs declares a Java interface (a native interface is declared in Java)
+jsAddArray declares a Java interface (a native interface is declared in Java)
+peerComponentApi declares a Java interface (a native interface is declared in Java)
+allTypesSignature declares a Java interface (a native interface is declared in Java)
+nativeSmsInterceptor declares a Java interface (a native interface is declared in Java)
+androidCheckForPermission is Android port code, written in Java
+androidRunOnUiThread is Android port code, written in Java
+androidRunOnUiThreadAndBlock is Android port code, written in Java
+nativeSmsInterceptorImpl is Android port code, written in Java
+walletTrustedCallerSignature is Android port code, written in Java
+androidPeerImplementation is Android port code, written in Java
+androidAllTypesSignature is Android port code, written in Java
+myNativeAndroidStub is a native interface's platform implementation, written in Java
+myNativeAndroidImpl is a native interface's platform implementation, written in Java
+javascriptAllTypesSignature is a native interface's platform implementation, written in Java
+nativeCallsImpl is a native interface's platform implementation, written in Java
+smsCallback is a native interface's platform implementation, written in Java
+nativeCallback declares Java static methods native code calls back
+nativeCallbackInt declares Java static methods native code calls back
+nativeCallbackString declares Java static methods native code calls back
+nativeCallbackReturn declares Java static methods native code calls back
+fireMapChangeEvent declares Java static methods native code calls back
+nativeCallbackUsage declares Java static methods native code calls back

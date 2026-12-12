@@ -167,6 +167,10 @@ an `IllegalArgumentException` (`NumberFormatException` among them) a
 `ArithmeticException` a `ZeroDivisionError`, and anything else a
 `RuntimeError` whose message names the Java type.
 
+A Java member whose name is a Python keyword takes a trailing underscore, as
+PEP 8 suggests: `Promise.except` is `promise.except_(handler)`, and
+`Optional.or` is `opt.or_(supplier)`.
+
 To call into Python from Java, import the module through the runtime and call
 its attributes. The build generates
 `com.codename1.generated.python.PythonModules`, which registers every

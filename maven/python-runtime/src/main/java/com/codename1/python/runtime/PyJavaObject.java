@@ -56,8 +56,34 @@ public final class PyJavaObject extends PyObject {
         if (b.hasMethod(value, name)) {
             return new PyJavaMethod(b, null, value, name);
         }
+        String bare = keywordMember(name);
+        if (bare != null) {
+            return getAttrOrNull(bare);
+        }
         return super.getAttrOrNull(name);
     }
+
+    /// Java members Python cannot spell: `Promise.except` is a keyword in
+    /// Python, so PEP 8's trailing underscore reaches it -- `p.except_(f)`.
+    /// The Java member named `name` minus the underscore, or null.
+    public static String keywordMember(String name) {
+        int n = name.length();
+        if (n < 3 || name.charAt(n - 1) != '_' || name.charAt(n - 2) == '_') {
+            return null;
+        }
+        String bare = name.substring(0, n - 1);
+        for (String k : KEYWORDS) {
+            if (k.equals(bare)) {
+                return bare;
+            }
+        }
+        return null;
+    }
+
+    /// Python keywords that are legal Java identifiers.
+    private static final String[] KEYWORDS = {"and", "as", "async", "await", "def", "del", "elif",
+        "except", "from", "global", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise",
+        "with", "yield"};
 
     @Override
     public Object toJava() {

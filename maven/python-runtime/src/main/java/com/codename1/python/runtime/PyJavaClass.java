@@ -91,6 +91,10 @@ public final class PyJavaClass extends PyObject {
         if ("__name__".equals(name) || "__qualname__".equals(name)) {
             return name();
         }
+        String bare = PyJavaObject.keywordMember(name);
+        if (bare != null) {
+            return getAttrOrNull(bare);
+        }
         return super.getAttrOrNull(name);
     }
 
