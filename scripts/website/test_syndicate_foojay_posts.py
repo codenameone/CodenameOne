@@ -299,6 +299,9 @@ class DeveloperGuideImageTest(unittest.TestCase):
 
 
 class SubmissionTest(unittest.TestCase):
+    # Every main(['--submit']) test patches GitHub, existing_pr and
+    # foojay_catalog: unpatched they reach the real gh CLI, which passes on a
+    # logged-in machine and fails in CI, where the job has no GH_TOKEN.
     def fake(self, *, existing=None, duplicate=False, ref=None, branch_tree=None):
         github = Mock()
 
@@ -442,6 +445,9 @@ class SubmissionTest(unittest.TestCase):
             with patch('syndicate_foojay_posts.discover_posts', return_value=[post()]), \
                  patch.dict('os.environ', {'GITHUB_ACTIONS': 'false'}), \
                  patch('syndicate_foojay_posts.build_bundle', return_value={}), \
+                 patch('syndicate_foojay_posts.GitHub'), \
+                 patch('syndicate_foojay_posts.existing_pr', return_value=None), \
+                 patch('syndicate_foojay_posts.foojay_catalog', return_value=set()), \
                  patch('syndicate_foojay_posts.canonical_is_live', return_value=True), \
                  patch('syndicate_foojay_posts.submit_bundle', side_effect=RuntimeError('API failure')):
                 self.assertEqual(2, main(['--submit', '--today', str(TODAY), '--state-file', str(state_path)]))
@@ -454,6 +460,9 @@ class SubmissionTest(unittest.TestCase):
             with patch('syndicate_foojay_posts.discover_posts', return_value=[post()]), \
                  patch.dict('os.environ', {'GITHUB_ACTIONS': 'false'}), \
                  patch('syndicate_foojay_posts.build_bundle', return_value={}), \
+                 patch('syndicate_foojay_posts.GitHub'), \
+                 patch('syndicate_foojay_posts.existing_pr', return_value=None), \
+                 patch('syndicate_foojay_posts.foojay_catalog', return_value=set()), \
                  patch('syndicate_foojay_posts.canonical_is_live', return_value=True), \
                  patch('syndicate_foojay_posts.submit_bundle', return_value=pr_result(pr())):
                 self.assertEqual(0, main(['--submit', '--today', str(TODAY), '--state-file', str(state_path)]))
@@ -467,6 +476,9 @@ class SubmissionTest(unittest.TestCase):
              patch('syndicate_foojay_posts.discover_posts', return_value=[post()]), \
              patch.dict('os.environ', {'GITHUB_ACTIONS': 'false'}), \
              patch('syndicate_foojay_posts.build_bundle', return_value={}), \
+             patch('syndicate_foojay_posts.GitHub'), \
+             patch('syndicate_foojay_posts.existing_pr', return_value=None), \
+             patch('syndicate_foojay_posts.foojay_catalog', return_value=set()), \
              patch('syndicate_foojay_posts.canonical_is_live', return_value=False), \
              patch('syndicate_foojay_posts.submit_bundle') as submit:
             self.assertEqual(2, main(['--submit', '--today', str(TODAY),
