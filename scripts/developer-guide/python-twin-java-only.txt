@@ -167,3 +167,41 @@ gantt-events implements a multi-method Java interface
 scheduler-renderer implements a multi-method Java interface
 performance-java-011 declares an annotated Java class
 performance-java-fused is about a Java volatile field, which Python has no form of
+maven-creating-cn1libs-java-004 subclasses a Java class
+messaging-java-005 subclasses a Java class
+motion-sensors-java-001 subclasses a Java class
+nearby-devices-java-001 subclasses a Java class
+nearby-devices-java-005 subclasses a Java class
+near-field-communication-java-004 subclasses a Java class
+notifications-and-background-execution-java-006 subclasses a Java class
+app-otel-relay subclasses a Java class
+app-otel-direct subclasses a Java class
+realtime-motor-loop subclasses a Java class
+push-notifications-java-001 implements a multi-method Java interface
+push-notifications-java-003 implements a multi-method Java interface
+stereoScene implements a multi-method Java interface
+textureSource implements a multi-method Java interface
+webrtc-call implements a multi-method Java interface
+network-connectivity-java-004 implements a multi-method Java interface
+network-connectivity-java-009 implements a multi-method Java interface
+wearables-java-003 implements a multi-method Java interface
+wearables-java-004 implements a multi-method Java interface
+appendix-goal-generate-graphql-java-003 implements a multi-method Java interface
+push-feedback-backend is Java server code or a generated Java client interface
+push-notifications-java-spring is Java server code or a generated Java client interface
+push-notifications-java-microprofile is Java server code or a generated Java client interface
+appendix-goal-generate-graphql-java-001 is Java server code or a generated Java client interface
+appendix-goal-generate-graphql-java-002 is Java server code or a generated Java client interface
+appendix-goal-generate-grpc-java-001 is Java server code or a generated Java client interface
+appendix-goal-generate-grpc-java-002 is Java server code or a generated Java client interface
+appendix-goal-generate-openapi-java-001 is Java server code or a generated Java client interface
+appendix-goal-generate-openapi-java-002 is Java server code or a generated Java client interface
+appendix-goal-generate-openapi-java-003 is Java server code or a generated Java client interface
+notifications-and-background-execution-java-004 needs the Class of a Java class the snippet defines
+component-selector-java-001 calls the $ method, which is not a Python identifier
+component-selector-java-002 calls the $ method, which is not a Python identifier
+component-selector-java-003 calls the $ method, which is not a Python identifier
+component-selector-java-005 calls the $ method, which is not a Python identifier
+component-selector-java-006 calls the $ method, which is not a Python identifier
+component-selector-java-007 calls the $ method, which is not a Python identifier
+process-version fills a Java byte array in place
