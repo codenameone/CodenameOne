@@ -34,9 +34,10 @@ public final class CommandLines {
     /// Splits a command line as a POSIX shell does: on whitespace, with
     /// single quotes taken literally, double quotes and backslashes escaping,
     /// and a backslash before a newline removing both. Unlike a shell, an
-    /// unquoted backslash escapes only a quote, a backslash or whitespace and
-    /// is otherwise kept, so a Windows path such as `C:\libs\native` passes
-    /// through as written, as it did when these properties split on spaces. `cn1 run -- ...` quotes
+    /// unquoted backslash escapes only a quote and is otherwise kept, so a
+    /// Windows path -- `C:\libs\native`, `\\server\share`, `C:\out\` --
+    /// passes through as written, as it did when these properties split on
+    /// spaces. `cn1 run -- ...` quotes
     /// each argument this way, so one holding a space or a quote reaches the
     /// program whole.
     public static List<String> split(String s) {
@@ -52,9 +53,9 @@ public final class CommandLines {
                 } else {
                     word.append(c);
                 }
-            } else if (c == '\\' && quote != '"' && i + 1 < s.length() && s.charAt(i + 1) == '\n') {
+            } else if (c == '\\' && i + 1 < s.length() && s.charAt(i + 1) == '\n') {
                 i++;
-            } else if (c == '\\' && i + 1 < s.length() && (quote == 0 ? "'\"\\ \t".indexOf(s.charAt(i + 1)) >= 0
+            } else if (c == '\\' && i + 1 < s.length() && (quote == 0 ? "'\"".indexOf(s.charAt(i + 1)) >= 0
                     : "\"\\$`".indexOf(s.charAt(i + 1)) >= 0)) {
                 word.append(s.charAt(++i));
                 inWord = true;

@@ -43,7 +43,7 @@ class BackendArgsSplitTest {
         assertEquals(Arrays.asList("hello world", "a!"), BackendSupport.split("'hello world' 'a!'"));
         assertEquals(Arrays.asList("it's"), BackendSupport.split("'it'\\''s'"));
         assertEquals(Arrays.asList("say \"hi\"", ""), BackendSupport.split("\"say \\\"hi\\\"\" ''"));
-        assertEquals(Arrays.asList("a b"), BackendSupport.split("a\\ b"));
+        assertEquals(Arrays.asList("a\"b"), BackendSupport.split("a\\\"b"));
         assertEquals(Arrays.asList("ab", "c\\\nd"), BackendSupport.split("a\\\nb 'c\\\nd'"));
     }
 
@@ -51,6 +51,8 @@ class BackendArgsSplitTest {
     void windowsPathsKeepTheirBackslashes() {
         assertEquals(Arrays.asList("-Djava.library.path=C:\\libs\\native", "C:\\data\\in.txt"),
                 BackendSupport.split("-Djava.library.path=C:\\libs\\native C:\\data\\in.txt"));
+        assertEquals(Arrays.asList("\\\\server\\share", "C:\\out\\", "-Dother"),
+                BackendSupport.split("\\\\server\\share C:\\out\\ -Dother"));
     }
 
     @Test
