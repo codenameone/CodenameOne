@@ -1029,6 +1029,15 @@ Shows or hides a side panel with the document's headings, for jumping around a l
 ## edit.goto
 Asks for a page number and scrolls the document so that page is in view, with the caret at its start. Faster than scrolling through a long file.
 
+## view.format
+Opens the Format inspector beside the slide, with the controls for whatever is selected: the slide's background and layout, or a shape's fill, border, text and arrangement. Choosing it again while it shows hides the inspector.
+
+## view.animate
+Opens the Animate inspector beside the slide, with the slide's transition and the build effects of the selected object and the order they play in. Choosing it again while it shows hides the inspector.
+
+## view.document
+Opens the Document inspector beside the slide, with the settings of the whole presentation: its slide size, whether presenter notes show, and how many slides it has. Choosing it again while it shows hides the inspector.
+
 ## view.readMode
 Shows the document for comfortable reading, with editing tools out of the way.
 

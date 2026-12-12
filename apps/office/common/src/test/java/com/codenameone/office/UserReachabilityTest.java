@@ -141,9 +141,11 @@ public class UserReachabilityTest {
         int sy = strip.getScrollY();
         assertTrue(sy > 0, "scrolled first");
         int row = strip.getScrollDimension().getHeight() / 40;
-        int[] c = UserInput.centre(strip);
-        // the slide whose row is under the middle of the strip, from the strip's own pitch
-        int expected = (c[1] - strip.getAbsoluteY() + sy) / row;
+        // getAbsoluteY() takes the strip's own scroll off, so the strip's middle on screen
+        // adds it back: UserInput.centre() would click above the strip, onto nothing
+        int[] c = {strip.getAbsoluteX() + strip.getWidth() / 2, strip.getAbsoluteY() + sy + strip.getHeight() / 2};
+        // the slide whose row is under the pointer, from the strip's own pitch
+        int expected = (c[1] - strip.getAbsoluteY()) / row;
         UserInput.click(c[0], c[1]);
         assertTrue(Math.abs(v.getSlideIndex() - expected) <= 1,
                 "clicked near slide " + (expected + 1) + ", selected " + (v.getSlideIndex() + 1));

@@ -331,15 +331,15 @@ public class DocumentJourneyTest {
 
         menu("File/Rename...");
         shot(s + "-05-rename");
-        assertTrue(current() instanceof Dialog, "Rename asks for the name");
+        // rename is a popover anchored on the title, on the editor's own form -- never a dialog
+        final boolean[] showing = new boolean[1];
+        UserInput.onEdt(() -> showing[0] = com.codenameone.office.ui.RenamePopover.isShowing(
+                Display.getInstance().getCurrent()));
+        assertTrue(showing[0], "Rename asks for the name");
+        final Component found = UserInput.byUiid("RenameField");
         UserInput.onEdt(() -> {
-            TextField field = null;
-            for (Component c : all(Display.getInstance().getCurrent(), new ArrayList<Component>())) {
-                if (c instanceof TextField) {
-                    field = (TextField) c;
-                }
-            }
-            assertNotNull(field, "the popover has a name field");
+            assertTrue(found instanceof TextField, "the popover has a name field");
+            TextField field = (TextField) found;
             field.setText(name + " renamed");
             // Return in the field, as the platform's editor reports it
             field.fireDoneEvent();

@@ -17,6 +17,12 @@
     <Class name="com.codenameone.office.edit.Presenting"/>
     <Bug pattern="EI_EXPOSE_REP"/>
   </Match>
+  <!-- the tour hands out the live component its step points at, for the caller to use -->
+  <Match>
+    <Class name="com.codenameone.office.ui.TourPlayer"/>
+    <Method name="getTarget"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
   <!-- DockedPanel hands out its own container so tests and the accessibility tree can find
        the docked panel on screen: a component, not state to copy. -->
   <Match>
@@ -276,10 +282,4 @@
         <Method name="useStorage"/>
         <Bug pattern="EI_EXPOSE_STATIC_REP2"/>
     </Match>
-  <!-- the tour hands out the live component its step points at, for the caller to use -->
-  <Match>
-    <Class name="com.codenameone.office.ui.TourPlayer"/>
-    <Method name="getTarget"/>
-    <Bug pattern="EI_EXPOSE_REP"/>
-  </Match>
 </FindBugsFilter>

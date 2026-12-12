@@ -24,6 +24,7 @@ package com.codenameone.office.edit;
 
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.testing.junit.CodenameOneTest;
+import com.codename1.testing.junit.RunOnEdt;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
@@ -114,7 +115,11 @@ public class SheetDeckCommandsTest {
         assertEquals("keep", sheet.getValueAt(1, 0), "and then the row");
     }
 
+    // The deck tests run on the EDT, as the app runs every command: from the test thread
+    // they raced the EDT's own work on the same editors and models, which surfaced now and
+    // then as a ConcurrentModificationException from whichever command happened to collide
     @Test
+    @RunOnEdt
     public void deckLayoutsMasterAndCharts() throws Exception {
         PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
         ToolStrips s = new ToolStrips(ed);
@@ -154,6 +159,7 @@ public class SheetDeckCommandsTest {
     }
 
     @Test
+    @RunOnEdt
     public void deckCommandsAddAndRemoveSlides() throws Exception {
         PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
         ToolStrips s = new ToolStrips(ed);
@@ -175,6 +181,7 @@ public class SheetDeckCommandsTest {
     }
 
     @Test
+    @RunOnEdt
     public void deckCommandsArrangeStyleAndCopyShapes() throws Exception {
         PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
         ToolStrips s = new ToolStrips(ed);
@@ -261,5 +268,24 @@ public class SheetDeckCommandsTest {
         assertEquals(com.codename1.presentation.LineStyle.ARROW_TRIANGLE, arrow.line.tail);
         assertNull(set.run("edit.undo", null));
         assertNull(m.getSlide(v.getSlideIndex()).find(arrow.id), "undo takes the arrow back");
+    }
+
+    /// A change listener that registers another while the set tells its listeners -- a
+    /// bar or an inspector built in answer to a command -- once threw
+    /// ConcurrentModificationException out of the command that had just run.
+    @Test
+    public void aListenerAddedWhileListenersRunIsNoError() {
+        final CommandSet set = new CommandSet();
+        final int[] runs = new int[2];
+        set.addChangeListener(() -> {
+            runs[0]++;
+            if (runs[0] == 1) {
+                set.addChangeListener(() -> runs[1]++);
+            }
+        });
+        set.fireChanged();
+        set.fireChanged();
+        assertEquals(2, runs[0], "the first listener heard both");
+        assertEquals(1, runs[1], "the one it added heard the second");
     }
 }

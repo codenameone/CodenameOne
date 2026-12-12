@@ -442,7 +442,11 @@ public final class CommandSet {
 
     /// Tells the listeners the state may have changed.
     public void fireChanged() {
-        for (Runnable r : changed) {
+        // a copy: a listener can build a new bar or inspector, which registers a listener of
+        // its own, and adding to the list being walked threw ConcurrentModificationException
+        // out of whatever command had just run (Opacity, from the inspector)
+        Runnable[] now = changed.toArray(new Runnable[changed.size()]);
+        for (Runnable r : now) {
             r.run();
         }
     }
