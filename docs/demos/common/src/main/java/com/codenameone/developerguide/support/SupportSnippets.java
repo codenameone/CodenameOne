@@ -31,21 +31,23 @@ import com.codename1.support.SupportLauncher;
 import com.codename1.support.SupportTool;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
 
 /// The support chat in an app.
 final class SupportSnippets {
     private SupportSnippets() {
     }
 
-    static void launcher(Form mainForm, Form settingsForm) {
+    static void launcher(Form settingsForm) {
         // tag::support-launcher[]
         SupportLauncher support = SupportLauncher.create(new SupportConfig("Acme Notes")
                 .server("https://api.example.com/support")
                 .visitorName("Ada"));
-        support.install(mainForm);
-        // later, on another form: the same conversation follows the user
-        support.install(settingsForm);
+        Form main = new Form("Notes", BoxLayout.y());
+        support.install(main);
+        main.show();
         // end::support-launcher[]
+        support.install(settingsForm);
     }
 
     static void withBackend() {

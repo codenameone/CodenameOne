@@ -462,13 +462,4 @@ final class SupportWebPages {
             + "})();\n";
     static final String LOADER_JS = LOADER_JS_0;
 
-    /// Joins at run time, so the parts stay separate constants.
-    private static String join(String... parts) {
-        StringBuilder b = new StringBuilder();
-        for (String s : parts) {
-            b.append(s);
-        }
-        return b.toString();
-    }
-
 }

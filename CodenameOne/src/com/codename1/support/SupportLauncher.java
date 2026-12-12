@@ -62,7 +62,9 @@ import com.codename1.ui.util.UITimer;
 /// ```java
 /// SupportLauncher support = SupportLauncher.create(
 ///         new SupportConfig("Acme Notes").server("https://api.acme.example/support"));
-/// support.install(mainForm);
+/// Form main = new Form("Notes", BoxLayout.y());
+/// support.install(main);
+/// main.show();
 /// ```
 public final class SupportLauncher {
     private static final int BUBBLE_MM = 14;
