@@ -664,6 +664,9 @@ final class SupportInboxScreen {
     // ------------------------------------------------------------ composer
 
     private void buildComposer() {
+        if (chat == null) {
+            return;
+        }
         final TextField field = chat.getInput().getField();
         Container bottom = chat.getInput().getParent();
 
@@ -787,7 +790,7 @@ final class SupportInboxScreen {
     }
 
     private void send() {
-        if (open == null) {
+        if (open == null || chat == null) {
             return;
         }
         String t = chat.getInput().getText().trim();
@@ -866,8 +869,10 @@ final class SupportInboxScreen {
         try {
             Map m = new com.codename1.io.JSONParser().parseJSON(
                     new com.codename1.io.CharArrayReader(json.toCharArray()));
-            for (Object k : m.keySet()) {
-                Object v = m.get(k);
+            for (Object o : m.entrySet()) {
+                Map.Entry en = (Map.Entry) o;
+                Object k = en.getKey();
+                Object v = en.getValue();
                 if (k instanceof String && v instanceof String) {
                     out.put((String) k, (String) v);
                 }
@@ -960,6 +965,9 @@ final class SupportInboxScreen {
     }
 
     private void quickReplies() {
+        if (chat == null) {
+            return;
+        }
         final Conversation c = open;
         final Sheet sh = new Sheet(null, "Quick replies");
         Container p = sh.getContentPane();
