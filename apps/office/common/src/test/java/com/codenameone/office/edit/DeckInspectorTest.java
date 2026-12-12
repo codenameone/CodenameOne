@@ -1,0 +1,242 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.io.Preferences;
+import com.codename1.presentation.Build;
+import com.codename1.presentation.PresentationModel;
+import com.codename1.presentation.ShapeElement;
+import com.codename1.presentation.SlideElement;
+import com.codename1.presentation.SlideView;
+import com.codename1.presentation.Transition;
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codename1.ui.Button;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Display;
+import com.codename1.ui.Form;
+import com.codename1.ui.Image;
+import com.codename1.ui.TextField;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.TextStyle;
+import com.codenameone.office.commands.CommandBar;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.model.PartKind;
+import com.codenameone.office.ui.EditorShell;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The deck's Keynote-style inspector: it follows the selection, its controls read the model
+/// and write it back as steps of undo, and the Transition command opens its Animate pane.
+@CodenameOneTest
+public class DeckInspectorTest {
+    private PartEditors.DeckEditor ed;
+    private CommandSet set;
+    private Form form;
+
+    private void open() throws Exception {
+        com.codenameone.office.ui.OfficeScreensTest.installTheme();
+        Preferences.set("office.deck.inspector", "");
+        ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
+        ToolStrips s = new ToolStrips(ed);
+        List<Component> bar = s.build(ed::undo, ed::redo, k -> { });
+        set = s.getCommands();
+        form = new Form("deck", new BorderLayout());
+        new EditorShell(form, PartKind.DECK, "Deck", ed.getComponent(), bar, EditorShell.embedded(() -> { }));
+        assertTrue(bar.get(0) instanceof CommandBar);
+        form.setWidth(1400);
+        form.setHeight(900);
+        form.show();
+        settle();
+    }
+
+    private static void settle() {
+        Display.getInstance().callSeriallyAndWait(() -> { });
+    }
+
+    private Component named(String name) {
+        return find(form, name);
+    }
+
+    private static Component find(Container c, String name) {
+        for (Component k : c) {
+            if (name.equals(k.getName()) && k.isVisible()) {
+                return k;
+            }
+            if (k instanceof Container) {
+                Component f = find((Container) k, name);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    private DeckInspector inspector() {
+        return (DeckInspector) named("deck.inspector");
+    }
+
+    private ShapeElement addText(String text, float size) {
+        PresentationModel m = ed.getModel();
+        List<com.codename1.wordprocessing.Block> blocks = new ArrayList<com.codename1.wordprocessing.Block>();
+        blocks.add(new Paragraph(m.newId('p'), RichText.of(text, TextStyle.DEFAULT.withFont("Sans").withSize(size))));
+        ShapeElement box = ShapeElement.textBox(m.newId('e'), 100, 100, 400, 120,
+                new com.codename1.presentation.TextFrame(blocks));
+        m.addElement(ed.getView().getSlideIndex(), box);
+        return box;
+    }
+
+    private float sizeOf(String id) {
+        SlideElement e = ed.getModel().getSlide(ed.getView().getSlideIndex()).find(id);
+        Paragraph p = (Paragraph) ((ShapeElement) e).text.blocks.get(0);
+        return p.text.runStyle(0).size;
+    }
+
+    @Test
+    public void aSelectedTextBoxShowsItsTextAndTheSizeFieldEditsTheModelAsOneUndoStep() throws Exception {
+        open();
+        ShapeElement box = addText("Hello inspector", 30);
+        assertNull(set.run("view.format", null));
+        settle();
+        assertEquals(DeckInspector.FORMAT, inspector().getPane());
+        assertEquals(DeckInspector.SLIDE, inspector().getTab(), "with nothing selected Format shows the slide");
+        assertNotNull(named("slide.layout"));
+
+        ed.getView().setSelection(box.id);
+        settle();
+        assertNotNull(named("inspector.tab:" + DeckInspector.TEXT), "a text box has a Text tab");
+        ((Button) named("inspector.tab:" + DeckInspector.TEXT)).pressed();
+        ((Button) named("inspector.tab:" + DeckInspector.TEXT)).released();
+        settle();
+        assertEquals(DeckInspector.TEXT, inspector().getTab());
+        TextField size = (TextField) named("text.size");
+        assertNotNull(size, "the Text tab has the font size");
+        assertEquals("30", size.getText(), "bound to the box's size");
+        assertEquals("Sans", ((Button) named("text.font")).getText(), "and to its font");
+        shot("inspector-text");
+
+        size.setText("48");
+        size.fireDoneEvent();
+        settle();
+        assertEquals(48f, sizeOf(box.id), 0.01f, "the field changed the model");
+        assertTrue(ed.getModel().canUndo());
+        ed.getModel().undo();
+        settle();
+        assertEquals(30f, sizeOf(box.id), 0.01f, "one undo takes it back");
+        assertEquals("30", ((TextField) named("text.size")).getText(), "the field follows the undo");
+
+        ((Button) named("inspector.tab:" + DeckInspector.ARRANGE)).released();
+        settle();
+        TextField w = (TextField) named("arrange.width");
+        assertEquals("400", w.getText());
+        w.setText("300");
+        w.fireDoneEvent();
+        settle();
+        assertEquals(300f, ed.getModel().getSlide(0).find(box.id).width, 0.01f);
+        shot("inspector-arrange");
+        ((Button) named("inspector.tab:" + DeckInspector.STYLE)).released();
+        settle();
+        shot("inspector-style");
+    }
+
+    @Test
+    public void nothingSelectedShowsTheSlideAndItsTransition() throws Exception {
+        open();
+        ed.getView().setSelection(null);
+        assertNull(set.run("view.animate", null));
+        settle();
+        assertEquals(DeckInspector.ANIMATE, inspector().getPane());
+        assertEquals(DeckInspector.TRANSITION, inspector().getTab());
+        assertEquals("None", ((Button) named("transition.effect")).getText());
+        ed.getModel().setTransition(0, Transition.of(Transition.PUSH, 700));
+        settle();
+        assertEquals("Push", ((Button) named("transition.effect")).getText(), "the pane follows the model");
+        TextField d = (TextField) named("transition.duration");
+        assertEquals("0.7", d.getText());
+        d.setText("1.5");
+        d.fireDoneEvent();
+        settle();
+        assertEquals(1500, ed.getModel().getSlide(0).transition.duration);
+        shot("inspector-transition");
+
+        ShapeElement box = addText("Build me", 24);
+        ed.getView().setSelection(box.id);
+        settle();
+        assertEquals(DeckInspector.BUILD_IN, inspector().getTab(), "an element opens on its Build In");
+        ed.getModel().addBuild(0, Build.entrance(box.id, Build.FADE));
+        settle();
+        assertEquals("Dissolve", ((Button) named("build.effect")).getText());
+        assertNotNull(named("build.order:0"), "the build order lists it");
+        shot("inspector-build");
+        assertNull(set.run("view.animate", null));
+        settle();
+        assertNull(inspector(), "the toolbar button closes the pane it opened");
+    }
+
+    @Test
+    public void theTransitionCommandOpensAnimateTransition() throws Exception {
+        open();
+        ShapeElement box = addText("Selected", 24);
+        ed.getView().setSelection(box.id);
+        assertNull(set.run("slide.transition", null));
+        settle();
+        assertNotNull(inspector(), "no dialog: the inspector opened");
+        assertEquals(DeckInspector.ANIMATE, inspector().getPane());
+        assertEquals(DeckInspector.TRANSITION, inspector().getTab());
+        assertNull(ed.getView().getSelection(), "the slide's transition, so nothing stays selected");
+        assertEquals(null, set.run("slide.transition", "fade"), "voice still sets one by name");
+        settle();
+        assertEquals(Transition.FADE, ed.getModel().getSlide(0).transition.type);
+        assertEquals("Dissolve", ((Button) named("transition.effect")).getText());
+        assertNull(set.run("view.document", null));
+        settle();
+        assertNotNull(named("document.size"));
+        shot("inspector-document");
+    }
+
+    private void shot(String name) throws Exception {
+        String dir = System.getProperty("journey.out");
+        if (dir == null) {
+            return;
+        }
+        int w = form.getWidth();
+        int h = form.getHeight();
+        Image img = Image.createImage(w, h, 0xffffffff);
+        form.paintComponent(img.getGraphics(), true);
+        int[] px = img.getRGB();
+        java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(w, h,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        b.setRGB(0, 0, w, h, px, 0, w);
+        javax.imageio.ImageIO.write(b, "png", new java.io.File(dir, name + ".png"));
+    }
+}

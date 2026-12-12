@@ -55,6 +55,8 @@ final class DeckCommands {
 
     private final SlideView view;
     private final PresentationModel model;
+    // the docked inspector the transition and animation commands open, or null
+    private DeckInspector inspector;
 
     // whether the speaker notes are under the slide; the view's own preferred height is kept to
     // restore them, since Component.setHidden would forget it
@@ -78,7 +80,22 @@ final class DeckCommands {
     /// - `view`: the deck's view
     /// - `model`: the deck
     static void register(CommandSet set, SlideView view, PresentationModel model) {
-        new DeckCommands(view, model).add(set);
+        register(set, view, model, null);
+    }
+
+    /// Adds the commands to a set; Transition and Add animation open the inspector's
+    /// Animate pane instead of a menu of choices.
+    ///
+    /// #### Parameters
+    ///
+    /// - `set`: the deck's commands
+    /// - `view`: the deck's view
+    /// - `model`: the deck
+    /// - `inspector`: the deck's inspector, or null
+    static void register(CommandSet set, SlideView view, PresentationModel model, DeckInspector inspector) {
+        DeckCommands c = new DeckCommands(view, model);
+        c.inspector = inspector;
+        c.add(set);
     }
 
     private void add(CommandSet set) {
@@ -109,7 +126,7 @@ final class DeckCommands {
                 .arg("a colour name or #rrggbb", v -> colorArg(v, c -> model.setSlide(view.getSlideIndex(),
                         slide().withBackground(c < 0 ? null : Fill.solid(c))))));
         set.add(new OfficeCommand("slide.transition", "Transitions", "Transition", "Transition",
-                FontImage.MATERIAL_MOVIE, a -> chooseTransition(a))
+                FontImage.MATERIAL_MOVIE, a -> openTransition(a))
                 .arg("none, fade, push, cover, uncover, wipe or zoom", this::transitionArg));
         set.add(new OfficeCommand("slide.notes", SLIDES, "Notes", "Speaker notes", FontImage.MATERIAL_SPEAKER_NOTES,
                 a -> {
@@ -250,7 +267,13 @@ final class DeckCommands {
 
     private void addAnimation(CommandSet set, OfficeCommand.Check shape) {
         set.add(new OfficeCommand("animate.add", "Animations", "Animation", "Add animation",
-                FontImage.MATERIAL_AUTO_AWESOME, a -> choose(a, "Animation", EFFECT_NAMES, i -> animate(EFFECTS[i])))
+                FontImage.MATERIAL_AUTO_AWESOME, a -> {
+                    if (inspector != null) {
+                        inspector.show(DeckInspector.ANIMATE, DeckInspector.BUILD_IN);
+                    } else {
+                        choose(a, "Animation", EFFECT_NAMES, i -> animate(EFFECTS[i]));
+                    }
+                })
                 .arg("appear, fade, fly, zoom or wipe", v -> {
                     for (String e : EFFECTS) {
                         if (e.equalsIgnoreCase(v == null ? "" : v.trim())) {
@@ -520,6 +543,18 @@ final class DeckCommands {
     private static final String[] TRANSITIONS = {Transition.NONE, Transition.FADE, Transition.PUSH, Transition.COVER,
         Transition.UNCOVER, Transition.WIPE, Transition.ZOOM};
     private static final String[] TRANSITION_NAMES = {"None", "Fade", "Push", "Cover", "Uncover", "Wipe", "Zoom"};
+
+    // the slide's transition is the Animate pane's, with nothing selected, as in Keynote
+    private void openTransition(Component anchor) {
+        if (inspector == null) {
+            chooseTransition(anchor);
+            return;
+        }
+        if (view.getSelection() != null) {
+            view.setSelection(null);
+        }
+        inspector.show(DeckInspector.ANIMATE, DeckInspector.TRANSITION);
+    }
 
     private void chooseTransition(Component anchor) {
         choose(anchor, "Transition", TRANSITION_NAMES, i -> transition(TRANSITIONS[i]));

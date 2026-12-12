@@ -156,6 +156,16 @@ public final class CommandBar extends Container {
         return panelSlot;
     }
 
+    /// Docks an editor's own sidebar at the outer edge of the side panel's place, as Keynote
+    /// docks its inspector beside the slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the sidebar
+    public void dock(Component c) {
+        panelSlot.add(BorderLayout.EAST, c);
+    }
+
     /// Shows or hides the side panel.
     public void togglePanel() {
         // the panel is in the slot only while it shows: a hidden component in a border layout

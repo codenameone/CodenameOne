@@ -797,6 +797,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     .command(doc.commands, "view.outline", "Outline", (char) 0, 0)
                     .command(doc.commands, "view.sorter", "Light Table", (char) 0, 0)
                     .command(doc.commands, "view.notes", "Presenter Notes", (char) 0, 0)
+                    .command(doc.commands, "view.format", "Format", '1', AppMenus.CMD | AppMenus.ALT)
+                    .command(doc.commands, "view.animate", "Animate", '2', AppMenus.CMD | AppMenus.ALT)
+                    .command(doc.commands, "view.document", "Document", '3', AppMenus.CMD | AppMenus.ALT)
                     .command(doc.commands, "view.formulas", "Show Formulas", (char) 0, 0)
                     .command(doc.commands, "view.gridlines", "Gridlines", (char) 0, 0)
                     .command(doc.commands, "view.guides", "Guides", (char) 0, 0);

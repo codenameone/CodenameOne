@@ -161,6 +161,10 @@ public class DeckCommandSweepTest {
         l.add(x.view.getSelectedIds());
         l.add(x.view.getTextEditor() != null);
         l.add(x.view.getNotesView().isVisible());
+        // which inspector pane is open (Format, Animate, Document)
+        for (String pane : new String[] {"view.format", "view.animate", "view.document"}) {
+            l.add(x.set.get(pane) != null && x.set.get(pane).isOn());
+        }
         l.add(x.view.getZoom() + "|" + x.view.getGrid() + "|" + x.view.isGuides() + "|" + x.view.isSorterShown());
         return l;
     }
@@ -198,6 +202,8 @@ public class DeckCommandSweepTest {
             if (SKIPPED.contains(id)) {
                 continue;
             }
+            // each deck opens with the inspector closed, not as the previous one left it
+            com.codename1.io.Preferences.set("office.deck.inspector", "");
             Fixture x = fixture(f);
             prepare(x, id);
             OfficeCommand cmd = x.set.get(id);

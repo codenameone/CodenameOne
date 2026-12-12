@@ -84,6 +84,9 @@ view.guides	yes
 view.zoomIn	yes
 view.zoomOut	yes
 view.notes	yes
+view.format	yes
+view.animate	yes
+view.document	yes
 view.sorter	yes
 file.close	yes
 view.darkMode	yes

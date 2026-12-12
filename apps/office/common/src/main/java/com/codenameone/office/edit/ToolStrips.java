@@ -339,7 +339,7 @@ public final class ToolStrips {
     private static final String[] DECK_ESSENTIALS = {
         "slide.new", "slide.duplicate", "slide.delete", null,
         "insert.textBox", "insert.rect", "insert.ellipse", "insert.triangle", null,
-        "arrange.front", "arrange.back", null, "slide.present"};
+        "arrange.front", "arrange.back", null, "slide.present", null, "view.format", "view.animate", "view.document"};
 
     private Component deckBar(final PartEditors.DeckEditor deck, Runnable undo, Runnable redo, InsertHandler insert) {
         final SlideView view = deck.getView();
@@ -370,13 +370,17 @@ public final class ToolStrips {
                 FontImage.MATERIAL_FLIP_TO_BACK, a -> view.sendToBack()));
         set.add(new OfficeCommand("slide.present", "Slides", "Show", "Present", FontImage.MATERIAL_PLAY_ARROW,
                 a -> present(model, view.getSlideIndex())));
-        DeckCommands.register(set, view, model);
+        DeckInspector inspector = DeckInspector.register(set, view, model);
+        DeckCommands.register(set, view, model, inspector);
         DeckInserts.register(set, view, model);
         DeckSlides.register(set, view, model);
         embedCommands(set, insert, PartKind.DECK);
         commands = set;
         CommandBar bar = new CommandBar(set, lead, DECK_ESSENTIALS, java.util.Arrays.asList("Insert"),
                 java.util.Arrays.asList("Slides", "Arrange"));
+        // Keynote's Format, Animate and Document sidebars, docked at the right of the slide
+        bar.dock(inspector.getDock());
+        inspector.restore();
         refreshers.add(bar::refresh);
         view.addSelectionListener(e -> refresh());
         model.addPresentationListener((m, before, after) -> refresh());
