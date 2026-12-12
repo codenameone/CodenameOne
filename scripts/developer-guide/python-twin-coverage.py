@@ -35,13 +35,31 @@ def chapter_tags(path):
     return tags
 
 
+def java_only_chapters():
+    """Chapters the master file includes only in the Java edition."""
+    gated, inside = set(), False
+    for line in (GUIDE / "developer-guide.asciidoc").read_text(encoding="utf-8").splitlines():
+        if line.startswith("ifndef::lang-python[]"):
+            inside = True
+        elif line.startswith("endif::"):
+            inside = False
+        elif inside:
+            m = re.match(r"include::([^\[]+)\[", line)
+            if m:
+                gated.add(m.group(1))
+    return gated
+
+
 def main(argv):
     complete = set()
     if COMPLETE.exists():
         complete = {l.strip() for l in COMPLETE.read_text().splitlines() if l.strip() and not l.startswith("#")}
     total = ported = 0
     failures = []
-    for chapter in sorted(GUIDE.glob("*.asciidoc")):
+    gated = java_only_chapters()
+    for chapter in sorted(list(GUIDE.glob("*.asciidoc")) + list(GUIDE.glob("*.adoc"))):
+        if chapter.name in gated:
+            continue
         tags = chapter_tags(chapter)
         if not tags:
             continue

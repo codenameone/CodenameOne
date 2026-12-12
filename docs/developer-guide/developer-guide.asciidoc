@@ -151,41 +151,77 @@ include::Video-Capture-Constraints.asciidoc[]
 
 = Server side
 
+ifndef::lang-python[]
 include::Backend.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Web.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Views.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Beans.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Testing.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Data.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Sessions.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Security.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Scheduling.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Messaging.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Mail.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Storage.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Maps.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Observability.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-GraphQL.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-gRPC.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-MCP.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Backend-Operations.asciidoc[]
+endif::[]
 
 include::Deployment.asciidoc[]
 
