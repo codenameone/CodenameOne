@@ -7407,6 +7407,25 @@ public final class Display extends CN1Constants {
         impl.showSaveDialog(request, callback);
     }
 
+    /// The icon the platform's file manager shows for a file or folder: Finder's on a Mac,
+    /// where a folder is the blue folder and a document carries its application's icon.
+    /// Platforms without one answer null, and the caller draws its own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file or folder, a `FileSystemStorage` path
+    /// - `size`: the icon's width and height in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the icon, or null
+    public Image getFileIcon(String path, int size) {
+        if (path == null || size <= 0) {
+            return null;
+        }
+        return impl.getFileIcon(path, size);
+    }
+
     /// Checks whether this platform's file dialogs have a capability.
     ///
     /// #### Parameters

@@ -165,6 +165,138 @@ public class TitlePopoverTest {
         });
     }
 
+    // the editor's form as painted, beside the other journey pictures
+    private static void shot(String name) {
+        String dir = System.getProperty("journey.out");
+        if (dir == null) {
+            return;
+        }
+        File out = new File(new File(dir).getParentFile(), "ui3");
+        out.mkdirs();
+        final Form f = Display.getInstance().getCurrent();
+        final int[][] px = new int[1][];
+        final int w = f.getWidth();
+        final int h = f.getHeight();
+        UserInput.onEdt(() -> {
+            com.codename1.ui.Image img = com.codename1.ui.Image.createImage(w, h, 0xffffffff);
+            f.paintComponent(img.getGraphics(), true);
+            px[0] = img.getRGB();
+        });
+        java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(w, h,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        b.setRGB(0, 0, w, h, px[0], 0, w);
+        try {
+            javax.imageio.ImageIO.write(b, "png", new File(out, name + ".png"));
+        } catch (java.io.IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Test
+    public void theNameOpensFilledInEvenWhenTheTitleTextIsEmpty() {
+        clickTitle();
+        Component field = byName("renameField");
+        assertNotNull(field, "the popover is open");
+        UserInput.sleep(300);
+        UserInput.onEdt(() -> assertEquals("Title Talk", ((TextField) field).getText(), "the name is filled in"));
+        shot("rename-popover");
+        UserInput.key(27);
+        // a title whose text the window took (a native title) still opens with the name
+        final Button t = (Button) title();
+        UserInput.onEdt(() -> t.setText(""));
+        try {
+            clickTitle();
+            Component f2 = byName("renameField");
+            assertNotNull(f2, "the popover is open");
+            UserInput.sleep(300);
+            UserInput.onEdt(() -> assertEquals("Title Talk", ((TextField) f2).getText(),
+                    "the name comes from the file, not the title's text"));
+        } finally {
+            UserInput.key(27);
+            UserInput.onEdt(() -> {
+                t.setText("Title Talk");
+                editor.revalidate();
+            });
+            UserInput.settle();
+        }
+    }
+
+    @Test
+    public void choosingAFolderMovesTheFileKeepingItsName() throws Exception {
+        // a deck without a movie: one whose movie streams from its file stays where it is
+        String path = KeyFixture.write("Mover.key", KeyFixture.bulletDeck());
+        File src = new File(path.substring(7));
+        File dest = new File(src.getParentFile(), "moved-into-" + System.nanoTime());
+        assertTrue(dest.mkdirs());
+        // the folder is a recent one, as a folder a file was moved into before is
+        UserInput.onEdt(() -> com.codenameone.office.ui.RenamePopover.rememberFolder("file://" + dest.getAbsolutePath()));
+        final String[] problem = new String[1];
+        UserInput.onEdt(() -> problem[0] = app.openPath(path));
+        UserInput.settle();
+        assertNull(problem[0], "the deck opens");
+        Form mover = Display.getInstance().getCurrent();
+        try {
+            final String name = nameShown();
+            clickTitle();
+            Component where = byName("renameWhere");
+            assertTrue(where instanceof Button, "Where is a folder pop-up");
+            assertEquals(src.getParentFile().getName(), ((Button) where).getText(), "naming the file's folder");
+            assertNotNull(((Button) where).getIcon(), "with a folder icon");
+            int[] p = UserInput.centre(where);
+            UserInput.click(p[0], p[1]);
+            assertTrue(com.codenameone.office.ui.RenamePopover.isWhereMenuShowing(mover), "it lists folders");
+            assertNotNull(byName("renameFolderOther"), "and Other...");
+            shot("rename-where-menu");
+            Button target = null;
+            for (int i = 0; byName("renameFolder" + i) != null; i++) {
+                Button b = (Button) byName("renameFolder" + i);
+                if (dest.getName().equals(b.getText())) {
+                    target = b;
+                }
+            }
+            assertNotNull(target, "the recent folder is offered");
+            assertEquals(src.getParentFile().getName(), ((Button) byName("renameFolder0")).getText(),
+                    "after the folder the file is in");
+            p = UserInput.centre(target);
+            UserInput.click(p[0], p[1]);
+            UserInput.settle();
+            File moved = new File(dest, src.getName());
+            assertTrue(moved.exists(), "the file is in the chosen folder: " + moved);
+            assertFalse(src.exists(), "and no longer where it was");
+            assertEquals(name, nameShown(), "under the same name");
+            assertEquals(dest.getName(), ((Button) byName("renameWhere")).getText(), "Where names the new folder");
+            UserInput.onEdt(() -> assertEquals("file://" + moved.getAbsolutePath(), mover.getDocumentFile(),
+                    "the window's file follows it"));
+        } finally {
+            UserInput.key(27);
+            UserInput.onEdt(() -> editor.showBack());
+            UserInput.settle();
+        }
+    }
+
+    @Test
+    public void theFolderMenuUsesMacMenuMetrics() {
+        JavaSEPort.instance.setPointerEventMetadata(PointerEvent.BUTTON_PRIMARY, PointerEvent.MASK_PRIMARY,
+                PointerEvent.TYPE_MOUSE, 1f, 0, 0, 0, PointerEvent.MODIFIER_META, false);
+        clickTitle();
+        JavaSEPort.instance.resetPointerEventMetadata();
+        Button folder = (Button) byName("pathMenu1");
+        assertNotNull(folder, "the folder menu is open");
+        int size = com.codenameone.office.ui.FolderIcons.menuIconSize();
+        assertEquals(size, folder.getIcon().getWidth(), "a 16 point icon");
+        assertEquals(size, folder.getIcon().getHeight());
+        assertEquals(TitlePathMenu.gap(), folder.getGap(), "7 points between the icon and the name");
+        int rowPts = Math.round(folder.getHeight() * 72f / 25.4f / Display.getInstance().convertToPixels(1f));
+        assertTrue(rowPts >= 20 && rowPts <= 26, "a menu row is about 22 points: " + rowPts);
+        // the drawn folder is blue, as Finder's is
+        int[] rgb = com.codenameone.office.ui.FolderIcons.drawnFolder(32).getRGB();
+        int c = rgb[32 * 24 + 16];
+        assertTrue((c & 0xff) > 0xc0 && ((c >> 16) & 0xff) < 0xa0, "the drawn folder is macOS blue: "
+                + Integer.toHexString(c));
+        shot("title-path-menu");
+        UserInput.key(27);
+    }
+
     @Test
     public void escapeClosesThePopoverAndRenamesNothing() {
         clickTitle();

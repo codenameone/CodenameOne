@@ -23,6 +23,10 @@
 package com.codenameone.office.ui;
 
 import com.codename1.components.InteractionDialog;
+import com.codename1.io.Preferences;
+import com.codename1.io.filechooser.OpenFileRequest;
+import com.codename1.ui.Button;
+import com.codename1.ui.Display;
 import com.codename1.ui.CN;
 import com.codename1.ui.Command;
 import com.codename1.ui.Component;
@@ -34,10 +38,14 @@ import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
+import java.util.ArrayList;
+import java.util.List;
 
-/// The popover a click on the window's title opens, as a Mac document window's does: the
-/// name in a field, and where the file is. Return renames, Escape (or a click outside)
-/// leaves the name as it was.
+/// The popover a click on the window's title opens, as Keynote's does: the name in a field,
+/// opened selected, and where the file is. Return renames, Escape (or a click outside)
+/// leaves the name as it was. For a file on the device Where is a folder pop-up -- the
+/// folder it is in, the folders above it, recent folders and Other... -- and choosing one
+/// moves the file there under the same name.
 ///
 /// It lives on the editor's own form, in its layered pane, and never becomes the shown
 /// form. It was a `Dialog` once: a dialog is a form of its own, so opening it switched the
@@ -55,7 +63,24 @@ public final class RenamePopover {
         void renamed(String name);
     }
 
+    /// Moves the file into another folder, keeping its name.
+    public interface Move {
+        /// The person chose a folder.
+        ///
+        /// #### Parameters
+        ///
+        /// - `folder`: the folder, a `file://` path
+        ///
+        /// #### Returns
+        ///
+        /// null when the file moved, else why it did not
+        String moved(String folder);
+    }
+
     private static final String KEY = "office.renamePopover";
+    private static final String RECENT = "office.recentFolders";
+    private static final int RECENT_MAX = 5;
+    private static final int PARENTS = 2;
 
     private RenamePopover() {
     }
@@ -70,6 +95,24 @@ public final class RenamePopover {
     ///
     /// true while it shows there
     public static boolean isShowing(Form form) {
+        return isShowingImpl(form);
+    }
+
+    /// Whether the Where pop-up's folder list is open in the popover on a form.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the editor's form
+    ///
+    /// #### Returns
+    ///
+    /// true while the folders show
+    public static boolean isWhereMenuShowing(Form form) {
+        Object o = form == null ? null : form.getClientProperty(KEY);
+        return o instanceof Popover && ((Popover) o).isWhereMenuShown();
+    }
+
+    private static boolean isShowingImpl(Form form) {
         Object o = form == null ? null : form.getClientProperty(KEY);
         return o instanceof Popover && ((Popover) o).dialog.isShowing();
     }
@@ -96,6 +139,22 @@ public final class RenamePopover {
     /// - `where`: where the file is, or null to leave the row out
     /// - `rename`: what a confirmed new name does
     public static void show(Component anchor, final String name, String where, final Rename rename) {
+        show(anchor, name, where, null, rename, null);
+    }
+
+    /// Opens the popover under `anchor` with a folder pop-up for Where, or closes it when it
+    /// is already open there.
+    ///
+    /// #### Parameters
+    ///
+    /// - `anchor`: the title it points at
+    /// - `name`: the current name
+    /// - `where`: where the file is, shown when `folder` is null; null leaves the row out
+    /// - `folder`: the `file://` folder the file is in, or null when it cannot be moved
+    /// - `rename`: what a confirmed new name does
+    /// - `move`: what choosing another folder does, or null
+    public static void show(Component anchor, final String name, String where, String folder,
+            final Rename rename, Move move) {
         Form form = anchor.getComponentForm();
         if (form == null) {
             return;
@@ -104,7 +163,75 @@ public final class RenamePopover {
             close(form);
             return;
         }
-        new Popover(form, anchor, name, where, rename).open();
+        new Popover(form, anchor, name, where, folder, rename, move).open();
+    }
+
+    /// The folders the Where pop-up offers for a file in `folder`: that folder and the two
+    /// above it, then the folders files were recently moved into, as Keynote's pop-up offers
+    /// the folder and its Recent Places.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folder`: the `file://` folder the file is in
+    ///
+    /// #### Returns
+    ///
+    /// the folders, as `file://` paths without a trailing separator
+    public static List<String> folderChoices(String folder) {
+        List<String> out = new ArrayList<String>();
+        List<String> up = TitlePathMenu.entries(folder);
+        for (int i = 0; i < up.size() && i < PARENTS + 1; i++) {
+            if (!"file:///".equals(up.get(i))) {
+                out.add(up.get(i));
+            }
+        }
+        for (String r : recentFolders()) {
+            if (!out.contains(r)) {
+                out.add(r);
+            }
+        }
+        return out;
+    }
+
+    /// The folders files were last moved into, newest first.
+    ///
+    /// #### Returns
+    ///
+    /// the folders
+    public static List<String> recentFolders() {
+        List<String> out = new ArrayList<String>();
+        String all = Preferences.get(RECENT, "");
+        int start = 0;
+        while (start < all.length()) {
+            int end = all.indexOf('\n', start);
+            if (end < 0) {
+                end = all.length();
+            }
+            if (end > start) {
+                out.add(all.substring(start, end));
+            }
+            start = end + 1;
+        }
+        return out;
+    }
+
+    /// Puts a folder first among the recent ones.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folder`: a `file://` folder
+    public static void rememberFolder(String folder) {
+        List<String> list = recentFolders();
+        list.remove(folder);
+        list.add(0, folder);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < list.size() && i < RECENT_MAX; i++) {
+            if (i > 0) {
+                b.append('\n');
+            }
+            b.append(list.get(i));
+        }
+        Preferences.set(RECENT, b.toString());
     }
 
     private static Container row(String label, Component value) {
@@ -124,6 +251,11 @@ public final class RenamePopover {
         private final Rename rename;
         private final InteractionDialog dialog = new InteractionDialog(new BorderLayout());
         private final TextField field;
+        private final Move move;
+        private Button whereButton;
+        private Container whereMenu;
+        private Label problem;
+        private String folder;
         private boolean done;
         // Escape on a desktop form runs its back command (the editor has none of its own),
         // so while this shows, Escape's command is the one that closes it
@@ -154,11 +286,14 @@ public final class RenamePopover {
             }
         };
 
-        Popover(Form form, Component anchor, String name, String where, Rename rename) {
+        Popover(Form form, Component anchor, String name, String where, String folder, Rename rename,
+                Move move) {
             this.form = form;
             this.anchor = anchor;
             this.name = name;
             this.rename = rename;
+            this.move = move;
+            this.folder = folder;
             dialog.setDialogUIID("RenamePopover");
             dialog.getContentPane().setUIID("RenamePopoverBody");
             dialog.getTitleComponent().setVisible(false);
@@ -171,7 +306,35 @@ public final class RenamePopover {
             field.setColumns(Math.max(18, Math.min(36, name.length() + 4)));
             Container rows = new Container(BoxLayout.y());
             rows.add(row("Name", field));
-            if (where != null && where.length() > 0) {
+            if (folder != null && move != null) {
+                // Keynote's Where: a pop-up of folders, and choosing one moves the file
+                whereButton = new Button(TitlePathMenu.label(folder), "RenameWhere");
+                whereButton.setName("renameWhere");
+                whereButton.setFocusable(false);
+                whereButton.setIcon(FolderIcons.icon(folder, true));
+                whereButton.setGap(TitlePathMenu.gap());
+                whereButton.addActionListener(e -> toggleWhereMenu());
+                whereButton.setUIID("RenameWhereText");
+                // the pop-up's up-and-down chevron at its right edge, as a Mac pop-up button has
+                Label chevron = new Label("", "RenameWhereText");
+                com.codename1.ui.FontImage.setMaterialIcon(chevron, com.codename1.ui.FontImage.MATERIAL_UNFOLD_MORE,
+                        3.2f);
+                Container popup = new Container(new BorderLayout(), "RenameWhere");
+                popup.add(BorderLayout.CENTER, whereButton);
+                popup.add(BorderLayout.EAST, chevron);
+                popup.setLeadComponent(whereButton);
+                rows.add(row("Where", popup));
+                whereMenu = new Container(BoxLayout.y(), "RenameWhereMenu");
+                whereMenu.setName("renameWhereMenu");
+                whereMenu.setHidden(true);
+                whereMenu.setVisible(false);
+                rows.add(whereMenu);
+                problem = new Label("", "RenameProblem");
+                problem.setName("renameProblem");
+                problem.getAllStyles().setFgColor(0xd8342c);
+                problem.setHidden(true);
+                rows.add(problem);
+            } else if (where != null && where.length() > 0) {
                 Label w = new Label(where, "RenameValue");
                 // the place can be selected and copied, like the rest of the window's text
                 w.setTextSelectionEnabled(true);
@@ -184,6 +347,90 @@ public final class RenamePopover {
             field.setDoneListener(e -> finish(true));
         }
 
+        boolean isWhereMenuShown() {
+            return whereMenu != null && whereMenu.isVisible();
+        }
+
+        void toggleWhereMenu() {
+            if (isWhereMenuShown()) {
+                whereMenu.setVisible(false);
+                whereMenu.setHidden(true);
+            } else {
+                whereMenu.removeAll();
+                List<String> choices = folderChoices(folder);
+                int ancestors = Math.min(PARENTS + 1, TitlePathMenu.entries(folder).size() - 1);
+                for (int i = 0; i < choices.size(); i++) {
+                    final String f = choices.get(i);
+                    if (i == ancestors) {
+                        whereMenu.add(menuRule());
+                    }
+                    Button b = new Button(TitlePathMenu.label(f), "PathMenuItem");
+                    b.setName("renameFolder" + i);
+                    b.setFocusable(false);
+                    b.setIcon(FolderIcons.icon(f, true));
+                    b.setGap(TitlePathMenu.gap());
+                    if (f.equals(folder)) {
+                        b.setTextPosition(Component.RIGHT);
+                        b.getAllStyles().setFgColor(0x0a84ff);
+                    }
+                    b.addActionListener(e -> choose(f));
+                    whereMenu.add(b);
+                }
+                whereMenu.add(menuRule());
+                Button other = new Button("Other...", "PathMenuItem");
+                other.setName("renameFolderOther");
+                other.setFocusable(false);
+                other.addActionListener(e -> Display.getInstance().showOpenDialog(
+                        new OpenFileRequest().directories(true), r -> {
+                            if (r != null && !r.isCancelled() && r.getPath() != null) {
+                                String p = r.getPath();
+                                choose(p.startsWith("/") ? "file://" + p : p);
+                            }
+                        }));
+                whereMenu.add(other);
+                whereMenu.setHidden(false);
+                whereMenu.setVisible(true);
+            }
+            relayout();
+        }
+
+        // a separator line between the groups of a menu, as a Mac menu draws one
+        private Component menuRule() {
+            Container rule = new Container();
+            rule.setUIID("PathMenuRule");
+            rule.setPreferredH(Math.max(1, Display.getInstance().convertToPixels(0.25f)));
+            return rule;
+        }
+
+        // the popover takes the size of what it now holds, still under the title
+        private void relayout() {
+            dialog.dispose();
+            dialog.showPopupDialog(anchor);
+        }
+
+        // moves the file into a folder; the name stays as it is
+        void choose(String target) {
+            String t = target;
+            while (t.length() > 8 && t.endsWith("/")) {
+                t = t.substring(0, t.length() - 1);
+            }
+            String why = t.equals(folder) ? null : move.moved(t);
+            whereMenu.setVisible(false);
+            whereMenu.setHidden(true);
+            if (why == null) {
+                if (!t.equals(folder)) {
+                    rememberFolder(t);
+                }
+                folder = t;
+                whereButton.setText(TitlePathMenu.label(t));
+                problem.setHidden(true);
+            } else {
+                problem.setText(why);
+                problem.setHidden(false);
+            }
+            relayout();
+        }
+
         void open() {
             form.putClientProperty(KEY, this);
             previousBack = form.getBackCommand();
@@ -194,10 +441,24 @@ public final class RenamePopover {
             dialog.showPopupDialog(anchor);
             if (CN.isDesktop()) {
                 // the name opens selected, so typing replaces it and Command-C copies it,
-                // as a Mac rename field does
+                // as a Mac rename field does. The editor starts first and the selection goes
+                // in once it holds the text: on the Mac the selection was asked for before
+                // the AppKit session existed, and the field opened blank there.
                 field.requestFocus();
-                field.selectAll();
-                CN.callSerially(field::startEditingAsync);
+                CN.callSerially(() -> {
+                    if (done) {
+                        return;
+                    }
+                    if (field.getText().length() == 0) {
+                        field.setText(name);
+                    }
+                    field.startEditingAsync();
+                    CN.callSerially(() -> {
+                        if (!done) {
+                            field.selectAll();
+                        }
+                    });
+                });
             }
         }
 

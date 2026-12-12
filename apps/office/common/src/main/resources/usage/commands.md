@@ -1030,7 +1030,7 @@ Shows or hides a side panel with the document's headings, for jumping around a l
 Asks for a page number and scrolls the document so that page is in view, with the caret at its start. Faster than scrolling through a long file.
 
 ## view.format
-Opens the Format inspector beside the slide, with the controls for whatever is selected: the slide's background and layout, or a shape's fill, border, text and arrangement. Choosing it again while it shows hides the inspector.
+Opens the Format inspector beside the slide, with the controls for whatever is selected: the slide's background and layout, or a shape's fill, border, text and arrangement. Its header switches between the selection's Style, Text and Arrange, and each section folds open or closed with the triangle beside its title, staying as you left it. Choosing it again while it shows hides the inspector.
 
 ## view.animate
 Opens the Animate inspector beside the slide, with the slide's transition and the build effects of the selected object and the order they play in. Choosing it again while it shows hides the inspector.

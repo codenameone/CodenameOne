@@ -383,6 +383,22 @@ public class MacImplementation extends IOSImplementation {
 
     /// @inheritDoc
     ///
+    /// Finder's own icon, from NSWorkspace: the blue folder, a package's or a document's
+    /// application icon.
+    @Override
+    public com.codename1.ui.Image getFileIcon(String path, int size) {
+        if (size > 1024) {
+            return null;
+        }
+        int[] argb = new int[size * size];
+        if (!macNative.macFileIcon(path, size, argb)) {
+            return null;
+        }
+        return com.codename1.ui.Image.createImage(argb, size, size);
+    }
+
+    /// @inheritDoc
+    ///
     /// The AppKit session is the editor, so its selection is the one Cut, Copy and typing use.
     @Override
     public void selectAllNativeEditorText(com.codename1.ui.Component c) {

@@ -68,7 +68,13 @@ public final class PresenterSettings {
         return Preferences.get(PREFIX + "show." + element, true);
     }
 
-    static void setShown(String element, boolean value) {
+    /// Shows or hides one element of the presenter display.
+    ///
+    /// #### Parameters
+    ///
+    /// - `element`: one of the element keys
+    /// - `value`: true to show it
+    public static void setShown(String element, boolean value) {
         Preferences.set(PREFIX + "show." + element, value);
     }
 
@@ -117,7 +123,7 @@ public final class PresenterSettings {
     ///
     /// the size
     public static int getNotesSize() {
-        return Math.max(NOTES_MIN, Math.min(NOTES_MAX, Preferences.get(PREFIX + "notesSize", 4)));
+        return Math.max(NOTES_MIN, Math.min(NOTES_MAX, Preferences.get(PREFIX + "notesSize", 5)));
     }
 
     static void setNotesSize(int value) {

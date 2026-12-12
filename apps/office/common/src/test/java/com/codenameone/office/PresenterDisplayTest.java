@@ -300,13 +300,13 @@ public class PresenterDisplayTest {
         assertTrue(PresenterSettings.isCountdown());
         press((Button) named(pv, "presenterNotesBigger"));
         int notes = PresenterSettings.getNotesSize();
-        assertEquals(5, notes, "the notes grow a step");
+        assertEquals(6, notes, "the notes grow a step");
         press((Button) named(pv, "presenterOptionsDone"));
         assertFalse(pv.isOptionsShown());
         UserInput.settle();
-        Component next = named(pv, "presenterNext");
+        Component next = named(pv, "presenterNextPane");
         Component divider = named(pv, "presenterDivider");
-        assertTrue(next.getWidth() > divider.getX() - next.getX() - 2, "the next slide fills the large pane");
+        assertTrue(next.getX() < divider.getX(), "the next slide is in the large pane");
         final Component body = divider.getParent();
         UserInput.onEdt(() -> PresentingClock.dragDivider(pv, body.getAbsoluteX() + body.getWidth() / 2));
         UserInput.settle();
@@ -327,6 +327,77 @@ public class PresenterDisplayTest {
                 + " vs " + expected);
         Button clockOption = (Button) named(pv2, "presenterOption.clock");
         assertFalse(((com.codename1.ui.CheckBox) clockOption).isSelected(), "the options say so too");
+    }
+
+    @Test
+    public void thePresenterDisplayIsLaidOutLikeKeynotes() throws Exception {
+        SlideView v = newDeck("Layout", 2);
+        Presenting p = rehearse(v);
+        final PresenterView pv = p.getPresenterView();
+        UserInput.settle();
+        com.codename1.presentation.Presentation deck = v.getModel().getPresentation();
+        float aspect = deck.width / deck.height;
+        for (String pane : new String[] {"presenterCurrentPane", "presenterNextPane"}) {
+            Component cap = named(pv, pane + "Caption");
+            assertNotNull(cap, pane + " has a caption");
+            assertTrue(cap.isVisible() && cap.getHeight() > 0, pane + "'s caption shows");
+            Component slide = pane.indexOf("Current") > 0 ? p.getShow() : named(pv, "presenterNext");
+            assertTrue(slide.getY() >= cap.getY() + cap.getHeight(), "the caption is above the slide");
+            float a = slide.getWidth() / (float) slide.getHeight();
+            assertTrue(Math.abs(a - aspect) < 0.03f, pane + " keeps the slide's aspect, no letterbox: " + a
+                    + " vs " + aspect);
+        }
+        assertEquals("Current Slide", ((com.codename1.ui.Label) named(pv, "presenterCurrentPaneCaption")).getText());
+        assertEquals("Next Slide", ((com.codename1.ui.Label) named(pv, "presenterNextPaneCaption")).getText());
+        assertFalse(pv.isEndOfShow(), "slide 1 of 2 has a next slide");
+        Component ready = named(pv, "presenterReady");
+        assertEquals(0, ready.getAbsoluteY() - pv.getAbsoluteY(), "the ready strip runs along the top edge");
+        Component timer = named(pv, "presenterTimer");
+        Component counter = named(pv, "presenterCounter");
+        assertTrue(timer.getHeight() > counter.getHeight(), "the timer is the large figure in the header");
+        shot(pv, "presenter-layout");
+
+        Component header = named(pv, "presenterHeader");
+        int h0 = header.getHeight();
+        UserInput.onEdt(() -> {
+            PresenterSettings.setShown(PresenterSettings.CLOCK, false);
+            PresenterSettings.setShown(PresenterSettings.TIMER, false);
+            PresenterSettings.setShown(PresenterSettings.READY, false);
+            pv.applySettings();
+        });
+        UserInput.settle();
+        assertEquals(0, ready.getHeight(), "a hidden ready strip leaves no band");
+        assertTrue(header.getHeight() < h0, "the header shrinks without the timer: " + header.getHeight()
+                + " vs " + h0);
+        assertTrue(named(pv, "presenterClock").getWidth() == 0, "a hidden clock leaves no gap");
+        assertEquals(0, header.getAbsoluteY() - pv.getAbsoluteY(), "the header moves up to the top");
+        shot(pv, "presenter-hidden");
+
+        key(p, ' ');
+        UserInput.settle();
+        assertEquals(1, p.getShow().getSlideIndex());
+        assertTrue(pv.isEndOfShow(), "the last slide's next pane says the show ends");
+        shot(pv, "presenter-end");
+    }
+
+    // a real deck, when the machine has one mounted where the screenshot run puts it
+    @Test
+    public void aRealDeckOnThePresenterDisplay() throws Exception {
+        final String path = System.getProperty("presenter.deck",
+                "/deck/Hacking the Codename One Source Code - Part V.key");
+        assumeTrue(new java.io.File(path).exists(), "no real deck mounted");
+        final String[] problem = new String[1];
+        UserInput.onEdt(() -> problem[0] = app.openPath(path));
+        UserInput.settle();
+        assertNull(problem[0], "the deck opens");
+        SlideView v = UserInput.byType(SlideView.class);
+        Presenting p = rehearse(v);
+        PresenterView pv = p.getPresenterView();
+        UserInput.onEdt(() -> p.getShow().goTo(2));
+        UserInput.settle();
+        UserInput.sleep(1500);
+        UserInput.settle();
+        shot(pv, "presenter-real");
     }
 
     @Test

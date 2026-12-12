@@ -65,18 +65,21 @@ public final class PresenterView extends Container {
     private static final int DIM = 0x9aa3ad;
     private static final int READY = 0x2fb344;
     private static final int BUSY = 0xd8342c;
+    private static final int FRAME = 0x4a525c;
+    private static final int CONTROL = 0x31373e;
 
-    // the show the slides and builds are read from, and the one shown as the current slide
+    // the show the slides and builds are read from
     private final SlideShow audience;
-    private final SlideShow current;
     private final Container body;
     private final NextSlide next = new NextSlide();
+    private final Pane currentPane;
+    private final Pane nextPane;
     private final TextArea notes = new TextArea();
     private final Container notesBox;
     private final Divider divider = new Divider();
-    private final Label clock = label("presenterClock", 5f);
-    private final Label timer = label("presenterTimer", 5f);
-    private final Label counter = label("presenterCounter", 5f);
+    private final Label clock = label("presenterClock", 4f);
+    private final MonoText timer = new MonoText("presenterTimer", 9f);
+    private final Label counter = label("presenterCounter", 4f);
     private final Label jump = label("presenterJump", 5f);
     private final ReadyBar ready = new ReadyBar();
     private final Container header;
@@ -101,7 +104,6 @@ public final class PresenterView extends Container {
     public PresenterView(SlideShow audience, SlideShow current) {
         super(new LayeredLayout());
         this.audience = audience;
-        this.current = current;
         setName("presenterView");
         getAllStyles().setBgColor(PANEL);
         getAllStyles().setBgTransparency(255);
@@ -118,28 +120,55 @@ public final class PresenterView extends Container {
         ns.setFgColor(TEXT);
         ns.setBgTransparency(0);
         ns.setBorder(null);
+        ns.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+        ns.setPadding(0, 0, 0, 0);
+        ns.setMarginUnit(Style.UNIT_TYPE_DIPS);
+        ns.setMargin(0, 0, 0, 0);
         notesBox = new Container(BoxLayout.y());
+        // Keynote's notes sit in their own darker well, with room around the text
+        Style nb = notesBox.getAllStyles();
+        nb.setBgColor(0x101215);
+        nb.setBgTransparency(255);
+        nb.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+        nb.setPadding(3, 3, 4, 4);
+        nb.setBorder(com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(1.2f)
+                .strokeColor(0x2a2f35).strokeOpacity(255).stroke(1, false));
         notesBox.setScrollableY(true);
         notesBox.add(notes);
         notesBox.setName("presenterNotesBox");
 
+        currentPane = new Pane("presenterCurrentPane", "Current Slide", current);
+        nextPane = new Pane("presenterNextPane", "Next Slide", next);
         body = new Container(new Split());
-        body.add(current);
+        Style bs = body.getAllStyles();
+        bs.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+        bs.setPadding(2, 3, 3, 3);
+        body.add(currentPane);
         body.add(divider);
-        body.add(next);
+        body.add(nextPane);
         body.add(notesBox);
 
         Button smaller = small("presenterNotesSmaller", "A-", () -> notesSize(-1));
         Button bigger = small("presenterNotesBigger", "A+", () -> notesSize(1));
         Button customize = small("presenterCustomize", "Customize", () -> setOptionsShown(!isOptionsShown()));
         Button keys = small("presenterKeys", "?", () -> setHelpShown(!isHelpShown()));
-        // one row each: a flow wraps its last button to a second line in an EAST slot
-        Container left = BoxLayout.encloseX(clock, timer);
-        Container right = BoxLayout.encloseX(smaller, bigger, customize, keys);
-        header = BorderLayout.center(FlowLayout.encloseCenter(counter, jump)).add(BorderLayout.WEST, left)
-                .add(BorderLayout.EAST, right);
-        Container top = BoxLayout.encloseY(header, ready);
+        // Keynote's header: the time of day at the left, the timer large in the middle, the
+        // slide counter and the controls at the right. Hidden parts are setHidden too, so
+        // they give their room back instead of leaving a gap where they were.
+        Container right = BoxLayout.encloseX(counter, smaller, bigger, customize, keys);
+        Container middle = FlowLayout.encloseCenterMiddle(timer, jump);
+        header = BorderLayout.center(middle).add(BorderLayout.WEST, BoxLayout.encloseYCenter(clock))
+                .add(BorderLayout.EAST, BoxLayout.encloseYCenter(right));
+        header.setName("presenterHeader");
+        Style hs = header.getAllStyles();
+        hs.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+        hs.setPadding(1, 1, 3, 3);
+        // the ready strip runs the whole width along the top edge, as Keynote's does
+        Container top = BoxLayout.encloseY(ready, header);
+        zero(top);
+        zero(ready);
         Container main = new Container(new BorderLayout());
+        zero(main);
         main.add(BorderLayout.NORTH, top);
         main.add(BorderLayout.CENTER, body);
         add(main);
@@ -151,7 +180,7 @@ public final class PresenterView extends Container {
         help = FlowLayout.encloseCenterMiddle(helpSheet());
         help.setVisible(false);
         add(help);
-        jump.setVisible(false);
+        show(jump, false);
         slideListener = e -> slideChanged();
         audience.addSlideListener(slideListener);
         applySettings();
@@ -175,9 +204,20 @@ public final class PresenterView extends Container {
         b.setName(name);
         b.setUIID("PresentControl");
         b.setFocusable(false);
-        b.getAllStyles().setFgColor(TEXT);
-        b.getAllStyles().setBgTransparency(0);
-        b.getAllStyles().setFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, 3.5f));
+        // a dark rounded push button, like the controls along Keynote's presenter header
+        for (Style s : new Style[] {b.getUnselectedStyle(), b.getSelectedStyle(), b.getPressedStyle()}) {
+            s.setFgColor(TEXT);
+            s.setBgTransparency(0);
+            s.setFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, 3f));
+            s.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+            s.setPadding(1, 1, 3, 3);
+            s.setMarginUnit(Style.UNIT_TYPE_DIPS);
+            s.setMargin(1, 1, 1, 1);
+            s.setBorder(com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(1f)
+                    .strokeColor(0x4a525c).strokeOpacity(255).stroke(1, false));
+            s.setBgColor(s == b.getPressedStyle() ? 0x4a525c : CONTROL); //NOPMD CompareObjectsWithEquals - which of the button's own styles this is
+            s.setBgTransparency(255);
+        }
         b.addActionListener(e -> r.run());
         return b;
     }
@@ -293,11 +333,10 @@ public final class PresenterView extends Container {
 
     /// Shows or hides each element as `PresenterSettings` says, and sets the notes size.
     public void applySettings() {
-        clock.setVisible(PresenterSettings.isShown(PresenterSettings.CLOCK));
-        timer.setVisible(PresenterSettings.isShown(PresenterSettings.TIMER));
-        counter.setVisible(PresenterSettings.isShown(PresenterSettings.COUNTER));
-        ready.setVisible(PresenterSettings.isShown(PresenterSettings.READY));
-        ready.setHidden(!PresenterSettings.isShown(PresenterSettings.READY));
+        show(clock, PresenterSettings.isShown(PresenterSettings.CLOCK));
+        show(timer, PresenterSettings.isShown(PresenterSettings.TIMER));
+        show(counter, PresenterSettings.isShown(PresenterSettings.COUNTER));
+        show(ready, PresenterSettings.isShown(PresenterSettings.READY));
         notes.getAllStyles().setFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR,
                 PresenterSettings.getNotesSize()));
         notes.setShouldCalcPreferredSize(true);
@@ -306,6 +345,18 @@ public final class PresenterView extends Container {
         }
         revalidateLater();
         repaint();
+    }
+
+    private static void zero(Component c) {
+        Style s = c.getAllStyles();
+        s.setPadding(0, 0, 0, 0);
+        s.setMargin(0, 0, 0, 0);
+        s.setBorder(null);
+    }
+
+    private static void show(Component c, boolean on) {
+        c.setVisible(on);
+        c.setHidden(!on);
     }
 
     private void notesSize(int delta) {
@@ -366,7 +417,7 @@ public final class PresenterView extends Container {
     ///
     /// - `digits`: the number so far, or null
     public void setJump(String digits) {
-        jump.setVisible(digits != null);
+        show(jump, digits != null);
         jump.setText(digits == null ? " " : "Go to slide " + digits);
         header.revalidateLater();
     }
@@ -463,9 +514,11 @@ public final class PresenterView extends Container {
             long left = PresenterSettings.getCountdownMinutes() * 60L - elapsed;
             timer.setText((left < 0 ? "+" : "") + duration(Math.abs(left)) + " left");
             timer.getAllStyles().setFgColor(left < 0 ? BUSY : TEXT);
+            timer.repaint();
         } else {
             timer.setText(duration(elapsed));
             timer.getAllStyles().setFgColor(TEXT);
+            timer.repaint();
         }
         header.revalidateLater();
     }
@@ -532,13 +585,13 @@ public final class PresenterView extends Container {
             int w = parent.getLayoutWidth() - x0 - parent.getStyle().getPaddingRightNoRTL();
             int h = parent.getLayoutHeight() - y0 - parent.getStyle().getPaddingBottom();
             boolean nextFront = PresenterSettings.isNextProminent();
-            Component big = nextFront ? next : current;
-            Component smallSlide = nextFront ? current : next;
+            Component big = nextFront ? nextPane : currentPane;
+            Component smallSlide = nextFront ? currentPane : nextPane;
             boolean bigOn = PresenterSettings.isShown(nextFront ? PresenterSettings.NEXT : PresenterSettings.CURRENT);
             boolean smallOn = PresenterSettings.isShown(nextFront ? PresenterSettings.CURRENT : PresenterSettings.NEXT);
             boolean notesOn = PresenterSettings.isShown(PresenterSettings.NOTES);
             boolean sideOn = smallOn || notesOn;
-            int gap = Display.getInstance().convertToPixels(2);
+            int gap = Display.getInstance().convertToPixels(2.5f);
             int bigW;
             if (bigOn && sideOn) {
                 bigW = w * PresenterSettings.getDivider() / 1000;
@@ -553,7 +606,8 @@ public final class PresenterView extends Container {
             int sx = x0 + bigW + (divOn ? gap : 0);
             int sw = w - (sx - x0);
             Presentation p = audience.getPresentation();
-            int sh = smallOn ? Math.round(sw * p.height / Math.max(1f, p.width)) : 0;
+            int slideW = sw - 2 * Display.getInstance().convertToPixels(1.5f);
+            int sh = smallOn ? Math.round(slideW * p.height / Math.max(1f, p.width)) + nextPane.captionHeight() : 0;
             if (notesOn && sh > h / 2) {
                 sh = h / 2;
             }
@@ -561,7 +615,10 @@ public final class PresenterView extends Container {
                 sh = h;
             }
             place(smallSlide, smallOn, sx, y0, sw, sh);
-            place(notesBox, notesOn, sx, y0 + sh, sw, h - sh);
+            int ngap = smallOn ? gap : 0;
+            // the notes line up with the slide above them, inside the same inset
+            int inset = smallOn ? Display.getInstance().convertToPixels(1.5f) : 0;
+            place(notesBox, notesOn, sx + inset, y0 + sh + ngap, sw - 2 * inset, h - sh - ngap);
         }
 
         private void place(Component c, boolean on, int x, int y, int w, int h) {
@@ -591,6 +648,8 @@ public final class PresenterView extends Container {
         Divider() {
             setName("presenterDivider");
             setFocusable(false);
+            zero(this);
+            getAllStyles().setBgTransparency(0);
             setGrabsPointerEvents(true);
         }
 
@@ -624,6 +683,8 @@ public final class PresenterView extends Container {
         NextSlide() {
             setName("presenterNext");
             setFocusable(false);
+            zero(this);
+            getAllStyles().setBgTransparency(0);
         }
 
         @Override
@@ -637,9 +698,15 @@ public final class PresenterView extends Container {
                 }
             }
             if (n < 0) {
+                // Keynote's placeholder past the last slide: a dark card, the words centred
+                g.setColor(0x0c0e10);
+                g.fillRect(getX(), getY(), getWidth(), getHeight());
+                Font f = Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, 4f);
+                g.setFont(f);
                 g.setColor(DIM);
-                g.setFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, 4f));
-                g.drawString("End of show", getX() + 8, getY() + 8);
+                String t = "End of show";
+                g.drawString(t, getX() + (getWidth() - f.stringWidth(t)) / 2,
+                        getY() + (getHeight() - f.getHeight()) / 2);
                 return;
             }
             float scale = Math.min(getWidth() / p.width, getHeight() / p.height);
@@ -653,6 +720,149 @@ public final class PresenterView extends Container {
         protected Dimension calcPreferredSize() {
             return new Dimension(Display.getInstance().convertToPixels(40),
                     Display.getInstance().convertToPixels(22));
+        }
+    }
+
+    /// Whether the next slide pane shows "End of show": the current slide is the last one
+    /// the show will play.
+    ///
+    /// #### Returns
+    ///
+    /// true past the last visible slide
+    public boolean isEndOfShow() {
+        Presentation p = audience.getPresentation();
+        for (int i = audience.getSlideIndex() + 1; i < p.slides.size(); i++) {
+            if (!p.slides.get(i).hidden) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // a caption over a slide fitted to the pane, aspect kept, centred, in a thin frame
+    private final class Pane extends Container {
+        private final Label caption;
+        private final Component slide;
+
+        Pane(String name, String title, Component slide) {
+            this.slide = slide;
+            setName(name);
+            zero(this);
+            caption = label(name + "Caption", 3f);
+            caption.setText(title);
+            caption.getAllStyles().setFgColor(DIM);
+            caption.getAllStyles().setPadding(0, 1, 0, 0);
+            setLayout(new Layout() {
+                @Override
+                public void layoutContainer(Container parent) {
+                    Presentation p = audience.getPresentation();
+                    int ch = captionHeight();
+                    // room on either side, so neither slide runs into the divider
+                    int inset = Display.getInstance().convertToPixels(1.5f);
+                    int w = Math.max(1, parent.getWidth() - 2 * inset);
+                    int h = Math.max(1, parent.getHeight() - ch);
+                    float scale = Math.min(w / Math.max(1f, p.width), h / Math.max(1f, p.height));
+                    int sw = Math.max(1, Math.round(p.width * scale) - 2);
+                    int sh = Math.max(1, Math.round(p.height * scale) - 2);
+                    int sx = inset + (w - sw) / 2;
+                    // top aligned, so the two captions sit on one line as Keynote's do
+                    int sy = ch;
+                    caption.setX(sx);
+                    caption.setY(0);
+                    caption.setWidth(sw);
+                    caption.setHeight(ch);
+                    slide.setX(sx);
+                    slide.setY(sy);
+                    slide.setWidth(sw);
+                    slide.setHeight(sh);
+                }
+
+                @Override
+                public Dimension getPreferredSize(Container parent) {
+                    return new Dimension(Display.getInstance().convertToPixels(40),
+                            Display.getInstance().convertToPixels(30));
+                }
+            });
+            add(caption);
+            add(slide);
+        }
+
+        int captionHeight() {
+            return caption.getPreferredH();
+        }
+
+        @Override
+        public void paint(Graphics g) {
+            super.paint(g);
+            g.setColor(FRAME);
+            g.drawRect(getX() + slide.getX() - 1, getY() + slide.getY() - 1, slide.getWidth() + 1,
+                    slide.getHeight() + 1);
+        }
+    }
+
+    // digits in equal cells, so the timer does not jitter as they change
+    private static final class MonoText extends Component {
+        private String text = " ";
+        private final Font font;
+
+        MonoText(String name, float mm) {
+            setName(name);
+            setFocusable(false);
+            font = Font.createTrueTypeFont(Font.NATIVE_MAIN_LIGHT, mm);
+            getAllStyles().setFgColor(TEXT);
+            getAllStyles().setBgTransparency(0);
+            getAllStyles().setPaddingUnit(Style.UNIT_TYPE_DIPS);
+            getAllStyles().setPadding(0, 0, 2, 2);
+        }
+
+        String getText() {
+            return text;
+        }
+
+        void setText(String t) {
+            if (!t.equals(text)) {
+                text = t;
+                setShouldCalcPreferredSize(true);
+                repaint();
+            }
+        }
+
+        private int cell() {
+            int c = 0;
+            for (char d = '0'; d <= '9'; d++) {
+                c = Math.max(c, font.charWidth(d));
+            }
+            return c;
+        }
+
+        private int width(char ch, int cell) {
+            return ch >= '0' && ch <= '9' ? cell : font.charWidth(ch);
+        }
+
+        @Override
+        protected Dimension calcPreferredSize() {
+            int cell = cell();
+            int w = 0;
+            for (int i = 0; i < text.length(); i++) {
+                w += width(text.charAt(i), cell);
+            }
+            Style s = getStyle();
+            return new Dimension(w + s.getHorizontalPadding(), font.getHeight() + s.getVerticalPadding());
+        }
+
+        @Override
+        public void paint(Graphics g) {
+            g.setFont(font);
+            g.setColor(getStyle().getFgColor());
+            int cell = cell();
+            int x = getX() + getStyle().getPaddingLeftNoRTL();
+            int y = getY() + (getHeight() - font.getHeight()) / 2;
+            for (int i = 0; i < text.length(); i++) {
+                char ch = text.charAt(i);
+                int cw = width(ch, cell);
+                g.drawString(String.valueOf(ch), x + (cw - font.charWidth(ch)) / 2, y);
+                x += cw;
+            }
         }
     }
 
@@ -674,7 +884,7 @@ public final class PresenterView extends Container {
         @Override
         protected Dimension calcPreferredSize() {
             return new Dimension(Display.getInstance().convertToPixels(20),
-                    Display.getInstance().convertToPixels(1.2f));
+                    Display.getInstance().convertToPixels(0.9f));
         }
     }
 }

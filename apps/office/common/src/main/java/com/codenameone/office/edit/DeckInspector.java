@@ -83,6 +83,8 @@ final class DeckInspector extends Container {
     // which pane was open ("" for none) and how wide, across documents and launches
     private static final String PREF_PANE = "office.deck.inspector";
     private static final String PREF_WIDTH = "office.deck.inspectorWidth";
+    // whether each disclosure group is open, by tab and section title
+    private static final String PREF_SECTION = "office.deck.inspectorSection.";
 
     private static final String[] PANES = {FORMAT, ANIMATE, DOCUMENT};
     private static final char[] PANE_ICONS = {FontImage.MATERIAL_BRUSH, FontImage.MATERIAL_ANIMATION,
@@ -94,9 +96,13 @@ final class DeckInspector extends Container {
     // the dock the shell places beside the slide; this panel is in it only while open, since a
     // hidden component in a border layout still takes its preferred width
     private final Container slot = new Container(new BorderLayout());
-    private final Container paneStrip = new Container(new GridLayout(1, PANES.length), "Segmented");
+    // Keynote's header: one segmented control of the open pane's tabs (Style | Text | Arrange
+    // in Format). Which pane is open is the tool bar's Format, Animate and Document buttons'
+    // alone; a second row of those three here was the same choice twice.
     private final Container tabStrip = new Container(new GridLayout(1, 1), "Segmented");
     private final Container body = new Container(BoxLayout.y());
+    // the disclosure group the rows go into, or null before the pane's first section
+    private Container group;
 
     private String pane;
     private String tab;
@@ -116,9 +122,8 @@ final class DeckInspector extends Container {
         slot.setName("deck.inspectorDock");
         body.setScrollableY(true);
         body.setName("inspector.body");
-        Container north = new Container(BoxLayout.y());
-        north.add(paneStrip).add(tabStrip);
-        add(BorderLayout.NORTH, north);
+        tabStrip.setName("inspector.tabs");
+        add(BorderLayout.NORTH, tabStrip);
         add(BorderLayout.CENTER, body);
         add(BorderLayout.WEST, grip());
         width = Preferences.get(PREF_WIDTH, Shell.mm(70));
@@ -408,14 +413,6 @@ final class DeckInspector extends Container {
 
     private void rebuild(List<String> tabs) {
         syncs.clear();
-        paneStrip.removeAll();
-        for (final String p : PANES) {
-            Button b = new Button(p, p.equals(pane) ? "SegmentSelected" : "Segment");
-            b.setName("inspector.pane:" + p);
-            b.setFocusable(false);
-            b.addActionListener(e -> show(p, null));
-            paneStrip.add(b);
-        }
         tabStrip.removeAll();
         tabStrip.setLayout(new GridLayout(1, Math.max(1, tabs.size())));
         for (final String t : tabs) {
@@ -429,8 +426,8 @@ final class DeckInspector extends Container {
             });
             tabStrip.add(b);
         }
-        tabStrip.setHidden(tabs.size() < 2);
         body.removeAll();
+        group = null;
         if (SLIDE.equals(tab)) {
             slidePane();
         } else if (STYLE.equals(tab)) {
@@ -481,6 +478,8 @@ final class DeckInspector extends Container {
     }
 
     // a section's title, under a hairline that separates it from the one before, as in Keynote
+    // a disclosure group, as Keynote's inspector folds each of its sections: the title with
+    // a triangle that opens and closes it, remembered per section; the rows after it are its
     private void section(String title) {
         if (body.getComponentCount() > 0) {
             Container rule = new Container();
@@ -488,7 +487,59 @@ final class DeckInspector extends Container {
             rule.setPreferredH(Math.max(1, CN.convertToPixels(0.2f)));
             body.add(rule);
         }
-        body.add(new Label(title, "InspectorSection"));
+        final String key = PREF_SECTION + tab + "." + title;
+        final Container content = new Container(BoxLayout.y());
+        content.setName("inspector.group:" + title);
+        final Button head = new Button(title, "InspectorSection");
+        head.setName("inspector.section:" + title);
+        head.setFocusable(false);
+        head.setGap(Shell.mm(1));
+        openGroup(head, content, Preferences.get(key, true));
+        head.addActionListener(e -> {
+            boolean open = content.isHidden();
+            Preferences.set(key, open);
+            openGroup(head, content, open);
+            body.revalidate();
+        });
+        body.add(head);
+        body.add(content);
+        group = content;
+    }
+
+    private static void openGroup(Button head, Container content, boolean open) {
+        content.setHidden(!open);
+        content.setVisible(open);
+        FontImage.setMaterialIcon(head, open ? FontImage.MATERIAL_ARROW_DROP_DOWN : FontImage.MATERIAL_ARROW_RIGHT,
+                3.6f);
+    }
+
+    // where a row goes: the open section's group, or the pane itself before the first section
+    private Container rows() {
+        return group != null ? group : body;
+    }
+
+    /// Whether a section of the showing tab is open.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the section's title
+    ///
+    /// #### Returns
+    ///
+    /// true when its rows show
+    boolean isSectionOpen(String title) {
+        Component c = find(body, "inspector.group:" + title);
+        return c != null && !c.isHidden();
+    }
+
+    private static Component find(Container root, String name) {
+        for (int i = 0; i < root.getComponentCount(); i++) {
+            Component c = root.getComponentAt(i);
+            if (name.equals(c.getName())) {
+                return c;
+            }
+        }
+        return null;
     }
 
     // the width of the label column: every control starts at the same x, whatever its label
@@ -504,7 +555,7 @@ final class DeckInspector extends Container {
         Container r = new Container(new BorderLayout(), "InspectorRow");
         r.add(BorderLayout.WEST, l);
         r.add(BorderLayout.CENTER, c);
-        body.add(r);
+        rows().add(r);
     }
 
     // the unit a number field's label names, as "Size (pt)" or "Opacity %"; null for none
@@ -1522,7 +1573,7 @@ final class DeckInspector extends Container {
             r.add(BorderLayout.EAST, Shell.line(
                     action("build.up:" + i, "Earlier", FontImage.MATERIAL_ARROW_UPWARD, () -> moveBuild(at, -1)),
                     action("build.down:" + i, "Later", FontImage.MATERIAL_ARROW_DOWNWARD, () -> moveBuild(at, 1))));
-            body.add(r);
+            rows().add(r);
         }
     }
 
@@ -1646,6 +1697,6 @@ final class DeckInspector extends Container {
         Label count = new Label("", "FieldLabel");
         count.setName("document.count");
         syncs.add(() -> count.setText(model.getSlideCount() + (model.getSlideCount() == 1 ? " slide" : " slides")));
-        body.add(count);
+        rows().add(count);
     }
 }

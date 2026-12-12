@@ -28,7 +28,7 @@ import com.codename1.ui.CN;
 import com.codename1.ui.Command;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
-import com.codename1.ui.FontImage;
+import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
@@ -179,6 +179,15 @@ public final class TitlePathMenu {
         return true;
     }
 
+    /// The space between a menu item's icon and its text: 7 points, as on a Mac.
+    ///
+    /// #### Returns
+    ///
+    /// the gap in pixels
+    public static int gap() {
+        return Display.getInstance().convertToPixels(7 * 25.4f / 72f);
+    }
+
     /// One showing of the menu, with the listeners that end it.
     private static final class Menu {
         private final Form form;
@@ -217,7 +226,10 @@ public final class TitlePathMenu {
                 // the file itself shows the folder it is in, with the file in it
                 final String target = i == 0 && paths.size() > 1 ? paths.get(1) : path;
                 Button b = new Button(label(path), "PathMenuItem");
-                b.setMaterialIcon(i == 0 ? FontImage.MATERIAL_DESCRIPTION : FontImage.MATERIAL_FOLDER, 3.2f);
+                // Finder's icon for each (the port's, or a drawing of it), 16 points with
+                // 7 points before the name, as a Mac menu item spaces them
+                b.setIcon(FolderIcons.icon(path, i > 0));
+                b.setGap(gap());
                 b.setName("pathMenu" + i);
                 b.setFocusable(false);
                 b.addActionListener(e -> {

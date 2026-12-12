@@ -195,6 +195,15 @@ public final class SaveTarget {
         return id;
     }
 
+    /// Points the target at the file's new place after it was moved, under the same name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `newId`: its id there (a path on the device)
+    public void relocate(String newId) {
+        id = newId;
+    }
+
     /// The format the file is written in.
     ///
     /// #### Returns

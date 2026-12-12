@@ -639,6 +639,32 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
     }
 
+    // copies a file, or a folder (a .key package) with all it holds
+    static void copyTree(FileSystemStorage fs, String from, String to) throws IOException {
+        if (fs.isDirectory(from)) {
+            fs.mkdir(to);
+            for (String child : fs.listFiles(from)) {
+                String c = child.endsWith("/") ? child.substring(0, child.length() - 1) : child;
+                copyTree(fs, from + "/" + c, to + "/" + c);
+            }
+            return;
+        }
+        byte[] data = readAll(from);
+        try (java.io.OutputStream out = fs.openOutputStream(to)) {
+            out.write(data);
+        }
+    }
+
+    static void deleteTree(FileSystemStorage fs, String path) throws IOException {
+        if (fs.isDirectory(path)) {
+            for (String child : fs.listFiles(path)) {
+                String c = child.endsWith("/") ? child.substring(0, child.length() - 1) : child;
+                deleteTree(fs, path + "/" + c);
+            }
+        }
+        fs.delete(path);
+    }
+
     private static byte[] readAll(String path) throws IOException {
         java.io.InputStream in = FileSystemStorage.getInstance().openInputStream(path);
         try {
@@ -994,6 +1020,56 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 return folder.substring(folder.lastIndexOf('/') + 1) + " \u2014 " + storageName();
             }
             return storageName();
+        }
+
+        // the folder of a file opened from the device, which the rename popover can move it
+        // out of; null for a file in the app's own storage or in a cloud
+        String folder() {
+            String p = target == null ? null : target.getLocalPath();
+            if (p == null || !p.startsWith("file:/")) {
+                return null;
+            }
+            while (p.length() > 8 && p.endsWith("/")) {
+                p = p.substring(0, p.length() - 1);
+            }
+            int slash = p.lastIndexOf('/');
+            return slash <= 7 ? null : p.substring(0, slash);
+        }
+
+        // moves a file on the device into another folder under the same name: copied there
+        // first and only then taken from where it was, so a failure leaves it where it is
+        String moveInto(String dest) {
+            String from = target == null ? null : target.getLocalPath();
+            if (from == null || folder() == null) {
+                return "This file cannot be moved.";
+            }
+            while (from.length() > 8 && from.endsWith("/")) {
+                from = from.substring(0, from.length() - 1);
+            }
+            if (PartEditors.streamsClips(editor)) {
+                return "This presentation plays its movies from the file. Close it, then move it in the Finder.";
+            }
+            String to = dest + from.substring(from.lastIndexOf('/'));
+            if (to.equals(from)) {
+                return null;
+            }
+            FileSystemStorage fs = FileSystemStorage.getInstance();
+            if (fs.exists(to)) {
+                return "\"" + from.substring(from.lastIndexOf('/') + 1) + "\" is already in that folder.";
+            }
+            try {
+                copyTree(fs, from, to);
+                deleteTree(fs, from);
+            } catch (IOException ex) {
+                return "Cannot move: " + ex.getMessage();
+            }
+            target.relocate(to);
+            deviceStorage().forget(from);
+            deviceStorage().remember(to);
+            com.codenameone.office.ui.DocumentWindow.renamed(form, to);
+            shell.setLocation(where());
+            shell.setFolder(folder());
+            return null;
         }
 
         void info() {
@@ -1591,6 +1667,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                         doc.save();
                         com.codenameone.office.ui.DocumentWindow.renamed(f, doc.localPath());
                         doc.shell.setLocation(doc.where());
+                        doc.shell.setFolder(doc.folder());
+                    }
+
+                    @Override
+                    public String move(String folder) {
+                        return doc.moveInto(folder);
                     }
 
                     @Override
@@ -1627,6 +1709,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     }
                 });
         doc.shell.setLocation(doc.where());
+        doc.shell.setFolder(doc.folder());
         // a file opened from the device or the storage is saved as it stands, so its title names
         // nothing after it, as Keynote and Pages show it; a foreign format (a .key, a .doc) that
         // will be written as another type says so only when it is saved, never "Not saved yet"

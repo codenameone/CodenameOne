@@ -700,20 +700,75 @@ RenameValue {
     margin: 0;
 }
 
+/* macOS menu metrics: a 22 point row (a 16 point icon and 3 points above and below), the
+   text 13 points, 10 points in from the menu's edge, the highlight a rounded accent bar */
 PathMenuItem {
     color: #1a1d23;
     background-color: transparent;
     font-family: "native:MainRegular";
-    font-size: 8.4pt;
+    font-size: 9.6pt;
     text-align: left;
-    padding: 1mm 2mm;
-    margin: 0;
-    border-radius: 1mm;
+    padding: 1.06mm 3.5mm 1.06mm 3.5mm;
+    margin: 0 1.4mm;
+    border-radius: 1.4mm;
 }
 
 PathMenuItem.pressed {
     color: #ffffff;
-    background-color: #5865f2;
+    background-color: #0a64e0;
+}
+
+PathMenuRule {
+    background-color: #e1e3e8;
+    padding: 0;
+    margin: 1.4mm 3.5mm;
+}
+
+/* Keynote's Where: a pop-up button naming the folder */
+RenameWhere {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 8.8pt;
+    text-align: left;
+    border: 1px solid #c9ccd3;
+    border-radius: 1.2mm;
+    padding: 0.8mm 1.6mm;
+    margin: 0;
+}
+
+RenameWhere.pressed {
+    color: #1a1d23;
+    background-color: #eef0f3;
+    border: 1px solid #c9ccd3;
+    border-radius: 1.2mm;
+}
+
+RenameWhereText {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.8pt;
+    text-align: left;
+    padding: 0;
+    margin: 0;
+}
+
+RenameWhereMenu {
+    background-color: #ffffff;
+    border: 1px solid #d5d8de;
+    border-radius: 1.6mm;
+    padding: 1mm 0;
+    margin: 0.6mm 0 0 0;
+}
+
+RenameProblem {
+    color: #d8342c;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 1mm 0;
+    margin: 0;
 }
 
 SaveStatus {
@@ -2096,6 +2151,34 @@ PopUpChevron {
 
     PathMenuItem {
         color: #e8eaef;
+    }
+
+    RenameWhere {
+        color: #e8eaef;
+        background-color: #2a2e36;
+        border: 1px solid #454b55;
+        border-radius: 1.2mm;
+    }
+
+    RenameWhere.pressed {
+        color: #e8eaef;
+        background-color: #353a43;
+        border: 1px solid #454b55;
+        border-radius: 1.2mm;
+    }
+
+    PathMenuRule {
+        background-color: #3a3f48;
+    }
+
+    RenameWhereText {
+        color: #e8eaef;
+    }
+
+    RenameWhereMenu {
+        background-color: #22262d;
+        border: 1px solid #3a3f48;
+        border-radius: 1.6mm;
     }
 
     SaveStatus {

@@ -96,6 +96,20 @@ public final class EditorShell {
         /// - `title`: the new title
         void rename(String title);
 
+        /// Moves the file into another folder under the same name, as the rename popover's
+        /// Where pop-up does.
+        ///
+        /// #### Parameters
+        ///
+        /// - `folder`: the `file://` folder
+        ///
+        /// #### Returns
+        ///
+        /// null when it moved, else why not
+        default String move(String folder) {
+            return "This file cannot be moved.";
+        }
+
         /// Opens the assistant.
         void assistant();
 
@@ -129,6 +143,10 @@ public final class EditorShell {
     private Form form;
     private Container status;
     private String location;
+    // the folder a file on the device is in, for the Where pop-up; null when it has none
+    private String folder;
+    // the name as last set: what the popover opens with even if the title's text is empty
+    private String fileName;
 
     /// Builds the frame on a form whose center is the editor.
     ///
@@ -152,6 +170,7 @@ public final class EditorShell {
         // The name is the window's title, as Keynote and Pages draw it: one line in the middle of
         // the bar, and a click on it opens the rename popover. It was an editable field once, and
         // a double click (the way a Mac user selects a word) wiped it.
+        fileName = fileTitle;
         title = new Button(fileTitle, "DocTitle");
         title.setName("docTitle");
         title.setFocusable(false);
@@ -414,7 +433,18 @@ public final class EditorShell {
     ///
     /// the title
     public String getTitle() {
-        return title.getText().trim();
+        String t = title.getText() == null ? "" : title.getText().trim();
+        return t.length() > 0 || fileName == null ? t : fileName.trim();
+    }
+
+    /// Says which folder a file on the device is in, which makes the rename popover's Where
+    /// a pop-up that moves it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `folder`: the `file://` folder, or null when the file cannot be moved
+    public void setFolder(String folder) {
+        this.folder = folder;
     }
 
     /// Says where the file is, for the rename popover's Where row.
@@ -431,7 +461,8 @@ public final class EditorShell {
         if (!title.isEnabled() || title.getComponentForm() == null) {
             return;
         }
-        RenamePopover.show(title, getTitle(), location, name -> rename(name));
+        RenamePopover.show(title, getTitle(), location, folder, name -> rename(name),
+                folder == null ? null : f -> host.move(f));
     }
 
     /// Renames the file, as the rename popover's Done does.
@@ -450,6 +481,7 @@ public final class EditorShell {
     ///
     /// - `name`: the name
     public void setTitle(String name) {
+        fileName = name;
         title.setText(name);
         title.setAccessibilityText("Rename " + name);
         if (title.getParent() != null) {

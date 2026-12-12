@@ -9251,6 +9251,21 @@ public abstract class CodenameOneImplementation {
 
     }
 
+    /// The icon the platform's file manager shows for a file or folder, as Finder draws it on
+    /// a Mac. The default has none.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file or folder, a `FileSystemStorage` path
+    /// - `size`: the icon's width and height in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the icon, or null when the platform has none
+    public Image getFileIcon(String path, int size) {
+        return null;
+    }
+
     /// Opens a native file chooser when the platform provides one. The callback
     /// source is a `String` path readable by `FileSystemStorage`, or `null` when
     /// the user cancels.

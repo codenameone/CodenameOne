@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -202,11 +203,62 @@ public class DeckInspectorTest {
         assertNotNull(c, name);
         Component cell = c;
         while (cell.getParent() != null && cell.getParent().getParent() != null
-                && !"inspector.body".equals(cell.getParent().getParent().getName())) {
+                && !isRowHolder(cell.getParent().getParent())) {
             cell = cell.getParent();
         }
         assertNotNull(cell.getParent(), name + " sits in an inspector row");
         return cell;
+    }
+
+    // the pane's body, or one of its disclosure groups: what holds the rows
+    private static boolean isRowHolder(Component c) {
+        String n = c.getName();
+        return n != null && ("inspector.body".equals(n) || n.startsWith("inspector.group:"));
+    }
+
+    /// Keynote's inspector header: one segmented control of the open pane's tabs, never a
+    /// second row of Format, Animate and Document over it; the sections fold, and stay folded.
+    @Test
+    public void theHeaderIsOneSegmentedControlAndSectionsFold() throws Exception {
+        open();
+        ShapeElement box = addText("Header", 30);
+        assertNull(set.run("view.format", null));
+        ed.getView().setSelection(box.id);
+        settle();
+        for (String p : new String[] {DeckInspector.FORMAT, DeckInspector.ANIMATE, DeckInspector.DOCUMENT}) {
+            assertNull(named("inspector.pane:" + p), "no " + p + " tab inside the inspector");
+        }
+        Container tabs = (Container) named("inspector.tabs");
+        assertNotNull(tabs, "the header");
+        assertEquals(3, tabs.getComponentCount(), "Style | Text | Arrange");
+        assertEquals("inspector.tab:" + DeckInspector.STYLE, tabs.getComponentAt(0).getName());
+        assertEquals("inspector.tab:" + DeckInspector.TEXT, tabs.getComponentAt(1).getName());
+        assertEquals("inspector.tab:" + DeckInspector.ARRANGE, tabs.getComponentAt(2).getName());
+        assertTrue(tabs.getParent() == inspector(), "directly at the top of the inspector");
+        shot("inspector-header");
+
+        ((Button) named("inspector.tab:" + DeckInspector.ARRANGE)).released();
+        settle();
+        Button head = (Button) named("inspector.section:Arrange");
+        assertNotNull(head, "the Arrange section has a disclosure title");
+        assertTrue(inspector().isSectionOpen("Arrange"), "open at first");
+        assertTrue(named("arrange.width").isVisible());
+        head.released();
+        settle();
+        assertFalse(inspector().isSectionOpen("Arrange"), "the triangle folds it");
+        shot("inspector-folded");
+        ((Button) named("inspector.tab:" + DeckInspector.STYLE)).released();
+        settle();
+        ((Button) named("inspector.tab:" + DeckInspector.ARRANGE)).released();
+        settle();
+        assertFalse(inspector().isSectionOpen("Arrange"), "and it stays folded when the tab comes back");
+        ((Button) named("inspector.section:Arrange")).released();
+        settle();
+        assertTrue(inspector().isSectionOpen("Arrange"), "a second click opens it again");
+
+        assertNull(set.run("view.animate", null));
+        settle();
+        assertEquals(DeckInspector.ANIMATE, inspector().getPane(), "the tool bar's Animate switches the pane");
     }
 
     /// Keynote's inspector: labels in one right-aligned column, every control in one column of

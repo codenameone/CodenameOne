@@ -135,6 +135,10 @@ class MacNative {
 
     native void macWindowSetIcon(int slot, int[] argb, int width, int height);
 
+    /// Fills `argb` (size by size, not premultiplied) with Finder's icon for a file or
+    /// folder, from NSWorkspace; false when there is no such file.
+    native boolean macFileIcon(String path, int size, int[] argb);
+
     /// Directs the shared drawing pipeline at this window's Metal layer. Every
     /// operation queued after this and before the matching flush lands there.
     native void macWindowBeginPaint(int slot);

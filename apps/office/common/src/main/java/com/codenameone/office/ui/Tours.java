@@ -250,13 +250,14 @@ public final class Tours {
                 .step("shapes", "insert.shapes", "Shapes",
                         "Shape adds a rectangle, an ellipse, a triangle, a line or an arrow.")
                 .step("inspector", "view.format", "Open the Format inspector",
-                        "Click Format to open the inspector, where the selection's style, text and arrangement "
-                                + "are. Its Arrange tab, and the Arrange menu, bring objects to the front or "
-                                + "send them to the back.")
+                        "Click Format to open the inspector. Its header switches between Style, Text and "
+                                + "Arrange; each section folds open and closed with its triangle. Arrange, and "
+                                + "the Arrange menu, bring objects to the front or send them to the back.")
                 .waitFor(() -> TourPlayer.find(form, "deck.inspector") != null)
-                .step("animate", "inspector.pane:Animate", "Animate",
-                        "Animate holds the slide's transition and the builds that bring objects in and out.")
-                .step("document", "inspector.pane:Document", "Document",
+                .step("animate", "view.animate", "Animate",
+                        "Animate in the tool bar switches the inspector to the slide's transition and the "
+                                + "builds that bring objects in and out.")
+                .step("document", "view.document", "Document",
                         "The slide size, the theme and the presentation's settings.")
                 .step("present", "slide.present", "Present",
                         "Play the slideshow. On a second display the presenter view shows the next slide, your "

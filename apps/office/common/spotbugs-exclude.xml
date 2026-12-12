@@ -48,6 +48,12 @@
     <Class name="com.codenameone.office.server.PrivacyController"/>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
+  <!-- PresenterView follows the live show it is handed: its slide and builds are what the
+       audience sees, so a copy would show a different show. -->
+  <Match>
+    <Class name="com.codenameone.office.edit.PresenterView"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
   <!-- RelayClipStore keeps the REST client it is handed: a collaborator (a fake in tests),
        not state to copy. -->
   <Match>
