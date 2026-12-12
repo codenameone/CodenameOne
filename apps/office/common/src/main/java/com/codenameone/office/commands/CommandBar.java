@@ -44,7 +44,36 @@ import java.util.List;
 /// - The panel lists the deeper sections (layout, references, review, view) as rows with
 ///   their names written out, where there is room to say what each one does.
 public final class CommandBar extends Container {
+    /// The preference that leaves the row's tools as icons alone; unset, a desktop bar writes
+    /// each tool's name under its icon, as Keynote's toolbar does by default.
+    public static final String PREF_ICON_ONLY = "office.toolbar.iconOnly";
+    // the name under each tool, Keynote's short ones; a command not listed uses its label
+    private static final String[][] TOOL_TEXT = {
+        {"edit.undo", "Undo"}, {"edit.redo", "Redo"},
+        {"slide.new", "Add Slide"}, {"slide.duplicate", "Duplicate"}, {"slide.delete", "Delete"},
+        {"insert.textBox", "Text"}, {"insert.rect", "Rectangle"}, {"insert.ellipse", "Ellipse"},
+        {"insert.triangle", "Triangle"}, {"arrange.front", "Front"}, {"arrange.back", "Back"},
+        {"slide.present", "Play"}, {"view.format", "Format"}, {"view.animate", "Animate"},
+        {"view.document", "Document"},
+        {"format.bold", "Bold"}, {"format.italic", "Italic"}, {"format.underline", "Underline"},
+        {"format.color", "Color"}, {"format.highlight", "Highlight"}, {"para.bullets", "Bullets"},
+        {"para.numbering", "Numbers"}, {"para.alignLeft", "Left"}, {"para.alignCenter", "Center"},
+        {"para.alignRight", "Right"}, {"para.justify", "Justify"}, {"para.rightToLeft", "Direction"},
+        {"insert.link", "Link"}, {"review.newComment", "Comment"},
+        {"cell.bold", "Bold"}, {"cell.fill", "Fill"}, {"cell.currency", "Currency"},
+        {"cell.percent", "Percent"}, {"cell.number", "Number"}, {"cell.format", "Format"},
+        {"cell.autoSum", "Sum"}, {"row.insertAbove", "Row"}, {"column.insertLeft", "Column"},
+        {"art.select", "Select"}, {"art.rectangle", "Rectangle"}, {"art.ellipse", "Ellipse"},
+        {"art.line", "Line"}, {"art.pen", "Pen"}, {"art.text", "Text"}, {"art.insertImage", "Image"},
+        {"art.fillColor", "Fill"}, {"art.strokeColor", "Stroke"}, {"art.front", "Front"},
+        {"art.back", "Back"}, {"art.panels", "Panels"},
+    };
     private final CommandSet commands;
+    // icon tools, whose names are written under them while the bar shows text
+    private final List<Button> iconTools = new ArrayList<Button>();
+    private final List<OfficeCommand> iconCommands = new ArrayList<OfficeCommand>();
+    private final List<Button> menuButtons = new ArrayList<Button>();
+    private int labelsShown = -1;
     private final Container row = new Container(BoxLayout.xCenter());
     private final Container contextual = new Container(BoxLayout.xCenter());
     private final List<Button> tools = new ArrayList<Button>();
@@ -320,6 +349,7 @@ public final class CommandBar extends Container {
         b.setFocusable(false);
         b.setName("menu:" + section);
         holder[0] = b;
+        menuButtons.add(b);
         return b;
     }
 
@@ -369,6 +399,8 @@ public final class CommandBar extends Container {
             b.setTooltip(c.getLabel());
         } else {
             b = Shell.tool(c.getIcon(), c.getLabel(), null);
+            iconTools.add(b);
+            iconCommands.add(c);
         }
         b.setName(c.getId());
         holder[0] = b;
@@ -384,6 +416,7 @@ public final class CommandBar extends Container {
 
     /// Brings the tools, the contextual menus and the panel up to date with the editor.
     public void refresh() {
+        applyLabels();
         int shown = 0;
         int bit = 1;
         for (String t : commands.tabs()) {
@@ -430,6 +463,55 @@ public final class CommandBar extends Container {
         if (panel.getParent() != null) {
             fillPanel();
         }
+    }
+
+    /// Whether the bars write each tool's name under its icon: on a desktop, unless the
+    /// person chose Icon Only in Customize Toolbar. A phone's row has no room for them.
+    ///
+    /// #### Returns
+    ///
+    /// true for icon and text
+    public static boolean showsLabels() {
+        return !com.codenameone.office.ui.HomeScreen.isNarrow()
+                && !com.codename1.io.Preferences.get(PREF_ICON_ONLY, false);
+    }
+
+    /// The name a tool shows under its icon.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the command
+    ///
+    /// #### Returns
+    ///
+    /// a word or two
+    public static String toolText(OfficeCommand c) {
+        for (String[] t : TOOL_TEXT) {
+            if (t[0].equals(c.getId())) {
+                return t[1];
+            }
+        }
+        return c.getLabel();
+    }
+
+    // icon and text, or icon only, as the preference says; done again only when it changed
+    private void applyLabels() {
+        int want = showsLabels() ? 1 : 0;
+        if (want == labelsShown) {
+            return;
+        }
+        labelsShown = want;
+        for (int i = 0; i < iconTools.size(); i++) {
+            Button b = iconTools.get(i);
+            b.setText(want == 1 ? toolText(iconCommands.get(i)) : "");
+            b.setTextPosition(Component.BOTTOM);
+            b.setGap(want == 1 ? com.codename1.ui.CN.convertToPixels(0.6f) : 0);
+        }
+        for (Button m : menuButtons) {
+            // a menu reads like the tools beside it: its name under its icon
+            m.setTextPosition(want == 1 ? Component.BOTTOM : Component.RIGHT);
+        }
+        revalidateLater();
     }
 
     /// The tool a command is drawn as on the row, for a test or an agent to find.

@@ -288,4 +288,26 @@ public class SheetDeckCommandsTest {
         assertEquals(2, runs[0], "the first listener heard both");
         assertEquals(1, runs[1], "the one it added heard the second");
     }
+
+    /// Keynote's toolbar: each tool's name under its icon by default, so a tour that says
+    /// "Click Format" names something on screen; Icon Only in Customize Toolbar takes them off.
+    @Test
+    @RunOnEdt
+    public void deckToolsShowTheirNamesUnlessIconOnly() throws Exception {
+        com.codename1.io.Preferences.delete(CommandBar.PREF_ICON_ONLY);
+        try {
+            PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
+            ToolStrips s = new ToolStrips(ed);
+            CommandBar bar = (CommandBar) s.build(ed::undo, ed::redo, k -> { }).get(0);
+            assertTrue(CommandBar.showsLabels(), "a desktop bar shows names by default");
+            assertEquals("Format", ((com.codename1.ui.Button) bar.toolFor("view.format")).getText());
+            assertEquals("Play", ((com.codename1.ui.Button) bar.toolFor("slide.present")).getText());
+            assertEquals("Add Slide", ((com.codename1.ui.Button) bar.toolFor("slide.new")).getText());
+            com.codename1.io.Preferences.set(CommandBar.PREF_ICON_ONLY, true);
+            s.getCommands().fireChanged();
+            assertEquals("", ((com.codename1.ui.Button) bar.toolFor("view.format")).getText(), "Icon Only");
+        } finally {
+            com.codename1.io.Preferences.delete(CommandBar.PREF_ICON_ONLY);
+        }
+    }
 }

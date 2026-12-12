@@ -131,7 +131,7 @@ public final class TopBarCommands {
     /// - `kind`: the kind of file
     /// - `set`: the editor's commands
     /// - `changed`: run after the choice is saved
-    public static void customize(final String kind, CommandSet set, final Runnable changed) {
+    public static void customize(final String kind, final CommandSet set, final Runnable changed) {
         final List<String> order = new ArrayList<String>(ids(kind));
         final List<OfficeCommand> all = new ArrayList<OfficeCommand>();
         for (OfficeCommand c : set.all()) {
@@ -190,9 +190,26 @@ public final class TopBarCommands {
             list.revalidateLater();
         };
         rebuild[0].run();
+        // Keynote's Show menu: the tools' names written under their icons, or icons alone
+        final com.codename1.ui.ButtonGroup show = new com.codename1.ui.ButtonGroup();
+        final com.codename1.ui.RadioButton both = new com.codename1.ui.RadioButton("Icon and Text");
+        final com.codename1.ui.RadioButton icons = new com.codename1.ui.RadioButton("Icon Only");
+        both.setName("customize.iconAndText");
+        icons.setName("customize.iconOnly");
+        show.add(both);
+        show.add(icons);
+        boolean iconOnly = com.codename1.io.Preferences.get(
+                com.codenameone.office.commands.CommandBar.PREF_ICON_ONLY, false);
+        both.setSelected(!iconOnly);
+        icons.setSelected(iconOnly);
+        Container showRow = BoxLayout.encloseXCenter(new com.codename1.ui.Label("Show:", "FieldLabel"), both, icons);
         Button done = new Button("Done");
         done.addActionListener(e -> {
             save(kind, order);
+            com.codename1.io.Preferences.set(com.codenameone.office.commands.CommandBar.PREF_ICON_ONLY,
+                    icons.isSelected());
+            // every bar of the window reads the choice again
+            set.fireChanged();
             d.dispose();
             if (changed != null) {
                 changed.run();
@@ -200,6 +217,7 @@ public final class TopBarCommands {
         });
         Button cancel = new Button("Cancel");
         cancel.addActionListener(e -> d.dispose());
+        d.add(BorderLayout.NORTH, showRow);
         d.add(BorderLayout.CENTER, list);
         d.add(BorderLayout.SOUTH, BoxLayout.encloseXRight(cancel, done));
         d.show();
