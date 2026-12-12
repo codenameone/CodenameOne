@@ -61,4 +61,16 @@ class ArtZoomTest {
         int c = small.getPixels()[small.getWidth() * 8 + 8];
         assertTrue(c == 0xff2050a0, "colour kept: " + Integer.toHexString(c));
     }
+
+    /// The wheel pans a document wider than the view, stops at its edge, and leaves one
+    /// that fits alone so the wheel reaches whatever scrolls around it. A drawing larger
+    /// than its window could not be moved by the wheel at all.
+    @Test
+    void theWheelPansADocumentLargerThanTheView() {
+        double p = ArtView.wheelPan(0, -40, 700, 1000);
+        assertTrue(p == -40, "a notch moves it: " + p);
+        assertTrue(ArtView.wheelPan(-290, -40, 700, 1000) == -300, "it stops at the far edge");
+        assertTrue(ArtView.wheelPan(0, 40, 700, 1000) == 0, "and at the near one");
+        assertTrue(ArtView.wheelPan(50, -40, 700, 600) == 50, "a document that fits is left alone");
+    }
 }

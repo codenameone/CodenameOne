@@ -470,6 +470,55 @@ public class ArtView extends Component implements ArtListener {
         }
     }
 
+    /// The document's extent at the current zoom, never less than the view: this view pans
+    /// its content itself, so what it holds beyond its bounds is the zoomed document, not
+    /// its preferred size, which reported a drawing fitted to the view as overflowing it.
+    @Override
+    public com.codename1.ui.geom.Dimension getScrollDimension() {
+        int w = getWidth();
+        int h = getHeight();
+        if (model == null || w <= 0 || h <= 0) {
+            return super.getScrollDimension();
+        }
+        ArtDocument d = model.getDocument();
+        return new com.codename1.ui.geom.Dimension(Math.max(w, (int) Math.ceil(d.getWidth() * zoom)),
+                Math.max(h, (int) Math.ceil(d.getHeight() * zoom)));
+    }
+
+    /// The wheel pans a document larger than the view, as a drag does, and leaves alone
+    /// one that fits so the wheel can scroll whatever is around this view.
+    @Override
+    protected boolean mouseWheel(com.codename1.ui.events.WheelEvent ev) {
+        int dx = ev.getDeltaX();
+        int dy = ev.getDeltaY();
+        if (ev.isShiftDown() && dx == 0) {
+            dx = dy;
+            dy = 0;
+        }
+        ArtDocument d = model.getDocument();
+        double nx = wheelPan(panX, dx, getWidth(), d.getWidth() * zoom);
+        double ny = wheelPan(panY, dy, getHeight(), d.getHeight() * zoom);
+        if (nx == panX && ny == panY) {
+            return false;
+        }
+        panX = nx;
+        panY = ny;
+        fitPending = false;
+        invalidateCache();
+        return true;
+    }
+
+    // One axis of a wheel pan: a delta is a drag's, and the document stops where its far
+    // edge meets the view's, never pushed further out than it already was
+    static double wheelPan(double pan, int delta, int view, double extent) {
+        if (delta == 0 || extent <= view) {
+            return pan;
+        }
+        double lo = Math.min(view - extent, pan);
+        double hi = Math.max(0, pan);
+        return Math.max(lo, Math.min(hi, pan + delta));
+    }
+
     @Override
     public void pointerPressed(int x, int y) {
         super.pointerPressed(x, y);

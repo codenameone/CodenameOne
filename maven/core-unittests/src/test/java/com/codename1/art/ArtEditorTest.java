@@ -151,4 +151,24 @@ class ArtEditorTest extends UITestBase {
         assertEquals(0.5, n.getTransform().getA(), 0.001);
         assertEquals(25, n.getTransform().getF(), 0.001);
     }
+
+    /// The view pans its document itself, so what it reports beyond its bounds is the
+    /// zoomed document: a drawing fitted to the view does not overflow it, one zoomed past
+    /// it does, and the wheel then pans it.
+    @Test
+    void theScrollExtentIsTheZoomedDocument() {
+        ArtView v = show().getView();
+        int w = v.getWidth();
+        int h = v.getHeight();
+        assertTrue(w > 0 && h > 0, "laid out");
+        v.setZoom(Math.min(w / 400.0, h / 200.0));
+        assertEquals(w, v.getScrollDimension().getWidth(), "a fitted drawing does not overflow");
+        assertEquals(h, v.getScrollDimension().getHeight());
+        v.setZoom(Math.max(w / 100.0, h / 50.0));
+        assertTrue(v.getScrollDimension().getWidth() > w, "a zoomed one does");
+        assertTrue(v.getScrollDimension().getHeight() > h);
+        v.setPan(0, 0);
+        assertTrue(v.mouseWheel(new com.codename1.ui.events.WheelEvent(v, 0, 0, 0, -40, true, 0)),
+                "and the wheel pans it: " + v.getViewTransform());
+    }
 }
