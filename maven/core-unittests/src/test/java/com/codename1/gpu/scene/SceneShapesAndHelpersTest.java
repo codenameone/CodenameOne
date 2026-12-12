@@ -60,7 +60,7 @@ class SceneShapesAndHelpersTest {
             float cx = uy * vz - uz * vy;
             float cy = uz * vx - ux * vz;
             float cz = ux * vy - uy * vx;
-            a += Math.sqrt(cx * cx + cy * cy + cz * cz) / 2;
+            a += (float) (Math.sqrt(cx * cx + cy * cy + cz * cz) / 2);
         }
         return a;
     }

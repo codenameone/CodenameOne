@@ -115,6 +115,14 @@ public class SceneRenderer {
                     draw(device, m);
                 }
             }
+            // a blended material at full opacity still casts; a partly
+            // transparent one does not (no fractional shadows)
+            for (int i = 0; i < blended.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
+                MeshNode m = blended.get(i);
+                if (m.castShadow && m.material.opacity >= 1f && !m.material.additive) {
+                    draw(device, m);
+                }
+            }
             device.endShadowPass();
         }
         boolean post = scene.postProcessing != null
@@ -295,6 +303,21 @@ public class SceneRenderer {
         }
     }
 
+    /// Frees what the renderer holds on a device and gives a baked environment
+    /// its own map back; called when the view's device goes away.
+    ///
+    /// #### Parameters
+    ///
+    /// - `device`: the device going away
+    public void dispose(GraphicsDevice device) {
+        restoreUserMap();
+        if (bakedMap != null) {
+            device.dispose(bakedMap);
+            bakedMap = null;
+            bakedImage = null;
+        }
+    }
+
     // gives the environment the bake took over its own map back
     private void restoreUserMap() {
         if (bakedInto != null && bakedInto.getEnvironmentMap() == bakedMap) { // NOPMD CompareObjectsWithEquals - identity is the intent
@@ -340,6 +363,9 @@ public class SceneRenderer {
         m.color = (c << 16) | (c << 8) | c;
         float[] eye = camera.getMatrixWorld();
         sky.position.set(eye[12], eye[13], eye[14]);
+        // halfway to the far plane: inside the frustum for any camera whose
+        // near plane is below half its far plane, which covers real scenes; a
+        // near/far pair closer than that is not supported for the panorama
         float r = engineCamera.getFar() * 0.5f;
         sky.scale.set(r, r, r);
         sky.updateMatrixWorld();
@@ -349,7 +375,9 @@ public class SceneRenderer {
     private void addLocalLights(Environment env, SceneLight key) {
         env.clearLocalLights();
         // brightest first: a selection, since there are only a few
-        for (int added = 0; added < Environment.MAX_LOCAL_LIGHTS; added++) {
+        // counted by what the environment accepted: a rejected candidate (a
+        // spotlight at its own target) is marked tried but takes no slot
+        while (env.getLocalLightCount() < Environment.MAX_LOCAL_LIGHTS) {
             SceneLight best = null;
             for (int i = 0; i < lights.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
                 SceneLight l = lights.get(i);
@@ -426,7 +454,10 @@ public class SceneRenderer {
         float sx = m[0] * m[0] + m[1] * m[1] + m[2] * m[2];
         float sy = m[4] * m[4] + m[5] * m[5] + m[6] * m[6];
         float sz = m[8] * m[8] + m[9] * m[9] + m[10] * m[10];
-        float r = g.getBoundingSphereRadius() * (float) Math.sqrt(Math.max(sx, Math.max(sy, sz)));
+        // sqrt of the summed column lengths bounds the largest stretch of any
+        // direction, so a sheared transform (non-uniform parent scale under a
+        // rotated child) is never culled while partly visible
+        float r = g.getBoundingSphereRadius() * (float) Math.sqrt(sx + sy + sz);
         for (int p = 0; p < 24; p += 4) {
             if (planes[p] * x + planes[p + 1] * y + planes[p + 2] * z + planes[p + 3] < -r) {
                 return false;

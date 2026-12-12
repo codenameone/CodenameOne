@@ -42,11 +42,22 @@ public final class ShapeUtils {
     /// the area
     public static float area(List<Vector2> contour) {
         int n = contour.size();
-        float a = 0f;
-        for (int p = n - 1, q = 0; q < n; p = q++) {
-            a += contour.get(p).x * contour.get(q).y - contour.get(q).x * contour.get(p).y;
+        if (n == 0) {
+            return 0f;
         }
-        return a * 0.5f;
+        // relative to the first point and in double, so a contour far from
+        // the origin keeps its sign
+        double ox = contour.get(0).x;
+        double oy = contour.get(0).y;
+        double a = 0;
+        for (int p = n - 1, q = 0; q < n; p = q++) {
+            double px = contour.get(p).x - ox;
+            double py = contour.get(p).y - oy;
+            double qx = contour.get(q).x - ox;
+            double qy = contour.get(q).y - oy;
+            a += px * qy - qx * py;
+        }
+        return (float) (a * 0.5);
     }
 
     /// Returns whether a contour winds clockwise.
@@ -76,6 +87,10 @@ public final class ShapeUtils {
     ///
     /// the faces
     public static List<int[]> triangulateShape(List<Vector2> contour, List<List<Vector2>> holes) {
+        if (contour.size() < 3) {
+            // no outline yet: nothing to fill, whatever holes were added
+            return new ArrayList<int[]>();
+        }
         int total = contour.size();
         for (List<Vector2> h : holes) {
             total += h.size();

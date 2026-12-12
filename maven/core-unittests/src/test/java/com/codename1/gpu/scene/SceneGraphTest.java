@@ -397,4 +397,27 @@ class SceneGraphTest {
         }
         assertEquals(38, ShapeUtils.triangulateShape(outline, new ArrayList<java.util.List<Vector2>>()).size());
     }
+
+    @Test
+    void farTranslatedClockwiseSquareKeepsItsWinding() {
+        java.util.List<Vector2> sq = new ArrayList<Vector2>();
+        float o = 32768f;
+        sq.add(new Vector2(o, o));
+        sq.add(new Vector2(o, o + 1));
+        sq.add(new Vector2(o + 1, o + 1));
+        sq.add(new Vector2(o + 1, o));
+        assertEquals(-1f, ShapeUtils.area(sq), 1e-3f);
+        assertEquals(2, ShapeUtils.triangulateShape(sq, new ArrayList<java.util.List<Vector2>>()).size());
+    }
+
+    @Test
+    void holesWithoutAnOutlineGiveNoFaces() {
+        java.util.List<java.util.List<Vector2>> holes = new ArrayList<java.util.List<Vector2>>();
+        java.util.List<Vector2> h = new ArrayList<Vector2>();
+        h.add(new Vector2(0, 0));
+        h.add(new Vector2(1, 0));
+        h.add(new Vector2(0, 1));
+        holes.add(h);
+        assertEquals(0, ShapeUtils.triangulateShape(new ArrayList<Vector2>(), holes).size());
+    }
 }
