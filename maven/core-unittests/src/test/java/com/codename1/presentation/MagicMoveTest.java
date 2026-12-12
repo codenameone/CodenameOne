@@ -90,6 +90,21 @@ class MagicMoveTest extends UITestBase {
         assertEquals(2000, s.get(3).transition.duration);
     }
 
+    @Test
+    void aSkippedSlideIsPassedOverAndItsOwnTransitionNeverPlays() {
+        List<Slide> slides = new ArrayList<Slide>();
+        slides.add(new Slide("a"));
+        slides.add(new Slide("b").withHidden(true));
+        slides.add(new Slide("c"));
+        List<Transition> leaving = new ArrayList<Transition>();
+        leaving.add(Transition.of(Transition.MAGIC_MOVE, 1000));
+        leaving.add(Transition.of(Transition.WIPE, 500));
+        leaving.add(null);
+        KeynoteReader.applyTransitions(slides, leaving);
+        assertEquals(Transition.NONE, slides.get(1).transition.type);
+        assertEquals(Transition.MAGIC_MOVE, slides.get(2).transition.type);
+    }
+
     private static ShapeElement box(String id, float x, float y, String text) {
         return ShapeElement.textBox(id, x, y, 200, 100,
                 TextFrame.of(id, text, TextStyle.DEFAULT, null));

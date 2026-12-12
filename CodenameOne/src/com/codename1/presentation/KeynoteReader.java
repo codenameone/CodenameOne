@@ -713,11 +713,12 @@ final class KeynoteReader {
         Transition[] arriving = new Transition[n];
         for (int i = 0; i < n; i++) {
             Transition t = i < leavings.size() ? leavings.get(i) : null;
-            if (t == null || Transition.NONE.equals(t.type)) {
+            // a skipped slide is never left, so its transition never plays
+            if (t == null || Transition.NONE.equals(t.type) || slides.get(i).hidden) {
                 continue;
             }
             for (int j = i + 1; j < n; j++) {
-                if (!slides.get(j).hidden || j == n - 1) {
+                if (!slides.get(j).hidden) {
                     arriving[j] = t;
                     break;
                 }
@@ -739,10 +740,13 @@ final class KeynoteReader {
     }
 
     /// A `KN.TransitionArchive` (field 4 of a `KN.SlideArchive`): how the show leaves the
-    /// slide. Its attributes (field 2) hold the animation (field 8): the effect in field 2
-    /// (`none`, `apple:dissolve`, `apple:wipe`, `apple:magic-move-implied-motion-path`...), the
-    /// length in seconds in 3, the direction in 4, the delay in seconds in 5 and whether it
-    /// starts by itself in 6. The returned transition carries the effect, length and
+    /// slide. Its attributes (`KN.TransitionAttributesArchive`, field 2) hold the animation
+    /// (`KN.AnimationAttributesArchive`, field 8): the effect in field 2 (`none`,
+    /// `apple:dissolve`, `apple:wipe`, `apple:magic-move-implied-motion-path`...), the length
+    /// in seconds in 3, the direction in 4, the delay in seconds in 5 and `is_automatic` in 6,
+    /// as the descriptors Keynote carries name them. The attributes also say whether a Magic
+    /// Move fades unmatched objects (13) and its timing curve (15); every deck seen fades them
+    /// and eases in and out, which is what the show does. The returned transition carries the effect, length and
     /// direction, and whether the show waits for a click or moves on after the delay; null
     /// when the archive says nothing.
     Transition leaving(Protobuf archive) throws IOException {
@@ -791,29 +795,17 @@ final class KeynoteReader {
         if (effect.startsWith("apple:magic-move")) {
             return Transition.MAGIC_MOVE;
         }
-        if ("apple:dissolve".equals(effect) || "apple:fade-through-color".equals(effect)) {
+        if ("apple:dissolve".equals(effect)) {
             return Transition.FADE;
         }
-        if ("apple:wipe".equals(effect)) {
-            return Transition.WIPE;
-        }
-        if ("apple:push".equals(effect)) {
-            return Transition.PUSH;
-        }
-        if ("apple:move-in".equals(effect)) {
-            return Transition.COVER;
-        }
-        if ("apple:reveal".equals(effect)) {
-            return Transition.UNCOVER;
-        }
-        if ("apple:scale".equals(effect) || "apple:zoom".equals(effect)) {
-            return Transition.ZOOM;
-        }
-        return null;
+        // only the names seen in real decks; any other is read as a dissolve, with a warning
+        return "apple:wipe".equals(effect) ? Transition.WIPE : null;
     }
 
-    /// Keynote's direction (11 left to right, 12 right to left, 13 top to bottom, 14 bottom
-    /// to top) as the side the new slide comes from; anything else is the default.
+    /// Keynote's direction as the side the new slide comes from; anything else is the
+    /// default. The values are Keynote's own `KNDirection`, which its descriptors leave as a
+    /// bare number: 11 left to right, 12 right to left, 13 top to bottom and 14 bottom to top
+    /// is inferred, not documented. Every wipe in the decks seen says 14.
     static String transitionDirection(long d) {
         if (d == 11) {
             return Transition.FROM_LEFT;

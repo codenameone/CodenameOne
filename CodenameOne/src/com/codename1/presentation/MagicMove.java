@@ -36,8 +36,8 @@ import java.util.Map;
 /// that is on both slides with other words in it moves as one box while its old words fade
 /// into the new ones.
 ///
-/// Keynote keeps no pairing in the file; it matches objects when the show plays, by what
-/// they are. So does this, in order of certainty, each element taken at most once:
+/// Keynote's transition archive holds no pairing (its descriptors name none); it matches
+/// objects when the show plays, by what they are. So does this, in order of certainty, each element taken at most once:
 ///
 /// 1. the same element in every respect but where it is (a shape, a chart, a group);
 /// 2. a picture of the same image data;
