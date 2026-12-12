@@ -80,6 +80,56 @@ public final class SupportService {
     private String greeting = "Hi! How can we help?";
     private String transcriptFrom;
     private int maxMessages = 500;
+    private final java.util.concurrent.atomic.AtomicBoolean assistantEnabled =
+            new java.util.concurrent.atomic.AtomicBoolean(true);
+    private final java.util.concurrent.atomic.AtomicBoolean showAgentTyping =
+            new java.util.concurrent.atomic.AtomicBoolean(true);
+    private final Map<String, Typing> visitorTyping = new HashMap<String, Typing>();
+    private final Map<String, Typing> agentTyping = new HashMap<String, Typing>();
+    /// How long a typing signal counts without a refresh.
+    static final long TYPING_MILLIS = 6000L;
+    /// The largest attachment accepted, in bytes.
+    public static final int MAX_FILE_BYTES = 5 * 1024 * 1024;
+    /// The longest draft kept for the agents' live preview.
+    static final int MAX_DRAFT = 1000;
+
+    /// One typing signal: who, what so far (visitors only) and when.
+    static final class Typing {
+        final String who;
+        final String draft;
+        final long at;
+
+        Typing(String who, String draft, long at) {
+            this.who = who;
+            this.draft = draft;
+            this.at = at;
+        }
+    }
+
+    /// Turns the assistant on or off for the whole desk, at run time. Off,
+    /// every visitor message waits for a person; conversations keep their
+    /// state, so turning it back on resumes where they were.
+    public SupportService setAssistantEnabled(boolean on) {
+        assistantEnabled.set(on);
+        return this;
+    }
+
+    /// True when an assistant is configured and turned on.
+    public boolean isAssistantEnabled() {
+        return assistant != null && assistantEnabled.get();
+    }
+
+    /// Whether visitors see "Dana is typing". On by default; the agents'
+    /// view of the visitor's typing is always on.
+    public SupportService setShowAgentTyping(boolean show) {
+        showAgentTyping.set(show);
+        return this;
+    }
+
+    /// True when the assistant answers this conversation's next message.
+    public boolean assistantAnswers(SupportConversation c) {
+        return isAssistantEnabled() && !c.isHumanMode();
+    }
 
     /// A desk over a store.
     public SupportService(SupportStore store) {
@@ -189,6 +239,18 @@ public final class SupportService {
     ///
     /// - `channel`: `app` or `web`
     public SupportConversation start(String visitorId, String name, String email, String channel) {
+        return start(visitorId, name, email, channel, null);
+    }
+
+    /// Starts a conversation with the client's context: page or app,
+    /// platform, device, current screen and anything the developer added.
+    /// The values are the client's own claim and are shown to agents as text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `context`: key to value, or null
+    public SupportConversation start(String visitorId, String name, String email, String channel,
+            Map<String, String> context) {
         long now = System.currentTimeMillis();
         SupportConversation c = new SupportConversation(randomId(), visitorId == null ? randomId()
                 : visitorId, channel, now);
@@ -197,12 +259,22 @@ public final class SupportService {
             c.setEmail(email.trim());
         }
         c.setVisitorSeenAt(now);
-        if (assistant == null) {
+        if (context != null) {
+            for (Map.Entry<String, String> e : context.entrySet()) {
+                c.putContext(e.getKey(), e.getValue());
+            }
+        }
+        if (!isAssistantEnabled()) {
             c.setHumanMode(true);
         }
         store.save(c);
         if (greeting != null && greeting.length() > 0) {
-            post(c, SupportMessage.Author.BOT, assistant == null ? teamName : assistantName, greeting);
+            post(c, isAssistantEnabled() ? SupportMessage.Author.BOT : SupportMessage.Author.AGENT,
+                    isAssistantEnabled() ? assistantName : teamName, greeting, null);
+        }
+        if (isAssistantEnabled()) {
+            event(c, SupportMessage.Author.SYSTEM, "ai", "You're chatting with " + assistantName
+                    + ", our AI assistant. Ask for a person any time.");
         }
         return c;
     }
@@ -254,12 +326,16 @@ public final class SupportService {
         }
         long now = System.currentTimeMillis();
         c.setVisitorSeenAt(now);
+        c.setSnoozedUntil(0);
+        synchronized (visitorTyping) {
+            visitorTyping.remove(c.getId());
+        }
         if (c.getStatus() == SupportConversation.Status.CLOSED) {
             c.setStatus(c.isHumanMode() ? SupportConversation.Status.PENDING
                     : SupportConversation.Status.OPEN);
         }
         final SupportMessage m = post(c, SupportMessage.Author.VISITOR, c.getVisitorName() == null
-                ? "Visitor" : c.getVisitorName(), body);
+                ? "Visitor" : c.getVisitorName(), body, null);
         // Agents see what the guard thought of every visitor message, even in
         // human mode where no model reads it.
         GuardResult g = inputGuard.check(body, GuardSource.USER);
@@ -267,7 +343,7 @@ public final class SupportService {
             m.setGuardNote(g.describe());
             store.update(m);
         }
-        if (c.isHumanMode() || assistant == null) {
+        if (!assistantAnswers(c)) {
             c.setHumanMode(true);
             c.setStatus(SupportConversation.Status.PENDING);
             c.setUnreadForAgents(c.getUnreadForAgents() + 1);
@@ -308,14 +384,14 @@ public final class SupportService {
             return;
         }
         SupportConversation now = store.get(c.getId());
-        if (now == null || now.isHumanMode()) {
+        if (now == null || !assistantAnswers(now)) {
             // An agent took over while the model was thinking: their reply
             // stands, the assistant's is dropped. Re-read, because a
             // persistent store hands every request its own copy.
             return;
         }
         c = now;
-        SupportMessage answer = post(c, SupportMessage.Author.BOT, assistantName, r.getText());
+        SupportMessage answer = post(c, SupportMessage.Author.BOT, assistantName, r.getText(), null);
         if (r.getGuardLog() != null) {
             answer.setGuardNote(r.getGuardLog());
             store.update(answer);
@@ -343,13 +419,13 @@ public final class SupportService {
         c.setHumanMode(true);
         c.setStatus(SupportConversation.Status.PENDING);
         c.setUnreadForAgents(c.getUnreadForAgents() + 1);
-        String text = "A member of the team will reply here.";
+        String text = "You're in the queue for a person from " + teamName + ".";
         if (c.getEmail() == null) {
-            text += " Leave your email address and we'll let you know when they do.";
+            text += " Leave your email address and we'll let you know when they reply.";
         }
-        SupportMessage m = post(c, SupportMessage.Author.SYSTEM, teamName, text);
+        SupportMessage m = event(c, SupportMessage.Author.SYSTEM, "handoff", text);
         if (reason != null) {
-            post(c, SupportMessage.Author.NOTE, "System", reason);
+            post(c, SupportMessage.Author.NOTE, "System", reason, null);
         }
         notifyAgents(c, lastVisitorMessage(c, m));
     }
@@ -371,19 +447,29 @@ public final class SupportService {
         }
         String name = agent == null || agent.length() == 0 ? teamName : cleanLine(agent, 80);
         if (internal) {
-            return post(c, SupportMessage.Author.NOTE, name, body);
+            return post(c, SupportMessage.Author.NOTE, name, body, null);
         }
+        return agentPost(c, name, body, null);
+    }
+
+    private SupportMessage agentPost(SupportConversation c, String name, String body, String payload) {
         boolean joined = !c.isHumanMode() || c.getAssignedAgent() == null;
+        boolean pausedAi = isAssistantEnabled() && !c.isHumanMode();
         c.setHumanMode(true);
+        synchronized (agentTyping) {
+            agentTyping.remove(c.getId());
+        }
         c.setStatus(SupportConversation.Status.OPEN);
         c.setUnreadForAgents(0);
         if (c.getAssignedAgent() == null) {
             c.setAssignedAgent(name);
         }
         if (joined) {
-            post(c, SupportMessage.Author.SYSTEM, teamName, name + " joined the conversation.");
+            event(c, SupportMessage.Author.SYSTEM, "joined", name + " from " + teamName
+                    + " joined the conversation" + (pausedAi ? "; " + assistantName
+                    + " has stepped back." : "."));
         }
-        SupportMessage m = post(c, SupportMessage.Author.AGENT, name, body);
+        SupportMessage m = post(c, SupportMessage.Author.AGENT, name, body, payload);
         maybeNotifyVisitor(c, m);
         return m;
     }
@@ -391,14 +477,378 @@ public final class SupportService {
     /// Marks a conversation's visitor messages read by the agents.
     public void markReadByAgents(SupportConversation c) {
         c.setUnreadForAgents(0);
+        c.setAgentSeenAt(System.currentTimeMillis());
         store.save(c);
     }
 
     /// Assigns a conversation to an agent, or unassigns it with null.
     public void assign(SupportConversation c, String agent) {
-        c.setAssignedAgent(agent);
-        c.setUpdatedAt(System.currentTimeMillis());
+        assign(c, agent, null);
+    }
+
+    /// Assigns a conversation, recording who did it as an internal event.
+    ///
+    /// #### Parameters
+    ///
+    /// - `agent`: the assignee, or null to unassign
+    ///
+    /// - `by`: the agent who made the change, or null
+    public void assign(SupportConversation c, String agent, String by) {
+        String a = agent == null || agent.trim().length() == 0 ? null : cleanLine(agent, 80);
+        String old = c.getAssignedAgent();
+        if (a == null ? old == null : a.equals(old)) {
+            return;
+        }
+        c.setAssignedAgent(a);
+        String who = by == null ? "" : " by " + cleanLine(by, 80);
+        event(c, SupportMessage.Author.NOTE, "assigned", a == null ? "Unassigned" + who + "."
+                : "Assigned to " + a + who + ".");
+    }
+
+    /// Pauses the assistant for one conversation: the visitor's next messages
+    /// wait for a person.
+    public void pauseAssistant(SupportConversation c, String by) {
+        if (c.isHumanMode()) {
+            return;
+        }
+        c.setHumanMode(true);
+        if (c.getStatus() == SupportConversation.Status.OPEN) {
+            c.setStatus(SupportConversation.Status.PENDING);
+        }
+        event(c, SupportMessage.Author.SYSTEM, "ai-off", assistantName
+                + " has stepped back; a person from " + teamName + " will reply.");
+    }
+
+    /// Snoozes a conversation until a time, or wakes it with 0. A visitor
+    /// message wakes it too.
+    public void snooze(SupportConversation c, long until, String by) {
+        c.setSnoozedUntil(until <= System.currentTimeMillis() ? 0 : until);
+        event(c, SupportMessage.Author.NOTE, "snoozed", c.getSnoozedUntil() == 0
+                ? "Woken up." : "Snoozed until "
+                + new SimpleDateFormat("EEE HH:mm").format(new Date(until)) + ".");
+    }
+
+    /// Adds or removes a tag.
+    public void tag(SupportConversation c, String tag, boolean add) {
+        boolean changed = add ? c.addTag(tag) : c.removeTag(tag);
+        if (changed) {
+            store.save(c);
+        }
+    }
+
+    /// Sets the priority: `high`, `urgent` or anything else for normal.
+    public void setPriority(SupportConversation c, String priority) {
+        c.setPriority(priority);
         store.save(c);
+    }
+
+    /// Reopens a closed conversation.
+    public void reopen(SupportConversation c, String by) {
+        if (c.getStatus() != SupportConversation.Status.CLOSED) {
+            return;
+        }
+        c.setStatus(c.isHumanMode() ? SupportConversation.Status.PENDING
+                : SupportConversation.Status.OPEN);
+        event(c, SupportMessage.Author.SYSTEM, "reopened", "This conversation was reopened.");
+    }
+
+    /// The visitor is typing; `draft` is what they have so far, shown live to
+    /// agents and never stored, guarded or given to the assistant. An empty
+    /// draft means they stopped.
+    public void visitorTyping(SupportConversation c, String draft) {
+        String d = draft == null ? "" : clean(draft, MAX_DRAFT);
+        synchronized (visitorTyping) {
+            if (d.length() == 0) {
+                visitorTyping.remove(c.getId());
+            } else {
+                visitorTyping.put(c.getId(), new Typing(null, d, System.currentTimeMillis()));
+                prune(visitorTyping);
+            }
+        }
+    }
+
+    /// What the visitor is typing right now, or null.
+    public String visitorDraft(SupportConversation c) {
+        synchronized (visitorTyping) {
+            Typing t = visitorTyping.get(c.getId());
+            return t == null || System.currentTimeMillis() - t.at > TYPING_MILLIS ? null : t.draft;
+        }
+    }
+
+    /// An agent is typing (true) or stopped (false).
+    public void agentTyping(SupportConversation c, String agent, boolean typing) {
+        synchronized (agentTyping) {
+            if (!typing) {
+                agentTyping.remove(c.getId());
+            } else {
+                agentTyping.put(c.getId(), new Typing(cleanLine(agent, 80), null,
+                        System.currentTimeMillis()));
+                prune(agentTyping);
+            }
+        }
+    }
+
+    /// The agent typing in a conversation, or null; always null for the
+    /// visitor when [#setShowAgentTyping(boolean)] is off.
+    public String agentTypingName(SupportConversation c, boolean forVisitor) {
+        if (forVisitor && !showAgentTyping.get()) {
+            return null;
+        }
+        synchronized (agentTyping) {
+            Typing t = agentTyping.get(c.getId());
+            return t == null || System.currentTimeMillis() - t.at > TYPING_MILLIS ? null : t.who;
+        }
+    }
+
+    private static void prune(Map<String, Typing> m) {
+        if (m.size() < 5000) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        java.util.Iterator<Typing> it = m.values().iterator();
+        while (it.hasNext()) {
+            if (now - it.next().at > TYPING_MILLIS) {
+                it.remove();
+            }
+        }
+    }
+
+    /// Attaches a file. Images are recognised by their bytes, not by the
+    /// name or the type the client claimed; a PDF is kept as one; anything
+    /// else is stored as `application/octet-stream` and only ever downloaded.
+    ///
+    /// #### Parameters
+    ///
+    /// - `author`: [SupportMessage.Author#VISITOR] or [SupportMessage.Author#AGENT]
+    ///
+    /// - `name`: the author's name, for an agent
+    ///
+    /// - `fileName`: the file's name
+    ///
+    /// - `data`: the bytes, at most [#MAX_FILE_BYTES]
+    ///
+    /// #### Returns
+    ///
+    /// the message that carries it
+    public SupportMessage attach(SupportConversation c, SupportMessage.Author author, String name,
+            String fileName, byte[] data) {
+        if (data == null || data.length == 0) {
+            throw new IllegalArgumentException("empty file");
+        }
+        if (data.length > MAX_FILE_BYTES) {
+            throw new IllegalArgumentException("file too large");
+        }
+        if (store.count(c.getId()) >= maxMessages) {
+            throw new IllegalArgumentException("this conversation is full; start a new one");
+        }
+        String fn = safeFileName(fileName);
+        String mime = sniff(data);
+        SupportFile f = new SupportFile(randomId(), c.getId(), fn, mime, data,
+                System.currentTimeMillis());
+        store.saveFile(f);
+        Map<String, Object> p = new java.util.LinkedHashMap<String, Object>();
+        p.put("type", "file");
+        p.put("id", f.getId());
+        p.put("name", fn);
+        p.put("mime", mime);
+        p.put("size", Integer.valueOf(data.length));
+        String payload = com.codename1.backend.Json.write(p);
+        if (author == SupportMessage.Author.AGENT) {
+            return agentPost(c, name == null || name.length() == 0 ? teamName : cleanLine(name, 80),
+                    fn, payload);
+        }
+        c.setVisitorSeenAt(System.currentTimeMillis());
+        SupportMessage m = post(c, SupportMessage.Author.VISITOR, c.getVisitorName() == null
+                ? "Visitor" : c.getVisitorName(), fn, payload);
+        if (!assistantAnswers(c)) {
+            c.setHumanMode(true);
+            c.setStatus(SupportConversation.Status.PENDING);
+            c.setUnreadForAgents(c.getUnreadForAgents() + 1);
+            store.save(c);
+            notifyAgents(c, m);
+        }
+        return m;
+    }
+
+    /// A stored file of this conversation, or null.
+    public SupportFile file(SupportConversation c, String id) {
+        SupportFile f = store.file(id);
+        return f == null || !f.getConversationId().equals(c.getId()) ? null : f;
+    }
+
+    /// An agent sends quick replies: the visitor sees buttons, and the one
+    /// they tap is sent as their message.
+    public SupportMessage agentChoices(SupportConversation c, String agent, String text,
+            List<String> options) {
+        List<String> clean = new ArrayList<String>();
+        if (options != null) {
+            for (String o : options) {
+                String t = o == null ? "" : cleanLine(o, 60);
+                if (t.length() > 0 && clean.size() < 8) {
+                    clean.add(t);
+                }
+            }
+        }
+        if (clean.isEmpty()) {
+            throw new IllegalArgumentException("no options");
+        }
+        String body = clean(text, MAX_TEXT);
+        Map<String, Object> p = new java.util.LinkedHashMap<String, Object>();
+        p.put("type", "choices");
+        p.put("options", clean);
+        return agentPost(c, agentName(agent), body == null || body.length() == 0 ? "Choose one:"
+                : body, com.codename1.backend.Json.write(p));
+    }
+
+    /// An agent sends a card: a title, a body and an optional link button.
+    /// The link must be http or https.
+    public SupportMessage agentCard(SupportConversation c, String agent, String title, String body,
+            String url, String button) {
+        String t = cleanLine(title, 120);
+        if (t == null || t.length() == 0) {
+            throw new IllegalArgumentException("a card needs a title");
+        }
+        Map<String, Object> p = new java.util.LinkedHashMap<String, Object>();
+        p.put("type", "card");
+        p.put("title", t);
+        p.put("body", body == null ? "" : clean(body, 1000));
+        if (url != null && url.trim().length() > 0) {
+            String u = url.trim();
+            if (!(u.regionMatches(true, 0, "https://", 0, 8)
+                    || u.regionMatches(true, 0, "http://", 0, 7)) || u.length() > 2000) {
+                throw new IllegalArgumentException("a card link must be http or https");
+            }
+            p.put("url", u);
+            p.put("button", button == null || button.trim().length() == 0 ? "Open"
+                    : cleanLine(button, 40));
+        }
+        return agentPost(c, agentName(agent), t, com.codename1.backend.Json.write(p));
+    }
+
+    private String agentName(String agent) {
+        return agent == null || agent.length() == 0 ? teamName : cleanLine(agent, 80);
+    }
+
+    /// The visitor's conversations, most recent first.
+    public List<SupportConversation> visitorHistory(SupportConversation c, int limit) {
+        return store.byVisitor(c.getVisitorId(), limit);
+    }
+
+    /// Which conversations an inbox view shows.
+    public enum View {
+        /// Open and pending, not snoozed.
+        OPEN,
+        /// Assigned to the agent asking.
+        MINE,
+        /// Open or pending with nobody assigned.
+        UNASSIGNED,
+        /// Snoozed.
+        SNOOZED,
+        /// Closed.
+        RESOLVED,
+        /// Everything.
+        ALL
+    }
+
+    /// The agents' inbox: one view, filtered by a search over the visitor's
+    /// name, email, tags and the last message, most recent first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: which conversations
+    ///
+    /// - `agent`: the agent asking, for [View#MINE]
+    ///
+    /// - `query`: search text, or null
+    ///
+    /// - `limit`: at most this many
+    public List<SupportConversation> inbox(View view, String agent, String query, int limit) {
+        long now = System.currentTimeMillis();
+        List<SupportConversation> out = new ArrayList<SupportConversation>();
+        String q = query == null ? "" : query.trim();
+        for (SupportConversation c : store.list(view == View.RESOLVED
+                ? SupportConversation.Status.CLOSED : null, Math.max(limit * 4, 200))) {
+            boolean closed = c.getStatus() == SupportConversation.Status.CLOSED;
+            boolean snoozed = c.getSnoozedUntil() > now;
+            boolean keep;
+            switch (view) {
+                case MINE:
+                    keep = !closed && agent != null && agent.equals(c.getAssignedAgent());
+                    break;
+                case UNASSIGNED:
+                    keep = !closed && !snoozed && c.getAssignedAgent() == null;
+                    break;
+                case SNOOZED:
+                    keep = !closed && snoozed;
+                    break;
+                case RESOLVED:
+                    keep = closed;
+                    break;
+                case ALL:
+                    keep = true;
+                    break;
+                default:
+                    keep = !closed && !snoozed;
+                    break;
+            }
+            if (keep && q.length() > 0) {
+                keep = contains(c.getVisitorName(), q) || contains(c.getEmail(), q)
+                        || contains(c.getLastPreview(), q) || contains(c.getTags().toString(), q)
+                        || contains(c.getAssignedAgent(), q);
+            }
+            if (keep) {
+                out.add(c);
+                if (out.size() >= limit) {
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean contains(String hay, String needle) {
+        if (hay == null) {
+            return false;
+        }
+        int n = needle.length();
+        for (int i = 0; i + n <= hay.length(); i++) {
+            if (hay.regionMatches(true, i, needle, 0, n)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static String safeFileName(String name) {
+        String n = name == null ? "" : cleanLine(name, 120);
+        StringBuilder b = new StringBuilder(n.length());
+        for (int i = 0; i < n.length(); i++) {
+            char ch = n.charAt(i);
+            b.append(ch == '/' || ch == '\\' || ch == '"' || ch == ';' ? '_' : ch);
+        }
+        String t = b.toString().trim();
+        return t.length() == 0 ? "file" : t;
+    }
+
+    /// The type of a file by its first bytes.
+    static String sniff(byte[] d) {
+        if (d.length >= 8 && (d[0] & 0xff) == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G') {
+            return "image/png";
+        }
+        if (d.length >= 3 && (d[0] & 0xff) == 0xff && (d[1] & 0xff) == 0xd8 && (d[2] & 0xff) == 0xff) {
+            return "image/jpeg";
+        }
+        if (d.length >= 6 && d[0] == 'G' && d[1] == 'I' && d[2] == 'F' && d[3] == '8') {
+            return "image/gif";
+        }
+        if (d.length >= 12 && d[0] == 'R' && d[1] == 'I' && d[2] == 'F' && d[3] == 'F'
+                && d[8] == 'W' && d[9] == 'E' && d[10] == 'B' && d[11] == 'P') {
+            return "image/webp";
+        }
+        if (d.length >= 5 && d[0] == '%' && d[1] == 'P' && d[2] == 'D' && d[3] == 'F' && d[4] == '-') {
+            return "application/pdf";
+        }
+        return "application/octet-stream";
     }
 
     /// Hands a conversation back to the assistant.
@@ -406,9 +856,13 @@ public final class SupportService {
         if (assistant == null) {
             return;
         }
+        if (!c.isHumanMode()) {
+            return;
+        }
         c.setHumanMode(false);
         c.setStatus(SupportConversation.Status.OPEN);
-        post(c, SupportMessage.Author.SYSTEM, teamName, assistantName + " is back to help.");
+        event(c, SupportMessage.Author.SYSTEM, "ai-on", assistantName
+                + ", our AI assistant, is back to help. Ask for a person any time.");
     }
 
     /// Closes a conversation.
@@ -420,7 +874,7 @@ public final class SupportService {
     public void close(SupportConversation c, boolean emailTranscript) {
         c.setStatus(SupportConversation.Status.CLOSED);
         c.setUnreadForAgents(0);
-        post(c, SupportMessage.Author.SYSTEM, teamName, "This conversation was closed.");
+        event(c, SupportMessage.Author.SYSTEM, "resolved", "This conversation was marked resolved.");
         if (emailTranscript && c.getEmail() != null) {
             emailTranscript(c, c.getEmail());
         }
@@ -447,7 +901,7 @@ public final class SupportService {
         c.setEmail(e);
         c.setUpdatedAt(System.currentTimeMillis());
         store.save(c);
-        post(c, SupportMessage.Author.SYSTEM, teamName, "Thanks, we'll email " + e
+        event(c, SupportMessage.Author.SYSTEM, "email", "Thanks, we'll email " + e
                 + " when we reply.");
         return true;
     }
@@ -546,12 +1000,19 @@ public final class SupportService {
         return store.list(status, limit);
     }
 
-    private SupportMessage post(SupportConversation c, SupportMessage.Author author, String name,
+    private SupportMessage event(SupportConversation c, SupportMessage.Author author, String event,
             String text) {
+        return post(c, author, author == SupportMessage.Author.NOTE ? "System" : teamName, text,
+                "{\"type\":\"event\",\"event\":\"" + event + "\"}");
+    }
+
+    private SupportMessage post(SupportConversation c, SupportMessage.Author author, String name,
+            String text, String payload) {
         long now = System.currentTimeMillis();
-        SupportMessage m = store.append(c.getId(), author, name, text, now);
+        SupportMessage m = store.append(c.getId(), author, name, text, payload, now);
         c.setUpdatedAt(now);
-        if (author != SupportMessage.Author.NOTE) {
+        if (author != SupportMessage.Author.NOTE && (payload == null
+                || !payload.startsWith("{\"type\":\"event\""))) {
             c.setLastPreview(MailAndPushNotifier.preview(text));
         }
         store.save(c);

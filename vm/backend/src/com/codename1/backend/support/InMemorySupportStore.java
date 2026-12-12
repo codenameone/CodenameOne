@@ -33,6 +33,7 @@ import java.util.Map;
 public final class InMemorySupportStore implements SupportStore {
     private final Map<String, SupportConversation> conversations =
             new HashMap<String, SupportConversation>();
+    private final Map<String, SupportFile> files = new HashMap<String, SupportFile>();
     private final List<SupportMessage> messages = new ArrayList<SupportMessage>();
     private long nextId = 1;
 
@@ -70,9 +71,10 @@ public final class InMemorySupportStore implements SupportStore {
 
     @Override
     public synchronized SupportMessage append(String conversationId, SupportMessage.Author author,
-            String authorName, String text, long timestamp) {
+            String authorName, String text, String payload, long timestamp) {
         SupportMessage m = new SupportMessage(nextId++, conversationId, author, authorName, text,
                 timestamp);
+        m.setPayload(payload);
         messages.add(m);
         return m;
     }
@@ -112,6 +114,27 @@ public final class InMemorySupportStore implements SupportStore {
             out.add(messages.get(i));
         }
         return out;
+    }
+
+    @Override
+    public synchronized List<SupportConversation> byVisitor(String visitorId, int limit) {
+        List<SupportConversation> out = new ArrayList<SupportConversation>();
+        for (SupportConversation c : list(null, Integer.MAX_VALUE)) {
+            if (c.getVisitorId().equals(visitorId) && out.size() < limit) {
+                out.add(c);
+            }
+        }
+        return out;
+    }
+
+    @Override
+    public synchronized void saveFile(SupportFile file) {
+        files.put(file.getId(), file);
+    }
+
+    @Override
+    public synchronized SupportFile file(String id) {
+        return id == null ? null : files.get(id);
     }
 
     private int firstAfter(long afterId) {

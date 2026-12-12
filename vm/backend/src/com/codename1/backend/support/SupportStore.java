@@ -50,8 +50,13 @@ public interface SupportStore {
     /// #### Returns
     ///
     /// the stored message, with its id
+    ///
+    /// #### Parameters
+    ///
+    /// - `payload`: the message's structured content as JSON, or null; see
+    ///   [SupportMessage#getPayload()]
     SupportMessage append(String conversationId, SupportMessage.Author author, String authorName,
-            String text, long timestamp);
+            String text, String payload, long timestamp);
 
     /// Saves a change to a stored message: its guard note.
     void update(SupportMessage message);
@@ -61,6 +66,15 @@ public interface SupportStore {
 
     /// A conversation's messages with an id above `afterId`, oldest first.
     List<SupportMessage> messages(String conversationId, long afterId);
+
+    /// A visitor's conversations, most recently updated first.
+    List<SupportConversation> byVisitor(String visitorId, int limit);
+
+    /// Keeps an attached file.
+    void saveFile(SupportFile file);
+
+    /// An attached file by id, or null.
+    SupportFile file(String id);
 
     /// Messages in any conversation with an id above `afterId`, oldest first;
     /// what the agents' live stream reads.

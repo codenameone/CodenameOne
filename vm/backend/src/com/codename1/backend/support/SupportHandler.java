@@ -231,6 +231,10 @@ public class SupportHandler implements HttpServer.Handler {
         if (rest.startsWith("agent/")) {
             String agent = agentFromBearer(request);
             if (agent == null) {
+                // the web inbox: its session cookie, plus the CSRF header on writes
+                agent = pages.sessionAgent(request, method);
+            }
+            if (agent == null) {
                 return request.respondJson(401, error("agent token required"));
             }
             return agentApi(request, method, rest.substring(6), agent);
@@ -248,7 +252,7 @@ public class SupportHandler implements HttpServer.Handler {
 
     private HttpServer.Response visitorApi(HttpServer.Request request, String method, String rest)
             throws IOException {
-        if ("POST".equals(method)) {
+        if ("POST".equals(method) && !rest.endsWith("/typing")) {
             HttpServer.Response no = limited(request, "conversations".equals(rest));
             if (no != null) {
                 return no;
@@ -257,7 +261,8 @@ public class SupportHandler implements HttpServer.Handler {
         if ("conversations".equals(rest) && "POST".equals(method)) {
             Map body = body(request);
             SupportConversation c = service.start(str(body, "visitorId"), str(body, "name"),
-                    str(body, "email"), "web".equals(str(body, "channel")) ? "web" : "app");
+                    str(body, "email"), "web".equals(str(body, "channel")) ? "web" : "app",
+                    context(body.get("context")));
             return request.respondJson(200, conversationJson(c, service.visitorMessages(c, 0), false));
         }
         if (!rest.startsWith("conversations/")) {
@@ -276,10 +281,22 @@ public class SupportHandler implements HttpServer.Handler {
         if ("events".equals(action) && "GET".equals(method)) {
             return stream(request, c, false);
         }
+        if (action.startsWith("files/") && "GET".equals(method)) {
+            return file(request, service.file(c, action.substring(6)));
+        }
         if (!"POST".equals(method)) {
             return request.respondJson(405, error("method not allowed"));
         }
+        if ("files".equals(action)) {
+            return request.respondJson(200, messageJson(service.attach(c,
+                    SupportMessage.Author.VISITOR, null, request.getHeader("X-File-Name"),
+                    request.getBodyBytes()), false));
+        }
         Map body = body(request);
+        if ("typing".equals(action)) {
+            service.visitorTyping(c, str(body, "draft"));
+            return request.respondJson(200, ok());
+        }
         if ("messages".equals(action)) {
             String text = str(body, "text");
             if (text == null || text.trim().length() == 0) {
@@ -325,14 +342,27 @@ public class SupportHandler implements HttpServer.Handler {
     private HttpServer.Response agentApi(HttpServer.Request request, String method, String rest,
             String agent) throws IOException {
         if ("conversations".equals(rest) && "GET".equals(method)) {
-            SupportConversation.Status status = status(request.queryParam("status"));
+            SupportService.View view = view(request.queryParam("view"), request.queryParam("status"));
             List<Object> list = new ArrayList<Object>();
-            for (SupportConversation c : service.inbox(status, 200)) {
+            for (SupportConversation c : service.inbox(view, agent, request.queryParam("q"), 200)) {
                 list.add(summaryJson(c));
             }
             Map<String, Object> out = new HashMap<String, Object>();
             out.put("conversations", list);
             out.put("agent", agent);
+            out.put("counts", counts(agent));
+            out.put("agents", agentNames());
+            out.put("assistant", Boolean.valueOf(service.isAssistantEnabled()));
+            out.put("assistantConfigured", Boolean.valueOf(service.getAssistant() != null));
+            return request.respondJson(200, out);
+        }
+        if ("settings".equals(rest) && "POST".equals(method)) {
+            Object on = body(request).get("assistant");
+            if (on instanceof Boolean) {
+                service.setAssistantEnabled(((Boolean) on).booleanValue());
+            }
+            Map<String, Object> out = ok();
+            out.put("assistant", Boolean.valueOf(service.isAssistantEnabled()));
             return request.respondJson(200, out);
         }
         if ("events".equals(rest) && "GET".equals(method)) {
@@ -371,13 +401,46 @@ public class SupportHandler implements HttpServer.Handler {
         }
         String action = parts.length > 1 ? parts[1] : "";
         if (action.length() == 0 && "GET".equals(method)) {
-            return request.respondJson(200, conversationJson(c,
-                    service.agentMessages(c, after(request)), true));
+            return request.respondJson(200, agentConversationJson(c,
+                    service.agentMessages(c, after(request))));
+        }
+        if ("events".equals(action) && "GET".equals(method)) {
+            return stream(request, c, true);
+        }
+        if (action.startsWith("files/") && "GET".equals(method)) {
+            return file(request, service.file(c, action.substring(6)));
         }
         if (!"POST".equals(method)) {
             return request.respondJson(405, error("method not allowed"));
         }
+        if ("files".equals(action)) {
+            return request.respondJson(200, messageJson(service.attach(c,
+                    SupportMessage.Author.AGENT, agent, request.getHeader("X-File-Name"),
+                    request.getBodyBytes()), true));
+        }
         Map body = body(request);
+        if ("typing".equals(action)) {
+            service.agentTyping(c, agent, !Boolean.FALSE.equals(body.get("typing")));
+            return request.respondJson(200, ok());
+        }
+        if ("choices".equals(action)) {
+            List<String> options = new ArrayList<String>();
+            Object o = body.get("options");
+            if (o instanceof List) {
+                for (Object x : (List) o) {
+                    if (x != null) {
+                        options.add(x.toString());
+                    }
+                }
+            }
+            return request.respondJson(200, messageJson(service.agentChoices(c, agent,
+                    str(body, "text"), options), true));
+        }
+        if ("card".equals(action)) {
+            return request.respondJson(200, messageJson(service.agentCard(c, agent,
+                    str(body, "title"), str(body, "body"), str(body, "url"), str(body, "button")),
+                    true));
+        }
         if ("messages".equals(action)) {
             String text = str(body, "text");
             if (text == null || text.trim().length() == 0) {
@@ -395,7 +458,22 @@ public class SupportHandler implements HttpServer.Handler {
             service.returnToAssistant(c);
         } else if ("assign".equals(action)) {
             String to = str(body, "agent");
-            service.assign(c, to == null ? agent : to);
+            service.assign(c, to == null ? agent : to, agent);
+        } else if ("unassign".equals(action)) {
+            service.assign(c, null, agent);
+        } else if ("pause-assistant".equals(action)) {
+            service.pauseAssistant(c, agent);
+        } else if ("reopen".equals(action)) {
+            service.reopen(c, agent);
+        } else if ("snooze".equals(action)) {
+            Object m = body.get("minutes");
+            long minutes = m instanceof Number ? ((Number) m).longValue() : 60;
+            service.snooze(c, minutes <= 0 ? 0 : System.currentTimeMillis()
+                    + Math.min(minutes, 60L * 24 * 30) * 60000L, agent);
+        } else if ("tag".equals(action)) {
+            service.tag(c, str(body, "tag"), !Boolean.FALSE.equals(body.get("add")));
+        } else if ("priority".equals(action)) {
+            service.setPriority(c, str(body, "priority"));
         } else {
             return request.respondJson(404, error("not found"));
         }
@@ -423,7 +501,22 @@ public class SupportHandler implements HttpServer.Handler {
                 }
                 events.retry(2000);
                 long idle = 0;
+                String typingSent = "";
                 while (System.currentTimeMillis() < until) {
+                    if (c != null) {
+                        // Visitors see who is typing; agents see the draft
+                        // itself. Sent only when it changes.
+                        String now = agentView ? service.visitorDraft(c)
+                                : service.agentTypingName(c, true);
+                        String key = now == null ? "" : now;
+                        if (!key.equals(typingSent)) {
+                            Map<String, Object> t = new LinkedHashMap<String, Object>();
+                            t.put(agentView ? "draft" : "agent", now);
+                            events.event("typing").json(t);
+                            typingSent = key;
+                            idle = 0;
+                        }
+                    }
                     List<SupportMessage> fresh;
                     if (c == null) {
                         fresh = service.getStore().messagesAfter(last, 100);
@@ -464,6 +557,98 @@ public class SupportHandler implements HttpServer.Handler {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /// Serves an attached file: raster images inline, everything else as a
+    /// download, never sniffed by the browser and never framed or scripted.
+    HttpServer.Response file(HttpServer.Request request, SupportFile f) {
+        if (f == null) {
+            return request.respondJson(404, error("no such file"));
+        }
+        String name = f.getName();
+        StringBuilder ascii = new StringBuilder();
+        for (int i = 0; i < name.length(); i++) {
+            char ch = name.charAt(i);
+            ascii.append(ch >= ' ' && ch < 127 && ch != '"' && ch != '\\' ? ch : '_');
+        }
+        return new HttpServer.Response(200, f.getMime(), f.getData())
+                .header("Content-Disposition", (f.isImage() ? "inline" : "attachment")
+                        + "; filename=\"" + ascii + "\"")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .header("Cache-Control", "private, max-age=86400");
+    }
+
+    static Map<String, String> context(Object o) {
+        if (!(o instanceof Map)) {
+            return null;
+        }
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        for (Object e : ((Map) o).entrySet()) {
+            Map.Entry en = (Map.Entry) e;
+            if (en.getKey() instanceof String && en.getValue() != null
+                    && out.size() < SupportConversation.MAX_CONTEXT) {
+                out.put((String) en.getKey(), en.getValue().toString());
+            }
+        }
+        return out;
+    }
+
+    static SupportService.View view(String v, String legacyStatus) {
+        if (v == null || v.length() == 0) {
+            if ("closed".equals(legacyStatus)) {
+                return SupportService.View.RESOLVED;
+            }
+            return "all".equals(legacyStatus) ? SupportService.View.ALL : SupportService.View.OPEN;
+        }
+        for (SupportService.View x : SupportService.View.values()) {
+            if (x.name().equalsIgnoreCase(v)) {
+                return x;
+            }
+        }
+        return SupportService.View.OPEN;
+    }
+
+    Map<String, Object> counts(String agent) {
+        Map<String, Object> m = new LinkedHashMap<String, Object>();
+        SupportService.View[] vs = {SupportService.View.OPEN, SupportService.View.MINE,
+            SupportService.View.UNASSIGNED, SupportService.View.SNOOZED};
+        for (SupportService.View v : vs) {
+            m.put(v == SupportService.View.OPEN ? "open" : v == SupportService.View.MINE ? "mine"
+                    : v == SupportService.View.UNASSIGNED ? "unassigned" : "snoozed", Integer.valueOf(
+                    service.inbox(v, agent, null, 500).size()));
+        }
+        return m;
+    }
+
+    /// The names of the agents this handler knows, sorted.
+    public List<String> agentNames() {
+        java.util.TreeSet<String> names = new java.util.TreeSet<String>();
+        synchronized (agents) {
+            names.addAll(agents.values());
+        }
+        return new ArrayList<String>(names);
+    }
+
+    Map<String, Object> agentConversationJson(SupportConversation c, List<SupportMessage> messages) {
+        Map<String, Object> o = conversationJson(c, messages, true);
+        o.put("context", c.getContext());
+        o.put("draft", service.visitorDraft(c));
+        if (c.getVisitorSeenAt() > 0) {
+            // when the visitor's widget or app last fetched the conversation:
+            // the inbox's "seen" and "online" both read it
+            o.put("visitorSeenAt", Long.valueOf(c.getVisitorSeenAt()));
+        }
+        List<Object> history = new ArrayList<Object>();
+        for (SupportConversation h : service.visitorHistory(c, 11)) {
+            if (!h.getId().equals(c.getId()) && history.size() < 10) {
+                history.add(summaryJson(h));
+            }
+        }
+        o.put("history", history);
+        o.put("agents", agentNames());
+        o.put("assistant", Boolean.valueOf(service.isAssistantEnabled()));
+        return o;
+    }
 
     String agentFromBearer(HttpServer.Request request) {
         String auth = request.getHeader("Authorization");
@@ -597,6 +782,13 @@ public class SupportHandler implements HttpServer.Handler {
         o.put("name", m.getAuthorName());
         o.put("text", m.getText());
         o.put("time", Long.valueOf(m.getTimestamp()));
+        if (m.getPayload() != null) {
+            try {
+                o.put("payload", Json.parseObject(m.getPayload()));
+            } catch (IOException e) {
+                // a damaged payload leaves a plain message
+            }
+        }
         if (agentView && m.getGuardNote() != null) {
             o.put("guard", m.getGuardNote());
         }
@@ -617,10 +809,24 @@ public class SupportHandler implements HttpServer.Handler {
         o.put("unread", Integer.valueOf(c.getUnreadForAgents()));
         o.put("updated", Long.valueOf(c.getUpdatedAt()));
         o.put("preview", c.getLastPreview());
+        o.put("tags", c.getTags());
+        if (c.getPriority() != null) {
+            o.put("priority", c.getPriority());
+        }
+        if (c.getSnoozedUntil() > System.currentTimeMillis()) {
+            o.put("snoozedUntil", Long.valueOf(c.getSnoozedUntil()));
+        }
+        String where = c.getContext().get("page");
+        if (where == null) {
+            where = c.getContext().get("app");
+        }
+        if (where != null) {
+            o.put("source", where);
+        }
         return o;
     }
 
-    static Map<String, Object> conversationJson(SupportConversation c, List<SupportMessage> messages,
+    Map<String, Object> conversationJson(SupportConversation c, List<SupportMessage> messages,
             boolean agentView) {
         Map<String, Object> o = summaryJson(c);
         if (!agentView) {
@@ -628,6 +834,19 @@ public class SupportHandler implements HttpServer.Handler {
             o.remove("unread");
         }
         o.put("needsEmail", Boolean.valueOf(c.getEmail() == null && c.isHumanMode()));
+        o.put("aiActive", Boolean.valueOf(service.assistantAnswers(c)));
+        o.put("assistantName", service.getAssistantName());
+        o.put("team", service.getTeamName());
+        if (c.getAgentSeenAt() > 0) {
+            o.put("seenAt", Long.valueOf(c.getAgentSeenAt()));
+        }
+        if (!agentView) {
+            o.remove("tags");
+            o.remove("priority");
+            o.remove("snoozedUntil");
+            o.remove("source");
+            o.put("agentTyping", service.agentTypingName(c, true));
+        }
         List<Object> list = new ArrayList<Object>();
         for (SupportMessage m : messages) {
             list.add(messageJson(m, agentView));

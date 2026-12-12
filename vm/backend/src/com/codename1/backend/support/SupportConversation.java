@@ -22,6 +22,11 @@
  */
 package com.codename1.backend.support;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 /// A support conversation between one visitor and the team, from an app or the
 /// web widget.
 public final class SupportConversation {
@@ -187,5 +192,175 @@ public final class SupportConversation {
     /// Sets the preview.
     public void setLastPreview(String preview) {
         lastPreview = preview == null ? "" : preview;
+    }
+
+    /// The most context entries a conversation keeps.
+    public static final int MAX_CONTEXT = 40;
+    /// The most tags a conversation keeps.
+    public static final int MAX_TAGS = 20;
+
+    private final Map<String, String> context = new LinkedHashMap<String, String>();
+    private final List<String> tags = new ArrayList<String>();
+    private String priority;
+    private long snoozedUntil;
+    private long agentSeenAt;
+
+    /// Where the conversation comes from, as the client reported it: the page
+    /// URL and title for the web widget, the app, its version, the platform,
+    /// the device and the current screen for an app, plus anything the
+    /// developer added. Untrusted text, for display only. The map is live and
+    /// ordered; use [#putContext] to change it.
+    public Map<String, String> getContext() {
+        return context;
+    }
+
+    /// Records one context entry; a null or empty value removes it. Keys and
+    /// values are cut to 64 and 512 characters, and entries past
+    /// [#MAX_CONTEXT] are ignored.
+    public void putContext(String key, String value) {
+        if (key == null) {
+            return;
+        }
+        String k = SupportService.cleanLine(key, 64);
+        if (k.length() == 0) {
+            return;
+        }
+        if (value == null || value.trim().length() == 0) {
+            context.remove(k);
+            return;
+        }
+        if (!context.containsKey(k) && context.size() >= MAX_CONTEXT) {
+            return;
+        }
+        context.put(k, SupportService.cleanLine(value, 512));
+    }
+
+    /// The conversation's tags, in the order they were added. Live; use
+    /// [#addTag] and [#removeTag].
+    public List<String> getTags() {
+        return tags;
+    }
+
+    /// Adds a tag: trimmed, at most 32 characters, ignored when present.
+    ///
+    /// #### Returns
+    ///
+    /// true when it was added
+    public boolean addTag(String tag) {
+        String t = tag == null ? "" : SupportService.cleanLine(tag, 32);
+        if (t.length() == 0 || tags.size() >= MAX_TAGS) {
+            return false;
+        }
+        for (String x : tags) {
+            if (x.equalsIgnoreCase(t)) {
+                return false;
+            }
+        }
+        tags.add(t);
+        return true;
+    }
+
+    /// Removes a tag, ignoring case.
+    ///
+    /// #### Returns
+    ///
+    /// true when it was there
+    public boolean removeTag(String tag) {
+        for (int i = 0; i < tags.size(); i++) {
+            if (tags.get(i).equalsIgnoreCase(tag)) {
+                tags.remove(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// `high`, `urgent` or null for normal.
+    public String getPriority() {
+        return priority;
+    }
+
+    /// Sets the priority: `high` or `urgent`; anything else is normal.
+    public void setPriority(String p) {
+        priority = "high".equals(p) || "urgent".equals(p) ? p : null;
+    }
+
+    /// Until when the conversation is snoozed, or 0. A snoozed conversation
+    /// leaves the agents' open list until then, or until the visitor writes.
+    public long getSnoozedUntil() {
+        return snoozedUntil;
+    }
+
+    /// Snoozes the conversation until a time, or 0 to wake it.
+    public void setSnoozedUntil(long t) {
+        snoozedUntil = t;
+    }
+
+    /// When an agent last read the conversation, for the visitor's "seen".
+    public long getAgentSeenAt() {
+        return agentSeenAt;
+    }
+
+    /// Records when an agent last read the conversation.
+    public void setAgentSeenAt(long t) {
+        agentSeenAt = t;
+    }
+
+    /// The persisted extras (context, tags, priority, snooze,
+    /// agent seen time) as one JSON object, for a store with one column for
+    /// them.
+    public String extrasJson() {
+        Map<String, Object> m = new LinkedHashMap<String, Object>();
+        m.put("context", context);
+        m.put("tags", tags);
+        if (priority != null) {
+            m.put("priority", priority);
+        }
+        if (snoozedUntil > 0) {
+            m.put("snoozedUntil", Long.valueOf(snoozedUntil));
+        }
+        if (agentSeenAt > 0) {
+            m.put("agentSeenAt", Long.valueOf(agentSeenAt));
+        }
+        return com.codename1.backend.Json.write(m);
+    }
+
+    /// Restores what [#extrasJson] wrote; a damaged value is ignored.
+    public void readExtrasJson(String json) {
+        if (json == null || json.length() == 0) {
+            return;
+        }
+        Map m;
+        try {
+            m = com.codename1.backend.Json.parseObject(json);
+        } catch (java.io.IOException e) {
+            return;
+        }
+        if (m == null) {
+            return;
+        }
+        Object ctx = m.get("context");
+        if (ctx instanceof Map) {
+            for (Object e : ((Map) ctx).entrySet()) {
+                Map.Entry en = (Map.Entry) e;
+                if (en.getKey() instanceof String && en.getValue() != null) {
+                    putContext((String) en.getKey(), en.getValue().toString());
+                }
+            }
+        }
+        Object t = m.get("tags");
+        if (t instanceof List) {
+            for (Object x : (List) t) {
+                if (x instanceof String) {
+                    addTag((String) x);
+                }
+            }
+        }
+        Object p = m.get("priority");
+        setPriority(p instanceof String ? (String) p : null);
+        snoozedUntil = m.get("snoozedUntil") instanceof Number
+                ? ((Number) m.get("snoozedUntil")).longValue() : 0;
+        agentSeenAt = m.get("agentSeenAt") instanceof Number
+                ? ((Number) m.get("agentSeenAt")).longValue() : 0;
     }
 }

@@ -119,4 +119,24 @@ public final class SupportMessage {
     public void setGuardNote(String note) {
         guardNote = note;
     }
+
+    private String payload;
+
+    /// Structured content beside the text, as a JSON object, or null for a
+    /// plain message. Its `type` says what it is:
+    ///
+    /// - `file`: an attachment, `{"type":"file","id","name","mime","size"}`;
+    ///   the text is the file name
+    /// - `choices`: quick replies, `{"type":"choices","options":[...]}`; the
+    ///   visitor taps one and it is sent as their message
+    /// - `card`: `{"type":"card","title","body","url","button"}`
+    /// - `event`: a system line, `{"type":"event","event":"joined"|...}`
+    public String getPayload() {
+        return payload;
+    }
+
+    /// Sets the structured content.
+    public void setPayload(String json) {
+        payload = json;
+    }
 }

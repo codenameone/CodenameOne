@@ -47,11 +47,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class SqlSupportStore implements SupportStore {
     static final String CONVERSATIONS = "cn1_support_conversation";
     static final String MESSAGES = "cn1_support_message";
+    static final String FILES = "cn1_support_file";
     private static final String CONVERSATION_COLUMNS = "id, visitor_id, channel, created_at,"
             + " visitor_name, email, status, human_mode, assigned_agent, updated_at, push_target,"
-            + " unread, visitor_seen_at, last_preview";
+            + " unread, visitor_seen_at, last_preview, extras";
     private static final String MESSAGE_COLUMNS = "id, conversation_id, author, author_name, text,"
-            + " created_at, guard_note";
+            + " created_at, guard_note, payload";
 
     private final DataSource db;
     private final AtomicBoolean ready = new AtomicBoolean();
@@ -82,7 +83,7 @@ public final class SqlSupportStore implements SupportStore {
                         + ", visitor_name " + text + ", email " + text + ", status " + d.varchar(16)
                         + ", human_mode " + num + ", assigned_agent " + text + ", updated_at " + big
                         + ", push_target " + text + ", unread " + num + ", visitor_seen_at " + big
-                        + ", last_preview " + text + ")", new Object[0]);
+                        + ", last_preview " + text + ", extras " + text + ")", new Object[0]);
                 db.execute("CREATE INDEX " + CONVERSATIONS + "_upd ON " + CONVERSATIONS
                         + " (updated_at)", new Object[0]);
             }
@@ -93,9 +94,17 @@ public final class SqlSupportStore implements SupportStore {
                         + d.generatedKeyColumn(Dialect.BIGINT, "id") + ", conversation_id "
                         + d.varchar(64) + " NOT NULL, author " + d.varchar(16) + ", author_name "
                         + text + ", text " + text + ", created_at " + d.columnType(Dialect.BIGINT)
-                        + ", guard_note " + text + ")", new Object[0]);
+                        + ", guard_note " + text + ", payload " + text + ")", new Object[0]);
                 db.execute("CREATE INDEX " + MESSAGES + "_conv ON " + MESSAGES
                         + " (conversation_id, id)", new Object[0]);
+            }
+            if (!exists(FILES)) {
+                Dialect d = db.dialect();
+                db.execute("CREATE TABLE " + FILES + " (id " + d.varchar(64)
+                        + " NOT NULL PRIMARY KEY, conversation_id " + d.varchar(64) + ", name "
+                        + d.columnType(Dialect.TEXT) + ", mime " + d.varchar(64) + ", data "
+                        + d.columnType(Dialect.BLOB) + ", created_at "
+                        + d.columnType(Dialect.BIGINT) + ")", new Object[0]);
             }
             ready.set(true);
         } catch (IOException e) {
@@ -125,18 +134,18 @@ public final class SqlSupportStore implements SupportStore {
             c.getVisitorName(), c.getEmail(), c.getStatus().name(),
             Integer.valueOf(c.isHumanMode() ? 1 : 0), c.getAssignedAgent(),
             Long.valueOf(c.getUpdatedAt()), c.getPushTarget(), Integer.valueOf(c.getUnreadForAgents()),
-            Long.valueOf(c.getVisitorSeenAt()), c.getLastPreview(), c.getId()};
+            Long.valueOf(c.getVisitorSeenAt()), c.getLastPreview(), c.extrasJson(), c.getId()};
         try {
             int n = db.execute("UPDATE " + CONVERSATIONS + " SET visitor_id = ?, channel = ?,"
                     + " created_at = ?, visitor_name = ?, email = ?, status = ?, human_mode = ?,"
                     + " assigned_agent = ?, updated_at = ?, push_target = ?, unread = ?,"
-                    + " visitor_seen_at = ?, last_preview = ? WHERE id = ?", values);
+                    + " visitor_seen_at = ?, last_preview = ?, extras = ? WHERE id = ?", values);
             if (n == 0) {
                 Object[] insert = new Object[values.length];
                 insert[0] = c.getId();
                 System.arraycopy(values, 0, insert, 1, values.length - 1);
                 db.execute("INSERT INTO " + CONVERSATIONS + " (" + CONVERSATION_COLUMNS
-                        + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", insert);
+                        + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", insert);
             }
         } catch (IOException e) {
             throw failure(e);
@@ -181,13 +190,17 @@ public final class SqlSupportStore implements SupportStore {
 
     @Override
     public SupportMessage append(String conversationId, SupportMessage.Author author,
-            String authorName, String text, long timestamp) {
+            String authorName, String text, String payload, long timestamp) {
         ensure();
         try {
             long id = db.insert("INSERT INTO " + MESSAGES + " (conversation_id, author, author_name,"
-                    + " text, created_at) VALUES (?, ?, ?, ?, ?)", new Object[] {conversationId,
-                        author.name(), authorName, text, Long.valueOf(timestamp)}, "id");
-            return new SupportMessage(id, conversationId, author, authorName, text, timestamp);
+                    + " text, created_at, payload) VALUES (?, ?, ?, ?, ?, ?)", new Object[] {
+                        conversationId, author.name(), authorName, text, Long.valueOf(timestamp),
+                        payload}, "id");
+            SupportMessage m = new SupportMessage(id, conversationId, author, authorName, text,
+                    timestamp);
+            m.setPayload(payload);
+            return m;
         } catch (IOException e) {
             throw failure(e);
         }
@@ -232,6 +245,60 @@ public final class SqlSupportStore implements SupportStore {
                 new Object[] {Long.valueOf(afterId)});
     }
 
+    @Override
+    public List<SupportConversation> byVisitor(String visitorId, int limit) {
+        ensure();
+        String sql = "SELECT " + CONVERSATION_COLUMNS + " FROM " + CONVERSATIONS
+                + " WHERE visitor_id = ? ORDER BY updated_at DESC"
+                + db.dialect().limit(Math.max(1, limit), 0, true);
+        try {
+            List rows = db.query(sql, new Object[] {visitorId});
+            List<SupportConversation> out = new ArrayList<SupportConversation>();
+            for (Object r : rows) {
+                if (r instanceof Map) {
+                    out.add(conversation((Map) r));
+                }
+            }
+            return out;
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public void saveFile(SupportFile f) {
+        ensure();
+        try {
+            db.execute("INSERT INTO " + FILES + " (id, conversation_id, name, mime, data, created_at)"
+                    + " VALUES (?, ?, ?, ?, ?, ?)", new Object[] {f.getId(), f.getConversationId(),
+                        f.getName(), f.getMime(), f.getData(), Long.valueOf(f.getCreatedAt())});
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public SupportFile file(String id) {
+        if (id == null || id.length() == 0 || id.length() > 64) {
+            return null;
+        }
+        ensure();
+        try {
+            Map r = db.queryOne("SELECT id, conversation_id, name, mime, data, created_at FROM "
+                    + FILES + " WHERE id = ?", new Object[] {id});
+            if (r == null) {
+                return null;
+            }
+            Object data = value(r, "data");
+            return new SupportFile(str(value(r, "id")), str(value(r, "conversation_id")),
+                    str(value(r, "name")), str(value(r, "mime")),
+                    data instanceof byte[] ? (byte[]) data : new byte[0],
+                    number(value(r, "created_at")));
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
     private List<SupportMessage> messageQuery(String sql, Object[] params) {
         try {
             List rows = db.query(sql, params);
@@ -246,6 +313,7 @@ public final class SqlSupportStore implements SupportStore {
                         str(value(r, "author_name")), str(value(r, "text")),
                         number(value(r, "created_at")));
                 m.setGuardNote(str(value(r, "guard_note")));
+                m.setPayload(str(value(r, "payload")));
                 out.add(m);
             }
             return out;
@@ -267,6 +335,7 @@ public final class SqlSupportStore implements SupportStore {
         c.setUnreadForAgents((int) number(value(r, "unread")));
         c.setVisitorSeenAt(number(value(r, "visitor_seen_at")));
         c.setLastPreview(str(value(r, "last_preview")));
+        c.readExtrasJson(str(value(r, "extras")));
         return c;
     }
 

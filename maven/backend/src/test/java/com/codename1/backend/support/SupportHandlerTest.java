@@ -280,7 +280,7 @@ class SupportHandlerTest {
             seen = m.getId();
         }
         desk.agentMessage(c, "Dana", "fresh one", false);
-        String[] r = call("GET", "/support/widget/events?c=" + id + "&after=0", null, null, "Last-Event-ID",
+        String[] r = call("GET", "/support/api/conversations/" + id + "/events?after=0", null, null, "Last-Event-ID",
                 String.valueOf(seen));
         assertTrue(r[1].contains("fresh one"), r[1]);
         assertFalse(r[1].contains("already seen"), r[1]);
@@ -294,15 +294,17 @@ class SupportHandlerTest {
         assertTrue(js[1].contains("iframe"));
         String[] page = call("GET", "/support/widget", null, null);
         assertEquals("200", page[0]);
-        assertTrue(page[1].contains("hx-post=\"/support/widget/start\""), page[1]);
+        assertTrue(page[1].contains("Write a message"), page[1]);
+        assertTrue(page[1].contains("\"prefix\":\"/support\""), page[1]);
 
         String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");
         desk.handoff(desk.get(id), null);
         desk.visitorMessage(desk.get(id), "<script>alert(1)</script>");
         String conv = call("GET", "/support/widget?c=" + id, null, null)[1];
-        assertTrue(conv.contains("&lt;script&gt;alert(1)&lt;/script&gt;"), conv);
+        // the conversation is embedded as JSON that cannot close its script element
+        assertTrue(conv.contains("\\u003cscript\\u003ealert(1)\\u003c/script\\u003e"), conv);
         assertFalse(conv.contains("<script>alert(1)"));
-        assertTrue(conv.contains("sse-connect"));
+        assertTrue(conv.contains("\"id\":\"" + id + "\""), conv);
 
         String[] w = call("GET", "/support/widget", null, null);
         assertEquals("frame-ancestors *", w[2]);
