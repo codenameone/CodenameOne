@@ -91,8 +91,9 @@ public final class Tls {
         return beginImpl(context, fd);
     }
 
-    /// Advances a handshake [#begin] started: 1 done, 2 waiting for the client
-    /// (park until readable and call again), 0 failed. A session that is not
+    /// Advances a handshake [#begin] started, never waiting: 1 done, 2 waiting
+    /// for the client's bytes (park until readable and call again), 3 waiting
+    /// for room to send (park until writable and call again), 0 failed. A session that is not
     /// finished is released with [#closeSession].
     static int step(long session, long budgetMillis) {
         return session == 0 ? 0 : stepImpl(session, budgetMillis);
@@ -194,6 +195,15 @@ public final class Tls {
     }
 
     private static native int pendingImpl(long session);
+
+    /// True when the session's last read or handshake step stopped because the
+    /// socket would not take its output; a pool server then parks the
+    /// connection for write readiness as well as for reads.
+    static boolean wantsWrite(long session) {
+        return session != 0 && wantsWriteImpl(session) != 0;
+    }
+
+    private static native int wantsWriteImpl(long session);
 
     static void closeSession(long session) {
         if (session != 0) {

@@ -125,6 +125,13 @@ JAVA_LONG com_codename1_backend_Tls_createContextImpl___java_lang_String_java_la
         return 0;
     }
     SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
+#ifdef SSL_OP_NO_RENEGOTIATION
+    /* No TLS 1.2 renegotiation. A client-started one makes SSL_write want a READ
+       while the socket stays writable, so a pool connection parked for write
+       readiness would wake to no progress for as long as the peer withheld its
+       half; it is also a known CPU-exhaustion lever. TLS 1.3 has none. */
+    SSL_CTX_set_options(ctx, SSL_OP_NO_RENEGOTIATION);
+#endif
     SSL_CTX_set_alpn_select_cb(ctx, cn1AlpnSelect,
             (void*)(intptr_t)(offerHttp2 ? 1 : 0));
     /* The handshake and the record layer both want to retry on a partial write
@@ -361,49 +368,36 @@ JAVA_LONG com_codename1_backend_Tls_beginImpl___long_int_R_long(CODENAME_ONE_THR
 JAVA_INT com_codename1_backend_Tls_stepImpl___long_long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_LONG budgetMillis) {
 #ifndef _WIN32
     SSL* ssl = (SSL*)(intptr_t)handle;
-    int fd;
-    /* A write that would block is the server's own flight not fitting the send
-       buffer, which drains on the network's schedule rather than the client's
-       whim -- so it is waited for here, briefly, rather than parked on a poller
-       that only watches for reads. The flight is a few KB and the send buffer is
-       empty on a fresh socket, so this is in practice never reached; it is
-       bounded by the handshake's own remaining budget, never past it. */
-    long long writeDeadline = cn1TlsNowMillis() + (budgetMillis < 2000 ? budgetMillis : 2000);
+    int out;
+    int err;
+    /* Never waits, for reads OR writes. A write that would block is the
+       server's flight not fitting the send buffer, and a client that holds its
+       receive window shut keeps it that way -- so it is the client's pace after
+       all, and polling for it here held a pool worker (up to two seconds, on a
+       budget of its own rather than the handshake's). It returns 3 instead and
+       the caller parks the descriptor for write readiness under the handshake's
+       one deadline. budgetMillis is kept for the signature; the caller enforces
+       the budget. */
+    (void)budgetMillis;
     if(ssl == NULL) {
         return 0;
     }
-    fd = SSL_get_fd(ssl);
-    for(;;) {
-        int out;
-        int err;
-        CN1_YIELD_THREAD;
-        ERR_clear_error();
-        out = SSL_do_handshake(ssl);
-        err = out == 1 ? SSL_ERROR_NONE : SSL_get_error(ssl, out);
-        ERR_clear_error();
-        CN1_RESUME_THREAD;
-        if(out == 1) {
-            return 1;
-        }
-        if(err == SSL_ERROR_WANT_READ) {
-            return 2;
-        }
-        if(err == SSL_ERROR_WANT_WRITE) {
-            long long remaining = writeDeadline - cn1TlsNowMillis();
-            int polled;
-            if(remaining <= 0) {
-                return 0;
-            }
-            CN1_YIELD_THREAD;
-            polled = cn1BackendAwaitFd(fd, 2, cn1BackendDeadline(remaining));
-            CN1_RESUME_THREAD;
-            if(polled <= 0) {
-                return 0;
-            }
-            continue;
-        }
-        return 0;
+    CN1_YIELD_THREAD;
+    ERR_clear_error();
+    out = SSL_do_handshake(ssl);
+    err = out == 1 ? SSL_ERROR_NONE : SSL_get_error(ssl, out);
+    ERR_clear_error();
+    CN1_RESUME_THREAD;
+    if(out == 1) {
+        return 1;
     }
+    if(err == SSL_ERROR_WANT_READ) {
+        return 2;
+    }
+    if(err == SSL_ERROR_WANT_WRITE) {
+        return 3;
+    }
+    return 0;
 #else
     return 0;
 #endif
@@ -606,22 +600,21 @@ JAVA_INT com_codename1_backend_Tls_readImpl___long_byte_1ARRAY_int_int_R_int(COD
    record (WANT_READ), otherwise as readImpl. A pool-mode worker reads with this,
    so a client that sends half a TLS record -- a slow link, or an attacker --
    leaves the connection in the reactor instead of holding the worker until the
-   socket timeout. WANT_WRITE (renegotiation, or a peer not draining) is waited
-   for briefly, as stepImpl does, since it is the network's pace, not the peer's. */
+   socket timeout. WANT_WRITE (a TLS 1.3 KeyUpdate reply or session ticket that
+   a peer holding its receive window shut will not take) is -4 as well: the
+   caller asks wantsWriteImpl and parks for write readiness too, so neither
+   wait holds the worker. */
 JAVA_INT com_codename1_backend_Tls_readNowImpl___long_byte_1ARRAY_int_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle, JAVA_OBJECT buffer, JAVA_INT offset, JAVA_INT length) {
 #ifndef _WIN32
     SSL* ssl = (SSL*)(intptr_t)handle;
     JAVA_ARRAY_BYTE* data;
     pthread_mutex_t* lock;
-    int fd;
     int n;
     int err;
-    long long writeDeadline = cn1TlsNowMillis() + 2000;
     if(ssl == NULL || buffer == JAVA_NULL) {
         return -2;
     }
     lock = cn1TlsLockOf(ssl);
-    fd = SSL_get_fd(ssl);
     for(;;) {
         CN1_YIELD_THREAD;
         data = (JAVA_ARRAY_BYTE*)CN1_ARRAY_DATA(buffer);
@@ -643,18 +636,7 @@ JAVA_INT com_codename1_backend_Tls_readNowImpl___long_byte_1ARRAY_int_int_R_int(
             return -4;
         }
         if(err == SSL_ERROR_WANT_WRITE) {
-            long long remaining = writeDeadline - cn1TlsNowMillis();
-            int polled;
-            if(remaining <= 0) {
-                return -2;
-            }
-            CN1_YIELD_THREAD;
-            polled = cn1BackendAwaitFd(fd, 2, cn1BackendDeadline(remaining));
-            CN1_RESUME_THREAD;
-            if(polled <= 0) {
-                return -2;
-            }
-            continue;
+            return -4;
         }
         if(err == SSL_ERROR_SYSCALL && n == 0) {
             return -1;
@@ -807,6 +789,34 @@ JAVA_INT com_codename1_backend_Tls_pendingImpl___long_R_int(CODENAME_ONE_THREAD_
     }
 #endif
     return (JAVA_INT)n;
+}
+
+/* 1 when the session's last operation stopped because the socket would not
+   take its output (SSL_want_write): the connection must be parked for write
+   readiness as well as for reads, or that output waits on the client's next
+   send. */
+JAVA_INT com_codename1_backend_Tls_wantsWriteImpl___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle) {
+    SSL* ssl = (SSL*)(intptr_t)handle;
+    int wants;
+#ifndef _WIN32
+    pthread_mutex_t* lock;
+#endif
+    if(ssl == NULL) {
+        return 0;
+    }
+#ifndef _WIN32
+    lock = cn1TlsLockOf(ssl);
+    if(lock != NULL) {
+        pthread_mutex_lock(lock);
+    }
+#endif
+    wants = SSL_want_write(ssl) ? 1 : 0;
+#ifndef _WIN32
+    if(lock != NULL) {
+        pthread_mutex_unlock(lock);
+    }
+#endif
+    return (JAVA_INT)wants;
 }
 
 /* The protocol ALPN settled on: "h2", "http/1.1", or null when there was none. */

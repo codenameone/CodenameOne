@@ -83,6 +83,9 @@ class PooledSlowClientTest {
                         for (int at = 0 ; at < BIG.length ; at += 10000) {
                             output.write(BIG, at, Math.min(10000, BIG.length - at));
                         }
+                        // Writers close their stream (a ZIP writer in try-with-
+                        // resources does); that must not discard the spooled body.
+                        output.close();
                     });
                 }
                 if ("/bigfile".equals(request.getTarget())) {

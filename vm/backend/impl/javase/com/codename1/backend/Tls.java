@@ -102,6 +102,10 @@ public final class Tls {
         return 0;
     }
 
+    static boolean wantsWrite(long session) {
+        return false;
+    }
+
     public static String negotiatedProtocol(long session) {
         return null;
     }
