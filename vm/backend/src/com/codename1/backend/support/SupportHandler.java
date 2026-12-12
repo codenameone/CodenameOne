@@ -85,7 +85,7 @@ public class SupportHandler implements HttpServer.Handler {
     private long streamMillis = 5 * 60000L;
     /// Live streams per conversation, visitor and agent side together.
     static final int MAX_STREAMS_PER_CONVERSATION = 6;
-    private final Map<String, int[]> openStreams = new java.util.HashMap<String, int[]>();
+    private final Map<String, int[]> openStreams = new HashMap<String, int[]>();
     private long pollMillis = 400;
     private RateLimiter startLimit = new InMemoryRateLimiter(20, 3600);
     private RateLimiter postLimit = new InMemoryRateLimiter(30, 60);
@@ -594,7 +594,11 @@ public class SupportHandler implements HttpServer.Handler {
 
     private synchronized void closeStream(String id) {
         int[] n = openStreams.get(id);
-        if (n != null && --n[0] <= 0) {
+        if (n == null) {
+            return;
+        }
+        n[0]--;
+        if (n[0] <= 0) {
             openStreams.remove(id);
         }
     }
