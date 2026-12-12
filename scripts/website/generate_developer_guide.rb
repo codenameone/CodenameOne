@@ -6,6 +6,7 @@ require 'cgi'
 require 'json'
 require 'fileutils'
 require_relative 'guide_html_converter'
+require_relative '../developer-guide/python_twins'
 
 ROOT = File.expand_path('../..', __dir__)
 SITE = File.join(ROOT, 'docs/website')
@@ -13,11 +14,25 @@ SITE = File.join(ROOT, 'docs/website')
 class GuidePages
   attr_reader :chapters, :anchors, :groups
 
-  def initialize(source, legacy: JSON.parse(File.read(File.join(__dir__, 'guide-legacy-links.json'))))
-    @legacy = legacy
+  # Two guides come out of one source. The Java guide (the default, no
+  # attribute) lives at /developer-guide/, where it always has. The Python guide
+  # is rendered with the lang-python attribute set, so ifdef::lang-python[] and
+  # ifndef::lang-python[] choose each track's text and snippets, and lives under
+  # /python/developer-guide/. It has no legacy URLs, so it adds no redirects.
+  TRACKS = {
+    'java' => { 'base' => '/developer-guide', 'data' => 'developer-guide', 'attributes' => {} },
+    'python' => { 'base' => '/python/developer-guide', 'data' => 'developer-guide-python',
+                  'attributes' => { 'lang-python' => '' } }
+  }.freeze
+
+  def initialize(source, track: 'java', legacy: JSON.parse(File.read(File.join(__dir__, 'guide-legacy-links.json'))))
+    @track = TRACKS.fetch(track)
+    @python = track == 'python'
+    @base = @track['base']
+    @legacy = @python ? { 'anchors' => {}, 'chapters' => {} } : legacy
     logger = Asciidoctor::MemoryLogger.new
     @doc = Asciidoctor.load_file(source, safe: :unsafe, sourcemap: true, logger: logger, converter: GuideHtmlConverter,
-      attributes: { 'source-highlighter' => nil, 'sectnums!' => '', 'icons' => nil, 'tip-caption' => 'Tip' })
+      attributes: { 'source-highlighter' => nil, 'sectnums!' => '', 'icons' => nil, 'tip-caption' => 'Tip' }.merge(@track['attributes']))
     @chapters, @anchors, @groups = [], {}, []
     @doc.sections.each do |part|
       group = { 'title' => plain(part.title), 'id' => part.id, 'chapters' => [] }
@@ -25,7 +40,7 @@ class GuidePages
         slug = File.basename(chapter.source_location.file).sub(/\.(adoc|asciidoc)$/, '').downcase.gsub(/[^a-z0-9]+/, '-')
         raise "Duplicate chapter slug: #{slug}" if @chapters.any? { |c| c['slug'] == slug }
         entry = { 'title' => plain(chapter.title), 'slug' => slug,
-          'url' => "/developer-guide/#{slug}/", 'id' => chapter.id,
+          'url' => "#{@base}/#{slug}/", 'id' => chapter.id,
           'group' => group['title'], 'node' => chapter }
         @chapters << entry
         group['chapters'] << entry.reject { |k, _| k == 'node' }
@@ -45,7 +60,7 @@ class GuidePages
       ids.each { |id| @anchors[id] ||= entry['url'] + '#' + id }
     end
     raise "AsciiDoc conversion errors: #{logger.messages.inspect}" if (logger.max_severity || 0) >= ::Logger::ERROR
-    @groups.each { |g| @anchors[g['id']] ||= '/developer-guide/#' + g['id'] }
+    @groups.each { |g| @anchors[g['id']] ||= "#{@base}/#" + g['id'] }
     legacy['anchors'].each do |old, current|
       raise "Unknown legacy anchor target: #{current}" unless @anchors[current]
       @anchors[old] = @anchors[current]
@@ -94,7 +109,7 @@ class GuidePages
         if url.start_with?('#') && @anchors[url[1..]]
           url = @anchors[url[1..]]
         elsif url.start_with?('img/')
-          url = '/developer-guide/' + url
+          url = '/developer-guide/' + url # images are shared by both guides
         elsif url =~ %r{\A(?:https?://(?:www\.)?codenameone\.com)?/(?:manual|developer-guide)(?:/|\.html)?#(.+)\z} && @anchors[$1]
           url = @anchors[$1]
         end
@@ -104,17 +119,18 @@ class GuidePages
   end
 
   def write(site)
-    content = File.join(site, 'content/developer-guide/chapters')
+    content = File.join(site, 'content', @base.delete_prefix('/'), 'chapters')
     FileUtils.rm_rf(content)
     FileUtils.mkdir_p(content)
     FileUtils.mkdir_p(File.join(site, 'data'))
-    FileUtils.mkdir_p(File.join(site, 'static/developer-guide'))
+    FileUtils.mkdir_p(File.join(site, 'static', @base.delete_prefix('/')))
     @chapters.each_with_index do |entry, index|
       node = entry['node']
       meta = { 'title' => entry['title'], 'url' => entry['url'], 'layout' => 'guide-chapter',
         'weight' => index + 1, 'guide_id' => entry['id'], 'guide_group' => entry['group'],
+        'guide_base' => @base, 'guide_data' => @track['data'], 'track' => @python ? 'python' : 'java',
         'guide_source' => node.source_location.file.delete_prefix(ROOT + '/'),
-        'description' => "#{entry['title']} in the Codename One Developer Guide." }
+        'description' => "#{entry['title']} in the Codename One #{@python ? 'Python ' : ''}Developer Guide." }
       body = entry['body']
       # Footnote numbers are global in the source book; include only definitions
       # referenced by this chapter, with the original IDs and return links.
@@ -125,8 +141,12 @@ class GuidePages
       body += raw('<div class="footnotes">' + notes.join("\n") + '</div>') unless notes.empty?
       File.write(File.join(content, entry['slug'] + '.md'), JSON.pretty_generate(meta) + "\n\n" + body.gsub(/(?<=\{\{< guide-block >\}\}\n).*?(?=\n\{\{< \/guide-block >\}\})/m) { |html| rewrite(html) })
     end
-    File.write(File.join(site, 'data/developer-guide.json'), JSON.pretty_generate(@groups) + "\n")
-    File.write(File.join(site, 'static/developer-guide/anchors.json'), JSON.generate(@anchors) + "\n")
+    File.write(File.join(site, "data/#{@track['data']}.json"), JSON.pretty_generate(@groups) + "\n")
+    File.write(File.join(site, 'static', @base.delete_prefix('/'), 'anchors.json'), JSON.generate(@anchors) + "\n")
+    if @python
+      puts "Generated #{@chapters.length} Python guide chapters and #{@anchors.length} anchor routes."
+      return
+    end
     paths = %w[/manual /manual/ /developer-guide /developer-guide/ /developer-guide.html /developer-guide.html/].to_h { |path| [path, '/developer-guide/'] }
     @legacy.fetch('chapters', {}).each do |old, current|
       ['', '/', '.html', '.html/'].each { |suffix| paths["/manual/#{old}#{suffix}"] = "/developer-guide/#{current}/" }
@@ -138,5 +158,6 @@ class GuidePages
 end
 
 if $PROGRAM_NAME == __FILE__
-  GuidePages.new(ARGV[0] || File.join(ROOT, 'docs/developer-guide/developer-guide.asciidoc')).write(ARGV[1] || SITE)
+  GuidePages.new(ARGV[0] || File.join(ROOT, 'docs/developer-guide/developer-guide.asciidoc'),
+                 track: ARGV[2] || 'java').write(ARGV[1] || SITE)
 end

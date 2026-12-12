@@ -376,6 +376,18 @@ jobs:
             -D "$PDF_BUILD_DIR" \
             -o developer-guide.pdf \
             docs/developer-guide/developer-guide.asciidoc
+          # The Python edition: the same source with lang-python set, each Java
+          # snippet replaced by its Python twin where one exists
+          # (scripts/developer-guide/python_twins.rb).
+          asciidoctor-pdf \
+            -r ./scripts/developer-guide/python_twins.rb \
+            -a lang-python \
+            -a revdate="$REV_DATE" \
+            -a revnumber="$REV_NUMBER" \
+            -a cover-image="$COVER_IMAGE_ATTR_VALUE" \
+            -D "$PDF_BUILD_DIR" \
+            -o developer-guide-python.pdf \
+            docs/developer-guide/developer-guide.asciidoc
           rm -rf "$PACKAGE_DIR"
           mkdir -p "$PACKAGE_DIR"
           if [ -n "$GENERATED_COVER_IMAGE" ] && [ -f "$GENERATED_COVER_IMAGE" ]; then
@@ -589,7 +601,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: developer-guide-pdf
-          path: build/developer-guide/pdf/developer-guide.pdf
+          path: |
+            build/developer-guide/pdf/developer-guide.pdf
+            build/developer-guide/pdf/developer-guide-python.pdf
           if-no-files-found: warn
 
       - name: Upload AsciiDoc linter report
@@ -834,3 +848,4 @@ jobs:
           files: |
             build/developer-guide/developer-guide-html.zip
             build/developer-guide/pdf/developer-guide.pdf
+            build/developer-guide/pdf/developer-guide-python.pdf

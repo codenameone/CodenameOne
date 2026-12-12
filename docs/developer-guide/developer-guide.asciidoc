@@ -22,8 +22,10 @@
 :revdate: 2025-10-20
 :revnumber: DEV-SNAPSHOT
 :doctitle: Codename One Developer Guide
+ifdef::lang-python[:doctitle: Codename One Developer Guide for Python]
 :author: Codename One Documentation Team; Shai Almog; Steve Hannah; Chen Fishbein
 :description: Build native mobile apps in Java
+ifdef::lang-python[:description: Build native apps, servers and tools in Python]
 :keywords: java, android, ios, iphone, mobile development
 :copyright: Codename One, all rights reserved
 :publication-type: book
@@ -47,9 +49,13 @@ include::About-This-Guide.asciidoc[]
 
 include::Introduction.asciidoc[]
 
+ifndef::lang-python[]
 include::Maven-Project-Workflow.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Gradle-Project-Workflow.asciidoc[]
+endif::[]
 
 include::Python-Getting-Started.asciidoc[]
 
@@ -115,7 +121,9 @@ include::Game-Assets.asciidoc[]
 
 include::Platformer-Games.asciidoc[]
 
+ifndef::lang-python[]
 include::Flutter-Interop.asciidoc[]
+endif::[]
 
 = Data, media and networking
 
@@ -183,68 +191,130 @@ include::Deployment.asciidoc[]
 
 include::Command-Line-Applications.asciidoc[]
 
+ifndef::lang-python[]
 include::Wayline-Users-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Wayline-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Savor-Users-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Savor-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Plaza-Users-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Plaza-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Bazaar-Users-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Bazaar-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Extending-Bazaar.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Bazaar-Feature-Comparison.asciidoc[]
+endif::[]
 
 
+ifndef::lang-python[]
 include::Skirmish-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Dash-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Splat-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Papercut-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Ledge-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Tells-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Brickyard-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Parley-Users-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Parley-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Reel-Users-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Reel-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Bastion-Users-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Bastion-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Pulse-Users-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Pulse-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Slate-Users-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Slate-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Fieldline-Users-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Fieldline-Implementors-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Lingo-Users-Guide.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Lingo-Implementors-Guide.asciidoc[]
+endif::[]
 
 = Device and platform services
 
@@ -340,7 +410,9 @@ include::Crash-Protection.asciidoc[]
 
 = Testing, performance and debugging
 
+ifndef::lang-python[]
 include::Testing-with-JUnit.adoc[]
+endif::[]
 
 include::performance.asciidoc[]
 
@@ -368,16 +440,24 @@ include::Device-Runtime.asciidoc[]
 
 include::Working-With-Javascript.asciidoc[]
 
+ifndef::lang-python[]
 include::Android-Interop.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Unity-Interop.asciidoc[]
+endif::[]
 
 include::Python-Interop.asciidoc[]
 
 
+ifndef::lang-python[]
 include::Desktop-Interop.asciidoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Kotlin-Multiplatform-Interop.asciidoc[]
+endif::[]
 
 include::Working-with-Mac-OS-X.asciidoc[]
 
@@ -419,15 +499,25 @@ include::Promises.asciidoc[]
 
 include::Plugins.asciidoc[]
 
+ifndef::lang-python[]
 include::Maven-Appendix-Archetypes.adoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Maven-Appendix-Goals.adoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Maven-Appendix-API.adoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Maven-Appendix-Control-Center.adoc[]
+endif::[]
 
+ifndef::lang-python[]
 include::Maven-Appendix-Rich-Properties.adoc[]
+endif::[]
 
 include::Gaming-Consoles.asciidoc[]
 

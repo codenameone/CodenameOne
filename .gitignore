@@ -210,6 +210,9 @@ cn1-build-hints.json
 # Chapter Markdown and navigation are regenerated from the AsciiDoc book.
 /docs/website/content/developer-guide/chapters/
 /docs/website/data/developer-guide.json
+/docs/website/content/python/developer-guide/chapters/
+/docs/website/data/developer-guide-python.json
+/docs/website/static/python/developer-guide/
 /docs/website/data/guide-links.json
 
 # Concatenated CSS the native-theme build feeds the compiler. Regenerated on
