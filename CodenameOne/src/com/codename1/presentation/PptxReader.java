@@ -1535,6 +1535,10 @@ final class PptxReader {
             if ("zoom".equals(n)) {
                 return Transition.ZOOM;
             }
+            if ("morph".equals(n)) {
+                // PowerPoint's Morph (p159, inside a choice whose fallback is a fade)
+                return Transition.MAGIC_MOVE;
+            }
         }
         return null;
     }

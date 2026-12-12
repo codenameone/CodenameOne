@@ -474,14 +474,14 @@ public class ArtView extends Component implements ArtListener {
     /// its content itself, so what it holds beyond its bounds is the zoomed document, not
     /// its preferred size, which reported a drawing fitted to the view as overflowing it.
     @Override
-    public com.codename1.ui.geom.Dimension getScrollDimension() {
+    public Dimension getScrollDimension() {
         int w = getWidth();
         int h = getHeight();
         if (model == null || w <= 0 || h <= 0) {
             return super.getScrollDimension();
         }
         ArtDocument d = model.getDocument();
-        return new com.codename1.ui.geom.Dimension(Math.max(w, (int) Math.ceil(d.getWidth() * zoom)),
+        return new Dimension(Math.max(w, (int) Math.ceil(d.getWidth() * zoom)),
                 Math.max(h, (int) Math.ceil(d.getHeight() * zoom)));
     }
 

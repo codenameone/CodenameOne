@@ -86,6 +86,8 @@ public class SlideShow extends Container {
     private Slide from;
     private Map<String, SlideRenderer.ElementState> fromStates;
     private Motion transition;
+    // the pairing of the two slides' elements, while a Magic Move plays
+    private MagicMove magicMove;
     private Motion stepMotion;
     private long slideShownAt;
     private long startedAt;
@@ -553,7 +555,10 @@ public class SlideShow extends Container {
             fromStates = SlideAnimation.states(old, SlideAnimation.clickSteps(old),
                     Long.MAX_VALUE / 4);
             transition = motion(s.transition.duration);
+            magicMove = Transition.MAGIC_MOVE.equals(s.transition.type)
+                    ? MagicMove.plan(old, s) : null;
         } else {
+            magicMove = null;
             from = null;
             transition = null;
         }
@@ -769,7 +774,7 @@ public class SlideShow extends Container {
         if (transition != null && from != null) {
             float t = transition.getValue() / 1000f;
             SlideAnimation.paintTransition(g, renderer, presentation, from, fromStates, s,
-                    statesNow(s), x, y, a[4], t);
+                    statesNow(s), x, y, a[4], t, magicMove);
         } else {
             renderer.paint(g, presentation, s, x, y, a[4], statesNow(s));
         }
@@ -861,6 +866,7 @@ public class SlideShow extends Container {
             if (transition.isFinished()) {
                 transition = null;
                 from = null;
+                magicMove = null;
                 syncCharts();
             }
         }

@@ -117,6 +117,8 @@ final class KeynoteReader {
     private final Map<String, ClipSource> media = new HashMap<String, ClipSource>();
     private Map<String, byte[]> parts;
     private int counter;
+    // the transition the slide read last leaves by, as Keynote stores it (see [#leaving])
+    private Transition leaving;
 
     private KeynoteReader() {
     }
@@ -446,9 +448,13 @@ final class KeynoteReader {
         }
         List<String> thumbs = thumbnails();
         List<Slide> slides = new ArrayList<Slide>();
+        List<Transition> leavings = new ArrayList<Transition>();
         for (int i = 0; i < slideNodes.size(); i++) {
+            leaving = null;
             slides.add(readSlideNode(slideNodes.get(i).longValue(), i, width, height, thumbs));
+            leavings.add(leaving);
         }
+        applyTransitions(slides, leavings);
         if (slides.isEmpty()) {
             slides.add(fallback(new Slide(nextId("s")), 0, width, height, thumbs));
         }
@@ -686,12 +692,139 @@ final class KeynoteReader {
                 background = slideFill(master.style, 0);
             }
             notes = readNote(own.note);
+            if (own.transitionArchive != null) {
+                leaving = leaving(own.transitionArchive);
+            }
         }
         Slide slide = new Slide(sid, null, background, elements, notes, null, null, hidden);
         if (elements.isEmpty()) {
             slide = fallback(slide, index, width, height, thumbs);
         }
         return slide;
+    }
+
+    /// Moves Keynote's transitions where the model keeps them. Keynote stores on a slide how
+    /// the show leaves it; the model, as PowerPoint, stores on a slide how the show arrives,
+    /// and on the same slide when it moves on by itself. So slide n's effect, length and
+    /// direction go to the next slide that shows (a skipped slide is passed over, as the
+    /// show passes over it), while its automatic start stays on slide n.
+    static void applyTransitions(List<Slide> slides, List<Transition> leavings) {
+        int n = slides.size();
+        Transition[] arriving = new Transition[n];
+        for (int i = 0; i < n; i++) {
+            Transition t = i < leavings.size() ? leavings.get(i) : null;
+            if (t == null || Transition.NONE.equals(t.type)) {
+                continue;
+            }
+            for (int j = i + 1; j < n; j++) {
+                if (!slides.get(j).hidden || j == n - 1) {
+                    arriving[j] = t;
+                    break;
+                }
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            Transition in = arriving[i];
+            Transition out = i < leavings.size() ? leavings.get(i) : null;
+            boolean click = out == null || out.advanceOnClick;
+            int after = out == null ? -1 : out.advanceAfter;
+            if (in == null && click && after < 0) {
+                continue;
+            }
+            Transition t = new Transition(in == null ? Transition.NONE : in.type,
+                    in == null ? 0 : in.duration, in == null ? Transition.FROM_RIGHT : in.direction,
+                    click, after);
+            slides.set(i, slides.get(i).withTransition(t));
+        }
+    }
+
+    /// A `KN.TransitionArchive` (field 4 of a `KN.SlideArchive`): how the show leaves the
+    /// slide. Its attributes (field 2) hold the animation (field 8): the effect in field 2
+    /// (`none`, `apple:dissolve`, `apple:wipe`, `apple:magic-move-implied-motion-path`...), the
+    /// length in seconds in 3, the direction in 4, the delay in seconds in 5 and whether it
+    /// starts by itself in 6. The returned transition carries the effect, length and
+    /// direction, and whether the show waits for a click or moves on after the delay; null
+    /// when the archive says nothing.
+    Transition leaving(Protobuf archive) throws IOException {
+        Protobuf attrs = sub(archive, 2);
+        Protobuf anim = attrs == null ? null : sub(attrs, 8);
+        if (anim == null) {
+            return null;
+        }
+        String effect = null;
+        double seconds = 0;
+        double delay = 0;
+        long direction = 0;
+        boolean automatic = false;
+        while (anim.next()) {
+            int f = anim.field();
+            if (f == 2 && anim.wireType() == Protobuf.BYTES) {
+                effect = anim.string();
+            } else if (f == 3 && anim.wireType() == Protobuf.FIXED64) {
+                seconds = anim.float64();
+            } else if (f == 4 && anim.wireType() == Protobuf.VARINT) {
+                direction = anim.varint();
+            } else if (f == 5 && anim.wireType() == Protobuf.FIXED64) {
+                delay = anim.float64();
+            } else if (f == 6 && anim.wireType() == Protobuf.VARINT) {
+                automatic = anim.varint() != 0;
+            }
+        }
+        if (effect == null) {
+            return null;
+        }
+        String type = transitionType(effect);
+        if (type == null) {
+            warn("A Keynote transition of kind " + effect + " was read as a dissolve");
+            type = Transition.FADE;
+        }
+        long ms = seconds(seconds);
+        return new Transition(type, (int) Math.min(60000, ms), transitionDirection(direction),
+                !automatic, automatic ? (int) Math.min(Integer.MAX_VALUE, seconds(delay)) : -1);
+    }
+
+    /// The model's transition for a Keynote effect name, or null for one it has no name for.
+    static String transitionType(String effect) {
+        if ("none".equals(effect) || effect.length() == 0) {
+            return Transition.NONE;
+        }
+        if (effect.startsWith("apple:magic-move")) {
+            return Transition.MAGIC_MOVE;
+        }
+        if ("apple:dissolve".equals(effect) || "apple:fade-through-color".equals(effect)) {
+            return Transition.FADE;
+        }
+        if ("apple:wipe".equals(effect)) {
+            return Transition.WIPE;
+        }
+        if ("apple:push".equals(effect)) {
+            return Transition.PUSH;
+        }
+        if ("apple:move-in".equals(effect)) {
+            return Transition.COVER;
+        }
+        if ("apple:reveal".equals(effect)) {
+            return Transition.UNCOVER;
+        }
+        if ("apple:scale".equals(effect) || "apple:zoom".equals(effect)) {
+            return Transition.ZOOM;
+        }
+        return null;
+    }
+
+    /// Keynote's direction (11 left to right, 12 right to left, 13 top to bottom, 14 bottom
+    /// to top) as the side the new slide comes from; anything else is the default.
+    static String transitionDirection(long d) {
+        if (d == 11) {
+            return Transition.FROM_LEFT;
+        }
+        if (d == 13) {
+            return Transition.FROM_TOP;
+        }
+        if (d == 14) {
+            return Transition.FROM_BOTTOM;
+        }
+        return Transition.FROM_RIGHT;
     }
 
     /// The references of a `KN.SlideArchive` this reader uses.
@@ -701,6 +834,7 @@ final class KeynoteReader {
         long body = -1;
         long template = -1;
         long note = -1;
+        Protobuf transitionArchive;
         final List<Long> drawables = new ArrayList<Long>();
     }
 
@@ -730,6 +864,8 @@ final class KeynoteReader {
                 p.template = ref(s);
             } else if (f == 27) {
                 p.note = ref(s);
+            } else if (f == 4) {
+                p.transitionArchive = s.message();
             }
         }
         if (p.drawables.isEmpty()) {

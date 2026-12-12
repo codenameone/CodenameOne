@@ -246,6 +246,16 @@ public final class SlideAnimation {
             Slide from, Map<String, SlideRenderer.ElementState> fromStates, Slide to,
             Map<String, SlideRenderer.ElementState> toStates, int x, int y, float scale,
             float progress) {
+        paintTransition(g, renderer, p, from, fromStates, to, toStates, x, y, scale, progress,
+                null);
+    }
+
+    /// Paints a transition, with the Magic Move plan already made for these two slides (null
+    /// to make one for this frame alone).
+    static void paintTransition(Graphics g, SlideRenderer renderer, Presentation p,
+            Slide from, Map<String, SlideRenderer.ElementState> fromStates, Slide to,
+            Map<String, SlideRenderer.ElementState> toStates, int x, int y, float scale,
+            float progress, MagicMove plan) {
         float t = ease(progress);
         Transition tr = to.transition;
         int w = Math.round(p.width * scale);
@@ -276,7 +286,19 @@ public final class SlideAnimation {
         g.clipRect(x, y, w, h);
         try {
             String type = tr.type;
-            if (Transition.FADE.equals(type)) {
+            if (Transition.MAGIC_MOVE.equals(type)) {
+                MagicMove m = plan != null && plan.isFor(from, to) ? plan
+                        : MagicMove.plan(from, to);
+                // the backgrounds dissolve; every element is drawn once, where it is now
+                renderer.paint(g, p, from.withElements(null), x, y, scale, null);
+                if (!from.background.equals(to.background)) {
+                    g.setAlpha(Math.round(alpha * t));
+                    renderer.paint(g, p, to.withElements(null), x, y, scale, null);
+                    g.setAlpha(alpha);
+                }
+                renderer.paint(g, p, m.frame(progress), x, y, scale,
+                        m.states(fromStates, toStates));
+            } else if (Transition.FADE.equals(type)) {
                 renderer.paint(g, p, from, x, y, scale, fromStates);
                 g.setAlpha(Math.round(255 * t));
                 renderer.paint(g, p, to, x, y, scale, toStates);

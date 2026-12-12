@@ -874,6 +874,10 @@ final class PptxWriter {
             return;
         }
         String spd = t.duration <= 500 ? "fast" : t.duration <= 750 ? "med" : "slow";
+        if (Transition.MAGIC_MOVE.equals(t.type)) {
+            morph(x, t, spd);
+            return;
+        }
         x.raw("<p:transition").attr("spd", spd).attr("advClick", t.advanceOnClick ? null : "0")
                 .attr("advTm", t.advanceAfter >= 0 ? String.valueOf(t.advanceAfter) : null)
                 .raw(">");
@@ -892,6 +896,23 @@ final class PptxWriter {
             x.raw("<p:zoom/>");
         }
         x.raw("</p:transition>");
+    }
+
+    /// Magic Move as PowerPoint's Morph, which only PowerPoint 2016 and later know: a choice
+    /// that requires the p159 namespace, falling back to a fade of the same length for any
+    /// reader without it.
+    private static void morph(XmlOut x, Transition t, String spd) throws IOException {
+        String adv = t.advanceAfter >= 0 ? String.valueOf(t.advanceAfter) : null;
+        String click = t.advanceOnClick ? null : "0";
+        x.raw("<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/"
+                + "markup-compatibility/2006\"><mc:Choice xmlns:p159=\"http://schemas.microsoft."
+                + "com/office/powerpoint/2015/09/main\" Requires=\"p159\">");
+        x.raw("<p:transition xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/"
+                + "main\"").attr("spd", spd).attr("p14:dur", String.valueOf(t.duration))
+                .attr("advClick", click).attr("advTm", adv).raw(">");
+        x.raw("<p159:morph option=\"byObject\"/></p:transition></mc:Choice><mc:Fallback>");
+        x.raw("<p:transition").attr("spd", spd).attr("advClick", click).attr("advTm", adv)
+                .raw("><p:fade/></p:transition></mc:Fallback></mc:AlternateContent>");
     }
 
     /// The way the incoming slide moves, from the side it enters from.

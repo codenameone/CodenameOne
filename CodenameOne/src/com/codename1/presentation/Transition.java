@@ -45,6 +45,11 @@ public final class Transition {
     /// The slide grows from the centre.
     public static final String ZOOM = "zoom";
 
+    /// Keynote's Magic Move, PowerPoint's Morph: what the two slides have in common moves,
+    /// turns and fades from where it is on the old slide to where it is on the new one, while
+    /// the rest fades out and in. See [SlideAnimation#paintTransition].
+    public static final String MAGIC_MOVE = "magic-move";
+
     /// From the left.
     public static final String FROM_LEFT = "left";
 
@@ -95,7 +100,8 @@ public final class Transition {
     public Transition(String type, int duration, String direction, boolean advanceOnClick,
             int advanceAfter) {
         this.type = FADE.equals(type) || PUSH.equals(type) || COVER.equals(type)
-                || UNCOVER.equals(type) || WIPE.equals(type) || ZOOM.equals(type) ? type : NONE;
+                || UNCOVER.equals(type) || WIPE.equals(type) || ZOOM.equals(type)
+                || MAGIC_MOVE.equals(type) ? type : NONE;
         this.duration = Math.max(0, Math.min(60000, duration));
         this.direction = FROM_LEFT.equals(direction) || FROM_TOP.equals(direction)
                 || FROM_BOTTOM.equals(direction) ? direction : FROM_RIGHT;
