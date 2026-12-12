@@ -11,3 +11,7 @@ Miscellaneous-Features.asciidoc
 security.asciidoc
 Advanced-Topics-Under-The-Hood.asciidoc
 Ai-And-Speech.asciidoc
+Device-Input-And-Form-Factors.asciidoc
+Monetization.asciidoc
+Annotation-SQLite-ORM.asciidoc
+Desktop-Windows.asciidoc
