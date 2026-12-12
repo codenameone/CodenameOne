@@ -1140,6 +1140,12 @@ final class KeynoteReader {
                 g[4] = geo.float32();
             }
         }
+        if (g[4] != 0 && !Float.isNaN(g[4])) {
+            // Keynote's angle turns counterclockwise, the model's (PowerPoint's) clockwise: an
+            // arrow stored at 146 degrees pointed up and right where Keynote draws it up and left
+            float a = (360 - g[4] % 360) % 360;
+            g[4] = a;
+        }
         for (int i = 0; i < 5; i++) {
             if (Float.isNaN(g[i]) || Math.abs(g[i]) > 100000) {
                 g[i] = i == 2 || i == 3 ? 100 : 0;
@@ -1225,6 +1231,7 @@ final class KeynoteReader {
         long style = -1;
         String geometry = "rect";
         float[] ends = null;
+        float[] segment = null;
         float[] natural = null;
         while (p.next()) {
             if (p.field() == 1 && p.wireType() == Protobuf.BYTES) {
@@ -1235,6 +1242,9 @@ final class KeynoteReader {
                 geometry = pathGeometry(p.message());
                 ends = connectionEnds(p.message());
                 natural = naturalSize(p.message());
+                if (ends == null) {
+                    segment = straightSegment(p.message());
+                }
             }
         }
         float[] g = geometry(drawable);
@@ -1242,17 +1252,32 @@ final class KeynoteReader {
             autoSize(g, natural, text == null ? null : textAnchor(style, 0));
         }
         boolean flipV = false;
-        if (ends != null) {
+        boolean flipH = false;
+        if (segment != null) {
+            // a drawn line: one straight segment, from its first point to its last
+            geometry = "line";
+            flipH = segment[2] < segment[0];
+            flipV = segment[3] < segment[1];
+        } else if (ends != null) {
             // a connection line: drawn corner to corner of its box, flipped when it rises
             geometry = "line";
             flipV = ends[1] > ends[3] == ends[0] < ends[2];
         }
-        Object[] fl = new Object[3];
+        Object[] fl = new Object[5];
         shapeStyle(style, fl, 0);
         Fill fill = (Fill) fl[0];
         LineStyle line = (LineStyle) fl[1];
         if (LineStyle.NONE.equals(line)) {
             line = null;
+        }
+        String headEnd = fl[3] instanceof String ? (String) fl[3] : null;
+        String tailEnd = fl[4] instanceof String ? (String) fl[4] : null;
+        if (line != null && (headEnd != null || tailEnd != null)) {
+            // Keynote's head end (field 6) is the arrowhead at the path's last point, which
+            // the model calls the line's tail; an arrow pointing at a word in Keynote had
+            // none at all
+            line = line.withArrows(tailEnd == null ? LineStyle.ARROW_NONE : tailEnd,
+                    headEnd == null ? LineStyle.ARROW_NONE : headEnd);
         }
         if (text != null) {
             String anchor = textAnchor(style, 0);
@@ -1271,6 +1296,16 @@ final class KeynoteReader {
             if (pad != null) {
                 text = text.withInsets(pad[0], pad[1], pad[2], pad[3]);
             }
+            if (line != null && line.width > 0) {
+                // Keynote sets the text inside a border, not under it: its own PDF puts the
+                // first glyph of a box with a 5 point border 3.5 points further in than the
+                // padding says (half the border, its inner edge, and a point), at 42, 52 and
+                // 76 points alike. Without it a line of code that Keynote wraps fit here, and
+                // every highlight box drawn over the lines below framed the wrong words.
+                float b = line.width / 2 + 1;
+                text = text.withInsets(text.left + b, text.top + b, text.right + b,
+                        text.bottom + b);
+            }
             float[] cols = textColumns(style, 0);
             if (cols != null && cols[0] > 1) {
                 // Keynote keeps the gap as a fraction of the text's width, the box less its
@@ -1281,7 +1316,7 @@ final class KeynoteReader {
             }
         }
         ShapeElement se = new ShapeElement(nextId("e"), null, geometry, g[0], g[1], g[2],
-                g[3], g[4], false, flipV, fill, line, text, role, null);
+                g[3], g[4], flipH, flipV, fill, line, text, role, null);
         return fl[2] instanceof Shadow ? se.withShadow((Shadow) fl[2]) : se;
     }
 
@@ -1329,6 +1364,10 @@ final class KeynoteReader {
                         // a shadow turned off still decides: the parent's does not show
                         Shadow sh = shadow(props.message());
                         out[2] = sh == null ? (Object) Boolean.FALSE : sh;
+                    } else if ((props.field() == 6 || props.field() == 7)
+                            && props.wireType() == Protobuf.BYTES && out.length > 4
+                            && out[props.field() - 3] == null) {
+                        out[props.field() - 3] = lineEnd(props.message());
                     }
                 }
             }
@@ -1534,9 +1573,47 @@ final class KeynoteReader {
         return r;
     }
 
+    /// The two ends of a `TSD.PathSourceArchive` whose bezier path (field 5, its elements in
+    /// field 3: a type in 1, 1 move and 2 line, and a point in 2) is one open straight
+    /// segment, as x1, y1, x2, y2; null for any other path. Keynote's drawn lines and arrows
+    /// are such paths, and read as their bounding rectangle they lost their direction and
+    /// their arrowheads.
+    static float[] straightSegment(Protobuf p) throws IOException {
+        Protobuf bezier = sub(p, 5);
+        Protobuf path = bezier == null ? null : sub(bezier, 3);
+        if (path == null) {
+            return null;
+        }
+        float[] r = new float[4];
+        int n = 0;
+        while (path.next()) {
+            if (path.field() != 1 || path.wireType() != Protobuf.BYTES) {
+                continue;
+            }
+            Protobuf el = path.message();
+            long type = -1;
+            float[] pt = null;
+            while (el.next()) {
+                if (el.field() == 1 && el.wireType() == Protobuf.VARINT) {
+                    type = el.varint();
+                } else if (el.field() == 2 && el.wireType() == Protobuf.BYTES) {
+                    pt = pair(el.message());
+                }
+            }
+            if (pt == null || type != (n == 0 ? 1 : 2) || n > 1) {
+                return null;
+            }
+            r[n * 2] = pt[0];
+            r[n * 2 + 1] = pt[1];
+            n++;
+        }
+        return n == 2 ? r : null;
+    }
+
     private static LineStyle stroke(Protobuf s) throws IOException {
         int c = 0;
         float w = 1;
+        boolean brush = false;
         while (s.next()) {
             if (s.field() == 1 && s.wireType() == Protobuf.BYTES) {
                 c = color(s.message());
@@ -1545,6 +1622,11 @@ final class KeynoteReader {
                 if (v >= 0 && v < 1000) {
                     w = v;
                 }
+            } else if (s.field() == 7 && s.wireType() == Protobuf.BYTES) {
+                // a brush stroke (TSD.SmartStrokeArchive, "Chalk2", "Pen"...): its texture
+                // covers about half the nominal width, as Keynote's PDF shows a 14 point
+                // chalk arrow; drawn solid at full width it read twice as heavy
+                brush = true;
             } else if (s.field() == 6 && s.wireType() == Protobuf.BYTES) {
                 // TSD.StrokePatternArchive: type 2 is the empty pattern, a stroke that is
                 // switched off (what every text box and placeholder carries)
@@ -1557,7 +1639,32 @@ final class KeynoteReader {
                 }
             }
         }
+        if (brush) {
+            w = w / 2;
+        }
         return w > 0 ? new LineStyle(c, w) : LineStyle.NONE;
+    }
+
+    /// The arrowhead a `TSD.LineEndArchive` names (field 5, "simple arrow", "filled
+    /// arrow", "filled circle" and so on), as the model's arrow kind; `ARROW_NONE` for a line end of
+    /// another kind or none, which still decides over the parent style's.
+    private static String lineEnd(Protobuf e) throws IOException {
+        String name = null;
+        while (e.next()) {
+            if (e.field() == 5 && e.wireType() == Protobuf.BYTES) {
+                name = e.string();
+            }
+        }
+        if (name == null) {
+            return LineStyle.ARROW_NONE;
+        }
+        if (name.indexOf("arrow") >= 0) {
+            return name.indexOf("filled") >= 0 ? LineStyle.ARROW_TRIANGLE : LineStyle.ARROW_OPEN;
+        }
+        if (name.indexOf("circle") >= 0) {
+            return LineStyle.ARROW_OVAL;
+        }
+        return LineStyle.ARROW_NONE;
     }
 
     /// A `TSD.PathSourceArchive`. A scalar path of type 0 is a (rounded) rectangle, 1 a
@@ -2005,11 +2112,14 @@ final class KeynoteReader {
     private Paragraph listed(Paragraph p, long listStyle, int level) throws IOException {
         Object[] out = new Object[4];
         listLevel(listStyle, level, out, 0);
+        float indent = out[2] instanceof Float ? ((Float) out[2]).floatValue() : 0;
         if (!(out[0] instanceof Integer) || ((Integer) out[0]).intValue() != LABEL_TEXT
                 || !(out[1] instanceof String) || ((String) out[1]).trim().length() == 0) {
-            return p;
+            // a level with no label still indents its text: code pasted at level 2 of the
+            // "None" list started 36 points in, and read flush left every line wrapped
+            // elsewhere and a highlight box drawn over a word framed another one
+            return indent > 0 ? p.withIndent(indent) : p;
         }
-        float indent = out[2] instanceof Float ? ((Float) out[2]).floatValue() : 0;
         Paragraph q = p.withList(Paragraph.BULLET, level).withListFormat(((String) out[1]).trim());
         // the layout draws the bullet just left of the text and stops at the box's edge, so
         // the text starts a bullet's width (about half the text size, as Keynote spaces it)
