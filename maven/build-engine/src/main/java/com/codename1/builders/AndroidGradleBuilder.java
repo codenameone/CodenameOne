@@ -7675,8 +7675,7 @@ public class AndroidGradleBuilder extends Executor {
 
             rootCheckCall = "        com.scottyab.rootbeer.RootBeer rootBeer = new com.scottyab.rootbeer.RootBeer(this);\n"
                     + "        if (rootBeer.isRooted() || com.codename1.impl.android.DebugEnvironmentDetector.isRootHidingDetected(this)) {\n"
-                    + "            android.util.Log.e(\"Codename One\", \"Device is rooted. Exiting app.\");\n"
-                    + "            System.exit(0);\n"
+                    + "            com.codename1.impl.android.SecurityGateExit.terminate(this, \"Device is rooted. Exiting app.\");\n"
                     + "        }\n";
         }
 
@@ -7717,6 +7716,7 @@ public class AndroidGradleBuilder extends Executor {
                 playIntegrityCall = "        try {\n"
                         + "            final String __cn1IntegrityUrl = \"" + escapedUrl + "\";\n"
                         + "            final android.content.Context __cn1Ctx = getApplicationContext();\n"
+                        + "            final android.app.Activity __cn1Activity = this;\n"
                         + "            new Thread(new Runnable() { public void run() {\n"
                         + "                try {\n"
                         + "                    String __cn1Nonce = java.util.UUID.randomUUID().toString();\n"
@@ -7732,8 +7732,7 @@ public class AndroidGradleBuilder extends Executor {
                         + "                    __cn1Conn.getOutputStream().write(__cn1Body);\n"
                         + "                    int __cn1Code = __cn1Conn.getResponseCode();\n"
                         + "                    if (__cn1Code < 200 || __cn1Code >= 300) {\n"
-                        + "                        android.util.Log.e(\"Codename One\", \"Play Integrity verification failed: \" + __cn1Code + \". Exiting app.\");\n"
-                        + "                        System.exit(0);\n"
+                        + "                        com.codename1.impl.android.SecurityGateExit.terminate(__cn1Activity, \"Play Integrity verification failed: \" + __cn1Code + \". Exiting app.\");\n"
                         + "                    }\n"
                         + "                } catch(Throwable __cn1Ex) {\n"
                         + "                    android.util.Log.e(\"Codename One\", \"Play Integrity check error\", __cn1Ex);\n"
@@ -7778,7 +7777,7 @@ public class AndroidGradleBuilder extends Executor {
                     + "                    for (int __cn1j = 0; __cn1j < __cn1Allow.length; __cn1j++) { if (__cn1Allow[__cn1j].equals(__cn1Pkg)) { __cn1Ok = true; break; } }\n"
                     + "                    if (!__cn1Ok) {\n"
                     + "                        android.util.Log.e(\"Codename One\", \"Untrusted accessibility service enabled: \" + __cn1Id);\n"
-                    + (mode.equals("warn") ? "" : "                        System.exit(0);\n")
+                    + (mode.equals("warn") ? "" : "                        com.codename1.impl.android.SecurityGateExit.terminate(this, \"Untrusted accessibility service. Exiting app.\");\n")
                     + "                    }\n"
                     + "                }\n"
                     + "            }\n"
