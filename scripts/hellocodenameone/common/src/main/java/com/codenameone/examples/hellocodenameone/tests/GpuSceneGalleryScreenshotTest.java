@@ -49,6 +49,7 @@ import com.codename1.gpu.scene.SphereGeometry;
 import com.codename1.gpu.scene.TorusGeometry;
 import com.codename1.gpu.scene.TorusKnotGeometry;
 import com.codename1.ui.Form;
+import java.util.concurrent.atomic.AtomicInteger;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.util.UITimer;
 
@@ -61,12 +62,18 @@ public class GpuSceneGalleryScreenshotTest extends BaseTest {
     // cn1ss-skip: macos, watchos -- captures nothing on these ports (the guard below);
     // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
     private SceneView view;
+    private final AtomicInteger frames = new AtomicInteger();
 
     @Override
     public boolean runTest() {
         Form form = createForm("three.js Scene", new BorderLayout(), "GpuSceneGallery");
         view = new SceneView(buildScene(), camera());
         view.setContinuous(false);
+        view.setAnimationLoop(new SceneView.AnimationLoop() {
+            public void frame(float timeSeconds) {
+                frames.incrementAndGet();
+            }
+        });
         if (!view.isSupported()) {
             done();
             return true;
@@ -182,13 +189,31 @@ public class GpuSceneGalleryScreenshotTest extends BaseTest {
 
     /// Render a fresh frame before the capture, as Gpu3DCubeScreenshotTest does.
     @Override
-    protected void registerReadyCallback(Form parent, final Runnable run) {
+    protected void registerReadyCallback(final Form parent, final Runnable run) {
+        // A fixed delay is not enough here: the first frame compiles every
+        // material's shaders and bakes the environment, which a software GL
+        // (the AOSP emulator image) takes seconds over. Wait until a second
+        // frame has started after the request -- the first is then complete --
+        // and give up after about eight seconds.
         UITimer.timer(1000, false, parent, new Runnable() {
             public void run() {
+                final int target = frames.get() + 2;
+                final int[] polls = new int[1];
+                final UITimer[] poll = new UITimer[1];
                 if (view != null) {
                     view.requestRender();
                 }
-                UITimer.timer(500, false, parent, run);
+                poll[0] = UITimer.timer(200, true, parent, new Runnable() {
+                    public void run() {
+                        polls[0]++;
+                        if (view == null || frames.get() >= target || polls[0] > 40) {
+                            poll[0].cancel();
+                            UITimer.timer(300, false, parent, run);
+                            return;
+                        }
+                        view.requestRender();
+                    }
+                });
             }
         });
     }
