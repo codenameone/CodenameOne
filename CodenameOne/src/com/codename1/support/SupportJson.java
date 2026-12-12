@@ -85,6 +85,89 @@ final class SupportJson {
         return res.getResponseData();
     }
 
+    /// Writes a flat string map as a JSON object.
+    static String map(Map<String, String> m) {
+        StringBuilder b = new StringBuilder("{");
+        for (Map.Entry<String, String> e : m.entrySet()) {
+            if (e.getValue() == null) {
+                continue;
+            }
+            if (b.length() > 1) {
+                b.append(',');
+            }
+            b.append(ToolLoop.quoteJson(e.getKey())).append(':').append(ToolLoop.quoteJson(e.getValue()));
+        }
+        return b.append('}').toString();
+    }
+
+    /// POSTs raw bytes as a file; null when refused or unreachable.
+    static Map upload(String url, String fileName, final byte[] data, String bearer) {
+        RequestBuilder r = Rest.post(url);
+        r.acceptJson().timeout(60000);
+        r.onErrorCodeJSON(new ErrorCodeHandler<Map>() {
+            @Override
+            public void onError(Response<Map> err) {
+            }
+        });
+        r.onError(new ActionListener<NetworkEvent>() {
+            @Override
+            public void actionPerformed(NetworkEvent evt) {
+                evt.consume();
+            }
+        });
+        if (bearer != null) {
+            r.header("Authorization", "Bearer " + bearer);
+        }
+        r.header("X-File-Name", fileName == null ? "file" : fileName);
+        r.contentType("application/octet-stream");
+        r.body(new com.codename1.io.Data() {
+            @Override
+            public void appendTo(java.io.OutputStream output) throws java.io.IOException {
+                output.write(data);
+            }
+
+            @Override
+            public long getSize() {
+                return data.length;
+            }
+        });
+        Response<Map> res = r.getAsJsonMap();
+        if (res.getResponseCode() < 200 || res.getResponseCode() >= 300) {
+            return null;
+        }
+        return res.getResponseData();
+    }
+
+    /// GETs bytes; null when refused or unreachable.
+    static byte[] download(String url, String bearer) {
+        RequestBuilder r = Rest.get(url);
+        r.timeout(60000);
+        r.onErrorCodeBytes(new ErrorCodeHandler<byte[]>() {
+            @Override
+            public void onError(Response<byte[]> err) {
+            }
+        });
+        r.onError(new ActionListener<NetworkEvent>() {
+            @Override
+            public void actionPerformed(NetworkEvent evt) {
+                evt.consume();
+            }
+        });
+        if (bearer != null) {
+            r.header("Authorization", "Bearer " + bearer);
+        }
+        Response<byte[]> res = r.getAsBytes();
+        if (res.getResponseCode() < 200 || res.getResponseCode() >= 300) {
+            return null;
+        }
+        return res.getResponseData();
+    }
+
+    static Map sub(Map m, String key) {
+        Object o = m == null ? null : m.get(key);
+        return o instanceof Map ? (Map) o : null;
+    }
+
     static String str(Map m, String key) {
         Object o = m == null ? null : m.get(key);
         return o == null ? null : o.toString();

@@ -22,10 +22,7 @@
  */
 package com.codename1.support;
 
-import com.codename1.components.ChatView;
-import com.codename1.components.ConversationList;
-import com.codename1.components.MessagingBinding;
-import com.codename1.components.ToastBar;
+import com.codename1.messaging.Attachment;
 import com.codename1.messaging.Capability;
 import com.codename1.messaging.Conversation;
 import com.codename1.messaging.ConversationKind;
@@ -37,13 +34,9 @@ import com.codename1.messaging.Folder;
 import com.codename1.messaging.MessagePage;
 import com.codename1.messaging.MessagingAccount;
 import com.codename1.messaging.Participant;
-import com.codename1.ui.Command;
-import com.codename1.ui.Dialog;
 import com.codename1.ui.Form;
-import com.codename1.ui.TextArea;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
-import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.util.AsyncResource;
 
 import java.util.ArrayList;
@@ -83,6 +76,13 @@ public class SupportInbox extends MessagingAccount {
     // followed disconnect before it woke and saw polling turn false.
     private int pollGeneration;
     private int pollMillis = 4000;
+    private final Map<String, Map> summaries = new HashMap<String, Map>();
+    private final Map<String, Map> details = new HashMap<String, Map>();
+    private final Map<String, Map> payloads = new HashMap<String, Map>();
+    private final java.util.Set<String> notes = new java.util.HashSet<String>();
+    private Map listInfo;
+    private String watched;
+    private ActionListener changes;
 
     /// An inbox.
     ///
@@ -142,11 +142,18 @@ public class SupportInbox extends MessagingAccount {
     }
 
     void pollLoop(int generation) {
+        long listedAt = System.currentTimeMillis();
         while (true) {
+            String open;
+            synchronized (this) {
+                open = watched;
+            }
             synchronized (pollLock) {
                 if (polling && generation == pollGeneration) {
                     try {
-                        pollLock.wait(pollMillis);
+                        // the open conversation is followed closely, for the
+                        // visitor's live draft
+                        pollLock.wait(open == null ? pollMillis : Math.min(pollMillis, 1500));
                     } catch (InterruptedException e) {
                         return;
                     }
@@ -155,9 +162,21 @@ public class SupportInbox extends MessagingAccount {
                     return;
                 }
             }
-            Map r = SupportJson.call("GET", api("conversations"), null, token);
-            if (r != null) {
-                absorb(r);
+            Conversation oc = null;
+            synchronized (this) {
+                if (watched != null) {
+                    oc = conversations.get(watched);
+                }
+            }
+            if (oc != null) {
+                fetch(oc, true);
+            }
+            if (oc == null || System.currentTimeMillis() - listedAt >= pollMillis) {
+                listedAt = System.currentTimeMillis();
+                Map r = SupportJson.call("GET", api("conversations"), null, token);
+                if (r != null) {
+                    absorb(r);
+                }
             }
         }
     }
@@ -168,6 +187,12 @@ public class SupportInbox extends MessagingAccount {
         List list = SupportJson.list(r, "conversations");
         if (list == null) {
             return;
+        }
+        if (r.containsKey("counts")) {
+            synchronized (this) {
+                listInfo = r;
+            }
+            changed("list");
         }
         for (Object o : list) {
             if (!(o instanceof Map)) {
@@ -180,11 +205,8 @@ public class SupportInbox extends MessagingAccount {
             boolean changed;
             boolean open;
             synchronized (this) {
-                c = conversations.get(id);
-                if (c == null) {
-                    c = new Conversation(id, ConversationKind.DIRECT, id);
-                    conversations.put(id, c);
-                }
+                c = conversation(id);
+                summaries.put(id, s);
                 Long before = updated.get(id);
                 changed = before == null || before.longValue() != when;
                 updated.put(id, Long.valueOf(when));
@@ -211,7 +233,81 @@ public class SupportInbox extends MessagingAccount {
                 fetch(c, true);
             }
             fireConversationUpdated(c);
+            changed("list");
         }
+    }
+
+    synchronized Conversation conversation(String id) {
+        Conversation c = conversations.get(id);
+        if (c == null) {
+            c = new Conversation(id, ConversationKind.DIRECT, id);
+            conversations.put(id, c);
+        }
+        return c;
+    }
+
+    /// Tells the screen something changed: "list", or a conversation id.
+    void changed(final String what) {
+        final ActionListener l;
+        synchronized (this) {
+            l = changes;
+        }
+        if (l == null) {
+            return;
+        }
+        Runnable r = new Runnable() {
+            @Override
+            public void run() {
+                l.actionPerformed(new ActionEvent(what));
+            }
+        };
+        if (com.codename1.ui.CN.isEdt()) {
+            r.run();
+        } else {
+            com.codename1.ui.CN.callSerially(r);
+        }
+    }
+
+    synchronized void setChangeListener(ActionListener l) {
+        changes = l;
+    }
+
+    /// Follows `c` closely (its draft, its new messages); null stops.
+    synchronized void watch(Conversation c) {
+        watched = c == null ? null : c.getId();
+        synchronized (pollLock) {
+            pollLock.notifyAll();
+        }
+    }
+
+    synchronized Map summary(String id) {
+        return summaries.get(id);
+    }
+
+    /// The conversation's details: context, draft, history, agents,
+    /// visitorSeenAt, tags, priority; null before it was opened.
+    synchronized Map details(String id) {
+        return details.get(id);
+    }
+
+    synchronized Map listInfo() {
+        return listInfo;
+    }
+
+    synchronized Map payload(String messageId) {
+        return payloads.get(messageId);
+    }
+
+    synchronized boolean isNote(String messageId) {
+        return notes.contains(messageId);
+    }
+
+    String token() {
+        return token;
+    }
+
+    String fileUrl(Conversation c, String fileId) {
+        return conv(c, "files/" + SupportJson.encode(fileId == null ? "" : fileId));
     }
 
     /// Loads the messages of `c` after the last one seen; answers them.
@@ -224,6 +320,17 @@ public class SupportInbox extends MessagingAccount {
         Map r = SupportJson.call("GET", conv(c, null) + "?after=" + after, null, token);
         List<ConversationMessage> fresh = new ArrayList<ConversationMessage>();
         List list = SupportJson.list(r, "messages");
+        if (r != null) {
+            Map d = new HashMap(r);
+            d.remove("messages");
+            Map before;
+            synchronized (this) {
+                before = details.put(c.getId(), d);
+            }
+            if (before == null || !same(before, d)) {
+                changed(c.getId());
+            }
+        }
         if (list == null) {
             return fresh;
         }
@@ -235,12 +342,45 @@ public class SupportInbox extends MessagingAccount {
                 }
             }
         }
+        for (ConversationMessage m : fresh) {
+            hydrate(c, m);
+        }
         if (fire) {
             for (ConversationMessage m : fresh) {
                 fireMessageReceived(c, m);
             }
         }
         return fresh;
+    }
+
+    private static boolean same(Map a, Map b) {
+        String[] keys = {"draft", "visitorSeenAt", "status", "assigned", "priority", "tags",
+            "snoozedUntil", "aiActive", "human", "assistant", "name", "email"};
+        for (String k : keys) {
+            Object x = a.get(k);
+            Object y = b.get(k);
+            if (x == null ? y != null : !x.equals(y)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Fetches a small image attachment, with the agent's token, so the chat
+    /// shows the picture; anything else shows as a link.
+    void hydrate(Conversation c, ConversationMessage m) {
+        Map p = payload(m.getId());
+        if (p == null || !"file".equals(SupportJson.str(p, "type"))) {
+            return;
+        }
+        String name = SupportJson.str(p, "name");
+        String mime = SupportJson.str(p, "mime");
+        long size = SupportJson.num(p, "size");
+        String u = fileUrl(c, SupportJson.str(p, "id"));
+        byte[] data = mime != null && mime.startsWith("image/") && size < 2L * 1024 * 1024
+                ? SupportJson.download(u, token) : null;
+        m.addAttachment(data != null ? new Attachment(name, mime, data)
+                : new Attachment(name, mime, size, u));
     }
 
     synchronized ConversationMessage record(Conversation c, Map o) {
@@ -269,9 +409,23 @@ public class SupportInbox extends MessagingAccount {
             d = Direction.OUTGOING;
             if ("note".equals(author)) {
                 text = "Note: " + text;
+                notes.add("s" + id);
+                // a full-width line of its own, not a reply bubble
+                d = Direction.SYSTEM;
             }
         } else {
             who = desk;
+            d = Direction.SYSTEM;
+        }
+        Map payload = SupportJson.sub(o, "payload");
+        if (payload != null) {
+            payloads.put("s" + id, payload);
+            String type = SupportJson.str(payload, "type");
+            if ("event".equals(type)) {
+                d = Direction.SYSTEM;
+            } else if ("file".equals(type)) {
+                text = "";
+            }
         }
         String guard = SupportJson.str(o, "guard");
         if (guard != null) {
@@ -375,9 +529,8 @@ public class SupportInbox extends MessagingAccount {
         return run(new Task<ConversationMessage>() {
             @Override
             public ConversationMessage run() throws Exception {
-                ConversationMessage m = post(c, text, true);
-                fireMessageReceived(c, m);
-                return m;
+                // post() reports it, as it does every reply
+                return post(c, text, true);
             }
         });
     }
@@ -394,7 +547,7 @@ public class SupportInbox extends MessagingAccount {
             @Override
             public Boolean run() {
                 Map r = SupportJson.call("POST", conv(c, action), body, token);
-                if (r != null) {
+                if (r != null && r.containsKey("id")) {
                     Map wrap = new HashMap();
                     List one = new ArrayList();
                     one.add(r);
@@ -403,6 +556,9 @@ public class SupportInbox extends MessagingAccount {
                         updated.remove(c.getId());
                     }
                     absorb(wrap);
+                }
+                if (r != null) {
+                    fetch(c, true);
                 }
                 return Boolean.valueOf(r != null);
             }
@@ -437,88 +593,170 @@ public class SupportInbox extends MessagingAccount {
         });
     }
 
-    /// Shows the inbox: the conversation list, and a chat with the team's
-    /// actions for the one tapped.
+    /// Assigns the conversation to the named agent.
+    public AsyncResource<Boolean> assign(Conversation c, String agent) {
+        return action(c, "assign", SupportJson.obj("agent", agent));
+    }
+
+    /// Takes the conversation off whoever it is assigned to.
+    public AsyncResource<Boolean> unassign(Conversation c) {
+        return action(c, "unassign", "{}");
+    }
+
+    /// Stops the AI assistant answering this conversation; people answer it.
+    public AsyncResource<Boolean> pauseAssistant(Conversation c) {
+        return action(c, "pause-assistant", "{}");
+    }
+
+    /// Opens a resolved conversation again.
+    public AsyncResource<Boolean> reopen(Conversation c) {
+        return action(c, "reopen", "{}");
+    }
+
+    /// Hides the conversation from the open view for `minutes`; 0 unsnoozes.
+    /// A new visitor message brings it back early.
+    public AsyncResource<Boolean> snooze(Conversation c, int minutes) {
+        return action(c, "snooze", "{\"minutes\":" + Math.max(0, minutes) + "}");
+    }
+
+    /// Adds or removes a tag.
+    public AsyncResource<Boolean> tag(Conversation c, String tag, boolean add) {
+        return action(c, "tag", "{\"tag\":" + com.codename1.ai.ToolLoop.quoteJson(tag)
+                + ",\"add\":" + add + "}");
+    }
+
+    /// Sets the priority: `normal`, `high` or `urgent`.
+    public AsyncResource<Boolean> setPriority(Conversation c, String priority) {
+        return action(c, "priority", SupportJson.obj("priority", priority));
+    }
+
+    /// Turns the AI assistant on or off for every conversation.
+    public AsyncResource<Boolean> setAssistantEnabled(final boolean on) {
+        return run(new Task<Boolean>() {
+            @Override
+            public Boolean run() {
+                Map r = SupportJson.call("POST", api("settings"), "{\"assistant\":" + on + "}", token);
+                if (r != null) {
+                    synchronized (SupportInbox.this) {
+                        if (listInfo != null) {
+                            Map copy = new HashMap(listInfo);
+                            copy.put("assistant", Boolean.valueOf(SupportJson.bool(r, "assistant")));
+                            listInfo = copy;
+                        }
+                    }
+                    changed("list");
+                }
+                return Boolean.valueOf(r != null && SupportJson.bool(r, "assistant") == on);
+            }
+        });
+    }
+
+    /// Tells the visitor this agent is typing, or stopped.
+    public AsyncResource<Boolean> sendTyping(Conversation c, boolean typing) {
+        return post(c, "typing", "{\"typing\":" + typing + "}");
+    }
+
+    /// Sends a question with quick-reply buttons.
+    public AsyncResource<Boolean> sendChoices(Conversation c, String text, List<String> options) {
+        StringBuilder b = new StringBuilder("{\"text\":").append(com.codename1.ai.ToolLoop.quoteJson(text))
+                .append(",\"options\":[");
+        for (int i = 0; i < options.size(); i++) {
+            b.append(i > 0 ? "," : "").append(com.codename1.ai.ToolLoop.quoteJson(options.get(i)));
+        }
+        return post(c, "choices", b.append("]}").toString());
+    }
+
+    /// Sends a card: a title, a body and a button that opens `url`.
+    public AsyncResource<Boolean> sendCard(Conversation c, String title, String body, String url,
+            String button) {
+        return post(c, "card", SupportJson.obj("title", title, "body", body, "url", url,
+                "button", button));
+    }
+
+    /// Sends a file to the visitor.
+    public AsyncResource<Boolean> sendFile(final Conversation c, final String name, final byte[] data) {
+        return run(new Task<Boolean>() {
+            @Override
+            public Boolean run() {
+                Map m = SupportJson.upload(conv(c, "files"), name, data, token);
+                echo(c, m);
+                return Boolean.valueOf(m != null);
+            }
+        });
+    }
+
+    private AsyncResource<Boolean> post(final Conversation c, final String action, final String body) {
+        return run(new Task<Boolean>() {
+            @Override
+            public Boolean run() {
+                Map m = SupportJson.call("POST", conv(c, action), body, token);
+                if (!"typing".equals(action)) {
+                    echo(c, m);
+                }
+                return Boolean.valueOf(m != null);
+            }
+        });
+    }
+
+    private void echo(Conversation c, Map m) {
+        if (m == null || !m.containsKey("id")) {
+            return;
+        }
+        ConversationMessage sent = record(c, m);
+        if (sent != null) {
+            hydrate(c, sent);
+            fireMessageReceived(c, sent);
+        }
+    }
+
+    /// One view of the desk, for the screen: `open`, `mine`, `unassigned`,
+    /// `snoozed` or `resolved`, optionally searched. Answers the summaries
+    /// and remembers the counts, agents and assistant switch.
+    AsyncResource<List<Map>> listView(final String view, final String query) {
+        return run(new Task<List<Map>>() {
+            @Override
+            public List<Map> run() throws Exception {
+                Map r = SupportJson.call("GET", api("conversations?view=" + SupportJson.encode(view)
+                        + (query == null || query.length() == 0 ? "" : "&q=" + SupportJson.encode(query))),
+                        null, token);
+                if (r == null) {
+                    throw new java.io.IOException("the inbox could not be loaded");
+                }
+                List<Map> out = new ArrayList<Map>();
+                List list = SupportJson.list(r, "conversations");
+                if (list != null) {
+                    for (Object o : list) {
+                        if (o instanceof Map) {
+                            out.add((Map) o);
+                            synchronized (SupportInbox.this) {
+                                summaries.put(SupportJson.str((Map) o, "id"), (Map) o);
+                            }
+                        }
+                    }
+                }
+                synchronized (SupportInbox.this) {
+                    listInfo = r;
+                }
+                return out;
+            }
+        });
+    }
+
+    /// Fetches the conversation's details and anything new now.
+    AsyncResource<Boolean> refresh(final Conversation c) {
+        return run(new Task<Boolean>() {
+            @Override
+            public Boolean run() {
+                fetch(c, true);
+                return Boolean.TRUE;
+            }
+        });
+    }
+
+    /// Shows the inbox: the conversation list with its views, search and the
+    /// assistant switch, and the conversation with the team's actions, the
+    /// visitor's details and their live draft for the one tapped.
     public static Form show(String server, String agentToken) {
-        final SupportInbox inbox = new SupportInbox(server, agentToken);
-        final Form f = new Form("Support inbox", new BorderLayout());
-        SupportChat.ensureToolbar(f);
-        final ConversationList list = new ConversationList();
-        f.add(BorderLayout.CENTER, list);
-        inbox.connect().ready(new com.codename1.util.SuccessCallback<Boolean>() {
-            @Override
-            public void onSucess(Boolean value) {
-                list.bind(inbox, null);
-            }
-        }).except(new com.codename1.util.SuccessCallback<Throwable>() {
-            @Override
-            public void onSucess(Throwable err) {
-                ToastBar.showErrorMessage(err.getMessage());
-            }
-        });
-        list.addSelectionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                Conversation c = list.getSelected();
-                if (c != null) {
-                    inbox.openChat(c, f);
-                }
-            }
-        });
-        f.show();
-        return f;
-    }
-
-    private static Command backTo(final MessagingBinding binding, final Form back) {
-        return new Command("Inbox") {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                binding.unbind();
-                back.showBack();
-            }
-        };
-    }
-
-    void openChat(final Conversation c, final Form back) {
-        final Form f = new Form(c.getTitle(), new BorderLayout());
-        SupportChat.ensureToolbar(f);
-        ChatView view = new ChatView();
-        view.setShowSenders(true);
-        f.add(BorderLayout.CENTER, view);
-        final MessagingBinding binding = MessagingBinding.bind(view, this, c);
-        markRead(c, null);
-        f.getToolbar().setBackCommand(backTo(binding, back));
-        f.getToolbar().addCommandToOverflowMenu(new Command("Add a note") {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                TextArea t = new TextArea(3, 30);
-                Command add = new Command("Add");
-                if (Dialog.show("Note for the team", t, new Command("Cancel"), add) == add // NOPMD CompareObjectsWithEquals - Dialog returns the instance it was given
-                        && t.getText().trim().length() > 0) {
-                    sendNote(c, t.getText().trim());
-                }
-            }
-        });
-        f.getToolbar().addCommandToOverflowMenu(new Command("Assign to me") {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                assignToMe(c);
-            }
-        });
-        f.getToolbar().addCommandToOverflowMenu(new Command("Back to the assistant") {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                returnToAssistant(c);
-            }
-        });
-        f.getToolbar().addCommandToOverflowMenu(new Command("Close") {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                close(c);
-                binding.unbind();
-                back.showBack();
-            }
-        });
-        f.show();
+        return SupportInboxScreen.show(new SupportInbox(server, agentToken));
     }
 }

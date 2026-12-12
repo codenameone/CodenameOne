@@ -484,7 +484,10 @@ public class SupportHandler implements HttpServer.Handler {
 
     HttpServer.Response stream(HttpServer.Request request, final SupportConversation c,
             final boolean agentView) {
-        final long start = after(request);
+        // The inbox feed only announces what happens from now on; without a
+        // position it would replay every message the desk ever had.
+        final long start = c == null && request.queryParam("after") == null
+                ? service.getStore().lastMessageId() : after(request);
         final long until = System.currentTimeMillis() + streamMillis;
         final long poll = pollMillis;
         return Sse.stream(request, new Sse.Producer() {

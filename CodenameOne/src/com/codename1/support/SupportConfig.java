@@ -206,4 +206,57 @@ public final class SupportConfig {
     public boolean isNotifyInBackground() {
         return notifyInBackground;
     }
+
+    private final java.util.LinkedHashMap<String, String> context =
+            new java.util.LinkedHashMap<String, String>();
+    private String reason;
+    private boolean shareDraft = true;
+
+    /// Adds a context value the team sees beside the conversation, such as a
+    /// plan, an account id or the screen the user came from. The app, its
+    /// version, the platform, the device, the locale, the time zone and the
+    /// current form are added on their own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: a short label
+    ///
+    /// - `value`: its value; null removes it
+    public SupportConfig context(String key, String value) {
+        if (value == null) {
+            context.remove(key);
+        } else {
+            context.put(key, value);
+        }
+        return this;
+    }
+
+    /// Why the chat was opened, e.g. "checkout failed"; shown to the team.
+    public SupportConfig reason(String why) {
+        reason = why;
+        return this;
+    }
+
+    /// Whether the team sees what the user is typing before it is sent, as
+    /// Crisp's MagicType does. On by default; it never reaches the assistant
+    /// and is not stored.
+    public SupportConfig shareDraft(boolean share) {
+        shareDraft = share;
+        return this;
+    }
+
+    /// The context values the app added.
+    public java.util.Map<String, String> getContext() {
+        return context;
+    }
+
+    /// The reason given, or null.
+    public String getReason() {
+        return reason;
+    }
+
+    /// True when the draft is shared with the team.
+    public boolean isShareDraft() {
+        return shareDraft;
+    }
 }

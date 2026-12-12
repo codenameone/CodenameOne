@@ -25,6 +25,7 @@ package com.codename1.support;
 import com.codename1.ai.ChatMessage;
 import com.codename1.io.Log;
 import com.codename1.io.Preferences;
+import com.codename1.messaging.Attachment;
 import com.codename1.messaging.Capability;
 import com.codename1.messaging.Conversation;
 import com.codename1.messaging.ConversationKind;
@@ -83,6 +84,23 @@ public class SupportAccount extends MessagingAccount {
     private boolean needsEmail;
     private String email;
     private int localIds;
+    private boolean aiActive;
+    private String assistantName;
+    private String teamName;
+    private String agentTyping;
+    private long seenAt;
+    private final Map<String, Map> payloads = new HashMap<String, Map>();
+    private final Map<String, String> imageUrls = new HashMap<String, String>();
+    private String lastDraft = "";
+    private long lastDraftAt;
+
+    /// Participant ids, so a view can tell the roles apart: the AI assistant,
+    /// the system (event lines), and the prefix of every human agent's id.
+    public static final String ASSISTANT_ID = "assistant";
+    /// The id of the participant that writes system lines.
+    public static final String SYSTEM_ID = "desk";
+    /// The prefix of a human agent's participant id.
+    public static final String AGENT_PREFIX = "agent:";
 
     /// An account for a configuration. Connect it before showing it.
     public SupportAccount(SupportConfig config) {
@@ -90,7 +108,7 @@ public class SupportAccount extends MessagingAccount {
         this.config = config;
         this.bot = config.getServer() == null ? new SupportBot(config) : null;
         this.conversation = new Conversation("support", ConversationKind.DIRECT, config.getAppName());
-        this.assistant = new Participant("assistant", config.getAppName() + " assistant");
+        this.assistant = new Participant(ASSISTANT_ID, "AI assistant");
         this.desk = new Participant("desk", config.getAppName());
         this.email = config.getEmail();
         conversation.addParticipant(assistant);
@@ -157,8 +175,11 @@ public class SupportAccount extends MessagingAccount {
                 visitor = SupportBot.boundary() + SupportBot.boundary();
                 Preferences.set(PREF + "visitor", visitor);
             }
-            c = SupportJson.call("POST", base(), SupportJson.obj("visitorId", visitor,
-                    "name", config.getVisitorName(), "email", getEmail(), "channel", "app"), null);
+            String start = SupportJson.obj("visitorId", visitor, "name", config.getVisitorName(),
+                    "email", getEmail(), "channel", "app");
+            start = start.substring(0, start.length() - 1) + (start.length() > 2 ? "," : "")
+                    + "\"context\":" + SupportJson.map(context()) + "}";
+            c = SupportJson.call("POST", base(), start, null);
             if (c == null) {
                 throw new java.io.IOException("the support server could not be reached");
             }
@@ -188,6 +209,36 @@ public class SupportAccount extends MessagingAccount {
             polling = false;
             pollLock.notifyAll();
         }
+    }
+
+    /// What the team sees about where this chat comes from: the app, its
+    /// version, the platform and device, the locale, the time zone, the
+    /// current form, the reason and the app's own context values.
+    Map<String, String> context() {
+        Map<String, String> m = new java.util.LinkedHashMap<String, String>();
+        m.put("app", config.getAppName());
+        if (Display.isInitialized()) {
+            Display d = Display.getInstance();
+            m.put("appVersion", d.getProperty("AppVersion", null));
+            m.put("platform", d.getPlatformName());
+            m.put("os", d.getProperty("OS", null) + " " + d.getProperty("OSVer", ""));
+            m.put("device", d.getProperty("DeviceName", d.isTablet() ? "Tablet" : "Phone"));
+            m.put("screen", d.getDisplayWidth() + "x" + d.getDisplayHeight());
+            com.codename1.ui.Form f = d.getCurrent();
+            if (f != null) {
+                String name = f.getName() != null ? f.getName() : f.getTitle();
+                if (name != null && name.length() > 0) {
+                    m.put("currentScreen", name);
+                }
+            }
+        }
+        m.put("locale", com.codename1.l10n.L10NManager.getInstance().getLocale());
+        m.put("timezone", java.util.TimeZone.getDefault().getID());
+        if (config.getReason() != null) {
+            m.put("reason", config.getReason());
+        }
+        m.putAll(config.getContext());
+        return m;
     }
 
     private String base() {
@@ -243,7 +294,17 @@ public class SupportAccount extends MessagingAccount {
             if (SupportJson.bool(c, "human")) {
                 handedOff = true;
             }
+            aiActive = SupportJson.bool(c, "aiActive");
+            if (SupportJson.str(c, "assistantName") != null) {
+                assistantName = SupportJson.str(c, "assistantName");
+                assistant.setDisplayName(assistantName);
+            }
+            if (SupportJson.str(c, "team") != null) {
+                teamName = SupportJson.str(c, "team");
+            }
         }
+        typingFrom(SupportJson.str(c, "agentTyping"));
+        seenUpTo(SupportJson.num(c, "seenAt"));
         List list = SupportJson.list(c, "messages");
         boolean any = false;
         if (list != null) {
@@ -251,6 +312,7 @@ public class SupportAccount extends MessagingAccount {
                 if (o instanceof Map) {
                     ConversationMessage m = fromServer((Map) o);
                     if (m != null) {
+                        hydrate(m);
                         any = true;
                         fireMessageReceived(conversation, m);
                         if (notify && m.getDirection() == Direction.INCOMING) {
@@ -287,6 +349,7 @@ public class SupportAccount extends MessagingAccount {
         if (text == null || "note".equals(author)) {
             return null;
         }
+        Map payload = SupportJson.sub(o, "payload");
         Participant who;
         Direction d = Direction.INCOMING;
         if ("visitor".equals(author)) {
@@ -297,17 +360,30 @@ public class SupportAccount extends MessagingAccount {
         } else if ("agent".equals(author)) {
             String name = SupportJson.str(o, "name");
             name = name == null ? "Support" : name;
-            who = agents.get(name);
-            if (who == null) {
-                who = new Participant("agent:" + name, name);
-                agents.put(name, who);
-                conversation.addParticipant(who);
-            }
+            who = agentNamed(name);
             handedOff = true;
         } else {
             who = desk;
+            d = Direction.SYSTEM;
         }
         ConversationMessage m = new ConversationMessage(key, conversation.getId(), who, d, text);
+        if (payload != null) {
+            payloads.put(key, payload);
+            if ("file".equals(SupportJson.str(payload, "type"))) {
+                String fid = SupportJson.str(payload, "id");
+                String mime = SupportJson.str(payload, "mime");
+                String fileUrl = url("files/" + SupportJson.encode(fid == null ? "" : fid));
+                if (mime != null && mime.startsWith("image/")
+                        && SupportJson.num(payload, "size") < 2 * 1024 * 1024) {
+                    // fetched by hydrate(), outside this lock
+                    imageUrls.put(key, fileUrl);
+                } else {
+                    m.addAttachment(new Attachment(text, mime, SupportJson.num(payload, "size"),
+                            fileUrl));
+                }
+                m.setText("");
+            }
+        }
         long time = SupportJson.num(o, "time");
         m.setTimestamp(time > 0 ? time : System.currentTimeMillis());
         m.setStatus(DeliveryStatus.SENT);
@@ -315,6 +391,148 @@ public class SupportAccount extends MessagingAccount {
         transcript.add(m);
         conversation.setLastMessage(m);
         return m;
+    }
+
+    /// Downloads an image attachment so the chat shows the picture; a file
+    /// that cannot be fetched shows as a link.
+    void hydrate(ConversationMessage m) {
+        String u;
+        Map p;
+        synchronized (this) {
+            u = imageUrls.remove(m.getId());
+            p = payloads.get(m.getId());
+        }
+        if (u == null) {
+            return;
+        }
+        String name = SupportJson.str(p, "name");
+        String mime = SupportJson.str(p, "mime");
+        byte[] data = SupportJson.download(u, null);
+        m.addAttachment(data != null ? new Attachment(name, mime, data)
+                : new Attachment(name, mime, SupportJson.num(p, "size"), u));
+    }
+
+    private void typingFrom(String agent) {
+        String before;
+        synchronized (this) {
+            before = agentTyping;
+            agentTyping = agent;
+        }
+        if (agent == null ? before == null : agent.equals(before)) {
+            return;
+        }
+        Participant who = agent == null ? null : agentNamed(agent);
+        fireTyping(conversation, who == null ? desk : who, agent != null);
+    }
+
+    private synchronized Participant agentNamed(String name) {
+        Participant who = agents.get(name);
+        if (who == null) {
+            who = new Participant(AGENT_PREFIX + name, name);
+            agents.put(name, who);
+            conversation.addParticipant(who);
+        }
+        return who;
+    }
+
+    private void seenUpTo(long t) {
+        List<ConversationMessage> changed = new ArrayList<ConversationMessage>();
+        synchronized (this) {
+            if (t <= seenAt) {
+                return;
+            }
+            seenAt = t;
+            for (ConversationMessage m : transcript) {
+                if (m.getDirection() == Direction.OUTGOING && m.getTimestamp() <= t
+                        && m.getStatus() != DeliveryStatus.READ) {
+                    m.setStatus(DeliveryStatus.READ);
+                    changed.add(m);
+                }
+            }
+        }
+        for (ConversationMessage m : changed) {
+            fireMessageUpdated(conversation, m);
+        }
+    }
+
+    /// The structured content of a message from the desk, or null: a map with
+    /// `type` `choices` (`options`), `card` (`title`, `body`, `url`,
+    /// `button`), `file` or `event`.
+    public synchronized Map getPayload(String messageId) {
+        return messageId == null ? null : payloads.get(messageId);
+    }
+
+    /// True while the AI assistant answers this conversation.
+    public synchronized boolean isAssistantActive() {
+        return config.getServer() == null ? bot.isAvailable() && !handedOff : aiActive;
+    }
+
+    /// The team's name as the desk reports it.
+    public synchronized String getTeamName() {
+        return teamName == null ? config.getAppName() : teamName;
+    }
+
+    /// The assistant's name.
+    public synchronized String getAssistantName() {
+        return assistantName == null ? "AI assistant" : assistantName;
+    }
+
+    /// The human agents who have written in this conversation.
+    public synchronized List<Participant> getAgents() {
+        return new ArrayList<Participant>(agents.values());
+    }
+
+    /// Shares what the user is typing with the team (see
+    /// [SupportConfig#shareDraft(boolean)]). Call it as the text changes; it
+    /// sends at most every 400ms and an empty draft at once.
+    public void updateDraft(final String draft) {
+        if (config.getServer() == null || !config.isShareDraft()) {
+            return;
+        }
+        final String d = draft == null ? "" : draft;
+        long now = System.currentTimeMillis();
+        synchronized (this) {
+            if (serverId == null || d.equals(lastDraft)
+                    || (d.length() > 0 && now - lastDraftAt < 400)) {
+                return;
+            }
+            lastDraft = d;
+            lastDraftAt = now;
+        }
+        run(new Task<Boolean>() {
+            @Override
+            public Boolean run() {
+                return Boolean.valueOf(SupportJson.call("POST", url("typing"),
+                        SupportJson.obj("draft", d), null) != null);
+            }
+        });
+    }
+
+    /// Sends a file, at most 5MB: an image shows in the chat, anything else
+    /// as a file the team downloads.
+    public AsyncResource<Boolean> sendFile(final String name, final byte[] data) {
+        return run(new Task<Boolean>() {
+            @Override
+            public Boolean run() {
+                if (config.getServer() == null || data == null || data.length == 0) {
+                    return Boolean.FALSE;
+                }
+                Map m = SupportJson.upload(url("files"), name, data, null);
+                if (m == null) {
+                    return Boolean.FALSE;
+                }
+                ConversationMessage sent = fromServer(m, false);
+                if (sent != null) {
+                    hydrate(sent);
+                    fireMessageReceived(conversation, sent);
+                }
+                synchronized (pollLock) {
+                    pollSoon = true;
+                    pollLock.notifyAll();
+                }
+                return Boolean.TRUE;
+            }
+        });
     }
 
     private void notifyIfAway(ConversationMessage m) {

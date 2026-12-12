@@ -238,6 +238,24 @@ public final class SqlSupportStore implements SupportStore {
     }
 
     @Override
+    public long lastMessageId() {
+        ensure();
+        try {
+            List rows = db.query("SELECT MAX(id) FROM " + MESSAGES, new Object[0]);
+            if (!rows.isEmpty() && rows.get(0) instanceof Map) {
+                for (Object v : ((Map) rows.get(0)).values()) {
+                    if (v instanceof Number) {
+                        return ((Number) v).longValue();
+                    }
+                }
+            }
+            return 0;
+        } catch (IOException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+    }
+
+    @Override
     public List<SupportMessage> messagesAfter(long afterId, int limit) {
         ensure();
         return messageQuery("SELECT " + MESSAGE_COLUMNS + " FROM " + MESSAGES + " WHERE id > ?"

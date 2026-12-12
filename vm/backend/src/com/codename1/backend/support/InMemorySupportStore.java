@@ -108,6 +108,11 @@ public final class InMemorySupportStore implements SupportStore {
     }
 
     @Override
+    public synchronized long lastMessageId() {
+        return messages.isEmpty() ? 0 : messages.get(messages.size() - 1).getId();
+    }
+
+    @Override
     public synchronized List<SupportMessage> messagesAfter(long afterId, int limit) {
         List<SupportMessage> out = new ArrayList<SupportMessage>();
         for (int i = firstAfter(afterId); i < messages.size() && out.size() < limit; i++) {

@@ -424,7 +424,7 @@ final class SupportWebPages {
             + ".rail{background:#151b2b;color:#c9d0dd;display:flex;flex-direction:column;padding:14px 10px;gap:4px;min-width:0}\n"
             + ".brand{display:flex;align-items:center;gap:10px;padding:4px 8px 14px;color:#fff;font-weight:650;font-size:15px}\n"
             + ".brand .logo{width:28px;height:28px;border-radius:8px;background:var(--brand);display:grid;place-items:center;color:#fff}\n"
-            + ".brand span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n"
+            + ".brand span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25;font-size:14px}\n"
             + ".rail h6{margin:12px 10px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6f7a90;font-weight:600}\n"
             + ".view{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:7px;color:#c9d0dd;text-align:left;width:100%}\n"
             + ".view:hover{background:rgba(255,255,255,.06);color:#fff}\n"

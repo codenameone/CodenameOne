@@ -620,7 +620,7 @@ public class ChatView extends Container {
                 line.add(row.avatar);
             }
             Container column = new Container(new BoxLayout(BoxLayout.Y_AXIS));
-            row.sender = new Label(senderName(message.getSender()));
+            row.sender = new Label(senderLabel(message));
             row.sender.setUIID("ChatSenderName");
             column.add(row.sender);
             column.add(b);
@@ -673,6 +673,31 @@ public class ChatView extends Container {
         Avatar a = new Avatar(senderName(sender), sender == null ? null : sender.getAvatar());
         a.setSize(8);
         return a;
+    }
+
+    /// The name shown above an incoming entry's bubble; the sender's display
+    /// name by default. Override to add a role, such as "AI" or "Support".
+    ///
+    /// #### Parameters
+    ///
+    /// - `entry`: the entry
+    ///
+    /// #### Returns
+    ///
+    /// the label text, empty for none
+    protected String senderLabel(ChatEntry entry) {
+        return senderName(entry.getSender());
+    }
+
+    /// Listens to the message list scrolling, e.g. to collapse a banner
+    /// once the reader scrolls.
+    public void addMessagesScrollListener(com.codename1.ui.events.ScrollListener l) {
+        messages.addScrollListener(l);
+    }
+
+    /// Stops listening to the message list scrolling.
+    public void removeMessagesScrollListener(com.codename1.ui.events.ScrollListener l) {
+        messages.removeScrollListener(l);
     }
 
     private static String senderName(Participant p) {

@@ -42,6 +42,14 @@ final class SupportSnippets {
                 .server("https://api.example.com/support")
                 .visitorName("Ada"));
         // end::support-chat-backend[]
+        // tag::support-chat-context[]
+        SupportChat.show(new SupportConfig("Acme Notes")
+                .server("https://api.example.com/support")
+                .reason("Sync failed")
+                .context("plan", "Pro")
+                .context("account", "a-1234")
+                .shareDraft(false));
+        // end::support-chat-context[]
     }
 
     static void onDevice() {

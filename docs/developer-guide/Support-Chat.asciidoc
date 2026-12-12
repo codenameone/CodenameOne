@@ -39,10 +39,33 @@ local notification. To have the server push replies when the app isn't
 running, pass the push key from `PushCallback.registeredForPush` to
 `SupportAccount.registerPush`.
 
-The form's menu has two commands. "Talk to a person" hands the conversation to
-the team. "Email the transcript" sends it to the user by email. When the
-team takes over and the server has no address for the user yet, the chat asks
-for one. The reply can then reach the user after they close the app.
+The header always says who is answering. While the AI assistant answers, it
+shows the assistant's name, an AI badge and a "Talk to a person" button. Once
+someone from the team joins, it shows their name. Every message shows who
+wrote it. The user's own messages are on the right. The assistant's are
+tinted purple and labelled as AI. A person's carry their name and team.
+Changes such as "Dana joined" are centered lines. The toolbar icon emails the
+transcript to the user. When the team needs an address to reply to, a card
+asks for one and folds into a small chip once the user scrolls.
+
+The team can send quick-reply buttons and cards with a link, which the chat
+shows inside the message. The user can attach a picture of up to 5 MB.
+The team sees when the user has read their reply, and the user sees when
+someone is typing.
+
+The team sees where a conversation comes from. The chat sends the app's name
+and version, the platform, the OS, the device, the screen size, the locale,
+the time zone and the title of the current form. Add your own values, such as
+the user's plan or account id, and the reason the chat was opened:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/support/SupportSnippets.java[tag=support-chat-context,indent=0]
+----
+
+By default the team also sees what the user types before they send it, so
+an agent can start on the answer early. The server keeps no copy of the
+draft, and the assistant never sees it. `shareDraft(false)` turns it off.
 
 === In the app, with no backend
 
@@ -105,6 +128,14 @@ The handler limits how often a client can start a conversation or post a
 message, and answers too-frequent requests with `429`. Live updates are
 server-sent events.
 
+`setAssistantEnabled(false)` turns the assistant off for the whole desk, and
+new conversations then go straight to the team. Agents can also pause it for a
+single conversation, and replying pauses it too. `setShowAgentTyping(false)`
+hides the agent typing indicator from visitors. Files are limited to 5 MB.
+The server detects each file's type from its content, not from its name. An
+image is shown in the browser, and any other file is served as a download, so
+an uploaded page can't run in your domain.
+
 ==== The model
 
 `OpenAiCompatibleModel` works with OpenAI, with Gemini through Gemini's
@@ -151,11 +182,26 @@ To add the chat to any page, use one tag:
 include::../demos/backend/src/main/resources/static/support-widget.html[tag=support-widget,indent=0]
 ----
 
-The widget is a server-rendered htmx page in an iframe, served from the same
-handler. Its conversations go to the same inbox as the app's. List your
-site's origin in `setFrameAncestors`, or browsers refuse to show the widget
-inside the page. Agents who'd rather not install the app can use the web
-inbox at `/support/admin`. They sign in with their agent token.
+The widget is a small page in an iframe, served from the same handler. Its
+conversations go to the same inbox as the app's. It sends the page's address
+and title, the referrer, the browser's language, time zone and screen size,
+and anything you put in `window.cn1Support.context` before the tag loads. It
+passes those after the `#` in the frame's address, so they never reach a
+server log. List your site's origin in `setFrameAncestors`, or browsers
+refuse to show the widget inside the page.
+
+Agents who'd rather not install the app can use the web inbox at
+`/support/admin`. They sign in with their agent token. The inbox has three
+panes. On the left are the views (Open, Mine, Unassigned, Snoozed, Resolved)
+with their counts, and the switch that turns the assistant on or off for the
+whole desk. In the middle is the list, with search. On the right is the
+conversation, next to the visitor's details: where they came from, their
+tags, their priority and their earlier conversations. From the header an agent
+assigns the conversation, pauses the assistant for it, sets its priority,
+snoozes it, and resolves or reopens it. The composer sends replies, internal
+notes, files, quick replies and saved replies (type `/`). Keyboard shortcuts:
+`j` and `k` move through the list, `r` replies, `n` writes a note, `e`
+resolves and `/` searches.
 
 === The team's inbox
 

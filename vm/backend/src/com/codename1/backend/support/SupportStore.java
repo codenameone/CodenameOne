@@ -79,4 +79,7 @@ public interface SupportStore {
     /// Messages in any conversation with an id above `afterId`, oldest first;
     /// what the agents' live stream reads.
     List<SupportMessage> messagesAfter(long afterId, int limit);
+
+    /// The id of the newest message of any conversation, 0 when there is none.
+    long lastMessageId();
 }
