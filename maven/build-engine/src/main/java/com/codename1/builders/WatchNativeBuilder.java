@@ -283,7 +283,7 @@ class WatchNativeBuilder {
      */
     static final String WATCH_LINKABLE_FRAMEWORKS =
             "Accelerate.framework;AuthenticationServices.framework;AVFoundation.framework;"
-            + "AVKit.framework;CoreBluetooth.framework;"
+            + "AVKit.framework;CFNetwork.framework;CoreBluetooth.framework;"
             + "CoreLocation.framework;CoreMedia.framework;CoreML.framework;"
             + "CoreMotion.framework;CoreText.framework;CoreVideo.framework;"
             + "DeviceCheck.framework;EventKit.framework;GameKit.framework;"
