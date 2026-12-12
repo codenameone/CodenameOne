@@ -24945,7 +24945,12 @@ void com_codename1_impl_ios_IOSFeatureNative_requestPermissionNative___int(CN1_T
                     cn1PermissionLocationManager = [[CLLocationManager alloc] init];
                 }
                 if (kind == 4) {
-                    [cn1PermissionLocationManager requestAlwaysAuthorization];
+                    // Never name requestAlwaysAuthorization directly: a binary that
+                    // references it needs NSLocationAlwaysAndWhenInUseUsageDescription
+                    // or App Store Connect rejects the upload (ITMS-90683).
+                    // IPhoneBuilder points this macro at it only for an app with the
+                    // location background mode, the one case that sets that string.
+                    [cn1PermissionLocationManager CN1_REQUEST_LOCATION_AUTH];
                 } else {
                     [cn1PermissionLocationManager requestWhenInUseAuthorization];
                 }

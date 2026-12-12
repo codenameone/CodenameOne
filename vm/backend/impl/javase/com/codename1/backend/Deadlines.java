@@ -121,6 +121,27 @@ final class Deadlines {
     }
 
     /// Restores blocking mode once the LAST caller has left.
+    /// Sets the channel's mode, deferring to a deadline read or write in
+    /// progress. NIO refuses configureBlocking(true) while that caller's
+    /// selector key is registered (IllegalBlockingModeException); a pool-mode
+    /// websocket resuming while a background send waits for OP_WRITE did
+    /// exactly that. The mode is recorded as the one to restore and applied by
+    /// the last caller out.
+    static void setBlocking(int fd, SocketChannel channel, boolean blocking) throws IOException {
+        int[] count = NONBLOCKING.get(Integer.valueOf(fd));
+        if (count == null) {
+            channel.configureBlocking(blocking);
+            return;
+        }
+        synchronized (count) {
+            if (count[0] > 0) {
+                count[1] = blocking ? 1 : 0;
+                return;
+            }
+            channel.configureBlocking(blocking);
+        }
+    }
+
     static void leaveNonBlocking(int fd, SocketChannel channel) {
         int[] count = NONBLOCKING.get(Integer.valueOf(fd));
         if (count == null) {

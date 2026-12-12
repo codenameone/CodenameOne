@@ -832,6 +832,12 @@ public final class StaticFiles implements HttpServer.Handler {
         }
     }
 
+    /// Counts a descriptor that did not come from open() -- a spooled response --
+    /// so that its closeFile() balances.
+    static void countOpenFile() {
+        OPEN_FILES.incrementAndGet();
+    }
+
     static void closeFile(int fd) {
         if (fd >= 0) {
             OPEN_FILES.decrementAndGet();

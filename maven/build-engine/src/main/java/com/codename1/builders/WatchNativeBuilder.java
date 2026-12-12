@@ -283,7 +283,8 @@ class WatchNativeBuilder {
      */
     static final String WATCH_LINKABLE_FRAMEWORKS =
             "Accelerate.framework;AuthenticationServices.framework;AVFoundation.framework;"
-            // CFNetwork is in both watch SDKs; the socket natives name its TLS keys
+            // CFNetwork: in every project's link phase for SocketImpl.m's TLS streams; in both
+            // watch SDKs.
             + "AVKit.framework;CFNetwork.framework;CoreBluetooth.framework;"
             + "CoreLocation.framework;CoreMedia.framework;CoreML.framework;"
             + "CoreMotion.framework;CoreText.framework;CoreVideo.framework;"

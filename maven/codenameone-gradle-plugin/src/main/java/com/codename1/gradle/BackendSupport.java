@@ -48,7 +48,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -374,9 +373,10 @@ final class BackendSupport {
                 .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE);
     }
 
+    /// Splits `-Pcn1.backend.args` and `-Pcn1.backend.jvmArgs` as a POSIX
+    /// shell would; see [com.codename1.build.CommandLines#split].
     static List<String> split(String s) {
-        String t = s.trim();
-        return t.isEmpty() ? Collections.<String>emptyList() : new ArrayList<String>(Arrays.asList(t.split("\\s+")));
+        return com.codename1.build.CommandLines.split(s);
     }
 
     /// `addBackend` on an application: creates the `backend/` subproject.

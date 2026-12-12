@@ -374,6 +374,22 @@ public final class WebSocketSession {
 
     // ------------------------------------------------------------- the read side
 
+    private boolean finishClaimed;
+
+    /// Set by a pool-mode server: reads never wait on the peer (see fill).
+    boolean pooledReads;
+
+    /// True for exactly one caller: the one that delivers onClose. A parked
+    /// pool-mode session can be reached by its reader, the idle sweep and
+    /// shutdown, and onClose must run once.
+    synchronized boolean claimFinish() {
+        if (finishClaimed) {
+            return false;
+        }
+        finishClaimed = true;
+        return true;
+    }
+
     /// True once this session is finished and the descriptor should be dropped.
     boolean isFinished() {
         return finished;
@@ -452,7 +468,18 @@ public final class WebSocketSession {
             inEnd -= inStart;
             inStart = 0;
         }
-        int read = HttpServer.readFrom(fd, tlsSession, in, inEnd, in.length - inEnd);
+        int read;
+        if (pooledReads && tlsSession != 0) {
+            // Pool mode: half a TLS record must not hold the worker until the
+            // socket timeout. Nothing decryptable yet reads as "no progress";
+            // the caller's quiet check then parks the session in the reactor.
+            read = Tls.readNow(tlsSession, in, inEnd, in.length - inEnd);
+            if (read == Tls.WOULD_BLOCK) {
+                return true;
+            }
+        } else {
+            read = HttpServer.readFrom(fd, tlsSession, in, inEnd, in.length - inEnd);
+        }
         if (read <= 0) {
             return false;
         }
