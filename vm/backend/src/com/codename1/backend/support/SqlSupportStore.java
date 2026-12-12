@@ -284,6 +284,29 @@ public final class SqlSupportStore implements SupportStore {
     }
 
     @Override
+    public void setVisitorSeen(String conversationId, long timestamp) {
+        ensure();
+        try {
+            db.execute("UPDATE " + CONVERSATIONS + " SET visitor_seen_at = ? WHERE id = ?",
+                    new Object[] {Long.valueOf(timestamp), conversationId});
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public int fileCount(String conversationId) {
+        ensure();
+        try {
+            Map row = db.queryOne("SELECT COUNT(*) AS n FROM " + FILES + " WHERE conversation_id = ?",
+                    new Object[] {conversationId});
+            return (int) number(row == null ? null : value(row, "n"));
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
     public void saveFile(SupportFile f) {
         ensure();
         try {

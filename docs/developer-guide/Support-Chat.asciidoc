@@ -125,13 +125,16 @@ include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/s
   first time it's used.
 
 The handler limits how often a client can start a conversation or post a
-message, and answers too-frequent requests with `429`. Live updates are
-server-sent events.
+message, and answers too-frequent requests with `429`. The limits count per
+client address, so behind a reverse proxy that hides the address every
+visitor shares one budget; raise them with `setRateLimits` in that case. Live
+updates are server-sent events.
 
 `setAssistantEnabled(false)` turns the assistant off for the whole desk, and
 new conversations then go straight to the team. Agents can also pause it for a
 single conversation, and replying pauses it too. `setShowAgentTyping(false)`
-hides the agent typing indicator from visitors. Files are limited to 5 MB.
+hides the agent typing indicator from visitors. Files are limited to 5 MB,
+and a conversation holds at most 10 of them.
 The server detects each file's type from its content, not from its name. An
 image is shown in the browser, and any other file is served as a download, so
 an uploaded page can't run in your domain.

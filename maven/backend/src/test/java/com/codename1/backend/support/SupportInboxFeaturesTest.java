@@ -206,4 +206,28 @@ class SupportInboxFeaturesTest {
         SupportConversation again = d.start("v1", "Ada", null, "web");
         assertTrue(d.visitorHistory(again, 10).contains(c) || again == c);
     }
+
+    @Test
+    void filesPerConversationAreCapped() {
+        SupportService d = desk();
+        SupportConversation c = d.start("v1", "Ada", null, "web");
+        byte[] b = {1, 2, 3};
+        for (int i = 0; i < SupportService.MAX_FILES_PER_CONVERSATION; i++) {
+            d.attach(c, SupportMessage.Author.VISITOR, null, "f" + i, b);
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> d.attach(c, SupportMessage.Author.VISITOR, null, "one more", b));
+    }
+
+    @Test
+    void visitorPollingDoesNotUndoAnAgentChange() {
+        SupportService d = desk();
+        SupportConversation c = d.start("v1", "Ada", null, "web");
+        // a stream holds its own copy; the agent changes the stored one
+        SupportConversation held = new SupportConversation(c.getId(), c.getVisitorId(), c.getChannel(),
+                c.getCreatedAt());
+        d.assign(c, "Dana", "Sam");
+        d.visitorMessages(held, 0);
+        assertEquals("Dana", d.get(c.getId()).getAssignedAgent());
+    }
 }

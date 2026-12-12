@@ -82,4 +82,12 @@ public interface SupportStore {
 
     /// The id of the newest message of any conversation, 0 when there is none.
     long lastMessageId();
+
+    /// Records when the visitor last looked at a conversation, touching
+    /// nothing else: a stream holds its conversation for minutes, and saving
+    /// that copy whole would undo what agents changed meanwhile.
+    void setVisitorSeen(String conversationId, long timestamp);
+
+    /// How many files a conversation holds.
+    int fileCount(String conversationId);
 }

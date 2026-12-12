@@ -36,6 +36,9 @@ public final class InMemorySupportStore implements SupportStore {
     private final Map<String, SupportFile> files = new HashMap<String, SupportFile>();
     private final List<SupportMessage> messages = new ArrayList<SupportMessage>();
     private long nextId = 1;
+    private long fileBytes;
+    /// The most file data kept in memory, all conversations together.
+    static final long MAX_FILE_BYTES_TOTAL = 256L * 1024 * 1024;
 
     @Override
     public synchronized void save(SupportConversation conversation) {
@@ -134,7 +137,31 @@ public final class InMemorySupportStore implements SupportStore {
 
     @Override
     public synchronized void saveFile(SupportFile file) {
+        // Memory is the whole store here, so files have a ceiling of their own.
+        if (fileBytes + file.getData().length > MAX_FILE_BYTES_TOTAL) {
+            throw new IllegalArgumentException("no room for more files");
+        }
+        fileBytes += file.getData().length;
         files.put(file.getId(), file);
+    }
+
+    @Override
+    public synchronized int fileCount(String conversationId) {
+        int n = 0;
+        for (SupportFile f : files.values()) {
+            if (f.getConversationId().equals(conversationId)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    @Override
+    public synchronized void setVisitorSeen(String conversationId, long timestamp) {
+        SupportConversation c = conversations.get(conversationId);
+        if (c != null) {
+            c.setVisitorSeenAt(timestamp);
+        }
     }
 
     @Override

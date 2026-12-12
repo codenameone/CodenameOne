@@ -90,6 +90,8 @@ public final class SupportService {
     static final long TYPING_MILLIS = 6000L;
     /// The largest attachment accepted, in bytes.
     public static final int MAX_FILE_BYTES = 5 * 1024 * 1024;
+    /// The most files one conversation may hold.
+    public static final int MAX_FILES_PER_CONVERSATION = 10;
     /// The longest draft kept for the agents' live preview.
     static final int MAX_DRAFT = 1000;
 
@@ -291,7 +293,7 @@ public final class SupportService {
         boolean save = now - c.getVisitorSeenAt() > SEEN_SAVE_MILLIS;
         c.setVisitorSeenAt(now);
         if (save) {
-            store.save(c);
+            store.setVisitorSeen(c.getId(), now);
         }
         List<SupportMessage> out = new ArrayList<SupportMessage>();
         for (SupportMessage m : store.messages(c.getId(), afterId)) {
@@ -641,6 +643,12 @@ public final class SupportService {
         if (store.count(c.getId()) >= maxMessages) {
             throw new IllegalArgumentException("this conversation is full; start a new one");
         }
+        // Anyone can open a conversation, so files per conversation are capped
+        // as well as their size; with the rate limits that bounds what one
+        // address can store.
+        if (store.fileCount(c.getId()) >= MAX_FILES_PER_CONVERSATION) {
+            throw new IllegalArgumentException("too many files in this conversation");
+        }
         String fn = safeFileName(fileName);
         String mime = sniff(data);
         SupportFile f = new SupportFile(randomId(), c.getId(), fn, mime, data,
@@ -968,7 +976,7 @@ public final class SupportService {
     /// the mail could not be sent
     public boolean visitorTranscript(SupportConversation c) {
         String to = c.getEmail();
-        if (to == null) {
+        if (to == null || !hasReply(c)) {
             return false;
         }
         long now = System.currentTimeMillis();
@@ -993,6 +1001,19 @@ public final class SupportService {
             transcriptSent.put(c.getId(), Long.valueOf(now));
         }
         return emailTranscript(c, to);
+    }
+
+    /// Whether an agent or the assistant has answered. The address is the
+    /// visitor's unverified claim, so until someone answered, a transcript
+    /// would only carry text the requester wrote to whoever they named.
+    private boolean hasReply(SupportConversation c) {
+        for (SupportMessage m : store.messages(c.getId(), 0)) {
+            if (m.getAuthor() == SupportMessage.Author.AGENT
+                    || m.getAuthor() == SupportMessage.Author.BOT) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Conversations for the agents' inbox, most recent first.
@@ -1047,6 +1068,14 @@ public final class SupportService {
             Long last = agentNotified.get(c.getId());
             if (last != null && now - last.longValue() < AGENT_NOTIFY_MILLIS) {
                 return;
+            }
+            if (agentNotified.size() >= 10000) {
+                java.util.Iterator<Long> it = agentNotified.values().iterator();
+                while (it.hasNext()) {
+                    if (now - it.next().longValue() >= AGENT_NOTIFY_MILLIS) {
+                        it.remove();
+                    }
+                }
             }
             agentNotified.put(c.getId(), Long.valueOf(now));
         }

@@ -32,9 +32,12 @@ import com.codename1.backend.security.ratelimit.RateLimiter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /// Serves a [SupportService] over HTTP: the JSON API the app's `SupportChat`
 /// and the agents' `SupportInbox` use, live updates as server-sent events, the
@@ -85,6 +88,9 @@ public class SupportHandler implements HttpServer.Handler {
     private long streamMillis = 5 * 60000L;
     /// Live streams per conversation, visitor and agent side together.
     static final int MAX_STREAMS_PER_CONVERSATION = 6;
+    /// How far below the newest id the inbox feed looks again for messages
+    /// whose transactions committed late.
+    static final int FEED_OVERLAP = 50;
     private final Map<String, int[]> openStreams = new HashMap<String, int[]>();
     private long pollMillis = 400;
     private RateLimiter startLimit = new InMemoryRateLimiter(20, 3600);
@@ -525,6 +531,9 @@ public class SupportHandler implements HttpServer.Handler {
                 events.retry(2000);
                 long idle = 0;
                 String typingSent = "";
+                Set<Long> sent = new HashSet<Long>();
+                // what a reconnect already had is not sent again
+                final long resumedAt = last;
                 while (System.currentTimeMillis() < until) {
                     if (c != null) {
                         // Visitors see who is typing; agents see the draft
@@ -542,7 +551,23 @@ public class SupportHandler implements HttpServer.Handler {
                     }
                     List<SupportMessage> fresh;
                     if (c == null) {
-                        fresh = service.getStore().messagesAfter(last, 100);
+                        // A database hands out ids before the transactions
+                        // that hold them commit, so a lower id can appear
+                        // after a higher one was read. Look back over a
+                        // window and skip what was already sent.
+                        fresh = new ArrayList<SupportMessage>();
+                        long floor = Math.max(start, last - FEED_OVERLAP);
+                        for (SupportMessage m : service.getStore().messagesAfter(floor, 100 + FEED_OVERLAP)) {
+                            if (m.getId() > resumedAt && sent.add(Long.valueOf(m.getId()))) {
+                                fresh.add(m);
+                            }
+                        }
+                        Iterator<Long> old = sent.iterator();
+                        while (old.hasNext()) {
+                            if (old.next().longValue() <= floor) {
+                                old.remove();
+                            }
+                        }
                     } else if (agentView) {
                         fresh = service.agentMessages(c, last);
                     } else {
