@@ -557,7 +557,7 @@ public class SvgTranscodeRunner {
     private List<File> locateSvgs() {
         Map<String, File> byName = new LinkedHashMap<String, File>();
         for (String dir : effectiveSourceDirs()) {
-            File d = new File(basedir, dir);
+            File d = new File(dir).isAbsolute() ? new File(dir) : new File(basedir, dir);
             if (!d.isDirectory()) continue;
             List<File> found = new ArrayList<File>();
             collect(d, found);
@@ -579,7 +579,25 @@ public class SvgTranscodeRunner {
         if (sourceDirs != null && !sourceDirs.isEmpty()) {
             return sourceDirs;
         }
-        return Arrays.asList(DEFAULT_SVG_DIRS);
+        if (cssDir == null) {
+            return Arrays.asList(DEFAULT_SVG_DIRS);
+        }
+        // The project keeps its stylesheets elsewhere: its vectors beside them
+        // are read from there, and src/main/css is not this project's.
+        List<String> dirs = new ArrayList<String>();
+        for (String d : DEFAULT_SVG_DIRS) {
+            dirs.add("src/main/css".equals(d) ? cssDir.getAbsolutePath() : d);
+        }
+        return dirs;
+    }
+
+    private File cssDir;
+
+    /// The project's stylesheet directory when it is not `src/main/css`: the
+    /// CSS sizing hints and the vectors beside them are read from there.
+    public SvgTranscodeRunner cssDirectory(File dir) {
+        this.cssDir = dir;
+        return this;
     }
 
     /** Holds the CSS-declared sizing hints for one SVG. Either / both fields
@@ -599,7 +617,7 @@ public class SvgTranscodeRunner {
      *  because both share the {@code GeneratedSVGImage} base. */
     private Map<String, CssHint> scanCssHints() throws BuildException {
         Map<String, CssHint> result = new HashMap<String, CssHint>();
-        File cssDir = new File(basedir, "src/main/css");
+        File cssDir = this.cssDir != null ? this.cssDir : new File(basedir, "src/main/css");
         if (!cssDir.isDirectory()) {
             return result;
         }

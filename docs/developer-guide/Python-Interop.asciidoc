@@ -30,6 +30,50 @@ Two things follow from compiling ahead of time rather than interpreting:
   The most used ones -- `numpy`, ``pydantic``'s core, ``yaml``'s scanner -- are
   already provided, as Codename One implementations of the same public API.
 
+=== Starting from a Python project
+
+A Python developer can skip the Maven and Gradle layout entirely. The
+`codenameone` package on PyPI installs a `cn1` command that creates and
+builds a project made of `pyproject.toml` and a `src` directory:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-interop.sh[tag=python-interop-bash-004,indent=0]
+----
+
+The first build downloads an Eclipse Temurin JDK and Gradle into
+`~/.codenameone/python`, verifying each against its vendor's checksum.
+Nothing is installed system-wide, and `JAVA_HOME` is neither read nor changed;
+set `CN1_JAVA_HOME` to use a JDK of your own. <<python-getting-started>> walks
+through a project from creation to a device build, a server and a command-line
+tool.
+
+Under the hood `cn1` generates a Gradle build in the project's `.cn1`
+directory from `pyproject.toml` and runs the Codename One Gradle plugin, so
+every build target and every Python feature in this chapter works the same
+way. The plugin reads the modules straight from `src`, so stack traces and the
+debugger name your own files. The project holds:
+
+[cols="1,3",options="header"]
+|===
+| Path | Holds
+| `pyproject.toml` | `[project]` name, version and `dependencies`, plus a `[tool.codenameone]` table.
+| `src` | The modules. `main.py` runs when the app starts.
+| `css/theme.css` | The theme, optional. `cn1 run` reloads it in the simulator as you save it.
+| `java` | Java classes the Python imports, optional, and the stubs for C extension modules.
+| `assets` | Images, fonts and data files packaged with the app, optional.
+| `icon.png` | The app icon, optional.
+|===
+
+`[tool.codenameone]` takes `package` (the Java package of the app ID),
+`display-name`, `main` (the entry module) and `version` (the Codename One
+release, by default the one the `cn1` package was built with). Build hints go
+in `[tool.codenameone.hints]` without their `codename1.arg.` prefix, and any
+other `codenameone_settings.properties` key, such as a signing certificate,
+in `[tool.codenameone.settings]`. The packages listed in `dependencies` are
+downloaded on the next build after the list changes, or by `cn1 install`,
+into `python-packages`, pinned by its `python.lock`.
+
 === Adding Python to a project
 
 Put the sources in `common/src/main/python`, or import an existing Python
