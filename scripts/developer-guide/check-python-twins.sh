@@ -37,4 +37,5 @@ if ! javac -nowarn -encoding UTF-8 -proc:none -cp "$CP" -d "$WORK/classes" "@$WO
   exit 1
 fi
 python3 "${ROOT}/scripts/developer-guide/lint-python-twins.py" "$CP" "$WORK"/src/developer_guide/snippets/*.py
+python3 "${ROOT}/scripts/developer-guide/python-twin-coverage.py" --summary
 echo "Python twins OK: $(grep -c . "$WORK/sources.txt") generated sources compiled."

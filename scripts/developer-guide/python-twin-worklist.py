@@ -19,7 +19,16 @@ SNIPPETS = ROOT / "docs/demos/common/src/main/python/developer_guide/snippets"
 INCLUDE = re.compile(r"^include::([^\[]+\.java)\[tag=([^,\]]+)")
 
 
+COMMON = None
+CALLOUT = re.compile(r"<(\d+)>\s*$")
+
+
+def callouts(lines):
+    return [m.group(1) for m in (CALLOUT.search(l) for l in lines) if m]
+
+
 def main(argv):
+    global COMMON
     for name in argv[1:]:
         chapter = GUIDE / name
         java = False
@@ -49,9 +58,25 @@ def main(argv):
                 elif src.strip() and not src.startswith(("import ", "package ", "/*", " *", "//")) \
                         and not re.search(r"//\s*(tag|end)::", src):
                     context.append(src.strip())
+            if not any(l.strip() for l in region):
+                continue  # an empty Java region needs no twin
+            statics = [l for l in source if l.startswith("import static")]
+            context = [c for c in context if c not in ("{", "}")]
+            if COMMON is None:
+                # The fields every generated wrapper declares, printed once.
+                COMMON = [c for c in context if c.endswith(";")]
+                print("### Fields every wrapper has (use them as function parameters when a snippet "
+                      "needs them): " + " ".join(COMMON))
+            own = [c for c in context if c not in COMMON and not c.startswith("class ")]
             indent = min((len(l) - len(l.lstrip()) for l in region if l.strip()), default=0)
             print("=== %s -> %s (%s)" % (tag, twin.relative_to(ROOT), name))
-            print("--- context: " + " | ".join(c for c in context if c not in ("{", "}"))[:600])
+            if statics:
+                print("--- static imports: " + " ".join(statics))
+            if own:
+                print("--- context: " + " | ".join(own)[:600])
+            marks = callouts(region)
+            if marks:
+                print("--- callouts (keep each as '# <n>' on the matching Python line): " + " ".join(marks))
             print("\n".join(l[indent:] for l in region))
     return 0
 

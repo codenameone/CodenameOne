@@ -17,7 +17,24 @@ ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / "docs/developer-guide"
 SNIPPETS = ROOT / "docs/demos/common/src/main/python/developer_guide/snippets"
 COMPLETE = Path(__file__).with_name("python-twin-complete.txt")
-INCLUDE = re.compile(r"^include::[^\[]+\.java\[tag=([^,\]]+)")
+INCLUDE = re.compile(r"^include::([^\[]+\.java)\[tag=([^,\]]+)")
+CALLOUT = re.compile(r"<(\d+)>\s*$")
+
+
+def region(path, tag, comment):
+    lines, inside = [], False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if re.search(comment + r"\s*tag::%s\[\]" % re.escape(tag), line):
+            inside = True
+        elif re.search(comment + r"\s*end::%s\[\]" % re.escape(tag), line):
+            break
+        elif inside and not re.search(comment + r"\s*(tag|end)::", line):
+            lines.append(line)
+    return lines
+
+
+def callouts(lines):
+    return [m.group(1) for m in (CALLOUT.search(l) for l in lines) if m]
 
 
 def chapter_tags(path):
@@ -28,7 +45,10 @@ def chapter_tags(path):
         elif java:
             m = INCLUDE.match(line)
             if m:
-                tags.append(m.group(1))
+                java_file = (path.parent / m.group(1)).resolve()
+                body = region(java_file, m.group(2), "//") if java_file.exists() else ["?"]
+                if any(l.strip() for l in body):  # an empty Java region needs no twin
+                    tags.append((m.group(2), body))
                 java = False
             elif line.strip() not in ("----", ""):
                 java = False
@@ -63,7 +83,17 @@ def main(argv):
         tags = chapter_tags(chapter)
         if not tags:
             continue
-        missing = [t for t in tags if not (SNIPPETS / (t.replace("-", "_") + ".py")).exists()]
+        missing = []
+        for tag, body in tags:
+            twin = SNIPPETS / (tag.replace("-", "_") + ".py")
+            if not twin.exists():
+                missing.append(tag)
+                continue
+            # The guide's callout list follows the block; the twin must carry
+            # the same <n> marks or asciidoctor reports them missing.
+            want, got = callouts(body), callouts(region(twin, tag, "#"))
+            if want != got:
+                failures.append("%s: callouts %s in Java, %s in the twin" % (twin.name, want, got))
         total += len(tags)
         ported += len(tags) - len(missing)
         if missing and chapter.name in complete:
