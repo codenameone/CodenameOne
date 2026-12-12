@@ -195,6 +195,16 @@ public final class ServerSocket {
         }
     }
 
+    /// Writes what the kernel takes now; 0 when the send buffer is full.
+    public static int writeNow(int fd, byte[] buffer, int offset, int length) throws IOException {
+        checkRange(buffer, offset, length);
+        int n = writeNowImpl(fd, buffer, offset, length);
+        if (n < 0) {
+            throw new IOException("Write failed on fd " + fd);
+        }
+        return n;
+    }
+
     public static void closeFd(int fd) {
         if (fd >= 0) {
             closeFdImpl(fd);
@@ -285,6 +295,7 @@ public final class ServerSocket {
 
     private static native int readImpl(int fd, byte[] buffer, int offset, int length);
     private static native int writeImpl(int fd, byte[] buffer, int offset, int length);
+    private static native int writeNowImpl(int fd, byte[] buffer, int offset, int length);
     private static native void closeFdImpl(int fd);
     /// Cores available to this process.
     public static int availableProcessors() {
