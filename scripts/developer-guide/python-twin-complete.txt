@@ -15,3 +15,6 @@ Device-Input-And-Form-Factors.asciidoc
 Monetization.asciidoc
 Annotation-SQLite-ORM.asciidoc
 Desktop-Windows.asciidoc
+Authentication-And-Identity.asciidoc
+Data-Grid.asciidoc
+Commerce.asciidoc
