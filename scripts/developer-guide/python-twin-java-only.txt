@@ -147,3 +147,13 @@ grid-group uses Java classes declared in a Java-only snippet
 grid-editing uses Java classes declared in a Java-only snippet
 grid-million-use uses Java classes declared in a Java-only snippet
 grid-tree-use uses Java classes declared in a Java-only snippet
+maps-geocode implements a multi-method Java interface
+maps-java-006 implements a multi-method Java interface
+shield-listener implements a multi-method Java interface
+shield-compose-guard implements a multi-method Java interface
+shield-reject-header subclasses a Java class
+graph-veto subclasses a Java class
+game-development-java-005 subclasses a Java class
+game-development-java-010 subclasses a Java class
+platformer-custom-ability subclasses a Java class
+platformer-add-ability uses Java classes declared in a Java-only snippet
