@@ -416,7 +416,10 @@ public class SceneRenderer {
             return true;
         }
         l.getWorldPosition(tmp);
-        return tmp.x != t.x || tmp.y != t.y || tmp.z != t.z;
+        float dx = tmp.x - t.x;
+        float dy = tmp.y - t.y;
+        float dz = tmp.z - t.z;
+        return dx * dx + dy * dy + dz * dz > 0f;
     }
 
     private void addLocalLight(Environment env, SceneLight l) {
