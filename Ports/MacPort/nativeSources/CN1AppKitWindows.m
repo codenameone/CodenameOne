@@ -133,6 +133,31 @@ extern void CN1MacWindowDeliverResize(int windowId, int width, int height);
 @property (nonatomic, assign) int minHeightPixels;
 @end
 
+/// The window covering its display through macWindowSetFullScreen, or nil, and
+/// what it changed: the application's presentation options and its own level and
+/// frame. One at a time, as a show is.
+static NSWindow *cn1FullScreenWindow = nil;
+static NSApplicationPresentationOptions cn1FullScreenSavedOptions = 0;
+static NSWindowLevel cn1FullScreenSavedLevel = 0;
+static NSRect cn1FullScreenSavedFrame;
+
+/// Gives the menu bar and the Dock back if `w` is the window that hid them. Run on
+/// the main thread; closing such a window any way at all (dispose, Cmd-W) restores
+/// them, so a show that ends badly never leaves the Mac without its menu bar.
+static void cn1LeaveFullScreenFor(NSWindow *w) {
+    if (w == nil || w != cn1FullScreenWindow) {
+        return;
+    }
+    cn1FullScreenWindow = nil;
+    @try {
+        [NSApp setPresentationOptions:cn1FullScreenSavedOptions];
+    } @catch (NSException *e) {
+        NSLog(@"CN1: restoring presentation options failed: %@", e);
+    }
+    w.level = cn1FullScreenSavedLevel;
+    [w setFrame:cn1FullScreenSavedFrame display:YES];
+}
+
 /// Reports a window's visibility and that of every window it owns.
 /// Defined below the window table; declared here because the record's own
 /// delegate methods are the first callers.
@@ -152,6 +177,7 @@ static void cn1DeliverShownWithOwner(CN1MacWindowRecord *rec);
 }
 
 - (void)windowWillClose:(NSNotification *)notification {
+    cn1LeaveFullScreenFor(self.window);
     CN1MacWindowDeliverClosed(self.windowId);
 }
 
@@ -1093,6 +1119,47 @@ JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetAlwaysOnTop___int_boolean
         if (rec != nil) {
             rec.window.level = alwaysOnTop != 0 ? NSFloatingWindowLevel : NSNormalWindowLevel;
         }
+    });
+}
+
+JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetFullScreen___int_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject, JAVA_INT slot, JAVA_BOOLEAN fullScreen) {
+    cn1OnMain(^{
+        CN1MacWindowRecord *rec = cn1WindowAt(slot);
+        if (rec == nil) {
+            return;
+        }
+        NSWindow *w = rec.window;
+        if (fullScreen == 0) {
+            cn1LeaveFullScreenFor(w);
+            return;
+        }
+        if (cn1FullScreenWindow == w) {
+            return;
+        }
+        if (cn1FullScreenWindow != nil) {
+            cn1LeaveFullScreenFor(cn1FullScreenWindow);
+        }
+        cn1FullScreenWindow = w;
+        cn1FullScreenSavedOptions = [NSApp presentationOptions];
+        cn1FullScreenSavedLevel = w.level;
+        cn1FullScreenSavedFrame = w.frame;
+        // AppKit throws for HideMenuBar without HideDock (or AutoHideDock); both
+        // together are what Keynote's show does. The options only apply to the
+        // active application, so the window is brought forward first.
+        [NSApp activateIgnoringOtherApps:YES];
+        @try {
+            [NSApp setPresentationOptions:NSApplicationPresentationHideDock
+                    | NSApplicationPresentationHideMenuBar];
+        } @catch (NSException *e) {
+            NSLog(@"CN1: hiding the menu bar failed: %@", e);
+        }
+        // above the menu bar's level too, so nothing of the desktop shows even
+        // while the options take effect; the screen's whole frame, not the
+        // visible frame, which leaves the menu bar's strip uncovered
+        w.level = NSScreenSaverWindowLevel;
+        NSScreen *screen = w.screen != nil ? w.screen : [NSScreen mainScreen];
+        [w setFrame:screen.frame display:YES];
+        [w makeKeyAndOrderFront:nil];
     });
 }
 

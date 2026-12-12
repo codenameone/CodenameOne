@@ -261,6 +261,18 @@ public abstract class WindowManager {
     public void setAlwaysOnTop(Object peer, boolean alwaysOnTop) {
     }
 
+    /// Makes the window cover its whole display above everything else, hiding the
+    /// platform's own chrome (the Mac menu bar and Dock) while it does, or restores it.
+    /// The default does nothing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `peer`: the window peer
+    ///
+    /// - `fullScreen`: true to cover the display
+    public void setFullScreen(Object peer, boolean fullScreen) {
+    }
+
     /// Marks the window as a tool or palette window, which the platform keeps out of
     /// the task bar and window switcher and typically gives lighter chrome.
     ///

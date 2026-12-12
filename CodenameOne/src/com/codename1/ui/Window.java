@@ -214,6 +214,7 @@ public class Window extends Container implements TopLevelContainer {
     private boolean decorated = true;
     private boolean resizable = true;
     private boolean alwaysOnTop;
+    private boolean fullScreen;
     private boolean utilityWindow;
     private Image windowIcon;
     private Dimension minimumWindowSize;
@@ -1529,6 +1530,45 @@ public class Window extends Container implements TopLevelContainer {
         return alwaysOnTop;
     }
 
+    /// Makes this window cover its whole display, above everything else, as a slide show
+    /// or a video player does: on the Mac the menu bar and the Dock are hidden while it is
+    /// on, and restored when it is turned off or the window is disposed. Unlike
+    /// `Display.requestFullScreen()` this neither animates into a separate Space nor
+    /// touches the application's other windows, so a second window (a presenter view on
+    /// another display) stays where it is.
+    ///
+    /// A platform with no such mode leaves the window as it is.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fullScreen`: true to cover the display
+    public void setFullScreen(final boolean fullScreen) {
+        this.fullScreen = fullScreen;
+        if (nativePeer != null) {
+            if (Display.getInstance().isEdt()) {
+                manager().setFullScreen(nativePeer, fullScreen);
+            } else {
+                Display.getInstance().callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (nativePeer != null) {
+                            manager().setFullScreen(nativePeer, fullScreen);
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    /// Indicates whether this window asked to cover its display.
+    ///
+    /// #### Returns
+    ///
+    /// true after `setFullScreen(true)`
+    public boolean isFullScreen() {
+        return fullScreen;
+    }
+
     /// Marks this window as a palette or tool window, which the platform typically
     /// keeps out of the task bar.
     ///
@@ -2470,6 +2510,9 @@ public class Window extends Container implements TopLevelContainer {
             if (alwaysOnTop) {
                 wm.setAlwaysOnTop(nativePeer, true);
             }
+            if (fullScreen) {
+                wm.setFullScreen(nativePeer, true);
+            }
             if (utilityWindow) {
                 wm.setUtilityWindow(nativePeer, true);
             }
@@ -2916,6 +2959,10 @@ public class Window extends Container implements TopLevelContainer {
         rememberNativeBounds();
         if (nativePeer != null) {
             WindowManager wm = manager();
+            if (fullScreen) {
+                // the hidden menu bar and Dock come back with the window that hid them
+                wm.setFullScreen(nativePeer, false);
+            }
             wm.hide(nativePeer);
             wm.dispose(nativePeer);
         }

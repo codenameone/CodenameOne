@@ -1848,7 +1848,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             m.menu("Slide")
                     .item("Play Slideshow", 'p', AppMenus.CMD | AppMenus.ALT,
                             () -> ToolStrips.present(slides.getModel(), slides.getSlideIndex()))
-                    .item("Play from Start", '\n', AppMenus.CMD | AppMenus.ALT,
+                    .item("Play from Start", 'p', AppMenus.CMD | AppMenus.ALT | AppMenus.SHIFT,
                             () -> ToolStrips.present(slides.getModel(), 0))
                     .item("Play Recording", () -> play(slides, false, true))
                     .enabledWhen(() -> slides.getModel().getPresentation().hasRecording())

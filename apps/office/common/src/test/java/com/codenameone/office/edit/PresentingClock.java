@@ -37,4 +37,14 @@ public final class PresentingClock {
     public static void tick(Presenting p) {
         p.tickControls();
     }
+
+    /// Freezes a presenter display's clock at `millis`.
+    public static void set(PresenterView v, long millis) {
+        v.setClock(millis);
+    }
+
+    /// Drags a presenter display's divider to an absolute x.
+    public static void dragDivider(PresenterView v, int absoluteX) {
+        v.dragDividerTo(absoluteX);
+    }
 }

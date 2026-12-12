@@ -436,7 +436,7 @@ public class WindowShellTest {
         com.codenameone.office.edit.Presenting p = com.codenameone.office.edit.Presenting.active();
         assertNotNull(p, "Rehearse plays the deck");
         try {
-            assertTrue(p.getShow().isPresenterMode(), "in the presenter's view");
+            assertTrue(p.isPresenterViewShown(), "in the presenter's view");
             assertFalse(p.getShow().isPlayingRecording(), "a rehearsal plays no narration");
         } finally {
             p.exit();

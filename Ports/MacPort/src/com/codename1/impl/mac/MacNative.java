@@ -102,6 +102,10 @@ class MacNative {
 
     native void macWindowSetAlwaysOnTop(int slot, boolean alwaysOnTop);
 
+    /// Covers the window's display with it above the menu bar, hiding the menu bar
+    /// and the Dock, or gives them back and restores the window's level and frame.
+    native void macWindowSetFullScreen(int slot, boolean fullScreen);
+
     /// Switches the window between an `NSWindow` and an `NSPanel`. AppKit decides
     /// panel behaviour at creation, so this recreates the window; the caller sees
     /// only that the flag took effect.

@@ -57,8 +57,20 @@ public final class Presenting {
     private static final Presenting[] ACTIVE = new Presenting[1];
 
     private final Form editor;
-    private final SlideShow show;
-    private SlideShow presenterShow;
+    private final PresentShow show;
+    private PresentShow presenterShow;
+    // the presenter display: on the second screen, or in the show's own window in a
+    // rehearsal or after the control bar's Presenter view; null while the audience view shows
+    private PresenterView presenterView;
+    // what the show's window shows: the audience's slide or the presenter display
+    private Container stage;
+    // the black or white screen B and W put over the show
+    private Container blank;
+    // the key help sheet of a show with no presenter display
+    private Container help;
+    // the slide number being typed, for number + Return
+    private final StringBuilder jumpDigits = new StringBuilder();
+    private com.codename1.ui.Label jumpLabel;
     private Window audienceWindow;
     private Window presenterWindow;
     private Form audienceForm;
@@ -76,7 +88,7 @@ public final class Presenting {
     /// How long the control bar stays after the pointer last moved, in milliseconds.
     public static final int CONTROLS_IDLE_MS = 2500;
 
-    private Presenting(Form editor, SlideShow show) {
+    private Presenting(Form editor, PresentShow show) {
         this.editor = editor;
         this.show = show;
     }
@@ -126,29 +138,58 @@ public final class Presenting {
             // session takes every key, so a show opened over it never saw an arrow.
             editor.stopEditing(null);
         }
-        SlideShow s = new SlideShow(model.getPresentation());
-        s.setPresenterMode(rehearse);
+        PresentShow s = new PresentShow(model.getPresentation());
         Presenting p = new Presenting(editor, s);
+        s.setKeys(k -> p.key(k));
         ACTIVE[0] = p;
         s.setExitListener(e -> p.exit());
         // the narration's button says what it will do, and moving by hand stops the narration
         s.addSlideListener(e -> p.refreshBar());
+        int first = s.getSlideIndex();
         if (from > 0) {
             s.goTo(Math.min(from, model.getPresentation().slides.size() - 1));
         }
-        p.open();
-        if (!rehearse && s.hasRecording()) {
-            // Keynote's "Play Recording": a deck with a narration recorded over it plays it
+        p.open(rehearse);
+        if (!rehearse && s.hasRecording() && s.getSlideIndex() == first) {
+            // Keynote's "Play Recording": a deck with a narration recorded over it plays it,
+            // but only a show that starts where the recording does. The recording replays
+            // its own first step, which is the first slide, so playing it from slide 3 put
+            // Play back on slide 1 -- Play is the current slide, Play from Start the first.
             s.playRecording();
         }
         p.refreshBar();
         return p;
     }
 
-    private void open() {
+    private void open(boolean rehearse) {
         Container content = new Container(new LayeredLayout());
         content.setUIID("SlideShowForm");
-        content.add(show);
+        stage = new Container(new BorderLayout());
+        content.add(stage);
+        if (rehearse) {
+            // Keynote's Rehearse: the presenter display on the one screen
+            presenterView = new PresenterView(show, show);
+            stage.add(BorderLayout.CENTER, presenterView);
+        } else {
+            stage.add(BorderLayout.CENTER, show);
+        }
+        blank = new Container();
+        blank.setName("presentBlank");
+        blank.getAllStyles().setBgTransparency(255);
+        blank.setVisible(false);
+        content.add(blank);
+        jumpLabel = new com.codename1.ui.Label(" ");
+        jumpLabel.setName("presentJump");
+        jumpLabel.getAllStyles().setFgColor(0xffffff);
+        jumpLabel.getAllStyles().setBgColor(0x202428);
+        jumpLabel.getAllStyles().setBgTransparency(200);
+        jumpLabel.getAllStyles().setFont(com.codename1.ui.Font.createTrueTypeFont(
+                com.codename1.ui.Font.NATIVE_MAIN_REGULAR, 6f));
+        jumpLabel.setVisible(false);
+        content.add(FlowLayout.encloseIn(jumpLabel));
+        help = FlowLayout.encloseCenterMiddle(keyHelp());
+        help.setVisible(false);
+        content.add(help);
         controls = controlBar();
         // Keynote's show is the slide alone: its controls appear when the pointer moves and
         // leave when it rests, never covering the slide while presenting
@@ -159,22 +200,27 @@ public final class Presenting {
             Monitor main = Desktop.getInstance().getPrimaryMonitor();
             audienceWindow = borderless("Presenting", main.getBounds(), content);
             Monitor other = null;
-            for (Monitor m : monitors) {
+            // a rehearsal is on one screen, as Keynote's is
+            for (Monitor m : rehearse ? new Monitor[0] : monitors) {
                 if (!m.equals(main)) {
                     other = m;
                     break;
                 }
             }
             if (other != null) {
-                presenterShow = new SlideShow(show.getPresentation());
-                presenterShow.setPresenterMode(true);
+                presenterShow = new PresentShow(show.getPresentation());
                 presenterShow.follow(show);
                 presenterShow.setExitListener(e -> exit());
+                presenterShow.setKeys(k -> key(k));
+                presenterView = new PresenterView(show, presenterShow);
                 Container pc = new Container(new BorderLayout());
-                pc.add(BorderLayout.CENTER, presenterShow);
+                pc.add(BorderLayout.CENTER, presenterView);
                 presenterWindow = borderless("Presenter", other.getBounds(), pc);
                 presenterWindow.show();
             }
+            // over the menu bar and the Dock, which a window at the monitor's bounds left
+            // showing on the Mac
+            audienceWindow.setFullScreen(true);
             audienceWindow.show();
             audienceWindow.requestWindowFocus();
             audienceWindow.setFocused(show);
@@ -214,7 +260,11 @@ public final class Presenting {
         w.setAlwaysOnTop(true);
         w.setWindowBounds(bounds);
         w.add(BorderLayout.CENTER, content);
-        w.setCloseOperation(Window.DISPOSE_ON_CLOSE);
+        // Escape reaches the show rather than closing the window at once: it first closes
+        // the key help or drops a slide number being typed, as Keynote's does, and only then
+        // ends the show. Any other close request (Cmd-W) ends it through exit(), which
+        // disposes both windows.
+        w.setCloseOperation(Window.DO_NOTHING_ON_CLOSE);
         w.addCloseListener(e -> exit());
         return w;
     }
@@ -331,7 +381,7 @@ public final class Presenting {
         narration.setVisible(show.hasRecording());
         narration.setText(show.isPlayingRecording() ? "Stop narration" : "Play narration");
         presenterToggle.setHidden(presenterWindow != null);
-        presenterToggle.setText(show.isPresenterMode() ? "Audience view" : "Presenter view");
+        presenterToggle.setText(presenterView != null ? "Audience view" : "Presenter view");
         Container p = narration.getParent();
         if (p != null) {
             p.revalidateLater();
@@ -339,7 +389,179 @@ public final class Presenting {
     }
 
     private void togglePresenter() {
-        show.setPresenterMode(!show.isPresenterMode());
+        if (presenterWindow != null || stage == null) {
+            return;
+        }
+        stage.removeAll();
+        if (presenterView != null) {
+            presenterView.detach();
+            show.remove();
+            presenterView = null;
+            stage.add(BorderLayout.CENTER, show);
+        } else {
+            show.remove();
+            presenterView = new PresenterView(show, show);
+            stage.add(BorderLayout.CENTER, presenterView);
+        }
+        stage.revalidate();
+    }
+
+    /// Whether the presenter display shows: on the second screen, or in the show's window.
+    ///
+    /// #### Returns
+    ///
+    /// true with a presenter display
+    public boolean isPresenterViewShown() {
+        return presenterView != null;
+    }
+
+    /// The presenter display, or null while only the audience's slide shows.
+    ///
+    /// #### Returns
+    ///
+    /// the presenter display
+    public PresenterView getPresenterView() {
+        return presenterView;
+    }
+
+    /// The colour of the blank screen B or W put up, or -1 when the show is visible.
+    ///
+    /// #### Returns
+    ///
+    /// 0x000000, 0xffffff or -1
+    public int getBlank() {
+        return blank != null && blank.isVisible() ? blank.getStyle().getBgColor() : -1;
+    }
+
+    /// Whether the key help sheet shows, on the presenter display or over the show.
+    ///
+    /// #### Returns
+    ///
+    /// true while it shows
+    public boolean isKeyHelpShown() {
+        return presenterView != null ? presenterView.isHelpShown() : help != null && help.isVisible();
+    }
+
+    private void setKeyHelp(boolean on) {
+        if (presenterView != null) {
+            presenterView.setHelpShown(on);
+        } else if (help != null) {
+            help.setVisible(on);
+            help.getParent().repaint();
+        }
+    }
+
+    // the sheet '?' opens when there is no presenter display to open it on
+    private static Container keyHelp() {
+        Container p = new Container(com.codename1.ui.layouts.BoxLayout.y());
+        p.setName("presentHelp");
+        p.getAllStyles().setBgColor(0x202428);
+        p.getAllStyles().setBgTransparency(235);
+        p.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+        p.getAllStyles().setPadding(3, 3, 4, 4);
+        String[] rows = {"Keyboard Shortcuts", "Next: Right, Down, Space, Return",
+            "Previous: Left, Up, Delete", "First / last slide: Home / End",
+            "Go to slide: its number, then Return", "Black screen: B   White screen: W",
+            "Show or hide this list: ?", "End the show: Esc"};
+        for (String r : rows) {
+            com.codename1.ui.Label l = new com.codename1.ui.Label(r);
+            l.getAllStyles().setFgColor(0xffffff);
+            l.getAllStyles().setBgTransparency(0);
+            l.getAllStyles().setFont(com.codename1.ui.Font.createTrueTypeFont(
+                    com.codename1.ui.Font.NATIVE_MAIN_REGULAR, 4f));
+            p.add(l);
+        }
+        return p;
+    }
+
+    /// The keys Keynote's show has beyond moving: a slide number and Return jumps there, B
+    /// and W blank the screen black or white until any key, `?` shows the key list, R resets
+    /// the presenter's timer, S shows or hides the slide number, `+` and `-` size the notes.
+    /// Answers true for a key used here, so the show does not also act on it.
+    boolean key(int k) {
+        if (ended) {
+            return false;
+        }
+        if (isKeyHelpShown()) {
+            setKeyHelp(false);
+            return true;
+        }
+        if (k == '?') {
+            setKeyHelp(true);
+            return true;
+        }
+        if (k >= '0' && k <= '9') {
+            jumpDigits.append((char) k);
+            showJump();
+            return true;
+        }
+        if (jumpDigits.length() > 0) {
+            if (k == 10 || k == 13) {
+                int n = Integer.parseInt(jumpDigits.toString());
+                jumpDigits.setLength(0);
+                showJump();
+                int count = show.getPresentation().slides.size();
+                show.goTo(Math.max(0, Math.min(count, n) - 1));
+                return true;
+            }
+            if (k == 8 || k == 127) {
+                jumpDigits.setLength(jumpDigits.length() - 1);
+                showJump();
+                return true;
+            }
+            if (k == 27) {
+                jumpDigits.setLength(0);
+                showJump();
+                return true;
+            }
+        }
+        if (k == 'b' || k == 'B' || k == 'w' || k == 'W') {
+            int color = k == 'b' || k == 'B' ? 0x000000 : 0xffffff;
+            boolean on = getBlank() != color;
+            blank.getAllStyles().setBgColor(color);
+            blank.setVisible(on);
+            blank.getParent().repaint();
+            return true;
+        }
+        if (getBlank() >= 0) {
+            // any key brings the show back, and does nothing else
+            blank.setVisible(false);
+            blank.getParent().repaint();
+            return true;
+        }
+        if (presenterView != null) {
+            if (k == 'r' || k == 'R') {
+                presenterView.resetTimer();
+                return true;
+            }
+            if (k == 's' || k == 'S') {
+                PresenterSettings.setShown(PresenterSettings.COUNTER,
+                        !PresenterSettings.isShown(PresenterSettings.COUNTER));
+                presenterView.applySettings();
+                return true;
+            }
+            if (k == '+' || k == '=') {
+                presenterView.changeNotesSize(1);
+                return true;
+            }
+            if (k == '-' || k == '_') {
+                presenterView.changeNotesSize(-1);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void showJump() {
+        String d = jumpDigits.length() == 0 ? null : jumpDigits.toString();
+        if (presenterView != null) {
+            presenterView.setJump(d);
+        }
+        if (jumpLabel != null) {
+            jumpLabel.setVisible(d != null);
+            jumpLabel.setText(d == null ? " " : "Go to slide " + d);
+            jumpLabel.getParent().revalidateLater();
+        }
     }
 
     private void toggleNarration() {
@@ -360,7 +582,13 @@ public final class Presenting {
             ACTIVE[0] = null;
         }
         show.stopRecording();
+        if (presenterView != null) {
+            presenterView.detach();
+        }
         try {
+            if (audienceWindow != null) {
+                audienceWindow.setFullScreen(false);
+            }
             if (presenterWindow != null) {
                 presenterWindow.dispose();
             }

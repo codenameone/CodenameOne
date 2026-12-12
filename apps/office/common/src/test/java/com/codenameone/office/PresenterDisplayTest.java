@@ -1,0 +1,376 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office;
+
+import com.codename1.presentation.SlideView;
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codename1.ui.Button;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Desktop;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.Display;
+import com.codename1.ui.Window;
+import com.codenameone.office.edit.Presenting;
+import com.codenameone.office.model.OfficeFile;
+import com.codenameone.office.model.PartKind;
+import com.codenameone.office.edit.PresenterSettings;
+import com.codenameone.office.edit.PresenterView;
+import com.codenameone.office.edit.PresentingClock;
+import com.codenameone.office.ui.AppMenus;
+import com.codenameone.office.ui.OfficeScreensTest;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/// Playing a deck the way Keynote plays one: Play from the slide being edited and Play from
+/// Start from the first, the show covering the whole display, and the presenter display with
+/// its elements, its Customize panel remembered between shows, and the show's keys.
+///
+/// Before this Play went back to slide 1 on any deck with a recorded narration, the show was
+/// a window at the monitor's bounds that left the Mac menu bar showing, and the presenter's
+/// view was a painted side panel with nothing to customize and no keys beyond moving.
+@CodenameOneTest
+public class PresenterDisplayTest {
+    private static OfficeApp app;
+
+    @BeforeAll
+    public static void start() throws Exception {
+        OfficeScreensTest.installTheme();
+        UserInput.onEdt(() -> {
+            app = new OfficeApp();
+            app.init(null);
+            app.start();
+        });
+        UserInput.settle();
+    }
+
+    @AfterAll
+    public static void restore() throws Exception {
+        UserInput.onEdt(() -> com.codename1.ui.Toolbar.setGlobalToolbar(false));
+        OfficeScreensTest.restoreMode();
+    }
+
+    @AfterEach
+    public void leave() {
+        UserInput.onEdt(() -> {
+            if (Presenting.active() != null) {
+                Presenting.active().exit();
+            }
+            if (Display.getInstance().getCurrent() instanceof Dialog) {
+                ((Dialog) Display.getInstance().getCurrent()).dispose();
+            }
+            PresenterSettings.reset();
+        });
+        UserInput.settle();
+    }
+
+    private static SlideView openDeck(String name) throws Exception {
+        final String path = KeyFixture.write(name, "Presenter");
+        final String[] problem = new String[1];
+        UserInput.onEdt(() -> problem[0] = app.openPath(path));
+        UserInput.settle();
+        assertNull(problem[0], "the deck opens");
+        SlideView v = UserInput.byType(SlideView.class);
+        assertNotNull(v, "the slide editor is shown");
+        return v;
+    }
+
+    // a new deck of plain slides: the fixture deck's second slide holds a video clip, and a
+    // show on it needs a media player the headless container does not have
+    private static SlideView newDeck(String title, int slides) {
+        UserInput.onEdt(() -> app.open(null, new OfficeFile(PartKind.DECK, title)));
+        UserInput.settle();
+        for (int i = 1; i < slides; i++) {
+            assertTrue(AppMenus.of(Display.getInstance().getCurrent()).invoke("Slide/New Slide"));
+            UserInput.settle();
+        }
+        SlideView v = UserInput.byType(SlideView.class);
+        assertNotNull(v, "the slide editor is shown");
+        assertEquals(slides, v.getModel().getPresentation().slides.size());
+        return v;
+    }
+
+    // an offscreen picture of a component, beside the journey's, for judging against Keynote
+    private static void shot(Component c, String name) throws Exception {
+        String dir = System.getProperty("journey.out");
+        if (dir == null) {
+            return;
+        }
+        java.io.File out = new java.io.File(new java.io.File(dir).getParentFile(), "present2");
+        out.mkdirs();
+        final int[][] px = new int[1][];
+        final int w = Math.max(1, c.getWidth());
+        final int h = Math.max(1, c.getHeight());
+        UserInput.onEdt(() -> {
+            com.codename1.ui.Image img = com.codename1.ui.Image.createImage(w, h, 0xff000000);
+            c.paintComponent(img.getGraphics(), true);
+            px[0] = img.getRGB();
+        });
+        java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(w, h,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        b.setRGB(0, 0, w, h, px[0], 0, w);
+        javax.imageio.ImageIO.write(b, "png", new java.io.File(out, name + ".png"));
+    }
+
+    private static Component named(Container root, String name) {
+        for (int i = 0; i < root.getComponentCount(); i++) {
+            Component c = root.getComponentAt(i);
+            if (name.equals(c.getName())) {
+                return c;
+            }
+            if (c instanceof Container) {
+                Component f = named((Container) c, name);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void press(Component c) {
+        assertTrue(c instanceof Button, c + " is a button");
+        UserInput.onEdt(() -> {
+            ((Button) c).pressed();
+            ((Button) c).released();
+        });
+        UserInput.settle();
+    }
+
+    private static void key(Presenting p, int code) {
+        Window w = p.getAudienceWindow();
+        if (w != null) {
+            final int id = w.getWindowId();
+            UserInput.onEdt(() -> Desktop.getInstance().windowKeyPressed(id, code));
+            UserInput.sleep(20);
+            UserInput.onEdt(() -> Desktop.getInstance().windowKeyReleased(id, code));
+            UserInput.settle();
+        } else {
+            UserInput.key(code);
+        }
+    }
+
+    private static Presenting rehearse(SlideView v) {
+        UserInput.onEdt(() -> Presenting.start(v.getModel(), 0, true));
+        UserInput.settle();
+        Presenting p = Presenting.active();
+        assertNotNull(p, "the rehearsal runs");
+        return p;
+    }
+
+    @Test
+    public void playStartsAtTheSlideBeingEditedAndPlayFromStartAtTheFirst() throws Exception {
+        // the fixture deck has a recorded narration: that is what sent Play back to slide 1
+        SlideView v = openDeck("play-current.key");
+        UserInput.onEdt(() -> {
+            v.setSlideIndex(1);
+            // without its movie, which the headless container has no player for
+            v.selectAll();
+            v.deleteSelection();
+        });
+        UserInput.settle();
+        assertTrue(v.getModel().getPresentation().hasRecording(), "the narration is still there");
+        Component play = null;
+        for (Component c : UserInput.shown()) {
+            if ("slide.present".equals(c.getName())) {
+                play = c;
+            }
+        }
+        assertNotNull(play, "the toolbar has Play");
+        int[] at = UserInput.centre(play);
+        UserInput.click(at[0], at[1]);
+        UserInput.settle();
+        Presenting p = Presenting.active();
+        assertNotNull(p, "Play started the show");
+        assertEquals(1, p.getShow().getSlideIndex(), "Play starts on the slide being edited");
+        UserInput.onEdt(() -> p.exit());
+        UserInput.settle();
+
+        AppMenus menus = AppMenus.of(Display.getInstance().getCurrent());
+        assertTrue(menus.invoke("Slide/Play Slideshow"));
+        UserInput.settle();
+        assertEquals(1, Presenting.active().getShow().getSlideIndex(), "so does Slide > Play Slideshow");
+        UserInput.onEdt(() -> Presenting.active().exit());
+        UserInput.settle();
+
+        assertTrue(AppMenus.of(Display.getInstance().getCurrent()).invoke("Slide/Play from Start"));
+        UserInput.settle();
+        Presenting q = Presenting.active();
+        assertEquals(0, q.getShow().getSlideIndex(), "Play from Start starts on the first slide");
+        assertTrue(q.getShow().isPlayingRecording(), "and plays the narration recorded from there");
+    }
+
+    @Test
+    public void theShowCoversTheWholeDisplay() throws Exception {
+        SlideView v = newDeck("Full screen", 2);
+        UserInput.onEdt(() -> Presenting.start(v.getModel(), 1));
+        UserInput.settle();
+        Presenting p = Presenting.active();
+        Window w = p.getAudienceWindow();
+        assumeTrue(w != null, "a port with desktop windows");
+        assertTrue(w.isFullScreen(), "the show asks to cover the display, menu bar and Dock included");
+        UserInput.sleep(300);
+        UserInput.settle();
+        java.awt.Rectangle screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .getDefaultScreenDevice().getDefaultConfiguration().getBounds();
+        boolean covered = false;
+        for (java.awt.Window aw : java.awt.Window.getWindows()) {
+            if (aw.isShowing() && aw.getBounds().equals(screen)) {
+                covered = true;
+            }
+        }
+        assertTrue(covered, "a window covers the screen's whole bounds " + screen);
+        UserInput.onEdt(() -> p.exit());
+        UserInput.settle();
+        assertFalse(w.isFullScreen(), "leaving the show gives the display back");
+    }
+
+    @Test
+    public void theRehearsalShowsEveryPresenterElement() throws Exception {
+        SlideView v = openDeck("presenter-elements.key");
+        Presenting p = rehearse(v);
+        PresenterView pv = p.getPresenterView();
+        assertNotNull(pv, "a rehearsal shows the presenter display on the one screen");
+        assertTrue(p.isPresenterViewShown());
+        for (String n : new String[] {"presenterClock", "presenterTimer", "presenterCounter",
+            "presenterNext", "presenterNotes", "presenterReady", "presenterCustomize",
+            "presenterDivider", "presenterNotesBigger", "presenterNotesSmaller"}) {
+            Component c = named(pv, n);
+            assertNotNull(c, n + " is on the presenter display");
+            assertTrue(c.isVisible() && c.getWidth() > 0 && c.getHeight() > 0, n + " shows");
+        }
+        String[] h = pv.getHeaderTexts();
+        assertEquals("1 of 2", h[2], "the slide counter");
+        assertTrue(h[0].endsWith("AM") || h[0].endsWith("PM"), "the time of day: " + h[0]);
+        assertTrue(h[1].indexOf(':') > 0, "the elapsed timer: " + h[1]);
+        assertTrue(pv.isReady(), "ready to advance with no build playing");
+        shot(pv, "presenter-rehearse");
+        assertTrue(p.getShow().getParent() != null, "the current slide is the show itself");
+
+        long t0 = 1000000000000L;
+        UserInput.onEdt(() -> PresentingClock.set(pv, t0));
+        UserInput.onEdt(() -> pv.resetTimer());
+        UserInput.onEdt(() -> PresentingClock.set(pv, t0 + 65000));
+        assertEquals("1:05", pv.getHeaderTexts()[1], "elapsed time");
+    }
+
+    @Test
+    public void customizingThePresenterDisplayIsRemembered() throws Exception {
+        SlideView v = openDeck("presenter-custom.key");
+        Presenting p = rehearse(v);
+        final PresenterView pv = p.getPresenterView();
+        press((Button) named(pv, "presenterCustomize"));
+        assertTrue(pv.isOptionsShown(), "Customize opens the options");
+        shot(pv, "presenter-customize");
+        press((Button) named(pv, "presenterOption.clock"));
+        assertFalse(PresenterSettings.isShown(PresenterSettings.CLOCK), "the clock is turned off");
+        assertFalse(named(pv, "presenterClock").isVisible(), "and leaves the display");
+        press((Button) named(pv, "presenterOption.nextProminent"));
+        assertTrue(PresenterSettings.isNextProminent(), "the next slide is the large one");
+        press((Button) named(pv, "presenterOption.countdown"));
+        assertTrue(PresenterSettings.isCountdown());
+        press((Button) named(pv, "presenterNotesBigger"));
+        int notes = PresenterSettings.getNotesSize();
+        assertEquals(5, notes, "the notes grow a step");
+        press((Button) named(pv, "presenterOptionsDone"));
+        assertFalse(pv.isOptionsShown());
+        UserInput.settle();
+        Component next = named(pv, "presenterNext");
+        Component divider = named(pv, "presenterDivider");
+        assertTrue(next.getWidth() > divider.getX() - next.getX() - 2, "the next slide fills the large pane");
+        final Component body = divider.getParent();
+        UserInput.onEdt(() -> PresentingClock.dragDivider(pv, body.getAbsoluteX() + body.getWidth() / 2));
+        UserInput.settle();
+        assertEquals(500, PresenterSettings.getDivider(), "the divider moved to the middle");
+        UserInput.onEdt(() -> p.exit());
+        UserInput.settle();
+
+        Presenting again = rehearse(v);
+        PresenterView pv2 = again.getPresenterView();
+        UserInput.settle();
+        assertFalse(named(pv2, "presenterClock").isVisible(), "the next show remembers the clock is off");
+        assertTrue(pv2.getHeaderTexts()[1].endsWith("left"), "and that the timer counts down");
+        shot(pv2, "presenter-customized");
+        Component d2 = named(pv2, "presenterDivider");
+        Component b2 = d2.getParent();
+        int expected = b2.getWidth() / 2;
+        assertTrue(Math.abs(d2.getX() - expected) <= 2, "and where the divider was: " + d2.getX()
+                + " vs " + expected);
+        Button clockOption = (Button) named(pv2, "presenterOption.clock");
+        assertFalse(((com.codename1.ui.CheckBox) clockOption).isSelected(), "the options say so too");
+    }
+
+    @Test
+    public void theShowsKeysJumpBlankAndHelp() throws Exception {
+        SlideView v = newDeck("Keys", 3);
+        UserInput.onEdt(() -> Presenting.start(v.getModel(), 1));
+        UserInput.settle();
+        Presenting p = Presenting.active();
+        assertEquals(1, p.getShow().getSlideIndex());
+        key(p, '1');
+        key(p, 10);
+        assertEquals(0, p.getShow().getSlideIndex(), "1 and Return go to slide 1");
+        key(p, '2');
+        key(p, 10);
+        assertEquals(1, p.getShow().getSlideIndex(), "2 and Return go to slide 2");
+        key(p, 'b');
+        assertEquals(0x000000, p.getBlank(), "B blacks the screen");
+        key(p, ' ');
+        assertEquals(-1, p.getBlank(), "any key brings it back");
+        assertEquals(1, p.getShow().getSlideIndex(), "without also moving the show");
+        key(p, 'w');
+        assertEquals(0xffffff, p.getBlank(), "W whites it");
+        key(p, 'w');
+        assertEquals(-1, p.getBlank(), "and W again brings it back");
+        key(p, '?');
+        assertTrue(p.isKeyHelpShown(), "? shows the keyboard shortcuts");
+        key(p, 27);
+        assertFalse(p.isKeyHelpShown(), "Escape closes them");
+        assertFalse(p.isEnded(), "without ending the show");
+        key(p, 'x');
+        assertEquals(1, p.getShow().getSlideIndex(), "a key the show does not know does nothing");
+        key(p, 27);
+        assertTrue(p.isEnded(), "Escape then ends it");
+
+        Presenting r = rehearse(v);
+        PresenterView pv = r.getPresenterView();
+        int size = PresenterSettings.getNotesSize();
+        key(r, '+');
+        assertEquals(size + 1, PresenterSettings.getNotesSize(), "+ enlarges the notes");
+        key(r, 's');
+        assertFalse(PresenterSettings.isShown(PresenterSettings.COUNTER), "S hides the slide number");
+        assertFalse(named(pv, "presenterCounter").isVisible());
+        key(r, '?');
+        assertTrue(pv.isHelpShown(), "the presenter display has the key sheet too");
+        shot(pv, "presenter-keys");
+    }
+}
