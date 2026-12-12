@@ -215,8 +215,10 @@ public class SceneView extends RenderView {
         Scene sc = scene.get();
         SceneCamera cam = camera.get();
         OrbitControls orbit = controls.get();
-        if (orbit != null) {
-            if (cam != null && orbit.getObject() != cam) { // NOPMD CompareObjectsWithEquals - identity is the intent
+        // no camera, no orbiting: a pending drag must not move a camera the
+        // view no longer shows
+        if (orbit != null && cam != null) {
+            if (orbit.getObject() != cam) { // NOPMD CompareObjectsWithEquals - identity is the intent
                 orbit.setObject(cam);
             }
             orbit.update();
@@ -224,7 +226,9 @@ public class SceneView extends RenderView {
         Controls[] extra = extraControls.get();
         if (extra.length > 0) {
             long now = System.currentTimeMillis();
-            float delta = lastControlsUpdate == 0L ? 1f / 60f : Math.min(0.1f, (now - lastControlsUpdate) / 1000f);
+            // wall clock: the only clock both CLDC and the device runtime
+            // have; a backwards step is clamped to zero below
+            float delta = lastControlsUpdate == 0L ? 1f / 60f : Math.max(0f, Math.min(0.1f, (now - lastControlsUpdate) / 1000f));
             lastControlsUpdate = now;
             for (int i = 0; i < extra.length; i++) { // NOPMD ForLoopCanBeForeach - per-frame loop
                 extra[i].update(delta);
@@ -272,7 +276,10 @@ public class SceneView extends RenderView {
         public void onDispose(GraphicsDevice device) {
             start = -1;
             renderer.dispose(device);
-            BufferGeometry.deviceDisposed(device);
+            if (device != null) {
+                // a lost context has nothing left to free
+                BufferGeometry.deviceDisposed(device);
+            }
         }
     }
 }

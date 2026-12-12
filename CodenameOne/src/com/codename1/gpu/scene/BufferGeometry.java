@@ -147,6 +147,12 @@ public class BufferGeometry {
         return setNeedsUpdate();
     }
 
+    // false for an indexed geometry whose index is empty (a shape with no
+    // outline): there is nothing to draw and no index buffer to make
+    boolean hasFaces() {
+        return index == null || index.length > 0;
+    }
+
     /// The positions array.
     ///
     /// #### Returns

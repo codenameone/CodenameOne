@@ -175,7 +175,8 @@ public class SceneRenderer {
             if (o instanceof MeshNode) {
                 MeshNode m = (MeshNode) o;
                 if (m.geometry != null && m.material != null && m.material.visible
-                        && m.geometry.getVertexCount() > 0 && camera.layers.test(m.layers)
+                        && m.geometry.getVertexCount() > 0 && m.geometry.hasFaces()
+                        && camera.layers.test(m.layers)
                         && (!m.frustumCulled || m instanceof InstancedMesh || inFrustum(m, camera))) {
                     if (m.material.isBlended()) {
                         blended.add(m);
@@ -312,7 +313,11 @@ public class SceneRenderer {
     public void dispose(GraphicsDevice device) {
         restoreUserMap();
         if (bakedMap != null) {
-            device.dispose(bakedMap);
+            // null when the context was already lost; the cache is dropped
+            // either way so the next device bakes its own
+            if (device != null) {
+                device.dispose(bakedMap);
+            }
             bakedMap = null;
             bakedImage = null;
         }
@@ -383,6 +388,7 @@ public class SceneRenderer {
                 SceneLight l = lights.get(i);
                 boolean local = l instanceof PointLight || l instanceof DirectionalLight;
                 if (local && l != key && !l.localLightAdded && l.intensity > 0f // NOPMD CompareObjectsWithEquals - identity is the intent
+                        && acceptable(l)
                         && (best == null || l.intensity > best.intensity)) {
                     best = l;
                 }
@@ -396,6 +402,21 @@ public class SceneRenderer {
         for (int i = 0; i < lights.size(); i++) { // NOPMD ForLoopCanBeForeach - per-frame loop; an iterator would allocate
             lights.get(i).localLightAdded = false;
         }
+    }
+
+    // what the environment would reject, ruled out before ranking: a
+    // spotlight at its own target, a directional light at its target
+    private boolean acceptable(SceneLight l) {
+        Vector3 t;
+        if (l instanceof SpotLight) {
+            t = ((SpotLight) l).target;
+        } else if (l instanceof DirectionalLight) {
+            t = ((DirectionalLight) l).target;
+        } else {
+            return true;
+        }
+        l.getWorldPosition(tmp);
+        return tmp.x != t.x || tmp.y != t.y || tmp.z != t.z;
     }
 
     private void addLocalLight(Environment env, SceneLight l) {

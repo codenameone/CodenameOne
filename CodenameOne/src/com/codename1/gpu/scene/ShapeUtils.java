@@ -155,7 +155,11 @@ public final class ShapeUtils {
             float dx = xs[v] - xs[h];
             float dy = ys[v] - ys[h];
             float d = dx * dx + dy * dy;
-            if (d >= bestD || crosses(poly, h, v, xs, ys) || crosses(hole, h, v, xs, ys)) {
+            if (d >= bestD || crosses(poly, h, v, xs, ys) || crosses(hole, h, v, xs, ys)
+                    || touchesOther(poly, h, v, xs, ys) || touchesOther(hole, h, v, xs, ys)
+                    || insideRing(hole, (xs[h] + xs[v]) * 0.5f, (ys[h] + ys[v]) * 0.5f, xs, ys)) {
+                // the bridge must leave the hole into the fill, never run
+                // through the hole or graze another corner on its way
                 continue;
             }
             boolean blocked = false;
@@ -193,6 +197,38 @@ public final class ShapeUtils {
             out.add(poly.get(i));
         }
         return out;
+    }
+
+    // whether a vertex of the ring other than a or b lies on segment a-b
+    private static boolean touchesOther(List<Integer> r, int a, int b, float[] xs, float[] ys) {
+        for (int i = 0; i < r.size(); i++) {
+            int p = r.get(i);
+            if (same(p, a, xs, ys) || same(p, b, xs, ys)) {
+                continue;
+            }
+            if (cross(xs[a], ys[a], xs[b], ys[b], xs[p], ys[p]) == 0f
+                    && xs[p] >= Math.min(xs[a], xs[b]) && xs[p] <= Math.max(xs[a], xs[b])
+                    && ys[p] >= Math.min(ys[a], ys[b]) && ys[p] <= Math.max(ys[a], ys[b])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // even-odd point in polygon
+    private static boolean insideRing(List<Integer> r, float x, float y, float[] xs, float[] ys) {
+        boolean in = false;
+        int n = r.size();
+        for (int i = 0, j = n - 1; i < n; j = i++) {
+            float xi = xs[r.get(i)];
+            float yi = ys[r.get(i)];
+            float xj = xs[r.get(j)];
+            float yj = ys[r.get(j)];
+            if (yi > y != yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) {
+                in = !in;
+            }
+        }
+        return in;
     }
 
     // whether segment a-b properly crosses an edge of the ring that does not

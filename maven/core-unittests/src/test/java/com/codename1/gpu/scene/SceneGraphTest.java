@@ -420,4 +420,30 @@ class SceneGraphTest {
         holes.add(h);
         assertEquals(0, ShapeUtils.triangulateShape(new ArrayList<Vector2>(), holes).size());
     }
+
+    @Test
+    void holeBridgeNeverRunsThroughTheHole() {
+        java.util.List<Vector2> out = new ArrayList<Vector2>();
+        out.add(new Vector2(0, 0));
+        out.add(new Vector2(8, 0));
+        out.add(new Vector2(8, 8));
+        out.add(new Vector2(0, 8));
+        java.util.List<Vector2> hole = new ArrayList<Vector2>();
+        hole.add(new Vector2(1, 1));
+        hole.add(new Vector2(1, 2));
+        hole.add(new Vector2(2, 2));
+        hole.add(new Vector2(2, 1));
+        java.util.List<java.util.List<Vector2>> holes = new ArrayList<java.util.List<Vector2>>();
+        holes.add(hole);
+        java.util.List<Vector2> all = new ArrayList<Vector2>(out);
+        all.addAll(hole);
+        double area = 0;
+        for (int[] f : ShapeUtils.triangulateShape(out, holes)) {
+            Vector2 a = all.get(f[0]);
+            Vector2 b = all.get(f[1]);
+            Vector2 c = all.get(f[2]);
+            area += Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+        }
+        assertEquals(63.0, area, 1e-3);
+    }
 }
