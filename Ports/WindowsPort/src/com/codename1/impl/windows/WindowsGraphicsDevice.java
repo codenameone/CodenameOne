@@ -336,6 +336,10 @@ class WindowsGraphicsDevice extends GraphicsDevice {
         for (int i = o + n; i < UNIFORM_FLOATS; i++) {
             uniforms[i] = 0.0f;
         }
+        // a built-in material's point and spot lights ride in the same slots
+        if (sm == null && getEnvironment().getLocalLightCount() > 0) {
+            getEnvironment().packLocalLights(uniforms, o);
+        }
         if (!material.isSkinned()) {
             return UNIFORM_FLOATS;
         }
