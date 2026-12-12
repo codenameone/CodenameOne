@@ -131,3 +131,19 @@ record-venue needs the Class of a Java class the snippet defines
 repository-unit-of-work needs the Class of a Java class the snippet defines
 desktop-windows-java-013 needs the Class of a Java class the snippet defines
 monetization-java-005 uses a Java synchronized block, which Python has no form of
+authentication-and-identity-java-003 implements a multi-method Java interface
+firestore-listen implements a multi-method Java interface
+grid-formatter implements a multi-method Java interface
+grid-renderer implements a multi-method Java interface
+grid-editor implements a multi-method Java interface
+commerce-paywall implements a multi-method Java interface
+grid-tree implements a multi-method Java interface
+grid-aggregate subclasses a Java class
+grid-million subclasses a Java class
+grid-renderer-use subclasses a Java class
+grid-sheet-resource needs the Class of a Java class the snippet defines
+grid-formatter-use uses Java classes declared in a Java-only snippet
+grid-group uses Java classes declared in a Java-only snippet
+grid-editing uses Java classes declared in a Java-only snippet
+grid-million-use uses Java classes declared in a Java-only snippet
+grid-tree-use uses Java classes declared in a Java-only snippet
