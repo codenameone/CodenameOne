@@ -18,3 +18,9 @@ Desktop-Windows.asciidoc
 Authentication-And-Identity.asciidoc
 Data-Grid.asciidoc
 Commerce.asciidoc
+Game-Development.asciidoc
+Platformer-Games.asciidoc
+Maps.asciidoc
+App-Shield.asciidoc
+Accessibility-Semantics.asciidoc
+Node-Graphs.asciidoc
