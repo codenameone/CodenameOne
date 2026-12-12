@@ -208,3 +208,47 @@ process-version fills a Java byte array in place
 python-interop-java-001 shows the Java side of Java-Python interop
 python-interop-java-002 shows the Java side of Java-Python interop
 python-interop-java-003 shows the Java side of Java-Python interop
+3d-graphics-java-007 subclasses a Java class
+advertising-java-004 subclasses a Java class
+advertising-java-006 subclasses a Java class
+bluetooth-java-004 subclasses a Java class
+call-management-java-001 subclasses a Java class
+crash-protection-java-001 subclasses a Java class
+deep-links-routing-java-001 subclasses a Java class
+deep-links-routing-java-002 subclasses a Java class
+game-builder-java-002 subclasses a Java class
+game-builder-java-003 subclasses a Java class
+in-car-experiences-java-001 subclasses a Java class
+in-car-experiences-java-004 subclasses a Java class
+index-java-001 subclasses a Java class
+index-java-002 subclasses a Java class
+lifecycle-on-ready subclasses a Java class
+kanban-veto subclasses a Java class
+app-review-java-003 implements a multi-method Java interface
+call-management-java-004 implements a multi-method Java interface
+health-java-008 implements a multi-method Java interface
+backend-discovery implements a multi-method Java interface
+annotation-component-binding-java-001 declares annotated Java classes
+annotation-component-binding-java-002 declares annotated Java classes
+annotation-component-binding-java-003 declares annotated Java classes
+annotation-json-xml-mapping-java-001 declares annotated Java classes
+annotation-json-xml-mapping-java-002 declares annotated Java classes
+annotation-json-xml-mapping-java-003 declares annotated Java classes
+settings-annotations declares annotated Java classes
+buildHintAnnotations declares annotated Java classes
+app-intents-java-001 declares annotated Java classes
+app-intents-java-002 declares annotated Java classes
+app-intents-java-003 declares annotated Java classes
+cli-command declares Java classes of its own
+cli-converter declares Java classes of its own
+cli-group declares Java classes of its own
+appArg declares Java classes of its own
+health-java-006 declares Java classes of its own
+apple-wallet-extension-java-001 declares Java classes of its own
+3d-graphics-java-005 needs a Java Class object
+game-builder-java-001 needs a Java Class object
+clockTimeline uses API outside the client class path (backend or JDK-only)
+cli-console-output uses API outside the client class path (backend or JDK-only)
+cli-console-prompts uses API outside the client class path (backend or JDK-only)
+publishLocal reads fields of a Java class the surrounding example declares
+publishRemote reads fields of a Java class the surrounding example declares

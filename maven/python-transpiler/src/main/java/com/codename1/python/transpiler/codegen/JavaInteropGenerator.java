@@ -155,6 +155,37 @@ public final class JavaInteropGenerator {
         return null;
     }
 
+    /// Cases per generated dispatch method. A `switch` over every imported
+    /// member in one method passed the JVM's 64 KB limit on a method's code
+    /// once a program used enough of the API (the developer guide's twins, all
+    /// together); past this many cases the switch continues in a chained
+    /// method, as `getStatic` does for a class's constants.
+    static final int DISPATCH_CHUNK = 256;
+
+    /// Writes `signature` as a switch on `key` over `cases` (label, body
+    /// statements ending in a return), split every DISPATCH_CHUNK cases into
+    /// private methods that fall through to the next one. `args` passes the
+    /// signature's parameters on to a continuation.
+    static void dispatch(StringBuilder out, String signature, String key, String args, List<String[]> cases,
+            String fallback) {
+        String head = signature.substring(0, signature.indexOf('(')).trim();
+        String name = head.substring(head.lastIndexOf(' ') + 1);
+        String params = signature.substring(signature.indexOf('('));
+        String ret = head.substring(0, head.lastIndexOf(' '));
+        ret = ret.substring(ret.lastIndexOf(' ') + 1);
+        int chunks = Math.max(1, (cases.size() + DISPATCH_CHUNK - 1) / DISPATCH_CHUNK);
+        for (int k = 0; k < chunks; k++) {
+            out.append("    ").append(k == 0 ? signature : "private static " + ret + " " + name + "$" + k + params)
+                    .append(" {\n        switch (").append(key).append(") {\n");
+            int end = Math.min(cases.size(), (k + 1) * DISPATCH_CHUNK);
+            for (String[] c : cases.subList(k * DISPATCH_CHUNK, end)) {
+                out.append("            case ").append(c[0]).append(":\n                ").append(c[1]).append("\n");
+            }
+            out.append("            default: return ")
+                    .append(k + 1 < chunks ? name + "$" + (k + 1) + "(" + args + ")" : fallback).append(";\n        }\n    }\n\n");
+        }
+    }
+
     private void collect(Map<String, Node.Module> trees) {
         for (Map.Entry<String, Node.Module> e : trees.entrySet()) {
             for (Node n : all(e.getValue())) {
@@ -901,26 +932,21 @@ public final class JavaInteropGenerator {
             }
         }
         body.append("            default: return null;\n        }\n    }\n\n").append(fieldGetters);
-        body.append("    @Override\n    public boolean hasStatic(int cls, String name) {\n");
-        body.append("        switch (cls) {\n");
-        for (Map.Entry<Integer, Map<String, List<Member>>> e : staticMethods.entrySet()) {
-            body.append("            case ").append(e.getKey()).append(":\n                switch (name) {\n");
-            for (String n : e.getValue().keySet()) {
-                body.append("                    case ").append(q(n)).append(":\n");
-            }
-            body.append("                        return true;\n                    default: return false;\n                }\n");
-        }
-        body.append("            default: return false;\n        }\n    }\n\n");
-        body.append("    @Override\n    public Object callStatic(int cls, String name, Object[] args) {\n");
+        List<String[]> hasStaticCases = new ArrayList<String[]>();
+        List<String[]> callStaticCases = new ArrayList<String[]>();
+        StringBuilder perClass = new StringBuilder();
         int sid = 0;
         StringBuilder statics = new StringBuilder();
-        body.append("        switch (cls) {\n");
         for (Map.Entry<Integer, Map<String, List<Member>>> e : staticMethods.entrySet()) {
             String c = javaType("L" + ids.get(e.getKey()) + ";");
-            body.append("            case ").append(e.getKey()).append(":\n                switch (name) {\n");
+            List<String[]> has = new ArrayList<String[]>();
+            List<String[]> call = new ArrayList<String[]>();
+            hasStaticCases.add(new String[] {String.valueOf(e.getKey()), "return hasStatic" + e.getKey() + "_(name);"});
+            callStaticCases.add(new String[] {String.valueOf(e.getKey()), "return callStatic" + e.getKey() + "_(name, args);"});
             for (Map.Entry<String, List<Member>> me : e.getValue().entrySet()) {
                 String fn = "static" + (sid++);
-                body.append("                    case ").append(q(me.getKey())).append(": return ").append(fn).append("(args);\n");
+                has.add(new String[] {q(me.getKey()), "return true;"});
+                call.add(new String[] {q(me.getKey()), "return " + fn + "(args);"});
                 statics.append("    @SuppressWarnings({\"rawtypes\", \"unchecked\"})\n");
                 statics.append("    private static Object ").append(fn).append("(Object[] args) {\n");
                 tryOpen(statics);
@@ -930,46 +956,46 @@ public final class JavaInteropGenerator {
                         .append(", ").append(q(me.getKey())).append(", args, ")
                         .append(q(signatures(me.getValue(), me.getKey()))).append(");\n    }\n\n");
             }
-            body.append("                    default: return null;\n                }\n");
+            dispatch(perClass, "private static boolean hasStatic" + e.getKey() + "_(String name)", "name", "name", has, "false");
+            dispatch(perClass, "private static Object callStatic" + e.getKey() + "_(String name, Object[] args)", "name",
+                    "name, args", call, "null");
         }
-        body.append("            default: return null;\n        }\n    }\n\n").append(statics);
+        dispatch(body, "@Override\n    public boolean hasStatic(int cls, String name)", "cls", "cls, name", hasStaticCases, "false");
+        dispatch(body, "@Override\n    public Object callStatic(int cls, String name, Object[] args)", "cls", "cls, name, args",
+                callStaticCases, "null");
+        body.append(perClass).append(statics);
 
         // instance members
-        body.append("    @Override\n    public Object getField(Object target, String name) {\n");
-        body.append("        switch (name) {\n");
+        List<String[]> fieldCases = new ArrayList<String[]>();
         for (Map.Entry<String, Map<String, Member>> e : instanceFields.entrySet()) {
-            body.append("            case ").append(q(e.getKey())).append(":\n");
+            StringBuilder c = new StringBuilder();
             for (Map.Entry<String, Member> ce : e.getValue().entrySet()) {
                 String t = javaType("L" + ce.getKey() + ";");
-                body.append("                if (target instanceof ").append(t).append(") {\n");
-                body.append("                    return ").append(toPy(ce.getValue().desc, "((" + t + ") target)." + e.getKey()))
-                        .append(";\n                }\n");
+                c.append("if (target instanceof ").append(t).append(") {\n                    return ")
+                        .append(toPy(ce.getValue().desc, "((" + t + ") target)." + e.getKey()))
+                        .append(";\n                }\n                ");
             }
-            body.append("                return null;\n");
+            c.append("return null;");
+            fieldCases.add(new String[] {q(e.getKey()), c.toString()});
         }
-        body.append("            default: return null;\n        }\n    }\n\n");
-        body.append("    @Override\n    public boolean hasMethod(Object target, String name) {\n");
-        body.append("        switch (name) {\n");
-        for (Map.Entry<String, Map<String, List<Member>>> e : instanceMethods.entrySet()) {
-            body.append("            case ").append(q(e.getKey())).append(":\n                return ");
-            boolean first = true;
-            for (String c : e.getValue().keySet()) {
-                if (!first) {
-                    body.append("\n                        || ");
-                }
-                first = false;
-                body.append("target instanceof ").append(javaType("L" + c + ";"));
-            }
-            body.append(";\n");
-        }
-        body.append("            default: return false;\n        }\n    }\n\n");
-        body.append("    @Override\n    public Object invoke(Object target, String name, Object[] args) {\n");
-        body.append("        switch (name) {\n");
+        dispatch(body, "@Override\n    public Object getField(Object target, String name)", "name", "target, name", fieldCases, "null");
+        List<String[]> hasMethodCases = new ArrayList<String[]>();
+        List<String[]> invokeCases = new ArrayList<String[]>();
         int iid = 0;
         StringBuilder invokers = new StringBuilder();
         for (Map.Entry<String, Map<String, List<Member>>> e : instanceMethods.entrySet()) {
+            StringBuilder h = new StringBuilder("return ");
+            boolean first = true;
+            for (String c : e.getValue().keySet()) {
+                if (!first) {
+                    h.append("\n                        || ");
+                }
+                first = false;
+                h.append("target instanceof ").append(javaType("L" + c + ";"));
+            }
+            hasMethodCases.add(new String[] {q(e.getKey()), h.append(";").toString()});
             String fn = "invoke" + (iid++);
-            body.append("            case ").append(q(e.getKey())).append(": return ").append(fn).append("(target, args);\n");
+            invokeCases.add(new String[] {q(e.getKey()), "return " + fn + "(target, args);"});
             invokers.append("    @SuppressWarnings({\"rawtypes\", \"unchecked\"})\n");
             invokers.append("    private static Object ").append(fn).append("(Object target, Object[] args) {\n");
             tryOpen(invokers);
@@ -985,15 +1011,18 @@ public final class JavaInteropGenerator {
             invokers.append("        throw ").append(JB).append(".noOverload(target.getClass().getName(), ")
                     .append(q(e.getKey())).append(", args, ").append(q(signatures(all, e.getKey()))).append(");\n    }\n\n");
         }
-        body.append("            default: return null;\n        }\n    }\n\n").append(invokers);
+        dispatch(body, "@Override\n    public boolean hasMethod(Object target, String name)", "name", "target, name",
+                hasMethodCases, "false");
+        dispatch(body, "@Override\n    public Object invoke(Object target, String name, Object[] args)", "name",
+                "target, name, args", invokeCases, "null");
+        body.append(invokers);
 
-        body.append("    @Override\n    public boolean isInstance(int cls, Object value) {\n");
-        body.append("        switch (cls) {\n");
+        List<String[]> instanceCases = new ArrayList<String[]>();
         for (String c : ids) {
-            body.append("            case ").append(imported.get(c)).append(": return value instanceof ")
-                    .append(javaType("L" + c + ";")).append(";\n");
+            instanceCases.add(new String[] {String.valueOf(imported.get(c)),
+                    "return value instanceof " + javaType("L" + c + ";") + ";"});
         }
-        body.append("            default: return false;\n        }\n    }\n\n");
+        dispatch(body, "@Override\n    public boolean isInstance(int cls, Object value)", "cls", "cls, value", instanceCases, "false");
         body.append("    @Override\n    public String className(int cls) {\n        return NAMES[cls];\n    }\n\n");
 
         StringBuilder sb = new StringBuilder();

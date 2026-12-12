@@ -20,7 +20,7 @@ for j in "$CORE" "$RUNTIME" "$TRANSPILER"; do
 done
 SNIPPETS="${ROOT}/docs/demos/common/src/main/python/developer_guide/snippets"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/cn1-python-twins.XXXXXX")"
-trap 'rm -rf "$WORK"' EXIT
+trap '[ -n "${KEEP_WORK:-}" ] || rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/src/developer_guide/snippets" "$WORK/java" "$WORK/classes"
 touch "$WORK/src/developer_guide/__init__.py"
 if [ $# -gt 0 ]; then
