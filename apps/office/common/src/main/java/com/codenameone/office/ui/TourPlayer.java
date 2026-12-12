@@ -377,7 +377,8 @@ public final class TourPlayer {
         Tour.Step s = tour.getSteps().get(pending);
         if (!pendingPrepared) {
             if (form.getAnimationManager() != null && form.getAnimationManager().isAnimating()
-                    && ++pendingTries < PENDING_TICKS) {
+                    && pendingTries + 1 < PENDING_TICKS) {
+                pendingTries++;
                 return;
             }
             pendingPrepared = true;
@@ -392,7 +393,8 @@ public final class TourPlayer {
             showFound(i, c);
             return;
         }
-        if (++pendingTries >= PENDING_TICKS) {
+        pendingTries++;
+        if (pendingTries >= PENDING_TICKS) {
             int i = pending + pendingDir;
             pending = -1;
             skipped++;
@@ -542,7 +544,7 @@ public final class TourPlayer {
         }
         int[] a = arrow(callout.getAbsoluteX() + ox, callout.getAbsoluteY() + oy, callout.getWidth(),
                 callout.getHeight(), hole, CN.convertToPixels(1.5f), CN.convertToPixels(2.5f));
-        if (a == null) {
+        if (a.length == 0) {
             return;
         }
         g.setColor(callout.getStyle().getBgColor());
@@ -562,11 +564,11 @@ public final class TourPlayer {
     ///
     /// #### Returns
     ///
-    /// the triangle, or null when the callout overlaps the hole and has no edge facing it
+    /// the triangle, or an empty array when the callout overlaps the hole and has no edge facing it
     public static int[] arrow(int x, int y, int w, int h, int[] hole, int depth, int width) {
         int margin = width / 2 + depth;
         if (w < 2 * margin) {
-            return null;
+            return new int[0];
         }
         int cx = Math.max(x + margin, Math.min(x + w - margin, hole[0] + hole[2] / 2));
         int half = width / 2;
@@ -579,7 +581,7 @@ public final class TourPlayer {
             int tip = Math.min(hole[1], y + h + depth);
             return new int[] {cx - half, y + h - 1, cx + half, y + h - 1, cx, tip};
         }
-        return null;
+        return new int[0];
     }
 
     // the four corners outside a rounded rectangle of radius r, each as the corner and the two

@@ -198,7 +198,7 @@ public final class TopBarCommands {
         icons.setName("customize.iconOnly");
         show.add(both);
         show.add(icons);
-        boolean iconOnly = com.codename1.io.Preferences.get(
+        boolean iconOnly = Preferences.get(
                 com.codenameone.office.commands.CommandBar.PREF_ICON_ONLY, false);
         both.setSelected(!iconOnly);
         icons.setSelected(iconOnly);
@@ -206,7 +206,7 @@ public final class TopBarCommands {
         Button done = new Button("Done");
         done.addActionListener(e -> {
             save(kind, order);
-            com.codename1.io.Preferences.set(com.codenameone.office.commands.CommandBar.PREF_ICON_ONLY,
+            Preferences.set(com.codenameone.office.commands.CommandBar.PREF_ICON_ONLY,
                     icons.isSelected());
             // every bar of the window reads the choice again
             set.fireChanged();

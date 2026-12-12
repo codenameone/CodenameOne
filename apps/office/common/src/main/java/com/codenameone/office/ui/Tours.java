@@ -145,7 +145,7 @@ public final class Tours {
                 deckPanels(t, form, bar);
                 break;
             case DRAWING:
-                drawingPanels(t, form, bar);
+                drawingPanels(t, bar);
                 break;
             default:
                 docPanels(t, form, bar);
@@ -285,7 +285,7 @@ public final class Tours {
                         "Show the layers list and the selection's properties beside the canvas.");
     }
 
-    private static void drawingPanels(Tour t, Form form, CommandBar bar) {
+    private static void drawingPanels(Tour t, CommandBar bar) {
         t.step("align", "art.alignLeft", "Align and distribute",
                 "Line the selected shapes up, or space them evenly.")
                 .prepare(section(bar, "Arrange"))

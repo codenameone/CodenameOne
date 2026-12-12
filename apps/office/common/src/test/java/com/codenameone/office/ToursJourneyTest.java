@@ -341,7 +341,7 @@ public class ToursJourneyTest {
         int[] a = TourPlayer.arrow(callout.getAbsoluteX(), callout.getAbsoluteY(), callout.getWidth(),
                 callout.getHeight(), new int[] {hx, hy, target.getWidth() + 2 * pad, target.getHeight() + 2 * pad},
                 Display.getInstance().convertToPixels(1.5f), Display.getInstance().convertToPixels(2.5f));
-        assertNotNull(a, "the callout faces its target");
+        assertTrue(a.length == 6, "the callout faces its target");
         int ay = (a[1] + a[5]) / 2;
         int bg = callout.getStyle().getBgColor() & 0xffffff;
         assertEquals(Integer.toHexString(bg), Integer.toHexString(px[ay * w + a[4]] & 0xffffff),

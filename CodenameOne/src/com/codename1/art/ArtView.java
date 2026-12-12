@@ -498,7 +498,7 @@ public class ArtView extends Component implements ArtListener {
         ArtDocument d = model.getDocument();
         double nx = wheelPan(panX, dx, getWidth(), d.getWidth() * zoom);
         double ny = wheelPan(panY, dy, getHeight(), d.getHeight() * zoom);
-        if (nx == panX && ny == panY) {
+        if (Double.compare(nx, panX) == 0 && Double.compare(ny, panY) == 0) {
             return false;
         }
         panX = nx;
