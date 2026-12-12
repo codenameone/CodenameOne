@@ -201,8 +201,7 @@ public final class ShapeUtils {
 
     // whether a vertex of the ring other than a or b lies on segment a-b
     private static boolean touchesOther(List<Integer> r, int a, int b, float[] xs, float[] ys) {
-        for (int i = 0; i < r.size(); i++) {
-            int p = r.get(i);
+        for (int p : r) {
             if (same(p, a, xs, ys) || same(p, b, xs, ys)) {
                 continue;
             }
