@@ -177,6 +177,16 @@ public abstract class JavaBridge {
         return v instanceof PyList || v instanceof PyTuple;
     }
 
+    /// The length of a list or tuple ([#isSequence] must hold).
+    public static int seqLen(Object v) {
+        return v instanceof PyList ? ((PyList) v).size() : ((PyTuple) v).size();
+    }
+
+    /// Element `i` of a list or tuple ([#isSequence] must hold).
+    public static Object seqItem(Object v, int i) {
+        return v instanceof PyList ? ((PyList) v).get(i) : ((PyTuple) v).get(i);
+    }
+
     /// A Java exception thrown into Python code, as a `RuntimeError` naming
     /// the Java class and message.
     public static PyException javaError(Exception e) {

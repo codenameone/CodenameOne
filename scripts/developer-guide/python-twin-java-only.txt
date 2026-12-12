@@ -35,3 +35,5 @@ the-components-of-codename-one-java-184 implements a multi-method Java interface
 the-components-of-codename-one-java-189 implements a multi-method Java interface
 the-components-of-codename-one-java-170 declares a Java interface
 the-components-of-codename-one-java-072 passes Java arrays; a Python list reaches Java as a java.util.List
+audio-waveform passes a Java short[]; a Python list reaches Java as a java.util.List
+paginator passes Java arrays; a Python list reaches Java as a java.util.List

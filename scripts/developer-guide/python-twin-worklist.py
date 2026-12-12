@@ -23,6 +23,11 @@ INCLUDE = re.compile(r"^include::([^\[]+\.java)\[tag=([^,\]]+)")
 
 
 COMMON = None
+SEEN = []
+PART = None
+TOTAL = {}
+JAVA_ONLY = {l.split()[0] for l in (Path(__file__).with_name("python-twin-java-only.txt")).read_text().splitlines()
+             if l.strip() and not l.startswith("#")}
 CALLOUT = re.compile(r"<(\d+)>\s*$")
 
 
@@ -34,6 +39,7 @@ def main(argv):
     global COMMON
     for name in argv[1:]:
         chapter = GUIDE / name
+        del SEEN[:]
         java = False
         for line in chapter.read_text(encoding="utf-8").splitlines():
             if line.startswith("[source,java"):
@@ -46,7 +52,10 @@ def main(argv):
                 continue
             rel, tag = m.groups()
             twin = SNIPPETS / (tag.replace("-", "_") + ".py")
-            if twin.exists():
+            SEEN.append(tag)
+            if PART and (len(SEEN) - 1) * PART[1] // TOTAL.get(name, 1 << 30) != PART[0] - 1:
+                continue
+            if twin.exists() or tag in JAVA_ONLY:
                 continue
             source = (chapter.parent / rel).resolve().read_text(encoding="utf-8").splitlines()
             region, context, inside = [], [], False
@@ -85,25 +94,15 @@ def main(argv):
 
 
 def run(argv):
-    import io
-    import contextlib
-    part = None
+    global PART
     if len(argv) > 2 and argv[1] == "--part":
         k, n = (int(x) for x in argv[2].split("/"))
-        part, argv = (k, n), [argv[0]] + argv[3:]
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        main(argv)
-    text = buf.getvalue()
-    if part is None:
-        sys.stdout.write(text)
-        return 0
-    head, _, rest = text.partition("\n=== ")
-    entries = ["=== " + e for e in rest.split("\n=== ")] if rest else []
-    k, n = part
-    size = -(-len(entries) // n)
-    sys.stdout.write(head + "\n" + "\n".join(entries[(k - 1) * size:k * size]) + "\n")
-    return 0
+        argv = [argv[0]] + argv[3:]
+        # Count every entry of each chapter first, so slices are fixed.
+        for name in argv[1:]:
+            TOTAL[name] = len(re.findall(r"^include::[^\[]+\.java\[tag=", (GUIDE / name).read_text(encoding="utf-8"), re.M))
+        PART = (k, n)
+    return main(argv)
 
 
 if __name__ == "__main__":

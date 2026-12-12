@@ -70,6 +70,8 @@ public final class JavaInteropGenerator {
     /// Every public class whose instances the bridge dispatches on.
     private final Set<String> universe = new LinkedHashSet<String>();
     private final Map<String, Integer> adapters = new LinkedHashMap<String, Integer>();
+    /// Array types a Python list or tuple is converted to, by helper id.
+    private final Map<String, Integer> arrays = new LinkedHashMap<String, Integer>();
     private final StringBuilder adapterCode = new StringBuilder(); // NOPMD AvoidStringBufferField - the generator's output
 
     private JavaInteropGenerator(ClassPathReader cp) {
@@ -460,7 +462,7 @@ public final class JavaInteropGenerator {
                 break;
         }
         if (d.startsWith("[")) {
-            return "(" + JB + ".toJava(" + e + ") instanceof " + javaType(d) + ")";
+            return "arrOk" + arrayHelper(d) + "(" + e + ")";
         }
         String t = javaType(d);
         switch (d) {
@@ -534,10 +536,57 @@ public final class JavaInteropGenerator {
             default:
                 break;
         }
+        if (d.startsWith("[")) {
+            return "arr" + arrayHelper(d) + "(" + e + ")";
+        }
         if (samOf(d) != null) {
             return adapter(d) + "(" + e + ")";
         }
         return "((" + t + ") " + JB + ".toJava(" + e + "))";
+    }
+
+    /// The id of the helpers that accept and build array type `d` from a
+    /// Python list or tuple, element by element and recursively for nested
+    /// arrays (`Object[][]`), as well as from a Java array of that type.
+    /// Every element is checked before it is converted: a cast that fails
+    /// does not throw on ParparVM, it hands the wrong object on.
+    private int arrayHelper(String d) {
+        Integer id = arrays.get(d);
+        if (id != null) {
+            return id;
+        }
+        id = arrays.size();
+        arrays.put(d, id);
+        String t = javaType(d);
+        String elem = d.substring(1);
+        String et = javaType(elem);
+        // new T[n] for T itself an array: the dimensions go after the length.
+        String alloc = et.contains("[") ? et.substring(0, et.indexOf('[')) + "[n]" + et.substring(et.indexOf('['))
+                : et.replaceAll("<.*>", "") + "[n]";
+        String okElem = check(elem, "x");
+        String conv = convert(elem, "x");
+        StringBuilder sb = adapterCode;
+        sb.append("    static boolean arrOk").append(id).append("(Object e) {\n");
+        sb.append("        if (").append(JB).append(".toJava(e) instanceof ").append(t).append(") {\n");
+        sb.append("            return true;\n        }\n");
+        sb.append("        if (!").append(JB).append(".isSequence(e)) {\n            return false;\n        }\n");
+        sb.append("        int n = ").append(JB).append(".seqLen(e);\n");
+        sb.append("        for (int i = 0; i < n; i++) {\n");
+        sb.append("            Object x = ").append(JB).append(".seqItem(e, i);\n");
+        sb.append("            if (!").append(okElem).append(") {\n                return false;\n            }\n");
+        sb.append("        }\n        return true;\n    }\n\n");
+        sb.append("    @SuppressWarnings({\"rawtypes\", \"unchecked\"})\n");
+        sb.append("    static ").append(t).append(" arr").append(id).append("(Object e) {\n");
+        sb.append("        Object j = ").append(JB).append(".toJava(e);\n");
+        sb.append("        if (j == null || j instanceof ").append(t).append(") {\n");
+        sb.append("            return (").append(t).append(") j;\n        }\n");
+        sb.append("        int n = ").append(JB).append(".seqLen(e);\n");
+        sb.append("        ").append(t).append(" r = new ").append(alloc).append(";\n");
+        sb.append("        for (int i = 0; i < n; i++) {\n");
+        sb.append("            Object x = ").append(JB).append(".seqItem(e, i);\n");
+        sb.append("            r[i] = ").append(conv).append(";\n");
+        sb.append("        }\n        return r;\n    }\n\n");
+        return id;
     }
 
     /// The Java value `e` of type `d` as Python sees it.
