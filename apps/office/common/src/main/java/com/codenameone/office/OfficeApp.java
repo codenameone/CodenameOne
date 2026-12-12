@@ -503,7 +503,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 .system("Paste", Command.DESKTOP_ROLE_PASTE, 'v', AppMenus.CMD, null);
         viewMenu(m, null);
         windowMenu(m);
-        helpMenu(m);
+        helpMenu(m, null, f, null);
         m.install(f);
         f.show();
     }
@@ -832,23 +832,47 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         view.setZoom(Math.max(0.3f, Math.min(4f, view.getZoom() * by)));
     }
 
-    private static void helpMenu(AppMenus m) {
-        helpMenu(m, null);
-    }
-
-    // Help: on the Mac, AppKit puts its search field at the top of this menu; Search Commands
-    // finds and runs any of the editor's commands by name
-    private static void helpMenu(AppMenus m, final CommandSet cmds) {
+    // Help: on the Mac, AppKit puts its search field at the top of this menu, and it searches
+    // the menus' titles, so every guide is an entry of the Guides submenu to be found there.
+    // Search Commands finds and runs any of the editor's commands by name; `kind` is the open
+    // editor's, null on the file list and in a part opened from inside a document
+    private void helpMenu(AppMenus m, final CommandSet cmds, final Form f, final PartKind kind) {
         m.menu("Help");
         if (cmds != null) {
             m.item("Search Commands...", '/', AppMenus.CMD,
                     () -> com.codenameone.office.commands.TellMe.show(cmds)).separator();
         }
-        m
-                .item("Quantum Office Help", () -> Display.getInstance()
+        m.item("Quantum Office Help", () -> com.codenameone.office.ui.HelpViewer.show(f, kind, this::showMe));
+        if (kind != null) {
+            m.item(kind.getAppName() + " Tour", () -> com.codenameone.office.ui.Tours.play(f, kind, null));
+        }
+        m.item("What's New...", () -> com.codenameone.office.ui.HelpViewer.whatsNew(f, kind, this::showMe))
+                .submenu("Guides");
+        for (final com.codenameone.office.ui.HelpGuides.Guide g : com.codenameone.office.ui.HelpGuides.all()) {
+            m.item(g.getTitle(), () -> com.codenameone.office.ui.HelpViewer.show(f, kind, this::showMe).guide(g));
+        }
+        m.end()
+                .separator()
+                .item("Developer Guide", () -> Display.getInstance()
                         .execute("https://www.codenameone.com/developer-guide/"))
                 .item("Report a Problem", () -> Display.getInstance()
                         .execute("https://github.com/codenameone/CodenameOne/issues"));
+    }
+
+    // a help guide's "Show me": its step of the tour, in the open editor when it is of the
+    // guide's kind, else in a new file of that kind
+    private void showMe(com.codenameone.office.ui.HelpGuides.Guide g) {
+        PartKind kind = g.getKind();
+        if (openDoc != null && (kind == null || openDoc.editor.getKind() == kind)) {
+            final Form f = openDoc.form;
+            final PartKind k = openDoc.editor.getKind();
+            CN.callSerially(() -> com.codenameone.office.ui.Tours.play(f, k, g.getTourStep()));
+            return;
+        }
+        final PartKind k = kind == null ? PartKind.DOCUMENT : kind;
+        newFile(k);
+        final Form f = Display.getInstance().getCurrent();
+        CN.callSerially(() -> com.codenameone.office.ui.Tours.play(f, k, g.getTourStep()));
     }
 
     // an open file's versions: kept in the file, and adding one marks it edited so it is saved
@@ -1857,10 +1881,14 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 .command(cmds, "tools.autocorrect", "AutoCorrect...", (char) 0, 0)
                 .command(cmds, "tools.customizeKeyboard", "Customize Keyboard...", (char) 0, 0);
         windowMenu(m);
-        helpMenu(m, strips.getCommands());
+        helpMenu(m, strips.getCommands(), f, editor.getKind());
         m.install(f);
         f.show();
         strips.refresh();
+        // the first open of each editor offers its tour, once; Help keeps it after that
+        final PartKind tourKind = editor.getKind();
+        com.codenameone.office.ui.TourBanner.offer(doc.shell, tourKind,
+                () -> CN.callSerially(() -> com.codenameone.office.ui.Tours.play(f, tourKind, null)));
         // the page itself takes the keyboard, so the caret blinks where typing goes
         final com.codename1.ui.Component focus = view != null ? view : editor.getComponent();
         CN.callSerially(focus::requestFocus);
@@ -1965,7 +1993,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         m.menu("Edit")
                 .item("Undo", 'z', AppMenus.CMD, () -> sub.undo())
                 .item("Redo", 'z', AppMenus.CMD | AppMenus.SHIFT, () -> sub.redo());
-        helpMenu(m);
+        helpMenu(m, null, f, null);
         m.install(f);
         f.addKeyListener(27, e -> done.run());
         f.show();

@@ -228,6 +228,15 @@ public final class CommandBar extends Container {
         return panel.getParent() != null;
     }
 
+    /// The commands this bar runs.
+    ///
+    /// #### Returns
+    ///
+    /// the command set
+    public CommandSet getCommands() {
+        return commands;
+    }
+
     /// Shows a section in the side panel, opening it if needed.
     ///
     /// #### Parameters

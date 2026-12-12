@@ -126,6 +126,8 @@ public final class EditorShell {
     private final Label statusLeft = new Label("", "StatusText");
     private final Button title;
     private final Host host;
+    private Form form;
+    private Container status;
     private String location;
 
     /// Builds the frame on a form whose center is the editor.
@@ -142,6 +144,7 @@ public final class EditorShell {
             final Host host) {
         form.getContentPane().setUIID("ContentPane");
         Button tile = new Button("", tileUiid(kind));
+        tile.setName("topbar.home");
         tile.setMaterialIcon(kind.getIcon(), 4.2f);
         tile.setTooltip(kind.getAppName() + ": all files");
         tile.setAccessibilityText("All files");
@@ -202,12 +205,14 @@ public final class EditorShell {
             Button ai = Shell.button("", FontImage.MATERIAL_AUTO_AWESOME, "BarIcon", e -> host.assistant());
             // an icon alone says nothing to a screen reader
             ai.setAccessibilityText("Assistant");
+            ai.setName("topbar.assistant");
             ai.setTooltip("Assistant");
             ai.setFocusable(false);
             Button share = narrow
                     ? Shell.tool(FontImage.MATERIAL_LOCK_OPEN, "Share", e -> host.share())
                     : Shell.button("Share", FontImage.MATERIAL_LOCK_OPEN, "ShareButton", e -> host.share());
             share.setFocusable(false);
+            share.setName("topbar.share");
             if (narrow) {
                 // a phone is held, not typed on: the mic runs one spoken command
                 Button mic = Shell.button("", FontImage.MATERIAL_MIC, "BarIcon", e -> host.voice());
@@ -274,6 +279,30 @@ public final class EditorShell {
         }
         form.add(BorderLayout.CENTER, center);
         form.add(BorderLayout.SOUTH, status);
+        this.form = form;
+        this.status = status;
+    }
+
+    /// Shows a banner above the status bar, in the layout rather than over the document, so
+    /// it covers nothing; null takes it away.
+    ///
+    /// #### Parameters
+    ///
+    /// - `banner`: the banner, or null
+    public void setBanner(Component banner) {
+        Container holder = status.getParent();
+        if (holder != null) {
+            status.remove();
+            if (holder != form.getContentPane()) { //NOPMD CompareObjectsWithEquals - the banner's box, not the pane
+                holder.remove();
+            }
+        }
+        if (banner == null) {
+            form.add(BorderLayout.SOUTH, status);
+        } else {
+            form.add(BorderLayout.SOUTH, BoxLayout.encloseY(banner, status));
+        }
+        form.revalidate();
     }
 
     private static String tileUiid(PartKind kind) {

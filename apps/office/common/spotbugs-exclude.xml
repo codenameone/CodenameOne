@@ -269,4 +269,10 @@
         <Method name="useStorage"/>
         <Bug pattern="EI_EXPOSE_STATIC_REP2"/>
     </Match>
+  <!-- the tour hands out the live component its step points at, for the caller to use -->
+  <Match>
+    <Class name="com.codenameone.office.ui.TourPlayer"/>
+    <Method name="getTarget"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
 </FindBugsFilter>
