@@ -48,6 +48,12 @@ class BackendArgsSplitTest {
     }
 
     @Test
+    void windowsPathsKeepTheirBackslashes() {
+        assertEquals(Arrays.asList("-Djava.library.path=C:\\libs\\native", "C:\\data\\in.txt"),
+                BackendSupport.split("-Djava.library.path=C:\\libs\\native C:\\data\\in.txt"));
+    }
+
+    @Test
     void jvmOptionsAreUnchanged() {
         assertEquals(Arrays.asList("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=*:5005"),
                 BackendSupport.split("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=*:5005"));

@@ -86,7 +86,11 @@ def run(project_dir, java_home, tasks, properties=None, quiet=False, extra_args=
     # JAVA_OPTS and GRADLE_OPTS reach the client JVM, as bin/gradle passes
     # them: a proxy set there must hold for the download it makes.
     for name in ("JAVA_OPTS", "GRADLE_OPTS"):
-        cmd.extend(shlex.split(env.get(name, ""), posix=os.name != "nt"))
+        for token in shlex.split(env.get(name, ""), posix=os.name != "nt"):
+            # Windows' shlex keeps quotes, which the Java launcher would strip.
+            if os.name == "nt" and len(token) > 1 and token[0] == token[-1] and token[0] in "\"'":
+                token = token[1:-1]
+            cmd.append(token)
     cmd += ["-Dorg.gradle.appname=gradle"]
     if os.path.isfile(agent):
         cmd.append("-javaagent:" + agent)
