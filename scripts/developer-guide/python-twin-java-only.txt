@@ -45,3 +45,17 @@ io-java-106 subclasses a Java class
 io-java-108 subclasses a Java class
 io-java-095 implements a multi-method Java interface
 io-java-004 a path relative to the calling class's package has no Python form
+io-java-134 maps JSON or storage onto a Java class (fetchAsMapped, Util.register); a Python class is not one
+io-java-134-call maps JSON or storage onto a Java class (fetchAsMapped, Util.register); a Python class is not one
+io-java-135 maps JSON or storage onto a Java class (fetchAsMapped, Util.register); a Python class is not one
+io-java-142 maps JSON or storage onto a Java class (fetchAsMapped, Util.register); a Python class is not one
+io-java-144 implements Externalizable, a multi-method Java interface
+io-java-145 implements Externalizable, a multi-method Java interface
+io-java-146 implements Externalizable, a multi-method Java interface
+io-java-143 declares a Java interface
+io-java-149 subclasses a Java class
+io-java-153 subclasses a Java class
+io-java-076 declares a PropertyBusinessObject; a Python class cannot implement a Java interface
+io-java-088 declares a PropertyBusinessObject; a Python class cannot implement a Java interface
+io-java-155 declares a PropertyBusinessObject; a Python class cannot implement a Java interface
+io-java-172 implements a multi-method Java interface
