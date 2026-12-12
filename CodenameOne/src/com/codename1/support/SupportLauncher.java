@@ -35,7 +35,6 @@ import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Font;
 import com.codename1.ui.Label;
-import com.codename1.ui.Toolbar;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
@@ -233,11 +232,10 @@ public final class SupportLauncher {
                 close();
             }
         };
-        if (form.getToolbar() != null) {
-            form.getToolbar().setBackCommand(back, Toolbar.BackCommandPolicy.NEVER);
-        } else {
-            form.setBackCommand(back);
-        }
+        // Form.setBackCommand only rebinds the back key; the title bar keeps
+        // whatever button the app put there (Toolbar's NEVER policy does the
+        // same), so closing can hand the key back without guessing a policy
+        form.setBackCommand(back);
         layer.revalidate();
     }
 
@@ -255,13 +253,7 @@ public final class SupportLauncher {
         bubble.setVisible(true);
         styleBubble();
         if (form != null) {
-            if (form.getToolbar() != null && previousBack != null) {
-                form.getToolbar().setBackCommand(previousBack);
-            } else if (form.getToolbar() != null) {
-                form.getToolbar().setBackCommand(null, Toolbar.BackCommandPolicy.NEVER);
-            } else {
-                form.setBackCommand(previousBack);
-            }
+            form.setBackCommand(previousBack);
             previousBack = null;
         }
         if (layer != null) {
@@ -277,6 +269,8 @@ public final class SupportLauncher {
             chat.dispose();
             chat = null;
         }
+        unread = 0;
+        bubble.setBadgeText(null);
     }
 
     private SupportChat chat() {
@@ -300,6 +294,10 @@ public final class SupportLauncher {
     }
 
     void incoming(Participant from, String text) {
+        // before the chat is ready the account is replaying the stored
+        // history, which the user has already seen; counting it would badge
+        // every old reply. A reply that lands inside that first load is shown
+        // in the history when the chat opens.
         if (open || chat == null || !chat.isReady() || text == null || text.length() == 0) {
             return;
         }
@@ -329,8 +327,11 @@ public final class SupportLauncher {
         name.getAllStyles().setFont(Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_BOLD,
                 Font.SIZE_SMALL));
         preview.add(name);
-        int width = Math.min(CN.convertToPixels(70),
-                layer.getWidth() - CN.convertToPixels(BUBBLE_MM + GAP_MM * 4));
+        // the layer has no width before the form's first layout; fall back to
+        // the display so a reply arriving right after install still wraps
+        int avail = layer.getWidth() > 0 ? layer.getWidth() : Display.getInstance().getDisplayWidth();
+        int width = Math.max(CN.convertToPixels(30), Math.min(CN.convertToPixels(70),
+                avail - CN.convertToPixels(BUBBLE_MM + GAP_MM * 4)));
         Font f = Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_SMALL);
         // wrapped here rather than by a SpanLabel, whose height a layered
         // layout cannot know before it has a width
@@ -341,12 +342,20 @@ public final class SupportLauncher {
             l.getAllStyles().setPadding(0, 0, 0, 0);
             preview.add(l);
         }
-        preview.addPointerReleasedListener(new ActionListener() {
+        // a lead button makes the whole card one tap target; a listener on the
+        // container never fires, because the labels inside take the event
+        Button tap = new Button();
+        tap.setUIID("Container");
+        tap.setAccessibilityText("Open chat");
+        tap.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 open();
             }
         });
+        tap.setHidden(true);
+        preview.add(tap);
+        preview.setLeadComponent(tap);
         preview.setPreferredW(width);
         layer.add(preview);
         ((LayeredLayout) layer.getLayout()).setInsets(preview, "auto " + (BUBBLE_MM + GAP_MM * 2)

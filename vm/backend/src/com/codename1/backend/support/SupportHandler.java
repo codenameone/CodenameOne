@@ -40,7 +40,8 @@ import java.util.Set;
 
 /// Serves a [SupportService] over HTTP: the JSON API the app's `SupportChat`
 /// and the agents' `SupportInbox` use, live updates as server-sent events, the
-/// embeddable web widget and a web inbox for agents.
+/// embeddable web widget. Agents answer from `SupportInbox`, a Codename One
+/// app, with a bearer token.
 ///
 /// ```java
 /// SupportHandler support = new SupportHandler(desk, "/support")

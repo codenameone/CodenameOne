@@ -34,13 +34,14 @@ mounts its handler:
 include::../demos/common/src/main/java/com/codenameone/developerguide/support/SupportSnippets.java[tag=support-launcher,indent=0]
 ----
 
-Tapping the bubble opens the chat. On a phone it slides over the whole form,
+Tapping the bubble opens the chat. On a phone it covers the whole form,
 and on a tablet or desktop it opens as a card above the bubble, so the form
 stays in view. The arrow in the chat's header and the device's back key fold
 it back into the bubble without ending the conversation. While the chat is
 folded, a reply from the team adds a count to the bubble and a short preview
-beside it. Nothing is sent to the server until the user opens the chat for
-the first time.
+beside it. A new user is not connected until they open the chat for the first
+time; a user with a conversation in progress is connected when the bubble is
+created, so the team's replies reach the bubble.
 
 To give the chat a form of its own instead, for example from a Help menu,
 call `SupportChat.show`. `SupportChat.createComponent` returns the chat as a
