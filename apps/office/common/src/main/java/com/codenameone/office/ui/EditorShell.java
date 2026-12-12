@@ -198,9 +198,15 @@ public final class EditorShell {
             title.setEnabled(false);
             tile.setTooltip("Back to the document");
             tile.setAccessibilityText("Back to the document");
-            Button done = Shell.button("Done", FontImage.MATERIAL_CHECK, "ShareButton", e -> host.home());
-            done.setFocusable(false);
-            east = BoxLayout.encloseXCenter(done);
+            if (narrow) {
+                Button done = Shell.button("Done", FontImage.MATERIAL_CHECK, "ShareButton", e -> host.home());
+                done.setFocusable(false);
+                east = BoxLayout.encloseXCenter(done);
+            } else {
+                // a desktop window leaves by File > Done, Escape or the kind tile, as a
+                // Keynote window has no Done button of its own
+                east = new Container();
+            }
         } else {
             Button ai = Shell.button("", FontImage.MATERIAL_AUTO_AWESOME, "BarIcon", e -> host.assistant());
             // an icon alone says nothing to a screen reader
@@ -273,6 +279,11 @@ public final class EditorShell {
             // the header stretches across, not centred
             form.getToolbar().setTitleCentered(false);
             form.getToolbar().setTitleComponent(top);
+            form.add(BorderLayout.NORTH, bar);
+        } else if (host instanceof EmbeddedHost && !narrow) {
+            // The window's own title bar names the part; a second row naming it again, with
+            // nothing to rename and nothing to share, was the same name twice
+            form.setTitle(fileTitle);
             form.add(BorderLayout.NORTH, bar);
         } else {
             form.add(BorderLayout.NORTH, BoxLayout.encloseY(top, bar));

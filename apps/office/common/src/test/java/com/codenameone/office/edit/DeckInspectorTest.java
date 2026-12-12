@@ -122,6 +122,32 @@ public class DeckInspectorTest {
         return p.text.runStyle(0).size;
     }
 
+    /// A part edited from inside another document, in a desktop window: the window's title
+    /// names it, and no second row names it again beside a Done button.
+    @Test
+    public void anEmbeddedPartOnTheDesktopNamesItselfOnce() throws Exception {
+        open();
+        assertEquals("Deck", form.getTitle(), "the window's title is the part's name");
+        assertNull(find(form, "docTitle"), "no row repeats the name under it");
+        List<Component> buttons = new ArrayList<Component>();
+        collectButtons(form, buttons);
+        for (Component b : buttons) {
+            assertTrue(!"Done".equals(((Button) b).getText()), "no Done button on the desktop");
+        }
+    }
+
+    private static void collectButtons(Container c, List<Component> out) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            Component k = c.getComponentAt(i);
+            if (k instanceof Button) {
+                out.add(k);
+            }
+            if (k instanceof Container) {
+                collectButtons((Container) k, out);
+            }
+        }
+    }
+
     @Test
     public void aSelectedTextBoxShowsItsTextAndTheSizeFieldEditsTheModelAsOneUndoStep() throws Exception {
         open();
