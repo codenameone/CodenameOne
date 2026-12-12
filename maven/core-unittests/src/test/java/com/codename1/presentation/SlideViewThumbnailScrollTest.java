@@ -211,4 +211,24 @@ class SlideViewThumbnailScrollTest extends UITestBase {
         assertEquals(strip.getScrollDimension().getHeight() - strip.getHeight(), strip.getScrollY(),
                 "the last thumbnail is scrolled into view");
     }
+
+    /// A slide that is not selected still shows where it is: a white slide on the light
+    /// strip had no edge at all, and one a script had just added looked missing.
+    @org.junit.jupiter.api.Test
+    void anUnselectedThumbnailHasAnEdge() {
+        SlideView v = deck(3);
+        Component strip = byUiid(v, "SlideViewThumbnails");
+        assertNotNull(strip);
+        com.codename1.ui.Image img = com.codename1.ui.Image.createImage(strip.getWidth(), strip.getHeight(), 0xffffffff);
+        com.codename1.ui.Graphics g = img.getGraphics();
+        g.translate(-strip.getX(), -strip.getY());
+        strip.paint(g);
+        int edge = 0;
+        for (int p : img.getRGB()) {
+            if ((p & 0xffffff) == SlideView.THUMB_EDGE) {
+                edge++;
+            }
+        }
+        assertTrue(edge > 0, "the unselected thumbnails are outlined");
+    }
 }

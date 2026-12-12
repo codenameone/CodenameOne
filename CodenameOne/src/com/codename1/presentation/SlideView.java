@@ -72,6 +72,8 @@ public class SlideView extends Container {
     private static final int ACCENT = 0x1f6feb;
     // the width in pixels of the ring around the selected navigator thumbnail
     static final int SELECTION_RING = 3;
+    // the hairline around a navigator thumbnail that is not selected
+    static final int THUMB_EDGE = 0xc4c8ce;
     private static final float HANDLE_MM = 1.6f;
 
     private final PresentationModel model;
@@ -1382,6 +1384,11 @@ public class SlideView extends Container {
                 if (current) {
                     paintSelectionRing(g, x, y, tw, th);
                     font = boldOf(font);
+                } else {
+                    // a hairline edge, as Keynote draws one: a white slide on the light
+                    // strip had none, and a slide a script had just added looked missing
+                    g.setColor(THUMB_EDGE);
+                    g.drawRect(x - 1, y - 1, tw + 1, th + 1);
                 }
                 g.setFont(font);
                 g.setColor(current ? ACCENT : 0x6b7280);
