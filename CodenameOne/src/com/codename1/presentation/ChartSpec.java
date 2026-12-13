@@ -59,8 +59,8 @@ public final class ChartSpec {
     /// The kind of a combo chart: the first series as columns, the rest as lines.
     public static final String COMBO = "combo";
 
-    /// The colors every editor draws series with, Office's accents.
-    public static final int[] PALETTE = {0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5,
+    // the colors every editor draws series with, Office's accents
+    private static final int[] PALETTE = {0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5,
         0x70AD47};
 
     private String kind;
@@ -172,7 +172,21 @@ public final class ChartSpec {
         return this;
     }
 
-    /// Sets one 0xRRGGBB per series, or null for `PALETTE`.
+    /// The 0xRRGGBB every editor draws series `i` with when no colors are set: Office's
+    /// accents, in turn.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the series
+    ///
+    /// #### Returns
+    ///
+    /// the color
+    public static int paletteColor(int i) {
+        return PALETTE[Math.abs(i) % PALETTE.length];
+    }
+
+    /// Sets one 0xRRGGBB per series, or null for `paletteColor`'s.
     public ChartSpec setColors(int[] value) {
         colors = value == null ? null : copy(value);
         return this;
