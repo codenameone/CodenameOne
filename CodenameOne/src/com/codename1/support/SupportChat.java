@@ -661,7 +661,8 @@ public final class SupportChat extends Container {
                         com.codename1.ui.Font.STYLE_PLAIN, com.codename1.ui.Font.SIZE_SMALL));
                 b.hideFooter();
                 Map ev = account.getPayload(entry.getId());
-                if (ev != null && "rate".equals(SupportJson.str(ev, "event"))) {
+                if (ev != null && "rate".equals(SupportJson.str(ev, "event"))
+                        && entry.getId().equals(account.getLastRatePrompt())) {
                     b.addExtra(rating());
                 }
                 return b;

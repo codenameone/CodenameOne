@@ -750,6 +750,12 @@ public class SupportInbox extends MessagingAccount {
         });
     }
 
+    /// Agents may change their own messages until they delete them.
+    @Override
+    public boolean canChange(ConversationMessage message) {
+        return !SupportAccount.DELETED_TEXT.equals(message.getText());
+    }
+
     /// Tells the visitor this agent is typing, or stopped.
     public AsyncResource<Boolean> sendTyping(Conversation c, boolean typing) {
         return post(c, "typing", "{\"typing\":" + typing + "}");

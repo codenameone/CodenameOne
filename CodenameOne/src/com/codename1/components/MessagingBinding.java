@@ -254,7 +254,7 @@ public final class MessagingBinding {
             }
         }
         if (account.supports(Capability.EDIT) && m.getDirection() == Direction.OUTGOING
-                && text != null && text.length() > 0 && m.getAttachments().isEmpty()) {
+                && account.canChange(m) && text != null && text.length() > 0 && m.getAttachments().isEmpty()) {
             out.add(Command.createMaterial("Edit", FontImage.MATERIAL_EDIT, new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
@@ -276,7 +276,8 @@ public final class MessagingBinding {
                 }
             }));
         }
-        if (account.supports(Capability.DELETE) && m.getDirection() == Direction.OUTGOING) {
+        if (account.supports(Capability.DELETE) && m.getDirection() == Direction.OUTGOING
+                && account.canChange(m)) {
             out.add(Command.createMaterial("Delete", FontImage.MATERIAL_DELETE,
                     new ActionListener() {
                         @Override

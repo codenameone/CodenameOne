@@ -472,7 +472,7 @@ final class SupportWebPages {
             + " var lastDay='',prev=null,grp=null,lastMine=null;W.msgs.forEach(function(m){if(m.author==='visitor')lastMine=m;});\n"
             + " var answered=false;for(var i=W.msgs.length-1;i>=0;i--){if(W.msgs[i].author==='visitor'){answered=true;}W.msgs[i]._answered=answered;}\n"
             + " W.msgs.forEach(function(m){var day=dayLabel(m.time);if(day!==lastDay){log.appendChild(el('div','day',day));lastDay=day;prev=null;}\n"
-            + "  if(isEvent(m)&&(m.payload||{}).event==='rate'){log.appendChild(rateCard());prev=null;return;}\n"
+            + "  if(isEvent(m)&&(m.payload||{}).event==='rate'){var old=log.querySelector('.rate');if(old)old.remove();log.appendChild(rateCard());prev=null;return;}\n"
             + "  if(isEvent(m)){log.appendChild(el('div','evt',m.text));prev=null;return;}\n"
             + "  var mine=m.author==='visitor';var same=prev&&prev.author===m.author&&prev.name===m.name&&m.time-prev.time<300000;\n"
             + "  if(!same){grp=el('div','grp'+(mine?' me':'')+(m.author==='bot'?' bot':''));if(!mine)grp.appendChild(m.author==='bot'?botAvatar(28):avatar(m.name||cfg.team,28));var stack=el('div','stack');\n"

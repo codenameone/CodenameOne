@@ -77,6 +77,7 @@ public class SupportAccount extends MessagingAccount {
     private long revision = -1;
     private int rating;
     private boolean away;
+    private String lastRatePrompt;
     private long backAt;
     private final Map<String, ConversationMessage> byKey = new HashMap<String, ConversationMessage>();
     private boolean polling;
@@ -368,6 +369,12 @@ public class SupportAccount extends MessagingAccount {
         return any;
     }
 
+    /// The id of the newest "how did we do" line; a conversation closed
+    /// twice asks twice, and only the newest offers the stars.
+    synchronized String getLastRatePrompt() {
+        return lastRatePrompt;
+    }
+
     /// Whether the team said it is away (quiet mode or outside its hours).
     public synchronized boolean isAway() {
         return away;
@@ -468,6 +475,16 @@ public class SupportAccount extends MessagingAccount {
         }
     }
 
+    /// The server lets a visitor change a message for fifteen minutes and
+    /// never once it is deleted.
+    @Override
+    public boolean canChange(ConversationMessage message) {
+        return !DELETED_TEXT.equals(message.getText())
+                && System.currentTimeMillis() - message.getTimestamp() < CHANGE_WINDOW_MILLIS;
+    }
+
+    static final long CHANGE_WINDOW_MILLIS = 15 * 60 * 1000L;
+
     @Override
     protected void doDelete(ConversationMessage message) throws Exception {
         if (SupportJson.call("POST", url("messages/" + serverId(message) + "/delete"), "{}",
@@ -521,6 +538,9 @@ public class SupportAccount extends MessagingAccount {
         ConversationMessage m = new ConversationMessage(key, conversation.getId(), who, d, text);
         if (payload != null) {
             payloads.put(key, payload);
+            if ("rate".equals(SupportJson.str(payload, "event"))) {
+                lastRatePrompt = key;
+            }
             if ("file".equals(SupportJson.str(payload, "type"))) {
                 String fid = SupportJson.str(payload, "id");
                 String mime = SupportJson.str(payload, "mime");

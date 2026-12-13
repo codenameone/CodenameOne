@@ -282,8 +282,10 @@ class SupportChatTest extends UITestBase {
                 }
             }
         };
+        com.codename1.analytics.AnalyticsConsent priorConsent = com.codename1.analytics.Analytics.getConsent();
         com.codename1.analytics.Analytics.setConsent(com.codename1.analytics.AnalyticsConsent.all());
         com.codename1.analytics.Analytics.addProvider(probe);
+        try {
         SupportAccount a = new SupportAccount(new SupportConfig("Notes").server(SERVER).pollMillis(500));
         a.connect().get();
         assertEquals("c1", a.getServerId());
@@ -325,7 +327,6 @@ class SupportChatTest extends UITestBase {
         assertEquals("ada@example.com", d.email);
         assertFalse(a.isEmailNeeded());
         com.codename1.analytics.Analytics.flush();
-        com.codename1.analytics.Analytics.removeProvider(probe);
         String seen;
         synchronized (events) {
             seen = events.toString();
@@ -338,6 +339,10 @@ class SupportChatTest extends UITestBase {
         assertTrue(a.registerPush("device-1").get());
         assertEquals("device-1", d.push);
         a.disconnect().get();
+        } finally {
+            com.codename1.analytics.Analytics.removeProvider(probe);
+            com.codename1.analytics.Analytics.setConsent(priorConsent);
+        }
 
         SupportAccount again = new SupportAccount(new SupportConfig("Notes").server(SERVER));
         again.connect().get();
