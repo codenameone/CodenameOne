@@ -150,7 +150,7 @@ class SheetChartXlsxTest {
         List<SheetChart> charts = allKinds();
         Map<String, String> p = parts(write(sample(charts)));
         p.put("xl/charts/chart1.xml", "<c:chartSpace xmlns:c=\"x\"><c:chart><c:plotArea><c:barChart>");
-        p.put("xl/charts/chart2.xml", p.get("xl/charts/chart2.xml").replace("barChart", "areaChart"));
+        p.put("xl/charts/chart2.xml", p.get("xl/charts/chart2.xml").replace("barChart", "surfaceChart"));
         p.put("xl/charts/chart3.xml", p.get("xl/charts/chart3.xml").replace("$A$7", "$A$x"));
         p.put("xl/drawings/_rels/drawing1.xml.rels",
                 p.get("xl/drawings/_rels/drawing1.xml.rels").replace("chart4.xml", "missing.xml"));

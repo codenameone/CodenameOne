@@ -53,7 +53,7 @@ class SheetChartTest {
         assertTrue(s.getCharts().isEmpty(), "the first chart is undone too");
         h.redo();
         assertEquals(c, s.getCharts().get(0));
-        assertThrows(IllegalArgumentException.class, () -> new SheetChart(9, 0, 0, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> new SheetChart(10, 0, 0, 1, 1));
         assertThrows(IllegalArgumentException.class, () -> new SheetChart(SheetChart.LINE, 3, 0, 1, 1));
     }
 

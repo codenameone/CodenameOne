@@ -43,6 +43,39 @@ public final class SheetChart {
     public static final int PIE = 3;
     /// Points: the first column gives x, each further column a series of y.
     public static final int SCATTER = 4;
+    /// A line per series with the area under it filled.
+    public static final int AREA = 5;
+    /// Circles: the first column gives x, then each pair of columns a series of y and the
+    /// circles' sizes.
+    public static final int BUBBLE = 6;
+    /// A line per series around a circle of axes, one axis per category.
+    public static final int RADAR = 7;
+    /// How many values of the first series fall in each of a run of equal intervals.
+    public static final int HISTOGRAM = 8;
+    /// Columns for every series but the last, which is a line against an axis of its own on
+    /// the right.
+    public static final int COMBO = 9;
+
+    /// Series side by side (columns, bars) or each from zero (lines, areas).
+    public static final int STANDARD = 0;
+    /// Each series on top of the ones before it.
+    public static final int STACKED = 1;
+    /// Stacked, and every category scaled to a hundred percent.
+    public static final int PERCENT_STACKED = 2;
+
+    /// No trendline.
+    public static final int TREND_NONE = 0;
+    /// The least squares straight line through each series.
+    public static final int TREND_LINEAR = 1;
+    /// The least squares exponential curve through each series, which takes positive values.
+    public static final int TREND_EXPONENTIAL = 2;
+    /// The average of each run of `getTrendPeriod` values of each series.
+    public static final int TREND_MOVING_AVERAGE = 3;
+
+    private int grouping;
+    private int trendline;
+    private int trendPeriod = 2;
+    private boolean dataLabels;
 
     private final int type;
     private final String title;
@@ -59,7 +92,8 @@ public final class SheetChart {
     ///
     /// #### Parameters
     ///
-    /// - `type`: `COLUMN`, `BAR`, `LINE`, `PIE` or `SCATTER`
+    /// - `type`: `COLUMN`, `BAR`, `LINE`, `PIE`, `SCATTER`, `AREA`, `BUBBLE`, `RADAR`,
+    ///   `HISTOGRAM` or `COMBO`
     ///
     /// - `firstRow`: the top row of the data
     ///
@@ -89,7 +123,7 @@ public final class SheetChart {
 
     private SheetChart(int type, String title, int firstRow, int firstColumn, int lastRow, int lastColumn,
             int row, int column, int rows, int columns) {
-        if (type < COLUMN || type > SCATTER) {
+        if (type < COLUMN || type > COMBO) {
             throw new IllegalArgumentException("Not a chart type: " + type);
         }
         if (firstRow < 0 || firstColumn < 0 || lastRow < firstRow || lastColumn < firstColumn
@@ -117,7 +151,8 @@ public final class SheetChart {
     ///
     /// #### Returns
     ///
-    /// `COLUMN`, `BAR`, `LINE`, `PIE` or `SCATTER`
+    /// `COLUMN`, `BAR`, `LINE`, `PIE`, `SCATTER`, `AREA`, `BUBBLE`, `RADAR`, `HISTOGRAM` or
+    /// `COMBO`
     public int getType() {
         return type;
     }
@@ -213,7 +248,8 @@ public final class SheetChart {
     ///
     /// the changed copy
     public SheetChart withType(int type) {
-        return new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn, row, column, rows, columns);
+        return options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn,
+                row, column, rows, columns));
     }
 
     /// This chart with another title.
@@ -226,7 +262,8 @@ public final class SheetChart {
     ///
     /// the changed copy
     public SheetChart withTitle(String title) {
-        return new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn, row, column, rows, columns);
+        return options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn,
+                row, column, rows, columns));
     }
 
     /// This chart plotting another block of cells.
@@ -245,7 +282,8 @@ public final class SheetChart {
     ///
     /// the changed copy
     public SheetChart withData(int firstRow, int firstColumn, int lastRow, int lastColumn) {
-        return new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn, row, column, rows, columns);
+        return options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn,
+                row, column, rows, columns));
     }
 
     /// This chart placed elsewhere, or sized differently.
@@ -264,7 +302,112 @@ public final class SheetChart {
     ///
     /// the changed copy
     public SheetChart withPlace(int row, int column, int rows, int columns) {
-        return new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn, row, column, rows, columns);
+        return options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn,
+                row, column, rows, columns));
+    }
+
+    // `c` with this chart's grouping, trendline and data labels
+    private SheetChart options(SheetChart c) {
+        c.grouping = grouping;
+        c.trendline = trendline;
+        c.trendPeriod = trendPeriod;
+        c.dataLabels = dataLabels;
+        return c;
+    }
+
+    /// How the series of a column, bar, line or area chart sit together.
+    ///
+    /// #### Returns
+    ///
+    /// `STANDARD`, `STACKED` or `PERCENT_STACKED`
+    public int getGrouping() {
+        return grouping;
+    }
+
+    /// This chart with its series grouped another way. Only column, bar, line and area
+    /// charts stack; the others keep the grouping and draw as they always do.
+    ///
+    /// #### Parameters
+    ///
+    /// - `grouping`: `STANDARD`, `STACKED` or `PERCENT_STACKED`
+    ///
+    /// #### Returns
+    ///
+    /// the changed copy
+    public SheetChart withGrouping(int grouping) {
+        if (grouping < STANDARD || grouping > PERCENT_STACKED) {
+            throw new IllegalArgumentException("Not a grouping: " + grouping);
+        }
+        SheetChart c = options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn, row, column,
+                rows, columns));
+        c.grouping = grouping;
+        return c;
+    }
+
+    /// The trendline drawn through each series.
+    ///
+    /// #### Returns
+    ///
+    /// `TREND_NONE`, `TREND_LINEAR`, `TREND_EXPONENTIAL` or `TREND_MOVING_AVERAGE`
+    public int getTrendline() {
+        return trendline;
+    }
+
+    /// How many values a moving average trendline averages.
+    ///
+    /// #### Returns
+    ///
+    /// two or more
+    public int getTrendPeriod() {
+        return trendPeriod;
+    }
+
+    /// This chart with a trendline through each series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: `TREND_NONE`, `TREND_LINEAR`, `TREND_EXPONENTIAL` or `TREND_MOVING_AVERAGE`
+    ///
+    /// - `period`: how many values a moving average averages, two or more; ignored by the
+    ///   other kinds
+    ///
+    /// #### Returns
+    ///
+    /// the changed copy
+    public SheetChart withTrendline(int kind, int period) {
+        if (kind < TREND_NONE || kind > TREND_MOVING_AVERAGE || period < 2 || period > 255) {
+            throw new IllegalArgumentException("Not a trendline: " + kind + ", " + period);
+        }
+        SheetChart c = options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn, row, column,
+                rows, columns));
+        c.trendline = kind;
+        c.trendPeriod = period;
+        return c;
+    }
+
+    /// Whether every point is labelled with its value.
+    ///
+    /// #### Returns
+    ///
+    /// true when the values are shown
+    public boolean isDataLabels() {
+        return dataLabels;
+    }
+
+    /// This chart with its values shown on the points, or not.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shown`: true to label every point with its value
+    ///
+    /// #### Returns
+    ///
+    /// the changed copy
+    public SheetChart withDataLabels(boolean shown) {
+        SheetChart c = options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn, row, column,
+                rows, columns));
+        c.dataLabels = shown;
+        return c;
     }
 
     /// This chart after rows or columns were inserted (a positive `delta`) or removed (a
@@ -278,10 +421,10 @@ public final class SheetChart {
         int anchor = byRows ? row : column;
         int place = anchor < at ? anchor : (delta < 0 && anchor < at - delta ? at : anchor + delta);
         if (byRows) {
-            return new SheetChart(type, title, moved[0], firstColumn, moved[1], lastColumn, place, column, rows,
-                    columns);
+            return options(new SheetChart(type, title, moved[0], firstColumn, moved[1], lastColumn, place, column,
+                    rows, columns));
         }
-        return new SheetChart(type, title, firstRow, moved[0], lastRow, moved[1], row, place, rows, columns);
+        return options(new SheetChart(type, title, firstRow, moved[0], lastRow, moved[1], row, place, rows, columns));
     }
 
     private static int[] shiftSpan(int first, int last, int at, int delta) {
@@ -303,7 +446,9 @@ public final class SheetChart {
         SheetChart c = (SheetChart) o;
         return type == c.type && firstRow == c.firstRow && firstColumn == c.firstColumn && lastRow == c.lastRow
                 && lastColumn == c.lastColumn && row == c.row && column == c.column && rows == c.rows
-                && columns == c.columns && (title == null ? c.title == null : title.equals(c.title));
+                && columns == c.columns && grouping == c.grouping && trendline == c.trendline
+                && trendPeriod == c.trendPeriod && dataLabels == c.dataLabels
+                && (title == null ? c.title == null : title.equals(c.title));
     }
 
     @Override
@@ -317,6 +462,9 @@ public final class SheetChart {
         h = h * 31 + column;
         h = h * 31 + rows;
         h = h * 31 + columns;
+        h = h * 31 + grouping;
+        h = h * 31 + trendline * 256 + trendPeriod;
+        h = h * 31 + (dataLabels ? 1 : 0);
         return h * 31 + (title == null ? 0 : title.hashCode());
     }
 

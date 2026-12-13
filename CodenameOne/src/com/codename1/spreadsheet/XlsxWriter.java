@@ -2103,9 +2103,16 @@ final class XlsxWriter {
         x.raw("<c:").raw(kind).raw("><c:f>").text(ref, false).raw("</c:f></c:").raw(kind).raw(">");
     }
 
+    /// The extension a histogram is marked with. Excel's own histograms are a chart part of
+    /// another format (chartex); this file writes a column chart of the values without gaps
+    /// and marks it, so Excel shows the values and this reader gets the histogram back.
+    static final String HISTOGRAM_EXT = "{5F1C2D7A-3B8E-4C61-9A0D-2C4E6A8B0D1F}";
+
     /// A chart part. The first column of the data is the categories (the x values of a
-    /// scatter chart) and every column after it a series; a block of one column is a single
-    /// series without categories. When the top row is text it names the series.
+    /// scatter or bubble chart) and every column after it a series (for a bubble chart each
+    /// pair of columns, the y values and the sizes); a block of one column is a single series
+    /// without categories. When the top row is text it names the series. A combo chart is two
+    /// plots, columns and then a line on a second value axis.
     private static void writeChart(XmlOut x, Sheet sheet, SheetChart chart) throws IOException {
         int type = chart.getType();
         String name = sheet.getName();
@@ -2113,7 +2120,7 @@ final class XlsxWriter {
         int r2 = chart.getLastRow();
         int c1 = chart.getFirstColumn();
         int c2 = chart.getLastColumn();
-        boolean categories = c2 > c1;
+        boolean categories = c2 > c1 && type != SheetChart.HISTOGRAM;
         int firstSeries = categories ? c1 + 1 : c1;
         boolean header = r2 > r1 && sheet.getCellValue(r1, firstSeries) instanceof String;
         int d1 = header ? r1 + 1 : r1;
@@ -2130,72 +2137,167 @@ final class XlsxWriter {
             x.raw("<c:autoTitleDeleted val=\"1\"/>");
         }
         x.raw("<c:plotArea><c:layout/>");
-        switch (type) {
+        int last = type == SheetChart.HISTOGRAM ? firstSeries : c2;
+        int step = type == SheetChart.BUBBLE ? 2 : 1;
+        if (type == SheetChart.COMBO && last > firstSeries) {
+            plot(x, chart, SheetChart.COLUMN, name, firstSeries, last - 1, 1, 0, header, categories, textCategories,
+                    r1, d1, r2, c1, 1);
+            plot(x, chart, SheetChart.LINE, name, last, last, 1, last - firstSeries, header, categories,
+                    textCategories, r1, d1, r2, c1, 3);
+            axis(x, "catAx", 1, 2, "b");
+            axis(x, "valAx", 2, 1, "l");
+            x.raw("<c:catAx><c:axId val=\"3\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>")
+                    .raw("<c:delete val=\"1\"/><c:axPos val=\"b\"/><c:crossAx val=\"4\"/></c:catAx>")
+                    .raw("<c:valAx><c:axId val=\"4\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>")
+                    .raw("<c:delete val=\"0\"/><c:axPos val=\"r\"/><c:crossAx val=\"3\"/>")
+                    .raw("<c:crosses val=\"max\"/></c:valAx>");
+        } else {
+            int kind = type == SheetChart.COMBO || type == SheetChart.HISTOGRAM ? SheetChart.COLUMN : type;
+            plot(x, chart, kind, name, firstSeries, last, step, 0, header, categories, textCategories, r1, d1, r2,
+                    c1, 1);
+            switch (kind) {
+                case SheetChart.PIE:
+                    break;
+                case SheetChart.SCATTER:
+                case SheetChart.BUBBLE:
+                    axis(x, "valAx", 1, 2, "b");
+                    axis(x, "valAx", 2, 1, "l");
+                    break;
+                case SheetChart.BAR:
+                    axis(x, "catAx", 1, 2, "l");
+                    axis(x, "valAx", 2, 1, "b");
+                    break;
+                default:
+                    axis(x, "catAx", 1, 2, "b");
+                    axis(x, "valAx", 2, 1, "l");
+                    break;
+            }
+        }
+        x.raw("</c:plotArea><c:legend><c:legendPos val=\"r\"/><c:overlay val=\"0\"/></c:legend>")
+                .raw("<c:plotVisOnly val=\"1\"/></c:chart>");
+        if (type == SheetChart.HISTOGRAM) {
+            x.raw("<c:extLst><c:ext uri=\"").raw(HISTOGRAM_EXT).raw("\"/></c:extLst>");
+        }
+        x.raw("</c:chartSpace>");
+    }
+
+    /// One plot of a chart: its series from column `from` to `to`, `step` columns apart,
+    /// numbered from `firstIndex`, on the axes `axis` and `axis + 1`. The elements go in the
+    /// order the schema gives them; Excel repairs a file that strays from it.
+    private static void plot(XmlOut x, SheetChart chart, int kind, String name, int from, int to, int step,
+            int firstIndex, boolean header, boolean categories, boolean textCategories, int r1, int d1, int r2, int c1,
+            int axis) throws IOException {
+        int grouping = chart.getGrouping();
+        boolean bars = kind == SheetChart.BAR || kind == SheetChart.COLUMN;
+        String group = grouping == SheetChart.STACKED ? "stacked" : grouping == SheetChart.PERCENT_STACKED
+                ? "percentStacked" : bars ? "clustered" : "standard";
+        switch (kind) {
             case SheetChart.BAR:
             case SheetChart.COLUMN:
-                x.raw("<c:barChart><c:barDir val=\"").raw(type == SheetChart.BAR ? "bar" : "col")
-                        .raw("\"/><c:grouping val=\"clustered\"/><c:varyColors val=\"0\"/>");
+                x.raw("<c:barChart><c:barDir val=\"").raw(kind == SheetChart.BAR ? "bar" : "col").raw("\"/>")
+                        .raw("<c:grouping val=\"").raw(group).raw("\"/><c:varyColors val=\"0\"/>");
                 break;
             case SheetChart.LINE:
-                x.raw("<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>");
+                x.raw("<c:lineChart><c:grouping val=\"").raw(group).raw("\"/><c:varyColors val=\"0\"/>");
+                break;
+            case SheetChart.AREA:
+                x.raw("<c:areaChart><c:grouping val=\"").raw(group).raw("\"/><c:varyColors val=\"0\"/>");
+                break;
+            case SheetChart.RADAR:
+                x.raw("<c:radarChart><c:radarStyle val=\"marker\"/><c:varyColors val=\"0\"/>");
                 break;
             case SheetChart.PIE:
                 x.raw("<c:pieChart><c:varyColors val=\"1\"/>");
+                break;
+            case SheetChart.BUBBLE:
+                x.raw("<c:bubbleChart><c:varyColors val=\"0\"/>");
                 break;
             default:
                 x.raw("<c:scatterChart><c:scatterStyle val=\"lineMarker\"/><c:varyColors val=\"0\"/>");
                 break;
         }
-        boolean scatter = type == SheetChart.SCATTER;
-        for (int col = firstSeries; col <= c2; col++) {
-            int idx = col - firstSeries;
+        boolean xy = kind == SheetChart.SCATTER || kind == SheetChart.BUBBLE;
+        // the plots a trendline may be drawn on
+        boolean trends = chart.getTrendline() != SheetChart.TREND_NONE && kind != SheetChart.PIE
+                && kind != SheetChart.RADAR && (grouping == SheetChart.STANDARD || xy);
+        int idx = firstIndex;
+        for (int col = from; col <= to; col += step) {
             x.raw("<c:ser><c:idx val=\"").raw(idx).raw("\"/><c:order val=\"").raw(idx).raw("\"/>");
+            idx++;
             if (header) {
                 x.raw("<c:tx>");
                 formulaRef(x, "strRef", chartRef(name, r1, col, r1, col));
                 x.raw("</c:tx>");
             }
-            if (type == SheetChart.BAR || type == SheetChart.COLUMN) {
+            if (bars || kind == SheetChart.BUBBLE) {
                 x.raw("<c:invertIfNegative val=\"0\"/>");
-            } else if (type == SheetChart.LINE) {
+            } else if (kind == SheetChart.LINE || kind == SheetChart.RADAR) {
                 x.raw("<c:marker><c:symbol val=\"none\"/></c:marker>");
             }
-            if (categories) {
-                x.raw(scatter ? "<c:xVal>" : "<c:cat>");
-                formulaRef(x, textCategories ? "strRef" : "numRef", chartRef(name, d1, c1, r2, c1));
-                x.raw(scatter ? "</c:xVal>" : "</c:cat>");
+            if (chart.isDataLabels()) {
+                x.raw("<c:dLbls><c:showLegendKey val=\"0\"/><c:showVal val=\"1\"/><c:showCatName val=\"0\"/>")
+                        .raw("<c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/>")
+                        .raw("</c:dLbls>");
             }
-            x.raw(scatter ? "<c:yVal>" : "<c:val>");
+            if (trends) {
+                int t = chart.getTrendline();
+                x.raw("<c:trendline><c:trendlineType val=\"").raw(t == SheetChart.TREND_LINEAR ? "linear"
+                        : t == SheetChart.TREND_EXPONENTIAL ? "exp" : "movingAvg").raw("\"/>");
+                if (t == SheetChart.TREND_MOVING_AVERAGE) {
+                    x.raw("<c:period val=\"").raw(chart.getTrendPeriod()).raw("\"/>");
+                }
+                x.raw("<c:dispRSqr val=\"0\"/><c:dispEq val=\"0\"/></c:trendline>");
+            }
+            if (categories) {
+                x.raw(xy ? "<c:xVal>" : "<c:cat>");
+                formulaRef(x, textCategories ? "strRef" : "numRef", chartRef(name, d1, c1, r2, c1));
+                x.raw(xy ? "</c:xVal>" : "</c:cat>");
+            }
+            x.raw(xy ? "<c:yVal>" : "<c:val>");
             formulaRef(x, "numRef", chartRef(name, d1, col, r2, col));
-            x.raw(scatter ? "</c:yVal>" : "</c:val>");
-            if (type == SheetChart.LINE || scatter) {
+            x.raw(xy ? "</c:yVal>" : "</c:val>");
+            if (kind == SheetChart.LINE || kind == SheetChart.SCATTER) {
                 x.raw("<c:smooth val=\"0\"/>");
+            }
+            if (kind == SheetChart.BUBBLE) {
+                // a series without a column of sizes sizes its circles by its values
+                int size = col + 1 <= chart.getLastColumn() ? col + 1 : col;
+                x.raw("<c:bubbleSize>");
+                formulaRef(x, "numRef", chartRef(name, d1, size, r2, size));
+                x.raw("</c:bubbleSize><c:bubble3D val=\"0\"/>");
             }
             x.raw("</c:ser>");
         }
-        switch (type) {
+        String axes = "<c:axId val=\"" + axis + "\"/><c:axId val=\"" + (axis + 1) + "\"/>";
+        switch (kind) {
             case SheetChart.BAR:
             case SheetChart.COLUMN:
-                x.raw("<c:gapWidth val=\"150\"/><c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>");
-                axis(x, "catAx", 1, 2, type == SheetChart.BAR ? "l" : "b");
-                axis(x, "valAx", 2, 1, type == SheetChart.BAR ? "b" : "l");
+                x.raw("<c:gapWidth val=\"").raw(chart.getType() == SheetChart.HISTOGRAM ? 0 : 150).raw("\"/>");
+                if (grouping != SheetChart.STANDARD) {
+                    x.raw("<c:overlap val=\"100\"/>");
+                }
+                x.raw(axes).raw("</c:barChart>");
                 break;
             case SheetChart.LINE:
-                x.raw("<c:marker val=\"1\"/><c:axId val=\"1\"/><c:axId val=\"2\"/></c:lineChart>");
-                axis(x, "catAx", 1, 2, "b");
-                axis(x, "valAx", 2, 1, "l");
+                x.raw("<c:marker val=\"1\"/>").raw(axes).raw("</c:lineChart>");
+                break;
+            case SheetChart.AREA:
+                x.raw(axes).raw("</c:areaChart>");
+                break;
+            case SheetChart.RADAR:
+                x.raw(axes).raw("</c:radarChart>");
                 break;
             case SheetChart.PIE:
                 x.raw("<c:firstSliceAng val=\"0\"/></c:pieChart>");
                 break;
+            case SheetChart.BUBBLE:
+                x.raw("<c:bubbleScale val=\"100\"/><c:showNegBubbles val=\"0\"/>").raw(axes)
+                        .raw("</c:bubbleChart>");
+                break;
             default:
-                x.raw("<c:axId val=\"1\"/><c:axId val=\"2\"/></c:scatterChart>");
-                axis(x, "valAx", 1, 2, "b");
-                axis(x, "valAx", 2, 1, "l");
+                x.raw(axes).raw("</c:scatterChart>");
                 break;
         }
-        x.raw("</c:plotArea><c:legend><c:legendPos val=\"r\"/><c:overlay val=\"0\"/></c:legend>")
-                .raw("<c:plotVisOnly val=\"1\"/></c:chart></c:chartSpace>");
     }
 
     private static void axis(XmlOut x, String kind, int id, int cross, String pos) throws IOException {
