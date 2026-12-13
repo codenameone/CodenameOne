@@ -147,7 +147,7 @@ public final class PdfExport {
             PdfPage page = pdf.addPage(lp.getWidth() + MARKUP_PANEL, lp.getHeight());
             PdfCanvas c = page.getCanvas();
             for (LayoutItem it : lp.getItems()) {
-                paint(page, c, it, fonts, images);
+                paint(page, c, it, fonts, false, images);
             }
             balloons(c, lp, fonts, comments);
         }
@@ -247,7 +247,7 @@ public final class PdfExport {
             PdfPage page = pdf.addPage(lp.getWidth(), lp.getHeight());
             PdfCanvas c = page.getCanvas();
             for (LayoutItem it : lp.getItems()) {
-                paint(page, c, it, fonts, images);
+                paint(page, c, it, fonts, false, images);
             }
         }
         return pdf;
@@ -270,13 +270,36 @@ public final class PdfExport {
     /// - `images`: decoded images by picture, shared across calls so each is embedded once
     public static void drawItems(PdfPage page, PdfCanvas c, List<LayoutItem> items,
             PdfMeasurer fonts, Map<String, PdfImage> images) {
+        drawItems(page, c, items, fonts, false, images);
+    }
+
+    /// As `drawItems(PdfPage, PdfCanvas, List, PdfMeasurer, Map)`, for items laid out with
+    /// another measurer (a slide's, laid out as the screen lays it out): each run of text is
+    /// drawn in the PDF font and squeezed or stretched to the width it was laid out at, so
+    /// centred and right aligned lines end where they do on screen and runs never overlap.
+    ///
+    /// #### Parameters
+    ///
+    /// - `page`: the page, which receives the links of linked text
+    ///
+    /// - `c`: the canvas
+    ///
+    /// - `items`: the items, in points
+    ///
+    /// - `fonts`: the fonts the text is drawn in
+    ///
+    /// - `fitRuns`: true when the items were measured with something other than `fonts`
+    ///
+    /// - `images`: decoded images by picture, shared across calls so each is embedded once
+    public static void drawItems(PdfPage page, PdfCanvas c, List<LayoutItem> items,
+            PdfMeasurer fonts, boolean fitRuns, Map<String, PdfImage> images) {
         for (LayoutItem it : items) {
-            paint(page, c, it, fonts, images);
+            paint(page, c, it, fonts, fitRuns, images);
         }
     }
 
     private static void paint(PdfPage page, PdfCanvas c, LayoutItem it, PdfMeasurer fonts,
-            Map<String, PdfImage> images) {
+            boolean fitRuns, Map<String, PdfImage> images) {
         switch (it.kind) {
             case LayoutItem.FILL:
                 c.setFillColor(it.color).fillRect(it.x, it.y, it.width, it.height);
@@ -294,10 +317,10 @@ public final class PdfExport {
                     float ty = it.y + it.height / 2;
                     c.save().translate(tx, ty).rotate(it.turn == 90 ? Math.PI / 2 : -Math.PI / 2)
                             .translate(-tx, -ty);
-                    text(page, c, it.unturned(), fonts);
+                    text(page, c, it.unturned(), fonts, fitRuns);
                     c.restore();
                 } else {
-                    text(page, c, it, fonts);
+                    text(page, c, it, fonts, fitRuns);
                 }
                 break;
             case LayoutItem.WATERMARK:
@@ -343,7 +366,8 @@ public final class PdfExport {
         }
     }
 
-    private static void text(PdfPage page, PdfCanvas c, LayoutItem it, PdfMeasurer fonts) {
+    private static void text(PdfPage page, PdfCanvas c, LayoutItem it, PdfMeasurer fonts,
+            boolean fitRuns) {
         String s = it.text;
         if (s == null || s.length() == 0) {
             return;
@@ -356,14 +380,22 @@ public final class PdfExport {
         Revision r = st.revision;
         int color = r == null ? st.color : r.isDeletion() ? DELETE_COLOR : INSERT_COLOR;
         float size = PdfMeasurer.drawnSize(st);
+        // the run at the width it was laid out at, when another measurer laid it out
+        float drawn = fitRuns ? fonts.width(s, st) : 0;
+        float fit = drawn > 0 && Math.abs(drawn - it.width) > 0.01f ? it.width / drawn : 1;
         // small capitals print as capitals at full size: the PDF writer draws a run in one font
-        c.setFillColor(color).setFont(fonts.font(st), size).drawText(st.displayText(s), it.x,
-                it.baseline);
+        if (fit != 1) {
+            c.save().translate(it.x, it.baseline).scale(fit, 1).setFillColor(color)
+                    .setFont(fonts.font(st), size).drawText(st.displayText(s), 0, 0).restore();
+        } else {
+            c.setFillColor(color).setFont(fonts.font(st), size).drawText(st.displayText(s), it.x,
+                    it.baseline);
+        }
         String trimmed = s;
         while (trimmed.endsWith(" ")) {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
         }
-        float w = fonts.width(trimmed, st);
+        float w = fonts.width(trimmed, st) * fit;
         boolean underline = st.underline || r != null && !r.isDeletion()
                 || st.link != null && st.link.length() > 0;
         if (underline && w > 0) {

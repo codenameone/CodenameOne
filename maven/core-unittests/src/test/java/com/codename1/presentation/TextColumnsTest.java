@@ -52,12 +52,13 @@ class TextColumnsTest extends UITestBase {
 
     @Test
     void twoColumnsFillTheFirstAndContinueBesideIt() {
-        // eight 20pt lines need about 230pt; the box is 140pt tall, so one column overflows
+        // eight 20pt lines at the 1.2 line and 1.15 spacing need about 290pt; the box is 160pt
+        // tall, so one column overflows and two hold four lines each
         TextFrame one = eight();
-        TextBoxLayout single = TextBoxLayout.of(one, 400, 140, new PdfMeasurer());
-        assertTrue(single.usedHeight > 140, "one column runs past the box: "
+        TextBoxLayout single = TextBoxLayout.of(one, 400, 160, new PdfMeasurer());
+        assertTrue(single.usedHeight > 160, "one column runs past the box: "
                 + single.usedHeight);
-        TextBoxLayout two = TextBoxLayout.of(one.withColumns(2, 20), 400, 140,
+        TextBoxLayout two = TextBoxLayout.of(one.withColumns(2, 20), 400, 160,
                 new PdfMeasurer());
         List<LayoutItem> items = two.layout.getPage(0).getItems();
         StringBuilder where = new StringBuilder();
@@ -67,7 +68,7 @@ class TextColumnsTest extends UITestBase {
                         .append(it.height).append(' ');
             }
         }
-        assertTrue(two.usedHeight <= 140, "two columns fit the box: " + two.usedHeight
+        assertTrue(two.usedHeight <= 160, "two columns fit the box: " + two.usedHeight
                 + " " + where);
         float minX = Float.MAX_VALUE;
         float maxX = 0;

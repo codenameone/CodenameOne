@@ -299,6 +299,7 @@ public final class SlidePdfExport {
         private final PdfCanvas c;
         private final PdfMeasurer fonts;
         private final Measurer layout;
+        private final boolean fitRuns;
         private final Map<String, PdfImage> images;
         private final float quality;
         private final float[] alphas = new float[64];
@@ -311,6 +312,8 @@ public final class SlidePdfExport {
             this.c = c;
             this.fonts = fonts;
             this.layout = layout;
+            // text laid out by another measurer is drawn at its laid out widths
+            fitRuns = layout != fonts; //NOPMD CompareObjectsWithEquals - the same measurer or not
             this.images = images;
             this.quality = quality;
         }
@@ -513,7 +516,7 @@ public final class SlidePdfExport {
                 c.scale(s, s);
             }
             c.setFillAlpha(alpha).setStrokeAlpha(alpha).setDash(null, 0);
-            PdfExport.drawItems(page, c, items, fonts, images);
+            PdfExport.drawItems(page, c, items, fonts, fitRuns, images);
             c.restore();
         }
 
