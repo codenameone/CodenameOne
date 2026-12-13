@@ -3,6 +3,8 @@
 name: Java &amp; Kotlin
 tagline: Maven or Gradle, any JVM IDE.
 home: /
+# Prefix of the analytics events the shared sections send from this page.
+events: home
 hero:
   eyebrow: 100% native. Fast.
   title: One codebase.

@@ -4,8 +4,8 @@
     <h2>Let the agent see what it built.</h2>
     <p>Point Codex or Claude Code at Codename One. It creates the project, runs the app and checks every screen through MCP, then signs and submits it to the stores through cloud.codenameone.com.</p>
     <div class="cn1-action-row">
-      {{ partial "cn1-cta.html" (dict "label" "Build an app with an agent" "href" "/agents/" "event" "home-agent-tools" "variant" "secondary") }}
-      {{ partial "cn1-cta.html" (dict "label" "Read the MCP implementation" "href" "/developer-guide/mcp-headless-api/#_mcp_headless_api" "event" "home-agent-mcp" "variant" "text") }}
+      {{ partial "cn1-cta.html" (dict "label" "Build an app with an agent" "href" "/agents/" "event" (printf "%s-agent-tools" .events) "variant" "secondary") }}
+      {{ partial "cn1-cta.html" (dict "label" "Read the MCP implementation" "href" "/developer-guide/mcp-headless-api/#_mcp_headless_api" "event" (printf "%s-agent-mcp" .events) "variant" "text") }}
     </div>
   </div>
   <figure class="cn1-home-visual cn1-home-agent-loop">

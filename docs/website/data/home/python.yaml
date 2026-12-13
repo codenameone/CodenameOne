@@ -6,6 +6,8 @@
 name: Python
 tagline: <code>pip install codenameone</code>, a <code>pyproject.toml</code> and your editor.
 home: /python/
+# Prefix of the analytics events the shared sections send from this page.
+events: python-home
 hero:
   eyebrow: 100% native. Fast.
   title: Your Python.
@@ -99,7 +101,7 @@ sections:
       <h3>Flask and FastAPI servers as one executable</h3>
       <p>Keep <code>app.run()</code> or <code>uvicorn.run(app)</code>. The build lowers them onto Codename One's native HTTP server, with routing, Jinja templates, sessions, WebSockets, middleware and SQLAlchemy over PostgreSQL, MySQL, MariaDB or SQLite.</p>
       <p class="cn1-home-caveat">Measured against CPython behind gunicorn, the way Flask is deployed. A bare <code>app.run()</code> benchmark makes the gap look far larger; the guide explains why.</p>
-      <a href="/python/developer-guide/python-interop/#_a_fair_comparison" data-cn1-conversion="python-home-flask">See the Flask measurement →</a>
+      <a href="/python/flask/" data-cn1-conversion="python-home-flask">Flask and FastAPI on Codename One →</a>
     figure: |-
       <div class="cn1-home-chart"><h4>Flask JSON API requests / second <small>higher is better</small></h4><div class="cn1-home-bar"><span>CN1, 128 MB budget <b>25,619</b></span><i style="--bar:100%"></i></div><div class="cn1-home-bar cn1-home-bar--reference"><span>CPython, gunicorn 8 workers <b>9,337</b></span><i style="--bar:36.45%"></i></div></div>
       <div class="cn1-home-chart"><h4>Memory after load <small>MB · lower is better</small></h4><div class="cn1-home-bar"><span>CN1, 128 MB budget <b>76.4</b></span><i style="--bar:30.06%"></i></div><div class="cn1-home-bar cn1-home-bar--reference"><span>CPython, gunicorn 8 workers <b>254.2</b></span><i style="--bar:100%"></i></div></div>

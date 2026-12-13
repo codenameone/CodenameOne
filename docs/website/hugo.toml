@@ -149,6 +149,13 @@ weight = 24
 params = { track = "python" }
 
 [[menu.main]]
+parent = "docs"
+name = "Flask and FastAPI servers"
+url = "/python/flask/"
+weight = 25
+params = { track = "python" }
+
+[[menu.main]]
 identifier = "tools"
 name = "Tools"
 url = "#"

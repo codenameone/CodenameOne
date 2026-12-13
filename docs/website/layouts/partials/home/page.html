@@ -7,10 +7,10 @@
 */ -}}
 {{- $track := . -}}
 {{- $d := index hugo.Data.home $track -}}
-{{- if not $d }}{{ errorf "data/home/%s.yaml is missing" $track }}{{ end -}}
+{{- if or (not $d) (not $d.events) }}{{ errorf "data/home/%s.yaml is missing or has no events prefix" $track }}{{ end -}}
 <div class="cn1-home-v2" data-cn1-track-page="{{ $track }}">
-  {{ partial "home/hero.html" (dict "track" $track "d" $d.hero "tracks" hugo.Data.home) }}
+  {{ partial "home/hero.html" (dict "track" $track "events" $d.events "d" $d.hero "tracks" hugo.Data.home) }}
   {{- range $d.sections }}
-  {{ partial (printf "home/%s.html" .kind) (dict "track" $track "s" .) }}
+  {{ partial (printf "home/%s.html" .kind) (dict "track" $track "events" $d.events "s" .) }}
   {{- end }}
 </div>
