@@ -1518,6 +1518,10 @@ final class OdtReader {
         // the text length after the last explicit `text:s` or `text:tab`: ODF makes those
         // characters content, so only the collapsible source white space after it is trimmed
         int explicitEnd;
+        // the run of a whole field's open mark (see closeWholeField), or -1
+        int wholeField = -1;
+        String wholeInstruction;
+        String wholeFormData;
         final List<String> bookmarks = new ArrayList<String>();
         // index marks opened in this paragraph and not yet closed: id, run, attributes
         List<Object> openMarks;
@@ -2137,17 +2141,29 @@ final class OdtReader {
                 // field code and form data Word needs derived from it
                 boolean point = "fieldmark".equals(n);
                 String type = x.attr("type");
+                boolean whole = "true".equals(x.attr("whole"));
                 String raw = x.rawElement();
                 String instruction = fieldmarkInstruction(type, raw);
+                if (whole) {
+                    // a field our writer held whole: one field again once its end is read
+                    p.wholeField = p.text.runCount();
+                    p.wholeInstruction = instruction;
+                    p.wholeFormData = fieldmarkFormData(instruction, raw);
+                }
                 p.text.append(new FieldMark(instruction, false, fieldmarkFormData(instruction, raw),
                         raw), style(props, p.link, p.revision));
                 if (point) {
-                    p.text.append(new FieldMark(null, false, null, ""), style(props, p.link, p.revision));
+                    if (!closeWholeField(p)) {
+                        p.text.append(new FieldMark(null, false, null, ""), style(props, p.link, p.revision));
+                    }
                 }
                 p.space = false;
             } else if ("fieldmark-end".equals(n)) {
-                p.text.append(new FieldMark(null, false, null, x.rawElement()),
-                        style(props, p.link, p.revision));
+                String raw = x.rawElement();
+                if (!closeWholeField(p)) {
+                    p.text.append(new FieldMark(null, false, null, raw),
+                            style(props, p.link, p.revision));
+                }
             } else if ("text-input".equals(n) && x.attr("cn1:control") != null) {
                 ContentControl c = new ContentControl(ContentControl.typeOf(x.attr("cn1:control")),
                         x.attr("cn1:tag"), x.attr("description"), x.attr("cn1:text"),
@@ -2533,6 +2549,24 @@ final class OdtReader {
             }
         }
         return b.toString();
+    }
+
+    /// Ends a field the writer held whole: the open mark becomes the field, its result the
+    /// text read since. False, leaving the marks as read, when no such field is open or an
+    /// object sits in its result.
+    private static boolean closeWholeField(Para p) {
+        int at = p.wholeField;
+        p.wholeField = -1;
+        if (at < 0 || at >= p.text.runCount() || p.text.hasObjectFrom(at + 1)) {
+            return false;
+        }
+        Field f = new Field(DocxReader.unescape(p.wholeInstruction), p.text.textFrom(at + 1), false);
+        if (p.wholeFormData != null && p.wholeFormData.length() > 0) {
+            f = f.withDocxFormData(p.wholeFormData);
+        }
+        p.text.truncateRuns(at + 1);
+        p.text.setObject(at, f);
+        return true;
     }
 
     /// The Word field code of a field mark of OpenDocument type `type`: the last part of a

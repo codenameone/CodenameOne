@@ -1476,6 +1476,24 @@ final class OdtWriter {
 
     private int fieldMarkCount;
 
+    /// A field held whole as a field mark around its result, marked `cn1:whole` so our reader
+    /// makes it the one field again rather than two marks around text.
+    private void wholeField(StringBuilder b, Field f, TextStyle style) {
+        int at = b.length();
+        fieldMark(b, new FieldMark(f.instruction, f.locked, f.docxFormData));
+        int tag = b.indexOf("<field:fieldmark", at);
+        if (tag >= 0) {
+            int end = tag + "<field:fieldmark".length();
+            if (b.indexOf("-start", end) == end) {
+                end += "-start".length();
+            }
+            b.insert(end, " cn1:whole=\"true\"");
+        }
+        span(b, f.result == null ? "" : f.result, style);
+        fieldMark(b, new FieldMark(null, false, null));
+        lastSpace = false;
+    }
+
     // a parameter whose value is already escaped markup
     private static void fieldParam(StringBuilder b, String name, String escaped) {
         b.append("<field:param field:name=\"").append(name).append("\" field:value=\"").append(escaped)
@@ -1898,10 +1916,7 @@ final class OdtWriter {
         } else if (o instanceof Field && isFormField(((Field) o).type())) {
             // a Word form field held whole: a field mark around its result
             Field f = (Field) o;
-            fieldMark(b, new FieldMark(f.instruction, f.locked, f.docxFormData));
-            span(b, f.result, style);
-            fieldMark(b, new FieldMark(null, false, null));
-            lastSpace = false;
+            wholeField(b, f, style);
         } else if (o instanceof Field && referenceField(b, (Field) o, style)) {
             lastSpace = false;
         } else if (o instanceof Field) {
@@ -1914,7 +1929,13 @@ final class OdtWriter {
                 }
             }
             if (element == null) {
-                span(b, f.result == null ? "" : f.result, style);
+                if (f.instruction.trim().length() > 0) {
+                    // a Word field ODF has no element for (DOCPROPERTY, IF, EQ, SECTIONPAGES):
+                    // a field mark holding its code around the result, as LibreOffice keeps one
+                    wholeField(b, f, style);
+                } else {
+                    span(b, f.result == null ? "" : f.result, style);
+                }
                 return;
             }
             String target = fieldArgument(f.instruction);

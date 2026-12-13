@@ -232,6 +232,27 @@ public final class RichText {
             objects.set(run, object);
         }
 
+        /// Whether any run from `run` on holds an object.
+        boolean hasObjectFrom(int run) {
+            for (int i = run; i < objects.size(); i++) {
+                if (objects.get(i) != null) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// Drops the runs from `run` on.
+        void truncateRuns(int run) {
+            while (texts.size() > run) {
+                int last = texts.size() - 1;
+                length -= texts.get(last).length();
+                texts.remove(last);
+                styles.remove(last);
+                objects.remove(last);
+            }
+        }
+
         /// The number of characters appended so far.
         ///
         /// #### Returns

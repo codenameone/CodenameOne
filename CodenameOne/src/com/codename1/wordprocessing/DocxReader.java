@@ -775,7 +775,7 @@ final class DocxReader {
         return null;
     }
 
-    private static String unescape(String v) {
+    static String unescape(String v) {
         if (v.indexOf('&') < 0) {
             return v;
         }
