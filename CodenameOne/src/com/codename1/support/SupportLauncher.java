@@ -488,8 +488,8 @@ public final class SupportLauncher {
             if (proactiveAnswered != null) {
                 chat.getAccount().setProactive(proactiveAnswered);
             }
-            chat.addHeaderAction(FontImage.MATERIAL_EXPAND_MORE,
-                    SupportUi.t("support.launcher.minimize", "Minimize"), new ActionListener() {
+            String minimize = SupportUi.t("support.launcher.minimize", "Minimize");
+            chat.addHeaderAction(FontImage.MATERIAL_EXPAND_MORE, minimize, new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
                     close();
