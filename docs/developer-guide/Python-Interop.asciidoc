@@ -192,7 +192,7 @@ holds are the same value on each side, so `form.getComponentAt(0) is meter`
 is true. Two limits remain: a Python class extends at most one Java class,
 which must be public with a public or protected constructor, and a Java
 constructor that calls an overridden method runs the Java version, because
-the Python object is not attached until that constructor returns.
+the Python object isn't attached until that constructor returns.
 
 To call into Python from Java, import the module through the runtime and call
 its attributes. The build generates
