@@ -111,6 +111,12 @@ public abstract class JavaBridge {
         return new PyJavaObject(v);
     }
 
+    /// The id of the public class nested in `cls` as `name`
+    /// (`Toolbar.BackCommandPolicy`), or -1.
+    public int nestedClass(int cls, String name) {
+        return -1;
+    }
+
     /// The `Class` object of imported class `cls`, or null for none.
     /// Generated: the subclass names every class literally.
     public Class<?> classObject(int cls) {
@@ -303,6 +309,12 @@ public abstract class JavaBridge {
         PyObject o = peer instanceof PyObject ? (PyObject) peer : new PyJavaObject(peer);
         Object v = o.getAttrOrNull(name);
         if (v == null) {
+            final Object j = toJava(peer);
+            if (j instanceof PyPeer && ((PyPeer) j).cn1Has(name)) {
+                // A protected method of the base (calcPreferredSize): only
+                // the peer, a subclass, may call it.
+                return new PyBuiltin(name, (args, kw) -> ((PyPeer) j).cn1Call(name, args));
+            }
             throw Py.attributeError("'" + o.type().name + "' object has no attribute '" + name + "'");
         }
         return v;

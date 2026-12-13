@@ -40,4 +40,13 @@ public interface PyPeer {
     /// superclass's method instead of the Python one: what `super().name()`
     /// in the Python class means.
     void cn1Super(String name);
+
+    /// Whether the peer answers `name` itself: one of the protected methods
+    /// of its Java base, which the bridge's member dispatch, written outside
+    /// the base's package, cannot call.
+    boolean cn1Has(String name);
+
+    /// Calls the protected method `name` on this peer with `args`, already
+    /// converted to Python values; what it returns, as a Python value.
+    Object cn1Call(String name, Object[] args);
 }

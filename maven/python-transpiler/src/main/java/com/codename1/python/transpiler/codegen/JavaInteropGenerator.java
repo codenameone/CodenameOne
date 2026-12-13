@@ -33,6 +33,7 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -256,6 +257,29 @@ public final class JavaInteropGenerator {
                 }
             }
         }
+        // A class nested in an imported one, named through it
+        // (Toolbar.BackCommandPolicy.AS_ARROW): imported too, and answered by
+        // the outer class's attribute of that name (nestedClass).
+        for (Map.Entry<String, Node.Module> e : trees.entrySet()) {
+            Map<String, String> local = new HashMap<String, String>();
+            for (Map<String, String> m : modules.values()) {
+                local.putAll(m);
+            }
+            for (Node n : all(e.getValue())) {
+                if (!(n instanceof Node.Attribute) || !(((Node.Attribute) n).value instanceof Node.Name)) {
+                    continue;
+                }
+                String outer = local.get(((Node.Name) ((Node.Attribute) n).value).id);
+                if (outer == null) {
+                    continue;
+                }
+                String inner = outer + "$" + ((Node.Attribute) n).attr;
+                ClassInfo c = cp.find(inner);
+                if (c != null && c.is(ClassPathReader.PUBLIC) && !imported.containsKey(inner)) {
+                    imported.put(inner, imported.size());
+                }
+            }
+        }
         for (Map.Entry<String, Node.Module> e : trees.entrySet()) {
             for (Node n : all(e.getValue())) {
                 if (n instanceof Node.ClassDef) {
@@ -274,12 +298,16 @@ public final class JavaInteropGenerator {
                     List<Node.Expr> bs = ((Node.ClassDef) n).bases;
                     for (int i = 0; i < bs.size(); i++) {
                         Node.Expr b = bs.get(i);
-                        if (b instanceof Node.Name && javaName(((Node.Name) b).id)) {
-                            String internal = javaInternal(((Node.Name) b).id);
+                        String internal = javaBase(b);
+                        if (internal != null) {
                             String why = unextendable(internal);
                             if (why != null) {
                                 throw new PythonSyntaxError(e.getKey(), n.line, 0, "a Python class cannot extend the "
-                                        + "Java class " + ((Node.Name) b).id + ": " + why);
+                                        + "Java class " + internal.substring(internal.lastIndexOf('/') + 1)
+                                        .replace('$', '.') + ": " + why);
+                            }
+                            if (!imported.containsKey(internal)) {
+                                imported.put(internal, imported.size());
                             }
                             Integer id = peers.get(internal);
                             if (id == null) {
@@ -456,6 +484,25 @@ public final class JavaInteropGenerator {
         body.addAll(at, stubs.body);
     }
 
+    /// The Java class a class statement's base `b` names -- an imported
+    /// class (`Component`) or a class nested in one (`Feedback.Sink`) -- or
+    /// null when it names a Python class.
+    private String javaBase(Node.Expr b) {
+        if (b instanceof Node.Name && javaName(((Node.Name) b).id)) {
+            return javaInternal(((Node.Name) b).id);
+        }
+        if (b instanceof Node.Attribute) {
+            String outer = javaBase(((Node.Attribute) b).value);
+            if (outer != null) {
+                String nested = outer + "$" + ((Node.Attribute) b).attr;
+                if (cp.find(nested) != null) {
+                    return nested;
+                }
+            }
+        }
+        return null;
+    }
+
     private boolean javaName(String id) {
         for (Map<String, String> m : modules.values()) {
             if (m.containsKey(id)) {
@@ -468,6 +515,16 @@ public final class JavaInteropGenerator {
     /// Grows the universe to every class a used member can hand back.
     private void close() {
         List<String> work = new ArrayList<String>(imported.keySet());
+        // What Java hands a Python override: PlatformArt.platform(MovingPlatform)
+        // passes an object of a class the Python code never imports, and its
+        // members must answer all the same (`p.getWidth()`).
+        for (String base : peers.keySet()) {
+            for (Member m : peerMethods(base)) {
+                for (String p : params(m.desc)) {
+                    addType(p, work);
+                }
+            }
+        }
         while (!work.isEmpty()) {
             String c = work.remove(work.size() - 1);
             if (!universe.add(c)) {
@@ -483,6 +540,16 @@ public final class JavaInteropGenerator {
                     continue;
                 }
                 addType(returnType(m.desc), work);
+                if (m.signature != null) {
+                    // The type arguments erasure hides: a PlayerDto handed to
+                    // a Callback<PlayerDto> reaches Python as an object whose
+                    // members need dispatch code too.
+                    java.util.regex.Matcher tm = java.util.regex.Pattern.compile("L([\\w/$]+)[;<]")
+                            .matcher(m.signature);
+                    while (tm.find()) {
+                        addType("L" + tm.group(1) + ";", work);
+                    }
+                }
                 for (String p : params(m.desc)) {
                     String sam = samOf(p);
                     if (sam != null) {
@@ -875,7 +942,8 @@ public final class JavaInteropGenerator {
 
     /// A Python callable's result returned from an adapter as type `d`.
     private String fromPy(String d, String e) {
-        if (d.length() == 1 || "Ljava/lang/Object;".equals(d)) {
+        if (d.length() == 1 || "Ljava/lang/Object;".equals(d) || d.startsWith("[")) {
+            // An array result may be a Python list: convert builds the array.
             return convert(d, e);
         }
         return "((" + javaType(d) + ") " + JB + ".toJava(" + e + "))";
@@ -1065,6 +1133,7 @@ public final class JavaInteropGenerator {
             for (Member m : peerMethods(base)) {
                 emitOverride(body, m, iface, base);
             }
+            emitProtectedCalls(body, base, iface);
             body.append("    }\n\n");
             body.append("    private static Object peer").append(id).append("(Object self, Object[] args) {\n");
             if (iface) {
@@ -1083,6 +1152,58 @@ public final class JavaInteropGenerator {
         }
         dispatch(body, "@Override\n    public Object createPeer(int base, Object self, Object[] args)", "base",
                 "base, self, args", cases, "null");
+    }
+
+    /// `cn1Has` and `cn1Call` of a peer: the protected instance methods of
+    /// `base` and its superclasses that the Python code names. The member
+    /// dispatch is written outside the base's package and cannot call them;
+    /// the peer is a subclass, and can. A method the peer overrides is called
+    /// through the override, so `super().calcPreferredSize()` (which marks
+    /// the next override entered) still reaches the Java one.
+    private void emitProtectedCalls(StringBuilder body, String base, boolean iface) {
+        Map<String, List<Member>> byName = new TreeMap<String, List<Member>>();
+        Set<String> seen = new HashSet<String>();
+        for (String cur = iface ? null : base; cur != null && !"java/lang/Object".equals(cur); ) {
+            ClassInfo i = cp.find(cur);
+            if (i == null) {
+                break;
+            }
+            for (Member m : i.methods) {
+                if ((m.access & 0x4) == 0 || m.name.startsWith("<") || m.is(ClassPathReader.STATIC)
+                        || m.is(ClassPathReader.SYNTHETIC) || m.is(ClassPathReader.BRIDGE)
+                        || !names.contains(m.name) || !seen.add(m.name + m.desc)) {
+                    continue;
+                }
+                byName.computeIfAbsent(m.name, k -> new ArrayList<Member>()).add(m);
+            }
+            cur = i.superName;
+        }
+        body.append("        @Override\n        public boolean cn1Has(String name) {\n");
+        if (byName.isEmpty()) {
+            body.append("            return false;\n");
+        } else {
+            body.append("            switch (name) {\n");
+            for (String n : byName.keySet()) {
+                body.append("                case ").append(q(n)).append(":\n");
+            }
+            body.append("                    return true;\n                default:\n                    return false;\n"
+                    + "            }\n");
+        }
+        body.append("        }\n\n");
+        body.append("        @Override\n        public Object cn1Call(String name, Object[] args) {\n");
+        if (!byName.isEmpty()) {
+            tryOpen(body);
+            body.append("            switch (name) {\n");
+            for (Map.Entry<String, List<Member>> e : byName.entrySet()) {
+                body.append("                case ").append(q(e.getKey())).append(": {\n");
+                overloads(body, e.getValue(), "this", e.getKey(), "                    ", false);
+                body.append("                    break;\n                }\n");
+            }
+            body.append("                default:\n                    break;\n            }\n");
+            tryClose(body);
+        }
+        body.append("            throw ").append(JB).append(".noOverload(").append(q(simple(base)))
+                .append(", name, args, name);\n        }\n\n");
     }
 
     /// The override of `m` in a peer: the Python method of the same name when
@@ -1423,6 +1544,21 @@ public final class JavaInteropGenerator {
         // An imported class passed where Java takes a Class
         // (RestClients.create(AccountApi, url)).
         dispatch(body, "@Override\n    public Class<?> classObject(int cls)", "cls", "cls", classCases, "null");
+        List<String[]> nestedCases = new ArrayList<String[]>();
+        for (String c : ids) {
+            int d = c.lastIndexOf('$');
+            Integer outer = d < 0 ? null : imported.get(c.substring(0, d));
+            if (outer != null) {
+                nestedCases.add(new String[] {outer + ":" + c.substring(d + 1), String.valueOf(imported.get(c))});
+            }
+        }
+        body.append("    @Override\n    public int nestedClass(int cls, String name) {\n");
+        for (String[] nc : nestedCases) {
+            String[] k = nc[0].split(":", 2);
+            body.append("        if (cls == ").append(k[0]).append(" && ").append(q(k[1])).append(".equals(name)) {\n")
+                    .append("            return ").append(nc[1]).append(";\n        }\n");
+        }
+        body.append("        return -1;\n    }\n\n");
         body.append("    @Override\n    public String className(int cls) {\n        return NAMES[cls];\n    }\n\n");
 
         StringBuilder sb = new StringBuilder();

@@ -58,11 +58,19 @@ public final class ClassPathReader implements AutoCloseable {
         public final int access;
         public final String name;
         public final String desc;
+        /// The generic signature (`Signature` attribute), or null: it names
+        /// the classes erasure hides, `Callback<PlayerDto>`.
+        public final String signature;
 
         Member(int access, String name, String desc) {
+            this(access, name, desc, null);
+        }
+
+        Member(int access, String name, String desc, String signature) {
             this.access = access;
             this.name = name;
             this.desc = desc;
+            this.signature = signature;
         }
 
         public boolean is(int flag) {
@@ -113,7 +121,10 @@ public final class ClassPathReader implements AutoCloseable {
         for (File f : classPath) {
             if (f.isDirectory()) {
                 roots.add(f);
-            } else if (f.isFile()) {
+            } else if (f.isFile() && !f.getName().endsWith(".pom")) {
+                // A cn1lib reaches a project's class path as a pom-type
+                // dependency (cn1-app-kit-lib), and Maven lists the .pom file
+                // itself; it holds no classes, and is no archive to open.
                 roots.add(new ZipFile(f));
             }
         }
@@ -130,12 +141,46 @@ public final class ClassPathReader implements AutoCloseable {
             byte[] b = bytes(name + ".class");
             if (b != null) {
                 c = parse(b);
+                if (ownClassLibrary && (name.startsWith("java/") || name.startsWith("javax/"))) {
+                    c = compilable(c, name);
+                }
             }
         } catch (IOException e) {
             throw new IllegalStateException("cannot read class " + name + ": " + e.getMessage(), e);
         }
         cache.put(name, c);
         return c;
+    }
+
+    /// `device` (a class of the project's own class library) with only the
+    /// members Java 17 declares too. The generated Java is compiled by javac
+    /// with `--release 17`, against the JDK's record of that release, so a
+    /// member only the device library has (`String.indexOf(int, int, int)`,
+    /// which JavaAPI carries from a later JDK) would be bridged and then not
+    /// compile; one only the JDK has is already absent here. A class Java 17
+    /// does not know is left as it is: there is nothing to compare it with.
+    private ClassInfo compilable(ClassInfo device, String name) throws IOException {
+        byte[] jdk = jdkClass(name + ".class");
+        if (jdk == null) {
+            return device;
+        }
+        ClassInfo release = parse(jdk);
+        return new ClassInfo(device.access, device.superName, device.interfaces,
+                common(device.fields, release.fields), common(device.methods, release.methods));
+    }
+
+    private static List<Member> common(List<Member> device, List<Member> release) {
+        java.util.Set<String> known = new java.util.HashSet<String>();
+        for (Member m : release) {
+            known.add(m.name + m.desc);
+        }
+        List<Member> out = new ArrayList<Member>();
+        for (Member m : device) {
+            if (known.contains(m.name + m.desc)) {
+                out.add(m);
+            }
+        }
+        return out;
     }
 
     /// Every string in the constant pools of the classes under `prefix`
@@ -388,12 +433,17 @@ public final class ClassPathReader implements AutoCloseable {
             String name = utf[in.readUnsignedShort()];
             String desc = utf[in.readUnsignedShort()];
             int na = in.readUnsignedShort();
+            String sig = null;
             for (int a = 0; a < na; a++) {
-                in.readUnsignedShort();
+                String an = utf[in.readUnsignedShort()];
                 int len = in.readInt();
-                in.readFully(new byte[len]);
+                if ("Signature".equals(an) && len == 2) {
+                    sig = utf[in.readUnsignedShort()];
+                } else {
+                    in.readFully(new byte[len]);
+                }
             }
-            r.add(new Member(access, name, desc));
+            r.add(new Member(access, name, desc, sig));
         }
         return r;
     }

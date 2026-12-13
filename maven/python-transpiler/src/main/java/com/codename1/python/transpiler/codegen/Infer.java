@@ -4680,6 +4680,13 @@ final class Infer {
         if (p.runtimeNames == null || entered(f)) {
             return true;
         }
+        if (p.runtimeNames.contains(f.def.name) && f.cls != null && f.cls.def.name.startsWith("_cn1_peer")) {
+            // The class a Python class extending a Java class gets between
+            // them (JavaInteropGenerator.addPeerStubs): its forwarders are
+            // called by the Java peer, by name, for whichever subclass is
+            // live, and are one line each.
+            return true;
+        }
         if (p.runtimeNames.contains(f.def.name) && (f.cls == null || classLive(f.cls))) {
             // A method the runtime calls by name (`__init__`, `__eq__`)
             // runs only on an instance, so only once something makes one:

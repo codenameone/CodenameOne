@@ -95,6 +95,10 @@ public final class PyJavaClass extends PyObject {
         if (bridge.hasStatic(id, name)) {
             return new PyJavaMethod(bridge, this, null, name);
         }
+        int nested = bridge.nestedClass(id, name);
+        if (nested >= 0) {
+            return of(bridge, nested);
+        }
         if ("__name__".equals(name) || "__qualname__".equals(name)) {
             return name();
         }
