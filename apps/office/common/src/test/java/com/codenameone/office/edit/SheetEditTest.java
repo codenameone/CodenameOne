@@ -244,7 +244,7 @@ public class SheetEditTest {
     }
 
     @Test
-    public void goalSeekFindsTheInputAndUndoesAsOneStep() throws Exception {
+    public void goalSeekFindsTheInputAndUndoesAsOneStep() throws Throwable {
         PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
         ToolStrips s = new ToolStrips(ed);
         s.build(ed::undo, ed::redo, k -> { });
@@ -253,15 +253,20 @@ public class SheetEditTest {
         Form f = new Form("sheet", new BorderLayout());
         f.add(BorderLayout.CENTER, ed.getComponent());
         f.show();
-        Display.getInstance().callSeriallyAndWait(() -> { });
-        sheet.setCellValue(0, 0, 5.0);
-        sheet.setCellFormula(2, 1, "A1*3+4");
-        ed.getGrid().setSelectedCell(SheetData.viewRow(ed.getGrid(), 2), 1);
-        assertNull(set.run("data.goalSeek", "B3, 40, A1"));
-        assertEquals(12.0, ((Number) sheet.getCellValue(0, 0)).doubleValue(), 1e-6);
-        assertEquals(40.0, ((Number) sheet.getCellValue(2, 1)).doubleValue(), 1e-6);
-        assertNotNull(set.run("data.goalSeek", "A1, 40, B3"), "the cell to set must hold the formula");
-        assertNull(set.run("edit.undo", null));
-        assertEquals(5.0, ((Number) sheet.getCellValue(0, 0)).doubleValue(), 0, "a goal seek undoes as one step");
+        // The edits and the seek run on the EDT, as a command does. The form is showing, so
+        // the EDT paints the grid and reads its cells: a seek on the test thread raced that
+        // read, which found B3 mid-calculation, took it for a circular reference and made
+        // the seek miss -- only in the full run, where the EDT was busy at that moment.
+        DocCommandsTest.onEdt(() -> {
+            sheet.setCellValue(0, 0, 5.0);
+            sheet.setCellFormula(2, 1, "A1*3+4");
+            ed.getGrid().setSelectedCell(SheetData.viewRow(ed.getGrid(), 2), 1);
+            assertNull(set.run("data.goalSeek", "B3, 40, A1"));
+            assertEquals(12.0, ((Number) sheet.getCellValue(0, 0)).doubleValue(), 1e-6);
+            assertEquals(40.0, ((Number) sheet.getCellValue(2, 1)).doubleValue(), 1e-6);
+            assertNotNull(set.run("data.goalSeek", "A1, 40, B3"), "the cell to set must hold the formula");
+            assertNull(set.run("edit.undo", null));
+            assertEquals(5.0, ((Number) sheet.getCellValue(0, 0)).doubleValue(), 0, "a goal seek undoes as one step");
+        });
     }
 }
