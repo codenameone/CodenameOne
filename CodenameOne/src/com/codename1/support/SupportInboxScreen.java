@@ -73,26 +73,28 @@ import java.util.Map;
 /// with its views, and a conversation with the desk's actions, the visitor's
 /// details and their live draft.
 final class SupportInboxScreen {
-    static final int BRAND = 0x2563eb;
-    static final int AI = SupportChat.AI_COLOR;
-    static final int AI_BG = 0xf1ecfe;
-    static final int LINE = 0xe5e7eb;
-    static final int MUTED = 0x6b7280;
-    static final int INK = 0x111827;
-    static final int NOTE_BG = 0xfef9c3;
-    static final int NOTE_LINE = 0xfacc15;
-    static final int SOFT = 0xf3f4f6;
     private static final String CANNED_KEY = "cn1.supportInbox.canned";
     private static final String[][] VIEWS = {{"open", "Open"}, {"mine", "Mine"},
         {"unassigned", "Unassigned"}, {"snoozed", "Snoozed"}, {"resolved", "Resolved"}};
 
+    /// The bundle's text for `support.inbox.<key>`, or `def`.
+    static String t(String key, String def) {
+        return SupportUi.t("support.inbox." + key, def);
+    }
+
+    /// As [#t(String, String)] with `{0}`, `{1}`... filled in.
+    static String f(String key, String def, Object... args) {
+        return SupportUi.fill(t(key, def), args);
+    }
+
     private final SupportInbox inbox;
-    private final Form listForm = new Form("Inbox", new BorderLayout());
+    private final Form listForm = new Form(t("title", "Inbox"), new BorderLayout());
     private final Container tabs = new Container(BoxLayout.x());
     private final Container rows = new Container(BoxLayout.y());
     private final Button aiSwitch = new Button();
     private final Button quietSwitch = new Button();
-    private final TextField search = new TextField("", "Search conversations", 20, TextField.ANY);
+    private Command campaignCommand;
+    private final TextField search = new TextField("", t("search", "Search conversations"), 20, TextField.ANY);
     private String view = "open";
     private String query = "";
     private int listSeq;
@@ -110,15 +112,15 @@ final class SupportInboxScreen {
     private final Container draftBox = new Container(BoxLayout.y());
     private final SpanLabel draftText = new SpanLabel();
     private final Container cannedBar = new Container(new FlowLayout());
-    private final Button replyMode = new Button("Reply");
-    private final Button noteMode = new Button("Internal note");
+    private final Button replyMode = new Button(t("reply", "Reply"));
+    private final Button noteMode = new Button(t("internalNote", "Internal note"));
     private boolean note;
     private long typingAt;
     private UITimer typingStop;
     private long seenAt;
 
     // tablets and desktops show the list and the open conversation side by side
-    private final boolean wide;
+    private boolean wide;
     private final Container listPane = new Container(new BorderLayout()) {
         @Override
         protected Dimension calcPreferredSize() {
@@ -133,10 +135,56 @@ final class SupportInboxScreen {
 
     private SupportInboxScreen(SupportInbox inbox) {
         this.inbox = inbox;
-        // decided once, when the inbox opens; rotating a tablet keeps the layout
-        // it opened with until the inbox is shown again
+        wide = isWide();
+        // rotating a tablet or resizing a desktop window re-flows the screen
+        listForm.addSizeChangedListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                reflow();
+            }
+        });
+    }
+
+    private static boolean isWide() {
         Display d = Display.getInstance();
-        wide = d.getDisplayWidth() >= d.convertToPixels(160);
+        return d.getDisplayWidth() >= d.convertToPixels(160);
+    }
+
+    /// Switches between the side-by-side and the one-pane layout when the
+    /// display crosses the width that decides it, keeping the open
+    /// conversation open.
+    void reflow() {
+        boolean w = isWide();
+        if (w == wide) {
+            return;
+        }
+        Conversation c = open;
+        closeConversation();
+        wide = w;
+        listForm.removeAll();
+        listPane.remove();
+        convPane.remove();
+        layoutPanes();
+        if (c != null) {
+            openConversation(c);
+        }
+        if ((wide || c == null) && Display.getInstance().getCurrent() != listForm) { // NOPMD CompareObjectsWithEquals
+            listForm.showBack();
+        }
+        listForm.revalidate();
+    }
+
+    private void layoutPanes() {
+        if (wide) {
+            listPane.getAllStyles().setBorder(Border.createCompoundBorder(null, null, null,
+                    Border.createLineBorder(1, SupportUi.line())));
+            listForm.add(BorderLayout.WEST, listPane);
+            listForm.add(BorderLayout.CENTER, convPane);
+            emptyConversation();
+        } else {
+            listPane.getAllStyles().setBorder(Border.createEmpty());
+            listForm.add(BorderLayout.CENTER, listPane);
+        }
     }
 
     static Form show(SupportInbox inbox) {
@@ -148,19 +196,90 @@ final class SupportInboxScreen {
                 s.changed(String.valueOf(evt.getSource()));
             }
         });
+        s.connect();
+        s.listForm.show();
+        return s.listForm;
+    }
+
+    private void connect() {
         inbox.connect().ready(new SuccessCallback<Boolean>() {
             @Override
             public void onSucess(Boolean value) {
-                s.reload();
+                edt(new Runnable() {
+                    @Override
+                    public void run() {
+                        renderTabs();
+                        refreshCanned();
+                    }
+                });
+                reload();
             }
         }).except(new SuccessCallback<Throwable>() {
             @Override
-            public void onSucess(Throwable err) {
-                ToastBar.showErrorMessage(err.getMessage());
+            public void onSucess(final Throwable err) {
+                edt(new Runnable() {
+                    @Override
+                    public void run() {
+                        showError(err, true);
+                    }
+                });
             }
         });
-        s.listForm.show();
-        return s.listForm;
+    }
+
+    /// Replaces the list with what went wrong and a way out: Retry, and for a
+    /// rejected token a field to enter a new one.
+    void showError(Throwable err, final boolean reconnect) {
+        rows.removeAll();
+        Container e = new Container(BoxLayout.y());
+        e.setName("inboxError");
+        if (SupportUi.use(e, "SupportInboxError", "Container")) {
+            pad(e, 8, 8, 3, 3);
+        }
+        Label i = new Label();
+        FontImage.setMaterialIcon(i, FontImage.MATERIAL_CLOUD_OFF, 8);
+        i.getAllStyles().setFgColor(SupportUi.muted());
+        i.getAllStyles().setAlignment(Component.CENTER);
+        e.add(i);
+        final boolean rejected = SupportInbox.isTokenRejected(err);
+        SpanLabel msg = new SpanLabel(rejected
+                ? t("tokenRejected", "The server rejected your agent token. Enter a new one to continue.")
+                : t("loadFailed", "The inbox could not be loaded. Check your connection and try again."));
+        msg.getTextAllStyles().setFgColor(SupportUi.ink());
+        msg.getTextAllStyles().setAlignment(Component.CENTER);
+        e.add(msg);
+        final TextField token = rejected ? input(t("tokenHint", "Agent token")) : null;
+        if (token != null) {
+            token.setConstraint(TextField.PASSWORD);
+            e.add(token);
+        }
+        Button retry = new Button(rejected ? t("useToken", "Use this token") : t("retry", "Retry"));
+        retry.setName("retry");
+        SupportChat.pill(retry, "SupportInboxPillSelected", SupportUi.brand(), 0xffffff);
+        retry.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                if (token != null) {
+                    String v = token.getText().trim();
+                    if (v.length() == 0) {
+                        token.startEditingAsync();
+                        return;
+                    }
+                    inbox.setAgentToken(v);
+                }
+                rows.removeAll();
+                rows.revalidateLater();
+                if (reconnect || rejected) {
+                    inbox.disconnect();
+                    connect();
+                } else {
+                    reload();
+                }
+            }
+        });
+        e.add(FlowLayout.encloseCenter(retry));
+        rows.add(e);
+        rows.revalidateLater();
     }
 
     // ------------------------------------------------------------- styling
@@ -200,21 +319,23 @@ final class SupportInboxScreen {
         Label icon = new Label();
         FontImage.setMaterialIcon(icon, signedIn ? FontImage.MATERIAL_VERIFIED_USER
                 : FontImage.MATERIAL_GPP_MAYBE, 3);
-        int fg = signedIn ? 0x166534 : 0x92400e;
+        int fg = signedIn ? SupportUi.okInk() : SupportUi.warnInk();
         icon.getAllStyles().setFgColor(fg);
         String account = SupportJson.str(d, "account");
-        String t = signedIn ? "Signed in" + (account == null ? "" : " as account " + account)
-                + (verified ? ". The email is the account's." : ".")
-                : SupportJson.str(d, "email") == null ? "Not signed in. We don't know who this is."
-                : "Not signed in. The email was typed by the visitor and isn't verified;"
-                + " don't discuss their account on its strength.";
+        String t = signedIn ? (account == null ? t("signedIn", "Signed in")
+                : f("signedInAs", "Signed in as account {0}", account))
+                + (verified ? t("emailIsAccounts", ". The email is the account's.") : ".")
+                : SupportJson.str(d, "email") == null
+                ? t("notSignedInUnknown", "Not signed in. We don't know who this is.")
+                : t("notSignedInTyped", "Not signed in. The email was typed by the visitor and isn't"
+                + " verified; don't discuss their account on its strength.");
         SpanLabel l = new SpanLabel(t);
         l.getTextAllStyles().setFgColor(fg);
         l.getTextAllStyles().setFont(Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN,
                 Font.SIZE_SMALL));
         Container row = BorderLayout.centerEastWest(l, null, icon);
         Style st = row.getAllStyles();
-        st.setBgColor(signedIn ? 0xf0fdf4 : 0xfffbeb);
+        st.setBgColor(signedIn ? SupportUi.okBg() : SupportUi.warnBg());
         st.setBgTransparency(255);
         st.setPaddingUnit(Style.UNIT_TYPE_DIPS);
         st.setPadding(1, 1, 2, 2);
@@ -262,7 +383,7 @@ final class SupportInboxScreen {
             if (v == null) {
                 v = SupportJson.str(s, "id");
             }
-            n = "Visitor " + (v == null ? "" : v.substring(0, Math.min(6, v.length())));
+            n = t("visitor", "Visitor") + " " + (v == null ? "" : v.substring(0, Math.min(6, v.length())));
         }
         return n;
     }
@@ -273,7 +394,7 @@ final class SupportInboxScreen {
         }
         long d = (System.currentTimeMillis() - t) / 1000;
         if (d < 60) {
-            return "now";
+            return t("now", "now");
         }
         if (d < 3600) {
             return (d / 60) + "m";
@@ -298,24 +419,24 @@ final class SupportInboxScreen {
         char last = r.length() == 0 ? ' ' : r.charAt(r.length() - 1);
         boolean ago = r.length() > 1 && r.charAt(0) >= '0' && r.charAt(0) <= '9'
                 && (last == 'm' || last == 'h' || last == 'd');
-        return "Last seen " + r + (ago ? " ago" : "");
+        return ago ? f("lastSeenAgo", "Last seen {0} ago", r) : f("lastSeen", "Last seen {0}", r);
     }
 
     static String status(Map c) {
         String st = SupportJson.str(c, "status");
         if ("closed".equals(st)) {
-            return "Resolved";
+            return t("status.resolved", "Resolved");
         }
         if (SupportJson.num(c, "snoozedUntil") > 0) {
-            return "Snoozed";
+            return t("status.snoozed", "Snoozed");
         }
         if ("pending".equals(st)) {
-            return "Waiting";
+            return t("status.waiting", "Waiting");
         }
         if (!SupportJson.bool(c, "human")) {
-            return "AI answering";
+            return t("status.aiAnswering", "AI answering");
         }
-        return "Open";
+        return t("status.open", "Open");
     }
 
     static void edt(Runnable r) {
@@ -326,34 +447,40 @@ final class SupportInboxScreen {
         }
     }
 
-    /// Reports the outcome of a desk action with a toast.
     /// The last 30 days at a glance.
     private void insights() {
         inbox.metrics(30).ready(new SuccessCallback<Map>() {
             @Override
             public void onSucess(Map m) {
                 if (m == null) {
-                    ToastBar.showErrorMessage("That did not work; try again.");
+                    ToastBar.showErrorMessage(t("failed", "That did not work; try again."));
                     return;
                 }
                 Container c = BoxLayout.encloseY(
-                        stat("Conversations", SupportJson.num(m, "conversations") + " ("
-                                + SupportJson.num(m, "web") + " web, " + SupportJson.num(m, "app") + " app)"),
-                        stat("Reached a person", String.valueOf(SupportJson.num(m, "handedOff"))),
-                        stat("First answer", duration(SupportJson.num(m, "firstResponseMedianMs"))),
-                        stat("First answer by a person", duration(SupportJson.num(m, "firstHumanResponseMedianMs"))),
-                        stat("Time to resolve", duration(SupportJson.num(m, "resolutionMedianMs"))),
-                        stat("Satisfaction", SupportJson.num(m, "ratings") == 0 ? "No ratings yet"
-                                : SupportJson.num(m, "csat") + "% happy, " + SupportJson.num(m, "ratings")
-                                + " ratings"));
-                com.codename1.ui.Dialog.show("Last 30 days", c, new Command[] {new Command("Close")});
+                        stat(t("stat.conversations", "Conversations"), f("stat.conversationsValue",
+                                "{0} ({1} web, {2} app)", String.valueOf(SupportJson.num(m, "conversations")),
+                                String.valueOf(SupportJson.num(m, "web")), String.valueOf(SupportJson.num(m, "app")))),
+                        stat(t("stat.reachedPerson", "Reached a person"),
+                                String.valueOf(SupportJson.num(m, "handedOff"))),
+                        stat(t("stat.firstAnswer", "First answer"),
+                                duration(SupportJson.num(m, "firstResponseMedianMs"))),
+                        stat(t("stat.firstHumanAnswer", "First answer by a person"),
+                                duration(SupportJson.num(m, "firstHumanResponseMedianMs"))),
+                        stat(t("stat.timeToResolve", "Time to resolve"),
+                                duration(SupportJson.num(m, "resolutionMedianMs"))),
+                        stat(t("stat.satisfaction", "Satisfaction"), SupportJson.num(m, "ratings") == 0
+                                ? t("stat.noRatings", "No ratings yet")
+                                : f("stat.csat", "{0}% happy, {1} ratings", String.valueOf(SupportJson.num(m, "csat")),
+                                        String.valueOf(SupportJson.num(m, "ratings")))));
+                com.codename1.ui.Dialog.show(t("stat.title", "Last 30 days"), c,
+                        new Command[] {new Command(t("close", "Close"))});
             }
         });
     }
 
     private static Component stat(String label, String value) {
         Label l = new Label(label);
-        l.getAllStyles().setFgColor(MUTED);
+        l.getAllStyles().setFgColor(SupportUi.muted());
         Label v = new Label(value);
         return BorderLayout.centerEastWest(l, v, null);
     }
@@ -365,28 +492,30 @@ final class SupportInboxScreen {
         }
         long min = ms / 60000;
         if (min < 1) {
-            return "under a minute";
+            return t("underAMinute", "under a minute");
         }
         if (min < 120) {
-            return min + " min";
+            return f("minutes", "{0} min", String.valueOf(min));
         }
         long h = min / 60;
-        return h < 48 ? h + " h" : h / 24 + " days";
+        return h < 48 ? f("hours", "{0} h", String.valueOf(h)) : f("days", "{0} days", String.valueOf(h / 24));
     }
 
     /// Asks for a campaign: the text, who gets it and whether to mail it.
     private void campaign() {
         final TextArea text = new TextArea(4, 30);
-        text.setHint("What everyone should hear");
+        text.setHint(t("campaign.text", "What everyone should hear"));
         final TextField subject = new TextField();
-        subject.setHint("Email subject (verified addresses only)");
-        final com.codename1.ui.CheckBox recent = new com.codename1.ui.CheckBox("Active in the last 90 days");
+        subject.setHint(t("campaign.subject", "Email subject (verified addresses only)"));
+        final com.codename1.ui.CheckBox recent = new com.codename1.ui.CheckBox(t("campaign.recent",
+                "Active in the last 90 days"));
         recent.setSelected(true);
-        final com.codename1.ui.CheckBox signed = new com.codename1.ui.CheckBox("Signed-in visitors only");
+        final com.codename1.ui.CheckBox signed = new com.codename1.ui.CheckBox(t("campaign.signedIn",
+                "Signed-in visitors only"));
         Container body = BoxLayout.encloseY(text, subject, recent, signed);
-        Command send = new Command("Send");
-        Command pick = com.codename1.ui.Dialog.show("Send to many", body,
-                new Command[] {new Command("Cancel"), send});
+        Command send = new Command(t("send", "Send"));
+        Command pick = com.codename1.ui.Dialog.show(t("campaign.title", "Send to many"), body,
+                new Command[] {new Command(t("cancel", "Cancel")), send});
         if (pick != send || text.getText().trim().length() == 0) { // NOPMD CompareObjectsWithEquals - the same command
             return;
         }
@@ -396,11 +525,12 @@ final class SupportInboxScreen {
                     @Override
                     public void onSucess(Map r) {
                         if (r == null) {
-                            ToastBar.showErrorMessage("That did not work; try again.");
+                            ToastBar.showErrorMessage(t("failed", "That did not work; try again."));
                             return;
                         }
-                        ToastBar.showInfoMessage("Sent to " + SupportJson.num(r, "chats")
-                                + " conversations and " + SupportJson.num(r, "emails") + " addresses");
+                        ToastBar.showInfoMessage(f("campaign.sent", "Sent to {0} conversations and {1} addresses",
+                                String.valueOf(SupportJson.num(r, "chats")),
+                                String.valueOf(SupportJson.num(r, "emails"))));
                     }
                 });
     }
@@ -414,7 +544,7 @@ final class SupportInboxScreen {
                         ToastBar.showInfoMessage(done);
                     }
                 } else {
-                    ToastBar.showErrorMessage("That did not work; try again.");
+                    ToastBar.showErrorMessage(t("failed", "That did not work; try again."));
                 }
             }
         }).except(new SuccessCallback<Throwable>() {
@@ -436,19 +566,23 @@ final class SupportInboxScreen {
                         insights();
                     }
                 });
-        listForm.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_CAMPAIGN,
+        campaignCommand = listForm.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_CAMPAIGN,
                 new ActionListener() {
                     @Override
                     public void actionPerformed(ActionEvent evt) {
                         campaign();
                     }
                 });
-        listForm.getContentPane().getAllStyles().setBgColor(0xffffff);
-        listForm.getContentPane().getAllStyles().setBgTransparency(255);
+        if (SupportUi.dark() || !SupportUi.themed("SupportInbox")) {
+            listForm.getContentPane().getAllStyles().setBgColor(SupportUi.surface());
+            listForm.getContentPane().getAllStyles().setBgTransparency(255);
+        }
         Container north = new Container(BoxLayout.y());
         pad(north, 1, 1, 2, 2);
-        box(search, SOFT, -1, 2);
-        pad(search, 1, 1, 2, 2);
+        if (SupportUi.use(search, "SupportInboxSearch", "TextField")) {
+            box(search, SupportUi.soft(), -1, 2);
+            pad(search, 1, 1, 2, 2);
+        }
         search.addDataChangedListener(new DataChangedListener() {
             @Override
             public void dataChanged(int type, int index) {
@@ -470,7 +604,8 @@ final class SupportInboxScreen {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 final boolean on = !assistantOn();
-                report(inbox.setAssistantEnabled(on), on ? "The AI assistant is on" : "The AI assistant is off");
+                report(inbox.setAssistantEnabled(on), on ? t("aiIsOn", "The AI assistant is on")
+                        : t("aiIsOff", "The AI assistant is off"));
             }
         });
         quietSwitch.setName("quiet");
@@ -478,8 +613,8 @@ final class SupportInboxScreen {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 final boolean on = !SupportJson.bool(inbox.listInfo(), "quiet");
-                report(inbox.setQuietMode(on), on ? "Quiet mode is on: visitors see the team is away"
-                        + " and nobody is alerted" : "Quiet mode is off");
+                report(inbox.setQuietMode(on), on ? t("quietIsOn", "Quiet mode is on: visitors see the team"
+                        + " is away and nobody is alerted") : t("quietIsOff", "Quiet mode is off"));
             }
         });
         north.add(BorderLayout.centerEastWest(search, BoxLayout.encloseX(quietSwitch, aiSwitch), null));
@@ -487,15 +622,7 @@ final class SupportInboxScreen {
         listPane.add(BorderLayout.NORTH, north);
         rows.setScrollableY(true);
         listPane.add(BorderLayout.CENTER, rows);
-        if (wide) {
-            listPane.getAllStyles().setBorder(Border.createCompoundBorder(null, null, null,
-                    Border.createLineBorder(1, LINE)));
-            listForm.add(BorderLayout.WEST, listPane);
-            listForm.add(BorderLayout.CENTER, convPane);
-            emptyConversation();
-        } else {
-            listForm.add(BorderLayout.CENTER, listPane);
-        }
+        layoutPanes();
         renderTabs();
     }
 
@@ -508,9 +635,10 @@ final class SupportInboxScreen {
         Map counts = SupportJson.sub(inbox.listInfo(), "counts");
         for (final String[] v : VIEWS) {
             long n = counts == null ? 0 : SupportJson.num(counts, v[0]);
-            Button b = new Button(v[1] + (n > 0 ? "  " + n : ""));
+            String label = t("view." + v[0], v[1]);
+            Button b = new Button(label + (n > 0 ? "  " + n : ""));
             boolean on = v[0].equals(view);
-            SupportChat.pill(b, on ? BRAND : SOFT, on ? 0xffffff : INK);
+            SupportChat.pill(b, on ? "SupportInboxTabSelected" : "SupportInboxTab", on ? SupportUi.brand() : SupportUi.soft(), on ? 0xffffff : SupportUi.ink());
             b.addActionListener(new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
@@ -522,17 +650,28 @@ final class SupportInboxScreen {
             tabs.add(b);
         }
         Map info = inbox.listInfo();
-        boolean configured = SupportJson.bool(info, "assistantConfigured");
+        // only an administrator may change these; the server refuses anyone else
+        boolean admin = inbox.isAdmin();
+        if (campaignCommand != null) {
+            campaignCommand.setEnabled(admin);
+            Component cc = listForm.getToolbar().findCommandComponent(campaignCommand);
+            if (cc != null) {
+                cc.setHidden(!admin);
+            }
+        }
+        quietSwitch.setHidden(!admin);
+        boolean configured = admin && SupportJson.bool(info, "assistantConfigured");
         aiSwitch.setVisible(configured);
         if (configured) {
             boolean on = assistantOn();
-            aiSwitch.setText(on ? "AI on" : "AI off");
-            SupportChat.pill(aiSwitch, on ? AI : SOFT, on ? 0xffffff : MUTED);
+            aiSwitch.setText(on ? t("aiOn", "AI on") : t("aiOff", "AI off"));
+            SupportChat.pill(aiSwitch, "SupportInboxPill", on ? SupportUi.ai() : SupportUi.soft(), on ? 0xffffff : SupportUi.muted());
             FontImage.setMaterialIcon(aiSwitch, FontImage.MATERIAL_AUTO_AWESOME, 3);
         }
         boolean quiet = SupportJson.bool(info, "quiet");
-        quietSwitch.setText(quiet ? "Quiet" : SupportJson.bool(info, "away") ? "Away" : "Available");
-        SupportChat.pill(quietSwitch, quiet ? 0x92400e : SOFT, quiet ? 0xffffff : MUTED);
+        quietSwitch.setText(quiet ? t("quiet", "Quiet") : SupportJson.bool(info, "away") ? t("away", "Away")
+                : t("available", "Available"));
+        SupportChat.pill(quietSwitch, "SupportInboxPill", quiet ? 0x92400e : SupportUi.soft(), quiet ? 0xffffff : SupportUi.muted());
         FontImage.setMaterialIcon(quietSwitch, quiet ? FontImage.MATERIAL_DO_NOT_DISTURB_ON
                 : FontImage.MATERIAL_NOTIFICATIONS_ACTIVE, 3);
         tabs.setScrollableX(true);
@@ -585,8 +724,15 @@ final class SupportInboxScreen {
             }
         }).except(new SuccessCallback<Throwable>() {
             @Override
-            public void onSucess(Throwable err) {
-                ToastBar.showErrorMessage(err.getMessage());
+            public void onSucess(final Throwable err) {
+                edt(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (seq == listSeq) {
+                            showError(err, false);
+                        }
+                    }
+                });
             }
         });
     }
@@ -599,9 +745,9 @@ final class SupportInboxScreen {
             pad(e, 8, 8, 2, 2);
             Label i = new Label();
             FontImage.setMaterialIcon(i, FontImage.MATERIAL_INBOX, 8);
-            i.getAllStyles().setFgColor(MUTED);
+            i.getAllStyles().setFgColor(SupportUi.muted());
             i.getAllStyles().setAlignment(Component.CENTER);
-            Label t = text(query.length() > 0 ? "No matches" : "All caught up", INK, Font.STYLE_BOLD,
+            Label t = text(query.length() > 0 ? t("noMatches", "No matches") : t("caughtUp", "All caught up"), SupportUi.ink(), Font.STYLE_BOLD,
                     Font.SIZE_MEDIUM);
             t.getAllStyles().setAlignment(Component.CENTER);
             e.add(i).add(t);
@@ -618,30 +764,34 @@ final class SupportInboxScreen {
         final String name = who(s);
         long unread = SupportJson.num(s, "unread");
         Container r = new Container(new BorderLayout());
-        Style rs = r.getAllStyles();
-        rs.setBgColor(open != null && open.getId().equals(id) ? 0xeff6ff : 0xffffff);
-        rs.setBgTransparency(255);
-        rs.setBorder(Border.createCompoundBorder(null, Border.createLineBorder(1, LINE), null, null));
-        pad(r, 2, 2, 2, 2);
+        boolean selected = open != null && open.getId().equals(id);
+        if (SupportUi.use(r, selected ? "SupportInboxRowSelected" : "SupportInboxRow", "Container")) {
+            Style rs = r.getAllStyles();
+            rs.setBgColor(selected ? SupportUi.selectedBg() : SupportUi.surface());
+            rs.setBgTransparency(255);
+            rs.setBorder(Border.createCompoundBorder(null, Border.createLineBorder(1, SupportUi.line()), null,
+                    null));
+            pad(r, 2, 2, 2, 2);
+        }
 
         Avatar av = new Avatar(name, null);
         av.setSize(9);
         if (unread > 0) {
-            av.setStatusColor(BRAND);
+            av.setStatusColor(SupportUi.brand());
         }
         Container left = new Container(BoxLayout.y());
         left.add(av);
         boolean web = "web".equals(SupportJson.str(s, "channel"));
         Label ch = new Label();
         FontImage.setMaterialIcon(ch, web ? FontImage.MATERIAL_LANGUAGE : FontImage.MATERIAL_SMARTPHONE, 2.5f);
-        ch.getAllStyles().setFgColor(MUTED);
+        ch.getAllStyles().setFgColor(SupportUi.muted());
         ch.getAllStyles().setAlignment(Component.CENTER);
         left.add(ch);
         margin(left, 0, 0, 0, 2);
 
         Button title = new Button(name);
         title.setUIID("Label");
-        title.getAllStyles().setFgColor(INK);
+        title.getAllStyles().setFgColor(SupportUi.ink());
         title.setEndsWith3Points(true);
         title.getAllStyles().setFont(font(unread > 0 ? Font.STYLE_BOLD : Font.STYLE_PLAIN, Font.SIZE_MEDIUM));
         pad(title, 0, 0, 0, 0);
@@ -653,14 +803,14 @@ final class SupportInboxScreen {
                 openConversation(c);
             }
         });
-        Label when = text(rel(SupportJson.num(s, "updated")), unread > 0 ? BRAND : MUTED,
+        Label when = text(rel(SupportJson.num(s, "updated")), unread > 0 ? SupportUi.brand() : SupportUi.muted(),
                 Font.STYLE_PLAIN, Font.SIZE_SMALL);
         Component east = when;
         if (unread > 0) {
             // a compact count beside the time, as mail and chat apps show it
             Label count = text(unread > 99 ? "99+" : String.valueOf(unread), 0xffffff, Font.STYLE_BOLD,
                     Font.SIZE_SMALL);
-            box(count, BRAND, -1, 1.5f);
+            box(count, SupportUi.brand(), -1, 1.5f);
             pad(count, 0, 0, 1, 1);
             margin(count, 0, 0, 1, 0);
             east = BoxLayout.encloseXCenter(when, count);
@@ -674,33 +824,34 @@ final class SupportInboxScreen {
         }
         String preview = SupportJson.str(s, "preview");
         Label pv = draft != null && draft.length() > 0
-                ? text("typing\u2026", BRAND, Font.STYLE_ITALIC, Font.SIZE_SMALL)
-                : text(preview == null ? "No messages yet" : preview, unread > 0 ? INK : MUTED,
+                ? text(t("typing", "typing\u2026"), SupportUi.brand(), Font.STYLE_ITALIC, Font.SIZE_SMALL)
+                : text(preview == null ? t("noMessagesYet", "No messages yet") : preview, unread > 0 ? SupportUi.ink() : SupportUi.muted(),
                         Font.STYLE_PLAIN, Font.SIZE_SMALL);
         pv.setEndsWith3Points(true);
 
         Container l3 = new Container(new FlowLayout());
         String pr = SupportJson.str(s, "priority");
         if ("urgent".equals(pr)) {
-            l3.add(chip("Urgent", 0xfee2e2, 0xc4262c));
+            l3.add(chip(t("priority.urgent", "Urgent"), SupportUi.c(0xfee2e2, 0x450a0a),
+                    SupportUi.c(0xc4262c, 0xfca5a5)));
         } else if ("high".equals(pr)) {
-            l3.add(chip("High", 0xffedd5, 0xb45d00));
+            l3.add(chip(t("priority.high", "High"), SupportUi.c(0xffedd5, 0x431407), SupportUi.c(0xb45d00, 0xfdba74)));
         }
         if (!SupportJson.bool(s, "human") && !"closed".equals(SupportJson.str(s, "status"))) {
-            l3.add(chip("AI", AI_BG, AI));
+            l3.add(chip(t("ai", "AI"), SupportUi.aiBg(), SupportUi.ai()));
         }
         if (SupportJson.num(s, "snoozedUntil") > 0) {
-            l3.add(chip("Snoozed", 0xe0e7ff, 0x4f46e5));
+            l3.add(chip(t("status.snoozed", "Snoozed"), SupportUi.c(0xe0e7ff, 0x312e81), SupportUi.c(0x4f46e5, 0xc7d2fe)));
         }
         List tags = SupportJson.list(s, "tags");
         if (tags != null) {
             for (int i = 0; i < tags.size() && i < 3; i++) {
-                l3.add(chip(String.valueOf(tags.get(i)), SOFT, 0x374151));
+                l3.add(chip(String.valueOf(tags.get(i)), SupportUi.soft(), SupportUi.body()));
             }
         }
         String assigned = SupportJson.str(s, "assigned");
         if (assigned != null) {
-            l3.add(text("\u2192 " + assigned, MUTED, Font.STYLE_PLAIN, Font.SIZE_SMALL));
+            l3.add(text("\u2192 " + assigned, SupportUi.muted(), Font.STYLE_PLAIN, Font.SIZE_SMALL));
         }
         Container body = BoxLayout.encloseY(l1, pv, l3);
         r.add(BorderLayout.WEST, left);
@@ -724,7 +875,7 @@ final class SupportInboxScreen {
         titleName.setEndsWith3Points(true);
         titleSub.setEndsWith3Points(true);
         titleSub.getAllStyles().setFont(font(Font.STYLE_PLAIN, Font.SIZE_SMALL));
-        titleSub.getAllStyles().setFgColor(MUTED);
+        titleSub.getAllStyles().setFgColor(SupportUi.muted());
         pad(titleName, 0, 0, 0, 0);
         pad(titleSub, 0, 0, 0, 0);
         if (titleAvatar.getParent() != null) {
@@ -755,15 +906,18 @@ final class SupportInboxScreen {
             host = convPane;
             convPane.removeAll();
             Container header = new Container(new BorderLayout());
-            header.getAllStyles().setBorder(Border.createCompoundBorder(null, Border.createLineBorder(1, LINE),
-                    null, null));
-            header.getAllStyles().setBgColor(0xffffff);
-            header.getAllStyles().setBgTransparency(255);
-            pad(header, 1, 1, 2, 1);
+            if (SupportUi.use(header, "SupportInboxHeader", "Container")) {
+                header.getAllStyles().setBorder(Border.createCompoundBorder(null,
+                        Border.createLineBorder(1, SupportUi.line()), null, null));
+                header.getAllStyles().setBgColor(SupportUi.surface());
+                header.getAllStyles().setBgTransparency(255);
+                pad(header, 1, 1, 2, 1);
+            }
             header.add(BorderLayout.CENTER, tc);
             header.add(BorderLayout.EAST, BoxLayout.encloseX(
-                    iconButton(FontImage.MATERIAL_TUNE, MUTED, "Actions", actions),
-                    iconButton(FontImage.MATERIAL_INFO_OUTLINE, MUTED, "Visitor details", info)));
+                    iconButton(FontImage.MATERIAL_TUNE, SupportUi.muted(), t("actions", "Actions"), actions),
+                    iconButton(FontImage.MATERIAL_INFO_OUTLINE, SupportUi.muted(), t("visitorDetails", "Visitor details"),
+                            info)));
             convPane.add(BorderLayout.NORTH, header);
         } else {
             f = new Form(new BorderLayout());
@@ -772,7 +926,7 @@ final class SupportInboxScreen {
             f.getToolbar().setTitleComponent(tc);
             f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_TUNE, actions);
             f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_INFO_OUTLINE, info);
-            f.getToolbar().setBackCommand(new Command("Inbox") {
+            f.getToolbar().setBackCommand(new Command(t("title", "Inbox")) {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
                     closeConversation();
@@ -815,10 +969,10 @@ final class SupportInboxScreen {
 
     private void emptyConversation() {
         convPane.removeAll();
-        Label l = text("Select a conversation", MUTED, Font.STYLE_PLAIN, Font.SIZE_MEDIUM);
+        Label l = text(t("selectConversation", "Select a conversation"), SupportUi.muted(), Font.STYLE_PLAIN, Font.SIZE_MEDIUM);
         l.getAllStyles().setAlignment(Component.CENTER);
         convPane.add(BorderLayout.CENTER, l);
-        convPane.getAllStyles().setBgColor(0xf9fafb);
+        convPane.getAllStyles().setBgColor(SupportUi.paneBg());
         convPane.getAllStyles().setBgTransparency(255);
     }
 
@@ -864,13 +1018,14 @@ final class SupportInboxScreen {
         boolean online = seen > 0 && System.currentTimeMillis() - seen < 60000;
         titleAvatar.setStatusColor(online ? 0x16a34a : -1);
         StringBuilder sub = new StringBuilder(status(d));
-        sub.append(" \u00b7 ").append("web".equals(SupportJson.str(d, "channel")) ? "Website" : "App");
+        sub.append(" \u00b7 ").append("web".equals(SupportJson.str(d, "channel")) ? t("website", "Website")
+                : t("app", "App"));
         String assigned = SupportJson.str(d, "assigned");
         if (assigned != null) {
             sub.append(" \u00b7 ").append(assigned);
         }
         if (SupportJson.bool(d, "aiActive") && !"closed".equals(SupportJson.str(d, "status"))) {
-            sub.append(" \u00b7 AI on");
+            sub.append(" \u00b7 ").append(t("aiOn", "AI on"));
         }
         titleSub.setText(sub.toString());
 
@@ -910,8 +1065,8 @@ final class SupportInboxScreen {
         Container bottom = chat.getInput().getParent();
 
         draftBox.removeAll();
-        Label lbl = text("typing\u2026  live preview, not sent yet", BRAND, Font.STYLE_ITALIC, Font.SIZE_SMALL);
-        draftText.getTextAllStyles().setFgColor(0x4b5563);
+        Label lbl = text(t("livePreview", "typing\u2026  live preview, not sent yet"), SupportUi.brand(), Font.STYLE_ITALIC, Font.SIZE_SMALL);
+        draftText.getTextAllStyles().setFgColor(SupportUi.c(0x4b5563, 0xd1d5db));
         draftText.getTextAllStyles().setFont(font(Font.STYLE_ITALIC, Font.SIZE_MEDIUM));
         Container bubble = BoxLayout.encloseY(draftText);
         bubble.getAllStyles().setBorder(Border.createDashedBorder(1, 0xb9c1cf));
@@ -944,19 +1099,19 @@ final class SupportInboxScreen {
             }
         });
         Container tools = new Container(new FlowLayout(Component.RIGHT));
-        tools.add(iconButton(FontImage.MATERIAL_QUICKREPLY, MUTED, "Quick replies", new ActionListener() {
+        tools.add(iconButton(FontImage.MATERIAL_QUICKREPLY, SupportUi.muted(), t("quickReplies", "Quick replies"), new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 quickReplies();
             }
         }));
-        tools.add(iconButton(FontImage.MATERIAL_WEB_ASSET, MUTED, "Card", new ActionListener() {
+        tools.add(iconButton(FontImage.MATERIAL_WEB_ASSET, SupportUi.muted(), t("card", "Card"), new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 card();
             }
         }));
-        tools.add(iconButton(FontImage.MATERIAL_BOOKMARKS, MUTED, "Saved replies", new ActionListener() {
+        tools.add(iconButton(FontImage.MATERIAL_BOOKMARKS, SupportUi.muted(), t("savedReplies", "Saved replies"), new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 savedReplies();
@@ -982,18 +1137,18 @@ final class SupportInboxScreen {
     }
 
     private void styleModes(TextField field) {
-        SupportChat.pill(replyMode, note ? SOFT : BRAND, note ? INK : 0xffffff);
-        SupportChat.pill(noteMode, note ? NOTE_LINE : SOFT, INK);
+        SupportChat.pill(replyMode, "SupportInboxPill", note ? SupportUi.soft() : SupportUi.brand(), note ? SupportUi.ink() : 0xffffff);
+        SupportChat.pill(noteMode, "SupportInboxPill", note ? SupportUi.noteLine() : SupportUi.soft(), SupportUi.ink());
         // a compact segmented switch above the field, not two large buttons
         for (Button b : new Button[] {replyMode, noteMode}) {
             b.getAllStyles().setFont(font(Font.STYLE_BOLD, Font.SIZE_SMALL));
             pad(b, 1, 1, 2, 2);
             margin(b, 0, 0, 0, 1);
         }
-        field.setHint(note ? "Note for the team" : "Reply");
+        field.setHint(note ? t("noteHint", "Note for the team") : t("reply", "Reply"));
         Style s = field.getAllStyles();
         if (note) {
-            s.setBgColor(NOTE_BG);
+            s.setBgColor(SupportUi.noteBg());
             s.setBgTransparency(255);
         } else {
             s.setBgTransparency(0);
@@ -1050,7 +1205,7 @@ final class SupportInboxScreen {
                 m.put(rest.substring(0, sp), rest.substring(sp + 1).trim());
                 saveCanned(m);
                 chat.getInput().clear();
-                ToastBar.showInfoMessage("Saved /" + rest.substring(0, sp));
+                ToastBar.showInfoMessage(f("saved", "Saved /{0}", rest.substring(0, sp)));
                 return;
             }
         }
@@ -1072,7 +1227,7 @@ final class SupportInboxScreen {
         return new SuccessCallback<Throwable>() {
             @Override
             public void onSucess(Throwable err) {
-                ToastBar.showErrorMessage("Not sent: " + err.getMessage());
+                ToastBar.showErrorMessage(f("notSent", "Not sent: {0}", err.getMessage()));
                 if (chat != null && chat == from && open == to // NOPMD CompareObjectsWithEquals
                         && chat.getInput().getText().length() == 0) {
                     chat.getInput().setText(text);
@@ -1093,7 +1248,8 @@ final class SupportInboxScreen {
                 try {
                     FileSystemStorage fs = FileSystemStorage.getInstance();
                     if (fs.getLength(path) > 5L * 1024 * 1024) {
-                        ToastBar.showErrorMessage("That file is larger than 5MB.");
+                        ToastBar.showErrorMessage(SupportUi.t("support.chat.fileTooLarge",
+                                "That file is larger than 5MB."));
                         return;
                     }
                     InputStream in = fs.openInputStream(path); //NOPMD CloseResource - closed in the finally below
@@ -1106,7 +1262,8 @@ final class SupportInboxScreen {
                     String name = path.substring(path.lastIndexOf('/') + 1);
                     report(inbox.sendFile(c, name, data), null);
                 } catch (java.io.IOException e) {
-                    ToastBar.showErrorMessage("The file could not be read.");
+                    ToastBar.showErrorMessage(SupportUi.t("support.chat.fileNotRead",
+                            "The file could not be read."));
                 }
             }
         }, Display.GALLERY_IMAGE);
@@ -1114,6 +1271,9 @@ final class SupportInboxScreen {
 
     // ------------------------------------------------------- saved replies
 
+    /// The saved replies are the team's, kept on the server; this device keeps
+    /// the last copy it saw, so the list works offline and the composer can
+    /// read it synchronously.
     static Map<String, String> canned() {
         Map<String, String> out = new java.util.TreeMap<String, String>();
         String json = Preferences.get(CANNED_KEY, null);
@@ -1137,8 +1297,58 @@ final class SupportInboxScreen {
         return out;
     }
 
-    static void saveCanned(Map<String, String> m) {
+    static void cacheCanned(Map<String, String> m) {
         Preferences.set(CANNED_KEY, SupportJson.map(m));
+    }
+
+    /// One server entry per reply: the name, a space, then the text, as an
+    /// agent types it after `/save`.
+    static Map<String, String> fromServer(List<String> replies) {
+        Map<String, String> out = new java.util.TreeMap<String, String>();
+        for (String r : replies) {
+            int sp = r.indexOf(' ');
+            if (sp > 0) {
+                out.put(r.substring(0, sp), r.substring(sp + 1).trim());
+            }
+        }
+        return out;
+    }
+
+    static List<String> toServer(Map<String, String> m) {
+        List<String> out = new ArrayList<String>();
+        for (Map.Entry<String, String> e : m.entrySet()) {
+            out.add(e.getKey() + " " + e.getValue());
+        }
+        return out;
+    }
+
+    /// Fetches the team's saved replies into the local copy.
+    void refreshCanned() {
+        inbox.savedReplies().ready(new SuccessCallback<List<String>>() {
+            @Override
+            public void onSucess(List<String> r) {
+                if (r != null) {
+                    cacheCanned(fromServer(r));
+                }
+            }
+        });
+    }
+
+    /// Saves the team's replies: locally at once, then on the server, whose
+    /// answer becomes the local copy.
+    void saveCanned(Map<String, String> m) {
+        cacheCanned(m);
+        inbox.saveReplies(toServer(m)).ready(new SuccessCallback<List<String>>() {
+            @Override
+            public void onSucess(List<String> r) {
+                if (r == null) {
+                    ToastBar.showErrorMessage(t("repliesNotSaved",
+                            "The saved replies could not be shared with the team; they are kept on this device."));
+                } else {
+                    cacheCanned(fromServer(r));
+                }
+            }
+        });
     }
 
     private void updateCanned(String t) {
@@ -1154,7 +1364,7 @@ final class SupportInboxScreen {
                 }
             }
             if (n == 0) {
-                cannedBar.add(text("No saved reply matches. Type /save name text to save one.", MUTED,
+                cannedBar.add(text(t("noCannedMatch", "No saved reply matches. Type /save name text to save one."), SupportUi.muted(),
                         Font.STYLE_PLAIN, Font.SIZE_SMALL));
             }
         }
@@ -1164,7 +1374,7 @@ final class SupportInboxScreen {
 
     private Button cannedPill(String name, final String value) {
         Button b = new Button("/" + name);
-        SupportChat.pill(b, 0xeef2ff, 0x3730a3);
+        SupportChat.pill(b, "SupportInboxPill", SupportUi.indigoBg(), SupportUi.indigoInk());
         b.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -1178,13 +1388,14 @@ final class SupportInboxScreen {
     }
 
     private void savedReplies() {
-        final Sheet sh = new Sheet(null, "Saved replies");
+        final Sheet sh = new Sheet(null, t("savedRepliesTitle", "Saved replies (shared by the team)"));
         Container c = sh.getContentPane();
         c.setLayout(BoxLayout.y());
         c.setScrollableY(true);
         Map<String, String> m = canned();
         if (m.isEmpty()) {
-            c.add(new SpanLabel("None yet. Type /save name followed by the reply and send it to save one."));
+            c.add(new SpanLabel(t("noCanned",
+                    "None yet. Type /save name followed by the reply and send it to save one.")));
         }
         for (final Map.Entry<String, String> e : m.entrySet()) {
             Button b = new Button("/" + e.getKey() + "   " + e.getValue());
@@ -1198,7 +1409,7 @@ final class SupportInboxScreen {
                     }
                 }
             });
-            Button del = iconButton(FontImage.MATERIAL_DELETE_OUTLINE, MUTED, "Delete", new ActionListener() {
+            Button del = iconButton(FontImage.MATERIAL_DELETE_OUTLINE, SupportUi.muted(), t("delete", "Delete"), new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
                     Map<String, String> all = canned();
@@ -1216,7 +1427,7 @@ final class SupportInboxScreen {
 
     private static TextField input(String hint) {
         TextField t = new TextField("", hint, 30, TextField.ANY);
-        box(t, 0xffffff, LINE, 2);
+        box(t, SupportUi.surface(), SupportUi.line(), 2);
         pad(t, 1, 1, 2, 2);
         margin(t, 1, 1, 0, 0);
         return t;
@@ -1227,15 +1438,15 @@ final class SupportInboxScreen {
             return;
         }
         final Conversation c = open;
-        final Sheet sh = new Sheet(null, "Quick replies");
+        final Sheet sh = new Sheet(null, t("quickReplies", "Quick replies"));
         Container p = sh.getContentPane();
         p.setLayout(BoxLayout.y());
         pad(p, 1, 2, 3, 3);
-        final TextField q = input("Question (optional)");
+        final TextField q = input(t("question", "Question (optional)"));
         q.setText(chat.getInput().getText().trim());
-        final TextField o = input("Options, separated by commas");
-        Button send = new Button("Send options");
-        SupportChat.pill(send, BRAND, 0xffffff);
+        final TextField o = input(t("options", "Options, separated by commas"));
+        Button send = new Button(t("sendOptions", "Send options"));
+        SupportChat.pill(send, "SupportInboxPill", SupportUi.brand(), 0xffffff);
         send.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -1254,7 +1465,7 @@ final class SupportInboxScreen {
                 if (chat != null) {
                     chat.getInput().clear();
                 }
-                report(inbox.sendChoices(c, question.length() == 0 ? "Choose an option:" : question, opts), null);
+                report(inbox.sendChoices(c, question.length() == 0 ? t("chooseOption", "Choose an option:") : question, opts), null);
             }
         });
         p.add(q).add(o).add(FlowLayout.encloseRight(send));
@@ -1263,20 +1474,20 @@ final class SupportInboxScreen {
 
     private void card() {
         final Conversation c = open;
-        final Sheet sh = new Sheet(null, "Send a card");
+        final Sheet sh = new Sheet(null, t("sendCardTitle", "Send a card"));
         Container p = sh.getContentPane();
         p.setLayout(BoxLayout.y());
         pad(p, 1, 2, 3, 3);
-        final TextField title = input("Title");
+        final TextField title = input(t("cardTitle", "Title"));
         final TextArea body = new TextArea(3, 30);
-        body.setHint("Text");
-        box(body, 0xffffff, LINE, 2);
+        body.setHint(t("cardText", "Text"));
+        box(body, SupportUi.surface(), SupportUi.line(), 2);
         pad(body, 1, 1, 2, 2);
-        final TextField url = input("Link (https://...)");
+        final TextField url = input(t("cardLink", "Link (https://...)"));
         url.setConstraint(TextField.URL);
-        final TextField button = input("Button label (optional)");
-        Button send = new Button("Send card");
-        SupportChat.pill(send, BRAND, 0xffffff);
+        final TextField button = input(t("cardButton", "Button label (optional)"));
+        Button send = new Button(t("sendCard", "Send card"));
+        SupportChat.pill(send, "SupportInboxPill", SupportUi.brand(), 0xffffff);
         send.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -1287,7 +1498,7 @@ final class SupportInboxScreen {
                     return;
                 }
                 if (u.length() > 0 && !u.startsWith("https://") && !u.startsWith("http://")) {
-                    ToastBar.showErrorMessage("The link must start with https://");
+                    ToastBar.showErrorMessage(t("badLink", "The link must start with https://"));
                     return;
                 }
                 sh.back();
@@ -1306,13 +1517,14 @@ final class SupportInboxScreen {
         b.setUIID("Label");
         Style s = b.getAllStyles();
         s.setAlignment(Component.LEFT);
-        s.setFgColor(INK);
+        s.setFgColor(SupportUi.ink());
         s.setFont(font(Font.STYLE_PLAIN, Font.SIZE_MEDIUM));
         pad(b, 2, 2, 3, 3);
     }
 
     private static Label sectionHead(String t) {
-        Label l = text(t.toUpperCase(), MUTED, Font.STYLE_BOLD, Font.SIZE_SMALL);
+        // the text as the bundle spells it: case folding is locale sensitive
+        Label l = text(t, SupportUi.muted(), Font.STYLE_BOLD, Font.SIZE_SMALL);
         pad(l, 2, 1, 3, 3);
         return l;
     }
@@ -1340,16 +1552,16 @@ final class SupportInboxScreen {
         final Map d = details();
         boolean closed = "closed".equals(SupportJson.str(d, "status"));
         final String assigned = SupportJson.str(d, "assigned");
-        final Sheet sh = new Sheet(null, "Conversation");
+        final Sheet sh = new Sheet(null, t("conversation", "Conversation"));
         Container p = sh.getContentPane();
         p.setLayout(BoxLayout.y());
         p.setScrollableY(true);
 
-        p.add(sectionHead("Assign"));
-        p.add(action(sh, FontImage.MATERIAL_PERSON, "Assign to me", new Runnable() {
+        p.add(sectionHead(t("assign", "Assign")));
+        p.add(action(sh, FontImage.MATERIAL_PERSON, t("assignToMe", "Assign to me"), new Runnable() {
             @Override
             public void run() {
-                report(inbox.assignToMe(c), "Assigned to you");
+                report(inbox.assignToMe(c), t("assignedToYou", "Assigned to you"));
             }
         }));
         List agents = SupportJson.list(d, "agents");
@@ -1364,66 +1576,68 @@ final class SupportInboxScreen {
                         name, new Runnable() {
                             @Override
                             public void run() {
-                                report(inbox.assign(c, name), "Assigned to " + name);
+                                report(inbox.assign(c, name), f("assignedTo", "Assigned to {0}", name));
                             }
                         }));
             }
         }
         if (assigned != null) {
-            p.add(action(sh, FontImage.MATERIAL_PERSON_REMOVE, "Unassign", new Runnable() {
+            p.add(action(sh, FontImage.MATERIAL_PERSON_REMOVE, t("unassign", "Unassign"), new Runnable() {
                 @Override
                 public void run() {
-                    report(inbox.unassign(c), "Unassigned");
+                    report(inbox.unassign(c), t("unassigned", "Unassigned"));
                 }
             }));
         }
 
         if (!closed && SupportJson.bool(inbox.listInfo(), "assistantConfigured")) {
             final boolean on = SupportJson.bool(d, "aiActive");
-            p.add(sectionHead("AI assistant"));
-            p.add(action(sh, FontImage.MATERIAL_AUTO_AWESOME, on ? "AI on here - pause it and take over"
-                    : "AI paused here - let it answer", new Runnable() {
+            p.add(sectionHead(t("aiAssistant", "AI assistant")));
+            p.add(action(sh, FontImage.MATERIAL_AUTO_AWESOME, on ? t("aiPause", "AI on here - pause it and take over")
+                    : t("aiResume", "AI paused here - let it answer"), new Runnable() {
                         @Override
                         public void run() {
                             report(on ? inbox.pauseAssistant(c) : inbox.returnToAssistant(c),
-                                    on ? "AI assistant paused here" : "AI assistant answers again");
+                                    on ? t("aiPaused", "AI assistant paused here")
+                                    : t("aiAnswersAgain", "AI assistant answers again"));
                         }
                     }));
         }
 
-        p.add(sectionHead("Priority"));
+        p.add(sectionHead(t("priority", "Priority")));
         p.add(priorityRow(c, d, sh));
 
         if (!closed) {
-            p.add(sectionHead("Snooze"));
-            p.add(action(sh, FontImage.MATERIAL_SCHEDULE, "For 1 hour", snoozer(c, 60)));
-            p.add(action(sh, FontImage.MATERIAL_WB_SUNNY, "Until tomorrow 9:00", snoozer(c, untilDays(1))));
-            p.add(action(sh, FontImage.MATERIAL_DATE_RANGE, "Until next Monday 9:00",
+            p.add(sectionHead(t("snooze", "Snooze")));
+            p.add(action(sh, FontImage.MATERIAL_SCHEDULE, t("snoozeHour", "For 1 hour"), snoozer(c, 60)));
+            p.add(action(sh, FontImage.MATERIAL_WB_SUNNY, t("snoozeTomorrow", "Until tomorrow 9:00"),
+                    snoozer(c, untilDays(1))));
+            p.add(action(sh, FontImage.MATERIAL_DATE_RANGE, t("snoozeMonday", "Until next Monday 9:00"),
                     snoozer(c, untilDays(nextMonday()))));
             if (SupportJson.num(d, "snoozedUntil") > 0) {
-                p.add(action(sh, FontImage.MATERIAL_ALARM_OFF, "Unsnooze", snoozer(c, 0)));
+                p.add(action(sh, FontImage.MATERIAL_ALARM_OFF, t("unsnooze", "Unsnooze"), snoozer(c, 0)));
             }
         }
 
-        p.add(sectionHead("Organize"));
-        p.add(action(sh, FontImage.MATERIAL_LABEL, "Tags and details", new Runnable() {
+        p.add(sectionHead(t("organize", "Organize")));
+        p.add(action(sh, FontImage.MATERIAL_LABEL, t("tagsAndDetails", "Tags and details"), new Runnable() {
             @Override
             public void run() {
                 showDetails();
             }
         }));
         if (closed) {
-            p.add(action(sh, FontImage.MATERIAL_REPLAY, "Reopen", new Runnable() {
+            p.add(action(sh, FontImage.MATERIAL_REPLAY, t("reopen", "Reopen"), new Runnable() {
                 @Override
                 public void run() {
-                    report(inbox.reopen(c), "Reopened");
+                    report(inbox.reopen(c), t("reopened", "Reopened"));
                 }
             }));
         } else {
-            p.add(action(sh, FontImage.MATERIAL_CHECK_CIRCLE, "Resolve", new Runnable() {
+            p.add(action(sh, FontImage.MATERIAL_CHECK_CIRCLE, t("resolve", "Resolve"), new Runnable() {
                 @Override
                 public void run() {
-                    report(inbox.close(c), "Resolved");
+                    report(inbox.close(c), t("status.resolved", "Resolved"));
                     if (wide) {
                         // a resolved conversation leaves the pane, as it leaves the Open view
                         closeConversation();
@@ -1445,17 +1659,17 @@ final class SupportInboxScreen {
         }
         String[][] ps = {{"normal", "Normal"}, {"high", "High"}, {"urgent", "Urgent"}};
         for (final String[] p : ps) {
-            Button b = new Button(p[1]);
+            Button b = new Button(t("priority." + p[0], p[1]));
             boolean on = p[0].equals(cur);
-            SupportChat.pill(b, on ? ("urgent".equals(p[0]) ? 0xc4262c : "high".equals(p[0]) ? 0xb45d00 : BRAND)
-                    : SOFT, on ? 0xffffff : INK);
+            SupportChat.pill(b, "SupportInboxPill", on ? ("urgent".equals(p[0]) ? 0xc4262c : "high".equals(p[0]) ? 0xb45d00 : SupportUi.brand())
+                    : SupportUi.soft(), on ? 0xffffff : SupportUi.ink());
             b.addActionListener(new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
                     if (sh != null) {
                         sh.back();
                     }
-                    report(inbox.setPriority(c, p[0]), "Priority: " + p[1]);
+                    report(inbox.setPriority(c, p[0]), f("prioritySet", "Priority: {0}", t("priority." + p[0], p[1])));
                 }
             });
             row.add(b);
@@ -1467,7 +1681,7 @@ final class SupportInboxScreen {
         return new Runnable() {
             @Override
             public void run() {
-                report(inbox.snooze(c, minutes), minutes == 0 ? "Unsnoozed" : "Snoozed");
+                report(inbox.snooze(c, minutes), minutes == 0 ? t("unsnoozed", "Unsnoozed") : t("status.snoozed", "Snoozed"));
             }
         };
     }
@@ -1493,14 +1707,14 @@ final class SupportInboxScreen {
     // -------------------------------------------------------------- details
 
     private static void kv(Container p, String k, Object v) {
-        Label key = text(k, MUTED, Font.STYLE_PLAIN, Font.SIZE_SMALL);
+        Label key = text(k, SupportUi.muted(), Font.STYLE_PLAIN, Font.SIZE_SMALL);
         key.setPreferredW(CN.convertToPixels(24));
         Component val;
         if (v instanceof Component) {
             val = (Component) v;
         } else {
             SpanLabel s = new SpanLabel(String.valueOf(v));
-            s.getTextAllStyles().setFgColor(INK);
+            s.getTextAllStyles().setFgColor(SupportUi.ink());
             s.getTextAllStyles().setFont(font(Font.STYLE_PLAIN, Font.SIZE_SMALL));
             val = s;
         }
@@ -1515,7 +1729,7 @@ final class SupportInboxScreen {
             return;
         }
         final Map d = details();
-        final Sheet sh = new Sheet(null, "Details");
+        final Sheet sh = new Sheet(null, t("details", "Details"));
         Container p = sh.getContentPane();
         p.setLayout(BoxLayout.y());
         p.setScrollableY(true);
@@ -1529,9 +1743,9 @@ final class SupportInboxScreen {
             av.setStatusColor(0x16a34a);
         }
         String email = SupportJson.str(d, "email");
-        Container head = BoxLayout.encloseY(text(name, INK, Font.STYLE_BOLD, Font.SIZE_LARGE),
-                text(email == null ? "No email yet" : email, MUTED, Font.STYLE_PLAIN, Font.SIZE_SMALL),
-                text(online ? "Online now" : seen > 0 ? lastSeen(seen) : "", online ? 0x16a34a : MUTED,
+        Container head = BoxLayout.encloseY(text(name, SupportUi.ink(), Font.STYLE_BOLD, Font.SIZE_LARGE),
+                text(email == null ? t("noEmail", "No email yet") : email, SupportUi.muted(), Font.STYLE_PLAIN, Font.SIZE_SMALL),
+                text(online ? t("onlineNow", "Online now") : seen > 0 ? lastSeen(seen) : "", online ? 0x16a34a : SupportUi.muted(),
                         Font.STYLE_PLAIN, Font.SIZE_SMALL));
         Container top = BorderLayout.centerEastWest(head, null, av);
         margin(av, 0, 0, 0, 2);
@@ -1539,24 +1753,26 @@ final class SupportInboxScreen {
         p.add(top);
         p.add(identityBadge(d));
 
-        p.add(sectionHead("Conversation"));
-        kv(p, "Status", status(d));
+        p.add(sectionHead(t("conversation", "Conversation")));
+        kv(p, t("status", "Status"), status(d));
         String assigned = SupportJson.str(d, "assigned");
-        kv(p, "Assignee", assigned == null ? "Nobody" : assigned);
-        kv(p, "Channel", "web".equals(SupportJson.str(d, "channel")) ? "Website" : "App");
+        kv(p, t("assignee", "Assignee"), assigned == null ? t("nobody", "Nobody") : assigned);
+        kv(p, t("channel", "Channel"), "web".equals(SupportJson.str(d, "channel")) ? t("website", "Website")
+                : t("app", "App"));
         long snoozed = SupportJson.num(d, "snoozedUntil");
         if (snoozed > 0) {
-            kv(p, "Snoozed until", new com.codename1.l10n.SimpleDateFormat("EEE HH:mm")
+            kv(p, t("snoozedUntil", "Snoozed until"), new com.codename1.l10n.SimpleDateFormat("EEE HH:mm")
                     .format(new java.util.Date(snoozed)));
         }
-        kv(p, "Priority", priorityRow(c, d, sh));
+        kv(p, t("priority", "Priority"), priorityRow(c, d, sh));
         long stars = SupportJson.num(d, "rating");
         if (stars > 0) {
             String comment = SupportJson.str(d, "ratingComment");
-            kv(p, "Rating", stars + " of 5" + (comment == null ? "" : ": " + comment));
+            kv(p, t("rating", "Rating"), SupportUi.f("support.chat.starOf", "{0} of 5", String.valueOf(stars))
+                    + (comment == null ? "" : ": " + comment));
         }
 
-        p.add(sectionHead("Tags"));
+        p.add(sectionHead(t("tags", "Tags")));
         Container tags = new Container(new FlowLayout());
         pad(tags, 0, 1, 3, 3);
         List tl = SupportJson.list(d, "tags");
@@ -1564,22 +1780,22 @@ final class SupportInboxScreen {
             for (Object o : tl) {
                 final String t = String.valueOf(o);
                 Button b = new Button(t);
-                SupportChat.pill(b, SOFT, 0x374151);
+                SupportChat.pill(b, "SupportInboxPill", SupportUi.soft(), SupportUi.body());
                 FontImage.setMaterialIcon(b, FontImage.MATERIAL_CLOSE, 2.5f);
                 b.setTextPosition(Component.LEFT);
-                b.setAccessibilityText("Remove tag " + t);
+                b.setAccessibilityText(f("removeTag", "Remove tag {0}", t));
                 b.addActionListener(new ActionListener() {
                     @Override
                     public void actionPerformed(ActionEvent evt) {
                         sh.back();
-                        report(inbox.tag(c, t, false), "Removed " + t);
+                        report(inbox.tag(c, t, false), f("tagRemoved", "Removed {0}", t));
                     }
                 });
                 tags.add(b);
             }
         }
         p.add(tags);
-        final TextField add = input("+ Add tag");
+        final TextField add = input(t("addTag", "+ Add tag"));
         add.setMaxSize(40);
         add.setDoneListener(new ActionListener() {
             @Override
@@ -1587,7 +1803,7 @@ final class SupportInboxScreen {
                 String t = add.getText().trim();
                 if (t.length() > 0) {
                     sh.back();
-                    report(inbox.tag(c, t, true), "Tagged " + t);
+                    report(inbox.tag(c, t, true), f("tagged", "Tagged {0}", t));
                 }
             }
         });
@@ -1597,7 +1813,8 @@ final class SupportInboxScreen {
 
         Map ctx = SupportJson.sub(d, "context");
         if (ctx != null && !ctx.isEmpty()) {
-            p.add(sectionHead("web".equals(SupportJson.str(d, "channel")) ? "Visitor" : "Device"));
+            p.add(sectionHead("web".equals(SupportJson.str(d, "channel")) ? t("visitor", "Visitor")
+                    : t("device", "Device")));
             String[] order = {"page", "title", "referrer", "app", "appVersion", "platform", "os", "device",
                 "screen", "currentScreen", "locale", "language", "timezone", "reason", "userAgent"};
             List<String> keys = new ArrayList<String>();
@@ -1622,10 +1839,10 @@ final class SupportInboxScreen {
             }
         }
 
-        p.add(sectionHead("Previous conversations"));
+        p.add(sectionHead(t("previous", "Previous conversations")));
         List hist = SupportJson.list(d, "history");
         if (hist == null || hist.isEmpty()) {
-            Label none = text("None", MUTED, Font.STYLE_PLAIN, Font.SIZE_SMALL);
+            Label none = text(t("none", "None"), SupportUi.muted(), Font.STYLE_PLAIN, Font.SIZE_SMALL);
             pad(none, 0, 2, 3, 3);
             p.add(none);
         } else {
@@ -1636,7 +1853,7 @@ final class SupportInboxScreen {
                 final Map h = (Map) o;
                 String pv = SupportJson.str(h, "preview");
                 Button b = new Button(status(h) + " \u00b7 " + rel(SupportJson.num(h, "updated")) + "   "
-                        + (pv == null ? "No messages" : pv));
+                        + (pv == null ? t("noMessages", "No messages") : pv));
                 sheetItem(b);
                 b.addActionListener(new ActionListener() {
                     @Override
@@ -1661,16 +1878,18 @@ final class SupportInboxScreen {
             {"userAgent", "Browser"}, {"reason", "Reason"}, {"email", "Email"}};
         for (String[] n : names) {
             if (n[0].equals(k)) {
-                return n[1];
+                return t("context." + n[0], n[1]);
             }
         }
-        return k.length() == 0 ? k : k.substring(0, 1).toUpperCase() + k.substring(1);
+        // ASCII only: toUpperCase is locale sensitive (a Turkish i)
+        char first = k.length() == 0 ? ' ' : k.charAt(0);
+        return k.length() == 0 ? k : (first >= 'a' && first <= 'z' ? (char) (first - 32) : first) + k.substring(1);
     }
 
     // ------------------------------------------------------------ the chat
 
     /// The conversation, styled by author: the visitor on the left in white,
-    /// agents on the right in blue, the AI assistant in purple with an "AI"
+    /// agents on the right in blue, the SupportUi.ai() assistant in purple with an "AI"
     /// label, notes as yellow full-width lines and events as grey lines.
     static final class InboxView extends ChatView {
         private final SupportInboxScreen screen;
@@ -1688,7 +1907,7 @@ final class SupportInboxScreen {
             Avatar a = super.createAvatar(sender);
             if (bot(sender)) {
                 a.setInitials("AI");
-                a.setRingColor(AI);
+                a.setRingColor(SupportUi.ai());
             }
             return a;
         }
@@ -1700,7 +1919,7 @@ final class SupportInboxScreen {
                 return "";
             }
             String name = p.getDisplayName() == null ? "" : p.getDisplayName();
-            return bot(p) ? name + "  \u00b7  AI" : name;
+            return bot(p) ? name + "  \u00b7  " + t("ai", "AI") : name;
         }
 
         @Override
@@ -1711,22 +1930,22 @@ final class SupportInboxScreen {
             boolean isNote = screen.inbox.isNote(entry.getId());
             if (isNote) {
                 b.fullWidth = true;
-                box(b, NOTE_BG, NOTE_LINE, 1.5f);
-                b.textColor(0x713f12);
+                box(b, SupportUi.noteBg(), SupportUi.noteLine(), 1.5f);
+                b.textColor(SupportUi.noteInk());
             } else if (entry.getDirection() == Direction.SYSTEM) {
                 s.setBgTransparency(0);
                 s.setBorder(Border.createEmpty());
-                b.textColor(MUTED);
+                b.textColor(SupportUi.muted());
                 b.getBodyStyles().setFont(font(Font.STYLE_ITALIC, Font.SIZE_SMALL));
             } else if (entry.getDirection() == Direction.OUTGOING) {
-                box(b, BRAND, -1, 3);
+                box(b, SupportUi.brand(), -1, 3);
                 b.textColor(0xffffff);
             } else if (bot(p)) {
-                box(b, AI_BG, 0xddd6fe, 3);
-                b.textColor(INK);
+                box(b, SupportUi.aiBg(), SupportUi.c(0xddd6fe, 0x5b21b6), 3);
+                b.textColor(SupportUi.ink());
             } else {
-                box(b, 0xffffff, LINE, 3);
-                b.textColor(INK);
+                box(b, SupportUi.surface(), SupportUi.line(), 3);
+                b.textColor(SupportUi.ink());
             }
             Map payload = screen.inbox.payload(entry.getId());
             String type = SupportJson.str(payload, "type");
@@ -1735,15 +1954,15 @@ final class SupportInboxScreen {
                 List options = SupportJson.list(payload, "options");
                 if (options != null) {
                     for (Object o : options) {
-                        row.add(chip(String.valueOf(o), 0xffffff, BRAND));
+                        row.add(chip(String.valueOf(o), SupportUi.surface(), SupportUi.brand()));
                     }
                 }
                 b.addExtra(row);
             } else if ("card".equals(type)) {
                 Container card = new Container(BoxLayout.y());
-                box(card, 0xffffff, LINE, 2);
+                box(card, SupportUi.surface(), SupportUi.line(), 2);
                 pad(card, 1, 1, 2, 2);
-                card.add(text(SupportJson.str(payload, "title"), INK, Font.STYLE_BOLD, Font.SIZE_MEDIUM));
+                card.add(text(SupportJson.str(payload, "title"), SupportUi.ink(), Font.STYLE_BOLD, Font.SIZE_MEDIUM));
                 String body = SupportJson.str(payload, "body");
                 if (body != null && body.length() > 0) {
                     card.add(new SpanLabel(body));
@@ -1751,7 +1970,7 @@ final class SupportInboxScreen {
                 String url = SupportJson.str(payload, "url");
                 if (url != null) {
                     String btn = SupportJson.str(payload, "button");
-                    card.add(chip((btn == null ? "Open" : btn) + "  \u2197", BRAND, 0xffffff));
+                    card.add(chip((btn == null ? SupportUi.t("support.chat.open", "Open") : btn) + "  \u2197", SupportUi.brand(), 0xffffff));
                 }
                 b.addExtra(card);
                 // the card carries its own title; the message text repeats it
@@ -1810,7 +2029,7 @@ final class SupportInboxScreen {
             long seen = screen == null ? 0 : screen.seenAt();
             if (e.getDirection() == Direction.OUTGOING && seen > 0 && e.getTimestamp() > 0
                     && seen >= e.getTimestamp()) {
-                return f + "  Seen";
+                return f + "  " + t("seen", "Seen");
             }
             return f;
         }

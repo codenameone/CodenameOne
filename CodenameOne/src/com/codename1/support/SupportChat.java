@@ -79,10 +79,6 @@ import java.util.Map;
 public final class SupportChat extends Container {
     /// The assistant's colour, behind its avatar and its bubbles' edge.
     static final int AI_COLOR = 0x7c3aed;
-    private static final int AI_BUBBLE = 0xf1ecfe;
-    private static final int AGENT_BUBBLE = 0xffffff;
-    private static final int LINE = 0xe5e7eb;
-    private static final int MUTED = 0x6b7280;
 
     private final SupportAccount account;
     private final SupportView view;
@@ -90,11 +86,12 @@ public final class SupportChat extends Container {
     private final Avatar headerAvatar = new Avatar();
     private final Label headerTitle = new Label();
     private final Label headerSubtitle = new Label();
-    private final Button human = new Button("Talk to a person");
+    private final Button human = new Button(SupportUi.t("support.chat.talkToPerson", "Talk to a person"));
     private final Container banner = new Container(BoxLayout.y());
     private final Container trust = new Container(new BorderLayout());
     private boolean trustShown;
-    private final Button emailChip = new Button("Get replies by email");
+    private final Button emailChip = new Button(SupportUi.t("support.chat.emailChip",
+            "Get replies by email"));
     private MessagingBinding binding;
     private boolean ready;
     private boolean emailAsked;
@@ -119,7 +116,10 @@ public final class SupportChat extends Container {
 
     private SupportChat(SupportConfig config) {
         super(new BorderLayout());
-        setUIID("Container");
+        if (SupportUi.use(this, "SupportChat", "Container") && SupportUi.dark()) {
+            getAllStyles().setBgColor(SupportUi.surface());
+            getAllStyles().setBgTransparency(255);
+        }
         account = new SupportAccount(config);
         view = new SupportView(account, this);
         buildHeader();
@@ -140,6 +140,10 @@ public final class SupportChat extends Container {
             public void onSucess(Boolean value) {
                 binding = MessagingBinding.bind(view, account, account.getConversation());
                 ready = true;
+                String push = account.getConfig().getPushKey();
+                if (push != null) {
+                    account.registerPush(push);
+                }
                 wireComposer();
                 refreshHeader();
             }
@@ -147,35 +151,43 @@ public final class SupportChat extends Container {
             @Override
             public void onSucess(Throwable err) {
                 banner.removeAll();
-                banner.add(new SpanLabel("Support is not reachable right now. Try again later."));
+                banner.add(new SpanLabel(SupportUi.t("support.chat.unreachable",
+                        "Support is not reachable right now. Try again later.")));
                 revalidateLater();
             }
         });
     }
 
     private void buildHeader() {
-        header.setUIID("Container");
-        Style hs = header.getAllStyles();
-        hs.setBgColor(0xffffff);
-        hs.setBgTransparency(255);
-        hs.setPaddingUnit(Style.UNIT_TYPE_DIPS);
-        hs.setPadding(2, 2, 3, 3);
-        hs.setBorder(Border.createCompoundBorder(null, Border.createLineBorder(1, LINE), null, null));
+        if (SupportUi.use(header, "SupportHeader", "Container")) {
+            Style hs = header.getAllStyles();
+            hs.setBgColor(SupportUi.surface());
+            hs.setBgTransparency(255);
+            hs.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+            hs.setPadding(2, 2, 3, 3);
+            hs.setBorder(Border.createCompoundBorder(null, Border.createLineBorder(1, SupportUi.line()), null,
+                    null));
+        }
         headerAvatar.setSize(9);
-        headerTitle.setUIID("Label");
-        headerTitle.getAllStyles().setFont(com.codename1.ui.Font.createSystemFont(
-                com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_BOLD,
-                com.codename1.ui.Font.SIZE_MEDIUM));
-        headerSubtitle.setUIID("Label");
+        if (SupportUi.use(headerTitle, "SupportHeaderTitle", "Label")) {
+            headerTitle.getAllStyles().setFont(com.codename1.ui.Font.createSystemFont(
+                    com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_BOLD,
+                    com.codename1.ui.Font.SIZE_MEDIUM));
+            if (SupportUi.dark()) {
+                headerTitle.getAllStyles().setFgColor(SupportUi.ink());
+            }
+        }
         headerSubtitle.setEndsWith3Points(true);
         headerTitle.setEndsWith3Points(true);
-        headerSubtitle.getAllStyles().setFgColor(MUTED);
-        headerSubtitle.getAllStyles().setFont(com.codename1.ui.Font.createSystemFont(
-                com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_PLAIN,
-                com.codename1.ui.Font.SIZE_SMALL));
+        if (SupportUi.use(headerSubtitle, "SupportHeaderSubtitle", "Label")) {
+            headerSubtitle.getAllStyles().setFgColor(SupportUi.muted());
+            headerSubtitle.getAllStyles().setFont(com.codename1.ui.Font.createSystemFont(
+                    com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_PLAIN,
+                    com.codename1.ui.Font.SIZE_SMALL));
+        }
         Container text = BoxLayout.encloseY(headerTitle, headerSubtitle,
                 FlowLayout.encloseIn(human));
-        pill(human, AI_COLOR, 0xffffff);
+        pill(human, "SupportHumanButton", SupportUi.ai(), 0xffffff);
         human.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -186,7 +198,7 @@ public final class SupportChat extends Container {
         west.add(headerAvatar);
         header.add(BorderLayout.WEST, west);
         header.add(BorderLayout.CENTER, text);
-        pill(emailChip, 0xeef2ff, 0x3730a3);
+        pill(emailChip, "SupportSecondaryButton", SupportUi.indigoBg(), SupportUi.indigoInk());
         FontImage.setMaterialIcon(emailChip, FontImage.MATERIAL_MAIL_OUTLINE);
         emailChip.addActionListener(new ActionListener() {
             @Override
@@ -197,8 +209,12 @@ public final class SupportChat extends Container {
         });
     }
 
-    static void pill(Button b, int bg, int fg) {
-        b.setUIID("Button");
+    /// A rounded button in the built-in look, or the theme's `uiid` when the
+    /// theme defines it.
+    static void pill(Button b, String uiid, int bg, int fg) {
+        if (!SupportUi.use(b, uiid, "Button")) {
+            return;
+        }
         Style s = b.getAllStyles();
         s.setBgColor(bg);
         s.setBgTransparency(255);
@@ -243,7 +259,8 @@ public final class SupportChat extends Container {
                 try {
                     FileSystemStorage fs = FileSystemStorage.getInstance();
                     if (fs.getLength(path) > 5L * 1024 * 1024) {
-                        ToastBar.showErrorMessage("That file is larger than 5MB.");
+                        ToastBar.showErrorMessage(SupportUi.t("support.chat.fileTooLarge",
+                                "That file is larger than 5MB."));
                         return;
                     }
                     InputStream in = fs.openInputStream(path); //NOPMD CloseResource - closed in the finally below
@@ -258,12 +275,14 @@ public final class SupportChat extends Container {
                         @Override
                         public void onSucess(Boolean ok) {
                             if (!ok.booleanValue()) {
-                                ToastBar.showErrorMessage("The file could not be sent.");
+                                ToastBar.showErrorMessage(SupportUi.t("support.chat.fileNotSent",
+                                        "The file could not be sent."));
                             }
                         }
                     });
                 } catch (java.io.IOException e) {
-                    ToastBar.showErrorMessage("The file could not be read.");
+                    ToastBar.showErrorMessage(SupportUi.t("support.chat.fileNotRead",
+                            "The file could not be read."));
                 }
             }
         }, Display.GALLERY_IMAGE);
@@ -293,7 +312,8 @@ public final class SupportChat extends Container {
         final Form previous = Display.getInstance().getCurrent();
         final SupportChat chat = new SupportChat(config);
         SupportAnalytics.opened("form");
-        Form f = new Form(config.getAppName() + " Support", new BorderLayout());
+        Form f = new Form(SupportUi.f("support.chat.formTitle", "{0} Support", config.getAppName()),
+                new BorderLayout());
         ensureToolbar(f);
         f.add(BorderLayout.CENTER, chat);
         Command transcript = new Command("") {
@@ -311,7 +331,7 @@ public final class SupportChat extends Container {
                     }
                 });
         if (previous != null) {
-            f.getToolbar().setBackCommand(new Command("Back") {
+            f.getToolbar().setBackCommand(new Command(SupportUi.t("support.chat.back", "Back")) {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
                     chat.dispose();
@@ -332,8 +352,9 @@ public final class SupportChat extends Container {
     /// fold the chat back into its bubble.
     void addHeaderAction(char icon, String label, ActionListener action) {
         Button b = new Button();
-        b.setUIID("Label");
-        b.getAllStyles().setFgColor(MUTED);
+        if (SupportUi.use(b, "SupportHeaderAction", "Label")) {
+            b.getAllStyles().setFgColor(SupportUi.muted());
+        }
         FontImage.setMaterialIcon(b, icon, 4);
         b.setAccessibilityText(label);
         b.addActionListener(action);
@@ -365,23 +386,25 @@ public final class SupportChat extends Container {
         SupportConfig cfg = account.getConfig();
         if (cfg.getServer() == null) {
             if (cfg.getSupportEmail() == null) {
-                ToastBar.showErrorMessage("There is no support address to send it to.");
+                ToastBar.showErrorMessage(SupportUi.t("support.chat.noSupportAddress",
+                        "There is no support address to send it to."));
                 return;
             }
             Display.getInstance().sendMessage(new String[] {cfg.getSupportEmail()},
-                    cfg.getAppName() + " support", new Message(account.transcriptText()));
+                    SupportUi.f("support.chat.mailSubject", "{0} support", cfg.getAppName()), new Message(account.transcriptText()));
             return;
         }
         if (account.getEmail() == null) {
             emailAsked = false;
-            askForEmail("Where should we send the transcript?", true);
+            askForEmail(SupportUi.t("support.chat.transcriptWhere", "Where should we send the transcript?"), true);
             return;
         }
         account.emailTranscript().ready(new SuccessCallback<Boolean>() {
             @Override
             public void onSucess(Boolean ok) {
-                ToastBar.showInfoMessage(ok.booleanValue() ? "Transcript sent to " + account.getEmail()
-                        : "The transcript could not be sent.");
+                ToastBar.showInfoMessage(ok.booleanValue()
+                        ? SupportUi.f("support.chat.transcriptSent", "Transcript sent to {0}", account.getEmail())
+                        : SupportUi.t("support.chat.transcriptFailed", "The transcript could not be sent."));
             }
         });
     }
@@ -408,21 +431,22 @@ public final class SupportChat extends Container {
             headerAvatar.setInitials("AI");
             headerAvatar.setRingColor(AI_COLOR);
             headerTitle.setText(account.getAssistantName());
-            headerSubtitle.setText("AI assistant \u00b7 " + team);
+            headerSubtitle.setText(SupportUi.f("support.chat.assistantSubtitle", "AI assistant \u00b7 {0}", team));
         } else if (agent != null) {
             headerAvatar.setPersonName(agent.getDisplayName());
             headerAvatar.setInitials(Avatar.initials(agent.getDisplayName()));
             headerAvatar.setRingColor(0x16a34a);
             headerTitle.setText(agent.getDisplayName());
-            headerSubtitle.setText(team + " team");
+            headerSubtitle.setText(SupportUi.f("support.chat.teamSubtitle", "{0} team", team));
         } else {
             headerAvatar.setPersonName(team);
             headerAvatar.setInitials(Avatar.initials(team));
             headerAvatar.setRingColor(0xf59e0b);
             headerTitle.setText(team);
             headerSubtitle.setText(account.isAway() ? awayText(account.getBackAt())
-                    : account.isHandedOff() ? "Waiting for a person. We'll reply here."
-                    : "We typically reply in a few minutes.");
+                    : account.isHandedOff()
+                    ? SupportUi.t("support.chat.waiting", "Waiting for a person. We'll reply here.")
+                    : SupportUi.t("support.chat.replyTime", "We typically reply in a few minutes."));
         }
         human.setHidden(!ai || account.getConfig().getServer() == null
                 && account.getConfig().getSupportEmail() == null);
@@ -443,29 +467,32 @@ public final class SupportChat extends Container {
         trustShown = show;
         trust.removeAll();
         if (show) {
-            Style ts = trust.getAllStyles();
-            ts.setBgColor(0xfffbeb);
-            ts.setBgTransparency(255);
-            ts.setPaddingUnit(Style.UNIT_TYPE_DIPS);
-            ts.setPadding(1, 1, 3, 3);
+            boolean builtIn = SupportUi.use(trust, "SupportTrustBanner", "Container");
+            if (builtIn) {
+                Style ts = trust.getAllStyles();
+                ts.setBgColor(SupportUi.warnBg());
+                ts.setBgTransparency(255);
+                ts.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+                ts.setPadding(1, 1, 3, 3);
+            }
             Label icon = new Label();
             FontImage.setMaterialIcon(icon, FontImage.MATERIAL_LOCK_OPEN, 3);
-            icon.getAllStyles().setFgColor(0xb45309);
-            SpanLabel text = new SpanLabel("You're not signed in, so we can't confirm who you are."
-                    + " Don't share passwords or payment details here.");
-            text.getTextAllStyles().setFgColor(0x92400e);
+            icon.getAllStyles().setFgColor(SupportUi.c(0xb45309, 0xfbbf24));
+            SpanLabel text = new SpanLabel(SupportUi.t("support.chat.notSignedIn",
+                    "You're not signed in, so we can't confirm who you are."
+                    + " Don't share passwords or payment details here."));
+            text.getTextAllStyles().setFgColor(SupportUi.warnInk());
             text.getTextAllStyles().setFont(com.codename1.ui.Font.createSystemFont(
                     com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_PLAIN,
                     com.codename1.ui.Font.SIZE_SMALL));
             trust.add(BorderLayout.WEST, icon).add(BorderLayout.CENTER, text);
-            final Runnable signIn = cfg.getSignInAction();
-            if (signIn != null) {
-                Button b = new Button("Sign in");
-                pill(b, 0xb45309, 0xffffff);
+            if (cfg.hasSignIn()) {
+                Button b = new Button(SupportUi.t("support.chat.signIn", "Sign in"));
+                pill(b, "SupportSignInButton", SupportUi.c(0xb45309, 0xd97706), 0xffffff);
                 b.addActionListener(new ActionListener() {
                     @Override
                     public void actionPerformed(ActionEvent evt) {
-                        signIn.run();
+                        signIn();
                     }
                 });
                 trust.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(b));
@@ -481,8 +508,8 @@ public final class SupportChat extends Container {
         SupportConfig cfg = account.getConfig();
         if (cfg.getServer() == null) {
             if (account.isHandedOff() && cfg.getSupportEmail() != null && banner.getComponentCount() == 0) {
-                Button b = new Button("Email the team");
-                pill(b, 0xeef2ff, 0x3730a3);
+                Button b = new Button(SupportUi.t("support.chat.emailTeam", "Email the team"));
+                pill(b, "SupportSecondaryButton", SupportUi.indigoBg(), SupportUi.indigoInk());
                 b.addActionListener(new ActionListener() {
                     @Override
                     public void actionPerformed(ActionEvent evt) {
@@ -495,8 +522,8 @@ public final class SupportChat extends Container {
             return;
         }
         if (account.isEmailNeeded() && account.getEmail() == null && !emailAsked) {
-            askForEmail("Leave your email and we'll let you know when the team replies, even if you"
-                    + " close the app.", false);
+            askForEmail(SupportUi.t("support.chat.leaveEmail", "Leave your email and we'll let you know when"
+                    + " the team replies, even if you close the app."), false);
         }
     }
 
@@ -524,22 +551,27 @@ public final class SupportChat extends Container {
     private void showEmailCard() {
         banner.removeAll();
         Container card = new Container(new BorderLayout());
-        Style cs = card.getAllStyles();
-        cs.setBgColor(0xf8fafc);
-        cs.setBgTransparency(255);
-        cs.setBorder(com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(2).strokeColor(LINE)
-                .strokeOpacity(255));
-        cs.setPaddingUnit(Style.UNIT_TYPE_DIPS);
-        cs.setPadding(2, 2, 3, 2);
-        cs.setMarginUnit(Style.UNIT_TYPE_DIPS);
-        cs.setMargin(1, 1, 2, 2);
+        if (SupportUi.use(card, "SupportEmailCard", "Container")) {
+            Style cs = card.getAllStyles();
+            cs.setBgColor(SupportUi.c(0xf8fafc, 0x1f2937));
+            cs.setBgTransparency(255);
+            cs.setBorder(com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(2)
+                    .strokeColor(SupportUi.line()).strokeOpacity(255));
+            cs.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+            cs.setPadding(2, 2, 3, 2);
+            cs.setMarginUnit(Style.UNIT_TYPE_DIPS);
+            cs.setMargin(1, 1, 2, 2);
+        }
         SpanLabel text = new SpanLabel(emailPrompt);
-        text.getTextAllStyles().setFgColor(0x374151);
+        text.getTextAllStyles().setFgColor(SupportUi.body());
         text.getTextAllStyles().setFont(com.codename1.ui.Font.createSystemFont(
                 com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_PLAIN,
                 com.codename1.ui.Font.SIZE_SMALL));
         Button close = new Button();
-        close.setUIID("Label");
+        if (SupportUi.use(close, "SupportHeaderAction", "Label") && SupportUi.dark()) {
+            close.getAllStyles().setFgColor(SupportUi.muted());
+        }
+        close.setAccessibilityText(SupportUi.t("support.launcher.close", "Close"));
         FontImage.setMaterialIcon(close, FontImage.MATERIAL_CLOSE);
         close.addActionListener(new ActionListener() {
             @Override
@@ -547,9 +579,10 @@ public final class SupportChat extends Container {
                 collapseEmail();
             }
         });
-        final TextField field = new TextField("", "you@example.com", 20, TextField.EMAILADDR);
-        Button save = new Button("Save");
-        pill(save, 0x2563eb, 0xffffff);
+        final TextField field = new TextField("", SupportUi.t("support.chat.emailHint", "you@example.com"), 20,
+                TextField.EMAILADDR);
+        Button save = new Button(SupportUi.t("support.chat.save", "Save"));
+        pill(save, "SupportPrimaryButton", SupportUi.brand(), 0xffffff);
         save.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -557,7 +590,8 @@ public final class SupportChat extends Container {
                     @Override
                     public void onSucess(Boolean ok) {
                         if (!ok.booleanValue()) {
-                            ToastBar.showErrorMessage("That doesn't look like an email address.");
+                            ToastBar.showErrorMessage(SupportUi.t("support.chat.badEmail",
+                                    "That doesn't look like an email address."));
                             return;
                         }
                         emailWanted = false;
@@ -572,20 +606,19 @@ public final class SupportChat extends Container {
             }
         });
         Container body = BoxLayout.encloseY(text);
-        final Runnable signIn = account.getConfig().getSignInAction();
-        if (signIn != null && !account.isSignedIn()) {
-            Button in = new Button("Sign in");
-            pill(in, 0x2563eb, 0xffffff);
+        if (account.getConfig().hasSignIn() && !account.isSignedIn()) {
+            Button in = new Button(SupportUi.t("support.chat.signIn", "Sign in"));
+            pill(in, "SupportPrimaryButton", SupportUi.brand(), 0xffffff);
             in.addActionListener(new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
-                    signIn.run();
+                    signIn();
                 }
             });
             body.add(FlowLayout.encloseIn(in));
-            SpanLabel or = new SpanLabel("Or leave an email address. Anyone can type one, so we"
-                    + " won't discuss your account by email alone.");
-            or.getTextAllStyles().setFgColor(MUTED);
+            SpanLabel or = new SpanLabel(SupportUi.t("support.chat.orEmail", "Or leave an email address."
+                    + " Anyone can type one, so we won't discuss your account by email alone."));
+            or.getTextAllStyles().setFgColor(SupportUi.muted());
             or.getTextAllStyles().setFont(text.getTextAllStyles().getFont());
             body.add(or);
         }
@@ -598,10 +631,21 @@ public final class SupportChat extends Container {
 
     static String awayText(long back) {
         if (back <= 0) {
-            return "The team is away. We'll reply by email.";
+            return SupportUi.t("support.chat.away", "The team is away. We'll reply by email.");
         }
-        return "Away, back " + new com.codename1.l10n.SimpleDateFormat("EEE HH:mm")
-                .format(new java.util.Date(back));
+        return SupportUi.f("support.chat.awayUntil", "Away, back {0}",
+                new com.codename1.l10n.SimpleDateFormat("EEE HH:mm").format(new java.util.Date(back)));
+    }
+
+    /// Runs the configuration's sign-in action, handing a one-argument
+    /// action this chat's account.
+    void signIn() {
+        SupportConfig cfg = account.getConfig();
+        if (cfg.getSignInCallback() != null) {
+            cfg.getSignInCallback().onSucess(account);
+        } else if (cfg.getSignInAction() != null) {
+            cfg.getSignInAction().run();
+        }
     }
 
     /// Sends a quick reply the team offered, as the user's message.
@@ -640,7 +684,7 @@ public final class SupportChat extends Container {
             }
             String name = p.getDisplayName() == null ? "" : p.getDisplayName();
             if (SupportAccount.ASSISTANT_ID.equals(p.getId())) {
-                return name + "  \u00b7  AI assistant";
+                return name + "  \u00b7  " + SupportUi.t("support.chat.aiLabel", "AI assistant");
             }
             if (p.getId() != null && p.getId().startsWith(SupportAccount.AGENT_PREFIX)) {
                 return name + "  \u00b7  " + account.getTeamName();
@@ -660,10 +704,14 @@ public final class SupportChat extends Container {
                 com.codename1.ui.TextArea body = b.body();
                 body.setAlignment(Component.CENTER);
                 Style bs = body.getAllStyles();
-                bs.setFgColor(MUTED);
-                bs.setAlignment(Component.CENTER);
-                bs.setFont(com.codename1.ui.Font.createSystemFont(com.codename1.ui.Font.FACE_SYSTEM,
-                        com.codename1.ui.Font.STYLE_PLAIN, com.codename1.ui.Font.SIZE_SMALL));
+                if (SupportUi.themed("SupportEventText")) {
+                    body.setUIID("SupportEventText");
+                } else {
+                    bs.setFgColor(SupportUi.muted());
+                    bs.setAlignment(Component.CENTER);
+                    bs.setFont(com.codename1.ui.Font.createSystemFont(com.codename1.ui.Font.FACE_SYSTEM,
+                            com.codename1.ui.Font.STYLE_PLAIN, com.codename1.ui.Font.SIZE_SMALL));
+                }
                 b.hideFooter();
                 Map ev = account.getPayload(entry.getId());
                 if (ev != null && "rate".equals(SupportJson.str(ev, "event"))
@@ -674,13 +722,18 @@ public final class SupportChat extends Container {
             }
             if (entry.getDirection() == Direction.INCOMING && p != null) {
                 boolean ai = SupportAccount.ASSISTANT_ID.equals(p.getId());
-                Style s = b.getAllStyles();
-                int bg = ai ? AI_BUBBLE : AGENT_BUBBLE;
-                s.setBgColor(bg);
-                s.setBgTransparency(255);
-                s.setBorder(com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(3)
-                        .strokeColor(ai ? 0xc4b5fd : 0xd1d5db).strokeOpacity(255).stroke(1, false));
-                b.textColor(0x111827);
+                String uiid = ai ? "SupportAssistantBubble" : "SupportAgentBubble";
+                if (SupportUi.themed(uiid)) {
+                    b.setUIID(uiid);
+                } else {
+                    Style s = b.getAllStyles();
+                    s.setBgColor(ai ? SupportUi.aiBg() : SupportUi.surface());
+                    s.setBgTransparency(255);
+                    s.setBorder(com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(3)
+                            .strokeColor(ai ? SupportUi.aiLine() : SupportUi.c(0xd1d5db, 0x4b5563))
+                            .strokeOpacity(255).stroke(1, false));
+                    b.textColor(SupportUi.ink());
+                }
                 b.clearInnerBackgrounds();
             }
             Map payload = account.getPayload(entry.getId());
@@ -703,15 +756,16 @@ public final class SupportChat extends Container {
             final Container box = BoxLayout.encloseY();
             box.setName("rating");
             if (account.getRating() > 0) {
-                box.add(new Label("Thanks for rating us " + account.getRating() + " of 5."));
+                box.add(new Label(SupportUi.f("support.chat.rated", "Thanks for rating us {0} of 5.",
+                        String.valueOf(account.getRating()))));
                 return box;
             }
             final Container stars = new Container(new FlowLayout(Component.CENTER));
             final com.codename1.ui.TextArea note = new com.codename1.ui.TextArea(2, 20);
-            note.setHint("Anything to add? (optional)");
+            note.setHint(SupportUi.t("support.chat.ratingNote", "Anything to add? (optional)"));
             note.setMaxSize(1000);
-            final Button send = new Button("Send rating");
-            pill(send, 0x2563eb, 0xffffff);
+            final Button send = new Button(SupportUi.t("support.chat.sendRating", "Send rating"));
+            pill(send, "SupportPrimaryButton", SupportUi.brand(), 0xffffff);
             note.setHidden(true);
             send.setHidden(true);
             final int[] picked = {0};
@@ -722,7 +776,7 @@ public final class SupportChat extends Container {
                 star.getAllStyles().setFgColor(0xf59e0b);
                 star.getAllStyles().setBgTransparency(0);
                 star.getAllStyles().setBorder(Border.createEmpty());
-                star.setAccessibilityText(n + " of 5");
+                star.setAccessibilityText(SupportUi.f("support.chat.starOf", "{0} of 5", String.valueOf(n)));
                 star.addActionListener(new ActionListener() {
                     @Override
                     public void actionPerformed(ActionEvent evt) {
@@ -746,14 +800,16 @@ public final class SupportChat extends Container {
                         @Override
                         public void onSucess(Boolean ok) {
                             box.removeAll();
-                            box.add(new Label(ok.booleanValue() ? "Thanks for rating us "
-                                    + picked[0] + " of 5." : "We couldn't send your rating."));
+                            box.add(new Label(ok.booleanValue()
+                                    ? SupportUi.f("support.chat.rated", "Thanks for rating us {0} of 5.",
+                                            String.valueOf(picked[0]))
+                                    : SupportUi.t("support.chat.ratingFailed", "We couldn't send your rating.")));
                             box.getParent().revalidateLater();
                         }
                     });
                 }
             });
-            box.add(new Label("How did we do?"));
+            box.add(new Label(SupportUi.t("support.chat.howDidWeDo", "How did we do?")));
             box.add(stars);
             box.add(note);
             box.add(send);
@@ -768,9 +824,11 @@ public final class SupportChat extends Container {
             for (Object o : options) {
                 final String text = String.valueOf(o);
                 final Button b = new Button(text);
-                pill(b, 0xffffff, 0x2563eb);
-                b.getAllStyles().setBorder(com.codename1.ui.plaf.RoundRectBorder.create()
-                        .cornerRadius(3).strokeColor(0x2563eb).strokeOpacity(255));
+                pill(b, "SupportChoiceButton", SupportUi.surface(), SupportUi.brand());
+                if (!SupportUi.themed("SupportChoiceButton")) {
+                    b.getAllStyles().setBorder(com.codename1.ui.plaf.RoundRectBorder.create()
+                            .cornerRadius(3).strokeColor(SupportUi.brand()).strokeOpacity(255));
+                }
                 b.addActionListener(new ActionListener() {
                     @Override
                     public void actionPerformed(ActionEvent evt) {
@@ -795,9 +853,10 @@ public final class SupportChat extends Container {
             }
             final String url = SupportJson.str(p, "url");
             if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
-                Button open = new Button(SupportJson.str(p, "button") == null ? "Open"
+                Button open = new Button(SupportJson.str(p, "button") == null
+                        ? SupportUi.t("support.chat.open", "Open")
                         : SupportJson.str(p, "button"));
-                pill(open, 0x2563eb, 0xffffff);
+                pill(open, "SupportPrimaryButton", SupportUi.brand(), 0xffffff);
                 open.addActionListener(new ActionListener() {
                     @Override
                     public void actionPerformed(ActionEvent evt) {

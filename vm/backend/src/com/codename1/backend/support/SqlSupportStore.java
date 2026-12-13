@@ -48,6 +48,7 @@ public final class SqlSupportStore implements SupportStore {
     static final String CONVERSATIONS = "cn1_support_conversation";
     static final String MESSAGES = "cn1_support_message";
     static final String FILES = "cn1_support_file";
+    static final String SETTINGS = "cn1_support_setting";
     private static final String CONVERSATION_COLUMNS = "id, visitor_id, channel, created_at,"
             + " visitor_name, email, status, human_mode, assigned_agent, updated_at, push_target,"
             + " unread, visitor_seen_at, last_preview, extras";
@@ -79,7 +80,7 @@ public final class SqlSupportStore implements SupportStore {
                 String big = d.columnType(Dialect.BIGINT);
                 String num = d.columnType(Dialect.INTEGER);
                 db.execute("CREATE TABLE " + CONVERSATIONS + " (id " + id + ", visitor_id "
-                        + d.varchar(64) + ", channel " + d.varchar(16) + ", created_at " + big
+                        + d.varchar(200) + ", channel " + d.varchar(16) + ", created_at " + big
                         + ", visitor_name " + text + ", email " + text + ", status " + d.varchar(16)
                         + ", human_mode " + num + ", assigned_agent " + text + ", updated_at " + big
                         + ", push_target " + text + ", unread " + num + ", visitor_seen_at " + big
@@ -106,6 +107,12 @@ public final class SqlSupportStore implements SupportStore {
                         + d.columnType(Dialect.BLOB) + ", created_at "
                         + d.columnType(Dialect.BIGINT) + ")", new Object[0]);
             }
+            if (!exists(SETTINGS)) {
+                Dialect d = db.dialect();
+                db.execute("CREATE TABLE " + SETTINGS + " (k " + d.varchar(200)
+                        + " NOT NULL PRIMARY KEY, v " + d.columnType(Dialect.TEXT) + ")",
+                        new Object[0]);
+            }
             ready.set(true);
         } catch (IOException e) {
             throw new IllegalStateException("support tables could not be created: " + e.getMessage(), e);
@@ -128,8 +135,22 @@ public final class SqlSupportStore implements SupportStore {
     }
 
     @Override
-    public void save(SupportConversation c) {
+    public synchronized void save(SupportConversation c) {
         ensure();
+        // Each request loads its own copy of the row. Merge what this copy
+        // changed onto the row as it is now, or an agent's close and a
+        // visitor's read receipt saved together would undo each other.
+        SupportConversation current = get(c.getId());
+        if (current != null) {
+            c.applyChangesTo(current);
+            write(current);
+        } else {
+            write(c);
+        }
+        c.clearDirty();
+    }
+
+    private void write(SupportConversation c) {
         Object[] values = {c.getVisitorId(), c.getChannel(), Long.valueOf(c.getCreatedAt()),
             c.getVisitorName(), c.getEmail(), c.getStatus().name(),
             Integer.valueOf(c.isHumanMode() ? 1 : 0), c.getAssignedAgent(),
@@ -417,6 +438,7 @@ public final class SqlSupportStore implements SupportStore {
         c.setVisitorSeenAt(number(value(r, "visitor_seen_at")));
         c.setLastPreview(str(value(r, "last_preview")));
         c.readExtrasJson(str(value(r, "extras")));
+        c.clearDirty();
         return c;
     }
 
@@ -482,5 +504,38 @@ public final class SqlSupportStore implements SupportStore {
 
     private static IllegalStateException failure(IOException e) {
         return new IllegalStateException("the support store could not be reached: " + e.getMessage(), e);
+    }
+
+    @Override
+    public String setting(String key) {
+        if (key == null || key.length() > 200) {
+            return null;
+        }
+        ensure();
+        try {
+            Map row = db.queryOne("SELECT v FROM " + SETTINGS + " WHERE k = ?", new Object[] {key});
+            return row == null ? null : str(value(row, "v"));
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public synchronized void setSetting(String key, String value) {
+        if (key == null || key.length() > 200) {
+            return;
+        }
+        ensure();
+        try {
+            if (value == null) {
+                db.execute("DELETE FROM " + SETTINGS + " WHERE k = ?", new Object[] {key});
+            } else if (db.execute("UPDATE " + SETTINGS + " SET v = ? WHERE k = ?",
+                    new Object[] {value, key}) == 0) {
+                db.execute("INSERT INTO " + SETTINGS + " (k, v) VALUES (?, ?)",
+                        new Object[] {key, value});
+            }
+        } catch (IOException e) {
+            throw failure(e);
+        }
     }
 }

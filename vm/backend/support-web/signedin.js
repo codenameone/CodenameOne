@@ -20,9 +20,11 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-(function(){var cfg=JSON.parse(document.getElementById('cn1cfg').textContent),m=document.getElementById('m');
+(function(){var cfg=JSON.parse(document.getElementById('cn1cfg').textContent),m=document.getElementById('m');window.cn1Text=cfg.text||{};
+if(cn1Text.lang&&/^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/.test(cn1Text.lang))document.documentElement.lang=cn1Text.lang;
+m.textContent=T('signingIn','Signing you in\u2026');
 fetch(cfg.prefix+'/api/token',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){
- if(!j||!j.token){m.textContent="You're not signed in yet. Close this window and try again.";return;}
+ if(!j||!j.token){m.textContent=T('notSignedIn',"You're not signed in yet. Close this window and try again.");return;}
  if(window.opener){window.opener.postMessage({cn1token:j.token},location.origin);}
- m.textContent='Signed in. You can close this window.';setTimeout(function(){window.close();},300);
-}).catch(function(){m.textContent='Sign-in failed. Close this window and try again.';});})();
+ m.textContent=T('signedIn','Signed in. You can close this window.');setTimeout(function(){window.close();},300);
+}).catch(function(){m.textContent=T('signInFailed','Sign-in failed. Close this window and try again.');});})();

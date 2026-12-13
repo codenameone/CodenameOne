@@ -26,12 +26,14 @@ import com.codename1.backend.HttpServer;
 import com.codename1.backend.Json;
 import com.codename1.backend.Jwt;
 import com.codename1.backend.Sse;
+import com.codename1.backend.log.Logger;
 import com.codename1.backend.security.ratelimit.InMemoryRateLimiter;
 import com.codename1.backend.security.ratelimit.RateLimiter;
 
 import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -69,6 +71,7 @@ import java.util.Set;
 /// | `POST api/conversations/{id}/human` | visitor | ask for a person |
 /// | `POST api/conversations/{id}/transcript` | visitor | email the transcript |
 /// | `GET api/conversations/{id}/events` | visitor | live messages (SSE) |
+/// | `POST api/conversations/{id}/ticket` | visitor | a single-use, one-minute ticket that opens the events stream of a signed-in conversation (`events?ticket=`) |
 /// | `GET agent/conversations?status=` | agent | the inbox |
 /// | `GET agent/conversations/{id}?after=N` | agent | messages and notes |
 /// | `POST agent/conversations/{id}/messages` | agent | `{"text","internal"}` |
@@ -85,6 +88,9 @@ public class SupportHandler implements HttpServer.Handler {
     private final SupportService service;
     private final String prefix;
     private final Map<String, String> agents = new HashMap<String, String>();
+    private final java.util.Set<String> adminTokens = new java.util.HashSet<String>();
+    private final java.util.concurrent.atomic.AtomicReference<SupportAgents> agentResolver =
+            new java.util.concurrent.atomic.AtomicReference<SupportAgents>();
     private final SupportWebPages pages;
     private long streamMillis = 5 * 60000L;
     /// Live streams per conversation, visitor and agent side together.
@@ -97,7 +103,32 @@ public class SupportHandler implements HttpServer.Handler {
     private RateLimiter startLimit = new InMemoryRateLimiter(20, 3600);
     private RateLimiter postLimit = new InMemoryRateLimiter(30, 60);
     private String frameAncestors = "'self'";
-    private final Map<String, String> widgetText = new LinkedHashMap<String, String>();
+    /// Widget texts by locale; the empty locale holds the defaults.
+    private final Map<String, Map<String, String>> widgetText =
+            new LinkedHashMap<String, Map<String, String>>();
+    private boolean shareDrafts;
+    /// Single-use event stream tickets.
+    private final Map<String, Ticket> tickets = new HashMap<String, Ticket>();
+    private long ticketMillis = 60000L;
+    /// The most tickets outstanding at once; older ones are dropped first.
+    static final int MAX_TICKETS = 10000;
+    /// What agents see as the draft of a visitor whose drafts are not shared.
+    static final String DRAFT_HIDDEN = "...";
+    private static final Logger LOG = Logger.getLogger(SupportHandler.class);
+    /// The texts the loader script (the bubble, its preview card and the
+    /// title flash) uses; they ride on `widget.js` for every locale.
+    static final String[] LOADER_TEXT_KEYS = {"label", "dismiss", "titleFlash", "unreadLabel"};
+    /// Every key [#setWidgetText(String, String, String)] knows.
+    static final Set<String> WIDGET_TEXT_KEYS = new HashSet<String>(Arrays.asList(
+            "lang", "greeting", "replyTime", "personSoon", "helping", "typing", "aiInstant", "assistant",
+            "chattingWithAi", "talkToPerson", "placeholder", "send", "attach", "emoji", "close",
+            "notifyPrompt", "notify", "notNow", "emailAddress", "mailChip", "badEmail", "signIn",
+            "signInPrompt", "notSecure", "transcript", "transcriptSent", "transcriptRecent", "seen", "today",
+            "yesterday", "open", "newMessage", "sentFile", "tooLarge", "tooFast", "error", "offline",
+            "away", "awayBack", "edit", "edited", "editing", "cancel", "delete", "deleteConfirm", "deleted",
+            "rateAsk", "ratePlaceholder", "rateSend", "rateStar", "rated", "newFrom",
+            "label", "dismiss", "titleFlash", "unreadLabel",
+            "signingIn", "signedIn", "notSignedIn", "signInFailed"));
     private SupportIdentity identity;
     private String loginUrl;
     private byte[] tokenSecret;
@@ -134,12 +165,47 @@ public class SupportHandler implements HttpServer.Handler {
     ///
     /// - `name`: the name visitors see on the agent's replies
     public SupportHandler addAgent(String token, String name) {
+        return addAgent(token, name, true);
+    }
+
+    /// Lets an agent in by token, as an administrator or not.
+    ///
+    /// #### Parameters
+    ///
+    /// - `token`: a long random secret; at least 24 characters
+    ///
+    /// - `name`: the name visitors see on the agent's replies
+    ///
+    /// - `admin`: whether the agent may change the desk's settings, send
+    ///   campaigns and feed the knowledge base
+    public SupportHandler addAgent(String token, String name, boolean admin) {
         if (token == null || token.length() < 24) {
             throw new IllegalArgumentException("an agent token must be at least 24 characters");
         }
         synchronized (agents) {
             agents.put(token, name);
+            if (admin) {
+                adminTokens.add(token);
+            } else {
+                adminTokens.remove(token);
+            }
         }
+        return this;
+    }
+
+    /// Removes a token added with [#addAgent], at run time.
+    public SupportHandler removeAgent(String token) {
+        synchronized (agents) {
+            agents.remove(token);
+            adminTokens.remove(token);
+        }
+        return this;
+    }
+
+    /// Lets your own signed-in users into the inbox by role; see
+    /// [SupportAgents#securityContext]. Tokens from [#addAgent] still work.
+    public SupportHandler setAgents(SupportAgents resolver) {
+        agentResolver.set(resolver);
         return this;
     }
 
@@ -180,16 +246,36 @@ public class SupportHandler implements HttpServer.Handler {
         return this;
     }
 
-    /// Replaces one text of the web widget, to translate it or reword it; a
-    /// null or empty text restores the English default. `{name}` and `{email}`
-    /// in a text are filled in where the default has them.
+    /// Replaces one text of the web widget, in every language that does not
+    /// set its own; a null or empty text restores the English default. Same
+    /// as `setWidgetText(null, key, text)`.
+    public SupportHandler setWidgetText(String key, String text) {
+        return setWidgetText(null, key, text);
+    }
+
+    /// Replaces one text of the web widget for one language, to translate it
+    /// or reword it; a null or empty text restores the default. `locale` is
+    /// a language tag such as `de` or `pt-BR`, or null for the default every
+    /// language falls back to. Each visitor gets the locale named by the
+    /// tag's `data-lang`, else the browser's language (`navigator.language`,
+    /// then `Accept-Language`): first the exact tag, then its language
+    /// alone (`pt-BR` falls back to `pt`), then the default. A locale's
+    /// `lang` defaults to the locale itself. `{name}`, `{email}`, `{n}`,
+    /// `{when}` and `{size}` in a text are filled in where the default has
+    /// them. An unknown key is kept but logged as a warning: it is most
+    /// likely a typo, and the widget never reads it.
     ///
     /// | Key | Default |
     /// |---|---|
     /// | `lang` | the page's language tag, such as `de`, which also picks how dates are written |
     /// | `greeting` | the service's greeting, shown before the first message |
+    /// | `label` | Chat with us (the bubble and the frame's title; the tag's `data-label` wins) |
+    /// | `unreadLabel` | {n} unread (added to the bubble's label while replies are unread) |
+    /// | `titleFlash` | ({n}) New message (the page title flash) |
+    /// | `dismiss` | Dismiss (the preview card's close button) |
     /// | `replyTime` | We usually reply in a few minutes |
     /// | `personSoon` | A person will reply soon |
+    /// | `away`, `awayBack` | The team is away. We'll reply by email., Away - back {when} |
     /// | `helping` | {name} is helping you |
     /// | `typing` | {name} is typing... |
     /// | `aiInstant` | {name} - answers instantly |
@@ -197,29 +283,206 @@ public class SupportHandler implements HttpServer.Handler {
     /// | `chattingWithAi` | Chatting with our AI assistant. |
     /// | `talkToPerson` | Talk to a person |
     /// | `placeholder` | Write a message... |
-    /// | `send`, `attach`, `close` | Send, Attach a file, Close chat |
+    /// | `send`, `attach`, `emoji`, `close` | Send, Attach a file, Emoji, Close chat |
+    /// | `newFrom` | New message from {name}: (read to screen readers before a reply) |
     /// | `notifyPrompt` | Get notified by email when we reply, even after you leave. |
     /// | `notify`, `notNow`, `emailAddress`, `mailChip` | Notify me, Not now, Email address, Get replies by email |
     /// | `badEmail` | That does not look like an email address. |
+    /// | `signIn`, `signInPrompt` | Sign in, Sign in so we know it's you, or get notified by email when we reply. |
+    /// | `notSecure` | You're not signed in, so we can't confirm who you are. Don't share passwords or payment details here. |
+    /// | `signingIn`, `signedIn`, `notSignedIn`, `signInFailed` | the sign-in window's messages |
     /// | `transcript` | Email me this conversation |
     /// | `transcriptSent`, `transcriptRecent` | Transcript sent to {email}, The transcript was sent recently. |
+    /// | `edit`, `edited`, `editing`, `cancel` | Edit, (edited), Editing your message, Cancel |
+    /// | `delete`, `deleteConfirm`, `deleted` | Delete, Delete this message?, This message was deleted. |
+    /// | `rateAsk`, `ratePlaceholder`, `rateSend`, `rateStar`, `rated` | How did we do?, Anything to add? (optional), Send rating, {n} of 5, Thanks for rating us {n} of 5. |
     /// | `seen`, `today`, `yesterday`, `open` | Seen, Today, Yesterday, Open |
     /// | `newMessage`, `sentFile` | New message, Sent a file |
-    /// | `tooLarge`, `tooFast`, `error` | the upload, rate limit and generic error messages |
-    public SupportHandler setWidgetText(String key, String text) {
+    /// | `tooLarge` | That file is larger than {size}. |
+    /// | `offline` | Can't connect. Trying again... |
+    /// | `tooFast`, `error` | the rate limit and generic error messages |
+    public SupportHandler setWidgetText(String locale, String key, String text) {
         if (key == null) {
             return this;
         }
-        if (text == null || text.length() == 0) {
-            widgetText.remove(key);
-        } else {
-            widgetText.put(key, text);
+        if (!WIDGET_TEXT_KEYS.contains(key)) {
+            LOG.warn("Unknown support widget text key: " + key);
+        }
+        String loc = locale == null ? "" : asciiLower(locale.trim());
+        synchronized (widgetText) {
+            Map<String, String> m = widgetText.get(loc);
+            if (text == null || text.length() == 0) {
+                if (m != null) {
+                    m.remove(key);
+                }
+            } else {
+                if (m == null) {
+                    m = new LinkedHashMap<String, String>();
+                    widgetText.put(loc, m);
+                }
+                m.put(key, text);
+            }
         }
         return this;
     }
 
+    /// The default widget texts.
     Map<String, String> getWidgetText() {
-        return widgetText;
+        return widgetText(null);
+    }
+
+    /// The widget texts for a request: its `lang` parameter, else its
+    /// `Accept-Language`, else the defaults.
+    Map<String, String> widgetText(HttpServer.Request request) {
+        List<String> wanted = new ArrayList<String>();
+        if (request != null) {
+            String q = request.queryParam("lang");
+            if (q != null) {
+                wanted.add(q);
+            }
+            String al = request.getHeader("Accept-Language");
+            if (al != null) {
+                for (String part : al.split(",")) {
+                    int semi = part.indexOf(';');
+                    wanted.add(semi >= 0 ? part.substring(0, semi) : part);
+                }
+            }
+        }
+        synchronized (widgetText) {
+            Map<String, String> out = new LinkedHashMap<String, String>();
+            Map<String, String> d = widgetText.get("");
+            if (d != null) {
+                out.putAll(d);
+            }
+            String loc = matchLocale(wanted, widgetText.keySet());
+            if (loc != null) {
+                out.put("lang", loc);
+                out.putAll(widgetText.get(loc));
+            }
+            return out;
+        }
+    }
+
+    /// The first of `wanted` with texts: the exact tag, else its language.
+    static String matchLocale(List<String> wanted, Set<String> have) {
+        for (String w : wanted) {
+            String t = asciiLower(w.trim().replace('_', '-'));
+            if (t.length() == 0 || "*".equals(t)) {
+                continue;
+            }
+            if (have.contains(t)) {
+                return t;
+            }
+            int dash = t.indexOf('-');
+            if (dash > 0 && have.contains(t.substring(0, dash))) {
+                return t.substring(0, dash);
+            }
+        }
+        return null;
+    }
+
+    /// The loader's texts of every locale, for the loader to pick from on
+    /// the visitor's side: `widget.js` is cached and shared, so it cannot be
+    /// chosen by the request.
+    Map<String, Object> loaderText() {
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        synchronized (widgetText) {
+            for (Map.Entry<String, Map<String, String>> e : widgetText.entrySet()) {
+                Map<String, String> m = new LinkedHashMap<String, String>();
+                for (String k : LOADER_TEXT_KEYS) {
+                    String v = e.getValue().get(k);
+                    if (v != null) {
+                        m.put(k, v);
+                    }
+                }
+                if (!m.isEmpty()) {
+                    out.put(e.getKey(), m);
+                }
+            }
+        }
+        return out;
+    }
+
+    /// ASCII lower case; locale tags are ASCII, and `toLowerCase` folds by
+    /// the server's locale.
+    static String asciiLower(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            b.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        return b.toString();
+    }
+
+    /// Whether agents see what web visitors type before they send it; off by
+    /// default. Off, the widget still says that the visitor is typing, and
+    /// the server replaces any draft text a web visitor sends with `...`.
+    /// The tag's `data-share-draft="false"` can turn it off for one site;
+    /// it can never turn it on where this is off.
+    public SupportHandler setShareDrafts(boolean share) {
+        shareDrafts = share;
+        return this;
+    }
+
+    boolean isShareDrafts() {
+        return shareDrafts;
+    }
+
+    /// How long an event stream ticket stays valid; one minute by default.
+    SupportHandler setTicketMillis(long millis) {
+        ticketMillis = millis;
+        return this;
+    }
+
+    /// A single-use ticket that opens one event stream of `c` as `user`.
+    String issueTicket(SupportConversation c, SupportUser user) {
+        byte[] r = new byte[18];
+        RANDOM.nextBytes(r);
+        StringBuilder b = new StringBuilder(36);
+        for (byte x : r) {
+            b.append(Character.forDigit((x >> 4) & 15, 16)).append(Character.forDigit(x & 15, 16));
+        }
+        String t = b.toString();
+        long now = System.currentTimeMillis();
+        synchronized (tickets) {
+            Iterator<Ticket> it = tickets.values().iterator();
+            while (it.hasNext()) {
+                if (it.next().expires < now || tickets.size() >= MAX_TICKETS) {
+                    it.remove();
+                }
+            }
+            tickets.put(t, new Ticket(c.getId(), user, now + ticketMillis));
+        }
+        return t;
+    }
+
+    /// The user a ticket was issued to, once; null when it is unknown,
+    /// spent, expired or for another conversation.
+    SupportUser redeemTicket(String ticket, String conversationId) {
+        if (ticket == null) {
+            return null;
+        }
+        Ticket v;
+        synchronized (tickets) {
+            v = tickets.remove(ticket);
+        }
+        if (v == null || !conversationId.equals(v.conversation) || v.expires < System.currentTimeMillis()) {
+            return null;
+        }
+        return v.user;
+    }
+
+    /// What one stream ticket opens, for whom and until when.
+    private static final class Ticket {
+        final String conversation;
+        final SupportUser user;
+        final long expires;
+
+        Ticket(String conversation, SupportUser user, long expires) {
+            this.conversation = conversation;
+            this.user = user;
+            this.expires = expires;
+        }
     }
 
     long getStreamMillis() {
@@ -334,10 +597,11 @@ public class SupportHandler implements HttpServer.Handler {
     SupportUser user(HttpServer.Request request) {
         String t = Jwt.bearer(request.getHeader("Authorization"));
         if (t == null) {
-            // EventSource and <img> cannot send a header, so the widget's
-            // token rides in the URL there. It is scoped to this handler, and
-            // the widget's same-origin referrer policy keeps it out of
-            // requests to other sites. Keep access logs off these routes.
+            // Kept for callers that cannot send a header. The web widget
+            // itself never puts its token in a URL: its live stream opens
+            // with a single-use ticket (see issueTicket) and it fetches a
+            // signed-in conversation's files with the header. Keep access
+            // logs off these routes all the same.
             t = request.queryParam("auth");
         }
         if (t != null && t.startsWith(TOKEN_PREFIX)) {
@@ -405,11 +669,25 @@ public class SupportHandler implements HttpServer.Handler {
             return visitorApi(request, method, rest.substring(4));
         }
         if (rest.startsWith("agent/")) {
-            String agent = agentFromBearer(request);
+            SupportAgent agent = agent(request);
             if (agent == null) {
-                return request.respondJson(401, error("agent token required"));
+                return request.respondJson(401, error("agent sign-in required"));
             }
-            return agentApi(request, method, rest.substring(6), agent);
+            String a = rest.substring(6);
+            if ("me".equals(a) && "GET".equals(method)) {
+                Map<String, Object> me = new java.util.LinkedHashMap<String, Object>();
+                me.put("name", agent.getName());
+                me.put("admin", Boolean.valueOf(agent.isAdmin()));
+                return request.respondJson(200, me);
+            }
+            // changing the desk itself is for administrators; every agent
+            // answers conversations
+            boolean deskChange = "POST".equals(method) && ("settings".equals(a)
+                    || "campaigns".equals(a) || "knowledge".equals(a));
+            if (deskChange && !agent.isAdmin()) {
+                return request.respondJson(403, error("only an administrator can do that"));
+            }
+            return agentApi(request, method, a, agent.getName());
         }
         if ("widget.js".equals(rest) || "widget".equals(rest) || rest.startsWith("widget/")) {
             return pages.widget(request, method, rest);
@@ -500,11 +778,21 @@ public class SupportHandler implements HttpServer.Handler {
         String action = parts.length > 1 ? parts[1] : "";
         SupportUser user = c.getAccount() == null && !"account".equals(action) ? null
                 : user(request);
+        if (user == null && "events".equals(action) && c.getAccount() != null) {
+            // EventSource cannot send a header, and a token in its URL would
+            // land in logs and history: the widget trades its token for a
+            // one-minute, single-use ticket bound to this conversation.
+            user = redeemTicket(request.queryParam("ticket"), c.getId());
+        }
         if (c.getAccount() != null && (user == null || !c.getAccount().equals(user.getId()))) {
             // Knowing a signed-in visitor's conversation id is not enough:
             // the request must come from the same account.
             return request.respondJson(user == null ? 401 : 403, error("sign in to open this conversation"));
         }
+        // Binding an anonymous conversation needs only its id, as reading it
+        // does: the random id is the anonymous visitor's whole credential, so
+        // whoever holds it can already read it, and binding adds no access.
+        // Keep the id out of URLs that leave the frame (it travels after '#').
         if ("account".equals(action) && "POST".equals(method)) {
             if (user == null) {
                 return request.respondJson(401, error("not signed in"));
@@ -525,6 +813,11 @@ public class SupportHandler implements HttpServer.Handler {
         if (!"POST".equals(method)) {
             return request.respondJson(405, error("method not allowed"));
         }
+        if ("ticket".equals(action)) {
+            Map<String, Object> out = ok();
+            out.put("ticket", issueTicket(c, user));
+            return request.respondJson(200, out);
+        }
         if ("files".equals(action)) {
             return request.respondJson(200, messageJson(service.attach(c,
                     SupportMessage.Author.VISITOR, null, request.getHeader("X-File-Name"),
@@ -532,7 +825,14 @@ public class SupportHandler implements HttpServer.Handler {
         }
         Map body = body(request);
         if ("typing".equals(action)) {
-            service.visitorTyping(c, str(body, "draft"));
+            String draft = str(body, "draft");
+            if (!shareDrafts && "web".equals(c.getChannel())) {
+                // Agents learn that the visitor is typing, never what.
+                boolean typing = Boolean.TRUE.equals(body.get("typing"))
+                        || draft != null && draft.trim().length() > 0;
+                draft = typing ? DRAFT_HIDDEN : "";
+            }
+            service.visitorTyping(c, draft);
             return request.respondJson(200, ok());
         }
         if (action.startsWith("messages/")) {
@@ -620,6 +920,24 @@ public class SupportHandler implements HttpServer.Handler {
             Map<String, Object> out = ok();
             out.put("assistant", Boolean.valueOf(service.isAssistantEnabled()));
             out.put("quiet", Boolean.valueOf(service.isQuietMode()));
+            return request.respondJson(200, out);
+        }
+        if ("replies".equals(rest)) {
+            // the team's saved replies, shared across agents and devices
+            if ("POST".equals(method)) {
+                Object list = body(request).get("replies");
+                List<String> replies = new ArrayList<String>();
+                if (list instanceof List) {
+                    for (Object x : (List) list) {
+                        if (x instanceof String) {
+                            replies.add((String) x);
+                        }
+                    }
+                }
+                service.setSavedReplies(replies);
+            }
+            Map<String, Object> out = new java.util.LinkedHashMap<String, Object>();
+            out.put("replies", service.getSavedReplies());
             return request.respondJson(200, out);
         }
         if ("metrics".equals(rest) && "GET".equals(method)) {
@@ -1087,12 +1405,23 @@ public class SupportHandler implements HttpServer.Handler {
         return o;
     }
 
-    String agentFromBearer(HttpServer.Request request) {
+    /// The agent a request comes from: a token from [#addAgent], else the
+    /// resolver from [#setAgents]; null for none.
+    SupportAgent agent(HttpServer.Request request) {
         String auth = request.getHeader("Authorization");
-        if (auth == null || !auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
-            return null;
+        if (auth != null && auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            String token = auth.substring(7).trim();
+            String name = agentForToken(token);
+            if (name != null) {
+                boolean admin;
+                synchronized (agents) {
+                    admin = adminTokens.contains(token);
+                }
+                return new SupportAgent(name, admin);
+            }
         }
-        return agentForToken(auth.substring(7).trim());
+        SupportAgents r = agentResolver.get();
+        return r == null ? null : r.resolve(request);
     }
 
     /// The agent a token names, compared in constant time; null for none.

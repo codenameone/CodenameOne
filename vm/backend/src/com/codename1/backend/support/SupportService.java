@@ -113,12 +113,13 @@ public final class SupportService {
     /// state, so turning it back on resumes where they were.
     public SupportService setAssistantEnabled(boolean on) {
         assistantEnabled.set(on);
+        putFlag(SETTING_ASSISTANT, on);
         return this;
     }
 
     /// True when an assistant is configured and turned on.
     public boolean isAssistantEnabled() {
-        return assistant != null && assistantEnabled.get();
+        return assistant != null && flag(SETTING_ASSISTANT, assistantEnabled.get());
     }
 
     /// Whether visitors see "Dana is typing". On by default; the agents'
@@ -274,7 +275,7 @@ public final class SupportService {
             Map<String, String> context, SupportUser user) {
         long now = System.currentTimeMillis();
         String vid = visitorId == null || visitorId.startsWith(ACCOUNT_VISITOR) ? randomId()
-                : clean(visitorId, 120);
+                : clean(visitorId, 64);
         SupportConversation c = new SupportConversation(randomId(), vid, channel, now);
         c.setVisitorName(cleanLine(name, 80));
         if (email != null && Mail.isAddress(email.trim())) {
@@ -313,6 +314,7 @@ public final class SupportService {
             event(c, SupportMessage.Author.SYSTEM, "ai", "You're chatting with " + assistantName
                     + ", our AI assistant. Ask for a person any time.");
         }
+        fire(SupportListener.Event.STARTED, c, channel);
         return c;
     }
 
@@ -456,6 +458,7 @@ public final class SupportService {
         c.setHumanMode(true);
         c.setStatus(SupportConversation.Status.PENDING);
         c.setUnreadForAgents(c.getUnreadForAgents() + 1);
+        fire(SupportListener.Event.HANDED_OFF, c, reason);
         String text;
         if (isAway()) {
             long back = backAt();
@@ -549,6 +552,7 @@ public final class SupportService {
         String who = by == null ? "" : " by " + cleanLine(by, 80);
         event(c, SupportMessage.Author.NOTE, "assigned", a == null ? "Unassigned" + who + "."
                 : "Assigned to " + a + who + ".");
+        fire(SupportListener.Event.ASSIGNED, c, a);
     }
 
     /// Pauses the assistant for one conversation: the visitor's next messages
@@ -596,6 +600,7 @@ public final class SupportService {
         c.setStatus(c.isHumanMode() ? SupportConversation.Status.PENDING
                 : SupportConversation.Status.OPEN);
         event(c, SupportMessage.Author.SYSTEM, "reopened", "This conversation was reopened.");
+        fire(SupportListener.Event.REOPENED, c, null);
     }
 
     /// The visitor is typing; `draft` is what they have so far, shown live to
@@ -676,6 +681,8 @@ public final class SupportService {
     /// #### Returns
     ///
     /// the message that carries it
+    private final Object attachLock = new Object();
+
     public SupportMessage attach(SupportConversation c, SupportMessage.Author author, String name,
             String fileName, byte[] data) {
         if (data == null || data.length == 0) {
@@ -684,20 +691,24 @@ public final class SupportService {
         if (data.length > MAX_FILE_BYTES) {
             throw new IllegalArgumentException("file too large");
         }
-        if (store.count(c.getId()) >= maxMessages) {
-            throw new IllegalArgumentException("this conversation is full; start a new one");
-        }
-        // Anyone can open a conversation, so files per conversation are capped
-        // as well as their size; with the rate limits that bounds what one
-        // address can store.
-        if (store.fileCount(c.getId()) >= MAX_FILES_PER_CONVERSATION) {
-            throw new IllegalArgumentException("too many files in this conversation");
-        }
         String fn = safeFileName(fileName);
         String mime = sniff(data);
         SupportFile f = new SupportFile(randomId(), c.getId(), fn, mime, data,
                 System.currentTimeMillis());
-        store.saveFile(f);
+        // checked and stored under one lock, so concurrent uploads cannot all
+        // pass the check before any of them is counted
+        synchronized (attachLock) {
+            if (store.count(c.getId()) >= maxMessages) {
+                throw new IllegalArgumentException("this conversation is full; start a new one");
+            }
+            // Anyone can open a conversation, so files per conversation are capped
+            // as well as their size; with the rate limits that bounds what one
+            // address can store.
+            if (store.fileCount(c.getId()) >= MAX_FILES_PER_CONVERSATION) {
+                throw new IllegalArgumentException("too many files in this conversation");
+            }
+            store.saveFile(f);
+        }
         Map<String, Object> p = new java.util.LinkedHashMap<String, Object>();
         p.put("type", "file");
         p.put("id", f.getId());
@@ -937,6 +948,7 @@ public final class SupportService {
         if (emailTranscript && c.getEmail() != null) {
             emailTranscript(c, c.getEmail());
         }
+        fire(SupportListener.Event.CLOSED, c, null);
     }
 
     private final java.util.concurrent.atomic.AtomicBoolean quietMode =
@@ -954,29 +966,131 @@ public final class SupportService {
         return hours.get();
     }
 
+    static final String SETTING_QUIET = "desk.quiet";
+    static final String SETTING_ASSISTANT = "desk.assistant";
+    static final String SETTING_REPLIES = "desk.replies";
+    static final String OPT_OUT = "optout:";
+    private static final long FLAG_TTL_MS = 5000;
+    private final Map<String, long[]> flags = new HashMap<String, long[]>();
+
+    /// A desk switch the inbox flips at run time. It lives in the store, so it
+    /// survives a restart and every instance behind a load balancer agrees;
+    /// each instance re-reads it at most every few seconds. `fallback` is the
+    /// value set in code, used until someone flips it.
+    private boolean flag(String key, boolean fallback) {
+        long now = System.currentTimeMillis();
+        synchronized (flags) {
+            long[] f = flags.get(key);
+            if (f != null && now - f[1] < FLAG_TTL_MS) {
+                return f[0] == 1;
+            }
+        }
+        String v = store.setting(key);
+        boolean on = v == null ? fallback : "true".equals(v);
+        synchronized (flags) {
+            flags.put(key, new long[] {on ? 1 : 0, now});
+        }
+        return on;
+    }
+
+    private void putFlag(String key, boolean on) {
+        if (store == null) {
+            return;
+        }
+        store.setSetting(key, on ? "true" : "false");
+        synchronized (flags) {
+            flags.put(key, new long[] {on ? 1 : 0, System.currentTimeMillis()});
+        }
+    }
+
+    private final List<SupportListener> listeners =
+            new java.util.concurrent.CopyOnWriteArrayList<SupportListener>();
+
+    /// Adds a listener for what happens to conversations; see
+    /// [SupportListener].
+    public SupportService addListener(SupportListener l) {
+        if (l != null) {
+            listeners.add(l);
+        }
+        return this;
+    }
+
+    /// Removes a listener.
+    public void removeListener(SupportListener l) {
+        listeners.remove(l);
+    }
+
+    private void fire(SupportListener.Event e, SupportConversation c, String detail) {
+        for (SupportListener l : listeners) {
+            try {
+                l.onEvent(e, c, detail);
+            } catch (RuntimeException ex) {
+                LOG.warn("support listener failed: {}", ex.getMessage());
+            }
+        }
+    }
+
+    /// The team's saved replies, shared by every agent and every device.
+    public List<String> getSavedReplies() {
+        List<String> out = new ArrayList<String>();
+        String v = store.setting(SETTING_REPLIES);
+        if (v == null) {
+            return out;
+        }
+        try {
+            Object o = com.codename1.backend.Json.parse(v);
+            if (o instanceof List) {
+                for (Object x : (List) o) {
+                    if (x instanceof String) {
+                        out.add((String) x);
+                    }
+                }
+            }
+        } catch (java.io.IOException e) {
+            LOG.warn("saved replies unreadable: {}", e.getMessage());
+        }
+        return out;
+    }
+
+    /// Replaces the team's saved replies; at most 200, each at most 2000
+    /// characters, blanks dropped.
+    public void setSavedReplies(List<String> replies) {
+        List<String> clean = new ArrayList<String>();
+        if (replies != null) {
+            for (String r : replies) {
+                String t = r == null ? "" : clean(r, 2000).trim();
+                if (t.length() > 0 && clean.size() < 200) {
+                    clean.add(t);
+                }
+            }
+        }
+        store.setSetting(SETTING_REPLIES, com.codename1.backend.Json.write(clean));
+    }
+
     /// Quiet mode: the team is away whatever the hours say, and agents get no
     /// alerts. Visitors are told so, and the assistant keeps answering.
     public void setQuietMode(boolean quiet) {
         quietMode.set(quiet);
+        putFlag(SETTING_QUIET, quiet);
     }
 
     /// Whether quiet mode is on.
     public boolean isQuietMode() {
-        return quietMode.get();
+        return flag(SETTING_QUIET, quietMode.get());
     }
 
     /// Whether visitors should expect no person to answer now: quiet mode,
     /// or outside the hours.
     public boolean isAway() {
         SupportHours h = hours.get();
-        return quietMode.get() || h != null && !h.isOpen(System.currentTimeMillis());
+        return isQuietMode() || h != null && !h.isOpen(System.currentTimeMillis());
     }
 
     /// When the team is back by its hours, or 0 when unknown (quiet mode, or
     /// no hours).
     public long backAt() {
         SupportHours h = hours.get();
-        if (quietMode.get() || h == null) {
+        if (isQuietMode() || h == null) {
             return 0;
         }
         return h.nextOpen(System.currentTimeMillis());
@@ -1008,21 +1122,12 @@ public final class SupportService {
 
     static final String CAMPAIGN_PAYLOAD = "{\"type\":\"campaign\"}";
 
-    /// The conversation context key that records an address unsubscribed.
-    static final String UNSUBSCRIBED = "unsubscribed";
-
     /// Sends a campaign; see [SupportCampaign]. The 5000 most recently active
     /// conversations get the message; opt-outs are read from every
     /// conversation, so an old unsubscribe still holds.
     public SupportCampaign.Result sendCampaign(SupportCampaign campaign) {
         long now = System.currentTimeMillis();
         List<SupportConversation> all = store.list(null, 5000);
-        java.util.Set<String> optedOut = new java.util.HashSet<String>();
-        for (SupportConversation c : store.list(null, Integer.MAX_VALUE)) {
-            if (c.getEmail() != null && "true".equals(c.getContext().get(UNSUBSCRIBED))) {
-                optedOut.add(asciiLower(c.getEmail().trim()));
-            }
-        }
         java.util.Set<String> mailed = new java.util.HashSet<String>();
         int chats = 0;
         int unverified = 0;
@@ -1044,7 +1149,7 @@ public final class SupportService {
             }
             if (!c.isEmailVerified()) {
                 unverified++;
-            } else if (optedOut.contains(asciiLower(to))) {
+            } else if (isUnsubscribed(to)) {
                 unsubscribed++;
             } else {
                 mailed.add(asciiLower(to));
@@ -1061,7 +1166,7 @@ public final class SupportService {
                     mailer.send(b.build());
                 } catch (Exception e) {
                     LOG.warn("support campaign mail failed: {}", e.getMessage());
-                    mailed.remove(to);
+                    mailed.remove(asciiLower(to));
                 }
             }
         }
@@ -1197,14 +1302,23 @@ public final class SupportService {
         if (email == null) {
             return;
         }
-        // every conversation, not a recent window: the opt-out lives on the
-        // conversations, and a campaign reads it from all of them
-        for (SupportConversation c : store.list(null, Integer.MAX_VALUE)) {
-            if (c.getEmail() != null && email.equalsIgnoreCase(c.getEmail().trim())) {
-                c.putContext(UNSUBSCRIBED, "true");
-                store.save(c);
-            }
+        // one row per address, not a flag on each of its conversations: a
+        // one-click unsubscribe must not scan or rewrite the whole table
+        String key = optOutKey(email);
+        if (key != null) {
+            store.setSetting(key, "true");
         }
+    }
+
+    /// Whether the address asked for no more campaign mail.
+    public boolean isUnsubscribed(String email) {
+        String key = optOutKey(email);
+        return key != null && store.setting(key) != null;
+    }
+
+    private static String optOutKey(String email) {
+        String e = email == null ? "" : asciiLower(email.trim());
+        return e.length() == 0 || e.length() > 190 ? null : OPT_OUT + e;
     }
 
     private final List<SupportProactive> proactive =
@@ -1277,6 +1391,7 @@ public final class SupportService {
         store.save(c);
         post(c, SupportMessage.Author.NOTE, "System", "The visitor rated this conversation "
                 + stars + " of 5" + (note == null ? "." : ": " + note), null);
+        fire(SupportListener.Event.RATED, c, String.valueOf(stars));
         return true;
     }
 
@@ -1296,6 +1411,7 @@ public final class SupportService {
         store.save(c);
         event(c, SupportMessage.Author.SYSTEM, "account", "Signed in"
                 + (user.getName() == null ? "" : " as " + cleanLine(user.getName(), 80)) + ".");
+        fire(SupportListener.Event.SIGNED_IN, c, user.getId());
         return true;
     }
 
@@ -1429,10 +1545,23 @@ public final class SupportService {
     /// Whether an agent or the assistant has answered. The address is the
     /// visitor's unverified claim, so until someone answered, a transcript
     /// would only carry text the requester wrote to whoever they named.
+    /// The opening line -- the greeting or a proactive invite, posted when the
+    /// conversation is created -- is not an answer: counting it would let
+    /// anyone mail text of their own to any address from a fresh conversation.
     private boolean hasReply(SupportConversation c) {
+        boolean opening = true;
         for (SupportMessage m : store.messages(c.getId(), 0)) {
-            if (m.getAuthor() == SupportMessage.Author.AGENT
-                    || m.getAuthor() == SupportMessage.Author.BOT) {
+            SupportMessage.Author a = m.getAuthor();
+            if (a == SupportMessage.Author.SYSTEM) {
+                continue;
+            }
+            if (opening) {
+                opening = false;
+                if (a != SupportMessage.Author.VISITOR) {
+                    continue;
+                }
+            }
+            if (a == SupportMessage.Author.AGENT || a == SupportMessage.Author.BOT) {
                 return true;
             }
         }
@@ -1641,7 +1770,7 @@ public final class SupportService {
         // Quiet mode is the team's do-not-disturb: the inbox still fills, but
         // nobody is paged. Outside office hours the alert still goes out, so
         // whoever is on call decides.
-        if (notifier == null || quietMode.get()) {
+        if (notifier == null || isQuietMode()) {
             return;
         }
         long now = System.currentTimeMillis();

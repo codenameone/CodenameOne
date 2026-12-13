@@ -99,4 +99,12 @@ public interface SupportStore {
 
     /// How many files a conversation holds.
     int fileCount(String conversationId);
+
+    /// A team setting or a per-address flag (an unsubscribe), or null when
+    /// none is stored. Keys are at most 200 characters.
+    String setting(String key);
+
+    /// Stores a setting; null removes it. Every instance behind a load
+    /// balancer reads the same value, and it survives a restart.
+    void setSetting(String key, String value);
 }

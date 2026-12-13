@@ -595,6 +595,154 @@ class SupportChatTest extends UITestBase {
         assertNull(l.getChat());
     }
 
+    @FormTest
+    void userVisibleTextComesFromTheBundle() {
+        java.util.Hashtable<String, String> b = new java.util.Hashtable<String, String>();
+        b.put("support.chat.talkToPerson", "Hablar con una persona");
+        b.put("support.chat.teamSubtitle", "Equipo {0}");
+        com.codename1.ui.plaf.UIManager.getInstance().setBundle(b);
+        try {
+            SupportChat chat = SupportChat.createComponent(new SupportConfig("Notes"));
+            assertNotNull(button(chat, "Hablar con una persona"));
+            assertEquals("Equipo Notes", SupportUi.f("support.chat.teamSubtitle", "{0} team", "Notes"));
+            assertEquals("a b", SupportUi.fill("{0} {1}", "a", "b"));
+            chat.dispose();
+        } finally {
+            com.codename1.ui.plaf.UIManager.getInstance().setBundle(null);
+        }
+    }
+
+    @FormTest
+    void signInHandsTheActionTheAccountAndSignOutForgetsTheConversation() {
+        FakeDesk d = desk();
+        final SupportAccount[] handed = new SupportAccount[1];
+        SupportConfig cfg = new SupportConfig("Notes").server(SERVER).pollMillis(200)
+                .signIn(account -> handed[0] = account);
+        com.codename1.ui.Form f = new com.codename1.ui.Form("F");
+        f.show();
+        SupportLauncher l = SupportLauncher.create(cfg).install(f);
+        l.open();
+        final SupportChat chat = l.getChat();
+        until(() -> chat.isReady());
+        chat.signIn();
+        assertSame(chat.getAccount(), handed[0]);
+        l.setAuthToken("session-1");
+        assertEquals("session-1", cfg.getAuthToken());
+        until(() -> "Bearer session-1".equals(d.lastAuth));
+        assertTrue(SupportAccount.hasConversation(cfg));
+        l.signOut();
+        assertNull(l.getChat());
+        assertNull(cfg.getAuthToken());
+        assertFalse(SupportAccount.hasConversation(cfg), "the next user starts a new conversation");
+        assertSame(f, l.installedForm(), "the bubble stays");
+        l.dispose();
+    }
+
+    @FormTest
+    void registeringPushBeforeAChatDoesNotStartOne() {
+        FakeDesk d = desk();
+        SupportConfig cfg = new SupportConfig("Notes").server(SERVER).pollMillis(200);
+        SupportLauncher l = SupportLauncher.create(cfg);
+        l.registerPush("device-key");
+        assertNull(l.getChat());
+        assertEquals("device-key", cfg.getPushKey());
+        com.codename1.ui.Form f = new com.codename1.ui.Form("F");
+        f.show();
+        l.install(f);
+        l.open();
+        until(() -> "device-key".equals(d.push));
+        l.dispose();
+    }
+
+    @FormTest
+    void installGloballyFollowsFormsButNotDialogsOrRejectedForms() {
+        desk();
+        com.codename1.ui.Form a = new com.codename1.ui.Form("A");
+        a.show();
+        SupportLauncher l = SupportLauncher.create(new SupportConfig("Notes"));
+        l.installGlobally(form -> !"Skip".equals(form.getTitle()));
+        assertSame(a, l.installedForm());
+        com.codename1.ui.Form b = new com.codename1.ui.Form("B");
+        b.show();
+        l.followCurrentForm();
+        assertSame(b, l.installedForm());
+        com.codename1.ui.Form skip = new com.codename1.ui.Form("Skip");
+        skip.show();
+        l.followCurrentForm();
+        assertNull(l.installedForm());
+        l.dispose();
+    }
+
+    @FormTest
+    void aRejectedTokenShowsRetryWithAFieldForANewToken() {
+        implementation.setDipScale(10);
+        implementation.setDisplaySize(1080, 1920);
+        FakeDesk d = desk();
+        synchronized (d) {
+            d.add("visitor", null, "help");
+        }
+        final com.codename1.ui.Form f = SupportInbox.show(SERVER, "wrong-token");
+        until(() -> named(f.getContentPane(), "retry") != null);
+        com.codename1.ui.TextField field = field(named(f.getContentPane(), "inboxError"));
+        assertNotNull(field, "a rejected token can be replaced");
+        field.setText("agent-token-0123456789abcdef");
+        com.codename1.ui.Button retry = (com.codename1.ui.Button) named(f.getContentPane(), "retry");
+        retry.pressed();
+        retry.released();
+        until(() -> button(f.getContentPane(), "Ada") != null);
+    }
+
+    @FormTest
+    void theInboxReflowsWhenTheDisplayWidens() {
+        implementation.setDipScale(10);
+        implementation.setDisplaySize(1080, 1920);
+        FakeDesk d = desk();
+        synchronized (d) {
+            d.add("visitor", null, "help");
+        }
+        final com.codename1.ui.Form f = SupportInbox.show(SERVER, "agent-token-0123456789abcdef");
+        until(() -> button(f.getContentPane(), "Ada") != null);
+        com.codename1.ui.layouts.BorderLayout bl =
+                (com.codename1.ui.layouts.BorderLayout) f.getContentPane().getLayout();
+        assertNull(bl.getWest());
+        implementation.setDisplaySize(2048, 1536);
+        com.codename1.ui.Display.getInstance().sizeChanged(2048, 1536);
+        until(() -> ((com.codename1.ui.layouts.BorderLayout) f.getContentPane().getLayout()).getWest() != null);
+        assertNotNull(((com.codename1.ui.layouts.BorderLayout) f.getContentPane().getLayout()).getCenter());
+    }
+
+    private static com.codename1.ui.Component named(com.codename1.ui.Component c, String name) {
+        if (name.equals(c.getName())) {
+            return c;
+        }
+        if (c instanceof com.codename1.ui.Container) {
+            com.codename1.ui.Container k = (com.codename1.ui.Container) c;
+            for (int i = 0; i < k.getComponentCount(); i++) {
+                com.codename1.ui.Component r = named(k.getComponentAt(i), name);
+                if (r != null) {
+                    return r;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static com.codename1.ui.TextField field(com.codename1.ui.Component c) {
+        if (c instanceof com.codename1.ui.TextField) {
+            return (com.codename1.ui.TextField) c;
+        }
+        if (c instanceof com.codename1.ui.Container) {
+            com.codename1.ui.Container k = (com.codename1.ui.Container) c;
+            for (int i = 0; i < k.getComponentCount(); i++) {
+                com.codename1.ui.TextField r = field(k.getComponentAt(i));
+                if (r != null) {
+                    return r;
+                }
+            }
+        }
+        return null;
+    }
+
     @org.junit.jupiter.api.Test
     void previewTextWrapsToThreeLinesWithAnEllipsis() {
         com.codename1.ui.Font f = com.codename1.ui.Font.getDefaultFont();

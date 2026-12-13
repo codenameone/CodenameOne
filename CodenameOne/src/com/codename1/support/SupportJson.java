@@ -56,6 +56,12 @@ final class SupportJson {
 
     /// GET or POST; null when the server could not be reached or refused.
     static Map call(String method, String url, String body, String bearer) {
+        return call(method, url, body, bearer, null);
+    }
+
+    /// As [#call(String, String, String, String)], also writing the HTTP
+    /// status into `status[0]` when `status` is not null (0 when unreachable).
+    static Map call(String method, String url, String body, String bearer, int[] status) {
         RequestBuilder r = "POST".equals(method) ? Rest.post(url) : Rest.get(url);
         r.acceptJson().timeout(20000);
         // A refusal or an outage is answered by the caller (null), never by
@@ -79,6 +85,9 @@ final class SupportJson {
             r.jsonContent().body(body);
         }
         Response<Map> res = r.getAsJsonMap();
+        if (status != null && status.length > 0) {
+            status[0] = res.getResponseCode();
+        }
         if (res.getResponseCode() < 200 || res.getResponseCode() >= 300) {
             return null;
         }

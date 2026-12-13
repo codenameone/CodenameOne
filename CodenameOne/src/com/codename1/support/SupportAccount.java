@@ -840,9 +840,9 @@ public class SupportAccount extends MessagingAccount {
             }
             handedOff = true;
             notice = config.getSupportEmail() == null
-                    ? "I can't reach a member of the team from here, sorry."
-                    : "A member of the team can take it from here by email. Use \"Email the team\""
-                    + " to send them this conversation.";
+                    ? SupportUi.t("support.chat.noTeam", "I can't reach a member of the team from here, sorry.")
+                    : SupportUi.t("support.chat.emailHandoff", "A member of the team can take it from here by"
+                    + " email. Use \"Email the team\" to send them this conversation.");
         }
         fireMessageReceived(conversation, record("l" + (localIds++), desk, Direction.INCOMING, notice));
         fireConversationUpdated(conversation);

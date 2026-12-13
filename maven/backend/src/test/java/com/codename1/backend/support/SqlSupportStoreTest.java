@@ -112,4 +112,58 @@ class SqlSupportStoreTest {
         List<SupportMessage> all = store.messages(c.getId(), 0);
         assertEquals("I've got this one.", all.get(all.size() - 1).getText());
     }
+
+    @Test
+    void concurrentCopiesMergeInsteadOfOverwriting() throws Exception {
+        SqlSupportStore store = new SqlSupportStore(DataSource.open(":memory:", 1));
+        SupportConversation c = new SupportConversation("conv-1", "v", "web", 1L);
+        store.save(c);
+        // two requests load their own copies
+        SupportConversation visitorCopy = store.get("conv-1");
+        SupportConversation agentCopy = store.get("conv-1");
+        agentCopy.setStatus(SupportConversation.Status.CLOSED);
+        agentCopy.setAssignedAgent("Dana");
+        agentCopy.addTag("billing");
+        store.save(agentCopy);
+        visitorCopy.setVisitorSeenAt(99L);
+        store.save(visitorCopy);
+        SupportConversation now = store.get("conv-1");
+        assertEquals(SupportConversation.Status.CLOSED, now.getStatus());
+        assertEquals("Dana", now.getAssignedAgent());
+        assertEquals("billing", now.getTags().get(0));
+        assertEquals(99L, now.getVisitorSeenAt());
+    }
+
+    @Test
+    void settingsAndOptOutsPersistAndIgnoreCase() throws Exception {
+        DataSource db = DataSource.open(":memory:", 1);
+        SupportService d = new SupportService(new SqlSupportStore(db));
+        d.setQuietMode(true);
+        d.unsubscribe("Ada@Example.com");
+        // a second instance over the same database sees both
+        SupportService other = new SupportService(new SqlSupportStore(db));
+        assertTrue(other.isQuietMode());
+        assertTrue(other.isUnsubscribed("ada@example.COM"));
+        assertFalse(other.isUnsubscribed("bob@example.com"));
+        other.setQuietMode(false);
+        assertFalse(other.isQuietMode());
+        SqlSupportStore s = new SqlSupportStore(db);
+        s.setSetting("k", "v1");
+        s.setSetting("k", "v2");
+        assertEquals("v2", s.setting("k"));
+        s.setSetting("k", null);
+        assertNull(s.setting("k"));
+    }
+
+    @Test
+    void longVisitorIdsFitTheColumn() throws Exception {
+        SqlSupportStore store = new SqlSupportStore(DataSource.open(":memory:", 1));
+        SupportService d = new SupportService(store);
+        StringBuilder id = new StringBuilder();
+        for (int i = 0; i < 120; i++) {
+            id.append('a');
+        }
+        SupportConversation c = d.start(id.toString(), "Ada", null, "web");
+        assertEquals(64, store.get(c.getId()).getVisitorId().length());
+    }
 }

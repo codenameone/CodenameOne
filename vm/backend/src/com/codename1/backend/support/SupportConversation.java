@@ -102,6 +102,7 @@ public final class SupportConversation {
     /// Sets the visitor's name.
     public void setVisitorName(String name) {
         visitorName = name;
+        dirty |= D_NAME;
     }
 
     /// The visitor's email address, or null when not collected yet.
@@ -113,6 +114,7 @@ public final class SupportConversation {
     public void setEmail(String email) {
         this.email = email;
         this.emailVerified = false;
+        dirty |= D_EMAIL;
     }
 
     /// Where it stands.
@@ -123,6 +125,7 @@ public final class SupportConversation {
     /// Sets where it stands.
     public void setStatus(Status status) {
         this.status = status;
+        dirty |= D_STATUS;
     }
 
     /// True once a person has taken over from the assistant.
@@ -133,6 +136,7 @@ public final class SupportConversation {
     /// Hands the conversation to people, or back to the assistant.
     public void setHumanMode(boolean human) {
         humanMode = human;
+        dirty |= D_HUMAN;
     }
 
     /// The agent it is assigned to, or null.
@@ -143,6 +147,7 @@ public final class SupportConversation {
     /// Assigns it.
     public void setAssignedAgent(String agent) {
         assignedAgent = agent;
+        dirty |= D_ASSIGNED;
     }
 
     /// When it last changed.
@@ -153,6 +158,7 @@ public final class SupportConversation {
     /// Records a change.
     public void setUpdatedAt(long t) {
         updatedAt = t;
+        dirty |= D_UPDATED;
     }
 
     /// The visitor's device key for push notifications, or null.
@@ -163,6 +169,7 @@ public final class SupportConversation {
     /// Sets the device key.
     public void setPushTarget(String deviceKey) {
         pushTarget = deviceKey;
+        dirty |= D_PUSH;
     }
 
     /// Visitor messages no agent has read.
@@ -173,6 +180,7 @@ public final class SupportConversation {
     /// Sets the agents' unread count.
     public void setUnreadForAgents(int n) {
         unreadForAgents = n;
+        dirty |= D_UNREAD;
     }
 
     /// When the visitor last had the conversation open.
@@ -183,6 +191,7 @@ public final class SupportConversation {
     /// Records that the visitor has it open.
     public void setVisitorSeenAt(long t) {
         visitorSeenAt = t;
+        dirty |= D_SEEN;
     }
 
     /// The start of the last message, for a list.
@@ -193,6 +202,102 @@ public final class SupportConversation {
     /// Sets the preview.
     public void setLastPreview(String preview) {
         lastPreview = preview == null ? "" : preview;
+        dirty |= D_PREVIEW;
+    }
+
+    // What this copy changed since it was loaded, so a store that keeps rows
+    // elsewhere writes only those fields over the current row; writing the whole
+    // stale copy back would undo what another request saved in between.
+    static final int D_NAME = 1 << 0;
+    static final int D_EMAIL = 1 << 1;
+    static final int D_STATUS = 1 << 2;
+    static final int D_HUMAN = 1 << 3;
+    static final int D_ASSIGNED = 1 << 4;
+    static final int D_UPDATED = 1 << 5;
+    static final int D_PUSH = 1 << 6;
+    static final int D_UNREAD = 1 << 7;
+    static final int D_SEEN = 1 << 8;
+    static final int D_PREVIEW = 1 << 9;
+    static final int D_PRIORITY = 1 << 10;
+    static final int D_SNOOZE = 1 << 11;
+    static final int D_AGENT_SEEN = 1 << 12;
+    static final int D_CLOSED = 1 << 13;
+    static final int D_VISITOR_ID = 1 << 14;
+    static final int D_ACCOUNT = 1 << 15;
+    static final int D_RATING = 1 << 16;
+    static final int D_CONTEXT = 1 << 17;
+    static final int D_TAGS = 1 << 18;
+    private int dirty;
+
+    /// Forgets what changed; a store calls it once the row matches this copy.
+    void clearDirty() {
+        dirty = 0;
+    }
+
+    /// Copies the fields this copy changed onto `target`, the current row.
+    void applyChangesTo(SupportConversation target) {
+        int d = dirty;
+        if ((d & D_VISITOR_ID) != 0) {
+            target.visitorId = visitorId;
+        }
+        if ((d & D_NAME) != 0) {
+            target.visitorName = visitorName;
+        }
+        if ((d & D_EMAIL) != 0) {
+            target.email = email;
+            target.emailVerified = emailVerified;
+        }
+        if ((d & D_STATUS) != 0) {
+            target.status = status;
+        }
+        if ((d & D_HUMAN) != 0) {
+            target.humanMode = humanMode;
+        }
+        if ((d & D_ASSIGNED) != 0) {
+            target.assignedAgent = assignedAgent;
+        }
+        if ((d & D_UPDATED) != 0) {
+            target.updatedAt = Math.max(target.updatedAt, updatedAt);
+        }
+        if ((d & D_PUSH) != 0) {
+            target.pushTarget = pushTarget;
+        }
+        if ((d & D_UNREAD) != 0) {
+            target.unreadForAgents = unreadForAgents;
+        }
+        if ((d & D_SEEN) != 0) {
+            target.visitorSeenAt = Math.max(target.visitorSeenAt, visitorSeenAt);
+        }
+        if ((d & D_PREVIEW) != 0) {
+            target.lastPreview = lastPreview;
+        }
+        if ((d & D_PRIORITY) != 0) {
+            target.priority = priority;
+        }
+        if ((d & D_SNOOZE) != 0) {
+            target.snoozedUntil = snoozedUntil;
+        }
+        if ((d & D_AGENT_SEEN) != 0) {
+            target.agentSeenAt = Math.max(target.agentSeenAt, agentSeenAt);
+        }
+        if ((d & D_CLOSED) != 0) {
+            target.closedAt = closedAt;
+        }
+        if ((d & D_ACCOUNT) != 0) {
+            target.account = account;
+        }
+        if ((d & D_RATING) != 0) {
+            target.rating = rating;
+            target.ratingComment = ratingComment;
+        }
+        if ((d & D_CONTEXT) != 0) {
+            target.context.clear();
+            target.context.putAll(context);
+        }
+        if ((d & D_TAGS) != 0) {
+            target.tags.clear();
+            target.tags.addAll(tags);
+        }
     }
 
     /// The most context entries a conversation keeps.
@@ -227,15 +332,16 @@ public final class SupportConversation {
             return;
         }
         if (value == null || value.trim().length() == 0) {
-            context.remove(k);
+            if (context.remove(k) != null) {
+                dirty |= D_CONTEXT;
+            }
             return;
         }
-        // an unsubscribe must always stick, however full the visitor's context
-        if (!context.containsKey(k) && context.size() >= MAX_CONTEXT
-                && !SupportService.UNSUBSCRIBED.equals(k)) {
+        if (!context.containsKey(k) && context.size() >= MAX_CONTEXT) {
             return;
         }
         context.put(k, SupportService.cleanLine(value, 512));
+        dirty |= D_CONTEXT;
     }
 
     /// The conversation's tags, in the order they were added. Live; use
@@ -260,6 +366,7 @@ public final class SupportConversation {
             }
         }
         tags.add(t);
+        dirty |= D_TAGS;
         return true;
     }
 
@@ -272,6 +379,7 @@ public final class SupportConversation {
         for (int i = 0; i < tags.size(); i++) {
             if (tags.get(i).equalsIgnoreCase(tag)) {
                 tags.remove(i);
+                dirty |= D_TAGS;
                 return true;
             }
         }
@@ -286,6 +394,7 @@ public final class SupportConversation {
     /// Sets the priority: `high` or `urgent`; anything else is normal.
     public void setPriority(String p) {
         priority = "high".equals(p) || "urgent".equals(p) ? p : null;
+        dirty |= D_PRIORITY;
     }
 
     /// Until when the conversation is snoozed, or 0. A snoozed conversation
@@ -297,6 +406,7 @@ public final class SupportConversation {
     /// Snoozes the conversation until a time, or 0 to wake it.
     public void setSnoozedUntil(long t) {
         snoozedUntil = t;
+        dirty |= D_SNOOZE;
     }
 
     /// When an agent last read the conversation, for the visitor's "seen".
@@ -307,6 +417,7 @@ public final class SupportConversation {
     /// Records when an agent last read the conversation.
     public void setAgentSeenAt(long t) {
         agentSeenAt = t;
+        dirty |= D_AGENT_SEEN;
     }
 
     private String account;
@@ -323,6 +434,7 @@ public final class SupportConversation {
     /// Records when it was resolved.
     public void setClosedAt(long t) {
         closedAt = t;
+        dirty |= D_CLOSED;
     }
     private String ratingComment;
 
@@ -330,6 +442,7 @@ public final class SupportConversation {
     /// the visitor signs in, so their history follows the account.
     public void setVisitorId(String id) {
         visitorId = id;
+        dirty |= D_VISITOR_ID;
     }
 
     /// The signed-in account this conversation belongs to, or null for an
@@ -341,6 +454,7 @@ public final class SupportConversation {
     /// Ties the conversation to a signed-in account.
     public void setAccount(String accountId) {
         account = accountId;
+        dirty |= D_ACCOUNT;
     }
 
     /// Whether [#getEmail] came from a signed-in account. An address the
@@ -353,6 +467,7 @@ public final class SupportConversation {
     public void setVerifiedEmail(String address) {
         email = address;
         emailVerified = address != null;
+        dirty |= D_EMAIL;
     }
 
     /// The visitor's rating, 1 to 5, or 0 when they haven't rated.
@@ -369,6 +484,7 @@ public final class SupportConversation {
     public void setRating(int stars, String comment) {
         rating = stars;
         ratingComment = comment;
+        dirty |= D_RATING;
     }
 
     /// The persisted extras (context, tags, priority, snooze,

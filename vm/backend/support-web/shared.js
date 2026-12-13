@@ -62,9 +62,15 @@ function rel(t){if(!t)return '';var s=(Date.now()-t)/1000;if(s<45)return 'now';i
 function size(n){n=+n||0;if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(n<10240?1:0)+' KB';return (n/1048576).toFixed(1)+' MB';}
 function safeUrl(u){u=String(u||'');return /^https?:\/\//i.test(u)?u:null;}
 function asciiName(n){return String(n||'file').replace(/[^\x20-\x7e]/g,'_').slice(0,120);}
+// A signed-in visitor's files need the token, which never goes in a URL:
+// they are fetched with the header and shown from a blob URL.
+function authed(url,link,img,name){if(!window.cn1Auth){if(img)img.src=url;return;}var blob=null;
+ function get(){return fetch(url,{headers:{Authorization:'Bearer '+window.cn1Auth}}).then(function(r){if(!r.ok)throw new Error(String(r.status));return r.blob();}).then(function(b){blob=blob||URL.createObjectURL(b);return blob;});}
+ if(img){get().then(function(u){img.src=u;link.href=u;}).catch(function(){});return;}
+ link.removeAttribute('target');link.onclick=function(e){e.preventDefault();get().then(function(u){var d=el('a');d.href=u;d.download=name||'file';document.body.appendChild(d);d.click();d.remove();}).catch(function(){});};}
 function payloadNodes(m,base,onChoice){var p=m.payload,out=[];if(!p||!p.type)return out;
- if(p.type==='file'&&p.id){var url=base+'/files/'+encodeURIComponent(p.id)+(window.cn1Auth?'?auth='+encodeURIComponent(window.cn1Auth):'');if(/^image\/(png|jpe?g|gif|webp)$/i.test(p.mime||'')){var a=el('a','thumb');a.href=url;a.target='_blank';a.rel='noopener';var im=el('img');im.src=url;im.alt=p.name||'image';im.loading='lazy';a.appendChild(im);out.push(a);}
-  else{var f=el('a','file');f.href=url;f.target='_blank';f.rel='noopener';var fi=el('span','fi');fi.appendChild(icon('doc',18));var t=el('span');t.style.minWidth='0';add(t,el('b',null,p.name||'file'),el('small',null,size(p.size)));add(f,fi,t);out.push(f);}}
+ if(p.type==='file'&&p.id){var url=base+'/files/'+encodeURIComponent(p.id);if(/^image\/(png|jpe?g|gif|webp)$/i.test(p.mime||'')){var a=el('a','thumb');a.href=url;a.target='_blank';a.rel='noopener';var im=el('img');im.alt=p.name||'image';im.loading='lazy';authed(url,a,im);a.appendChild(im);out.push(a);}
+  else{var f=el('a','file');f.href=url;f.target='_blank';f.rel='noopener';authed(url,f,null,p.name);var fi=el('span','fi');fi.appendChild(icon('doc',18));var t=el('span');t.style.minWidth='0';add(t,el('b',null,p.name||'file'),el('small',null,size(p.size)));add(f,fi,t);out.push(f);}}
  else if(p.type==='choices'&&p.options&&p.options.length){var c=el('div','chips');p.options.forEach(function(o){var b=el('button','chip',o);b.type='button';if(onChoice){b.onclick=function(){onChoice(o,c,b);};}else{b.disabled=true;}c.appendChild(b);});out.push(c);}
  else if(p.type==='card'){var k=el('div','card');if(p.title)k.appendChild(el('div','ct',p.title));if(p.body)k.appendChild(el('div','cb',p.body));var u=safeUrl(p.url);if(u){var l=el('a',null,p.button||T('open','Open'));l.href=u;l.target='_blank';l.rel='noopener noreferrer';k.appendChild(l);}out.push(k);}
  return out;}

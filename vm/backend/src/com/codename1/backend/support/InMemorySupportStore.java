@@ -202,4 +202,23 @@ public final class InMemorySupportStore implements SupportStore {
         long idx = afterId < 0 ? 0 : afterId;
         return idx > messages.size() ? messages.size() : (int) idx;
     }
+
+    private final Map<String, String> settings = new HashMap<String, String>();
+
+    @Override
+    public synchronized String setting(String key) {
+        return key == null ? null : settings.get(key);
+    }
+
+    @Override
+    public synchronized void setSetting(String key, String value) {
+        if (key == null) {
+            return;
+        }
+        if (value == null) {
+            settings.remove(key);
+        } else {
+            settings.put(key, value);
+        }
+    }
 }

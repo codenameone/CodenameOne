@@ -40,6 +40,7 @@ import java.util.concurrent.Executor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -476,5 +477,28 @@ class SupportDeskTest {
         assertTrue(d.setEmail(c, "ada@example.com"));
         assertEquals("ada@example.com", c.getEmail());
         assertFalse(d.emailTranscript(c, c.getEmail()));
+    }
+
+    @Test
+    void theGreetingIsNoReplyThatUnlocksATranscript() {
+        SupportService d = new SupportService(new InMemorySupportStore()).setGreeting("Hi there!");
+        SupportConversation c = d.start("v", "Eve", "victim@example.org", "web");
+        d.visitorMessage(c, "text the victim should never get from us");
+        assertFalse(d.visitorTranscript(c), "only the greeting answered; nothing may be mailed");
+    }
+
+    @Test
+    void hoursStepWholeDaysAcrossDaylightSaving() {
+        // New York falls back on 2025-11-02 (a 25 hour day)
+        SupportHours h = new SupportHours("America/New_York").day(java.util.Calendar.MONDAY, 9 * 60,
+                17 * 60);
+        java.util.Calendar c = java.util.Calendar.getInstance(
+                java.util.TimeZone.getTimeZone("America/New_York"));
+        c.clear();
+        c.set(2025, java.util.Calendar.NOVEMBER, 1, 18, 0);
+        c.setTime(new java.util.Date(h.nextOpen(c.getTime().getTime())));
+        assertEquals(3, c.get(java.util.Calendar.DAY_OF_MONTH));
+        assertEquals(9, c.get(java.util.Calendar.HOUR_OF_DAY));
+        assertThrows(IllegalArgumentException.class, () -> new SupportHours("Mars/Olympus"));
     }
 }

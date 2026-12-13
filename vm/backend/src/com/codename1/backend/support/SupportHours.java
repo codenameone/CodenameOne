@@ -47,8 +47,16 @@ public final class SupportHours {
     /// #### Parameters
     ///
     /// - `timeZone`: an id such as `America/New_York`
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: for a zone id the runtime does not know,
+    ///   which would otherwise silently mean GMT
     public SupportHours(String timeZone) {
         zone = TimeZone.getTimeZone(timeZone);
+        if ("GMT".equals(zone.getID()) && !"GMT".equals(timeZone) && !"UTC".equals(timeZone)) {
+            throw new IllegalArgumentException("unknown time zone " + timeZone);
+        }
         for (int i = 0; i < open.length; i++) {
             open[i] = -1;
             close[i] = -1;
@@ -118,6 +126,10 @@ public final class SupportHours {
                 c.set(Calendar.MILLISECOND, 0);
                 return c.getTime().getTime();
             }
+            // from noon, a day later is always the next calendar day, even
+            // across a daylight saving change of 23 or 25 hours
+            c.set(Calendar.HOUR_OF_DAY, 12);
+            c.set(Calendar.MINUTE, 0);
             c.setTime(new java.util.Date(c.getTime().getTime() + 24L * 3600000L));
         }
         return 0;

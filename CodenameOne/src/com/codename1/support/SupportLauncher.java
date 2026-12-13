@@ -57,17 +57,25 @@ import com.codename1.ui.util.UITimer;
 /// While the panel is closed, replies from the team show as a count on the
 /// bubble and a short preview beside it.
 ///
-/// One launcher holds one conversation, so install the same launcher on each
-/// form where the bubble belongs; moving between them keeps the chat.
+/// One launcher holds one conversation. [#installGlobally()] puts the bubble
+/// on every form the app shows from then on; [#install(Form)] puts it on one
+/// form at a time. Moving between forms keeps the chat.
 ///
 /// ```java
 /// SupportLauncher support = SupportLauncher.create(
 ///         new SupportConfig("Acme Notes").server("https://api.acme.example/support"));
-/// Form main = new Form("Notes", BoxLayout.y());
-/// support.install(main);
-/// main.show();
+/// support.installGlobally();
+/// new Form("Notes", BoxLayout.y()).show();
 /// ```
 public final class SupportLauncher {
+    /// Which forms [#installGlobally(FormFilter)] puts the bubble on.
+    public interface FormFilter {
+        /// True to show the bubble on `f`.
+        boolean accept(Form f);
+    }
+
+    private static final int FOLLOW_MILLIS = 500;
+
     private static final int BUBBLE_MM = 14;
     private static final int GAP_MM = 4;
 
@@ -82,7 +90,9 @@ public final class SupportLauncher {
     private Command previousBack;
     private boolean open;
     private int unread;
-    private int color = 0x2563eb;
+    private int color = -1;
+    private java.util.Timer follower;
+    private FormFilter filter;
 
     private final MessagingListener listener = new MessagingListener() {
         @Override
@@ -104,7 +114,6 @@ public final class SupportLauncher {
 
     private SupportLauncher(SupportConfig config) {
         this.config = config;
-        bubble.setUIID("Button");
         bubble.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -128,7 +137,8 @@ public final class SupportLauncher {
         return new SupportLauncher(config);
     }
 
-    /// The bubble's colour; blue by default.
+    /// The bubble's colour; the theme's `SupportLauncherBubble`, or blue, by
+    /// default.
     public SupportLauncher setColor(int rgb) {
         color = rgb;
         styleBubble();
@@ -159,6 +169,104 @@ public final class SupportLauncher {
                 + "mm auto");
         layer.revalidateLater();
         offerProactive(f);
+        return this;
+    }
+
+    /// Puts the bubble on every form the app shows from now on, except
+    /// dialogs, and on the current form now.
+    public SupportLauncher installGlobally() {
+        return installGlobally(null);
+    }
+
+    /// Puts the bubble on every form the app shows from now on that `accept`
+    /// accepts (all of them when null), except dialogs, and on the current
+    /// form now. A form that is not accepted shows no bubble.
+    ///
+    /// Codename One has no event for "a form was shown", so the launcher
+    /// looks at the current form twice a second; the look is a field
+    /// comparison on the EDT.
+    public SupportLauncher installGlobally(FormFilter accept) {
+        filter = accept;
+        followCurrentForm();
+        if (follower == null) {
+            follower = new java.util.Timer();
+            follower.schedule(new java.util.TimerTask() {
+                @Override
+                public void run() {
+                    CN.callSerially(new Runnable() {
+                        @Override
+                        public void run() {
+                            followCurrentForm();
+                        }
+                    });
+                }
+            }, FOLLOW_MILLIS, FOLLOW_MILLIS);
+        }
+        return this;
+    }
+
+    /// Stops following the app's forms; the bubble stays where it is.
+    public void stopInstallingGlobally() {
+        if (follower != null) {
+            follower.cancel();
+            follower = null;
+        }
+        filter = null;
+    }
+
+    /// Moves the bubble to the current form if that form should have it.
+    void followCurrentForm() {
+        Form cur = Display.getInstance().getCurrent();
+        if (cur == null || cur instanceof com.codename1.ui.Dialog || cur == form) { // NOPMD CompareObjectsWithEquals
+            return;
+        }
+        if (filter != null && !filter.accept(cur)) {
+            if (form != null && !open) {
+                uninstall();
+            }
+            return;
+        }
+        install(cur);
+    }
+
+    /// Signs the chat in with the session token your server issued, after
+    /// the user signed in to your app. A chat that is already open moves to
+    /// their account; one opened later starts signed in.
+    public SupportLauncher setAuthToken(String token) {
+        config.authToken(token);
+        if (chat != null && token != null) {
+            chat.getAccount().signIn(token);
+        }
+        return this;
+    }
+
+    /// For when the user signs out of your app: ends the conversation on
+    /// this device, forgets it and the token, and keeps the bubble, so the
+    /// next person to use the device starts a new conversation.
+    public void signOut() {
+        close();
+        hidePreview();
+        if (chat != null) {
+            chat.getAccount().removeListener(listener);
+            chat.dispose();
+            chat = null;
+        }
+        config.authToken(null);
+        if (config.getServer() != null) {
+            SupportAccount.forgetConversation(config.getServer());
+        }
+        unread = 0;
+        bubble.setBadgeText(null);
+    }
+
+    /// Lets the backend notify this device by push when the team replies:
+    /// call it from `PushCallback.registeredForPush` with the key. It is sent
+    /// once a conversation exists, so registering does not start one.
+    public SupportLauncher registerPush(String deviceKey) {
+        config.pushKey(deviceKey);
+        if (chat != null && chat.isReady() && deviceKey != null) {
+            chat.getAccount().registerPush(deviceKey);
+        }
         return this;
     }
 
@@ -249,6 +357,11 @@ public final class SupportLauncher {
         form = null;
     }
 
+    /// The form the bubble is on, or null.
+    Form installedForm() {
+        return form;
+    }
+
     /// Whether the chat panel is showing.
     public boolean isOpen() {
         return open;
@@ -282,18 +395,23 @@ public final class SupportLauncher {
         panel = new Container(new BorderLayout());
         panel.add(BorderLayout.CENTER, c);
         Style ps = panel.getAllStyles();
-        ps.setBgColor(0xffffff);
-        ps.setBgTransparency(255);
+        boolean builtIn = SupportUi.use(panel, "SupportPanel", "Container");
+        if (builtIn) {
+            ps.setBgColor(SupportUi.surface());
+            ps.setBgTransparency(255);
+        }
         LayeredLayout ll = (LayeredLayout) layer.getLayout();
         layer.add(panel);
         if (isCompact()) {
             ll.setInsets(panel, "0 0 0 0");
             bubble.setVisible(false);
         } else {
-            ps.setBorder(RoundRectBorder.create().cornerRadius(3).shadowOpacity(90).shadowBlur(4)
-                    .shadowSpread(1f));
-            ps.setPaddingUnit(Style.UNIT_TYPE_DIPS);
-            ps.setPadding(0, 0, 0, 0);
+            if (builtIn) {
+                ps.setBorder(RoundRectBorder.create().cornerRadius(3).shadowOpacity(90).shadowBlur(4)
+                        .shadowSpread(1f));
+                ps.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+                ps.setPadding(0, 0, 0, 0);
+            }
             panel.setPreferredW(CN.convertToPixels(95));
             panel.setPreferredH(Math.min(CN.convertToPixels(150),
                     form.getHeight() - CN.convertToPixels(BUBBLE_MM + GAP_MM * 3)));
@@ -308,7 +426,7 @@ public final class SupportLauncher {
         // the device's back key closes the panel, not the form; the title
         // bar is not touched
         previousBack = form.getBackCommand();
-        Command back = new Command("Close") {
+        Command back = new Command(SupportUi.t("support.launcher.close", "Close")) {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 close();
@@ -345,6 +463,7 @@ public final class SupportLauncher {
 
     /// Ends the conversation's connection and takes the bubble off its form.
     public void dispose() {
+        stopInstallingGlobally();
         uninstall();
         if (chat != null) {
             chat.getAccount().removeListener(listener);
@@ -361,7 +480,8 @@ public final class SupportLauncher {
             if (proactiveAnswered != null) {
                 chat.getAccount().setProactive(proactiveAnswered);
             }
-            chat.addHeaderAction(FontImage.MATERIAL_EXPAND_MORE, "Minimize", new ActionListener() {
+            chat.addHeaderAction(FontImage.MATERIAL_EXPAND_MORE,
+                    SupportUi.t("support.launcher.minimize", "Minimize"), new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
                     close();
@@ -400,15 +520,17 @@ public final class SupportLauncher {
         }
         hidePreview();
         preview = new Container(BoxLayout.y());
-        Style s = preview.getAllStyles();
-        s.setBgColor(0xffffff);
-        s.setBgTransparency(255);
-        s.setBorder(RoundRectBorder.create().cornerRadius(2.5f).shadowOpacity(70).shadowBlur(3)
-                .shadowSpread(1f));
-        s.setPaddingUnit(Style.UNIT_TYPE_DIPS);
-        s.setPadding(2, 2, 3, 3);
+        if (SupportUi.use(preview, "SupportPreview", "Container")) {
+            Style s = preview.getAllStyles();
+            s.setBgColor(SupportUi.surface());
+            s.setBgTransparency(255);
+            s.setBorder(RoundRectBorder.create().cornerRadius(2.5f).shadowOpacity(70).shadowBlur(3)
+                    .shadowSpread(1f));
+            s.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+            s.setPadding(2, 2, 3, 3);
+        }
         Label name = new Label(from);
-        name.getAllStyles().setFgColor(0x6b7280);
+        name.getAllStyles().setFgColor(SupportUi.muted());
         name.getAllStyles().setFont(Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_BOLD,
                 Font.SIZE_SMALL));
         preview.add(name);
@@ -422,7 +544,7 @@ public final class SupportLauncher {
         // layout cannot know before it has a width
         for (String line : wrap(text, f, width - CN.convertToPixels(8), 3)) {
             Label l = new Label(line);
-            l.getAllStyles().setFgColor(0x111827);
+            l.getAllStyles().setFgColor(SupportUi.ink());
             l.getAllStyles().setFont(f);
             l.getAllStyles().setPadding(0, 0, 0, 0);
             preview.add(l);
@@ -431,7 +553,7 @@ public final class SupportLauncher {
         // container never fires, because the labels inside take the event
         Button tap = new Button();
         tap.setUIID("Container");
-        tap.setAccessibilityText("Open chat");
+        tap.setAccessibilityText(SupportUi.t("support.launcher.openChat", "Open chat"));
         tap.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -492,16 +614,20 @@ public final class SupportLauncher {
     }
 
     private void styleBubble() {
-        Style s = bubble.getAllStyles();
-        s.setBorder(RoundBorder.create().color(color).shadowOpacity(80).shadowBlur(3)
-                .shadowSpread(1, true));
-        s.setBgTransparency(0);
-        s.setFgColor(0xffffff);
-        s.setPaddingUnit(Style.UNIT_TYPE_DIPS);
-        s.setPadding(3, 3, 3, 3);
-        s.setMargin(0, 0, 0, 0);
+        // an explicit colour wins over the theme
+        if (SupportUi.use(bubble, "SupportLauncherBubble", "Button") || color != -1) {
+            Style s = bubble.getAllStyles();
+            s.setBorder(RoundBorder.create().color(color != -1 ? color : SupportUi.brand()).shadowOpacity(80)
+                    .shadowBlur(3).shadowSpread(1, true));
+            s.setBgTransparency(0);
+            s.setFgColor(0xffffff);
+            s.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+            s.setPadding(3, 3, 3, 3);
+            s.setMargin(0, 0, 0, 0);
+        }
         FontImage.setMaterialIcon(bubble, open ? FontImage.MATERIAL_CLOSE : FontImage.MATERIAL_CHAT, 5);
-        bubble.setAccessibilityText(open ? "Close the support chat" : "Open the support chat");
+        bubble.setAccessibilityText(open ? SupportUi.t("support.launcher.closeSupport", "Close the support chat")
+                : SupportUi.t("support.launcher.openSupport", "Open the support chat"));
         bubble.setPreferredW(CN.convertToPixels(BUBBLE_MM));
         bubble.setPreferredH(CN.convertToPixels(BUBBLE_MM));
     }

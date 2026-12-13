@@ -23,6 +23,7 @@
 package com.codename1.support;
 
 import com.codename1.ai.LlmClient;
+import com.codename1.util.SuccessCallback;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -57,6 +58,8 @@ public final class SupportConfig {
     private boolean notifyInBackground = true;
     private String authToken;
     private Runnable signInAction;
+    private SuccessCallback<SupportAccount> signInCallback;
+    private String pushKey;
 
     /// A configuration for an app.
     public SupportConfig(String appName) {
@@ -78,18 +81,57 @@ public final class SupportConfig {
         return authToken;
     }
 
-    /// What the chat's "Sign in" button does: typically show your app's
-    /// sign-in form, then call `SupportAccount.signIn` with the new token.
-    /// With an action the chat asks a signed-out user to sign in before it
-    /// offers to take an email address.
+    /// What the chat's "Sign in" button does when it needs nothing from the
+    /// chat. [#signIn(SuccessCallback)] hands the action the account to sign
+    /// in, which is usually what you want.
     public SupportConfig signIn(Runnable action) {
         this.signInAction = action;
+        this.signInCallback = null;
         return this;
     }
 
-    /// The sign-in action, or null.
+    /// What the chat's "Sign in" button does: typically show your app's
+    /// sign-in form, then call `account.signIn(token)` with the new token on
+    /// the account it is handed. With an action the chat asks a signed-out
+    /// user to sign in before it offers to take an email address.
+    ///
+    /// ```java
+    /// config.signIn(account -> showLogin(token -> account.signIn(token)));
+    /// ```
+    public SupportConfig signIn(SuccessCallback<SupportAccount> action) {
+        this.signInCallback = action;
+        this.signInAction = null;
+        return this;
+    }
+
+    /// The sign-in action set by [#signIn(Runnable)], or null.
     public Runnable getSignInAction() {
         return signInAction;
+    }
+
+    /// The sign-in action set by [#signIn(SuccessCallback)], or null.
+    public SuccessCallback<SupportAccount> getSignInCallback() {
+        return signInCallback;
+    }
+
+    /// Whether either sign-in action is set.
+    public boolean hasSignIn() {
+        return signInAction != null || signInCallback != null;
+    }
+
+    /// The push key from `PushCallback.registeredForPush`, so the backend can
+    /// notify this device when the team replies while the app is closed. The
+    /// chat registers it once its conversation is open;
+    /// `SupportLauncher.registerPush` does the same for a key that arrives
+    /// later.
+    public SupportConfig pushKey(String deviceKey) {
+        this.pushKey = deviceKey;
+        return this;
+    }
+
+    /// The key set by [#pushKey(String)], or null.
+    public String getPushKey() {
+        return pushKey;
     }
 
     /// The URL the backend's `SupportHandler` is mounted at, for example

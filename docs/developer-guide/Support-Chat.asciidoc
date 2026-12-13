@@ -26,8 +26,9 @@ show them like any other account.
 
 The usual way to offer support is a chat bubble in the corner of the app's
 own forms, as Crisp and Intercom put one on a web page. `SupportLauncher`
-draws it over any form you install it on. Point it at the URL where the server
-mounts its handler:
+draws it over the app's forms. Point it at the URL where the server mounts its
+handler. `installGlobally` moves the bubble to each form the app shows, except
+dialogs and the forms the filter rejects; `install(form)` puts it on one form:
 
 [source,java]
 ----
@@ -56,8 +57,14 @@ The app keeps the conversation id. When the user opens the chat again, the
 same conversation continues. While the chat is open, new messages arrive
 every few seconds. When the app is in the background, a reply shows up as a
 local notification. To have the server push replies when the app isn't
-running, pass the push key from `PushCallback.registeredForPush` to
-`SupportAccount.registerPush`.
+running, pass the push key from `PushCallback.registeredForPush` to the
+launcher. It's sent once a conversation exists, so registering never starts
+one. `SupportConfig.pushKey` does the same for a chat without a launcher:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/support/SupportSnippets.java[tag=support-push,indent=0]
+----
 
 The header names whoever is answering. While the AI assistant answers, it
 shows the assistant's name, an AI badge and a "Talk to a person" button. Once
@@ -80,11 +87,21 @@ token your server already gave the app, and the server's `SupportIdentity`
 turns it into the account. Nobody else can open that conversation, and the
 team sees a verified badge. When the user isn't signed in yet, give the chat
 a sign-in action; it then asks the user to sign in before it offers anything
-else:
+else. The action receives the chat's account, which it signs in once your
+form has a token:
 
 [source,java]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/support/SupportSnippets.java[tag=support-sign-in,indent=0]
+----
+
+With a launcher, call `setAuthToken` after the user signs in to your app and
+`signOut` when they sign out. Signing out forgets the conversation on the
+device, so the next person to use it starts a new one:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/support/SupportSnippets.java[tag=support-launcher-sign-in,indent=0]
 ----
 
 An *email-only* user typed an address into the chat. The address lets the
@@ -122,6 +139,56 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/support/Su
 By default the team also sees what the user types before they send it, so
 an agent can start on the answer early. The server keeps no copy of the
 draft, and the assistant never sees it. `shareDraft(false)` turns it off.
+
+==== Translating and theming the chat
+
+Every word the chat, the launcher and the inbox show goes through the
+theme's localization bundle, with the English text as the default. A key
+with `{0}` takes a value, such as a name or a count:
+
+[cols="2,3",options="header"]
+|===
+|Keys |Text
+|`support.chat.talkToPerson`, `support.chat.emailChip`, `support.chat.signIn`,
+`support.chat.emailTeam`, `support.chat.save`, `support.chat.sendRating`,
+`support.chat.open` |Button labels
+|`support.chat.assistantSubtitle`, `support.chat.teamSubtitle`,
+`support.chat.waiting`, `support.chat.replyTime`, `support.chat.away`,
+`support.chat.awayUntil`, `support.chat.aiLabel` |The header and sender
+labels
+|`support.chat.unreachable`, `support.chat.notSignedIn`,
+`support.chat.leaveEmail`, `support.chat.orEmail`,
+`support.chat.transcriptWhere`, `support.chat.emailHint` |Banners and the
+email card
+|`support.chat.fileTooLarge`, `support.chat.fileNotSent`,
+`support.chat.fileNotRead`, `support.chat.badEmail`,
+`support.chat.noSupportAddress`, `support.chat.transcriptSent`,
+`support.chat.transcriptFailed` |Messages after an action
+|`support.chat.howDidWeDo`, `support.chat.ratingNote`, `support.chat.rated`,
+`support.chat.starOf`, `support.chat.ratingFailed` |The rating
+|`support.chat.formTitle`, `support.chat.back`, `support.chat.mailSubject`,
+`support.chat.noTeam`, `support.chat.emailHandoff` |The chat's own form,
+the transcript mail and the on-device handoff
+|`support.launcher.minimize`, `support.launcher.close`,
+`support.launcher.openChat`, `support.launcher.openSupport`,
+`support.launcher.closeSupport` |The launcher, mostly for accessibility
+|`support.inbox.*` |The inbox, for example `support.inbox.view.open`,
+`support.inbox.status.resolved`, `support.inbox.retry` and
+`support.inbox.tokenRejected`
+|===
+
+Each surface has a UIID of its own. When the theme defines it, the
+component takes it and the chat changes nothing about it; otherwise the chat
+draws its built-in look, in darker colours while the device is in dark mode:
+`SupportChat`, `SupportHeader`, `SupportHeaderTitle`, `SupportHeaderSubtitle`,
+`SupportHeaderAction`, `SupportTrustBanner`, `SupportEmailCard`,
+`SupportAssistantBubble`, `SupportAgentBubble`, `SupportEventText`,
+`SupportPrimaryButton`, `SupportSecondaryButton`, `SupportHumanButton`,
+`SupportSignInButton`, `SupportChoiceButton`, `SupportLauncherBubble`,
+`SupportPanel` and `SupportPreview`. The inbox uses `SupportInbox`,
+`SupportInboxSearch`, `SupportInboxTab`, `SupportInboxTabSelected`,
+`SupportInboxRow`, `SupportInboxRowSelected`, `SupportInboxHeader`,
+`SupportInboxPill`, `SupportInboxPillSelected` and `SupportInboxError`.
 
 === In the app, with no backend
 
@@ -219,11 +286,20 @@ The inbox search matches the visitor's name and address, the tags, the
 assigned agent and the text of every message in the conversation, ignoring
 case.
 
-The handler limits how often a client can start a conversation or post a
-message, and answers too-frequent requests with `429`. The limits count per
-client address, so behind a reverse proxy that hides the address every
-visitor shares one budget; raise them with `setRateLimits` in that case. Live
-updates are server-sent events.
+The handler limits how often a client can start a conversation (20 an
+hour) or post a message, and answers too-frequent requests with `429`. The
+limits count per client address. Behind a reverse proxy or a load balancer,
+set `cn1.server.forwardHeaders=true` and list the proxies in
+`cn1.server.trustedProxies`, so the address is the visitor's and not the
+proxy's. Visitors behind one office network still share an address; raise
+the limits with `setRateLimits` if your visitors do. Live updates are
+server-sent events.
+
+Quiet mode, the assistant switch, the team's saved replies and every
+unsubscribed address are kept in the store's settings table. They survive a
+restart, and every server behind one address reads the same values within a
+few seconds. Hours and proactive messages are set in code, so each server
+sets them as it starts.
 
 ==== Office hours and quiet mode
 
@@ -304,16 +380,55 @@ passes those after the `#` in the frame's address, so they never reach a
 server log. List your site's origin in `setFrameAncestors`, or browsers
 refuse to show the widget inside the page.
 
-The tag reads three optional attributes: `data-color` for the bubble and
-header color, `data-label` for the bubble's accessible name, and
-`data-position="left"` to put the bubble in the bottom left corner.
+The tag reads these optional attributes:
+
+[cols="1,3"]
+|===
+|Attribute |What it does
+
+|`data-color`
+|The bubble and header color, as `#rgb` or `#rrggbb`.
+
+|`data-label`
+|The bubble's accessible name, in place of the `label` text.
+
+|`data-position="left"`
+|Puts the bubble in the bottom left corner.
+
+|`data-theme`
+|`light`, `dark`, or `auto` (the default), which follows the visitor's
+system setting and changes with it.
+
+|`data-lang`
+|The language tag that picks the widget's texts, such as `de`. Without it the
+browser's language decides.
+
+|`data-share-draft="false"`
+|Keeps this site's drafts from the agents even where the server shares them.
+It can't turn sharing on; only `setShareDrafts(true)` does.
+|===
+
+By default agents see that a web visitor is typing, but not what. With
+`SupportHandler.setShareDrafts(true)` they see the draft as it's typed, which
+helps them prepare an answer; tell visitors so in your privacy notice. With
+sharing off, the server replaces any draft text a web visitor sends with
+`...`, so a modified page can't send it either.
+
+Files sent through the widget are limited to the server's limit,
+`SupportService.MAX_FILE_BYTES` (5 MB); the widget checks the size before
+uploading.
 
 A returning visitor's conversation is loaded in the background when the page
 opens. While the chat is closed, a reply puts a count on the bubble, shows
 the start of the message in a card beside it, and flashes the count in the
 page title. The chat stays open as the visitor moves between pages of the
-site, and on a phone-sized window it covers the whole page. Escape closes it.
-Visitors can paste or drop a file into the chat to send it.
+site, and on a phone-sized window it covers the whole page, and the rest of
+the page can't be reached by keyboard or screen reader until it closes.
+Escape closes it. Visitors can paste or drop a file into the chat to send it.
+Screen readers announce each new reply once, and the bubble's name includes
+the number of unread replies. When the widget can't reach the server it says
+so in a banner that clears once the connection is back, and a message that
+fails to send goes back into the text box.
 
 Once the tag has loaded, `window.cn1Support` has methods for the page:
 
@@ -338,16 +453,68 @@ the assistant.
 
 |`onRating(function (stars) {...})`
 |Called when the visitor rates a resolved conversation.
+
+|`onUnread(function (count) {...})`
+|Called when the number of unread replies changes.
+
+|`onOpen(function () {...})`, `onClose(function () {...})`
+|Called when the chat opens or closes.
+
+|`setContext({plan: "pro", ...})`
+|Replaces `window.cn1Support.context` after the tag has loaded. It reaches a
+conversation that hasn't started yet; once the visitor has written, the
+conversation keeps the context it started with.
+
+|`hide()`, `show()`
+|Hides or shows the bubble, for pages where it would be in the way. An open
+chat stays open.
+
+|`reset()`
+|Forgets this visitor: the conversation, the visitor id, the sign-in and the
+proactive messages already shown. Call it when a user signs out of your site.
 |===
 
 To call one before the tag has loaded, queue it instead:
 `window.cn1Support = {q: [["identify", {email: "ada@example.com"}]]}`.
 
-Every text the widget shows can be translated or reworded on the server with
-`SupportHandler.setWidgetText(key, text)`, for instance
-`setWidgetText("placeholder", "Nachricht schreiben")`. The key `lang` sets the
-page's language, which also decides how dates are written. The greeting is
-the one `SupportService.setGreeting` sets.
+Every text the widget shows, including the bubble, its preview card, the
+title flash and the sign-in window, can be translated or reworded on the
+server with `SupportHandler.setWidgetText(key, text)`, for instance
+`setWidgetText("placeholder", "Nachricht schreiben")`. To serve several
+languages, give each its own texts with
+`setWidgetText("de", "placeholder", "Nachricht schreiben")`. Each visitor gets
+the language the tag's `data-lang` names, else the browser's: first the exact
+tag, then its language alone (`pt-BR` falls back to `pt`), then the texts set
+without a language, then English. The key `lang` sets the page's language,
+which also decides how dates are written; for a language's own texts it
+defaults to that language. The greeting is the one `SupportService.setGreeting`
+sets. The javadoc of `setWidgetText` lists every key and its English default;
+an unknown key is logged as a warning.
+
+The rules of proactive messages (described next) match a website page by its
+path: `/pricing` matches that page alone, and a rule ending in `*`, such as
+`/docs/*`, matches every path that starts with what comes before the `*`.
+
+==== Signing in from the widget
+
+With `setLoginUrl`, the widget offers a sign-in button. It opens your login
+page in a popup, with the address of the widget's own `widget/signed-in` page
+in place of `{return}` in the URL you gave (or as a `return` parameter when
+the URL has no `{return}`). Your login page must:
+
+. Sign the user in the way it always does, setting your site's session.
+. Redirect to the `{return}` address once signed in. Check that it's on the
+  support server's origin before redirecting, as you would for any return
+  address.
+
+The `widget/signed-in` page then asks the support handler who is signed in,
+through the `SupportIdentity` you set, and hands the widget a token of its
+own. So the handler must be able to read the session your login set: serve
+the support handler from the same origin as the site, or set the session
+cookie on a parent domain both share (`Domain=example.com` for
+`www.example.com` and `api.example.com`). The widget's frame doesn't need the
+cookie, which browsers often withhold from frames, only that popup page does.
+The widget keeps the token for a week, or until `reset()`.
 
 === The team's inbox
 
@@ -377,14 +544,66 @@ that history is only as good as an email-only address. The
 actions assign the conversation, pause the assistant for it, set its
 priority, snooze it, and resolve or reopen it. The composer sends replies,
 notes that only the team sees, files, quick replies and saved replies (type
-`/`). When the visitor left an email
+`/`). Saved replies belong to the team: they're stored on the server, so a
+reply one agent saves with `/save` is there for everyone, and the device keeps
+a copy for when the server can't be reached. Agents who aren't administrators
+don't see the quiet-mode and assistant switches or the campaign button. If the
+inbox can't load, it says so with a Retry button; if the server rejects the
+agent token, it asks for a new one. When the visitor left an email
 address, closing the conversation emails them the transcript. Call
 `registerPush` with the admin device's push key to get push notifications
 for new conversations.
 
-The agent token gives access to every conversation. Ship the inbox only in the
-admin build, and read the token from the agent's sign-in, never from a
-constant.
+==== Who is on the team
+
+Agents sign in to the inbox with their ordinary account. Give the support
+role to the accounts that answer, and an administrator role to those who
+run the desk:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-agents,indent=0]
+----
+
+The inbox then sends the agent's session token, the same token the app uses
+for the rest of your API, and the handler reads the roles from your security
+configuration on each request. Removing the role takes the inbox away at
+once. Every agent can read and answer every conversation. Only an
+administrator can switch quiet mode or the assistant, send a campaign or add
+to the knowledge base; the inbox hides those controls from the others.
+
+A desk with no accounts of its own can use `addAgent(token, name, admin)`
+instead: a random secret of at least 24 characters per agent, removed again
+with `removeAgent`. Treat such a token like a password. Ship the inbox only
+in your admin build, and never put a token in a constant.
+
+==== Hearing what happens
+
+A listener hears each conversation's life, for whatever else your product
+keeps in step with the desk: a CRM record, a team chat alert, a service
+level clock or your own reports.
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-listener,indent=0]
+----
+
+|===
+|Event |When |Detail
+
+|`STARTED` |A conversation started |The channel: `app` or `web`
+|`HANDED_OFF` |The visitor is waiting for a person |The reason
+|`ASSIGNED` |Assigned or unassigned |The agent, or null
+|`CLOSED` |Resolved |
+|`REOPENED` |A resolved conversation reopened |
+|`RATED` |The visitor rated it |The stars, one to five
+|`SIGNED_IN` |A signed-in account was tied to it |The account id
+|===
+
+Listeners run on the thread that made the change, after the change; hand
+slow work to an executor. Messages themselves reach the `SupportNotifier`,
+which sends the push and email notifications and can be replaced for
+another channel.
 
 === Proactive messages
 
@@ -460,12 +679,15 @@ they follow the app's existing analytics consent:
 A typical app wires the parts like this:
 
 . The backend creates the desk with `SqlSupportStore`, `SupportAi`, a
-  notifier, the identity and the key, and mounts the handler at `/support`.
+  notifier, the identity, the agents' roles and the key, mounts the handler
+  at `/support`, and adds a listener for whatever else must hear of
+  conversations.
 . The app installs a `SupportLauncher` on its main forms, passing the
   session token whenever the user is signed in and a sign-in action
   otherwise. It passes the push key to `registerPush`.
 . The website adds the widget tag to its pages and lists its origin in
   `setFrameAncestors`; `setLoginUrl` points at the site's own sign-in page.
-. The admin build of the app opens `SupportInbox` after the agent signs in.
+. The admin build of the app opens `SupportInbox` with the agent's session
+  token once they sign in; accounts with the support role get in.
 . The team adds office hours, proactive rules and saved replies, and reads
   the Insights figures and the app's analytics to see how support is doing.

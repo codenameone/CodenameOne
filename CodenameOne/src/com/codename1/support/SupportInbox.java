@@ -62,7 +62,9 @@ import java.util.Map;
 /// read it from the admin's sign-in, not from a constant.
 public class SupportInbox extends MessagingAccount {
     private final String server;
-    private final String token;
+    // replaced only through setAgentToken, while the inbox is disconnected
+    private String token;
+    private boolean admin = true;
     private final Map<String, Conversation> conversations = new HashMap<String, Conversation>();
     private final Map<String, Long> updated = new HashMap<String, Long>();
     private final Map<String, List<ConversationMessage>> transcripts = new HashMap<String, List<ConversationMessage>>();
@@ -104,6 +106,34 @@ public class SupportInbox extends MessagingAccount {
         return this;
     }
 
+    /// Replaces the agent token, for example after the server rejected the
+    /// old one ([#isTokenRejected(Throwable)]). Call it before connecting
+    /// again.
+    public SupportInbox setAgentToken(String agentToken) {
+        this.token = agentToken;
+        return this;
+    }
+
+    /// Whether `err`, from connecting or loading the inbox, means the server
+    /// refused the agent token (HTTP 401 or 403).
+    public static boolean isTokenRejected(Throwable err) {
+        return err instanceof TokenRejectedException;
+    }
+
+    /// Whether this agent administers the desk: only an administrator may
+    /// change quiet mode and the assistant, or send a campaign. True for a
+    /// server that does not say.
+    public synchronized boolean isAdmin() {
+        return admin;
+    }
+
+    /// The server refused the agent token.
+    static final class TokenRejectedException extends java.io.IOException {
+        TokenRejectedException() {
+            super("the server rejected the agent token");
+        }
+    }
+
     private String api(String path) {
         return server + "/agent/" + path;
     }
@@ -114,9 +144,19 @@ public class SupportInbox extends MessagingAccount {
 
     @Override
     protected void doConnect() throws Exception {
-        Map r = SupportJson.call("GET", api("conversations"), null, token);
+        int[] status = new int[1];
+        Map r = SupportJson.call("GET", api("conversations"), null, token, status);
         if (r == null) {
+            if (status[0] == 401 || status[0] == 403) {
+                throw new TokenRejectedException();
+            }
             throw new java.io.IOException("the inbox could not be opened; check the server and token");
+        }
+        Map who = SupportJson.call("GET", api("me"), null, token);
+        if (who != null && who.containsKey("admin")) {
+            synchronized (this) {
+                admin = SupportJson.bool(who, "admin");
+            }
         }
         String me = SupportJson.str(r, "agent");
         setSelf(new Participant("agent:" + me, me == null ? "Me" : me));
@@ -658,6 +698,52 @@ public class SupportInbox extends MessagingAccount {
         return action(c, "assign", "{}");
     }
 
+    /// The team's saved replies, shared by every agent; null when the server
+    /// could not be reached.
+    AsyncResource<List<String>> savedReplies() {
+        return run(new Task<List<String>>() {
+            @Override
+            public List<String> run() {
+                return replies(SupportJson.call("GET", api("replies"), null, token));
+            }
+        });
+    }
+
+    /// Replaces the team's saved replies; answers the list the server kept,
+    /// or null when it could not be reached.
+    AsyncResource<List<String>> saveReplies(final List<String> replies) {
+        return run(new Task<List<String>>() {
+            @Override
+            public List<String> run() {
+                StringBuilder b = new StringBuilder("{\"replies\":[");
+                for (int i = 0; i < replies.size(); i++) {
+                    if (i > 0) {
+                        b.append(',');
+                    }
+                    b.append(com.codename1.ai.ToolLoop.quoteJson(replies.get(i)));
+                }
+                b.append("]}");
+                return replies(SupportJson.call("POST", api("replies"), b.toString(), token));
+            }
+        });
+    }
+
+    private static List<String> replies(Map r) {
+        if (r == null) {
+            return null;
+        }
+        List<String> out = new ArrayList<String>();
+        List l = SupportJson.list(r, "replies");
+        if (l != null) {
+            for (Object o : l) {
+                if (o instanceof String) {
+                    out.add((String) o);
+                }
+            }
+        }
+        return out;
+    }
+
     /// Lets the backend push new conversations and messages to this device:
     /// call it with the key from `PushCallback.registeredForPush`.
     public AsyncResource<Boolean> registerPush(final String deviceKey) {
@@ -851,9 +937,13 @@ public class SupportInbox extends MessagingAccount {
         return run(new Task<List<Map>>() {
             @Override
             public List<Map> run() throws Exception {
+                int[] status = new int[1];
                 Map r = SupportJson.call("GET", api("conversations?view=" + SupportJson.encode(view)
                         + (query == null || query.length() == 0 ? "" : "&q=" + SupportJson.encode(query))),
-                        null, token);
+                        null, token, status);
+                if (r == null && (status[0] == 401 || status[0] == 403)) {
+                    throw new TokenRejectedException();
+                }
                 if (r == null) {
                     throw new java.io.IOException("the inbox could not be loaded");
                 }

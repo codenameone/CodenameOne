@@ -309,7 +309,7 @@ class SupportHandlerTest {
         assertEquals("400", call("GET", "/support/api/unsubscribe?t=forged", null, null)[0]);
         // opening the link (as a mail scanner does) only asks
         assertEquals("200", call("GET", path, null, null)[0]);
-        assertFalse(desk.get(signed.getId()).getContext().containsKey("unsubscribed"));
+        assertFalse(desk.isUnsubscribed(desk.get(signed.getId()).getEmail()));
         assertEquals("200", call("POST", path, "List-Unsubscribe=One-Click", null)[0]);
         assertEquals("One-Click", sent.get(0).getHeader("List-Unsubscribe-Post").substring(17));
         mail.clearSent();
@@ -565,5 +565,131 @@ class SupportHandlerTest {
         h.closeStream("c1");
         assertTrue(h.openStream("c1"), "a closed stream frees its slot");
         h.closeStream("unknown");
+    }
+
+    @Test
+    void agentsWithoutAdminAnswerButCannotChangeTheDesk() throws Exception {
+        start();
+        String plain = "plain-agent-token-0123456789";
+        handler.addAgent(plain, "Sam", false);
+        Map me = Json.parseObject(call("GET", "/support/agent/me", null, plain)[1]);
+        assertEquals("Sam", me.get("name"));
+        assertEquals(Boolean.FALSE, me.get("admin"));
+        assertEquals(Boolean.TRUE, Json.parseObject(call("GET", "/support/agent/me", null, TOKEN)[1])
+                .get("admin"));
+        assertEquals("403", call("POST", "/support/agent/campaigns", "{\"text\":\"x\"}", plain)[0]);
+        assertEquals("403", call("POST", "/support/agent/settings", "{\"quiet\":true}", plain)[0]);
+        assertEquals("200", call("GET", "/support/agent/conversations", null, plain)[0]);
+        // saved replies are the team's: one agent saves, another reads
+        assertEquals("200", call("POST", "/support/agent/replies",
+                "{\"replies\":[\"Thanks!\",\"  \",\"Try restarting.\"]}", plain)[0]);
+        List replies = (List) Json.parseObject(call("GET", "/support/agent/replies", null, TOKEN)[1])
+                .get("replies");
+        assertEquals(2, replies.size());
+        assertEquals("Try restarting.", replies.get(1));
+        handler.removeAgent(plain);
+        assertEquals("401", call("GET", "/support/agent/me", null, plain)[0]);
+    }
+
+    @Test
+    void listenersHearTheConversationsLife() throws Exception {
+        start();
+        final List<String> heard = new java.util.ArrayList<String>();
+        desk.addListener((e, c, detail) -> heard.add(e + ":" + detail));
+        desk.addListener((e, c, detail) -> {
+            throw new IllegalStateException("a broken listener changes nothing");
+        });
+        SupportConversation c = desk.start("v", "Ada", null, "web");
+        desk.handoff(c, "asked for a person");
+        desk.assign(c, "Dana", "Dana");
+        desk.close(c, false);
+        desk.rate(c, 5, null);
+        desk.reopen(c, "Dana");
+        assertEquals("[STARTED:web, HANDED_OFF:asked for a person, ASSIGNED:Dana, CLOSED:null,"
+                + " RATED:5, REOPENED:null]", heard.toString());
+    }
+
+    @Test
+    void aSignedInStreamOpensWithASingleUseTicketNeverTheToken() throws Exception {
+        start();
+        handler.setIdentity(new SupportIdentity() {
+            @Override
+            public SupportUser resolve(HttpServer.Request request) {
+                String u = request.getHeader("X-Test-User");
+                return u == null ? null : new SupportUser(u, "Ada", u + "@example.com");
+            }
+        });
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null,
+                "X-Test-User", "ada")[1]).get("id");
+        String other = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null,
+                "X-Test-User", "ada")[1]).get("id");
+        String token = (String) Json.parseObject(call("GET", "/support/api/token", null, null,
+                "X-Test-User", "ada")[1]).get("token");
+        String path = "/support/api/conversations/" + id;
+        assertEquals("401", call("POST", path + "/ticket", "{}", null)[0]);
+        String ticket = (String) Json.parseObject(call("POST", path + "/ticket", "{}", token)[1]).get("ticket");
+        assertTrue(ticket != null && ticket.length() >= 32, ticket);
+        assertEquals("401", call("GET", "/support/api/conversations/" + other + "/events?after=0&ticket="
+                + ticket, null, null)[0]);
+        // the wrong conversation spent it
+        assertEquals("401", call("GET", path + "/events?after=0&ticket=" + ticket, null, null)[0]);
+        ticket = (String) Json.parseObject(call("POST", path + "/ticket", "{}", token)[1]).get("ticket");
+        assertEquals("200", call("GET", path + "/events?after=0&ticket=" + ticket, null, null)[0]);
+        assertEquals("401", call("GET", path + "/events?after=0&ticket=" + ticket, null, null)[0]);
+        assertEquals("401", call("GET", path + "/events?after=0", null, null)[0]);
+        handler.setTicketMillis(-1);
+        ticket = (String) Json.parseObject(call("POST", path + "/ticket", "{}", token)[1]).get("ticket");
+        assertEquals("401", call("GET", path + "/events?after=0&ticket=" + ticket, null, null)[0]);
+    }
+
+    @Test
+    void webDraftsReachAgentsOnlyWhenShared() throws Exception {
+        start();
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations",
+                "{\"channel\":\"web\"}", null)[1]).get("id");
+        SupportConversation c = desk.get(id);
+        String path = "/support/api/conversations/" + id + "/typing";
+        assertEquals("200", call("POST", path, "{\"draft\":\"my password is\"}", null)[0]);
+        assertEquals(SupportHandler.DRAFT_HIDDEN, desk.visitorDraft(c));
+        call("POST", path, "{\"typing\":false}", null);
+        assertEquals(null, desk.visitorDraft(c));
+        call("POST", path, "{\"typing\":true}", null);
+        assertEquals(SupportHandler.DRAFT_HIDDEN, desk.visitorDraft(c));
+        handler.setShareDrafts(true);
+        call("POST", path, "{\"draft\":\"hello there\"}", null);
+        assertEquals("hello there", desk.visitorDraft(c));
+        assertTrue(call("GET", "/support/widget", null, null)[1].contains("\"shareDrafts\":true"));
+        handler.setShareDrafts(false);
+        String page = call("GET", "/support/widget", null, null)[1];
+        assertTrue(page.contains("\"shareDrafts\":false"), "share flag in cfg");
+        assertTrue(page.contains("\"maxFile\":" + SupportService.MAX_FILE_BYTES), "file limit in cfg");
+    }
+
+    @Test
+    void widgetTextIsChosenByLanguageAndEveryKeyIsKnown() throws Exception {
+        start();
+        handler.setWidgetText("send", "Send it");
+        handler.setWidgetText("de", "send", "Senden");
+        handler.setWidgetText("de", "label", "Schreiben Sie uns");
+        handler.setWidgetText("pt-BR", "send", "Enviar");
+        assertTrue(call("GET", "/support/widget?lang=de-AT", null, null)[1].contains("\"send\":\"Senden\""));
+        String de = call("GET", "/support/widget", null, null, "Accept-Language", "fr-FR, de;q=0.8")[1];
+        assertTrue(de.contains("\"send\":\"Senden\"") && de.contains("\"lang\":\"de\""), "Accept-Language");
+        assertTrue(call("GET", "/support/widget?lang=pt-br", null, null)[1].contains("\"send\":\"Enviar\""));
+        String en = call("GET", "/support/widget", null, null)[1];
+        assertTrue(en.contains("\"send\":\"Send it\"") && !en.contains("Senden"), "default");
+        assertTrue(call("GET", "/support/widget/signed-in?lang=de", null, null)[1].contains("Senden"));
+        String loader = call("GET", "/support/widget.js", null, null)[1];
+        assertTrue(loader.contains("\"de\":{\"label\":\"Schreiben Sie uns\"}"), "loader texts");
+        String all = en + loader + call("GET", "/support/widget/signed-in", null, null)[1];
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b[TL]\\('([A-Za-z]+)'").matcher(all);
+        int n = 0;
+        while (m.find()) {
+            assertTrue(SupportHandler.WIDGET_TEXT_KEYS.contains(m.group(1)), "undocumented key " + m.group(1));
+            n++;
+        }
+        assertTrue(n > 50, "found " + n);
+        assertEquals("de", SupportHandler.matchLocale(java.util.Arrays.asList("DE_ch"),
+                new java.util.HashSet<String>(java.util.Arrays.asList("de"))));
     }
 }

@@ -43,10 +43,20 @@ final class SupportSnippets {
         SupportLauncher support = SupportLauncher.create(new SupportConfig("Acme Notes")
                 .server("https://api.example.com/support")
                 .visitorName("Ada"));
-        Form main = new Form("Notes", BoxLayout.y());
-        support.install(main);
-        main.show();
+        // the bubble follows the app from form to form, except where it is skipped
+        support.installGlobally(form -> !"Checkout".equals(form.getTitle()));
+        new Form("Notes", BoxLayout.y()).show();
         // end::support-launcher[]
+        // tag::support-push[]
+        // in your PushCallback
+        String pushKey = "the key from registeredForPush";
+        support.registerPush(pushKey);
+        // end::support-push[]
+        // tag::support-launcher-sign-in[]
+        // after the user signs in to your app, and when they sign out
+        support.setAuthToken("the-new-session-token");
+        support.signOut();
+        // end::support-launcher-sign-in[]
         support.install(settingsForm);
     }
 
@@ -70,17 +80,16 @@ final class SupportSnippets {
         // tag::support-sign-in[]
         // the session token your server gave the app, or null when signed out
         String sessionToken = null;
-        SupportChat[] chat = new SupportChat[1];
-        chat[0] = SupportChat.createComponent(new SupportConfig("Acme Notes")
+        SupportChat chat = SupportChat.createComponent(new SupportConfig("Acme Notes")
                 .server("https://api.example.com/support")
                 .authToken(sessionToken)
-                .signIn(() -> {
+                .signIn(account -> {
                     // show your sign-in form; once it has a token:
                     String token = "the-new-session-token";
-                    chat[0].getAccount().signIn(token);
+                    account.signIn(token);
                 }));
         Form help = new Form("Help", new BorderLayout());
-        help.add(BorderLayout.CENTER, chat[0]);
+        help.add(BorderLayout.CENTER, chat);
         help.show();
         // end::support-sign-in[]
     }

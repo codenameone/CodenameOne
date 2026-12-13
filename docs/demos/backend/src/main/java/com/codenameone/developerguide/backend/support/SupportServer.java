@@ -36,10 +36,12 @@ import com.codename1.backend.push.CloudPush;
 import com.codename1.backend.support.InMemorySupportStore;
 import com.codename1.backend.support.MailAndPushNotifier;
 import com.codename1.backend.support.SqlSupportStore;
+import com.codename1.backend.support.SupportAgents;
 import com.codename1.backend.support.SupportAi;
 import com.codename1.backend.support.SupportCampaign;
 import com.codename1.backend.support.SupportHours;
 import com.codename1.backend.support.SupportIdentity;
+import com.codename1.backend.support.SupportListener;
 import com.codename1.backend.support.SupportProactive;
 import com.codename1.backend.support.SupportHandler;
 import com.codename1.backend.support.SupportService;
@@ -120,6 +122,25 @@ public final class SupportServer {
                 .setFrameAncestors("https://www.example.com");
         // end::support-production[]
         return support;
+    }
+
+    /// Agents from the app's own accounts, and a listener for the desk's events.
+    static void agentsAndEvents(SupportHandler support, SupportService desk, Crm crm) {
+        // tag::support-agents[]
+        support.setAgents(SupportAgents.securityContext("ROLE_SUPPORT", "ROLE_SUPPORT_ADMIN"));
+        // end::support-agents[]
+        // tag::support-listener[]
+        desk.addListener((event, c, detail) -> {
+            if (event == SupportListener.Event.RATED) {
+                crm.recordRating(c.getEmail(), c.getRating(), c.getRatingComment());
+            }
+        });
+        // end::support-listener[]
+    }
+
+    /// Stands in for the app's own CRM client.
+    interface Crm {
+        void recordRating(String email, int stars, String comment);
     }
 
     /// Office hours, quiet mode, proactive messages, campaigns and numbers.
