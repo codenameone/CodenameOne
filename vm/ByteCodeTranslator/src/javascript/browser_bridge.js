@@ -7696,8 +7696,27 @@
   global.cn1Started = false;
   global.__parparWorker = null;
 
+  // Most recent worker messages, for test harnesses and failure dumps
+  // (lifecycle, log, error, result). Paint traffic is not recorded: a
+  // host-call batch arrives every frame, and recording every message
+  // retained every batch for the life of the page -- about 18MB a minute
+  // for one animated component, until a tab left open for hours ran out of
+  // memory. The rest is bounded for the same reason.
+  var PARPAR_MESSAGE_LOG_MAX = 2000;
+  function recordVmMessage(data) {
+    if (!data || data.type === 'host-call-batch' || data.type === 'host-call'
+        || data.type === 'releaseHostRef') {
+      return;
+    }
+    var log = global.__parparMessages;
+    log.push(data);
+    if (log.length > PARPAR_MESSAGE_LOG_MAX) {
+      log.splice(0, log.length - PARPAR_MESSAGE_LOG_MAX / 2);
+    }
+  }
+
   function handleVmMessage(data, target) {
-    global.__parparMessages.push(data);
+    recordVmMessage(data);
     if (!data) {
       return;
     }
