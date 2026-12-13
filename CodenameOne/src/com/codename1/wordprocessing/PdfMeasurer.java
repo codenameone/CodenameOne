@@ -135,7 +135,16 @@ public final class PdfMeasurer implements Measurer {
 
     @Override
     public float ascent(TextStyle style) {
-        return font(style).getAscent(style.size);
+        // Lines are set as the screen sets them (`ScreenMeasurer.lineAscent`): a font whose
+        // ascent and descent add up to no more than its size gets a line of 1.2 times its size,
+        // the gap above the text. The standard fonts carry no line gap at all -- Courier's
+        // ascent and descent are 0.79 of its size -- so a code listing came out of the PDF a
+        // third tighter than on screen, and a box drawn round one of its lines sat over
+        // another.
+        PdfFont f = font(style);
+        float a = f.getAscent(style.size);
+        float d = Math.abs(f.getDescent(style.size));
+        return ScreenMeasurer.lineAscent(a, a + d, style.size);
     }
 
     @Override

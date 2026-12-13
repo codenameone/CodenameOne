@@ -135,6 +135,28 @@ class SlideRenderingTest extends UITestBase {
         assertTrue(l.usedHeight <= 60 * 1.05f, "used " + l.usedHeight);
     }
 
+    // A PDF sets lines at the screen's pitch. The standard PDF fonts have no line gap, and
+    // Courier's ascent and descent are 0.79 of its size, so a code listing in a middle
+    // anchored box laid out a third tighter in the PDF than on screen, and a box drawn round
+    // one of its lines marked another.
+    @Test
+    void pdfLinesAreSetAtTheScreensPitch() {
+        com.codename1.wordprocessing.PdfMeasurer m = new com.codename1.wordprocessing.PdfMeasurer();
+        for (String font : new String[] {"Menlo", "Helvetica", "Times New Roman"}) {
+            com.codename1.wordprocessing.TextStyle st = com.codename1.wordprocessing.TextStyle.DEFAULT
+                    .withFont(font).withSize(40);
+            // one paragraph wrapped a word to a line, so paragraph spacing stays out of it
+            float box = m.width("aaaa", st) * 1.5f + 30;
+            TextBoxLayout three = TextBoxLayout.of(TextFrame.of("a", "aaaa aaaa aaaa", st, null),
+                    box, 900, m);
+            TextBoxLayout six = TextBoxLayout.of(TextFrame.of("b", "aaaa aaaa aaaa aaaa aaaa aaaa", st,
+                    null), box, 900, m);
+            float pitch = (six.usedHeight - three.usedHeight) / 3;
+            // a 1.2 line, under the paragraph's own 1.15 spacing
+            assertEquals(48 * 1.15f, pitch, 0.5f, font + " lines at 1.2 times the size, as on screen");
+        }
+    }
+
     @Test
     void scatterPlotsEverySeriesAgainstTheCategories() {
         ChartElement c = new ChartElement("c", null, ChartElement.SCATTER, 0, 0, 200, 100, 0,
