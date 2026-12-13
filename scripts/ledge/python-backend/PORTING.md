@@ -164,6 +164,3 @@ template, and hold it with a test:
 - Lingo: `LargeBinary(length)` and `TypeEngine.compile(dialect)` were
   missing; MySQL's plain `BLOB` holds 64 KB, so a sized column is
   `BLOB(n)` there (conformance test `sqlalchemy_blob_sizes`).
-- Lingo: the tree shaker dropped a module-level function that was only
-  referenced as a value from inside a method (handed on, never called by
-  name); the port wraps it in a closure. Not fixed yet.

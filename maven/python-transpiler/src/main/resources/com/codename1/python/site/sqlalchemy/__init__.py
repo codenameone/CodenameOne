@@ -192,13 +192,11 @@ class LargeBinary(TypeEngine):
         self.length = length
 
 
-def _blob():
+def _mysql_blob(t):
     # MySQL's plain BLOB holds 64 KB. BLOB(n), as SQLAlchemy writes a
     # LargeBinary with a length, makes the server pick a type that holds n.
-    def ddl(t):
-        n = getattr(t, "length", None)
-        return "BLOB" if n is None else "BLOB(%d)" % n
-    return ddl
+    n = getattr(t, "length", None)
+    return "BLOB" if n is None else "BLOB(%d)" % n
 
 
 def _to_type(t):
@@ -2190,7 +2188,7 @@ class MySQLDialect(_Dialect):
             (Text, "TEXT"), (String, _varchar(self.name)), (BigInteger, "BIGINT"),
             (SmallInteger, "SMALLINT"), (Integer, "INTEGER"), (Boolean, "BOOL"),
             (DateTime, "DATETIME"), (Date, "DATE"), (Numeric, "NUMERIC"), (Float, "FLOAT"),
-            (LargeBinary, _blob())))
+            (LargeBinary, _mysql_blob)))
 
     def limit_clause(self, ctx, limit, offset):
         if offset is None:

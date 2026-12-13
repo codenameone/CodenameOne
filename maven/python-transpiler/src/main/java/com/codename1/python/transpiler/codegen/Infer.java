@@ -9361,6 +9361,15 @@ final class Infer {
                         return Ty.OBJECT;
                     }
                     // Followed to where it is called (see [#funcValue]).
+                    // Kept whatever the following finds: the value can
+                    // still be lost on the way -- joined into a slot that
+                    // widens to OBJECT -- and then nothing reaches the
+                    // function, though it runs. A sqlalchemy dialect's
+                    // table of (type, ddl) pairs mixing a closure with a
+                    // module function left the function out of the build.
+                    if (sc.kind != Scope.Kind.MODULE && !p.done) {
+                        reach(f);
+                    }
                     return p.done ? Ty.OBJECT : funcValue(f);
                 }
                 Layouts.Cls k = globalClasses.get(n);
