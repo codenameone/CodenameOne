@@ -359,6 +359,13 @@ final class Infer {
         /// The functions a guarded call passed a value of no known type:
         /// called, though no parameter has a type from it.
         final Set<Fn> objectArgs = Collections.newSetFromMap(new IdentityHashMap<Fn, Boolean>());
+        /// The functions a call the pass binds has reached (not only a
+        /// generic body's, through the guard). With no such call a
+        /// parameter's type is its default alone, while every value comes
+        /// in through the guard: a closure's cell of it, which has no
+        /// guard, reads as anything -- csv's `_Dialect.__init__`, called
+        /// only with `**fmtparams`, read its `dialect` cell as None.
+        final Set<Fn> boundCalls = Collections.newSetFromMap(new IdentityHashMap<Fn, Boolean>());
         /// Module globals that may be bound to a guessed value, per module.
         final Map<Infer, Set<String>> guessedGlobals = new IdentityHashMap<Infer, Set<String>>();
         /// List, tuple and dict sites whose elements may be guessed values:
@@ -7806,8 +7813,12 @@ final class Infer {
             }
             Fn inner = fns.get(d);
             if (inner != null) {
-                // Defaults fill parameters the call leaves out.
-                int first = inner.params.length - d.args.defaults.size();
+                // Defaults fill parameters the call leaves out. They are the
+                // last POSITIONAL ones: counted from the end of all the
+                // parameters, a `*` or keyword-only one shifted them, and
+                // sqlite3's `connect(..., factory=Connection, *, autocommit=...)`
+                // typed `factory` as the float timeout.
+                int first = d.args.positional.size() - d.args.defaults.size();
                 for (int i = 0; i < d.args.defaults.size(); i++) {
                     inner.params[first + i] = joinInto(inner.params[first + i], type(d.args.defaults.get(i), fn, sc));
                 }
@@ -9326,7 +9337,7 @@ final class Infer {
                     if (pt != null) {
                         t = Ty.join(t, pt);
                     }
-                    if (t != null && pt != null && pt.unseen()) {
+                    if (t != null && pt != null && (pt.unseen() || !p.boundCalls.contains(of))) {
                         // A parameter whose callers are unseen, shared by a
                         // closure: the join ignored it, but a cell has no
                         // guard at the door, so what the stores say is not
@@ -10024,7 +10035,7 @@ final class Infer {
                 escape(type(l.body, null, l.scope));
                 return Ty.OBJECT;
             }
-            int first = inner.params.length - l.args.defaults.size();
+            int first = l.args.positional.size() - l.args.defaults.size();
             for (int i = 0; i < l.args.defaults.size(); i++) {
                 inner.params[first + i] = joinInto(inner.params[first + i],
                         type(l.args.defaults.get(i), fn, sc));
@@ -12977,6 +12988,9 @@ final class Infer {
                 }
             }
             return true;
+        }
+        if (p.boundCalls.add(f)) {
+            p.changed = true;
         }
         if (!exact) {
             escapeFn(f);
