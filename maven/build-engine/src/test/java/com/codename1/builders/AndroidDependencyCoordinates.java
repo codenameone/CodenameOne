@@ -91,8 +91,8 @@ public final class AndroidDependencyCoordinates {
         INJECTED.put("androidx.car.app:app-projected", "1.4.0");
         INJECTED.put("androidx.collection:collection", "1.5.0");
         INJECTED.put("androidx.concurrent:concurrent-futures", "1.1.0");
-        INJECTED.put("androidx.credentials:credentials", "1.3.0");
-        INJECTED.put("androidx.credentials:credentials-play-services-auth", "1.3.0");
+        INJECTED.put("androidx.credentials:credentials", "1.6.0");
+        INJECTED.put("androidx.credentials:credentials-play-services-auth", "1.6.0");
         INJECTED.put("androidx.health.connect:connect-client", "1.1.0-alpha07");
         INJECTED.put("androidx.legacy:legacy-support-v4", "1.0.0");
         INJECTED.put("androidx.multidex:multidex", "2.0.1");

@@ -113,6 +113,11 @@ public final class WebAuthnClient {
         }
     }
 
+    /// The registered provider, for [RestoreCredentials].
+    static WebAuthnNative provider() {
+        return getProvider();
+    }
+
     private static WebAuthnNative getProvider() {
         synchronized (WebAuthnClient.class) {
             return provider;

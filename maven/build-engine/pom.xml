@@ -484,7 +484,9 @@
                     <xmlOutput>true</xmlOutput>
                     <xmlOutputDirectory>${project.build.directory}</xmlOutputDirectory>
                     <excludeFilterFile>${project.basedir}/spotbugs-exclude.xml</excludeFilterFile>
-                    <maxHeap>1536</maxHeap>
+                    <!-- 1536 ran out of memory (GC overhead limit) analysing
+                         AndroidGradleBuilder on the GitHub runners. -->
+                    <maxHeap>2560</maxHeap>
                 </configuration>
                 <executions>
                     <execution>

@@ -350,7 +350,7 @@ Do *not* try to verify the attestation or assertion on the device. The relying-p
 | iOS 16+. The `AuthenticationServices.framework` library is linked automatically when your app references `com.codename1.io.webauthn.*`. Add an *Associated Domains* entitlement with `webcredentials:<rp.id>` and host an `apple-app-site-association` file at `https://<rp.id>/.well-known/apple-app-site-association` describing your bundle's `webcredentials` app IDs.
 
 | Android
-| API 28+ via `androidx.credentials:credentials` (added to your Gradle build automatically; override the version with build hint `android.credentialsVersion=1.x.y`). Publish a Digital Asset Links file at `https://<rp.id>/.well-known/assetlinks.json` declaring your app's SHA-256 certificate fingerprint.
+| API 28+ via `androidx.credentials:credentials` (added to your Gradle build automatically, which raises the app's minimum SDK to 23; override the version with build hint `android.credentialsVersion=1.x.y`). Publish a Digital Asset Links file at `https://<rp.id>/.well-known/assetlinks.json` declaring your app's SHA-256 certificate fingerprint.
 
 | JavaSE / desktop, Web port
 | `WebAuthnClient.isSupported()` returns `false`. Calls fail with `WebAuthnException.NOT_IMPLEMENTED`. Use this to gate the UI -- present a fallback (password sign-in, email magic link) when passkeys are unavailable.
@@ -401,6 +401,133 @@ Passkey support requires the *Identity Platform* tier of Firebase Auth (the upgr
 | `invalid_options`  | The options JSON received from the relying party couldn't be parsed.
 | `invalid_response` | The response returned by the authenticator couldn't be parsed.
 |===
+
+[[zero-tap-sign-in-restoration]]
+=== Zero-tap sign-in restoration
+
+From April 2027, Google Play requires every phone and tablet app that lets users sign in to sign them in again, with no tap, when they move to a new Android device. The requirement applies whether signing in is optional or mandatory. Signing in with Google or with a passkey doesn't meet it by itself: those still ask the user to pick an account on the new device. Games, Wear OS and TV apps are outside it for now, and so are enterprise apps distributed privately. An app in a regulated field that must ask for a fresh sign-in can ask Google for an exemption.
+
+==== How it works
+
+Android meets the requirement with a _restore key_, which Credential Manager calls a Restore Credential. It's a WebAuthn credential, the same kind of key pair a passkey is, with three differences: the user never sees it, the app reads it without showing any UI, and Android copies it to the next device.
+
+. The user signs in on the old device. The app asks its server for creation options, Android makes the key pair, and the app sends the public key to the server, which stores it against the user.
+. The user moves to a new device, through a cloud backup or a device-to-device transfer, and the app is installed there with the key.
+. On the first launch the app asks the server for a challenge, Android signs it with the key, and the server checks the signature against the public key it stored and signs the user in.
+. The new installation makes a restore key of its own, so the next move works too.
+. When the user signs out, the app asks the server to revoke the key and deletes it from the device, so that a user who signed out isn't signed back in on their next device.
+
+`com.codename1.io.webauthn.RestoreCredentials` does every step on the device. The server half is either a Codename One backend, which needs one line of setup, or a few endpoints on your own server.
+
+==== Adding it to an app
+
+There are three places to touch: `init(Object)` names the server, `onReady(boolean)` restores, and your sign-in and sign-out code tells `RestoreCredentials` what happened. This app does all three:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/RestoreCredentialsSnippets.java[tag=restore-credentials-lifecycle,indent=0]
+----
+
+Restore in `onReady(boolean)`, not in `start()` or `runApp()`. `Lifecycle` calls `onReady` as a task of its own after `start()` has returned (see <<LifecycleNoBlocking>>), so the first form is already showing and the answer can replace it with the signed-in form or the sign-in form. Only the first launch needs it: when the app comes back to the foreground, `firstLaunch` is `false` and the user is still signed in, or isn't, exactly as before.
+
+Skip the restore when the app already has a session. A user who signed in a minute ago doesn't need restoring, and a restore every launch costs the server two requests for nothing. Ask the server, as the example does, or check a stored token the server still accepts. Don't trust a flag in `Preferences` or `Storage` alone: Android's backup copies app data to the new device, so the flag says signed in there too while the server session it stood for stayed behind.
+
+`restore()` never blocks and never shows anything. It answers `true` once the server has signed the user in, and `false` in every other case: no restore key on the device, no network, a key the server refused, or a platform with no restore keys. Treat `false` the way you treat a user who never signed in. A key the server refuses, because the user was deleted or the key revoked, is deleted from the device so the next launch doesn't try it again.
+
+==== Telling it about sign-in and sign-out
+
+Call `RestoreCredentials.signedIn()` after your own sign-in succeeds and `RestoreCredentials.signedOut()` when the user signs out. The first `signedIn()` on an installation makes the key; every later one returns at once without contacting the server, because a marker in Android's no-backup directory records that this installation already has a key. The marker isn't backed up, so a restored installation makes a key of its own.
+
+`signedOut()` first asks the server to revoke this installation's key, then deletes it from the device. Revoking needs the user's session on the server, so end that session only after the resource `signedOut()` returns has settled, as the sign-out button above does; calling `signedOut()` first isn't enough, because it returns before the revoke is sent. If the revoke fails, for example with no network, the device key is deleted anyway. The server then still accepts that key from a backup taken before the sign-out, until the server deletes it.
+
+A session that ends without the user signing out, such as a refresh token the provider refused, isn't a sign-out: the key stays, so the user is still restored on their next device.
+
+When another account can sign in without signing out first, call `signedIn(userId)` with a stable id of the user, such as the subject of an ID token. A key made for a different user is then deleted and a new one made, so the next device restores the user who's signed in now, not the one before.
+
+These sign-in APIs make the calls for you, the last two with the user's id:
+
+[cols="1,1,1",options="header"]
+|===
+| API | Counts as signed in | Counts as signed out
+| `Login` and its subclasses (`GoogleConnect`, `FacebookConnect`, `Auth0Connect`) | The access token is stored | `doLogout()`
+| `FirebaseAuth` | A session is persisted, after sign-in or a refresh | `signOut()`
+| `OidcClient` | Tokens are handed to the token listener | `clearStoredTokens()`, and `OidcRequestAuthorizer.signOut()`; not a session that ended because a refresh was refused
+|===
+
+These hooks run after the wrapper has already dropped its session, so their revoke usually carries no credentials and fails; the device key is still deleted. To revoke as well, call `signedOut()` yourself and wait for it before calling the wrapper's sign-out. `Login` knows no stable id for the user, so its hook passes none: if another account can sign in to it without signing out first, call `signedIn(userId)` yourself after each sign-in.
+
+Until the app calls `setServer`, these calls do nothing at all, so an app that doesn't use restore keys sees no change in behaviour and makes no extra requests.
+
+The calls only time the key. Two things remain the app's, because a restore key signs the user in to _your server_, not to Google, Facebook, Firebase or an identity provider:
+
+* The server must know who's signed in when the key is made. A Codename One backend knows it from its own session, so `backend(url)` works when the user signed in to that backend. When the user signed in somewhere else, send proof of it with each request, for example the ID token with `header("Authorization", "Bearer " + idToken)`, and have the server accept it there.
+* After a restore the app is signed in to your server only. If the app also needs a session with the identity provider, the server has to issue one, for example new tokens from a Codename One backend acting as the OpenID provider, or a Firebase custom token the app exchanges itself. An app whose server is only the identity provider's has nothing to restore into, and needs a server of its own for this.
+
+==== Which devices have it
+
+[cols="1,3",options="header"]
+|===
+| Platform | Behaviour
+| Android 9 (API 28) and later, with Google Play services | Full support. The key moves with the cloud backup when the device's backup is end-to-end encrypted, and with a device-to-device transfer always.
+| Android before 9, or without Google Play services | `isSupported()` is `false`; every call does nothing and answers `false`.
+| iOS | Not available, and not needed: Apple has no such requirement, and passkeys there sync through iCloud Keychain. Every call answers `false`.
+| Simulator, desktop, web | Every call answers `false`.
+|===
+
+Check `RestoreCredentials.isSupported()` only to decide whether to say something in the UI. The other calls are safe everywhere.
+
+==== The server
+
+===== A Codename One backend
+
+`RestoreCredentials.backend(url)` talks to a backend whose `webAuthn()` setup calls `restoreCredentials()`. <<backend-security-restore-keys>> shows the setup and lists the four endpoints. The backend knows the user from the session cookie, which `ConnectionRequest` keeps between requests. If your app signs requests with a bearer token instead, add it to the requests with `header(name, value)`; calling it again with the same name replaces the value, so you can call it after each token refresh.
+
+The restore requests arrive without a CSRF token, because an app has no page to read one from, so the chain must leave them out of the check. The backend snippet in <<backend-security-restore-keys>> does that.
+
+===== Any other server
+
+Any other server implements `RestoreCredentials.Server`, five methods that each send or receive the JSON the WebAuthn specification defines:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/RestoreCredentialsSnippets.java[tag=restore-credentials-own-server,indent=0]
+----
+
+[cols="1,3",options="header"]
+|===
+| Method | What the server does
+| `creationOptions()` | For the signed-in user, answers `PublicKeyCredentialCreationOptionsJSON` with a fresh challenge, `residentKey` set to `required` and `userVerification` to `discouraged`. Keep the challenge in the user's session.
+| `register(json)` | Verifies the `RegistrationResponseJSON` against that challenge and stores the public key, marked as a restore key.
+| `requestOptions()` | For anyone, answers `PublicKeyCredentialRequestOptionsJSON` with a fresh challenge and an empty `allowCredentials`.
+| `signIn(json)` | Verifies the `AuthenticationResponseJSON` against the challenge and a stored restore key, and signs the user in. Answer `false` for a key you don't know or no longer accept; the device then deletes it.
+| `revoke(credentialId)` | For the signed-in user, deletes the restore key with that credential id (base64url). Called on sign-out.
+|===
+
+A WebAuthn library verifies these the way it verifies a passkey, with three things to change:
+
+* Accept an assertion with user presence and without user verification. Android reads the key without showing anything, so it never verifies the user.
+* Ask for no second factor on a restore. The policy requires zero taps, and the key is bound to the device and encrypted end to end on its way.
+* Keep restore keys apart from passkeys. Don't list them where users manage their passkeys, and don't accept a restore key where a passkey is expected, or a passkey where a restore key is: a passkey sign-in that skipped user verification would be a real weakness.
+
+Every method runs off the EDT and may block, so a plain `Rest` call is the simplest way to write one.
+
+==== Android build settings
+
+Restore keys need `androidx.credentials` 1.5.0 or later. When the app uses `com.codename1.io.webauthn`, the build adds version 1.6.0 and raises the app's minimum SDK to 23, which that version requires. Set the build hint `android.credentialsVersion` to use another version; an app that must still install on Android 5 sets it to `1.5.0`, which has restore keys and keeps the minimum SDK at 21. A pin older than 1.5.0, from before restore keys, is raised to 1.5.0 with a build warning.
+
+The key travels with the cloud backup only when the device's backup is end-to-end encrypted. To keep it out of the cloud backup altogether, call `RestoreCredentials.setCloudBackup(false)` before the first `signedIn()`; the key then moves with device-to-device transfers only. Do that only when a policy forbids credentials in cloud backups.
+
+Google recommends leaving `android.allowBackup` at its default of `true`, and the build warns when an app that uses restore keys turns it off. Restore keys don't travel in the app's own backup data, so you don't need backup rules for them.
+
+==== Testing it
+
+Google's guide, https://developer.android.com/identity/sign-in/test-restore-credentials[Test Restore Credentials], covers both paths: a single device or emulator with `adb shell bmgr`, and a device-to-device transfer with Android Studio. The emulator needs a Google Play system image, a signed-in Google account and backup turned on. After the restore, launch the app: it should open signed in, and the server should log a restore sign-in, not a password or passkey one.
+
+Things worth checking before you ship:
+
+* Sign out on the old device, back up, and restore: the app should open signed out.
+* Delete the user, or the key, on the server and restore: the app should open signed out, and stay that way on the next launch with no new restore attempt.
+* Turn off the network and launch a restored installation: the app should open signed out, and not crash or hang.
 
 [[signing-in-against-a-codename-one-backend]]
 === Signing in against a Codename One backend
