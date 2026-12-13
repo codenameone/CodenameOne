@@ -682,6 +682,8 @@ public final class SupportService {
     ///
     /// the message that carries it
     private final Object attachLock = new Object();
+    /// Uploads in progress per conversation, guarded by attachLock.
+    private final Map<String, Integer> uploading = new java.util.HashMap<String, Integer>();
 
     public SupportMessage attach(SupportConversation c, SupportMessage.Author author, String name,
             String fileName, byte[] data) {
@@ -695,19 +697,37 @@ public final class SupportService {
         String mime = sniff(data);
         SupportFile f = new SupportFile(randomId(), c.getId(), fn, mime, data,
                 System.currentTimeMillis());
-        // checked and stored under one lock, so concurrent uploads cannot all
-        // pass the check before any of them is counted
+        // Concurrent uploads to one conversation each reserve a place before
+        // the check, so they cannot all pass it before any is counted. The
+        // monitor only guards the in-memory count: holding one across the
+        // store's I/O would wedge a host thread under virtual threads.
+        final String cid = c.getId();
+        int racing;
         synchronized (attachLock) {
-            if (store.count(c.getId()) >= maxMessages) {
+            Integer n = uploading.get(cid);
+            racing = n == null ? 0 : n.intValue();
+            uploading.put(cid, Integer.valueOf(racing + 1));
+        }
+        try {
+            if (store.count(cid) + racing >= maxMessages) {
                 throw new IllegalArgumentException("this conversation is full; start a new one");
             }
             // Anyone can open a conversation, so files per conversation are capped
             // as well as their size; with the rate limits that bounds what one
             // address can store.
-            if (store.fileCount(c.getId()) >= MAX_FILES_PER_CONVERSATION) {
+            if (store.fileCount(cid) + racing >= MAX_FILES_PER_CONVERSATION) {
                 throw new IllegalArgumentException("too many files in this conversation");
             }
             store.saveFile(f);
+        } finally {
+            synchronized (attachLock) {
+                Integer n = uploading.get(cid);
+                if (n == null || n.intValue() <= 1) {
+                    uploading.remove(cid);
+                } else {
+                    uploading.put(cid, Integer.valueOf(n.intValue() - 1));
+                }
+            }
         }
         Map<String, Object> p = new java.util.LinkedHashMap<String, Object>();
         p.put("type", "file");

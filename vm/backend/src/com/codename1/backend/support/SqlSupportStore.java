@@ -69,7 +69,12 @@ public final class SqlSupportStore implements SupportStore {
 
     /// Creates the tables when they are missing. Called on first use; call it
     /// at startup to find a schema problem before the first visitor does.
-    public synchronized void createTables() {
+    ///
+    /// Not synchronized: a monitor held across database I/O can wedge a host
+    /// thread under virtual threads. Two first requests racing here both try
+    /// to create a table; the loser's CREATE fails and is forgiven once the
+    /// tables are there.
+    public void createTables() {
         if (ready.get()) {
             return;
         }
@@ -116,6 +121,10 @@ public final class SqlSupportStore implements SupportStore {
             }
             ready.set(true);
         } catch (IOException e) {
+            if (exists(CONVERSATIONS) && exists(MESSAGES) && exists(FILES) && exists(SETTINGS)) {
+                ready.set(true);
+                return;
+            }
             throw new IllegalStateException("support tables could not be created: " + e.getMessage(), e);
         }
     }
@@ -136,13 +145,15 @@ public final class SqlSupportStore implements SupportStore {
     }
 
     @Override
-    public synchronized void save(final SupportConversation c) {
+    public void save(final SupportConversation c) {
         ensure();
         // Each request loads its own copy of the row. Merge what this copy
         // changed onto the row as it is now, or an agent's close and a
         // visitor's read receipt saved together would undo each other. The
         // read, merge and write are one transaction holding the row, so
-        // instances sharing the database merge one after the other too.
+        // instances sharing the database merge one after the other too. No
+        // Java monitor here: the transaction is the lock, and a monitor held
+        // across database I/O can wedge a host thread under virtual threads.
         final String sql = "SELECT " + CONVERSATION_COLUMNS + " FROM " + CONVERSATIONS + lockHint()
                 + " WHERE id = ?" + lockClause();
         atomically(new DataSource.Work() {
@@ -556,7 +567,7 @@ public final class SqlSupportStore implements SupportStore {
     }
 
     @Override
-    public synchronized String updateSetting(final String key, final SupportStore.SettingUpdate update) {
+    public String updateSetting(final String key, final SupportStore.SettingUpdate update) {
         if (key == null || key.length() > 200) {
             return null;
         }
@@ -580,7 +591,7 @@ public final class SqlSupportStore implements SupportStore {
     }
 
     @Override
-    public synchronized void setSetting(String key, String value) {
+    public void setSetting(String key, String value) {
         if (key == null || key.length() > 200) {
             return;
         }

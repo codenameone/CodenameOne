@@ -248,7 +248,6 @@ public final class SupportConversation {
         unreadDelta = 0;
     }
 
-    /// Copies the fields this copy changed onto `target`, the current row.
     /// An independent copy with no pending changes.
     SupportConversation copy() {
         SupportConversation n = new SupportConversation(id, visitorId, channel, createdAt);
@@ -263,6 +262,7 @@ public final class SupportConversation {
         return n;
     }
 
+    /// Copies the fields this copy changed onto `target`, the current row.
     void applyChangesTo(SupportConversation target) {
         int d = dirty;
         if ((d & D_VISITOR_ID) != 0) {
