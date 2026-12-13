@@ -220,7 +220,7 @@ public final class LayoutItem {
         if (r <= l) {
             return null;
         }
-        if (l == x && r == x + width) { // NOPMD CompareFloatingPointValues - unchanged bounds
+        if (Float.compare(l, x) == 0 && Float.compare(r, x + width) == 0) { // unchanged bounds
             return this;
         }
         return new LayoutItem(kind, l, y, r - l, height, baseline, text, style, paragraphId,

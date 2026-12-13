@@ -38,6 +38,7 @@ import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Image;
 import com.codename1.ui.Label;
@@ -455,14 +456,17 @@ final class DeckInspector extends Container {
         revalidateAround();
         revalidate();
         if (keepScroll > 0) {
-            // removeAll shrank the pane and laid the scroll back to the top: lay out the new
-            // controls now, then put the user back where they were
-            body.layoutContainer();
-            boolean smooth = body.isSmoothScrolling();
-            body.setSmoothScrolling(false);
-            body.scrollRectToVisible(0, keepScroll, Math.max(1, body.getWidth()),
-                    Math.max(1, body.getHeight()), body);
-            body.setSmoothScrolling(smooth);
+            // removeAll shrank the pane and laid the scroll back to the top: once the new
+            // controls are laid out (not now, which may be inside a drag's drop), put the
+            // user back where they were
+            Display.getInstance().callSerially(() -> {
+                body.layoutContainer();
+                boolean smooth = body.isSmoothScrolling();
+                body.setSmoothScrolling(false);
+                body.scrollRectToVisible(0, keepScroll, Math.max(1, body.getWidth()),
+                        Math.max(1, body.getHeight()), body);
+                body.setSmoothScrolling(smooth);
+            });
         }
     }
 

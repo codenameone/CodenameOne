@@ -407,6 +407,7 @@ public class DeckInspectorTest {
         ((TextField) named("build.delay:2")).setText("0.5");
         ((TextField) named("build.delay:2")).fireDoneEvent();
         settle();
+        settle();
         // a few pixels may go where the rebuilt rows are shorter, but never back to the top
         assertTrue(Math.abs(scrolled - named("inspector.body").getScrollY()) < 20,
                 "changing a build rebuilds the pane without losing the user's place in it");

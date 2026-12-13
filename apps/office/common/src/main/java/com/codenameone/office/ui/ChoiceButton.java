@@ -59,7 +59,7 @@ public final class ChoiceButton extends Container {
     public ChoiceButton(String name, String label, String[] labels, int chosen,
             final Listener listener) {
         super(new BorderLayout(), "PopUpButton");
-        this.labels = labels;
+        this.labels = labels.clone();
         button.setName(name);
         button.setAccessibilityText(label);
         button.setFocusable(false);
@@ -91,8 +91,8 @@ public final class ChoiceButton extends Container {
         com.codename1.ui.Font f = st.getFont();
         int now = f.stringWidth(button.getText());
         int widest = now;
-        for (int i = 0; i < labels.length; i++) {
-            widest = Math.max(widest, f.stringWidth(labels[i]));
+        for (String label : labels) {
+            widest = Math.max(widest, f.stringWidth(label));
         }
         return new com.codename1.ui.geom.Dimension(d.getWidth() + widest - now, d.getHeight());
     }

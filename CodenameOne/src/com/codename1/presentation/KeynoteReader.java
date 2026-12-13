@@ -898,9 +898,10 @@ final class KeynoteReader {
         SlideParts p = slideParts(slide);
         List<Protobuf> chunks = new ArrayList<Protobuf>();
         for (Long r : p.chunkRefs) {
-            Protobuf c = msg(payloads.get(r));
-            if (c != null) {
-                chunks.add(c);
+            // msg() reads the payload's length, so an unresolved reference is skipped here
+            byte[] payload = payloads.get(r);
+            if (payload != null) {
+                chunks.add(msg(payload));
             }
         }
         if (chunks.isEmpty()) {

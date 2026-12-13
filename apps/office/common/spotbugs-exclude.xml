@@ -30,6 +30,13 @@
     <Method name="getComponent"/>
     <Bug pattern="EI_EXPOSE_REP"/>
   </Match>
+  <!-- ChoiceButton hands out the live button that opens its menu, for callers and tests to
+       find on screen: a component, not state to copy. -->
+  <Match>
+    <Class name="com.codenameone.office.ui.ChoiceButton"/>
+    <Method name="getButton"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
   <Match>
     <Class name="com.codenameone.office.model.OfficeFile$Part"/>
     <Method name="getData"/>
