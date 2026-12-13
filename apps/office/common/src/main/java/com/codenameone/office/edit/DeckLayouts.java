@@ -87,6 +87,15 @@ final class DeckLayouts {
                 .enabledWhen(onLayout, NO_LAYOUT).arg("the new name", this::rename));
         set.add(new OfficeCommand("layout.duplicate", TAB, GROUP, "Duplicate layout",
                 FontImage.MATERIAL_CONTENT_COPY, a -> duplicate()).enabledWhen(onLayout, NO_LAYOUT));
+        set.add(new OfficeCommand("view.editLayouts", "View", "Show", "Edit Slide Layouts",
+                FontImage.MATERIAL_DASHBOARD_CUSTOMIZE, a -> {
+                    DeckLayoutMode m = DeckLayoutMode.current(view);
+                    if (m != null) {
+                        m.done();
+                    } else {
+                        DeckLayoutMode.open(view, model, null);
+                    }
+                }).on(() -> DeckLayoutMode.current(view) != null).keywords("master layouts template"));
         set.add(new OfficeCommand("layout.delete", TAB, GROUP, "Delete layout", FontImage.MATERIAL_DELETE,
                 a -> delete()).enabledWhen(onLayout, NO_LAYOUT));
     }
@@ -205,6 +214,8 @@ final class DeckLayouts {
         Slide c = new Slide("l" + next[0]++, n, l.background, copy(l.elements, next), null, null,
                 null, false);
         model.setPresentation(p.withNextId(next[0]).withLayoutChanged(p.getLayouts().size(), c));
+        // as in Keynote, the copy is shown selected among the layouts, ready to change
+        DeckLayoutMode.open(view, model, c.id);
     }
 
     private void delete() {

@@ -179,7 +179,9 @@ public class DeckCommandSweepTest {
         }
         // the comments pane, docked or not
         l.add(com.codenameone.office.ui.CommentsPane.current(x.ed.getComponent().getComponentForm()) != null);
-        // the layouts
+        // the layouts, and the layout editing mode with the layout it shows
+        DeckLayoutMode mode = DeckLayoutMode.current(x.view);
+        l.add(mode == null ? "-" : String.valueOf(mode.selected()));
         l.add(x.model.getPresentation().getLayouts());
         l.add(x.view.getZoom() + "|" + x.view.getGrid() + "|" + x.view.isGuides() + "|" + x.view.isSorterShown());
         return l;
