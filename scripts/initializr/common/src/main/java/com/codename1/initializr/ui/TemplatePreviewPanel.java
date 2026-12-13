@@ -92,7 +92,7 @@ public class TemplatePreviewPanel {
     }
 
     public void showUpdatedLivePreview() {
-        if (template == Template.BAREBONES || template == Template.KOTLIN) {
+        if (template == Template.BAREBONES || template == Template.KOTLIN || template == Template.PYTHON) {
             Form liveForm = createBarebonesPreviewForm(options);
             InterFormContainer next = new InterFormContainer(liveForm);
             next.setUIID("InitializrLiveFrame");
@@ -273,7 +273,7 @@ public class TemplatePreviewPanel {
     }
 
     private void updateMode() {
-        if (template == Template.BAREBONES || template == Template.KOTLIN) {
+        if (template == Template.BAREBONES || template == Template.KOTLIN || template == Template.PYTHON) {
             Form liveForm = createBarebonesPreviewForm(options);
             InterFormContainer next = new InterFormContainer(liveForm);
             next.setUIID("InitializrLiveFrame");

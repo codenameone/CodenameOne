@@ -138,7 +138,11 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         validateTellsGate();
         validateBazaarGate();
         validateCommandLineProject();
+        validatePythonProject();
         for (Template template : Template.values()) {
+            if (template.isPython()) {
+                continue; // no Maven or Gradle build: validatePythonProject
+            }
             for (ProjectOptions.ProjectType type : ProjectOptions.ProjectType.values()) {
                 if (template.isFullStack() && type == ProjectOptions.ProjectType.APP) {
                     // An app with its server is not offered without the server.
@@ -160,6 +164,9 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         validateAgentsMdMatchesBuildTool();
         validateGradleLocalization();
         for (Template template : Template.values()) {
+            if (template.isPython()) {
+                continue; // no Maven or Gradle build: validatePythonProject
+            }
             if (!template.supportsGradle()) {
                 continue;
             }
@@ -170,6 +177,9 @@ public class GeneratorModelMatrixTest extends AbstractTest {
             }
         }
         for (Template template : Template.values()) {
+            if (template.isPython()) {
+                continue; // no Maven or Gradle build: validatePythonProject
+            }
             if (template.isFullStack()) {
                 // Not generated against a plugin from before the layouts, which is
                 // what this loop uses; the layout loop above covers it for every IDE.
@@ -396,6 +406,9 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertRefused(GeneratorModel.create(IDE.INTELLIJ, Template.BAREBONES, "NoJava8", "com.acme.nojava8", java8),
                 "Java 17", "Gradle projects must refuse Java 8");
         for (Template template : Template.values()) {
+            if (template.isPython()) {
+                continue; // no Maven or Gradle build: validatePythonProject
+            }
             if (template.supportsGradle()) {
                 continue;
             }
@@ -1372,6 +1385,31 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertContains(rootPom, "<id>win</id>",
                 "Java 8 root pom should retain the win32 module activation profile");
         assertCodenameOneRepository(rootPom, "Java 8");
+    }
+
+    /// The Python choice is the project `cn1 new` creates, placeholders filled the
+    /// way cli.py fills them, with cn1's next steps and no Maven or Gradle file.
+    private void validatePythonProject() throws Exception {
+        GeneratorModel model = GeneratorModel.create(IDE.INTELLIJ, Template.PYTHON, "SnakeApp", "com.acme.snake",
+                ProjectOptions.defaults());
+        Map<String, byte[]> entries = model.collectProjectEntries();
+        String pyproject = getText(entries, "pyproject.toml");
+        assertContains(pyproject, "name = \"snakeapp\"", "pyproject.toml names the project");
+        assertContains(pyproject, "package = \"com.acme.snake\"", "pyproject.toml carries the package");
+        assertContains(pyproject, "display-name = \"SnakeApp\"", "pyproject.toml carries the display name");
+        assertTrue(pyproject.indexOf("__") < 0, "no placeholder is left in pyproject.toml");
+        assertTrue(entries.containsKey("src/main.py"), "the main module is src/main.py");
+        assertTrue(entries.containsKey("css/theme.css"), "the theme is css/theme.css");
+        assertTrue(entries.containsKey(".gitignore"), "gitignore is written as .gitignore");
+        for (String name : entries.keySet()) {
+            assertTrue(!name.endsWith(".txt") && !name.endsWith("pom.xml") && !name.endsWith(".gradle.kts")
+                    && !name.startsWith("mvnw"), "a Python project has no " + name);
+        }
+        GeneratorModel.NextSteps next = model.nextSteps();
+        assertContains(next.unixCommands, "pip install codenameone", "Python next steps install the cn1 command");
+        assertContains(next.unixCommands, "cn1 run", "Python next steps run the app");
+        assertTrue(!next.cloudBuild, "Python next steps run in the simulator, not a cloud build");
+        assertTrue(model.isPython(), "the model reports a Python project");
     }
 
     private void validateCoordinateGuardRejectsBrokenArtifacts() throws Exception {

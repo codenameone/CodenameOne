@@ -33,6 +33,13 @@ public enum Template {
                     "implementation(\"org.jetbrains.kotlin:kotlin-stdlib:" + GeneratorModel.KOTLIN_VERSION + "\")",
                     "implementation(\"org.jetbrains:annotations:13.0\")"
             }),
+    // An empty app in Python: the project `cn1 new` creates (pyproject.toml and
+    // src/main.py), built by the cn1 command rather than Maven or Gradle. Its
+    // files are python-project.zip, derived from the CLI's own template by
+    // scripts/sync-initializr-python.py.
+    PYTHON(false, "/python-project.zip", null, null, "com.example.myapp", "MyAppName", null,
+            "A Python project is built by the cn1 command (pip install codenameone), not by Gradle.",
+            new String[0]),
     // A whole application rather than a starting point: a ride-hailing app with a
     // rider, a driver and an admin mode, and the server it talks to. It is the
     // project in scripts/wayline, which CI builds and tests; the resources named
@@ -263,6 +270,11 @@ public enum Template {
     public boolean hasColorScheme() {
         return this != SKIRMISH && this != DASH && this != SPLAT && this != PAPERCUT && this != LEDGE
                 && this != TELLS;
+    }
+
+    /// Whether the project is a Python one: `cn1 new`'s layout, no Maven or Gradle.
+    public boolean isPython() {
+        return this == PYTHON;
     }
 
     public boolean supportsGradle() {

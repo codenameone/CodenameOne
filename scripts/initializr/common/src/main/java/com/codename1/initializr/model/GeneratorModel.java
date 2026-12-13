@@ -539,6 +539,11 @@ public class GeneratorModel {
 
     /// The template identifier the website download beacon reports, e.g.
     /// "barebones" or "kotlin": the enum constant, lower-cased.
+    /// Whether this is a Python project (`cn1 new`'s layout).
+    public boolean isPython() {
+        return template != null && template.isPython();
+    }
+
     public String templateId() {
         return template == null ? "" : toLowerCaseInvariant(template.name());
     }
@@ -788,6 +793,12 @@ public class GeneratorModel {
         boolean backendOnly = gradle ? options.projectType.hasNoClient()
                 : isMavenBackendOnly();
         String extract = "Extract the whole " + toLowerCaseInvariant(appName) + ".zip into a folder.";
+        if (template.isPython()) {
+            return new NextSteps(new String[] {extract,
+                    "From a terminal in that folder, install the cn1 command (Python 3.9 or newer; "
+                            + "the first run downloads a JDK), then run the app in the simulator:"},
+                    "pip install codenameone\ncn1 run", "pip install codenameone\ncn1 run", false);
+        }
         String open = openInIdeStep(gradle);
         if (backendOnly) {
             return new NextSteps(new String[] {extract, open, "Start the server from a terminal in that folder:"},
@@ -859,6 +870,9 @@ public class GeneratorModel {
     /// localization, generated README/.gitignore/skills) into an ordered map of
     /// path -> bytes. This is the I/O phase, kept separate from the zip assembly.
     Map<String, byte[]> collectProjectEntries() throws IOException {
+        if (template.isPython()) {
+            return collectPythonProjectEntries();
+        }
         validateOptions();
         if (options.isGradle()) {
             return collectGradleProjectEntries();
@@ -1132,6 +1146,40 @@ public class GeneratorModel {
                 }
             }
         }
+    }
+
+    /// The project `cn1 new` creates: pyproject.toml, src/main.py, the theme and
+    /// .gitignore. The files are the CLI's template (python-project.zip, kept equal
+    /// to it by scripts/sync-initializr-python.py) under the rules of cli.py's
+    /// _copy_template: a `.txt` entry loses the suffix and has its placeholders
+    /// filled, `gitignore` becomes `.gitignore`, anything else is copied as it is.
+    /// There is no Maven or Gradle build, so no option of either applies.
+    Map<String, byte[]> collectPythonProjectEntries() throws IOException {
+        Map<String, byte[]> out = new LinkedHashMap<String, byte[]>();
+        Map<String, byte[]> files = readZipResource(template.SOURCE_ZIP);
+        for (Map.Entry<String, byte[]> e : files.entrySet()) {
+            String name = e.getKey();
+            byte[] data = e.getValue();
+            if (name.endsWith(".txt")) {
+                name = name.substring(0, name.length() - ".txt".length());
+                String text = StringUtil.newString(data);
+                text = StringUtil.replaceAll(text, "__NAME__", pythonProjectName());
+                text = StringUtil.replaceAll(text, "__PACKAGE__", packageName);
+                text = StringUtil.replaceAll(text, "__DISPLAY_NAME__", appName);
+                data = text.getBytes("UTF-8");
+            }
+            if ("gitignore".equals(name)) {
+                name = ".gitignore";
+            }
+            out.put(name, data);
+        }
+        return out;
+    }
+
+    /// The `[project] name` of a Python project: what `cn1 new` takes from the
+    /// directory, here the main class in lower case.
+    private String pythonProjectName() {
+        return toLowerCaseInvariant(appName);
     }
 
     private Map<String, byte[]> readZipResource(String zipResource) throws IOException {

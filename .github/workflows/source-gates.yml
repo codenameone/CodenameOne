@@ -136,6 +136,13 @@ jobs:
         shell: bash
         run: scripts/check-16k-page-alignment.py --verbose
 
+      # The Initializr's Python choice generates what `cn1 new` creates, from a
+      # zip derived from the CLI's template; a CLI template change regenerates it.
+      - name: Initializr Python project matches cn1 new
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python3 scripts/sync-initializr-python.py
+
       - name: Validate added and modified source headers
         if: ${{ !cancelled() }}
         shell: bash
