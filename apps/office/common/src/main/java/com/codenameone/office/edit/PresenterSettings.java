@@ -149,7 +149,92 @@ public final class PresenterSettings {
     }
 
     /// Forgets every choice, returning to the defaults.
+    /// The elements that can be moved and resized on the presenter display, in the order
+    /// they are drawn (the last is on top).
+    static final String[] ARRANGED = {CURRENT, NEXT, NOTES, CLOCK, TIMER};
+
+    /// The smallest side of an arranged element, in thousandths of the display.
+    static final int MIN_SIDE = 40;
+
+    /// Whether the presenter display has been arranged by hand (Keynote's "Customize
+    /// Presenter Display" with an element moved or resized), so each element sits in the
+    /// box `getRect` gives instead of the standard layout.
+    ///
+    /// #### Returns
+    ///
+    /// true when every arranged element has its own box
+    public static boolean isArranged() {
+        for (String e : ARRANGED) {
+            if (getRect(e) == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The box an element was arranged into, as `{x, y, width, height}` in thousandths of
+    /// the area under the header, or null when it has none.
+    ///
+    /// #### Parameters
+    ///
+    /// - `element`: one of `ARRANGED`
+    ///
+    /// #### Returns
+    ///
+    /// the box, or null
+    public static int[] getRect(String element) {
+        return parseRect(Preferences.get(PREFIX + "rect." + element, (String) null));
+    }
+
+    static void setRect(String element, int[] r) {
+        int[] c = clampRect(r);
+        Preferences.set(PREFIX + "rect." + element, c[0] + "," + c[1] + "," + c[2] + "," + c[3]);
+    }
+
+    /// Back to the standard layout: every element's box is forgotten.
+    static void clearArrangement() {
+        for (String e : ARRANGED) {
+            Preferences.delete(PREFIX + "rect." + e);
+        }
+    }
+
+    // four comma separated integers, or null for anything else
+    static int[] parseRect(String v) {
+        if (v == null) {
+            return null;
+        }
+        int[] out = new int[4];
+        int start = 0;
+        for (int i = 0; i < 4; i++) {
+            int end = i < 3 ? v.indexOf(',', start) : v.length();
+            if (end < 0 || end == start) {
+                return null;
+            }
+            int n = 0;
+            for (int k = start; k < end; k++) {
+                char ch = v.charAt(k);
+                if (ch < '0' || ch > '9' || n > 100000) {
+                    return null;
+                }
+                n = n * 10 + (ch - '0');
+            }
+            out[i] = n;
+            start = end + 1;
+        }
+        return clampRect(out);
+    }
+
+    // a box at least MIN_SIDE on a side and inside the area
+    static int[] clampRect(int[] r) {
+        int w = Math.max(MIN_SIDE, Math.min(1000, r[2]));
+        int h = Math.max(MIN_SIDE, Math.min(1000, r[3]));
+        int x = Math.max(0, Math.min(1000 - w, r[0]));
+        int y = Math.max(0, Math.min(1000 - h, r[1]));
+        return new int[] {x, y, w, h};
+    }
+
     public static void reset() {
+        clearArrangement();
         for (String e : ELEMENTS) {
             Preferences.delete(PREFIX + "show." + e);
         }

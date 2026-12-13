@@ -317,7 +317,7 @@ public class PresenterDisplayTest {
         assertEquals("1:05", pv.getHeaderTexts()[1], "elapsed time");
     }
 
-    // The Customize panel lies over the current slide. Its controls are not focusable, so the
+    // The Customize panel lies over the slides. Its controls are not focusable, so the
     // keys stay with the show, and the hit test used to pass them by for the show under them:
     // a click on "Next slide larger than current" advanced the slide and left the box as it was.
     @Test
@@ -334,7 +334,11 @@ public class PresenterDisplayTest {
         UserInput.settle();
         Component front = named(pv, "presenterOption.nextProminent");
         int[] at = UserInput.centre(front);
-        assertTrue(p.getShow().contains(at[0], at[1]), "the option lies over the current slide");
+        Component cur = named(pv, "presenterCurrentPane");
+        Component nxt = named(pv, "presenterNextPane");
+        Component notes = named(pv, "presenterNotesBox");
+        assertTrue(cur.contains(at[0], at[1]) || nxt.contains(at[0], at[1]) || notes.contains(at[0], at[1]),
+                "the option lies over the slides and notes");
         int slide = p.getShow().getSlideIndex();
         int step = p.getShow().getBuildStep();
         tap(p, front);
@@ -350,6 +354,81 @@ public class PresenterDisplayTest {
         tap(p, named(pv, "presenterOptionsDone"));
         assertFalse(pv.isOptionsShown(), "Done closes the panel by a click too");
         assertEquals(slide, p.getShow().getSlideIndex());
+    }
+
+    // Keynote's "Customize Presenter Display": with the panel open every element shown has a
+    // frame, dragged by its middle to move it and by a corner to resize it, and the next show
+    // has each where it was left. Reset Layout goes back to the standard layout.
+    @Test
+    public void arrangingThePresenterDisplayByDragIsRemembered() throws Exception {
+        SlideView v = newDeck("Arrange", 2);
+        Presenting p = rehearse(v);
+        final PresenterView pv = p.getPresenterView();
+        press((Button) named(pv, "presenterCustomize"));
+        UserInput.settle();
+        Component arranger = named(pv, "presenterArranger");
+        assertNotNull(arranger, "Customize lets the elements be arranged");
+        assertTrue(arranger.isVisible() && arranger.getWidth() > 0, "and frames them");
+        shot(pv, "presenter-arrange");
+        int slide = p.getShow().getSlideIndex();
+
+        // the clock, from the header band, moved down and right by its middle
+        Component clock = named(pv, "presenterClock");
+        int[] c0 = {clock.getAbsoluteX(), clock.getAbsoluteY(), clock.getWidth(), clock.getHeight()};
+        int[] mid = UserInput.centre(clock);
+        pointer(p, mid[0], mid[1], mid[0] + 200, mid[1] + 150);
+        assertEquals(slide, p.getShow().getSlideIndex(), "arranging never moves the show");
+        assertTrue(Math.abs(clock.getAbsoluteX() - (c0[0] + 200)) <= 12, "the clock moved right: "
+                + clock.getAbsoluteX() + " from " + c0[0]);
+        assertTrue(clock.getAbsoluteY() > c0[1] + 100, "and down: " + clock.getAbsoluteY() + " from " + c0[1]);
+
+        // the notes, smaller by their bottom right corner
+        Component notes = named(pv, "presenterNotesBox");
+        int nw = notes.getWidth();
+        int nh = notes.getHeight();
+        int nx = notes.getAbsoluteX();
+        int ny = notes.getAbsoluteY();
+        pointer(p, nx + nw, ny + nh, nx + nw - 120, ny + nh - 90);
+        assertTrue(Math.abs(notes.getWidth() - (nw - 120)) <= 12, "the notes narrowed: " + notes.getWidth()
+                + " from " + nw);
+        assertTrue(Math.abs(notes.getHeight() - (nh - 90)) <= 12, "and got shorter: " + notes.getHeight()
+                + " from " + nh);
+        assertEquals(nx, notes.getAbsoluteX(), 3, "their top left corner stayed");
+
+        // the timer made larger by its corner, and its figures with it
+        Component timer = named(pv, "presenterTimer");
+        int th = timer.getHeight();
+        int tx = timer.getAbsoluteX() + timer.getWidth();
+        int ty = timer.getAbsoluteY() + timer.getHeight();
+        pointer(p, tx, ty, tx + 150, ty + 120);
+        assertTrue(timer.getHeight() > th + 80, "the timer grew: " + timer.getHeight() + " from " + th);
+        assertTrue(timer.getPreferredH() > th, "its figures with it");
+        shot(pv, "presenter-arranged");
+        int[] clockAt = {clock.getAbsoluteX(), clock.getAbsoluteY()};
+        int[] notesAt = {notes.getAbsoluteX(), notes.getAbsoluteY(), notes.getWidth(), notes.getHeight()};
+        tap(p, named(pv, "presenterOptionsDone"));
+        assertFalse(pv.isOptionsShown());
+        assertFalse(named(pv, "presenterArranger").isVisible(), "Done leaves the arrangement as it is");
+        assertEquals(clockAt[0], clock.getAbsoluteX(), 2);
+        UserInput.onEdt(() -> p.exit());
+        UserInput.settle();
+
+        Presenting again = rehearse(v);
+        PresenterView pv2 = again.getPresenterView();
+        UserInput.settle();
+        Component clock2 = named(pv2, "presenterClock");
+        Component notes2 = named(pv2, "presenterNotesBox");
+        assertEquals(clockAt[0], clock2.getAbsoluteX(), 3, "the next show has the clock where it was left");
+        assertEquals(clockAt[1], clock2.getAbsoluteY(), 3);
+        assertEquals(notesAt[2], notes2.getWidth(), 3, "and the notes at their size");
+        assertEquals(notesAt[3], notes2.getHeight(), 3);
+
+        press((Button) named(pv2, "presenterCustomize"));
+        press((Button) named(pv2, "presenterOptionsResetLayout"));
+        UserInput.settle();
+        assertTrue(named(pv2, "presenterDivider").getWidth() > 0, "Reset Layout brings back the standard layout");
+        assertTrue(clock2.getAbsoluteY() < named(pv2, "presenterCurrentPane").getAbsoluteY(),
+                "with the clock back in the header");
     }
 
     @Test

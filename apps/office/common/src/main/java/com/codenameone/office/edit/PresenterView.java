@@ -77,6 +77,13 @@ public final class PresenterView extends Container {
     private final TextArea notes = new TextArea();
     private final Container notesBox;
     private final Divider divider = new Divider();
+    private final Arranger arranger = new Arranger();
+    // each arranged element's box while the display is arranged by hand, as
+    // PresenterSettings keeps it; a drag changes these and stores them when it ends
+    private final java.util.Map<String, int[]> rects = new java.util.HashMap<String, int[]>();
+    private boolean arranged;
+    private float clockMm = -1;
+    private Font clockFontCache;
     private final Label clock = label("presenterClock", 4f);
     private final MonoText timer = new MonoText("presenterTimer", 9f);
     private final Label counter = label("presenterCounter", 4f);
@@ -139,14 +146,6 @@ public final class PresenterView extends Container {
 
         currentPane = new Pane("presenterCurrentPane", "Current Slide", current);
         nextPane = new Pane("presenterNextPane", "Next Slide", next);
-        body = new Container(new Split());
-        Style bs = body.getAllStyles();
-        bs.setPaddingUnit(Style.UNIT_TYPE_DIPS);
-        bs.setPadding(2, 3, 3, 3);
-        body.add(currentPane);
-        body.add(divider);
-        body.add(nextPane);
-        body.add(notesBox);
 
         Button smaller = small("presenterNotesSmaller", "A-", () -> notesSize(-1));
         Button bigger = small("presenterNotesBigger", "A+", () -> notesSize(1));
@@ -155,28 +154,45 @@ public final class PresenterView extends Container {
         // Keynote's header: the time of day at the left, the timer large in the middle, the
         // slide counter and the controls at the right. Hidden parts are setHidden too, so
         // they give their room back instead of leaving a gap where they were.
-        Container right = BoxLayout.encloseX(counter, smaller, bigger, customize, keys);
-        Container middle = FlowLayout.encloseCenterMiddle(timer, jump);
-        header = BorderLayout.center(middle).add(BorderLayout.WEST, BoxLayout.encloseYCenter(clock))
-                .add(BorderLayout.EAST, BoxLayout.encloseYCenter(right));
+        // The clock and the timer are elements of the display like the slides: in the
+        // standard layout they sit in the header band (Arrange), and once the display is
+        // arranged by hand each sits in its own box anywhere under the header.
+        Container right = BoxLayout.encloseX(jump, counter, smaller, bigger, customize, keys);
+        header = new Container(new BorderLayout());
+        header.add(BorderLayout.EAST, BoxLayout.encloseYCenter(right));
         header.setName("presenterHeader");
         Style hs = header.getAllStyles();
         hs.setPaddingUnit(Style.UNIT_TYPE_DIPS);
         hs.setPadding(1, 1, 3, 3);
+        body = new Container(new Arrange());
+        body.setName("presenterBody");
+        zero(body);
+        // painted in this order, as PresenterSettings.ARRANGED is: arranged by hand, the
+        // clock and the timer stay over a slide they are moved onto
+        body.add(currentPane);
+        body.add(divider);
+        body.add(nextPane);
+        body.add(notesBox);
+        body.add(clock);
+        body.add(timer);
+        body.add(arranger);
+        arranger.setVisible(false);
+        // over the arranger, so the header's controls stay live while the display is arranged
+        body.add(header);
+        clock.setAlignment(Component.CENTER);
         // the ready strip runs the whole width along the top edge, as Keynote's does
-        Container top = BoxLayout.encloseY(ready, header);
-        zero(top);
         zero(ready);
         Container main = new Container(new BorderLayout());
         zero(main);
-        main.add(BorderLayout.NORTH, top);
+        main.add(BorderLayout.NORTH, ready);
         main.add(BorderLayout.CENTER, body);
         add(main);
         // each overlay is a full-size layer: hidden whole, or the empty layer would take
         // every click meant for the slides under it
-        options = FlowLayout.encloseCenterMiddle(optionsPanel());
+        // the panel stands at the right while the display is arranged, clear of most of what
+        // is being moved; only the panel takes clicks, the rest go to the arranger under it
+        options = BorderLayout.east(BoxLayout.encloseYCenter(optionsPanel()));
         options.setVisible(false);
-        modal(options);
         add(options);
         help = FlowLayout.encloseCenterMiddle(helpSheet());
         help.setVisible(false);
@@ -239,7 +255,14 @@ public final class PresenterView extends Container {
         Container p = new Container(BoxLayout.y());
         p.setName("presenterOptions");
         panelStyle(p);
+        p.getAllStyles().setMarginUnit(Style.UNIT_TYPE_DIPS);
+        p.getAllStyles().setMarginRight(3);
+        modal(p);
         p.add(heading("Customize Presenter Display"));
+        Label hint = label(null, 3f);
+        hint.setText("Drag an item to move it, a corner to resize it");
+        hint.getAllStyles().setFgColor(DIM);
+        p.add(hint);
         String[][] rows = {
             {PresenterSettings.CURRENT, "Current slide"}, {PresenterSettings.NEXT, "Next slide"},
             {PresenterSettings.NOTES, "Presenter notes"}, {PresenterSettings.CLOCK, "Clock"},
@@ -259,6 +282,14 @@ public final class PresenterView extends Container {
                 PresenterSettings.isNextProminent());
         front.addActionListener(e -> {
             PresenterSettings.setNextProminent(front.isSelected());
+            if (arranged) {
+                // arranged by hand, the option trades the two slides' boxes
+                int[] c = rects.get(PresenterSettings.CURRENT);
+                rects.put(PresenterSettings.CURRENT, rects.get(PresenterSettings.NEXT));
+                rects.put(PresenterSettings.NEXT, c);
+                PresenterSettings.setRect(PresenterSettings.CURRENT, rects.get(PresenterSettings.CURRENT));
+                PresenterSettings.setRect(PresenterSettings.NEXT, rects.get(PresenterSettings.NEXT));
+            }
             applySettings();
         });
         p.add(front);
@@ -282,7 +313,8 @@ public final class PresenterView extends Container {
             tick();
         });
         p.add(FlowLayout.encloseIn(less, minutes, more));
-        p.add(FlowLayout.encloseRight(small("presenterOptionsDone", "Done", () -> setOptionsShown(false))));
+        p.add(FlowLayout.encloseRight(small("presenterOptionsResetLayout", "Reset Layout", () -> resetLayout()),
+                small("presenterOptionsDone", "Done", () -> setOptionsShown(false))));
         return p;
     }
 
@@ -345,6 +377,14 @@ public final class PresenterView extends Container {
 
     /// Shows or hides each element as `PresenterSettings` says, and sets the notes size.
     public void applySettings() {
+        arranged = PresenterSettings.isArranged();
+        rects.clear();
+        for (String e : PresenterSettings.ARRANGED) {
+            int[] r = PresenterSettings.getRect(e);
+            if (r != null) {
+                rects.put(e, r);
+            }
+        }
         show(clock, PresenterSettings.isShown(PresenterSettings.CLOCK));
         show(timer, PresenterSettings.isShown(PresenterSettings.TIMER));
         show(counter, PresenterSettings.isShown(PresenterSettings.COUNTER));
@@ -392,7 +432,26 @@ public final class PresenterView extends Container {
     /// - `shown`: true to show it
     public void setOptionsShown(boolean shown) {
         options.setVisible(shown);
+        // while the panel is open the elements can be dragged, as in Keynote's customize mode
+        arranger.setVisible(shown);
+        arranger.drag = null;
+        body.forceRevalidate();
         repaint();
+    }
+
+    /// Back to the standard layout, forgetting where each element was moved.
+    public void resetLayout() {
+        PresenterSettings.clearArrangement();
+        applySettings();
+    }
+
+    /// Whether the display is arranged by hand rather than in the standard layout.
+    ///
+    /// #### Returns
+    ///
+    /// true when each element sits in its own box
+    public boolean isArranged() {
+        return arranged;
     }
 
     /// Whether the Customize panel shows.
@@ -431,7 +490,7 @@ public final class PresenterView extends Container {
     public void setJump(String digits) {
         show(jump, digits != null);
         jump.setText(digits == null ? " " : "Go to slide " + digits);
-        header.revalidateLater();
+        body.revalidateLater();
     }
 
     /// Starts the timer again from zero, as `R` does.
@@ -532,7 +591,7 @@ public final class PresenterView extends Container {
             timer.getAllStyles().setFgColor(TEXT);
             timer.repaint();
         }
-        header.revalidateLater();
+        body.revalidateLater();
     }
 
     private static String duration(long secs) {
@@ -586,16 +645,56 @@ public final class PresenterView extends Container {
         audience.removeSlideListener(slideListener);
     }
 
-    // ------------------------------------------------------------- the parts
-
-    // the large slide, the divider, and the side column of the small slide over the notes
-    private final class Split extends Layout {
+    // The header band, then the elements under it: in the standard layout the large slide,
+    // the divider, and the side column of the small slide over the notes, with the clock
+    // and the timer in the band; arranged by hand, each element in its own box.
+    private final class Arrange extends Layout {
         @Override
         public void layoutContainer(Container parent) {
-            int x0 = parent.getStyle().getPaddingLeftNoRTL();
-            int y0 = parent.getStyle().getPaddingTop();
-            int w = parent.getLayoutWidth() - x0 - parent.getStyle().getPaddingRightNoRTL();
-            int h = parent.getLayoutHeight() - y0 - parent.getStyle().getPaddingBottom();
+            int pw = parent.getLayoutWidth();
+            int ph = parent.getLayoutHeight();
+            boolean clockOn = PresenterSettings.isShown(PresenterSettings.CLOCK);
+            boolean timerOn = PresenterSettings.isShown(PresenterSettings.TIMER);
+            int band = header.getPreferredH();
+            if (!arranged) {
+                clock.getAllStyles().setFont(clockFont(-1, -1));
+                timer.setFontPixels(-1, -1);
+                band = Math.max(band, Math.max(clockOn ? clock.getPreferredH() : 0,
+                        timerOn ? timer.getPreferredH() : 0));
+            }
+            place(header, true, 0, 0, pw, band);
+            int[] area = area(pw, ph, band);
+            // the whole body, so the clock and the timer in the header band can be taken too
+            place(arranger, arranger.isVisible(), 0, 0, pw, ph);
+            if (arranged) {
+                place(divider, false, 0, 0, 0, 0);
+                for (String e : PresenterSettings.ARRANGED) {
+                    Component c = element(e);
+                    int[] r = rects.get(e);
+                    boolean on = PresenterSettings.isShown(e) && r != null;
+                    int[] px = on ? toPixels(r, area) : new int[4];
+                    if (c == clock && on) { //NOPMD CompareObjectsWithEquals - which element this is
+                        clock.getAllStyles().setFont(clockFont(px[2], px[3]));
+                    } else if (c == timer && on) { //NOPMD CompareObjectsWithEquals - which element this is
+                        timer.setFontPixels(px[2], px[3]);
+                    }
+                    place(c, on, px[0], px[1], px[2], px[3]);
+                }
+                return;
+            }
+            int hpad = Display.getInstance().convertToPixels(3);
+            int cx = hpad;
+            int cw = clockOn ? clock.getPreferredW() : 0;
+            int chh = clockOn ? clock.getPreferredH() : 0;
+            place(clock, clockOn, cx, (band - chh) / 2, cw, chh);
+            int tw = timerOn ? timer.getPreferredW() : 0;
+            int th = timerOn ? timer.getPreferredH() : 0;
+            place(timer, timerOn, (pw - tw) / 2, (band - th) / 2, tw, th);
+            standard(area[0], area[1], area[2], area[3]);
+        }
+
+        // the large slide, the divider, and the side column of the small slide over the notes
+        private void standard(int x0, int y0, int w, int h) {
             boolean nextFront = PresenterSettings.isNextProminent();
             Component big = nextFront ? nextPane : currentPane;
             Component smallSlide = nextFront ? currentPane : nextPane;
@@ -646,12 +745,99 @@ public final class PresenterView extends Container {
             return new Dimension(Display.getInstance().convertToPixels(120),
                     Display.getInstance().convertToPixels(70));
         }
+
+        // the arranger lies over the elements and the header over it
+        @Override
+        public boolean isOverlapSupported() {
+            return true;
+        }
     }
 
-    /// The divider's position follows a drag, in thousandths of the body's width.
+    // the area under the header band the elements are laid out in: x, y, width, height
+    private static int[] area(int pw, int ph, int band) {
+        Display d = Display.getInstance();
+        int l = d.convertToPixels(3);
+        int t = band + d.convertToPixels(2);
+        return new int[] {l, t, Math.max(1, pw - 2 * l), Math.max(1, ph - t - d.convertToPixels(3))};
+    }
+
+    // a box in thousandths of the area, in pixels of the body
+    private static int[] toPixels(int[] r, int[] area) {
+        return new int[] {area[0] + r[0] * area[2] / 1000, area[1] + r[1] * area[3] / 1000,
+            r[2] * area[2] / 1000, r[3] * area[3] / 1000};
+    }
+
+    private Component element(String key) {
+        if (PresenterSettings.CURRENT.equals(key)) {
+            return currentPane;
+        }
+        if (PresenterSettings.NEXT.equals(key)) {
+            return nextPane;
+        }
+        if (PresenterSettings.NOTES.equals(key)) {
+            return notesBox;
+        }
+        return PresenterSettings.CLOCK.equals(key) ? clock : timer;
+    }
+
+    // the clock's font: the standard size for -1, else sized to fill a box of that size
+    private Font clockFont(int boxWidth, int boxHeight) {
+        float mm = boxHeight < 0 ? 4f : fit(Font.NATIVE_MAIN_REGULAR, "12:00 PM", boxWidth * 0.9f,
+                boxHeight * 0.55f);
+        if (clockMm != mm) {
+            clockMm = mm;
+            clockFontCache = Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, mm);
+        }
+        return clockFontCache;
+    }
+
+    // the size in millimetres at which `sample` is `height` pixels high and no wider than
+    // `width`, in whole tenths so a box a pixel larger does not make a new font
+    static float fit(String face, String sample, float width, float height) {
+        float ppm = pixelsPerMm();
+        float mm = Math.max(2f, height / ppm);
+        float w = Font.createTrueTypeFont(face, mm).stringWidth(sample);
+        if (w > width && w > 0) {
+            mm = Math.max(2f, mm * width / w);
+        }
+        return Math.round(mm * 10) / 10f;
+    }
+
+    private static float pixelsPerMm() {
+        return Math.max(1, Display.getInstance().convertToPixels(100)) / 100f;
+    }
+
+    /// Takes the display out of the standard layout: every element keeps the box it has on
+    /// screen now, so the first drag moves only what is dragged.
+    void arrange() {
+        if (arranged) {
+            return;
+        }
+        int[] area = area(body.getLayoutWidth(), body.getLayoutHeight(), header.getPreferredH());
+        // where the standard layout puts each element; a hidden one gets the box it would have
+        String[] keys = PresenterSettings.ARRANGED;
+        int[][] fallback = {{0, 0, 600, 1000}, {630, 0, 370, 450}, {630, 480, 370, 520},
+            {0, 0, 160, 70}, {420, 0, 160, 90}};
+        for (int i = 0; i < keys.length; i++) {
+            Component c = element(keys[i]);
+            int[] r;
+            if (c.getWidth() > 0 && c.getHeight() > 0) {
+                r = new int[] {(c.getX() - area[0]) * 1000 / area[2], (c.getY() - area[1]) * 1000 / area[3],
+                    c.getWidth() * 1000 / area[2], c.getHeight() * 1000 / area[3]};
+            } else {
+                r = fallback[i];
+            }
+            r = PresenterSettings.clampRect(r);
+            rects.put(keys[i], r);
+            PresenterSettings.setRect(keys[i], r);
+        }
+        arranged = true;
+        body.forceRevalidate();
+    }
+
     void dragDividerTo(int absoluteX) {
-        int w = Math.max(1, body.getWidth());
-        PresenterSettings.setDivider((absoluteX - body.getAbsoluteX()) * 1000 / w);
+        int[] area = area(body.getLayoutWidth(), body.getLayoutHeight(), header.getPreferredH());
+        PresenterSettings.setDivider((absoluteX - body.getAbsoluteX() - area[0]) * 1000 / area[2]);
         body.forceRevalidate();
         repaint();
     }
@@ -685,6 +871,164 @@ public final class PresenterView extends Container {
         @Override
         protected Dimension calcPreferredSize() {
             return new Dimension(Display.getInstance().convertToPixels(2), 1);
+        }
+    }
+
+    // Keynote's customize mode: a frame round each element shown, dragged by its middle to
+    // move it and by a corner to resize it. It lies over the elements while the Customize
+    // panel is open and takes every click there, so nothing under it advances the show.
+    private final class Arranger extends Component {
+        private static final int ACCENT = 0x3d8bfd;
+        // the element being dragged, the corner (0-3, or -1 for a move), and where it began
+        String drag;
+        private int corner;
+        private int startX;
+        private int startY;
+        private int[] startRect;
+
+        Arranger() {
+            setName("presenterArranger");
+            setFocusable(false);
+            setGrabsPointerEvents(true);
+            zero(this);
+            getAllStyles().setBgTransparency(0);
+        }
+
+        private int[] areaPixels() {
+            return area(body.getLayoutWidth(), body.getLayoutHeight(), header.getPreferredH());
+        }
+
+        // an element's box in body pixels: its own bounds, as laid out now
+        private int[] bounds(String key) {
+            Component c = element(key);
+            return new int[] {c.getX(), c.getY(), c.getWidth(), c.getHeight()};
+        }
+
+        private int handle() {
+            return Math.max(6, Display.getInstance().convertToPixels(2.5f));
+        }
+
+        @Override
+        public void pointerPressed(int x, int y) {
+            int bx = x - body.getAbsoluteX();
+            int by = y - body.getAbsoluteY();
+            drag = null;
+            String[] keys = PresenterSettings.ARRANGED;
+            int hs = handle();
+            // the corners first, the top element first, then the middle of a box
+            for (int pass = 0; pass < 2 && drag == null; pass++) {
+                for (int i = keys.length - 1; i >= 0 && drag == null; i--) {
+                    if (!PresenterSettings.isShown(keys[i])) {
+                        continue;
+                    }
+                    int[] b = bounds(keys[i]);
+                    if (b[2] <= 0 || b[3] <= 0) {
+                        continue;
+                    }
+                    if (pass == 0) {
+                        for (int k = 0; k < 4; k++) {
+                            int cx = b[0] + (k == 1 || k == 2 ? b[2] : 0);
+                            int cy = b[1] + (k >= 2 ? b[3] : 0);
+                            if (Math.abs(bx - cx) <= hs && Math.abs(by - cy) <= hs) {
+                                drag = keys[i];
+                                corner = k;
+                                break;
+                            }
+                        }
+                    } else if (bx >= b[0] && bx < b[0] + b[2] && by >= b[1] && by < b[1] + b[3]) {
+                        drag = keys[i];
+                        corner = -1;
+                    }
+                }
+            }
+            if (drag != null) {
+                arrange();
+                startX = x;
+                startY = y;
+                startRect = rects.get(drag).clone();
+            }
+            repaint();
+        }
+
+        @Override
+        public void pointerDragged(int x, int y) {
+            if (drag == null) {
+                return;
+            }
+            int[] a = areaPixels();
+            int dx = (x - startX) * 1000 / a[2];
+            int dy = (y - startY) * 1000 / a[3];
+            int[] r = startRect.clone();
+            int min = PresenterSettings.MIN_SIDE;
+            if (corner < 0) {
+                r[0] += dx;
+                r[1] += dy;
+            } else {
+                // the corner moves, the opposite one stays where it is
+                if (corner == 0 || corner == 3) {
+                    int right = r[0] + r[2];
+                    r[0] = Math.max(0, Math.min(right - min, r[0] + dx));
+                    r[2] = right - r[0];
+                } else {
+                    r[2] = Math.max(min, Math.min(1000 - r[0], r[2] + dx));
+                }
+                if (corner <= 1) {
+                    int bottom = r[1] + r[3];
+                    r[1] = Math.max(0, Math.min(bottom - min, r[1] + dy));
+                    r[3] = bottom - r[1];
+                } else {
+                    r[3] = Math.max(min, Math.min(1000 - r[1], r[3] + dy));
+                }
+            }
+            rects.put(drag, PresenterSettings.clampRect(r));
+            body.forceRevalidate();
+            PresenterView.this.repaint();
+        }
+
+        @Override
+        public void pointerReleased(int x, int y) {
+            if (drag == null) {
+                return;
+            }
+            pointerDragged(x, y);
+            PresenterSettings.setRect(drag, rects.get(drag));
+            drag = null;
+            PresenterView.this.repaint();
+        }
+
+        @Override
+        public void paint(Graphics g) {
+            int hs = handle();
+            g.setAntiAliased(true);
+            for (String key : PresenterSettings.ARRANGED) {
+                if (!PresenterSettings.isShown(key)) {
+                    continue;
+                }
+                int[] b = bounds(key);
+                if (b[2] <= 0 || b[3] <= 0) {
+                    continue;
+                }
+                boolean active = key.equals(drag);
+                g.setColor(ACCENT);
+                g.setAlpha(active ? 60 : 28);
+                g.fillRect(b[0], b[1], b[2], b[3]);
+                g.setAlpha(255);
+                g.drawRect(b[0], b[1], b[2] - 1, b[3] - 1);
+                g.drawRect(b[0] + 1, b[1] + 1, b[2] - 3, b[3] - 3);
+                for (int k = 0; k < 4; k++) {
+                    int cx = b[0] + (k == 1 || k == 2 ? b[2] : 0);
+                    int cy = b[1] + (k >= 2 ? b[3] : 0);
+                    g.setColor(0xffffff);
+                    g.fillRect(cx - hs / 2, cy - hs / 2, hs, hs);
+                    g.setColor(ACCENT);
+                    g.drawRect(cx - hs / 2, cy - hs / 2, hs - 1, hs - 1);
+                }
+            }
+        }
+
+        @Override
+        protected Dimension calcPreferredSize() {
+            return new Dimension(1, 1);
         }
     }
 
@@ -815,11 +1159,15 @@ public final class PresenterView extends Container {
     // digits in equal cells, so the timer does not jitter as they change
     private static final class MonoText extends Component {
         private String text = " ";
-        private final Font font;
+        private final float baseMm;
+        private Font font;
+        private float fontMm;
 
         MonoText(String name, float mm) {
             setName(name);
             setFocusable(false);
+            baseMm = mm;
+            fontMm = mm;
             font = Font.createTrueTypeFont(Font.NATIVE_MAIN_LIGHT, mm);
             getAllStyles().setFgColor(TEXT);
             getAllStyles().setBgTransparency(0);
@@ -829,6 +1177,17 @@ public final class PresenterView extends Container {
 
         String getText() {
             return text;
+        }
+
+        // the standard size for -1, else a size that fills a box of that size
+        void setFontPixels(int boxWidth, int boxHeight) {
+            float mm = boxHeight < 0 ? baseMm : fit(Font.NATIVE_MAIN_LIGHT, text.length() > 5 ? text : "00:00",
+                    boxWidth * 0.9f, boxHeight * 0.6f);
+            if (mm != fontMm) {
+                fontMm = mm;
+                font = Font.createTrueTypeFont(Font.NATIVE_MAIN_LIGHT, mm);
+                setShouldCalcPreferredSize(true);
+            }
         }
 
         void setText(String t) {
@@ -867,7 +1226,12 @@ public final class PresenterView extends Container {
             g.setFont(font);
             g.setColor(getStyle().getFgColor());
             int cell = cell();
-            int x = getX() + getStyle().getPaddingLeftNoRTL();
+            int tw = 0;
+            for (int i = 0; i < text.length(); i++) {
+                tw += width(text.charAt(i), cell);
+            }
+            // centred in a box arranged larger than the text
+            int x = getX() + Math.max(getStyle().getPaddingLeftNoRTL(), (getWidth() - tw) / 2);
             int y = getY() + (getHeight() - font.getHeight()) / 2;
             for (int i = 0; i < text.length(); i++) {
                 char ch = text.charAt(i);
