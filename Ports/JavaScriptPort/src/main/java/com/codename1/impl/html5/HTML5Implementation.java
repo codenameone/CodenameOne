@@ -3633,6 +3633,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
                     @Override
                     public void keyReleased(int code) {
+                        if (editorConsumedEnter && (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13)) {
+                            editorConsumedEnter = false;
+                            return;
+                        }
                         HTML5Implementation.this.keyReleased(code);
                     }
 
@@ -3750,7 +3754,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                     */
                                     case 10 :
                                     case 13 : { // enter /new line
-                                        // Let's just let editString handle this for now.
+                                        // Enter never opens an editor. On the worker runtime the
+                                        // editor's own keydown cannot stop this event in time, so
+                                        // the Enter that finished an edit (and fired done, which
+                                        // may close the field's dialog) arrived here as well and
+                                        // reopened the field -- left on the page as a stray input
+                                        // once its dialog was gone.
+                                        return;
                                     }
                                 }
                                 
@@ -7086,6 +7096,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private HTMLInputElement textField, textArea;
     private boolean isEditingSingleLine;
     private boolean doneEventFired;
+
+    // An Enter the legacy editor's keydown handled (it ends the edit and fires done). Its keyup
+    // still reaches the window listener -- on the worker runtime the editor cannot stop the
+    // event in time -- and TextArea.keyReleased read that Enter as a click on the focused field
+    // and reopened its editor, after done had already closed the field's dialog. The window
+    // keyup listener drops that one keyup.
+    private boolean editorConsumedEnter;
     private boolean tabNext, tabPrev;
     
     private int vkbHeight;
@@ -7987,6 +8004,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                 if (isEditingSingleLine || hasDoneListener || kevt.getKeyCode() == 9 || kevt.getKeyCode() == 11) {
                                     evt.preventDefault();
                                     evt.stopPropagation();
+                                    if (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13) {
+                                        editorConsumedEnter = true;
+                                    }
                                     nativeCallSerially(new Runnable() {
                                         public void run() {
                                             lastCharCode = 0;
