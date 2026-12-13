@@ -29,6 +29,7 @@ import java.util.Map;
 
 /// A Compact Font Format font (`FontFile3`, or the `CFF ` table of an
 /// OpenType font): name-keyed or CID-keyed, with Type 2 charstrings.
+@com.codename1.impl.SharedWithBackend
 public final class CffFont {
     private static final String STANDARD_STRINGS =
             ".notdef space exclam quotedbl numbersign dollar percent ampersand quoteright parenleft " +
@@ -87,6 +88,7 @@ public final class CffFont {
     private int[] encoding;
     private double[] fontMatrix = {0.001, 0, 0, 0.001, 0, 0};
     private String[] strings;
+    private int[] gidToCid;
 
     /// Parses a bare CFF font, or the `CFF ` table of an OpenType font.
     public CffFont(byte[] data) throws java.io.IOException {
@@ -146,6 +148,9 @@ public final class CffFont {
         }
         double[] csetOff = top.get(Integer.valueOf(15));
         int[] charset = readCharset(csetOff == null ? 0 : (int) csetOff[0], nGlyphs);
+        if (cid) {
+            gidToCid = charset;
+        }
         for (int g = 0; g < nGlyphs; g++) {
             if (cid) {
                 cidToGid.put(Integer.valueOf(charset[g]), Integer.valueOf(g));
@@ -223,6 +228,12 @@ public final class CffFont {
         }
         Integer g = cidToGid.get(Integer.valueOf(cidValue));
         return g == null ? -1 : g.intValue();
+    }
+
+    /// The CID of glyph `g` in a CID-keyed font, the glyph id itself in a name-keyed one: the
+    /// code a PDF CIDFontType0 names the glyph by.
+    public int cidForGlyph(int g) {
+        return gidToCid == null || g < 0 || g >= gidToCid.length ? g : gidToCid[g];
     }
 
     /// The glyph of single-byte `code` under the font's built-in

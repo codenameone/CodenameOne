@@ -33,17 +33,21 @@ import java.util.Map;
 
 /// A TrueType font embedded as a subset: Type0 with Identity-H encoding over
 /// a CIDFontType2 whose CIDs are the original glyph ids, plus a ToUnicode
-/// map so text can be searched and copied.
+/// map so text can be searched and copied. An OpenType font with CFF outlines
+/// is embedded whole instead, as a CIDFontType0 over a FontFile3 /OpenType
+/// program, its CIDs those of the CFF charset.
 ///
 /// The subset keeps every glyph id where it was and empties the outlines of
 /// the glyphs nobody used, which keeps `cmap`-free embedding valid without
 /// renumbering composite references.
 @com.codename1.impl.SharedWithBackend
 public final class TrueTypeFont extends PdfFont {
-    private static final String[] KEPT_TABLES = {"cvt ", "fpgm", "glyf", "head", "hhea", "hmtx", "loca",
+    private static final String[] KEPT_TABLES = {"CFF ", "cvt ", "fpgm", "glyf", "head", "hhea", "hmtx", "loca",
         "maxp", "prep"};
 
     private final byte[] data;
+    // the outlines of an OpenType font with CFF outlines (.otf, Noto CJK), null for glyf ones
+    private CffFont cff;
     private final Map<String, int[]> tables = new HashMap<String, int[]>();
     private String name = "Font";
     private int unitsPerEm = 1000;
@@ -81,10 +85,8 @@ public final class TrueTypeFont extends PdfFont {
             }
             version = u32(dir);
         }
-        if (version == 0x4f54544f) {
-            throw new IOException("CFF-based OpenType fonts are not supported; use a TrueType font");
-        }
-        if (version != 0x00010000 && version != 0x74727565) {
+        boolean otf = version == 0x4f54544f;
+        if (!otf && version != 0x00010000 && version != 0x74727565) {
             throw new IOException("Not a TrueType font");
         }
         int count = u16(dir + 4);
@@ -100,10 +102,19 @@ public final class TrueTypeFont extends PdfFont {
             tables.put(tag, new int[] {off, len});
         }
         for (int i = 0; i < 7; i++) {
-            String t = new String[] {"head", "hhea", "maxp", "hmtx", "loca", "glyf", "cmap"}[i];
+            String t = new String[] {"head", "hhea", "maxp", "hmtx", "cmap",
+                otf ? "CFF " : "loca", otf ? "CFF " : "glyf"}[i];
             if (!tables.containsKey(t)) {
                 throw new IOException("TrueType font has no " + t + " table");
             }
+        }
+        if (otf) {
+            // CFF outlines are embedded whole (FontFile3 /OpenType): the charstrings and their
+            // subroutines are not cut down, which is larger but always draws what was set
+            int[] r = tables.get("CFF ");
+            byte[] table = new byte[r[1]];
+            System.arraycopy(data, r[0], table, 0, r[1]);
+            cff = new CffFont(table);
         }
         int head = table("head");
         unitsPerEm = u16(head + 18);
@@ -482,7 +493,7 @@ public final class TrueTypeFont extends PdfFont {
     /// The bytes of the glyph's `glyf` entry, offset and length, or null
     /// for an empty glyph.
     public int[] glyphRange(int g) {
-        if (g < 0 || g >= numGlyphs) {
+        if (cff != null || g < 0 || g >= numGlyphs) {
             return null;
         }
         int loca = table("loca");
@@ -531,7 +542,7 @@ public final class TrueTypeFont extends PdfFont {
                 if (!unicode.containsKey(key)) {
                     unicode.put(key, sh.text[i]);
                 }
-                hex4(hex, g);
+                hex4(hex, code(g));
             }
             hex.append('>');
             content.append(hex);
@@ -552,14 +563,15 @@ public final class TrueTypeFont extends PdfFont {
             writer.object(objectNumber, sb.toString());
 
             sb.setLength(0);
-            sb.append("<</Type /Font /Subtype /CIDFontType2 /BaseFont ");
+            sb.append("<</Type /Font /Subtype ").append(cff == null ? "/CIDFontType2" : "/CIDFontType0")
+                    .append(" /BaseFont ");
             PdfFormat.name(sb, tagName);
             sb.append(" /CIDSystemInfo <</Registry (Adobe) /Ordering (Identity) /Supplement 0>> /FontDescriptor ")
-                    .append(desc).append(" 0 R /CIDToGIDMap /Identity /DW ").append(scale(advance(0)))
-                    .append(" /W [");
+                    .append(desc).append(cff == null ? " 0 R /CIDToGIDMap /Identity /DW " : " 0 R /DW ")
+                    .append(scale(advance(0))).append(" /W [");
             int[] used = usedGlyphs();
             for (int i = 0; i < used.length; i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
-                sb.append(used[i]).append(" [").append(scale(advance(used[i]))).append("] ");
+                sb.append(code(used[i])).append(" [").append(scale(advance(used[i]))).append("] ");
             }
             sb.append("]>>");
             writer.object(cid, sb.toString());
@@ -572,11 +584,12 @@ public final class TrueTypeFont extends PdfFont {
                     .append(scale(bbox[1])).append(' ').append(scale(bbox[2])).append(' ').append(scale(bbox[3]))
                     .append("] /ItalicAngle ").append(italicAngle).append(" /Ascent ").append(scale(ascender))
                     .append(" /Descent ").append(scale(descender)).append(" /CapHeight ").append(scale(capHeight))
-                    .append(" /StemV 80 /FontFile2 ").append(file).append(" 0 R>>");
+                    .append(cff == null ? " /StemV 80 /FontFile2 " : " /StemV 80 /FontFile3 ").append(file)
+                    .append(" 0 R>>");
             writer.object(desc, sb.toString());
 
             byte[] subset = subset(used);
-            writer.stream(file, "/Length1 " + subset.length, subset, true);
+            writer.stream(file, cff == null ? "/Length1 " + subset.length : "/Subtype /OpenType", subset, true);
             writer.stream(toUnicode, "", toUnicodeCMap(used), true);
         }
 
@@ -635,7 +648,7 @@ public final class TrueTypeFont extends PdfFont {
                 sb.append(n).append(" beginbfchar\n");
                 for (int i = start; i < start + n; i++) {
                     sb.append('<');
-                    hex4(sb, used[i]);
+                    hex4(sb, code(used[i]));
                     sb.append("> <");
                     // UTF-16, the letters the glyph stands for in reading
                     // order (a ligature maps to all of its letters).
@@ -653,6 +666,12 @@ public final class TrueTypeFont extends PdfFont {
             sb.append("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
             return PdfFormat.ascii(sb.toString());
         }
+    }
+
+    // the code content streams name glyph `g` by: its id for glyf outlines (CIDToGIDMap
+    // Identity), its CID for a CID-keyed CFF, whose charset maps CIDs to glyphs
+    private int code(int g) {
+        return cff == null ? g : cff.cidForGlyph(g);
     }
 
     private int scale(int units) {
@@ -767,7 +786,7 @@ public final class TrueTypeFont extends PdfFont {
         int offset = 12 + count * 16;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] dir = new byte[offset];
-        put32(dir, 0, 0x00010000);
+        put32(dir, 0, cff == null ? 0x00010000 : 0x4f54544f);
         put16(dir, 4, count);
         put16(dir, 6, searchRange);
         put16(dir, 8, entrySelector);

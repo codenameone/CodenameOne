@@ -40,8 +40,8 @@ import java.util.List;
 /// and handed to [PdfMeasurer#setFallbackFonts(List)], which every exporter -- Docs, Sheets,
 /// Slides, print -- consults. Only the glyphs a document uses are embedded, as a subset.
 ///
-/// A font whose outlines are CFF (most `.otf`, Noto CJK) cannot be embedded by the PDF writer
-/// and is skipped for the next candidate.
+/// A font whose outlines are CFF (most `.otf`, Noto CJK) is embedded whole rather than as a
+/// subset, so the narrower TrueType candidates come first.
 public final class PdfFonts {
     // one group per script, tried in order, the first that loads wins; narrow fonts first so
     // a Hebrew word is not set in a 20 MB pan-Unicode face when a small Hebrew one exists
@@ -83,7 +83,10 @@ public final class PdfFonts {
             "C:/Windows/Fonts/msyh.ttc",
             "C:/Windows/Fonts/simsun.ttc",
             "C:/Windows/Fonts/msgothic.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
             "/system/fonts/DroidSansFallback.ttf",
+            "/system/fonts/NotoSansCJK-Regular.ttc",
             "/system/fonts/NotoSansSC-Regular.otf",
         },
     };
@@ -144,7 +147,8 @@ public final class PdfFonts {
                 in.close();
             }
         } catch (IOException e) {
-            // a CFF font, a collection face it cannot read, or a file it may not open
+            // a collection face it cannot read, a font that forbids embedding, or a file it
+            // may not open
             Log.p("PDF fallback font skipped " + path + ": " + e.getMessage());
             return null;
         } catch (RuntimeException e) {

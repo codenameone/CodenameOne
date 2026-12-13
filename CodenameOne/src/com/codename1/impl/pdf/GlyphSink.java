@@ -24,6 +24,7 @@ package com.codename1.impl.pdf;
 
 /// Receives a glyph outline in glyph space: the font's units divided by
 /// its units per em, so that 1.0 is the font size.
+@com.codename1.impl.SharedWithBackend
 public interface GlyphSink {
     /// Starts a contour at `(x, y)`.
     void moveTo(double x, double y);
