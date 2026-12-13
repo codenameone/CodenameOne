@@ -35,6 +35,7 @@ import com.codename1.wordprocessing.LayoutItem;
 import com.codename1.wordprocessing.Measurer;
 import com.codename1.wordprocessing.PdfExport;
 import com.codename1.wordprocessing.PdfMeasurer;
+import com.codename1.wordprocessing.ScreenMeasurer;
 import com.codename1.wordprocessing.Picture;
 import com.codename1.wordprocessing.TextStyle;
 import java.io.ByteArrayOutputStream;
@@ -88,6 +89,7 @@ public final class SlidePdfExport {
     public static PdfDocument toPdf(Presentation p, Options o) {
         PdfDocument pdf = new PdfDocument();
         PdfMeasurer fonts = new PdfMeasurer();
+        Measurer layout = layoutMeasurer();
         Map<String, PdfImage> images = new HashMap<String, PdfImage>();
         float notesH = o.notes ? p.height * 0.6f : 0;
         int number = 0;
@@ -102,7 +104,7 @@ public final class SlidePdfExport {
                 PdfCanvas c = page.getCanvas();
                 Map<String, SlideRenderer.ElementState> states = o.buildStages
                         ? SlideAnimation.states(s, step, Long.MAX_VALUE / 4) : null;
-                SlideRenderer.paintSlide(new Painter(page, c, fonts, images, o.imageQuality), p, s, states);
+                SlideRenderer.paintSlide(new Painter(page, c, fonts, layout, images, o.imageQuality), p, s, states);
                 footer(c, p, o, number);
                 if (o.notes) {
                     notes(c, p, s, notesH);
@@ -154,6 +156,16 @@ public final class SlidePdfExport {
             c.drawText(line, margin, y);
             y += size * 1.3f;
         }
+    }
+
+    // The measurer a slide's text is laid out with in the PDF: the screen's own, so every
+    // line break, baseline and run lands where the slide shows it and a shape drawn round
+    // a line marks the same line on paper. The PDF's standard fonts then only draw the
+    // glyphs. Laid out with their own metrics, a code listing in Menlo drifted a little
+    // more each line (Menlo's line is 1.16 of its size on screen, the PDF's 1.2), about
+    // 10 pixels by the box that marked one of its lines.
+    static Measurer layoutMeasurer() {
+        return new ScreenMeasurer();
     }
 
     // lines no wider than `width`, broken at spaces and at the text's own line breaks
@@ -286,23 +298,26 @@ public final class SlidePdfExport {
         private final PdfPage page;
         private final PdfCanvas c;
         private final PdfMeasurer fonts;
+        private final Measurer layout;
         private final Map<String, PdfImage> images;
         private final float quality;
         private final float[] alphas = new float[64];
         private int depth;
         private float alpha = 1;
 
-        Painter(PdfPage page, PdfCanvas c, PdfMeasurer fonts, Map<String, PdfImage> images, float quality) {
+        Painter(PdfPage page, PdfCanvas c, PdfMeasurer fonts, Measurer layout,
+                Map<String, PdfImage> images, float quality) {
             this.page = page;
             this.c = c;
             this.fonts = fonts;
+            this.layout = layout;
             this.images = images;
             this.quality = quality;
         }
 
         @Override
         public Measurer measurer() {
-            return fonts;
+            return layout;
         }
 
         @Override

@@ -335,7 +335,7 @@ public final class SlideMovieExport {
         try {
             // m4a/AAC and the other compressed formats: the platform's decoder
             reader = io.openReader(new ByteArrayInputStream(data), mime == null ? "audio/mp4" : mime);
-            AudioBuffer b = reader == null ? null : reader.readAudio();
+            AudioBuffer b = reader.readAudio();
             if (b == null || b.getSize() <= 0 || b.getSampleRate() <= 0 || b.getNumChannels() <= 0) {
                 return null;
             }
