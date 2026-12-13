@@ -57,6 +57,7 @@ import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
 import com.codenameone.office.ui.ChoiceButton;
+import com.codenameone.office.ui.InspectorPane;
 import com.codenameone.office.ui.ReorderList;
 import com.codenameone.office.ui.Shell;
 
@@ -68,7 +69,8 @@ import java.util.List;
 /// is selected, a text box's style, text and arrangement, a picture's crop, and the builds of
 /// whatever is selected. Every control writes through the deck's model, so each change is a
 /// step of its undo, and every control reads the model back after any change, undo included.
-final class DeckInspector extends Container {
+/// The pane, its tabs, sections and rows are the suite's shared [InspectorPane].
+final class DeckInspector extends InspectorPane {
     static final String FORMAT = "Format";
     static final String ANIMATE = "Animate";
     static final String DOCUMENT = "Document";
@@ -83,55 +85,20 @@ final class DeckInspector extends Container {
     static final String ACTION = "Action";
     static final String BUILD_OUT = "Build Out";
 
-    // which pane was open ("" for none) and how wide, across documents and launches
-    private static final String PREF_PANE = "office.deck.inspector";
-    private static final String PREF_WIDTH = "office.deck.inspectorWidth";
-    // whether each disclosure group is open, by tab and section title
-    private static final String PREF_SECTION = "office.deck.inspectorSection.";
-
     private static final String[] PANES = {FORMAT, ANIMATE, DOCUMENT};
     private static final char[] PANE_ICONS = {FontImage.MATERIAL_BRUSH, FontImage.MATERIAL_ANIMATION,
         FontImage.MATERIAL_DESCRIPTION};
+    private static final String[] PANE_IDS = {"view.format", "view.animate", "view.document"};
 
     private final SlideView view;
     private final PresentationModel model;
     private CommandSet set;
-    // the dock the shell places beside the slide; this panel is in it only while open, since a
-    // hidden component in a border layout still takes its preferred width
-    private final Container slot = new Container(new BorderLayout());
-    // Keynote's header: one segmented control of the open pane's tabs (Style | Text | Arrange
-    // in Format). Which pane is open is the tool bar's Format, Animate and Document buttons'
-    // alone; a second row of those three here was the same choice twice.
-    private final Container tabStrip = new Container(new GridLayout(1, 1), "Segmented");
-    private final Container body = new Container(BoxLayout.y());
-    // the disclosure group the rows go into, or null before the pane's first section
-    private Container group;
-
-    private String pane;
-    private String tab;
-    // the tab the controls on screen were built for
-    private String builtTab;
-    // the tab asked for by name, kept until the selection offers it
-    private String wantTab;
-    private String shownKey;
-    // what puts the model's current values into the controls on screen
-    private final List<Runnable> syncs = new ArrayList<Runnable>();
-    private boolean syncing;
-    private int width;
 
     private DeckInspector(SlideView view, PresentationModel model) {
-        super(new BorderLayout(), "SidePanel");
+        super("deck", PANES, PANE_ICONS, PANE_IDS);
         this.view = view;
         this.model = model;
-        setName("deck.inspector");
-        slot.setName("deck.inspectorDock");
-        body.setScrollableY(true);
-        body.setName("inspector.body");
-        tabStrip.setName("inspector.tabs");
-        add(BorderLayout.NORTH, tabStrip);
-        add(BorderLayout.CENTER, body);
-        add(BorderLayout.WEST, grip());
-        width = Preferences.get(PREF_WIDTH, Shell.mm(70));
+        setPalette(DeckCommands.colorNames(), DocHome.COLORS);
         view.addSelectionListener(e -> refresh());
         model.addPresentationListener((m, before, after) -> refresh());
     }
@@ -151,118 +118,12 @@ final class DeckInspector extends Container {
     static DeckInspector register(CommandSet set, SlideView view, PresentationModel model) {
         final DeckInspector in = new DeckInspector(view, model);
         in.set = set;
-        for (int i = 0; i < PANES.length; i++) {
-            final String p = PANES[i];
-            set.add(new OfficeCommand(paneCommand(p), "View", "Inspector", p, PANE_ICONS[i], a -> in.toggle(p))
-                    .on(() -> p.equals(in.pane)).keywords("inspector sidebar properties"));
-        }
+        in.register(set);
         return in;
     }
 
     static String paneCommand(String p) {
         return "view." + (FORMAT.equals(p) ? "format" : ANIMATE.equals(p) ? "animate" : "document");
-    }
-
-    /// The dock to place beside the slide; it holds the inspector while a pane is open.
-    ///
-    /// #### Returns
-    ///
-    /// the dock
-    Component getDock() {
-        return slot;
-    }
-
-    /// Opens the pane that was open last time, if any.
-    void restore() {
-        String p = Preferences.get(PREF_PANE, "");
-        for (String k : PANES) {
-            if (k.equals(p)) {
-                show(k, null);
-            }
-        }
-    }
-
-    /// The pane showing, or null when closed.
-    ///
-    /// #### Returns
-    ///
-    /// the pane
-    String getPane() {
-        return pane;
-    }
-
-    /// The tab showing in the pane, or null when closed.
-    ///
-    /// #### Returns
-    ///
-    /// the tab
-    String getTab() {
-        return pane == null ? null : tab;
-    }
-
-    private void toggle(String p) {
-        if (p.equals(pane)) {
-            close();
-        } else {
-            show(p, null);
-        }
-    }
-
-    /// Opens a pane on a tab.
-    ///
-    /// #### Parameters
-    ///
-    /// - `p`: `FORMAT`, `ANIMATE` or `DOCUMENT`
-    /// - `t`: the tab, or null for the one the selection opens on
-    void show(String p, String t) {
-        pane = p;
-        wantTab = t;
-        Preferences.set(PREF_PANE, p);
-        if (getParent() == null) {
-            setPreferredW(width);
-            slot.add(BorderLayout.CENTER, this);
-        }
-        shownKey = null;
-        refresh();
-        revalidateAround();
-    }
-
-    void close() {
-        pane = null;
-        Preferences.set(PREF_PANE, "");
-        if (getParent() != null) {
-            slot.removeComponent(this);
-        }
-        revalidateAround();
-        if (set != null) {
-            set.fireChanged();
-        }
-    }
-
-    private void revalidateAround() {
-        Container p = slot.getParent();
-        if (p != null) {
-            p.revalidate();
-        }
-    }
-
-    // the left edge drags the width, as Keynote's sidebar does
-    private Component grip() {
-        final Label g = new Label(" ", "ToolDivider");
-        g.setPreferredW(Math.max(2, CN.convertToPixels(0.8f)));
-        g.setDraggable(false);
-        g.setFocusable(false);
-        g.addPointerDraggedListener(e -> {
-            int right = getAbsoluteX() + getWidth();
-            int w = Math.max(Shell.mm(50), Math.min(Shell.mm(140), right - e.getX()));
-            if (w != width) {
-                width = w;
-                setPreferredW(w);
-                revalidateAround();
-            }
-        });
-        g.addPointerReleasedListener(e -> Preferences.set(PREF_WIDTH, width));
-        return g;
     }
 
     // ---------------------------------------------------------------- what is selected
@@ -355,21 +216,15 @@ final class DeckInspector extends Container {
         return !sel.isEmpty();
     }
 
-    /// Shows what the selection and the model hold now: a new set of controls when the
-    /// selection is another one, otherwise the same controls with their values read again.
-    void refresh() {
-        if (pane == null || syncing) {
-            return;
-        }
+    @Override
+    protected List<String> tabsFor(String p) {
+        return tabsFor(p, selection());
+    }
+
+    @Override
+    protected String contentKey() {
         List<SlideElement> sel = selection();
-        List<String> tabs = tabsFor(pane, sel);
-        if (wantTab != null && tabs.contains(wantTab)) {
-            tab = wantTab;
-            wantTab = null;
-        } else if (tab == null || !tabs.contains(tab)) {
-            tab = tabs.get(0);
-        }
-        StringBuilder key = new StringBuilder(pane).append('|').append(tab).append('|').append(slideIndex());
+        StringBuilder key = new StringBuilder().append(slideIndex());
         for (SlideElement e : sel) {
             key.append('|').append(e.id).append(':').append(e.getClass().getName());
             if (e instanceof ShapeElement && ((ShapeElement) e).text != null) {
@@ -377,15 +232,12 @@ final class DeckInspector extends Container {
             }
         }
         // the rows a build shows depend on whether there is one
-        if (ANIMATE.equals(pane)) {
+        if (ANIMATE.equals(getPane())) {
             key.append('|').append(buildKey(sel));
         }
-        if (!key.toString().equals(shownKey)) {
-            shownKey = key.toString();
-            rebuild(tabs);
-        }
-        sync();
+        return key.toString();
     }
+
 
     private String buildKey(List<SlideElement> sel) {
         Slide s = slide();
@@ -396,46 +248,14 @@ final class DeckInspector extends Container {
         b.append(s.builds.size()).append(s.transition.type).append(s.transition.advanceAfter < 0);
         SlideElement e = sel.isEmpty() ? null : sel.get(sel.size() - 1);
         if (e != null) {
-            Build in = build(e.id, kindOf(tab));
+            Build in = build(e.id, kindOf(getTab()));
             b.append(in == null ? "-" : in.effect);
         }
         return b.toString();
     }
 
-    private void sync() {
-        syncing = true;
-        try {
-            for (Runnable r : syncs) {
-                r.run();
-            }
-        } finally {
-            syncing = false;
-        }
-        if (set != null) {
-            set.fireChanged();
-        }
-    }
-
-    private void rebuild(List<String> tabs) {
-        syncs.clear();
-        tabStrip.removeAll();
-        tabStrip.setLayout(new GridLayout(1, Math.max(1, tabs.size())));
-        for (final String t : tabs) {
-            Button b = new Button(t, t.equals(tab) ? "SegmentSelected" : "Segment");
-            b.setName("inspector.tab:" + t);
-            b.setFocusable(false);
-            b.addActionListener(e -> {
-                tab = t;
-                shownKey = null;
-                refresh();
-            });
-            tabStrip.add(b);
-        }
-        // a rebuild of the tab being read keeps the place in it; another tab starts at its top
-        final int keepScroll = tab != null && tab.equals(builtTab) ? body.getScrollY() : 0;
-        builtTab = tab;
-        body.removeAll();
-        group = null;
+    @Override
+    protected void buildTab(String tab) {
         if (SLIDE.equals(tab)) {
             slidePane();
         } else if (STYLE.equals(tab)) {
@@ -451,390 +271,26 @@ final class DeckInspector extends Container {
         } else if (DOCUMENT.equals(tab)) {
             documentPane();
         } else {
-            buildPane(kindOf(tab));
-        }
-        revalidateAround();
-        revalidate();
-        if (keepScroll > 0) {
-            // removeAll shrank the pane and laid the scroll back to the top: once the new
-            // controls are laid out (not now, which may be inside a drag's drop), put the
-            // user back where they were
-            Display.getInstance().callSerially(() -> {
-                body.layoutContainer();
-                boolean smooth = body.isSmoothScrolling();
-                body.setSmoothScrolling(false);
-                body.scrollRectToVisible(0, keepScroll, Math.max(1, body.getWidth()),
-                        Math.max(1, body.getHeight()), body);
-                body.setSmoothScrolling(smooth);
-            });
+            buildPane(kindOf(getTab()));
         }
     }
 
-    // ---------------------------------------------------------------- controls
-
-    interface Num {
-        /// The value, or null when the selection disagrees.
-        Float get();
-    }
-
-    interface NumSet {
-        void set(float v);
-    }
-
-    interface Pick {
-        /// The chosen index, or -1 when the selection disagrees.
-        int get();
-    }
-
-    interface PickSet {
-        void set(int index);
-    }
-
-    interface Flag {
-        boolean get();
-    }
-
-    interface Act {
-        void run();
-    }
-
-    // a section's title, under a hairline that separates it from the one before, as in Keynote
-    // a disclosure group, as Keynote's inspector folds each of its sections: the title with
-    // a triangle that opens and closes it, remembered per section; the rows after it are its
-    private void section(String title) {
-        if (body.getComponentCount() > 0) {
-            Container rule = new Container();
-            rule.setUIID("InspectorRule");
-            rule.setPreferredH(Math.max(1, CN.convertToPixels(0.2f)));
-            body.add(rule);
-        }
-        final String key = PREF_SECTION + tab + "." + title;
-        final Container content = new Container(BoxLayout.y());
-        content.setName("inspector.group:" + title);
-        final Button head = new Button(title, "InspectorSection");
-        head.setName("inspector.section:" + title);
-        head.setFocusable(false);
-        head.setGap(Shell.mm(1));
-        openGroup(head, content, Preferences.get(key, true));
-        head.addActionListener(e -> {
-            boolean open = content.isHidden();
-            Preferences.set(key, open);
-            openGroup(head, content, open);
-            body.revalidate();
-        });
-        body.add(head);
-        body.add(content);
-        group = content;
-    }
-
-    private static void openGroup(Button head, Container content, boolean open) {
-        content.setHidden(!open);
-        content.setVisible(open);
-        FontImage.setMaterialIcon(head, open ? FontImage.MATERIAL_ARROW_DROP_DOWN : FontImage.MATERIAL_ARROW_RIGHT,
-                3.6f);
-    }
-
-    // where a row goes: the open section's group, or the pane itself before the first section
-    private Container rows() {
-        return group != null ? group : body;
-    }
-
-    /// Whether a section of the showing tab is open.
-    ///
-    /// #### Parameters
-    ///
-    /// - `title`: the section's title
-    ///
-    /// #### Returns
-    ///
-    /// true when its rows show
-    boolean isSectionOpen(String title) {
-        Component c = find(body, "inspector.group:" + title);
-        return c != null && !c.isHidden();
-    }
-
-    private static Component find(Container root, String name) {
-        for (int i = 0; i < root.getComponentCount(); i++) {
-            Component c = root.getComponentAt(i);
-            if (name.equals(c.getName())) {
-                return c;
-            }
-        }
-        return null;
-    }
-
-    // the width of the label column: every control starts at the same x, whatever its label
-    private static int labelWidth() {
-        return Shell.mm(21);
-    }
-
-    // a labelled row: the label right-aligned in its fixed column, the control filling the rest,
-    // so every control of the pane is as wide as every other
-    private void row(String label, Component c) {
-        Label l = new Label(label, "InspectorLabel");
-        l.setPreferredW(labelWidth());
-        Container r = new Container(new BorderLayout(), "InspectorRow");
-        r.add(BorderLayout.WEST, l);
-        r.add(BorderLayout.CENTER, c);
-        rows().add(r);
-    }
-
-    // the unit a number field's label names, as "Size (pt)" or "Opacity %"; null for none
-    private static String unitOf(String name, String label) {
-        int open = label.lastIndexOf(" (");
-        if (open > 0 && label.endsWith(")")) {
-            return label.substring(open + 2, label.length() - 1);
-        }
-        if (label.endsWith(" %")) {
-            return "%";
+    @Override
+    protected String unitOf(String name, String label) {
+        String u = super.unitOf(name, label);
+        if (u != null) {
+            return u;
         }
         if (name.startsWith("arrange.") || "style.borderWidth".equals(name) || "text.before".equals(name)
                 || "text.after".equals(name)) {
             return "pt";
         }
-        if ("slide.bgAngle".equals(name)) {
-            return "deg";
-        }
-        return null;
+        return "slide.bgAngle".equals(name) ? "deg" : null;
     }
 
-    // the label without its unit, which the field's suffix shows instead
-    private static String bareLabel(String label) {
-        int open = label.lastIndexOf(" (");
-        if (open > 0 && label.endsWith(")")) {
-            return label.substring(0, open);
-        }
-        if (label.endsWith(" %")) {
-            return label.substring(0, label.length() - 2);
-        }
-        return label;
-    }
-
-    // how far one click of a stepper moves a value
-    private static float stepOf(String unit, String name) {
-        if ("s".equals(unit) || "text.lineSpacing".equals(name)) {
-            return 0.1f;
-        }
-        return 1;
-    }
-
-    // a stepper arrow; a selection whose values disagree steps from what the field shows
-    private Button stepper(char icon, final String label, final float by, final TextField f, final Num get,
-            final NumSet put) {
-        Button b = new Button("", "InspectorStepper");
-        b.setMaterialIcon(icon, 2.2f);
-        b.setFocusable(false);
-        b.setAccessibilityText(label);
-        b.addActionListener(e -> {
-            Float v = get.get();
-            float base = v != null ? v.floatValue() : Ask.number(f.getText(), 0);
-            if (Float.isNaN(base)) {
-                base = 0;
-            }
-            put.set(Math.round((base + by) * 100) / 100f);
-        });
-        return b;
-    }
-
-    // a control drawn as a macOS pop-up button: rounded, its value at the left and the up-down
-    // chevrons at the right; the whole button opens the menu
-    private static Container popUp(Button b, String uiid) {
-        b.setUIID(uiid + "Text");
-        Label chevrons = new Label("", "PopUpChevron");
-        chevrons.setMaterialIcon(FontImage.MATERIAL_UNFOLD_MORE, 2.6f);
-        Container c = new Container(new BorderLayout(), uiid);
-        c.add(BorderLayout.CENTER, b);
-        c.add(BorderLayout.EAST, chevrons);
-        c.setLeadComponent(b);
-        return c;
-    }
-
-    // a colour well's swatch: the colour, or white with a red stroke for none, framed
-    private static Image swatch(int argb, boolean none) {
-        int w = Shell.mm(9);
-        int h = Shell.mm(3.2f);
-        Image img = Image.createImage(w, h, 0);
-        com.codename1.ui.Graphics g = img.getGraphics();
-        g.setAntiAliased(true);
-        g.setColor(none ? 0xffffff : argb & 0xffffff);
-        g.fillRoundRect(0, 0, w - 1, h - 1, h / 2, h / 2);
-        if (none) {
-            g.setColor(0xd93025);
-            g.drawLine(1, h - 2, w - 2, 1);
-        }
-        g.setColor(0x9aa1ad);
-        g.drawRoundRect(0, 0, w - 1, h - 1, h / 2, h / 2);
-        return img;
-    }
-
-    private TextField number(String name, String label, final Num get, final NumSet put) {
-        final TextField f = new TextField("", "", 6, TextArea.DECIMAL);
-        f.setName(name);
-        f.setUIID("InspectorField");
-        f.setAccessibilityText(label);
-        final Runnable commit = () -> {
-            if (syncing) {
-                return;
-            }
-            float n = Ask.number(f.getText(), Float.NaN);
-            Float was = get.get();
-            if (Float.isNaN(n) || was != null && Math.abs(was - n) < 0.0005f) {
-                return;
-            }
-            put.set(n);
-        };
-        f.setDoneListener(e -> commit.run());
-        f.addActionListener(e -> commit.run());
-        f.addFocusListener(new CommitOnLeave(commit));
-        syncs.add(() -> {
-            if (!f.isEditing()) {
-                Float v = get.get();
-                f.setText(v == null ? "" : DocHome.sizeLabel(Math.round(v * 100) / 100f));
-            }
-        });
-        String unit = unitOf(name, label);
-        float step = stepOf(unit, name);
-        Container steps = new Container(BoxLayout.y());
-        steps.add(stepper(FontImage.MATERIAL_EXPAND_LESS, "Increase " + bareLabel(label), step, f, get, put));
-        steps.add(stepper(FontImage.MATERIAL_EXPAND_MORE, "Decrease " + bareLabel(label), -step, f, get, put));
-        Container east = new Container(BoxLayout.xCenter());
-        if (unit != null) {
-            east.add(new Label(unit, "InspectorUnit"));
-        }
-        east.add(steps);
-        Container cell = new Container(new BorderLayout(), "InspectorNumber");
-        cell.add(BorderLayout.CENTER, f);
-        cell.add(BorderLayout.EAST, east);
-        row(bareLabel(label), cell);
-        return f;
-    }
-
-    // a value is written when the field is left, as well as on Return
-    private static final class CommitOnLeave implements FocusListener {
-        private final Runnable commit;
-
-        CommitOnLeave(Runnable commit) {
-            this.commit = commit;
-        }
-
-        @Override
-        public void focusGained(Component cmp) {
-            // nothing until the value is left
-        }
-
-        @Override
-        public void focusLost(Component cmp) {
-            commit.run();
-        }
-    }
-
-    private Button choice(String name, final String label, final String[] labels, final Pick get,
-            final PickSet put) {
-        final Button b = new Button("", "RaisedButton");
-        b.setName(name);
-        b.setAccessibilityText(label);
-        b.setFocusable(false);
-        b.addActionListener(e -> {
-            Runnable[] acts = new Runnable[labels.length];
-            for (int i = 0; i < labels.length; i++) {
-                final int at = i;
-                acts[i] = () -> put.set(at);
-            }
-            Ask.choose(b, label, labels, get.get(), acts);
-        });
-        syncs.add(() -> {
-            int i = get.get();
-            b.setText(i < 0 || i >= labels.length ? "Mixed" : labels[i]);
-        });
-        row(label, popUp(b, "PopUpButton"));
-        return b;
-    }
-
-    private Button color(String name, final String label, final Num get, final NumSet put) {
-        final String[] names = DeckCommands.colorNames();
-        final Button b = new Button("", "RaisedButton");
-        b.setName(name);
-        b.setAccessibilityText(label);
-        b.setFocusable(false);
-        b.addActionListener(e -> {
-            Runnable[] acts = new Runnable[names.length];
-            for (int i = 0; i < names.length; i++) {
-                final int c = i == 0 ? -1 : DocHome.COLORS[i];
-                acts[i] = () -> put.set(c);
-            }
-            Ask.choose(b, label, names, -1, acts);
-        });
-        syncs.add(() -> {
-            Float v = get.get();
-            // the well shows the colour itself; its name is what a screen reader and a tip say
-            if (v == null) {
-                b.setText("Mixed");
-                b.setIcon(null);
-                b.setTooltip(label + ": mixed");
-            } else if (v < 0) {
-                b.setText("");
-                b.setIcon(swatch(0, true));
-                b.setTooltip(label + ": none");
-            } else {
-                int c = (int) v.floatValue();
-                b.setText("");
-                b.setIcon(swatch(c, false));
-                b.setTooltip(label + ": " + colorName(c));
-            }
-        });
-        row(label, popUp(b, "ColorWell"));
-        return b;
-    }
-
-    private static String colorName(int c) {
-        String[] names = DeckCommands.colorNames();
-        for (int i = 1; i < names.length && i < DocHome.COLORS.length; i++) {
-            if (DocHome.COLORS[i] == c) {
-                return names[i];
-            }
-        }
-        StringBuilder b = new StringBuilder("#");
-        String h = Integer.toHexString(c & 0xffffff);
-        for (int i = h.length(); i < 6; i++) {
-            b.append('0');
-        }
-        return b.append(h).toString();
-    }
-
-    private Button toggle(String name, String label, char icon, final Flag get, final Act act) {
-        final Button b = Shell.tool(icon, label, e -> act.run());
-        b.setName(name);
-        syncs.add(() -> Shell.setOn(b, get.get()));
-        return b;
-    }
-
-    private Button action(String name, String label, char icon, final Act act) {
-        Button b = Shell.tool(icon, label, e -> act.run());
-        b.setName(name);
-        return b;
-    }
-
-    private Button wide(String name, String label, final Act act) {
-        Button b = new Button(label, "RaisedButton");
-        b.setName(name);
-        b.setFocusable(false);
-        b.addActionListener(e -> act.run());
-        return b;
-    }
-
-    private void tools(String label, Component... items) {
-        Container c = new Container(new com.codename1.ui.layouts.FlowLayout());
-        for (Component i : items) {
-            c.add(i);
-        }
-        row(label == null ? "" : label, c);
-    }
-
-    // a command of the deck, run with a value as the menus and voice run it
-    private void run(String id, String arg) {
-        if (set != null) {
-            set.run(id, arg);
-        }
+    @Override
+    protected float stepOf(String unit, String name) {
+        return "text.lineSpacing".equals(name) ? 0.1f : super.stepOf(unit, name);
     }
 
     // every element, changed one by one as one step of undo
@@ -947,7 +403,7 @@ final class DeckInspector extends Container {
         model.setSlide(slideIndex(), slide().withBackground(f));
         if (f != null && f.kind == Fill.GRADIENT || background() != null && f == null) {
             // the gradient's own rows come and go with it
-            shownKey = null;
+            invalidateControls();
             refresh();
         }
     }
@@ -986,7 +442,7 @@ final class DeckInspector extends Container {
                     int c = s.fill != null && s.fill.kind != Fill.NONE ? s.fill.color : 0x4472c4;
                     return s.withFill(i == 0 ? Fill.NO_FILL : i == 1 ? Fill.solid(c) : Fill.gradient(c, 0xffffff, 90));
                 });
-                shownKey = null;
+                invalidateControls();
                 refresh();
             });
             color("style.fill", "Color", () -> common(e -> {
@@ -1732,7 +1188,7 @@ final class DeckInspector extends Container {
             drawerBuild = n;
         }
         model.setSlide(slideIndex(), s.withBuilds(l));
-        shownKey = null;
+        invalidateControls();
         refresh();
     }
 
@@ -1755,7 +1211,7 @@ final class DeckInspector extends Container {
         Build b = l.remove(at);
         l.add(to, b);
         model.setSlide(slideIndex(), s.withBuilds(l));
-        shownKey = null;
+        invalidateControls();
         refresh();
     }
 
@@ -1855,7 +1311,7 @@ final class DeckInspector extends Container {
         section("Slides");
         Label count = new Label("", "FieldLabel");
         count.setName("document.count");
-        syncs.add(() -> count.setText(model.getSlideCount() + (model.getSlideCount() == 1 ? " slide" : " slides")));
+        addSync(() -> count.setText(model.getSlideCount() + (model.getSlideCount() == 1 ? " slide" : " slides")));
         rows().add(count);
     }
 }
