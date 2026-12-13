@@ -26,8 +26,10 @@ import com.codename1.impl.office.RawXml;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.io.zip.ZipArchiveOutputStream;
 import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.Picture;
 import com.codename1.wordprocessing.Table;
+import com.codename1.wordprocessing.TextStyle;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -307,6 +309,35 @@ final class PptxWriter {
                 + " accent5=\"accent5\" accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>";
     }
 
+    private void txStyle(XmlOut x, String tag, Slide master, String role) throws IOException {
+        TextFrame text = null;
+        for (int i = 0; master != null && text == null && i < master.elements.size(); i++) {
+            SlideElement e = master.elements.get(i);
+            if (e instanceof ShapeElement && role.equals(((ShapeElement) e).placeholder)) {
+                text = ((ShapeElement) e).text;
+            }
+        }
+        TextStyle[] levels = new TextStyle[9];
+        for (int i = 0; text != null && i < text.blocks.size(); i++) {
+            if (text.blocks.get(i) instanceof Paragraph) {
+                Paragraph p = (Paragraph) text.blocks.get(i);
+                int lvl = Math.max(0, Math.min(8, p.listLevel));
+                if (levels[lvl] == null && p.text.runCount() > 0) {
+                    levels[lvl] = p.text.runStyle(0);
+                }
+            }
+        }
+        x.raw("<").raw(tag).raw(">");
+        for (int i = 0; i < levels.length; i++) {
+            if (levels[i] != null) {
+                x.raw("<a:lvl" + (i + 1) + "pPr>");
+                PptxText.runProperties(x, "a:defRPr", levels[i], rels);
+                x.raw("</a:lvl" + (i + 1) + "pPr>");
+            }
+        }
+        x.raw("</").raw(tag).raw(">");
+    }
+
     private void master() throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         XmlOut x = new XmlOut(b);
@@ -348,8 +379,12 @@ final class PptxWriter {
             x.raw("<p:sldLayoutId").attr("id", String.valueOf(2147483649L + i))
                     .attr("r:id", "rId" + (i + 1)).raw("/>");
         }
-        x.raw("</p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/>"
-                        + "<p:otherStyle/></p:txStyles></p:sldMaster>");
+        x.raw("</p:sldLayoutIdLst><p:txStyles>");
+        // the master's title and body placeholders carry the deck's text styles: the first
+        // run of each level is that level's default, which layouts and slides inherit
+        txStyle(x, "p:titleStyle", m, ShapeElement.TITLE);
+        txStyle(x, "p:bodyStyle", m, ShapeElement.BODY);
+        x.raw("<p:otherStyle/></p:txStyles></p:sldMaster>");
         part("ppt/slideMasters/slideMaster1.xml", CT_PML + "slideMaster+xml", b, x);
         Rels r = rels;
         r.add(rel("theme"), "../theme/theme1.xml", false);

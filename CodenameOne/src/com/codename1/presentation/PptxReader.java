@@ -569,7 +569,7 @@ final class PptxReader {
             }
             if (at != null) {
                 els.add(new ShapeElement(nextId('e'), type, "rect", at[0], at[1], at[2], at[3],
-                        0, false, false, Fill.NO_FILL, LineStyle.NONE, null, type, null));
+                        0, false, false, Fill.NO_FILL, LineStyle.NONE, masterText(c.master, type), type, null));
             }
         }
         return new Slide(nextId('l'), name, bg == null ? Fill.NO_FILL : bg, els, null, null, null,
@@ -620,6 +620,51 @@ final class PptxReader {
 
     // the master as the model holds it: its background, its artwork and a shape for each
     // title and body placeholder, at the master's frame and in the master's text style
+    // the text styles a master placeholder carries: a prompt paragraph per level its
+    // txStyles entry defines, formatted from that entry, so the layouts and slides that
+    // follow the master read them and a re-saved deck writes them back
+    private TextFrame masterText(Part master, String type) {
+        boolean title = "title".equals(type);
+        if (!title && !"body".equals(type)) {
+            return null;
+        }
+        PptxNode styles = master.root.child("txStyles");
+        PptxNode which = styles == null ? null : styles.child(title ? "titleStyle" : "bodyStyle");
+        if (which == null) {
+            return null;
+        }
+        StringBuilder xml = new StringBuilder("<p:txBody xmlns:a=\"http://schemas.openxmlformats.org/"
+                + "drawingml/2006/main\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/"
+                + "2006/main\"><a:bodyPr/>");
+        int levels = 0;
+        for (int i = 0; i < (title ? 1 : 9); i++) {
+            if (which.child("lvl" + (i + 1) + "pPr") == null) {
+                continue;
+            }
+            levels++;
+            xml.append("<a:p><a:pPr lvl=\"").append(i).append("\"/><a:r><a:t>")
+                    .append(title ? "Click to edit Master title style" : MASTER_LEVELS[Math.min(i, 4)])
+                    .append("</a:t></a:r></a:p>");
+        }
+        if (levels == 0) {
+            return null;
+        }
+        xml.append("</p:txBody>");
+        try {
+            PptxNode body = PptxNode.parse(xml.toString().getBytes("UTF-8"), new long[] {1 << 16},
+                    new ArrayList<String>());
+            PptxDrawing.Cascade cascade = new PptxDrawing.Cascade();
+            cascade.title = title;
+            cascade.lists.add(which);
+            return PptxDrawing.text(body, cascade, this, master);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static final String[] MASTER_LEVELS = {"Click to edit Master text styles", "Second level",
+        "Third level", "Fourth level", "Fifth level"};
+
     private Slide master(Context c) {
         Fill bg = background(c.master);
         Part keep = c.part;
@@ -641,7 +686,7 @@ final class PptxReader {
             float[] at = place(sh.path("spPr", "xfrm"), identity());
             if (at != null) {
                 els.add(new ShapeElement(nextId('e'), type, "rect", at[0], at[1], at[2], at[3],
-                        0, false, false, Fill.NO_FILL, LineStyle.NONE, null, type, null));
+                        0, false, false, Fill.NO_FILL, LineStyle.NONE, masterText(c.master, type), type, null));
             }
         }
         PptxNode cs = c.master.root.child("cSld");

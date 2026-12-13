@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The slide master: kept by the model and the formats, and followed by the layouts, which the
 /// slides follow in turn (slide, then layout, then master).
@@ -185,5 +186,68 @@ class MasterSlideTest extends UITestBase {
             }
         }
         return null;
+    }
+
+    private static ShapeElement styledPh(String id, String role, float y, String text,
+            com.codename1.wordprocessing.TextStyle style) {
+        return new ShapeElement(id, role, "rect", 40, y, 880, 80, 0, false, false, Fill.NO_FILL,
+                LineStyle.NONE, TextFrame.of(id, text, style, null), role, null);
+    }
+
+    private static com.codename1.wordprocessing.TextStyle firstRun(Slide s, String role) {
+        for (SlideElement e : s.elements) {
+            if (e instanceof ShapeElement && role.equals(((ShapeElement) e).placeholder)
+                    && ((ShapeElement) e).text != null) {
+                com.codename1.wordprocessing.Paragraph p = (com.codename1.wordprocessing.Paragraph)
+                        ((ShapeElement) e).text.blocks.get(0);
+                return p.text.runStyle(0);
+            }
+        }
+        return null;
+    }
+
+    /// The master's placeholders carry the deck's text styles: written as the master's
+    /// `p:txStyles` (title and body), read back onto the master's placeholders.
+    @Test
+    void theMastersTextStylesSurvivePptx() throws IOException {
+        com.codename1.wordprocessing.TextStyle t = com.codename1.wordprocessing.TextStyle.DEFAULT
+                .withSize(54).withBold(true);
+        com.codename1.wordprocessing.TextStyle b = com.codename1.wordprocessing.TextStyle.DEFAULT
+                .withSize(22);
+        Slide m = new Slide("m", "Styled", Fill.solid(0xffffffff), Arrays.<SlideElement>asList(
+                styledPh("mt", ShapeElement.TITLE, 40, "Title", t),
+                styledPh("mb", ShapeElement.BODY, 200, "Body", b)), null, null, null, false);
+        Presentation p = deck().withMasterChanged(m);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        p.write(out, Presentation.Format.PPTX);
+        String xml = entry(out.toByteArray(), "ppt/slideMasters/slideMaster1.xml");
+        int title = xml.indexOf("<p:titleStyle>");
+        assertTrue(title > 0, xml);
+        String ts = xml.substring(title, xml.indexOf("</p:titleStyle>"));
+        assertTrue(ts.contains("<a:lvl1pPr><a:defRPr") && ts.contains("sz=\"5400\"") && ts.contains("b=\"1\""), ts);
+        String bs = xml.substring(xml.indexOf("<p:bodyStyle>"), xml.indexOf("</p:bodyStyle>"));
+        assertTrue(bs.contains("sz=\"2200\""), bs);
+        Presentation back = Presentation.read(new ByteArrayInputStream(out.toByteArray()),
+                Presentation.Format.PPTX);
+        com.codename1.wordprocessing.TextStyle rt = firstRun(back.getMaster(), ShapeElement.TITLE);
+        assertNotNull(rt);
+        assertEquals(54f, rt.size, 0.01f);
+        assertTrue(rt.bold);
+        assertEquals(22f, firstRun(back.getMaster(), ShapeElement.BODY).size, 0.01f);
+    }
+
+    private static String entry(byte[] zip, String name) throws IOException {
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new ByteArrayInputStream(zip));
+        for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            if (name.equals(e.getName())) {
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                    o.write(buf, 0, n);
+                }
+                return new String(o.toByteArray(), "UTF-8");
+            }
+        }
+        return "";
     }
 }
