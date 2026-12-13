@@ -23,6 +23,8 @@
 package com.codenameone.developerguide.backend.support;
 
 import com.codename1.backend.Backend;
+import com.codename1.backend.Config;
+import com.codename1.backend.DataSource;
 import com.codename1.backend.ai.OpenAiCompatibleModel;
 import com.codename1.backend.ai.guard.GuardResult;
 import com.codename1.backend.ai.guard.GuardSource;
@@ -33,11 +35,18 @@ import com.codename1.backend.mail.MailSender;
 import com.codename1.backend.push.CloudPush;
 import com.codename1.backend.support.InMemorySupportStore;
 import com.codename1.backend.support.MailAndPushNotifier;
+import com.codename1.backend.support.SqlSupportStore;
 import com.codename1.backend.support.SupportAi;
+import com.codename1.backend.support.SupportCampaign;
+import com.codename1.backend.support.SupportHours;
+import com.codename1.backend.support.SupportIdentity;
+import com.codename1.backend.support.SupportProactive;
 import com.codename1.backend.support.SupportHandler;
 import com.codename1.backend.support.SupportService;
 
 import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Map;
 
 /// A support desk with an assistant, a knowledge base, mail and push.
 public final class SupportServer {
@@ -96,5 +105,50 @@ public final class SupportServer {
                 OpenAiCompatibleModel.OLLAMA_URL, null, "qwen2.5:3b");
         // end::support-local-model[]
         return local;
+    }
+
+    /// Signed-in visitors, the conversations kept in the database, and the
+    /// key that signs the widget's tokens and the unsubscribe links.
+    static SupportHandler production(Config config, byte[] tokenKey) throws Exception {
+        // tag::support-production[]
+        SupportService desk = new SupportService(new SqlSupportStore(DataSource.fromConfig(config)));
+        SupportHandler support = new SupportHandler(desk, "/support")
+                .setIdentity(SupportIdentity.securityContext())
+                .setLoginUrl("https://www.example.com/login?next={return}")
+                .setTokenSecret(tokenKey)
+                .setPublicUrl("https://api.example.com/support")
+                .setFrameAncestors("https://www.example.com");
+        // end::support-production[]
+        return support;
+    }
+
+    /// Office hours, quiet mode, proactive messages, campaigns and numbers.
+    static void team(SupportService desk) {
+        // tag::support-hours[]
+        desk.setHours(new SupportHours("America/New_York")
+                .weekdays(9 * 60, 17 * 60)
+                .day(Calendar.SATURDAY, 10 * 60, 14 * 60));
+        desk.setQuietMode(true); // away now, whatever the hours say
+        // end::support-hours[]
+        // tag::support-proactive[]
+        desk.addProactive(new SupportProactive("pricing", "Questions about plans? We're here.")
+                .page("/pricing")
+                .afterSeconds(20));
+        desk.addProactive(new SupportProactive("sync-help", "Trouble syncing? Ask us.")
+                .form("Sync"));
+        // end::support-proactive[]
+        // tag::support-campaign[]
+        SupportCampaign.Result sent = desk.sendCampaign(
+                new SupportCampaign("Sync is now twice as fast. Update to 3.2 to get it.")
+                        .channel("app")
+                        .activeWithinDays(90)
+                        .email("Faster sync in Acme Notes 3.2"));
+        System.out.println(sent.getChats() + " conversations, " + sent.getEmails() + " emails");
+        // end::support-campaign[]
+        // tag::support-metrics[]
+        Map<String, Object> month = desk.metrics(30);
+        System.out.println("median first answer: " + month.get("firstResponseMedianMs") + "ms, CSAT "
+                + month.get("csat") + "%");
+        // end::support-metrics[]
     }
 }

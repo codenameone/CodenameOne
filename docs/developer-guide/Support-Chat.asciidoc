@@ -65,11 +65,47 @@ someone from the team joins, it shows their name. Every message shows who
 wrote it. The user's own messages are on the right. Replies from the
 assistant are tinted purple and labelled as AI. A person's carry their name and team.
 Changes such as "Dana joined" are centered lines. The toolbar icon emails the
-transcript to the user. When the team needs an address to reply to, a card
-asks for one and folds into a small chip once the user scrolls.
+transcript to the user.
+
+.The chat in an app, after the assistant handed the conversation to a person
+image::img/generated/support-chat.png[The support chat with assistant and agent replies,scaledwidth=40%]
+
+=== Signed in or email only
+
+The team often needs to know who it's talking to. The chat has two ways to
+learn that, and they're not equally trustworthy.
+
+A *signed-in* user chats as their account on your server. Pass the session
+token your server already gave the app, and the server's `SupportIdentity`
+turns it into the account. Nobody else can open that conversation, and the
+team sees a verified badge. When the user isn't signed in yet, give the chat
+a sign-in action; it then asks the user to sign in before it offers anything
+else:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/support/SupportSnippets.java[tag=support-sign-in,indent=0]
+----
+
+An *email-only* user typed an address into the chat. The address lets the
+team reply by mail, but anyone can type anyone's address, so it proves
+nothing. The chat says so: a banner tells the user that the conversation
+isn't secure and asks them not to share passwords or payment details, and
+the inbox marks the address as unverified. Campaign mail never goes to an
+unverified address. Use email-only for anonymous visitors, and sign-in for
+anything that touches an account.
 
 The team can send quick-reply buttons and cards with a link, which the chat
-shows inside the message. The user can attach a picture of up to 5 MB.
+shows inside the message. The user can attach a picture of up to 5 MB, and
+the smiley button opens an emoji panel. The message menu of one of the
+user's own text messages edits or deletes it for fifteen minutes after it
+was sent, and the team can do the same with its own replies. An edited
+message is marked as edited, and a deleted one leaves a "This message was
+deleted." line so the conversation still reads in order.
+
+When the team resolves a conversation, the chat asks the user to rate it
+from one to five stars. The rating is stored on the conversation, shows in
+the inbox and feeds the satisfaction figures under <<support-metrics>>.
 The team sees when the user has read their reply, and the user sees when
 someone is typing.
 
@@ -141,14 +177,66 @@ include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/s
 * Set `setMailer` and `setTranscriptFrom` to send transcripts when a
   visitor asks for one, or when an agent closes a conversation.
 * `InMemorySupportStore` is for development. `SqlSupportStore` keeps
-  conversations in the server's database and creates its two tables the
-  first time it's used.
+  conversations, messages and files in the server's database and creates
+  its tables the first time it's used.
+
+==== In production
+
+A production desk keeps its conversations in the database, knows who is
+signed in and has a fixed key:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-production,indent=0]
+----
+
+* `setIdentity` reads the account behind each request.
+  `SupportIdentity.securityContext()` takes it from the backend's security
+  configuration, the same one that protects the rest of your API.
+* `setLoginUrl` is where the website widget sends a visitor to sign in. The
+  page opens in a popup on your own site, because a browser doesn't send a
+  site's cookies to a frame embedded in another site. After sign-in it
+  redirects to the `{return}` address, and the widget chats as that account
+  from then on, with no cookie of its own.
+* `setTokenSecret` signs the widget's sign-in tokens and the unsubscribe
+  links. Without it a random key is made at start, so a restart signs widget
+  visitors out. Give every server behind one address the same key of at
+  least 32 bytes.
+* `setPublicUrl` is the address the handler is reached at from outside.
+  Campaign mail is sent only once it's set, because every mail needs an
+  unsubscribe link.
+
+==== Storage and search
+
+Every message is a row in the message table, with its author, the time, and
+any edit, deletion, attachment or guard note. Files sit in their own table
+and are removed with the message that carried them. Edits and deletions are
+also announced to open clients through a short log kept in memory, so a
+client that reconnects after a restart reloads the conversation instead of
+replaying the log.
+
+The inbox search matches the visitor's name and address, the tags, the
+assigned agent and the text of every message in the conversation, ignoring
+case.
 
 The handler limits how often a client can start a conversation or post a
 message, and answers too-frequent requests with `429`. The limits count per
 client address, so behind a reverse proxy that hides the address every
 visitor shares one budget; raise them with `setRateLimits` in that case. Live
 updates are server-sent events.
+
+==== Office hours and quiet mode
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-hours,indent=0]
+----
+
+Outside the hours, the chat and the widget say that the team is away and
+when it's back, and still take messages. The assistant keeps answering, and
+a hand-off waits for the team instead of promising a quick reply. Quiet
+mode does the same at any hour, for a holiday or a short team, and the inbox
+has a switch for it.
 
 `setAssistantEnabled(false)` turns the assistant off for the whole desk, and
 new conversations then go straight to the team. Agents can also pause it for a
@@ -198,6 +286,9 @@ in the app a mutating tool runs only when the user confirms it.
 
 === The website widget
 
+.The website widget, with a proactive message the visitor answered
+image::img/generated/support-widget.png[The support widget on a web page,scaledwidth=40%]
+
 To add the chat to any page, use one tag:
 
 [source,html]
@@ -237,12 +328,16 @@ Once the tag has loaded, `window.cn1Support` has methods for the page:
 |Whether the chat is showing.
 
 |`identify({email: ..., name: ...})`
-|Tells the team who a signed-in visitor is, so the widget doesn't ask for
-an email address. An address already on the conversation is kept.
+|Fills in a name and an address the page already knows, so the widget
+doesn't ask. Like a typed address it's a claim, not proof; for a verified
+account use sign-in through `setLoginUrl`.
 
 |`onMessage(function (m) {...})`
 |Called with `author`, `name` and `text` for each reply from the team or
 the assistant.
+
+|`onRating(function (stars) {...})`
+|Called when the visitor rates a resolved conversation.
 |===
 
 To call one before the tag has loaded, queue it instead:
@@ -263,14 +358,22 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/support/Su
 
 The inbox lists every conversation, with the most recent activity first,
 under views: Open, assigned to the agent, Unassigned, Snoozed and Resolved,
-with search and unread counts. Tap one to answer it. On a screen at least
+with search and unread counts. Tap one to answer it.
+
+.The inbox
+image::img/generated/support-inbox.png[The team's inbox listing conversations,scaledwidth=40%]
+
+.A conversation in the inbox
+image::img/generated/support-inbox-conversation.png[A web visitor's conversation open in the inbox,scaledwidth=40%]
+ On a screen at least
 16 cm wide, such as a tablet in landscape or a desktop, the list and the
 open conversation sit side by side. Replying takes the
 conversation over from the assistant. Next to the conversation are the
 visitor's details: where they came from, their tags, their priority, their
-earlier conversations and what they're typing. Earlier conversations are
-grouped by the visitor id the client sends, which a visitor could copy from
-someone else, so treat that history as a hint, not as proof of identity. The
+earlier conversations and what they're typing. For a signed-in visitor the
+earlier conversations are the account's. For an anonymous one they're
+grouped by the visitor id the client sends, which a visitor could copy, so
+that history is only as good as an email-only address. The
 actions assign the conversation, pause the assistant for it, set its
 priority, snooze it, and resolve or reopen it. The composer sends replies,
 notes that only the team sees, files, quick replies and saved replies (type
@@ -282,3 +385,87 @@ for new conversations.
 The agent token gives access to every conversation. Ship the inbox only in the
 admin build, and read the token from the agent's sign-in, never from a
 constant.
+
+=== Proactive messages
+
+A proactive message starts the conversation for the team. A rule matches a
+page of the website or a form of the app, and after a delay the bubble shows
+the message in its preview card:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-proactive,indent=0]
+----
+
+Each visitor sees a rule once. No conversation is created until the visitor
+answers; it then opens with the team's message above the visitor's reply,
+so the inbox stays free of greetings nobody answered. Each rule is reported
+to analytics as shown and opened, by its id.
+
+=== Campaigns
+
+A campaign sends one message from the team to a segment of conversations:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-campaign,indent=0]
+----
+
+The segment can filter by status, channel, signed-in visitors, a tag and
+recent activity. The message lands in each conversation as a message from
+the team, without moving the conversation up the inbox or counting as an
+answer. With `email`, it's also mailed, but only to addresses a sign-in
+verified, and each mail carries a signed unsubscribe link and the
+`List-Unsubscribe` headers mail providers expect for one-click unsubscribe.
+An unsubscribed address gets no more campaigns. The result counts the
+conversations, the emails, the unverified addresses skipped and the
+unsubscribed ones. The inbox can send a campaign too.
+
+[[support-metrics]]
+=== Metrics and analytics
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-metrics,indent=0]
+----
+
+`metrics(days)` counts the conversations in the period by channel, the ones
+handed to the team, and the open, pending and resolved ones. It reports the
+median time to the first answer (from anyone, and from a person), the
+median time to resolution, the number of ratings, their average, and CSAT:
+the share of ratings of four or five stars. Campaign messages never count
+as answers. The agent API serves the same figures at `/agent/metrics`, and
+the inbox shows them under Insights.
+
+In the app, the chat also reports to Codename One's `Analytics`, to
+whatever providers the app registered, under the category `support`. The
+events carry counts and states only, never text, names or addresses, so
+they follow the app's existing analytics consent:
+
+[cols="1,2"]
+|===
+|Event |Parameters
+
+|`support_open` |`source`: `launcher` or `form`
+|`support_message` |`channel`: `app`
+|`support_handoff` |none
+|`support_email` |none
+|`support_signed_in` |none
+|`support_rating` |`rating`: 1 to 5
+|`support_proactive` |`rule`: the rule's id, `action`: `shown` or `opened`
+|===
+
+=== Putting it in a real app
+
+A typical app wires the parts like this:
+
+. The backend creates the desk with `SqlSupportStore`, `SupportAi`, a
+  notifier, the identity and the key, and mounts the handler at `/support`.
+. The app installs a `SupportLauncher` on its main forms, passing the
+  session token whenever the user is signed in and a sign-in action
+  otherwise. It passes the push key to `registerPush`.
+. The website adds the widget tag to its pages and lists its origin in
+  `setFrameAncestors`; `setLoginUrl` points at the site's own sign-in page.
+. The admin build of the app opens `SupportInbox` after the agent signs in.
+. The team adds office hours, proactive rules and saved replies, and reads
+  the Insights figures and the app's analytics to see how support is doing.

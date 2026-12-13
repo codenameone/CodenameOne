@@ -66,6 +66,19 @@ final class SupportSnippets {
         // end::support-chat-context[]
     }
 
+    static void signedIn(final String sessionToken, final SupportLauncher support) {
+        // tag::support-sign-in[]
+        SupportChat.show(new SupportConfig("Acme Notes")
+                .server("https://api.example.com/support")
+                .authToken(sessionToken)
+                .signIn(() -> {
+                    // show your sign-in form; once it has a token:
+                    String token = "the-new-session-token";
+                    support.getChat().getAccount().signIn(token);
+                }));
+        // end::support-sign-in[]
+    }
+
     static void onDevice() {
         // tag::support-chat-device[]
         // The model, if any: an app's own key for a provider, or LlmClient.ollama()
