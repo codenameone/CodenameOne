@@ -88,7 +88,7 @@ public class SupportHandler implements HttpServer.Handler {
     private final SupportService service;
     private final String prefix;
     private final Map<String, String> agents = new HashMap<String, String>();
-    private final java.util.Set<String> adminTokens = new java.util.HashSet<String>();
+    private final Set<String> adminTokens = new HashSet<String>();
     private final java.util.concurrent.atomic.AtomicReference<SupportAgents> agentResolver =
             new java.util.concurrent.atomic.AtomicReference<SupportAgents>();
     private final SupportWebPages pages;
@@ -678,7 +678,7 @@ public class SupportHandler implements HttpServer.Handler {
             }
             String a = rest.substring(6);
             if ("me".equals(a) && "GET".equals(method)) {
-                Map<String, Object> me = new java.util.LinkedHashMap<String, Object>();
+                Map<String, Object> me = new LinkedHashMap<String, Object>();
                 me.put("name", agent.getName());
                 me.put("admin", Boolean.valueOf(agent.isAdmin()));
                 return request.respondJson(200, me);
@@ -716,7 +716,7 @@ public class SupportHandler implements HttpServer.Handler {
                     return request.respondJson(400, error("add, remove or replies expected"));
                 }
             }
-            Map<String, Object> out = new java.util.LinkedHashMap<String, Object>();
+            Map<String, Object> out = new LinkedHashMap<String, Object>();
             out.put("replies", service.getSavedReplies());
             return request.respondJson(200, out);
         }

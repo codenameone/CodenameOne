@@ -50,12 +50,16 @@ final class SupportSnippets {
         // tag::support-push[]
         // in your PushCallback
         String pushKey = "the key from registeredForPush";
-        support.registerPush(pushKey);
+        SupportLauncher.create(new SupportConfig("Acme Notes")
+                .server("https://api.example.com/support")).registerPush(pushKey);
         // end::support-push[]
         // tag::support-launcher-sign-in[]
-        // after the user signs in to your app, and when they sign out
-        support.setAuthToken("the-new-session-token");
-        support.signOut();
+        SupportLauncher launcher = SupportLauncher.create(new SupportConfig("Acme Notes")
+                .server("https://api.example.com/support"));
+        // after the user signs in to your app
+        launcher.setAuthToken("the-new-session-token");
+        // and when they sign out
+        launcher.signOut();
         // end::support-launcher-sign-in[]
         support.install(settingsForm);
     }

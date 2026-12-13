@@ -145,7 +145,7 @@ public final class SqlSupportStore implements SupportStore {
     }
 
     @Override
-    public void save(final SupportConversation c) {
+    public void save(SupportConversation c) {
         ensure();
         // Each request loads its own copy of the row. Merge what this copy
         // changed onto the row as it is now, or an agent's close and a
@@ -154,22 +154,9 @@ public final class SqlSupportStore implements SupportStore {
         // instances sharing the database merge one after the other too. No
         // Java monitor here: the transaction is the lock, and a monitor held
         // across database I/O can wedge a host thread under virtual threads.
-        final String sql = "SELECT " + CONVERSATION_COLUMNS + " FROM " + CONVERSATIONS + lockHint()
+        String sql = "SELECT " + CONVERSATION_COLUMNS + " FROM " + CONVERSATIONS + lockHint()
                 + " WHERE id = ?" + lockClause();
-        atomically(new DataSource.Work() {
-            @Override
-            public Object run(Database t) throws Exception {
-                Map row = t.queryOne(sql, new Object[] {c.getId()});
-                if (row != null) {
-                    SupportConversation current = conversation(row);
-                    c.applyChangesTo(current);
-                    write(t, current);
-                } else {
-                    write(t, c);
-                }
-                return null;
-            }
-        });
+        atomically(new SaveWork(c, sql));
         c.clearDirty();
     }
 
@@ -567,27 +554,13 @@ public final class SqlSupportStore implements SupportStore {
     }
 
     @Override
-    public String updateSetting(final String key, final SupportStore.SettingUpdate update) {
+    public String updateSetting(String key, SupportStore.SettingUpdate update) {
         if (key == null || key.length() > 200) {
             return null;
         }
         ensure();
-        final String sql = "SELECT v FROM " + SETTINGS + lockHint() + " WHERE k = ?" + lockClause();
-        return (String) atomically(new DataSource.Work() {
-            @Override
-            public Object run(Database t) throws Exception {
-                Map row = t.queryOne(sql, new Object[] {key});
-                String v = update.apply(row == null ? null : str(value(row, "v")));
-                if (v == null) {
-                    t.execute("DELETE FROM " + SETTINGS + " WHERE k = ?", new Object[] {key});
-                } else if (row != null) {
-                    t.execute("UPDATE " + SETTINGS + " SET v = ? WHERE k = ?", new Object[] {v, key});
-                } else {
-                    t.execute("INSERT INTO " + SETTINGS + " (k, v) VALUES (?, ?)", new Object[] {key, v});
-                }
-                return v;
-            }
-        });
+        String sql = "SELECT v FROM " + SETTINGS + lockHint() + " WHERE k = ?" + lockClause();
+        return (String) atomically(new SettingWork(key, update, sql));
     }
 
     @Override
@@ -606,6 +579,57 @@ public final class SqlSupportStore implements SupportStore {
             }
         } catch (IOException e) {
             throw failure(e);
+        }
+    }
+
+    /// [#save]'s transaction: merge onto the locked row, or insert.
+    private static final class SaveWork implements DataSource.Work {
+        private final SupportConversation c;
+        private final String sql;
+
+        SaveWork(SupportConversation c, String sql) {
+            this.c = c;
+            this.sql = sql;
+        }
+
+        @Override
+        public Object run(Database t) throws Exception {
+            Map row = t.queryOne(sql, new Object[] {c.getId()});
+            if (row != null) {
+                SupportConversation current = conversation(row);
+                c.applyChangesTo(current);
+                write(t, current);
+            } else {
+                write(t, c);
+            }
+            return null;
+        }
+    }
+
+    /// [#updateSetting]'s transaction on the locked setting row.
+    private static final class SettingWork implements DataSource.Work {
+        private final String key;
+        private final SupportStore.SettingUpdate update;
+        private final String sql;
+
+        SettingWork(String key, SupportStore.SettingUpdate update, String sql) {
+            this.key = key;
+            this.update = update;
+            this.sql = sql;
+        }
+
+        @Override
+        public Object run(Database t) throws Exception {
+            Map row = t.queryOne(sql, new Object[] {key});
+            String v = update.apply(row == null ? null : str(value(row, "v")));
+            if (v == null) {
+                t.execute("DELETE FROM " + SETTINGS + " WHERE k = ?", new Object[] {key});
+            } else if (row != null) {
+                t.execute("UPDATE " + SETTINGS + " SET v = ? WHERE k = ?", new Object[] {v, key});
+            } else {
+                t.execute("INSERT INTO " + SETTINGS + " (k, v) VALUES (?, ?)", new Object[] {key, v});
+            }
+            return v;
         }
     }
 }

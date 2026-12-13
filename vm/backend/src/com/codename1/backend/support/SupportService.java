@@ -683,7 +683,7 @@ public final class SupportService {
     /// the message that carries it
     private final Object attachLock = new Object();
     /// Uploads in progress per conversation, guarded by attachLock.
-    private final Map<String, Integer> uploading = new java.util.HashMap<String, Integer>();
+    private final Map<String, Integer> uploading = new HashMap<String, Integer>();
 
     public SupportMessage attach(SupportConversation c, SupportMessage.Author author, String name,
             String fileName, byte[] data) {
@@ -1082,33 +1082,13 @@ public final class SupportService {
     /// with the same name. Throws IllegalArgumentException when the team
     /// already has [#MAX_SAVED_REPLIES] and this is a new name.
     public void addSavedReply(String reply) {
-        final String r = reply == null ? "" : clean(reply, 2000).trim();
+        String r = reply == null ? "" : clean(reply, 2000).trim();
         int sp = r.indexOf(' ');
         if (sp <= 0) {
             throw new IllegalArgumentException("a saved reply is a name, a space and its text");
         }
-        final String name = r.substring(0, sp + 1);
-        store.updateSetting(SETTING_REPLIES, new SupportStore.SettingUpdate() {
-            @Override
-            public String apply(String current) {
-                List<String> all = parseReplies(current);
-                boolean replaced = false;
-                for (int i = 0; i < all.size(); i++) {
-                    if (all.get(i).startsWith(name)) {
-                        all.set(i, r);
-                        replaced = true;
-                    }
-                }
-                if (!replaced) {
-                    if (all.size() >= MAX_SAVED_REPLIES) {
-                        throw new IllegalArgumentException("the team already has "
-                                + MAX_SAVED_REPLIES + " saved replies; delete one first");
-                    }
-                    all.add(r);
-                }
-                return com.codename1.backend.Json.write(all);
-            }
-        });
+        String name = r.substring(0, sp + 1);
+        store.updateSetting(SETTING_REPLIES, new AddReply(name, r));
     }
 
     /// Removes the team's saved reply with this name.
@@ -1116,19 +1096,59 @@ public final class SupportService {
         if (name == null || name.trim().length() == 0) {
             return;
         }
-        final String prefix = name.trim() + " ";
-        store.updateSetting(SETTING_REPLIES, new SupportStore.SettingUpdate() {
-            @Override
-            public String apply(String current) {
-                List<String> all = parseReplies(current);
-                for (int i = all.size() - 1; i >= 0; i--) {
-                    if (all.get(i).startsWith(prefix)) {
-                        all.remove(i);
-                    }
+        String prefix = name.trim() + " ";
+        store.updateSetting(SETTING_REPLIES, new RemoveReply(prefix));
+    }
+
+    /// [#addSavedReply]'s change to the stored list.
+    private static final class AddReply implements SupportStore.SettingUpdate {
+        private final String name;
+        private final String reply;
+
+        AddReply(String name, String reply) {
+            this.name = name;
+            this.reply = reply;
+        }
+
+        @Override
+        public String apply(String current) {
+            List<String> all = parseReplies(current);
+            boolean replaced = false;
+            for (int i = 0; i < all.size(); i++) {
+                if (all.get(i).startsWith(name)) {
+                    all.set(i, reply);
+                    replaced = true;
                 }
-                return com.codename1.backend.Json.write(all);
             }
-        });
+            if (!replaced) {
+                if (all.size() >= MAX_SAVED_REPLIES) {
+                    throw new IllegalArgumentException("the team already has "
+                            + MAX_SAVED_REPLIES + " saved replies; delete one first");
+                }
+                all.add(reply);
+            }
+            return com.codename1.backend.Json.write(all);
+        }
+    }
+
+    /// [#removeSavedReply]'s change to the stored list.
+    private static final class RemoveReply implements SupportStore.SettingUpdate {
+        private final String prefix;
+
+        RemoveReply(String prefix) {
+            this.prefix = prefix;
+        }
+
+        @Override
+        public String apply(String current) {
+            List<String> all = parseReplies(current);
+            for (int i = all.size() - 1; i >= 0; i--) {
+                if (all.get(i).startsWith(prefix)) {
+                    all.remove(i);
+                }
+            }
+            return com.codename1.backend.Json.write(all);
+        }
     }
 
     /// Replaces the team's saved replies; at most [#MAX_SAVED_REPLIES], each

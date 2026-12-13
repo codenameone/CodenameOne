@@ -490,7 +490,7 @@ tag, then its language alone (`pt-BR` falls back to `pt`), then the texts set
 without a language, then English. The key `lang` sets the page's language,
 which also decides how dates are written; for a language's own texts it
 defaults to that language. The greeting is the one `SupportService.setGreeting`
-sets. The javadoc of `setWidgetText` lists every key and its English default;
+sets. The API reference of `setWidgetText` lists every key and its English default;
 an unknown key is logged as a warning.
 
 The rules of proactive messages (described next) match a website page by its
@@ -511,7 +511,7 @@ the URL has no `{return}`). Your login page must:
 
 The `widget/signed-in` page then asks the support handler who is signed in,
 through the `SupportIdentity` you set, and hands the widget a token of its
-own. So the handler must be able to read the session your login set: serve
+own. The handler must therefore be able to read the session your login set: serve
 the support handler from the same origin as the site, or set the session
 cookie on a parent domain both share (`Domain=example.com` for
 `www.example.com` and `api.example.com`). The widget's frame doesn't need the

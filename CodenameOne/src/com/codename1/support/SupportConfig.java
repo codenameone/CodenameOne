@@ -96,7 +96,8 @@ public final class SupportConfig {
     /// user to sign in before it offers to take an email address.
     ///
     /// ```java
-    /// config.signIn(account -> showLogin(token -> account.signIn(token)));
+    /// SupportConfig config = new SupportConfig("Acme Notes");
+    /// config.signIn(account -> account.signIn("the-session-token-after-login"));
     /// ```
     public SupportConfig signIn(SuccessCallback<SupportAccount> action) {
         this.signInCallback = action;
