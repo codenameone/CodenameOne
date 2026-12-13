@@ -61,6 +61,13 @@ final class NativeSlidesFormat {
         x.attr("width", fmt(p.width)).attr("height", fmt(p.height)).attr("title", p.title)
                 .attr("next", String.valueOf(p.nextId)).raw(">");
         theme(x, p.theme);
+        // the layouts first, written as slides under another tag; a reader that predates
+        // them skips the tag and gets the slides, which hold copies of what they take
+        for (Slide l : p.getLayouts()) {
+            x.raw("<layout>");
+            slide(x, l);
+            x.raw("</layout>");
+        }
         for (Slide s : p.slides) {
             slide(x, s);
         }
@@ -428,6 +435,7 @@ final class NativeSlidesFormat {
         List<Slide> slides = new ArrayList<Slide>();
         Set<String> ids = new HashSet<String>();
         Recording recording = null;
+        List<Slide> layouts = new ArrayList<Slide>();
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
                 throw truncated();
@@ -442,12 +450,38 @@ final class NativeSlidesFormat {
                 slides.add(readSlide(x, ids));
             } else if ("recording".equals(x.name)) {
                 recording = readRecording(x);
+            } else if ("layout".equals(x.name)) {
+                readLayout(x, ids, layouts);
             } else {
                 x.skipElement();
             }
         }
         Presentation out = new Presentation(w, h, slides, theme, title, next, null);
+        if (!layouts.isEmpty()) {
+            out = out.withLayouts(layouts);
+        }
         return recording == null ? out : out.withRecording(recording);
+    }
+
+    // a <layout> holds one <slide>, whose layout attribute is the layout's name
+    private static void readLayout(XmlScanner x, Set<String> ids, List<Slide> out)
+            throws IOException {
+        for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
+            if (ev == XmlScanner.EOF) {
+                throw truncated();
+            }
+            if (ev != XmlScanner.START) {
+                continue;
+            }
+            if ("slide".equals(x.name) && out.size() < 10000) {
+                Slide l = readSlide(x, ids);
+                if (l.layout != null && SlideLayouts.byName(out, l.layout) == null) {
+                    out.add(l);
+                }
+            } else {
+                x.skipElement();
+            }
+        }
     }
 
     private static Theme readTheme(XmlScanner x) {

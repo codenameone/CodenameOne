@@ -164,6 +164,9 @@ final class PptxReader {
         }
     }
 
+    // the layouts the slides use, by part name, in the order first met
+    private final Map<String, Slide> layoutsRead = new java.util.LinkedHashMap<String, Slide>();
+
     String nextId(char prefix) {
         seq++;
         return String.valueOf(prefix) + seq;
@@ -270,6 +273,9 @@ final class PptxReader {
         }
         Presentation deck = new Presentation(slideWidth, slideHeight, slides, theme, title, next,
                 new ArrayList<String>(warnings));
+        if (!layoutsRead.isEmpty()) {
+            deck = deck.withLayouts(new ArrayList<Slide>(layoutsRead.values()));
+        }
         if (rec != null) {
             deck = deck.withRecording(rec);
         }
@@ -461,6 +467,16 @@ final class PptxReader {
             }
             c.part = keep;
             c.inherited = false;
+            // what the slide takes from its layout is the layout's artwork, which a change to
+            // the layout replaces (SlideLayouts)
+            for (int i = 0; i < elements.size(); i++) {
+                seq++;
+                SlideElement was = elements.get(i);
+                SlideElement art = was.withId(SlideLayouts.ART + seq);
+                art.source = was.source;
+                art.sourceAt = was.sourceAt;
+                elements.set(i, art);
+            }
             for (SlideElement e : elements) {
                 e.inherited = true;
             }
@@ -475,6 +491,15 @@ final class PptxReader {
         }
         String layoutName = c.layout == null || c.layout.root.child("cSld") == null ? null
                 : c.layout.root.child("cSld").attr("name");
+        if (layoutName != null && !layoutsRead.containsKey(c.layout.name)) {
+            boolean taken = false;
+            for (Slide l : layoutsRead.values()) {
+                taken |= layoutName.equals(l.layout);
+            }
+            if (!taken) {
+                layoutsRead.put(c.layout.name, layout(c, layoutName));
+            }
+        }
         Slide made = new Slide("s" + n, layoutName, bg, elements, notes(sp), transition(sp.root),
                 builds(sp.root, c), "0".equals(sp.root.attr("show"))).withColorMapOverride(colorMap)
                 .withSource(path);
@@ -483,6 +508,51 @@ final class PptxReader {
         // the override is this slide's alone: parts read later resolve through their own map
         colorMapOverride = null;
         return made;
+    }
+
+    // a layout as the model holds it: its background, its artwork (and its master's) and a
+    // shape for each placeholder, at the frame the layout gives it
+    private Slide layout(Context c, String name) {
+        Fill bg = background(c.layout);
+        if (bg == null && c.master != null) {
+            bg = background(c.master);
+        }
+        List<SlideElement> els = new ArrayList<SlideElement>();
+        Part keep = c.part;
+        boolean keepInherited = c.inherited;
+        c.inherited = true;
+        if (c.master != null && !"0".equals(c.layout.root.attr("showMasterSp"))) {
+            c.part = c.master;
+            els.addAll(shapes(c.master.root.path("cSld", "spTree"), c, identity(), 0));
+        }
+        c.part = c.layout;
+        PptxNode tree = c.layout.root.path("cSld", "spTree");
+        els.addAll(shapes(tree, c, identity(), 0));
+        c.part = keep;
+        c.inherited = keepInherited;
+        for (int i = 0; tree != null && i < tree.children.size(); i++) {
+            PptxNode sh = tree.children.get(i);
+            PptxNode nv = nv(sh);
+            PptxNode ph = nv == null ? null : nv.path("nvPr", "ph");
+            if (ph == null) {
+                continue;
+            }
+            String type = normalType(ph.attr("type"), false);
+            if ("dt".equals(type) || "ftr".equals(type)) {
+                continue;
+            }
+            float[] at = place(sh.path("spPr", "xfrm"), identity());
+            if (at == null) {
+                PptxNode mph = findPh(c.master, ph, false);
+                at = mph == null ? null : place(mph.path("spPr", "xfrm"), identity());
+            }
+            if (at != null) {
+                els.add(new ShapeElement(nextId('e'), type, "rect", at[0], at[1], at[2], at[3],
+                        0, false, false, Fill.NO_FILL, LineStyle.NONE, null, type, null));
+            }
+        }
+        return new Slide(nextId('l'), name, bg == null ? Fill.NO_FILL : bg, els, null, null, null,
+                false);
     }
 
     /// Name by author id, from the modern authors part or the legacy commentAuthors part.

@@ -314,12 +314,20 @@ final class PptxWriter {
                 + "<a:schemeClr val=\"bg1\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>");
         emptyTree(x);
         x.raw("</p:spTree></p:cSld>").raw(colorMap("p:clrMap"))
-                .raw("<p:sldLayoutIdLst><p:sldLayoutId id=\"2147483649\" r:id=\"rId1\"/>"
-                        + "</p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/>"
+                .raw("<p:sldLayoutIdLst>");
+        // the blank layout is rId1; the deck's own layouts follow it, one rel each
+        for (int i = 0; i <= pres.getLayouts().size(); i++) {
+            x.raw("<p:sldLayoutId").attr("id", String.valueOf(2147483649L + i))
+                    .attr("r:id", "rId" + (i + 1)).raw("/>");
+        }
+        x.raw("</p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/>"
                         + "<p:otherStyle/></p:txStyles></p:sldMaster>");
         part("ppt/slideMasters/slideMaster1.xml", CT_PML + "slideMaster+xml", b, x);
         Rels r = new Rels();
         r.add(rel("slideLayout"), "../slideLayouts/slideLayout1.xml", false);
+        for (int i = 0; i < pres.getLayouts().size(); i++) {
+            r.add(rel("slideLayout"), "../slideLayouts/slideLayout" + (i + 2) + ".xml", false);
+        }
         r.add(rel("theme"), "../theme/theme1.xml", false);
         put("ppt/slideMasters/_rels/slideMaster1.xml.rels", r.toBytes());
 
@@ -334,6 +342,41 @@ final class PptxWriter {
         r = new Rels();
         r.add(rel("slideMaster"), "../slideMasters/slideMaster1.xml", false);
         put("ppt/slideLayouts/_rels/slideLayout1.xml.rels", r.toBytes());
+        for (int i = 0; i < pres.getLayouts().size(); i++) {
+            layout(pres.getLayouts().get(i), i + 2);
+        }
+    }
+
+    // one of the deck's own layouts: its background, its placeholders (shapes with a role,
+    // written with their p:ph) and its artwork
+    private void layout(Slide l, int n) throws IOException {
+        rels = new Rels();
+        rels.slides = slideNumbers;
+        rels.add(rel("slideMaster"), "../slideMasters/slideMaster1.xml", false);
+        nextShape = 2;
+        shapeIds.clear();
+        textShapes.clear();
+        sourceIds.clear();
+        keptIds.clear();
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        XmlOut x = new XmlOut(b);
+        x.raw(XML).raw("<p:sldLayout").raw(NAMESPACES).raw(" preserve=\"1\"><p:cSld")
+                .attr("name", l.layout).raw(">");
+        if (l.background != null && l.background.kind != Fill.NONE) {
+            x.raw("<p:bg><p:bgPr>");
+            fill(x, l.background);
+            x.raw("<a:effectLst/></p:bgPr></p:bg>");
+        }
+        x.raw("<p:spTree>");
+        emptyTree(x);
+        for (SlideElement e : l.elements) {
+            element(x, e);
+        }
+        x.raw("</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>"
+                + "</p:sldLayout>");
+        String name = "ppt/slideLayouts/slideLayout" + n + ".xml";
+        part(name, CT_PML + "slideLayout+xml", b, x);
+        put(relsName(name), rels.toBytes());
     }
 
     private void notesMaster() throws IOException {
@@ -912,13 +955,19 @@ final class PptxWriter {
         // the slide's own shapes first: a copy taken from the layout must not take their ids
         keepSourceIds(s.elements, false);
         keepSourceIds(s.elements, true);
-        rels.add(rel("slideLayout"), "../slideLayouts/slideLayout1.xml", false);
+        // a slide on one of the deck's own layouts refers to it and leaves the layout's
+        // artwork to it, as PowerPoint does; any other slide is on the blank layout
+        // (a slide read from a package keeps referring to its source layout through the
+        // cn1-layout mark below, which a save over that package resolves)
+        int own = s.getSource() != null ? -1 : pres.getLayouts().indexOf(pres.getLayout(s.layout));
+        rels.add(rel("slideLayout"), "../slideLayouts/slideLayout" + (own < 0 ? 1 : own + 2)
+                + ".xml", false);
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         XmlOut x = new XmlOut(b);
         // A slide that inherits nothing from its layout and master says so: a save
         // carries the source's real layouts and masters, whose shapes would
         // otherwise appear on a slide that hid them (showMasterSp="0").
-        boolean inherits = false;
+        boolean inherits = own >= 0;
         for (SlideElement e : s.elements) {
             if (e.inherited) {
                 inherits = true;
@@ -944,6 +993,9 @@ final class PptxWriter {
         }
         boolean open = false;
         for (SlideElement e : s.elements) {
+            if (own >= 0 && e.id.startsWith(SlideLayouts.ART)) {
+                continue;
+            }
             if (e.inherited != open) {
                 x.raw(open ? "<!--/cn1-inherited-->" : "<!--cn1-inherited-->");
                 open = e.inherited;

@@ -38,6 +38,15 @@ public final class ShapeElement extends SlideElement {
     /// The body placeholder.
     public static final String BODY = "body";
 
+    /// The slide number placeholder.
+    public static final String SLIDE_NUMBER = "sldNum";
+
+    /// The object placeholder: a chart, a table or any other object.
+    public static final String OBJECT = "obj";
+
+    /// The media placeholder: a picture or a movie.
+    public static final String MEDIA = "pic";
+
     /// The preset geometry name, never null.
     public final String geometry;
 

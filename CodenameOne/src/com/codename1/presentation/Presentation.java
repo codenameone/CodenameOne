@@ -176,6 +176,10 @@ public final class Presentation {
     // by id, so a copy whose slides changed simply skips the steps of slides it no longer has.
     private Recording recording;
 
+    // the slide layouts (Keynote's master slides), set only on a fresh copy before anyone
+    // else holds it and carried by every with* copy like the recording
+    private List<Slide> layouts = Collections.emptyList();
+
     /// An empty 16:9 presentation with the default theme.
     public Presentation() {
         this(WIDE_WIDTH, WIDE_HEIGHT, null, Theme.DEFAULT, null, 1, null);
@@ -413,6 +417,7 @@ public final class Presentation {
     // this show's recording onto a copy of it
     private Presentation keepRecording(Presentation copy) {
         copy.recording = recording;
+        copy.layouts = layouts;
         return copy;
     }
 
@@ -420,7 +425,133 @@ public final class Presentation {
     Presentation withRecording(Recording value) {
         Presentation p = new Presentation(width, height, slides, theme, title, nextId, warnings);
         p.recording = value;
+        p.layouts = layouts;
         return p;
+    }
+
+    /// The slide layouts, Keynote's master slides. Each is a `Slide` whose `layout` is the
+    /// layout's name, whose shapes with a `ShapeElement.placeholder` role are its placeholders
+    /// and whose other elements are artwork shown behind every slide that uses it. A slide
+    /// names its layout in its own `layout` and holds copies of what it takes from it, so a
+    /// renderer never needs the layouts. Empty for a deck with none.
+    ///
+    /// #### Returns
+    ///
+    /// the layouts
+    public List<Slide> getLayouts() {
+        return layouts;
+    }
+
+    /// The layout with this name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the layout's name
+    ///
+    /// #### Returns
+    ///
+    /// the layout, or null
+    public Slide getLayout(String name) {
+        return SlideLayouts.byName(layouts, name);
+    }
+
+    /// This presentation with other layouts. The slides are left as they are; use
+    /// `withLayoutChanged` or `withLayoutApplied` to make them follow.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the layouts, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation withLayouts(List<Slide> value) {
+        Presentation p = keepRecording(new Presentation(width, height, slides, theme, title,
+                nextId, warnings));
+        List<Slide> l = new ArrayList<Slide>();
+        if (value != null) {
+            for (Slide s : value) {
+                if (s != null) {
+                    l.add(s);
+                }
+            }
+        }
+        p.layouts = Collections.unmodifiableList(l);
+        return p;
+    }
+
+    /// This presentation with one layout added, replaced or removed, and every slide that used
+    /// it following the change: its background where the slide kept the layout's, the
+    /// layout's artwork, and each placeholder the slide left where the layout had it. A
+    /// renamed layout renames the slides' reference to it; a slide whose layout was removed
+    /// keeps everything it has and names no layout.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the layout's position; the size of the list adds one at the end
+    ///
+    /// - `layout`: the new layout, or null to remove the one at `index`
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation withLayoutChanged(int index, Slide layout) {
+        List<Slide> l = new ArrayList<Slide>(layouts);
+        Slide before = index < l.size() ? l.get(index) : null;
+        if (layout == null) {
+            l.remove(index);
+        } else if (before == null) {
+            l.add(layout);
+        } else {
+            l.set(index, layout);
+        }
+        long[] next = {nextId};
+        List<Slide> out = new ArrayList<Slide>();
+        for (Slide s : slides) {
+            if (before != null && before.layout != null && before.layout.equals(s.layout)) {
+                s = layout == null ? s.withLayout(null)
+                        : SlideLayouts.follow(s, before, layout, next);
+            }
+            out.add(s);
+        }
+        return new Presentation(width, height, out, theme, title, next[0], warnings)
+                .carry(this).withLayoutsOnly(l);
+    }
+
+    /// This presentation with a layout given to one slide: the slide takes the layout's
+    /// background and artwork, and each of its placeholders moves to the layout's frame for
+    /// that role.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide's position
+    ///
+    /// - `name`: the name of one of `getLayouts`
+    ///
+    /// #### Returns
+    ///
+    /// the presentation, this one when no layout has that name
+    public Presentation withLayoutApplied(int slide, String name) {
+        Slide l = getLayout(name);
+        if (l == null) {
+            return this;
+        }
+        long[] next = {nextId};
+        Slide s = SlideLayouts.follow(slides.get(slide), null, l, next);
+        List<Slide> out = new ArrayList<Slide>(slides);
+        out.set(slide, s);
+        return new Presentation(width, height, out, theme, title, next[0], warnings)
+                .carry(this).withLayoutsOnly(layouts);
+    }
+
+    private Presentation carry(Presentation from) {
+        recording = from.recording;
+        return this;
+    }
+
+    private Presentation withLayoutsOnly(List<Slide> l) {
+        layouts = Collections.unmodifiableList(new ArrayList<Slide>(l));
+        return this;
     }
 
     /// The narration recorded over the show, or null.
@@ -1001,7 +1132,8 @@ public final class Presentation {
         Presentation p = (Presentation) o;
         return Float.floatToIntBits(width) == Float.floatToIntBits(p.width) && Float.floatToIntBits(height) == Float.floatToIntBits(p.height) && slides.equals(p.slides)
                 && theme.equals(p.theme) && (title == null ? p.title == null
-                : title.equals(p.title)) && sameRecording(recording, p.recording);
+                : title.equals(p.title)) && sameRecording(recording, p.recording)
+                && layouts.equals(p.layouts);
     }
 
     // a recording made or cleared is a change, so the model takes it as an edit; two reads
