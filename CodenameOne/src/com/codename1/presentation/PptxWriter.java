@@ -819,7 +819,8 @@ final class PptxWriter {
         if (s.isTimingUneditedSinceRead()) {
             x.raw("<!--cn1-timing-read-->");
         }
-        PptxTiming.write(x, s.builds, shapeIds, textShapes, narrationNodes);
+        PptxTiming.write(x, s.builds, shapeIds, textShapes, narrationNodes, pres.width,
+                pres.height);
         x.raw("</p:sld>");
         String name = "ppt/slides/slide" + n + ".xml";
         if (s.notes != null && !s.notes.isEmpty()) {

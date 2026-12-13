@@ -1575,6 +1575,96 @@ final class PptxReader {
         }
     }
 
+    // an action build: the preset says which, the behaviour carries the amount
+    private Build action(PptxNode ctn, String elementId, String cls, int preset) {
+        String effect;
+        float amount = 0;
+        float toX = 0;
+        float toY = 0;
+        if ("path".equals(cls)) {
+            effect = Build.MOVE;
+            PptxNode m = ctn.find("animMotion");
+            float[] end = m == null ? null : pathEnd(m.attr("path"));
+            if (end != null) {
+                toX = end[0] * slideWidth;
+                toY = end[1] * slideHeight;
+            }
+        } else if (preset == 8) {
+            effect = Build.ROTATE;
+            PptxNode r = ctn.find("animRot");
+            amount = r == null ? 360 : (float) r.num("by", 21600000) / 60000f;
+        } else if (preset == 6) {
+            effect = Build.SCALE;
+            PptxNode by = ctn.find("by");
+            amount = by == null ? 1.5f : (float) by.num("x", 150000) / 100000f;
+        } else if (preset == 9) {
+            effect = Build.OPACITY;
+            PptxNode a = ctn.find("anim");
+            amount = a == null ? 0.5f : (float) a.num("to", 0.5);
+        } else if (preset == 32) {
+            effect = Build.JIGGLE;
+        } else {
+            effect = Build.PULSE;
+        }
+        String node = ctn.attr("nodeType");
+        String trigger = "withEffect".equals(node) ? Build.WITH_PREVIOUS
+                : "afterEffect".equals(node) ? Build.AFTER_PREVIOUS : Build.ON_CLICK;
+        int duration = longest(ctn, -1);
+        duration = duration < 0 ? 500 : Math.min(60000, duration);
+        PptxNode cond = ctn.path("stCondLst", "cond");
+        int delay = cond == null ? 0 : (int) Math.max(0, Math.min(60000, cond.num("delay", 0)));
+        return new Build(elementId, Build.EMPHASIS, effect, trigger, duration, delay, null,
+                amount, toX, toY);
+    }
+
+    // an effect lasts as long as its longest behaviour; the one-tick visibility set that
+    // comes first is not its length
+    private static int longest(PptxNode at, int best) {
+        for (int i = 0; i < at.children.size(); i++) {
+            PptxNode c = at.children.get(i);
+            if ("cTn".equals(c.name) && c.attr("dur") != null) {
+                best = Math.max(best, (int) Math.max(0, c.num("dur", 0)));
+            }
+            best = longest(c, best);
+        }
+        return best;
+    }
+
+    // the last point of a motion path, as fractions of the slide: "M 0 0 L 0.25 0 E"
+    static float[] pathEnd(String path) {
+        if (path == null) {
+            return null;
+        }
+        float[] nums = new float[2];
+        int count = 0;
+        int i = 0;
+        int n = path.length();
+        while (i < n) {
+            char ch = path.charAt(i);
+            if (ch == '-' || ch == '.' || (ch >= '0' && ch <= '9')) {
+                int j = i + 1;
+                while (j < n && (path.charAt(j) == '.'
+                        || (path.charAt(j) >= '0' && path.charAt(j) <= '9'))) {
+                    j++;
+                }
+                nums[count % 2] = (float) parseNumber(path.substring(i, j));
+                count++;
+                i = j;
+            } else {
+                i++;
+            }
+        }
+        return count >= 2 ? nums : null;
+    }
+
+    private static double parseNumber(String s) {
+        try {
+            return Double.parseDouble(s);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     private Build build(PptxNode ctn, Context c) {
         String cls = ctn.attr("presetClass");
         String kind;
@@ -1582,7 +1672,7 @@ final class PptxReader {
             kind = Build.ENTRANCE;
         } else if ("exit".equals(cls)) {
             kind = Build.EXIT;
-        } else if ("emph".equals(cls)) {
+        } else if ("emph".equals(cls) || "path".equals(cls)) {
             kind = Build.EMPHASIS;
         } else {
             warn("An animation of class " + cls + " was left out");
@@ -1596,13 +1686,24 @@ final class PptxReader {
         }
         int preset = (int) ctn.num("presetID", 1);
         String effect;
-        if (preset == 1) {
+        if (Build.EMPHASIS.equals(kind)) {
+            return action(ctn, elementId, cls, preset);
+        }
+        if (preset == 9) {
+            effect = Build.DISSOLVE;
+        } else if (preset == 47) {
+            effect = Build.MOVE_IN;
+        } else if (preset == 23) {
+            effect = Build.SCALE;
+        } else if (preset == 26) {
+            effect = Build.POP;
+        } else if (preset == 1) {
             effect = Build.APPEAR;
         } else if (preset == 10) {
             effect = Build.FADE;
         } else if (preset == 2) {
             effect = Build.FLY;
-        } else if (preset == 53 || preset == 23) {
+        } else if (preset == 53) {
             effect = Build.ZOOM;
         } else if (preset == 22) {
             effect = Build.WIPE;
@@ -1613,11 +1714,8 @@ final class PptxReader {
         String node = ctn.attr("nodeType");
         String trigger = "withEffect".equals(node) ? Build.WITH_PREVIOUS
                 : "afterEffect".equals(node) ? Build.AFTER_PREVIOUS : Build.ON_CLICK;
-        int duration = 500;
-        PptxNode inner = ctn.find("cTn");
-        if (inner != null && inner.attr("dur") != null) {
-            duration = (int) Math.max(0, Math.min(60000, inner.num("dur", 500)));
-        }
+        int duration = longest(ctn, -1);
+        duration = duration < 0 ? 500 : Math.min(60000, duration);
         int delay = 0;
         PptxNode cond = ctn.path("stCondLst", "cond");
         if (cond != null) {

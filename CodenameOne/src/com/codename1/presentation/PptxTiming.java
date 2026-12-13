@@ -35,6 +35,9 @@ import java.util.Map;
 final class PptxTiming {
     private final XmlOut x;
     private int nextId = 3;
+    // the slide's size in points, which a motion path is a fraction of
+    private float slideW = 960;
+    private float slideH = 540;
 
     private PptxTiming(XmlOut x) {
         this.x = x;
@@ -42,19 +45,19 @@ final class PptxTiming {
 
     static void write(XmlOut x, List<Build> builds, Map<String, Integer> ids,
             Map<String, Boolean> text) throws IOException {
-        write(x, builds, ids, text, new ArrayList<long[]>());
+        write(x, builds, ids, text, new ArrayList<long[]>(), 960, 540);
     }
 
     /// As above, with the slide's narration shapes ({shape id, delay, offset}, milliseconds)
     /// started beside the main sequence: each after its delay from the slide's arrival, from
     /// its offset into the sound, playing on across the slides that follow.
     static void write(XmlOut x, List<Build> builds, Map<String, Integer> ids,
-            Map<String, Boolean> text, List<long[]> narration) throws IOException {
+            Map<String, Boolean> text, List<long[]> narration, float width, float height)
+            throws IOException {
         List<Build> usable = new ArrayList<Build>();
         for (int i = 0; builds != null && i < builds.size(); i++) {
             Build b = builds.get(i);
-            boolean kind = Build.ENTRANCE.equals(b.kind) || Build.EXIT.equals(b.kind);
-            if (kind && b.elementId != null && ids.containsKey(b.elementId)) {
+            if (b.elementId != null && ids.containsKey(b.elementId)) {
                 usable.add(b);
             }
         }
@@ -70,6 +73,8 @@ final class PptxTiming {
             return;
         }
         PptxTiming t = new PptxTiming(x);
+        t.slideW = width > 0 ? width : 960;
+        t.slideH = height > 0 ? height : 540;
         t.sequence(usable, ids, narration);
         List<String> listed = new ArrayList<String>();
         for (Build b : usable) {
@@ -178,7 +183,23 @@ final class PptxTiming {
         x.raw("</p:childTnLst></p:cTn></p:par></p:tnLst>");
     }
 
-    private static int preset(String effect) {
+    private static int preset(Build b) {
+        String effect = b.effect;
+        if (Build.EMPHASIS.equals(b.kind)) {
+            return emphasisPreset(effect);
+        }
+        if (Build.DISSOLVE.equals(effect)) {
+            return 9;
+        }
+        if (Build.MOVE_IN.equals(effect)) {
+            return 47;
+        }
+        if (Build.SCALE.equals(effect)) {
+            return 23;
+        }
+        if (Build.POP.equals(effect)) {
+            return 26;
+        }
         if (Build.FADE.equals(effect)) {
             return 10;
         }
@@ -210,15 +231,28 @@ final class PptxTiming {
 
     private void effect(Build b, String spid, String node, int delay, int dur) throws IOException {
         boolean exit = Build.EXIT.equals(b.kind);
-        x.raw("<p:par><p:cTn").attr("id", nextId++).attr("presetID", preset(b.effect))
-                .attr("presetClass", exit ? "exit" : "entr").attr("presetSubtype", subtype(b))
+        boolean action = Build.EMPHASIS.equals(b.kind);
+        String cls = action ? (Build.MOVE.equals(b.effect) ? "path" : "emph")
+                : exit ? "exit" : "entr";
+        x.raw("<p:par><p:cTn").attr("id", nextId++).attr("presetID", preset(b))
+                .attr("presetClass", cls).attr("presetSubtype", subtype(b))
                 .attr("fill", "hold").attr("grpId", "0").attr("nodeType", node)
                 .raw("><p:stCondLst><p:cond").attr("delay", delay).raw("/></p:stCondLst>"
                         + "<p:childTnLst>");
+        if (action) {
+            action(b, spid, dur);
+            x.raw("</p:childTnLst></p:cTn></p:par>");
+            return;
+        }
         if (!exit) {
             visibility(spid, "visible", 0);
         }
-        if (Build.FADE.equals(b.effect) || Build.ZOOM.equals(b.effect)) {
+        if (Build.DISSOLVE.equals(b.effect)) {
+            animEffect(spid, exit, "dissolve", dur);
+        } else if (Build.MOVE_IN.equals(b.effect) || Build.SCALE.equals(b.effect)
+                || Build.POP.equals(b.effect)) {
+            animEffect(spid, exit, "fade", dur);
+        } else if (Build.FADE.equals(b.effect) || Build.ZOOM.equals(b.effect)) {
             animEffect(spid, exit, "fade", dur);
         } else if (Build.WIPE.equals(b.effect)) {
             animEffect(spid, exit, "wipe(" + wipe(subtype(b)) + ")", dur);
@@ -229,6 +263,66 @@ final class PptxTiming {
             visibility(spid, "hidden", Build.APPEAR.equals(b.effect) ? 0 : dur - 1);
         }
         x.raw("</p:childTnLst></p:cTn></p:par>");
+    }
+
+    private static int emphasisPreset(String effect) {
+        if (Build.MOVE.equals(effect)) {
+            return 0;
+        }
+        if (Build.SCALE.equals(effect)) {
+            return 6;
+        }
+        if (Build.ROTATE.equals(effect)) {
+            return 8;
+        }
+        if (Build.OPACITY.equals(effect)) {
+            return 9;
+        }
+        return Build.JIGGLE.equals(effect) ? 32 : 26;
+    }
+
+    // the behaviour of an action build; PowerPoint reads the preset, and the behaviour
+    // carries the amount
+    private void action(Build b, String spid, int dur) throws IOException {
+        if (Build.MOVE.equals(b.effect)) {
+            String path = "M 0 0 L " + num(b.toX / slideW) + " " + num(b.toY / slideH) + " E";
+            x.raw("<p:animMotion origin=\"layout\"").attr("path", path)
+                    .attr("pathEditMode", "relative").raw("><p:cBhvr><p:cTn")
+                    .attr("id", nextId++).attr("dur", dur).attr("fill", "hold").raw("/>");
+            target(spid);
+            x.raw("<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y"
+                    + "</p:attrName></p:attrNameLst></p:cBhvr></p:animMotion>");
+        } else if (Build.ROTATE.equals(b.effect)) {
+            x.raw("<p:animRot").attr("by", Math.round(b.amount * 60000)).raw("><p:cBhvr><p:cTn")
+                    .attr("id", nextId++).attr("dur", dur).attr("fill", "hold").raw("/>");
+            target(spid);
+            x.raw("<p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr>"
+                    + "</p:animRot>");
+        } else if (Build.SCALE.equals(b.effect)) {
+            int by = Math.round((b.amount <= 0 ? 1 : b.amount) * 100000);
+            x.raw("<p:animScale><p:cBhvr><p:cTn").attr("id", nextId++).attr("dur", dur)
+                    .attr("fill", "hold").raw("/>");
+            target(spid);
+            x.raw("</p:cBhvr><p:by").attr("x", by).attr("y", by).raw("/></p:animScale>");
+        } else if (Build.OPACITY.equals(b.effect)) {
+            x.raw("<p:anim").attr("to", num(b.amount)).attr("calcmode", "lin")
+                    .attr("valueType", "num").raw("><p:cBhvr><p:cTn").attr("id", nextId++)
+                    .attr("dur", dur).attr("fill", "hold").raw("/>");
+            target(spid);
+            x.raw("<p:attrNameLst><p:attrName>style.opacity</p:attrName></p:attrNameLst>"
+                    + "</p:cBhvr></p:anim>");
+        } else {
+            // a jiggle and a pulse keep no amount; the preset alone says which
+            x.raw("<p:animScale><p:cBhvr><p:cTn").attr("id", nextId++).attr("dur", dur)
+                    .attr("autoRev", "1").raw("/>");
+            target(spid);
+            x.raw("</p:cBhvr><p:by x=\"105000\" y=\"105000\"/></p:animScale>");
+        }
+    }
+
+    private static String num(float v) {
+        float r = Math.round(v * 10000) / 10000f;
+        return r == (int) r ? String.valueOf((int) r) : String.valueOf(r);
     }
 
     private static String wipe(int subtype) {

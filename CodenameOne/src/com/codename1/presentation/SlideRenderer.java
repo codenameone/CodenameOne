@@ -73,6 +73,9 @@ public class SlideRenderer {
         /// The scale about the element's centre.
         public float scale = 1;
 
+        /// Degrees turned by action builds, on top of the element's own rotation.
+        public float rotation;
+
         /// The fraction revealed left to right by a wipe, 0 to 1.
         public float reveal = 1;
 
@@ -328,7 +331,7 @@ public class SlideRenderer {
             clip = new float[] {e.x - 2, e.y - 2, (e.width + 4) * Math.max(0, st.reveal),
                 e.height + 4};
         }
-        p.push(cx, cy, e.rotation, st == null ? 0 : st.dx, st == null ? 0 : st.dy,
+        p.push(cx, cy, e.rotation + (st == null ? 0 : st.rotation), st == null ? 0 : st.dx, st == null ? 0 : st.dy,
                 st == null ? 1 : st.scale, (st == null ? 1 : st.alpha) * e.getOpacity(), clip);
         try {
             if (e instanceof ShapeElement) {

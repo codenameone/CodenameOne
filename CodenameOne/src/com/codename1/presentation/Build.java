@@ -52,6 +52,34 @@ public final class Build {
     /// Is revealed by a sweeping edge.
     public static final String WIPE = "wipe";
 
+    /// Fades in or out in a scatter of specks.
+    public static final String DISSOLVE = "dissolve";
+
+    /// Rises a short way into place, or sinks out of it, fading.
+    public static final String MOVE_IN = "moveIn";
+
+    /// Grows from nothing about its centre, or shrinks to nothing; the action build
+    /// scales by `amount`.
+    public static final String SCALE = "scale";
+
+    /// Springs in past full size and settles, or pops out.
+    public static final String POP = "pop";
+
+    /// Action: moves by (`toX`, `toY`) points along an arc.
+    public static final String MOVE = "move";
+
+    /// Action: turns by `amount` degrees.
+    public static final String ROTATE = "rotate";
+
+    /// Action: fades to the opacity `amount`, 0 to 1.
+    public static final String OPACITY = "opacity";
+
+    /// Action: wobbles about its centre and settles.
+    public static final String JIGGLE = "jiggle";
+
+    /// Action: swells and returns.
+    public static final String PULSE = "pulse";
+
     /// Waits for a click.
     public static final String ON_CLICK = "onClick";
 
@@ -60,6 +88,15 @@ public final class Build {
 
     /// Starts when the previous build ends.
     public static final String AFTER_PREVIOUS = "afterPrevious";
+
+    /// An action's amount: degrees, a scale factor or an opacity; 0 otherwise.
+    public final float amount;
+
+    /// How far a move action goes right, in points.
+    public final float toX;
+
+    /// How far a move action goes down, in points.
+    public final float toY;
 
     /// The id of the element animated.
     public final String elementId;
@@ -101,13 +138,45 @@ public final class Build {
     /// - `direction`: a `Transition.FROM_` constant for a fly
     public Build(String elementId, String kind, String effect, String trigger, int duration,
             int delay, String direction) {
+        this(elementId, kind, effect, trigger, duration, delay, direction, 0, 0, 0);
+    }
+
+    /// A build with the parameters of an action: an `EMPHASIS` build is an action, whose
+    /// `effect` is `MOVE`, `ROTATE`, `SCALE`, `OPACITY`, `JIGGLE` or `PULSE`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `elementId`: the element
+    ///
+    /// - `kind`: `ENTRANCE`, `EXIT` or `EMPHASIS`
+    ///
+    /// - `effect`: the effect
+    ///
+    /// - `trigger`: `ON_CLICK`, `WITH_PREVIOUS` or `AFTER_PREVIOUS`
+    ///
+    /// - `duration`: milliseconds
+    ///
+    /// - `delay`: milliseconds
+    ///
+    /// - `direction`: a `Transition.FROM_` constant for a fly
+    ///
+    /// - `amount`: degrees for a rotation, the factor for a scale, the opacity for a fade
+    ///
+    /// - `toX`: how far a move goes right, in points
+    ///
+    /// - `toY`: how far a move goes down, in points
+    public Build(String elementId, String kind, String effect, String trigger, int duration,
+            int delay, String direction, float amount, float toX, float toY) {
         if (elementId == null || elementId.length() == 0) {
             throw new IllegalArgumentException("A build needs an element");
         }
         this.elementId = elementId;
         this.kind = EXIT.equals(kind) || EMPHASIS.equals(kind) ? kind : ENTRANCE;
-        this.effect = FADE.equals(effect) || FLY.equals(effect) || ZOOM.equals(effect)
-                || WIPE.equals(effect) ? effect : APPEAR;
+        this.effect = EMPHASIS.equals(this.kind) ? action(effect) : appearance(effect);
+        this.amount = Float.isNaN(amount) || Float.isInfinite(amount) ? 0
+                : Math.max(-3600, Math.min(3600, amount));
+        this.toX = Float.isNaN(toX) || Float.isInfinite(toX) ? 0 : toX;
+        this.toY = Float.isNaN(toY) || Float.isInfinite(toY) ? 0 : toY;
         this.trigger = WITH_PREVIOUS.equals(trigger) || AFTER_PREVIOUS.equals(trigger) ? trigger
                 : ON_CLICK;
         this.duration = Math.max(0, Math.min(60000, duration));
@@ -115,6 +184,26 @@ public final class Build {
         this.direction = Transition.FROM_LEFT.equals(direction)
                 || Transition.FROM_TOP.equals(direction)
                 || Transition.FROM_BOTTOM.equals(direction) ? direction : Transition.FROM_BOTTOM;
+    }
+
+    private static String appearance(String e) {
+        String[] known = {FADE, FLY, ZOOM, WIPE, DISSOLVE, MOVE_IN, SCALE, POP};
+        for (String k : known) {
+            if (k.equals(e)) {
+                return e;
+            }
+        }
+        return APPEAR;
+    }
+
+    private static String action(String e) {
+        String[] known = {MOVE, ROTATE, SCALE, OPACITY, JIGGLE};
+        for (String k : known) {
+            if (k.equals(e)) {
+                return e;
+            }
+        }
+        return PULSE;
     }
 
     /// An entrance on click.
@@ -142,7 +231,8 @@ public final class Build {
     ///
     /// the build
     public Build withTrigger(String value) {
-        return new Build(elementId, kind, effect, value, duration, delay, direction);
+        return new Build(elementId, kind, effect, value, duration, delay, direction, amount,
+                toX, toY);
     }
 
     /// This build of another element, for copies.
@@ -155,7 +245,22 @@ public final class Build {
     ///
     /// the build
     public Build withElement(String value) {
-        return new Build(value, kind, effect, trigger, duration, delay, direction);
+        return new Build(value, kind, effect, trigger, duration, delay, direction, amount, toX,
+                toY);
+    }
+
+    /// This build after another delay.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: milliseconds
+    ///
+    /// #### Returns
+    ///
+    /// the build
+    public Build withDelay(int value) {
+        return new Build(elementId, kind, effect, trigger, duration, value, direction, amount,
+                toX, toY);
     }
 
     @Override
@@ -166,7 +271,12 @@ public final class Build {
         Build b = (Build) o;
         return elementId.equals(b.elementId) && kind.equals(b.kind) && effect.equals(b.effect)
                 && trigger.equals(b.trigger) && duration == b.duration && delay == b.delay
-                && direction.equals(b.direction);
+                && direction.equals(b.direction) && same(amount, b.amount) && same(toX, b.toX)
+                && same(toY, b.toY);
+    }
+
+    private static boolean same(float a, float b) {
+        return Float.floatToIntBits(a) == Float.floatToIntBits(b);
     }
 
     @Override

@@ -48,7 +48,7 @@ final class PptxNode {
         "presetClass", "presetID", "presetSubtype", "nodeType", "spid", "Id", "Type", "Target",
         "TargetMode", "lastClr", "ang", "pos", "startAt", "char", "baseline", "firstRow",
         "delay", "uri", "Requires", "len", "r:dm", "relId", "amt", "bg1", "tx1", "bg2", "tx2",
-        "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink", "sx", "sy", "tx", "ty", "flip", "path", "scaled", "lim",
+        "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink", "sx", "sy", "tx", "ty", "flip", "path", "scaled", "lim", "by", "to",
         "fill", "stroke", "wR", "hR", "stAng", "swAng", "formatCode", "sourceLinked",
         // a recorded narration: its sound nodes and the writer's timeline table
         "isNarration", "showWhenStopped", "cmd", "duration", "at", "slide", "build", "target", "ms", "was"};

@@ -174,6 +174,12 @@ public final class SlideAnimation {
     }
 
     private static void apply(SlideRenderer.ElementState s, Build b, float t) {
+        if (Build.EMPHASIS.equals(b.kind)) {
+            // an action builds on what earlier ones left: a move, a turn, a scale and an
+            // opacity stay where they ended
+            act(s, b, t);
+            return;
+        }
         boolean exit = Build.EXIT.equals(b.kind);
         float shown = exit ? 1 - t : t;
         s.hidden = false;
@@ -182,11 +188,6 @@ public final class SlideAnimation {
         s.dy = 0;
         s.scale = 1;
         s.reveal = 1;
-        if (Build.EMPHASIS.equals(b.kind)) {
-            // a pulse: up and back
-            s.scale = 1 + 0.12f * (float) Math.sin(Math.PI * t);
-            return;
-        }
         if (Build.APPEAR.equals(b.effect)) {
             s.hidden = exit && t >= 1;
         } else if (Build.FADE.equals(b.effect)) {
@@ -209,9 +210,40 @@ public final class SlideAnimation {
             s.alpha = shown;
         } else if (Build.WIPE.equals(b.effect)) {
             s.reveal = shown;
+        } else if (Build.DISSOLVE.equals(b.effect)) {
+            // stepped, the way a scatter of specks fills in
+            s.alpha = Math.round(shown * 8) / 8f;
+        } else if (Build.MOVE_IN.equals(b.effect)) {
+            s.dy = (1 - shown) * 40;
+            s.alpha = shown;
+        } else if (Build.SCALE.equals(b.effect)) {
+            s.scale = shown;
+            s.hidden = shown <= 0;
+        } else if (Build.POP.equals(b.effect)) {
+            s.scale = shown < 0.7f ? shown / 0.7f * 1.15f : 1.15f - 0.15f * (shown - 0.7f) / 0.3f;
+            s.hidden = shown <= 0;
         }
         if (s.alpha <= 0 && exit) {
             s.hidden = true;
+        }
+    }
+
+    private static void act(SlideRenderer.ElementState s, Build b, float t) {
+        if (Build.MOVE.equals(b.effect)) {
+            // along an arc that bows a fifth of the distance to the side
+            float bow = 0.2f * 4 * t * (1 - t);
+            s.dx += b.toX * t - b.toY * bow;
+            s.dy += b.toY * t + b.toX * bow;
+        } else if (Build.ROTATE.equals(b.effect)) {
+            s.rotation += b.amount * t;
+        } else if (Build.SCALE.equals(b.effect)) {
+            s.scale *= 1 + ((b.amount <= 0 ? 1 : b.amount) - 1) * t;
+        } else if (Build.OPACITY.equals(b.effect)) {
+            s.alpha += (Math.max(0, Math.min(1, b.amount)) - s.alpha) * t;
+        } else if (Build.JIGGLE.equals(b.effect)) {
+            s.rotation += 8 * (float) Math.sin(t * Math.PI * 6) * (1 - t);
+        } else {
+            s.scale *= 1 + 0.12f * (float) Math.sin(Math.PI * t);
         }
     }
 
