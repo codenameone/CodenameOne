@@ -412,7 +412,7 @@ public final class ClassPathReader implements AutoCloseable {
             }
         }
         int access = in.readUnsignedShort();
-        in.readUnsignedShort(); // this_class: the caller already knows the name
+        int self = in.readUnsignedShort();
         int sup = in.readUnsignedShort();
         String superName = sup == 0 ? null : utf[classIdx[sup]];
         int ni = in.readUnsignedShort();
@@ -422,6 +422,28 @@ public final class ClassPathReader implements AutoCloseable {
         }
         List<Member> fields = members(in, utf);
         List<Member> methods = members(in, utf);
+        // A nested class's real access is in InnerClasses: its own flags say
+        // public for a protected member class, which code outside the
+        // package cannot name.
+        int na = in.readUnsignedShort();
+        for (int a = 0; a < na; a++) {
+            String an = utf[in.readUnsignedShort()];
+            int len = in.readInt();
+            if (!"InnerClasses".equals(an)) {
+                in.readFully(new byte[len]);
+                continue;
+            }
+            int entries = in.readUnsignedShort();
+            for (int k = 0; k < entries; k++) {
+                int inner = in.readUnsignedShort();
+                in.readUnsignedShort();
+                in.readUnsignedShort();
+                int flags = in.readUnsignedShort();
+                if (inner == self && (flags & PUBLIC) == 0) {
+                    access &= ~PUBLIC;
+                }
+            }
+        }
         return new ClassInfo(access, superName, interfaces, fields, methods);
     }
 

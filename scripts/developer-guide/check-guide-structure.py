@@ -442,7 +442,7 @@ def occurrence_counts(root: Path, edges: collections.Counter) -> dict[Path, int]
         counts[node] = total
         return total
 
-    for child in incoming:
+    for child in list(incoming):
         count_for(child)
     return counts
 

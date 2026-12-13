@@ -232,7 +232,9 @@ jobs:
           # snippets: each is linted against the real API, transpiled and
           # compiled, and the coverage report fails when a chapter listed as
           # complete loses a twin or a twin's callouts drift from the Java.
-          MAVEN_REPO_LOCAL="$HOME/.m2/repository" scripts/developer-guide/check-python-twins.sh
+          # CN1_MAVEN_REPO_LOCAL is the repository validate-guide-snippets.py
+          # reads too (pre-push-gates.sh points both at the checkout's own).
+          MAVEN_REPO_LOCAL="${CN1_MAVEN_REPO_LOCAL:-$HOME/.m2/repository}" scripts/developer-guide/check-python-twins.sh
 
       - name: Determine publication metadata
         run: |

@@ -61,7 +61,7 @@ class GuidePages
     end
     raise "AsciiDoc conversion errors: #{logger.messages.inspect}" if (logger.max_severity || 0) >= ::Logger::ERROR
     @groups.each { |g| @anchors[g['id']] ||= "#{@base}/#" + g['id'] }
-    legacy['anchors'].each do |old, current|
+    @legacy['anchors'].each do |old, current|
       raise "Unknown legacy anchor target: #{current}" unless @anchors[current]
       @anchors[old] = @anchors[current]
     end
