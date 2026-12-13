@@ -537,13 +537,13 @@ public class GeneratorModel {
         }
     }
 
-    /// The template identifier the website download beacon reports, e.g.
-    /// "barebones" or "kotlin": the enum constant, lower-cased.
     /// Whether this is a Python project (`cn1 new`'s layout).
     public boolean isPython() {
         return template != null && template.isPython();
     }
 
+    /// The template identifier the website download beacon reports, e.g.
+    /// "barebones" or "kotlin": the enum constant, lower-cased.
     public String templateId() {
         return template == null ? "" : toLowerCaseInvariant(template.name());
     }

@@ -1252,7 +1252,7 @@ public class Initializr extends Lifecycle {
         return "App      " + safeApp + "\n"
                 + "Package  " + safePackage + "\n"
                 + (template.isFullStack() ? "Template " + templateTitle(template) + " and its server\n" : "")
-                + "Language " + (template.isPython() ? "Python" : template.IS_KOTLIN ? "Kotlin" : "Java") + "\n"
+                + "Language " + (template.IS_KOTLIN ? "Kotlin" : "Java") + "\n"
                 + "IDE      " + ideLabel(ide) + "\n"
                 + "Build    " + options.buildTool.label
                 + (options.isGradle() || GeneratorModel.isMavenLayoutChoiceOffered()

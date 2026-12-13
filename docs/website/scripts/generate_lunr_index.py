@@ -115,7 +115,7 @@ def extract_main_content(html_doc: str) -> str:
 # Java track is told apart from the generic pages.
 JAVA_ONLY_PREFIXES = (
     "/developer-guide/", "/javadoc/", "/backend/javadoc/", "/how-do-i/",
-    "/getting-started/", "/download/", "/initializr/", "/java/", "/cn1libs/",
+    "/getting-started/", "/download/", "/java/", "/cn1libs/",
     "/build-tools/", "/demo-", "/demos/",
 )
 

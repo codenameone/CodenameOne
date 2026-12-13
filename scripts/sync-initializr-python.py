@@ -35,6 +35,8 @@ def entries():
     for f in sorted(TEMPLATE.rglob("*")):
         if f.is_file() and "__pycache__" not in f.parts:
             out[f.relative_to(TEMPLATE).as_posix()] = f.read_bytes()
+    # cn1 new copies the default icon in after the template (cli.py).
+    out["icon.png"] = (TEMPLATE.parent / "icon.png").read_bytes()
     return out
 
 

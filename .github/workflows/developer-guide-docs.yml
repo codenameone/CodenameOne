@@ -47,6 +47,11 @@ jobs:
               # screenshot check ever running it.
               - 'scripts/developer-guide/**'
               - '.github/workflows/developer-guide-docs.yml'
+              # The Python twins of the snippets are linted, transpiled and
+              # compiled here, so the toolchain that does it triggers it too.
+              - 'maven/python-transpiler/**'
+              - 'maven/python-runtime/**'
+              - 'tools/python-cli/**'
               # Triggering the workflow is not enough on its own: the HTML and PDF
               # build and the steps beside it are gated on this filter, so the
               # SAME four inputs listed under on.pull_request.paths have to

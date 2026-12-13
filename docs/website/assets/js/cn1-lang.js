@@ -5,6 +5,8 @@
   // redirected: the track only chooses which variant of shared content shows.
   const KEY = "cn1-lang-track";
   const TRACKS = ["java", "python"];
+  const JAVA_ROOTS = ["/developer-guide/", "/javadoc/", "/backend/javadoc/", "/how-do-i/",
+    "/getting-started/", "/download/", "/cn1libs/", "/build-tools/", "/demo-", "/demos/"];
 
   function stored() {
     try { const v = localStorage.getItem(KEY); return TRACKS.includes(v) ? v : null; }
@@ -17,6 +19,9 @@
     const p = location.pathname;
     if (p === "/python" || p.startsWith("/python/")) return "python";
     if (p === "/java" || p.startsWith("/java/")) return "java";
+    // The Java track's own pages at the root: their track is theirs, never
+    // the remembered one (generate_lunr_index.py JAVA_ONLY_PREFIXES).
+    if (JAVA_ROOTS.some(r => p.startsWith(r))) return "java";
     return null;
   }
 
