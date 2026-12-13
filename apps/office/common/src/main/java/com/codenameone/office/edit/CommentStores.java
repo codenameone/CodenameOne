@@ -257,8 +257,18 @@ public final class CommentStores {
             return here.isEmpty() ? null : root(here.get(here.size() - 1)).id;
         }
 
+        // a document's comments are signed with its model's author, which only the Docs
+        // "Change author name" option sets; unset, it is the name every other editor signs with
+        private void signed() {
+            String a = view.getModel().getAuthor();
+            if (a == null || a.length() == 0) {
+                view.getModel().setAuthor(author());
+            }
+        }
+
         @Override
         public String add(String text) {
+            signed();
             Comment c = view.commentSelection(text);
             fire();
             return c == null ? null : c.id;
@@ -266,6 +276,7 @@ public final class CommentStores {
 
         @Override
         public boolean reply(String threadId, String text) {
+            signed();
             boolean ok = threadId != null && view.getModel().replyToComment(threadId, text) != null;
             fire();
             return ok;

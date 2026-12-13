@@ -44,7 +44,13 @@ public final class CommentCommands {
     /// The id of showing or hiding the comments pane.
     public static final String VIEW = "view.comments";
     /// Every id above, in menu order.
-    public static final String[] IDS = {INSERT, REPLY, RESOLVE, DELETE, VIEW};
+    ///
+    /// #### Returns
+    ///
+    /// a new array of the ids
+    public static String[] ids() {
+        return new String[] {INSERT, REPLY, RESOLVE, DELETE, VIEW};
+    }
     /// The shortcut's key; with [#SHORTCUT_MODIFIERS] it is Alt-Cmd-A.
     public static final char SHORTCUT_KEY = 'a';
     /// The shortcut's modifiers, [AppMenus#CMD] and [AppMenus#ALT].

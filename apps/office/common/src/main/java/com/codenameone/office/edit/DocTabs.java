@@ -88,7 +88,7 @@ final class DocTabs {
     ///
     /// - `set`: the editor's commands
     void gateComments(CommandSet set) {
-        for (String id : com.codenameone.office.ui.CommentCommands.IDS) {
+        for (String id : com.codenameone.office.ui.CommentCommands.ids()) {
             OfficeCommand c = set.get(id);
             if (c != null) {
                 gate(c, MarkupProfile.Feature.COMMENTS);

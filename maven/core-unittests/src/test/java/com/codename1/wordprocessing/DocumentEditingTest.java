@@ -73,6 +73,22 @@ class DocumentEditingTest extends UITestBase {
     }
 
     @FormTest
+    void textBetweenQuotesARangeAcrossParagraphs() {
+        DocumentModel m = new DocumentModel(doc(para("a", "first"), para("b", "middle"),
+                para("c", "last")));
+        // one paragraph: just the slice
+        assertEquals("irs", m.textBetween(new TextPosition("a", 1), new TextPosition("a", 4)));
+        // across three: the ends sliced, the middle whole, a line break at each boundary
+        assertEquals("rst\nmiddle\nla",
+                m.textBetween(new TextPosition("a", 2), new TextPosition("c", 2)));
+        // across two adjacent paragraphs, starting at the end of the first
+        assertEquals("\nmid", m.textBetween(new TextPosition("a", 5), new TextPosition("b", 3)));
+        // an end that is no longer in the document quotes nothing
+        assertEquals("", m.textBetween(new TextPosition("a", 0), new TextPosition("gone", 1)));
+        assertEquals("", m.textBetween(null, new TextPosition("a", 1)));
+    }
+
+    @FormTest
     void splitJoinAndDeleteAcrossParagraphs() {
         DocumentModel m = new DocumentModel(doc(para("a", "first"), para("b", "middle"),
                 para("c", "last")));

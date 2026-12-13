@@ -72,6 +72,8 @@ public class SharedCommentsUndoAndSyncTest {
             String id = store.add("Check this number");
             assertNotNull(id, n);
             String added = dump(store);
+            assertEquals(CommentStores.author(), store.threads().get(0).entries.get(0).author,
+                    n + ": a new comment is not signed with the user's name");
             assertTrue(ed.getEditState() != saved, n + ": adding a comment does not mark the file edited");
             assertTrue(store.reply(id, "Confirmed"), n);
             String replied = dump(store);
@@ -145,6 +147,41 @@ public class SharedCommentsUndoAndSyncTest {
             exchange(a, b);
             assertTrue(a.store.threads().isEmpty(), n + ": the delete did not reach the collaborator");
             assertFalse(dump(b.store).length() > 0, n);
+        }
+    }
+
+    @Test
+    public void aCollaboratorsCommentIsNotInTheLocalUndoStack() throws Exception {
+        com.codenameone.office.ui.OfficeScreensTest.installTheme();
+        for (int k = 0; k < KINDS.length; k++) {
+            String n = NAMES[k];
+            OfficeFile f = new OfficeFile(KINDS[k], "Shared");
+            CollaborationTest.Replica ra = new CollaborationTest.Replica(f, "a");
+            SharedCommentsAndPrintTest.select(ra.editor);
+            ra.file.setPartData("root", ra.editor.save());
+            ra.session.prepareSave();
+            Peer a = new Peer(ra);
+            Peer b = new Peer(new CollaborationTest.Replica(OfficeFile.read(ra.file.toBytes()), "b"));
+            // b edits nothing of its own, so anything on its undo stacks came from a
+            a.r.outbox.clear();
+            b.r.outbox.clear();
+            assertFalse(b.r.session.undo(), n + ": a freshly opened replica has something to undo");
+            assertFalse(b.r.editor.undo(), n + ": a freshly opened editor has something to undo");
+
+            assertNotNull(a.store.add("Is this final?"), n);
+            exchange(a, b);
+            String arrived = dump(b.store);
+            assertEquals(dump(a.store), arrived, n + ": the thread did not reach the collaborator");
+            assertTrue(b.r.outbox.isEmpty(), n + ": applying a collaborator's comment issued local operations");
+            // undo is per person: b did nothing, so b's undo has nothing to take back
+            assertFalse(b.r.session.undo(), n + ": a collaborator's comment is on the local undo stack");
+            assertEquals(arrived, dump(b.store), n + ": local undo removed a collaborator's comment");
+            // the editor's own model history records every applied change, a collaborator's text
+            // and cells too; in a collaborative file the app routes undo through the session, so
+            // that stack is never the one a person undoes from
+            exchange(a, b);
+            assertEquals(arrived, dump(a.store), n + ": b's undo reached the author's thread");
+
         }
     }
 

@@ -91,10 +91,10 @@ public class SharedCommentsAndPrintTest {
             CommentStore store = CommentStores.of(ed);
             CommandSet set = new CommandSet();
             CommentCommands.register(set, store, () -> null);
-            String[] mine = new String[CommentCommands.IDS.length];
+            String[] mine = new String[CommentCommands.ids().length];
             for (int i = 0; i < mine.length; i++) {
-                OfficeCommand c = set.get(CommentCommands.IDS[i]);
-                assertNotNull(c, NAMES[k] + " lacks " + CommentCommands.IDS[i]);
+                OfficeCommand c = set.get(CommentCommands.ids()[i]);
+                assertNotNull(c, NAMES[k] + " lacks " + CommentCommands.ids()[i]);
                 mine[i] = c.getLabel() + "/" + c.getTab();
             }
             if (labels == null) {
@@ -176,6 +176,11 @@ public class SharedCommentsAndPrintTest {
             assertEquals(1, pane[0].getShownCount(), NAMES[k]);
             Display.getInstance().callSeriallyAndWait(() -> {
                 pane[0].setFilter(CommentsPane.ALL);
+                // a collapsed caret, so the selection's format bar does not cover the commented text
+                DocumentView dv = EditorTools.documentView(ed);
+                if (dv != null) {
+                    dv.setCaret(dv.getCaret());
+                }
                 form.revalidate();
             });
             shot(form, "cmt-" + NAMES[k]);

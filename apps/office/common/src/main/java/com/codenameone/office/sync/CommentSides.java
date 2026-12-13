@@ -176,9 +176,9 @@ final class CommentSides {
                         want.put(f.get(0) + "!" + f.get(1) + ":" + f.get(2), e);
                     }
                 }
-                for (String key : have.keySet()) {
-                    if (!want.containsKey(key)) {
-                        List<String> f = CommentSync.decode(have.get(key));
+                for (Map.Entry<String, String> h : have.entrySet()) {
+                    if (!want.containsKey(h.getKey())) {
+                        List<String> f = CommentSync.decode(h.getValue());
                         Sheet s = workbook.getSheet(f.get(0));
                         if (s != null) {
                             s.setThreadedComments(num(f.get(1)), num(f.get(2)), null);
