@@ -1106,8 +1106,28 @@ public class SlideRenderer {
         if (f != null && f.isTTFNativeFont()) {
             chart.getAllStyles().setFont(f.derive(Math.max(1f, CHART_TEXT_POINTS * k),
                     Font.STYLE_PLAIN));
+        } else {
+            // no scalable font on this platform: the system size whose height is nearest the
+            // slide's text, so a chart drawn large is not labelled in a device-sized speck
+            chart.getAllStyles().setFont(nearestSystemFont(CHART_TEXT_POINTS * k));
         }
         return chart;
+    }
+
+    /// The system font, small, medium or large, whose height is closest to `pixels`.
+    static Font nearestSystemFont(float pixels) {
+        int[] sizes = {Font.SIZE_SMALL, Font.SIZE_MEDIUM, Font.SIZE_LARGE};
+        Font best = null;
+        float gap = 0;
+        for (int i = 0; i < sizes.length; i++) { // NOPMD ForLoopCanBeForeach - three fixed sizes
+            Font f = Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, sizes[i]);
+            float d = Math.abs(f.getHeight() - pixels);
+            if (best == null || d < gap) {
+                best = f;
+                gap = d;
+            }
+        }
+        return best;
     }
 
     /// Draws a chart onto a PDF page as vectors, laid out exactly as `chartImage` lays it

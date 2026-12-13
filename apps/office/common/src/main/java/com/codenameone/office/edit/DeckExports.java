@@ -61,6 +61,7 @@ public final class DeckExports {
     ///
     /// - `IOException`: when writing fails
     public static byte[] pdf(Presentation p, SlidePdfExport.Options o) throws IOException {
+        PdfFonts.install();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         SlidePdfExport.toPdf(p, o).save(out);
         return out.toByteArray();

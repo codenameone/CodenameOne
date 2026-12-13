@@ -80,6 +80,7 @@ public final class PrintJobs {
     ///
     /// its job
     public static PrintDialog.Job of(final PartEditor editor, final String watermark) {
+        PdfFonts.install();
         if (editor instanceof PartEditors.DocEditor) {
             return new PrintDialog.Job() {
                 @Override
@@ -272,7 +273,8 @@ public final class PrintJobs {
             }
             PdfCanvas c = page.getCanvas();
             c.setFont(PdfFont.HELVETICA_BOLD, 13);
-            c.drawText(n + ". " + (title == null || title.length() == 0 ? "Untitled" : title), 54, y);
+            com.codename1.wordprocessing.PdfMeasurer.drawText(c, PdfFont.HELVETICA_BOLD, 13,
+                    n + ". " + (title == null || title.length() == 0 ? "Untitled" : title), 54, y);
             y += 20;
             c.setFont(PdfFont.HELVETICA, 10);
             int i = 0;
@@ -292,7 +294,8 @@ public final class PrintJobs {
                     c.setFont(PdfFont.HELVETICA, 10);
                     y = 54;
                 }
-                c.drawText(line.length() > 110 ? line.substring(0, 110) : line, 72, y);
+                com.codename1.wordprocessing.PdfMeasurer.drawText(c, PdfFont.HELVETICA, 10,
+                        line.length() > 110 ? line.substring(0, 110) : line, 72, y);
                 y += 14;
             }
             y += 10;

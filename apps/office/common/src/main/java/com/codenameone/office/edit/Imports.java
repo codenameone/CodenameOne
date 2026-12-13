@@ -598,6 +598,9 @@ public final class Imports {
     /// - `IOException`: when writing fails
     public static byte[] exportMarked(PartEditor editor, String ext, String watermark) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if ("pdf".equals(ext)) {
+            PdfFonts.install();
+        }
         if (editor instanceof PartEditors.DocEditor) {
             PartEditors.DocEditor d = (PartEditors.DocEditor) editor;
             d.save();

@@ -145,7 +145,6 @@ public final class SlidePdfExport {
         TextStyle st = TextStyle.DEFAULT.withFont("Helvetica").withSize(size);
         PdfMeasurer m = new PdfMeasurer();
         c.setFillColor(0x202020);
-        c.setFont(m.font(st), size);
         float y = p.height + margin + size;
         float limit = p.height + bandH - margin;
         List<String> lines = wrap(text, m, st, p.width - 2 * margin);
@@ -153,7 +152,7 @@ public final class SlidePdfExport {
             if (y > limit) {
                 break;
             }
-            c.drawText(line, margin, y);
+            PdfMeasurer.drawText(c, m.font(st), size, line, margin, y);
             y += size * 1.3f;
         }
     }

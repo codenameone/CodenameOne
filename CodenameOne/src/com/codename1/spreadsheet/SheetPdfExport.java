@@ -26,6 +26,7 @@ import com.codename1.pdf.PdfCanvas;
 import com.codename1.pdf.PdfDocument;
 import com.codename1.pdf.PdfFont;
 import com.codename1.pdf.PdfPageSize;
+import com.codename1.wordprocessing.PdfMeasurer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -412,7 +413,7 @@ public final class SheetPdfExport {
         }
         PdfFont f = font(st);
         float pt = st.getFontSize() > 0 ? st.getFontSize() : 10;
-        float tw = f.getStringWidth(text, pt);
+        float tw = PdfMeasurer.stringWidth(f, pt, text);
         int align = st.getAlignment();
         if (align == CellStyle.ALIGN_GENERAL) {
             align = s.getCellValue(r, col) instanceof String ? CellStyle.ALIGN_LEFT : CellStyle.ALIGN_RIGHT;
@@ -424,7 +425,7 @@ public final class SheetPdfExport {
         c.save();
         c.rect(x, y, w, h).clip();
         c.setFillColor(st.getTextColor() == CellStyle.NO_COLOR ? 0 : st.getTextColor());
-        c.setFont(f, pt).drawText(text, tx, ty);
+        PdfMeasurer.drawText(c, f, pt, text, tx, ty);
         c.restore();
     }
 }

@@ -85,8 +85,8 @@ public abstract class PdfFont {
     }
 
     /// Loads a TrueType (`.ttf`) font, or the TrueType outlines of an
-    /// OpenType font. Fonts whose outlines are CFF (`.otf` with a `CFF `
-    /// table) and collections (`.ttc`) are rejected with an
+    /// OpenType font. A collection (`.ttc`) loads its first face. Fonts whose
+    /// outlines are CFF (`.otf` with a `CFF ` table) are rejected with an
     /// [IOException], as is a font whose license bits forbid embedding.
     public static PdfFont loadTrueType(byte[] data) throws IOException {
         return new TrueTypeFont(data);

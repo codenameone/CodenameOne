@@ -230,6 +230,7 @@ final class DocFileExtras {
     // the PDF with the tracked changes and the comments in a panel beside each page
     String writeMarkup(String path) {
         try {
+            PdfFonts.install();
             OutputStream out = FileSystemStorage.getInstance().openOutputStream(path.trim());
             try {
                 com.codename1.wordprocessing.PdfExport.writeWithMarkup(doc(), out);

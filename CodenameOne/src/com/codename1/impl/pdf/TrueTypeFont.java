@@ -69,9 +69,17 @@ public final class TrueTypeFont extends PdfFont {
         if (data.length < 12) {
             throw new IOException("Not a TrueType font");
         }
+        int dir = 0;
         int version = u32(0);
         if (version == 0x74746366) {
-            throw new IOException("Font collections (.ttc) are not supported");
+            // a collection (.ttc): its first face, whose table offsets already count from the
+            // start of the file, as every system's CJK fonts are shipped
+            check(16);
+            dir = u32(12);
+            if (dir < 0 || dir > data.length - 12) {
+                throw new IOException("Bad font collection");
+            }
+            version = u32(dir);
         }
         if (version == 0x4f54544f) {
             throw new IOException("CFF-based OpenType fonts are not supported; use a TrueType font");
@@ -79,9 +87,9 @@ public final class TrueTypeFont extends PdfFont {
         if (version != 0x00010000 && version != 0x74727565) {
             throw new IOException("Not a TrueType font");
         }
-        int count = u16(4);
+        int count = u16(dir + 4);
         for (int i = 0; i < count; i++) {
-            int rec = 12 + i * 16;
+            int rec = dir + 12 + i * 16;
             check(rec + 16);
             String tag = tag(rec);
             int off = u32(rec + 8);

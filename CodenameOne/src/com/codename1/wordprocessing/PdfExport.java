@@ -174,7 +174,8 @@ public final class PdfExport {
             c.setStrokeColor(MARKUP_COLOR).rect(left, y, width, h).stroke();
             c.setFillColor(0x202833).setFont(fonts.font(st), MARKUP_FONT);
             for (int k = 0; k < lines.size(); k++) {
-                c.drawText(lines.get(k), left + 4, y + 3 + (k + 1) * line - 2);
+                PdfMeasurer.drawText(c, fonts.font(st), MARKUP_FONT, lines.get(k), left + 4,
+                        y + 3 + (k + 1) * line - 2);
             }
             nextY = y + h + 4;
         }
@@ -328,7 +329,7 @@ public final class PdfExport {
                 float cy = it.y + it.height / 2;
                 c.save().translate(cx, cy)
                         .rotate(LayoutItem.watermarkAngle(page.getWidth(), page.getHeight()))
-                        .setFillColor(it.color).setFont(fonts.font(it.style),
+                        .setFillColor(it.color).setFont(fonts.font(it.style, it.text),
                                 PdfMeasurer.drawnSize(it.style))
                         .drawText(it.text, -it.width / 2, it.baseline - cy).restore();
                 break;
@@ -386,9 +387,9 @@ public final class PdfExport {
         // small capitals print as capitals at full size: the PDF writer draws a run in one font
         if (fit != 1) {
             c.save().translate(it.x, it.baseline).scale(fit, 1).setFillColor(color)
-                    .setFont(fonts.font(st), size).drawText(st.displayText(s), 0, 0).restore();
+                    .setFont(fonts.font(st, s), size).drawText(st.displayText(s), 0, 0).restore();
         } else {
-            c.setFillColor(color).setFont(fonts.font(st), size).drawText(st.displayText(s), it.x,
+            c.setFillColor(color).setFont(fonts.font(st, s), size).drawText(st.displayText(s), it.x,
                     it.baseline);
         }
         String trimmed = s;
@@ -479,7 +480,8 @@ public final class PdfExport {
                 float ty = m.ty + (m.th - lh * lines.size()) / 2 + fonts.ascent(st);
                 c.setFillColor(m.textColor).setFont(fonts.font(st), m.textSize);
                 for (String line : lines) {
-                    c.drawText(line, m.tx + (m.tw - fonts.width(line, st)) / 2, ty);
+                    PdfMeasurer.drawText(c, fonts.font(st), m.textSize, line,
+                            m.tx + (m.tw - fonts.width(line, st)) / 2, ty);
                     ty += lh;
                 }
             }
@@ -549,7 +551,7 @@ public final class PdfExport {
         for (String line : lines) {
             float tx = s.textBox ? bx + 7.2f : bx + (bw - fonts.width(line, st)) / 2;
             if (DrawingShape.NO_WARP.equals(s.warp)) {
-                c.drawText(line, tx, ty + ascent);
+                PdfMeasurer.drawText(c, fonts.font(st), s.textSize, line, tx, ty + ascent);
             } else {
                 // WordArt: each glyph moved by the warp for where it sits on the line
                 float lw = Math.max(1, fonts.width(line, st));
@@ -557,7 +559,8 @@ public final class PdfExport {
                 for (int i = 0; i < line.length(); i++) {
                     String ch = line.substring(i, i + 1);
                     float cw = fonts.width(ch, st);
-                    c.drawText(ch, gx, ty + ascent + s.warpOffset((gx - tx + cw / 2) / lw, bh));
+                    c.setFont(fonts.font(st, ch), s.textSize)
+                            .drawText(ch, gx, ty + ascent + s.warpOffset((gx - tx + cw / 2) / lw, bh));
                     gx += cw;
                 }
             }
