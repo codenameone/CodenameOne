@@ -381,7 +381,7 @@ public final class PresenterView extends Container {
         rects.clear();
         for (String e : PresenterSettings.ARRANGED) {
             int[] r = PresenterSettings.getRect(e);
-            if (r != null) {
+            if (r.length == 4) {
                 rects.put(e, r);
             }
         }
@@ -784,7 +784,7 @@ public final class PresenterView extends Container {
     private Font clockFont(int boxWidth, int boxHeight) {
         float mm = boxHeight < 0 ? 4f : fit(Font.NATIVE_MAIN_REGULAR, "12:00 PM", boxWidth * 0.9f,
                 boxHeight * 0.55f);
-        if (clockMm != mm) {
+        if (Float.floatToIntBits(clockMm) != Float.floatToIntBits(mm)) {
             clockMm = mm;
             clockFontCache = Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, mm);
         }
@@ -1183,7 +1183,7 @@ public final class PresenterView extends Container {
         void setFontPixels(int boxWidth, int boxHeight) {
             float mm = boxHeight < 0 ? baseMm : fit(Font.NATIVE_MAIN_LIGHT, text.length() > 5 ? text : "00:00",
                     boxWidth * 0.9f, boxHeight * 0.6f);
-            if (mm != fontMm) {
+            if (Float.floatToIntBits(mm) != Float.floatToIntBits(fontMm)) {
                 fontMm = mm;
                 font = Font.createTrueTypeFont(Font.NATIVE_MAIN_LIGHT, mm);
                 setShouldCalcPreferredSize(true);

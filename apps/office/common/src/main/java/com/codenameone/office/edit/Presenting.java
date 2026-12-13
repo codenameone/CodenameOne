@@ -633,7 +633,7 @@ public final class Presenting {
             ACTIVE[0] = null;
         }
         show.stopRecording();
-        if (recorder != null && recorder.isRecording()) {
+        if (recorder != null && recordInto != null && recorder.isRecording()) {
             recordInto.setPresentation(recorder.stop());
         }
         if (presenterView != null) {

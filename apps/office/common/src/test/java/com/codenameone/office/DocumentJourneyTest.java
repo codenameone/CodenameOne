@@ -247,6 +247,7 @@ public class DocumentJourneyTest {
         AppMenus m = AppMenus.of(current());
         for (String p : m.paths()) {
             if (p.startsWith("File/Export To/") && !p.endsWith("PDF...") && !p.endsWith("Images...")
+                    && !p.endsWith("Movie...")
                     && !p.endsWith("/" + OfficeApp.exportTitle(ext))) {
                 return p;
             }
@@ -322,7 +323,8 @@ public class DocumentJourneyTest {
         assertNotNull(exp, "there is another format to export to");
         int before = EXPORTS.size();
         menu(exp);
-        answer(s + "-04-export", "Export", "Save", "OK", "Continue");
+        // a deck's Export To opens the export dialog first; its Next writes the file
+        answer(s + "-04-export", "Next...", "Export", "Save", "OK", "Continue");
         t = shot(s + "-04-exported");
         assertFalse(t.contains("Edited"), "an export leaves the file as it was saved: " + t);
         assertTrue(EXPORTS.size() > before, exp + " asked where to write");

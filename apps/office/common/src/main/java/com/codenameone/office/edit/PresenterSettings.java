@@ -165,7 +165,7 @@ public final class PresenterSettings {
     /// true when every arranged element has its own box
     public static boolean isArranged() {
         for (String e : ARRANGED) {
-            if (getRect(e) == null) {
+            if (getRect(e).length == 0) {
                 return false;
             }
         }
@@ -173,7 +173,7 @@ public final class PresenterSettings {
     }
 
     /// The box an element was arranged into, as `{x, y, width, height}` in thousandths of
-    /// the area under the header, or null when it has none.
+    /// the area under the header, or an empty array when it has none.
     ///
     /// #### Parameters
     ///
@@ -181,7 +181,7 @@ public final class PresenterSettings {
     ///
     /// #### Returns
     ///
-    /// the box, or null
+    /// the box, or an empty array
     public static int[] getRect(String element) {
         return parseRect(Preferences.get(PREFIX + "rect." + element, (String) null));
     }
@@ -198,23 +198,25 @@ public final class PresenterSettings {
         }
     }
 
-    // four comma separated integers, or null for anything else
+    private static final int[] NONE = new int[0];
+
+    // four comma separated integers, or an empty array for anything else
     static int[] parseRect(String v) {
         if (v == null) {
-            return null;
+            return NONE;
         }
         int[] out = new int[4];
         int start = 0;
         for (int i = 0; i < 4; i++) {
             int end = i < 3 ? v.indexOf(',', start) : v.length();
             if (end < 0 || end == start) {
-                return null;
+                return NONE;
             }
             int n = 0;
             for (int k = start; k < end; k++) {
                 char ch = v.charAt(k);
                 if (ch < '0' || ch > '9' || n > 100000) {
-                    return null;
+                    return NONE;
                 }
                 n = n * 10 + (ch - '0');
             }

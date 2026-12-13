@@ -775,8 +775,18 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     .end()
                     .separator()
                     .submenu("Export To");
+            boolean deck = doc.editor.getKind() == PartKind.DECK;
             for (final String[] fmt : Imports.exportFormats(doc.editor.getKind())) {
-                m.command(set, HostCommands.exportId(fmt[1]), exportTitle(fmt[1]), (char) 0, 0);
+                if (deck) {
+                    // Keynote's Export To opens one dialog of choices on that format's tab; the
+                    // export commands (command search, automation) keep writing the defaults
+                    m.item(exportTitle(fmt[1]), () -> doc.exportDialog(fmt[1]));
+                } else {
+                    m.command(set, HostCommands.exportId(fmt[1]), exportTitle(fmt[1]), (char) 0, 0);
+                }
+            }
+            if (deck) {
+                m.item("Movie...", () -> doc.exportDialog("movie"));
             }
             m.end()
                     .separator()
@@ -1445,6 +1455,38 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             writeExport(ext);
         }
 
+        // File > Export To on a deck: the dialog of PDF, movie and image choices
+        void exportDialog(String format) {
+            com.codename1.presentation.SlideView slides = EditorTools.slideView(editor);
+            if (slides == null) {
+                export(format);
+                return;
+            }
+            com.codenameone.office.edit.SlideExportDialog.show(slides.getModel().getPresentation(), format,
+                    new com.codenameone.office.edit.SlideExportDialog.Handler() {
+                        @Override
+                        public void save(String ext, byte[] data) {
+                            autoVersion("Exported as ." + ext, com.codenameone.office.model.VersionStore.EXPORT);
+                            byte[] out = data;
+                            String pw = file.getPassword();
+                            if (pw != null && pw.length() > 0 && Imports.canProtect(ext)) {
+                                try {
+                                    out = Imports.protect(data, ext, pw);
+                                } catch (IOException ex) {
+                                    Dialog.show("Cannot export", ex.getMessage(), "OK", null);
+                                    return;
+                                }
+                            }
+                            saveExport(ext, out);
+                        }
+
+                        @Override
+                        public void plain(String ext) {
+                            writeExport(ext);
+                        }
+                    });
+        }
+
         private void writeExport(final String format) {
             autoVersion("Exported as ." + format, com.codenameone.office.model.VersionStore.EXPORT);
             // slide images download as one zip of PNGs
@@ -1456,6 +1498,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 Dialog.show("Cannot export", ex.getMessage(), "OK", null);
                 return;
             }
+            saveExport(ext, data);
+        }
+
+        private void saveExport(final String ext, final byte[] data) {
             com.codename1.io.filechooser.SaveFileRequest req = new com.codename1.io.filechooser.SaveFileRequest()
                     .suggestedName(shell.getTitle() + "." + ext)
                     .content((result, out) -> out.write(data));
