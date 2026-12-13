@@ -374,7 +374,7 @@ final class BuildHintsAndroid {
         h.add(new Hint("android.credentialsVersion")
                 .group(HintGroup.ANDROID)
                 .type(HintType.VERSION)
-                .def("1.3.0")
+                .def("1.6.0")
                 .platform("android"));
 
         h.add(new Hint("android.cusom_layout")

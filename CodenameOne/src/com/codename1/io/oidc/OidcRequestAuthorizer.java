@@ -507,7 +507,8 @@ public final class OidcRequestAuthorizer implements RequestAuthorizer.Proactive 
     private void endSession(Throwable reason) {
         tokenGeneration++;
         tokens = null;
-        client.clearStoredTokens();
+        // The session ended; the user did not sign out.
+        client.dropStoredTokens();
         SignInRequiredListener[] told =
                 listeners.toArray(new SignInRequiredListener[listeners.size()]);
         for (SignInRequiredListener l : told) {

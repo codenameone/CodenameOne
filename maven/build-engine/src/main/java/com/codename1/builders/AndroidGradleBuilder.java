@@ -4061,6 +4061,25 @@ public class AndroidGradleBuilder extends Executor {
             // ARCore requires API 24.
             minSDK = maxInt("24", minSDK);
         }
+        if (usesWebauthn && useAndroidX) {
+            // androidx.credentials 1.6.0 (the first stable release line past 1.5.0,
+            // which added Restore Credentials) declares minSdk 23, and so does
+            // credentials-play-services-auth; a lower floor fails the manifest merger.
+            // Passkeys need API 28 at run time anyway, and restore keys need 28 too.
+            // 1.5.0 has Restore Credentials and declares 21, so an app that must
+            // keep API 21/22 pins android.credentialsVersion=1.5.0 and keeps its floor.
+            if (credentialsNeedsSdk23(selectedCredentialsVersion(
+                    request.getArg("android.gradleDep", ""),
+                    request.getArg("android.credentialsVersion", "1.6.0")))) {
+                minSDK = maxInt("23", minSDK);
+            }
+            if ("false".equalsIgnoreCase(request.getArg("android.allowBackup", "true"))) {
+                // Google Play's zero-tap sign-in restoration guidance recommends app
+                // backup; the restore key itself travels through Credential Manager.
+                log("android.allowBackup=false with com.codename1.io.webauthn in use: Google "
+                        + "recommends allowBackup=true for zero-tap sign-in restoration.");
+            }
+        }
 
         // Inject USE_BIOMETRIC / USE_FINGERPRINT only when the app actually
         // touches com.codename1.security (Biometrics / SecureStorage). Both
@@ -8827,13 +8846,38 @@ public class AndroidGradleBuilder extends Executor {
         // requires credentials-play-services-auth, so we inject both here.
         // The versions can be overridden by the user via build hints.
         if (usesWebauthn && useAndroidX) {
-            String credentialsVersion = request.getArg(
-                    "android.credentialsVersion", "1.3.0");
+            String requestedCredentials = request.getArg(
+                    "android.credentialsVersion", "1.6.0");
+            String credentialsVersion = credentialsVersion(requestedCredentials);
+            if (!credentialsVersion.equals(requestedCredentials)) {
+                log("android.credentialsVersion=" + requestedCredentials + " predates the restore "
+                        + "credential classes the passkey provider compiles against; using "
+                        + credentialsVersion + ", which keeps minSdk 21.");
+            }
             String credentialsPlayVersion = request.getArg(
                     "android.credentialsPlayServicesVersion", credentialsVersion);
+            String declared = request.getArg("android.gradleDep", "");
+            java.util.regex.Matcher old = java.util.regex.Pattern.compile(
+                    "androidx\\.credentials:credentials(?:-play-services-auth)?:([0-9][^'\"\\s]*)")
+                    .matcher(additionalDependencies + " " + declared);
+            // Gradle resolves several declarations to the highest, so only fail
+            // when every hand-declared version predates the restore classes.
+            String tooOld = null;
+            boolean recent = false;
+            while (old.find()) {
+                if (credentialsVersion(old.group(1)).equals(old.group(1))) {
+                    recent = true;
+                } else {
+                    tooOld = old.group(0);
+                }
+            }
+            if (tooOld != null && !recent) {
+                throw new BuildException(tooOld + " is declared by hand, and the passkey "
+                        + "provider needs androidx.credentials 1.5.0 or later: raise it, "
+                        + "or drop it and let android.credentialsVersion choose.");
+            }
             if (!additionalDependencies.contains("androidx.credentials:credentials")
-                    && !request.getArg("android.gradleDep", "")
-                            .contains("androidx.credentials:credentials")) {
+                    && !declared.contains("androidx.credentials:credentials")) {
                 additionalDependencies +=
                         " implementation 'androidx.credentials:credentials:"
                                 + credentialsVersion + "'\n";
@@ -13738,5 +13782,79 @@ public class AndroidGradleBuilder extends Executor {
         String c = debugGuardChecks(checks);
         return "        com.codename1.impl.android.DebugEnvironmentDetector.runDebugGuard(this, \""
                 + c.replace("\\", "\\\\").replace("\"", "\\\"") + "\", " + exit + ");\n";
+    }
+
+    /// True for an androidx.credentials version of 1.6 or later, whose AARs
+    /// declare minSdk 23. An unparsable version is taken as new.
+    /// The credentials version to build with: a pin older than 1.5.0 lacks the
+    /// restore credential classes CredentialManagerPasskeys compiles against,
+    /// so it is raised to 1.5.0, the oldest that has them and still allows
+    /// minSdk 21. Newer and unparsable versions are taken as they are.
+    static String credentialsVersion(String version) {
+        if (version == null) {
+            return "1.6.0";
+        }
+        String[] parts = version.trim().split("[.-]");
+        try {
+            int major = Integer.parseInt(parts[0]);
+            int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            return major < 1 || (major == 1 && minor < 5) ? "1.5.0" : version;
+        } catch (NumberFormatException e) {
+            return version;
+        }
+    }
+
+    /// The credentials version the build ends up with: the highest one the
+    /// project declares by hand (the builder then adds none, and Gradle picks
+    /// the highest), otherwise the build hint's.
+    static String selectedCredentialsVersion(String gradleDep, String hint) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "androidx\\.credentials:credentials(?:-play-services-auth)?:([0-9][^'\"\\s]*)")
+                .matcher(gradleDep == null ? "" : gradleDep);
+        String best = null;
+        while (m.find()) {
+            if (best == null || newerCredentials(m.group(1), best)) {
+                best = m.group(1);
+            }
+        }
+        return best != null ? best : credentialsVersion(hint);
+    }
+
+    private static boolean newerCredentials(String a, String b) {
+        String[] x = a.split("[.-]");
+        String[] y = b.split("[.-]");
+        for (int i = 0; i < 2; i++) {
+            int p = i < x.length ? parseOr(x[i]) : 0;
+            int q = i < y.length ? parseOr(y[i]) : 0;
+            if (p != q) {
+                return p > q;
+            }
+        }
+        return false;
+    }
+
+    // A segment that is not a number is a dynamic selector ("1.+"), which Gradle
+    // resolves to the newest release, so it ranks above every fixed version.
+    // credentialsNeedsSdk23 likewise answers true for it.
+    private static int parseOr(String s) {
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return Integer.MAX_VALUE;
+        }
+    }
+
+    static boolean credentialsNeedsSdk23(String version) {
+        if (version == null) {
+            return true;
+        }
+        String[] parts = version.trim().split("[.-]");
+        try {
+            int major = Integer.parseInt(parts[0]);
+            int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            return major > 1 || (major == 1 && minor >= 6);
+        } catch (NumberFormatException e) {
+            return true;
+        }
     }
 }
