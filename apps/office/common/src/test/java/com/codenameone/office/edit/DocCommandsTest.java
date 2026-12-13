@@ -808,4 +808,58 @@ public class DocCommandsTest {
             assertEquals("\tX\na\t3", DocGraphics.fromRows(", X; a, 3"));
         });
     }
+
+    /// The master-document commands: insert a linked sub-document from a file, update it after
+    /// the file changes, keep it when the file is gone, list its chapters and unlink it.
+    private static String writeChapter(String name, String heading) throws Exception {
+        java.util.List<com.codename1.wordprocessing.Block> b = new java.util.ArrayList<com.codename1.wordprocessing.Block>();
+        b.add(new com.codename1.wordprocessing.Paragraph("h", com.codename1.wordprocessing.RichText.of(heading)).withStyle("Heading1"));
+        b.add(new com.codename1.wordprocessing.Paragraph("t", com.codename1.wordprocessing.RichText.of("Text of " + heading)));
+        String path = com.codename1.io.FileSystemStorage.getInstance().getAppHomePath() + name;
+        java.io.OutputStream out = com.codename1.io.FileSystemStorage.getInstance().openOutputStream(path);
+        try {
+            new com.codename1.wordprocessing.Document(b, com.codename1.wordprocessing.PageSpec.A4, heading, 10).write(out, com.codename1.wordprocessing.Document.Format.ODT);
+        } finally {
+            out.close();
+        }
+        return path;
+    }
+
+    @Test
+    public void subDocumentCommandsLinkUpdateAndUnlink() throws Throwable {
+        onEdt(() -> {
+            Doc d = new Doc();
+            org.junit.jupiter.api.Assertions.assertFalse(d.set.get("subDocument.update").isEnabled());
+            String path = writeChapter("sd-chapter1.odt", "Chapter One");
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("insert.subDocument", path));
+            com.codename1.wordprocessing.Document doc = d.view.getModel().getDocument();
+            java.util.List<com.codename1.wordprocessing.SubDocuments.Link> links = com.codename1.wordprocessing.SubDocuments.list(doc);
+            assertEquals(1, links.size());
+            assertTrue(doc.plainText().indexOf("Chapter One") >= 0, doc.plainText());
+            assertTrue(d.set.get("subDocument.update").isEnabled());
+            // the file changes; update shows it
+            writeChapter("sd-chapter1.odt", "Chapter Renamed");
+            String inside = doc.blocks.get(links.get(0).start + 1).id();
+            d.view.setCaret(new com.codename1.wordprocessing.TextPosition(inside, 0));
+            assertTrue(d.set.get("subDocument.unlink").isEnabled());
+            assertTrue(d.view.getModel().isProtected(inside));
+            DocSubDocuments sd = new DocSubDocuments(d.view);
+            org.junit.jupiter.api.Assertions.assertNull(sd.update());
+            doc = d.view.getModel().getDocument();
+            assertTrue(doc.plainText().indexOf("Chapter Renamed") >= 0, doc.plainText());
+            java.util.List<com.codename1.wordprocessing.TextPosition> targets = new java.util.ArrayList<com.codename1.wordprocessing.TextPosition>();
+            assertEquals("[sd-chapter1.odt: Chapter Renamed]", sd.chapterLabels(targets).toString());
+            // the file is gone: link and content stay
+            com.codename1.io.FileSystemStorage.getInstance().delete(path);
+            d.view.setCaret(targets.get(0));
+            assertTrue(sd.update().indexOf("last content is kept") >= 0);
+            doc = d.view.getModel().getDocument();
+            assertEquals(1, com.codename1.wordprocessing.SubDocuments.list(doc).size());
+            assertTrue(doc.plainText().indexOf("Chapter Renamed") >= 0);
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("subDocument.unlink", null));
+            doc = d.view.getModel().getDocument();
+            assertEquals(0, com.codename1.wordprocessing.SubDocuments.list(doc).size());
+            org.junit.jupiter.api.Assertions.assertFalse(d.view.getModel().isProtected(targets.get(0).paragraphId));
+        });
+    }
 }

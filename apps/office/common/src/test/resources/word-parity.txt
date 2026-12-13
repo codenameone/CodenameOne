@@ -146,6 +146,11 @@ insert.canvas	yes
 insert.link	yes
 insert.removeLink	yes
 insert.bookmark	yes
+insert.subDocument	yes
+subDocument.update	yes
+subDocument.open	yes
+subDocument.unlink	yes
+subDocument.chapters	yes
 insert.crossReference	yes
 insert.comment	yes
 insert.header	yes

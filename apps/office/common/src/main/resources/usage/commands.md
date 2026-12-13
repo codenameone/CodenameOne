@@ -417,6 +417,21 @@ Sets the left indent of the selected paragraphs. It asks for the indent in point
 ## para.spacing
 Sets the space before and after the selected paragraphs. It asks for two values in points, before then after, for example 6, 12.
 
+## insert.subDocument
+Links another document after the caret as a sub-document of this master document, the way a book links its chapter files. Its content is shown in place and is read-only; headings in it are numbered and listed in a table of contents with the master's own. Saved as a linked section in OpenDocument (a master document, .odm) and as a sub-document link in Word, which keeps no copy of the content.
+
+## subDocument.update
+Reads the sub-document the caret is in again from its file, or every sub-document when the caret is in none. A file that cannot be found keeps its link and the content it last showed.
+
+## subDocument.open
+Opens the file of the sub-document the caret is in, to edit it there.
+
+## subDocument.unlink
+Ends the link of the sub-document the caret is in: its content becomes this document's own, editable text.
+
+## subDocument.chapters
+Lists the headings of every sub-document, grouped by file, and moves the caret to the one chosen.
+
 ## references.toc
 Inserts a table of contents at the caret, built from the document's headings with their page numbers. Use Update table after the text changes.
 

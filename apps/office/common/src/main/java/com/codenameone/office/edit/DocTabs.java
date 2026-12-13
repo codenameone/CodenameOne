@@ -130,6 +130,7 @@ final class DocTabs {
         new DocDesign(view).register(set);
         new DocThemes(view).register(set);
         sections.register(set);
+        new DocSubDocuments(view).register(set);
         new DocStyleDefs(view).register(set);
         viewTab(set);
         tableTab(set);
