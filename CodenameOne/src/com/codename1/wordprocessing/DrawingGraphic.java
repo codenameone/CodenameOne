@@ -1021,7 +1021,9 @@ public final class DrawingGraphic {
         if (spec.getTrendline() == ChartSpec.TREND_MOVING_AVERAGE) {
             f |= Math.min(0xff, spec.getTrendPeriod()) << PERIOD_SHIFT;
         }
-        if (spec.isSecondaryAxis()) {
+        // only a combo chart has a second value axis, and only a combo writes one to a chart
+        // part; kept for another kind, the flag made its DOCX read back unequal
+        if (spec.isSecondaryAxis() && ChartSpec.COMBO.equals(spec.getKind())) {
             f |= SECONDARY;
         }
         return f;

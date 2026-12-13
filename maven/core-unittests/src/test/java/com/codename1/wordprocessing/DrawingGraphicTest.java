@@ -189,6 +189,17 @@ class DrawingGraphicTest extends UITestBase {
     }
 
     @Test
+    void optionTheKindIgnoresStillWritesALiveChartPart() throws IOException {
+        // a secondary axis left on after a combo became a line chart means nothing to a line,
+        // and the part does not carry it: the chart is still a chart part, not a drawn group
+        DrawingGraphic g = DrawingGraphic.chart("line", "Sales",
+                "\tNorth\tSouth\nQ1\t4\t2.5\nQ2\t6\t3", DrawingGraphic.LEGEND | DrawingGraphic.SECONDARY);
+        Picture p = pic(DrawingShape.of(g));
+        assertTrue(part(p, Document.Format.DOCX, "word/document.xml").contains("<c:chart "));
+        assertEquals(0, DrawingGraphic.flagsOf(g.toChartSpec()) & DrawingGraphic.SECONDARY);
+    }
+
+    @Test
     void encodeDecodesEscapes() {
         DrawingGraphic g = DrawingGraphic.chart("pie", "a|b\\c", DATA, 3);
         assertEquals(g, DrawingGraphic.decode(g.encode()));

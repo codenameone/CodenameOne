@@ -102,8 +102,10 @@ public class ChartOptionsEverywhereTest {
         ByteArrayOutputStream pdf = new ByteArrayOutputStream();
         com.codename1.wordprocessing.PdfExport.write(doc, pdf);
         String text = new String(pdf.toByteArray(), "ISO-8859-1");
-        assertTrue(text.indexOf("/Subtype /Image") >= 0 || text.indexOf("/Subtype/Image") >= 0,
-                "the PDF places the rendered chart");
+        // charts are vectors in the PDF since the shared renderer drew them there
+        // (VectorChartPdfTest checks the strings); here: drawn, and not as a raster
+        assertTrue(text.indexOf("/Image") < 0, "the PDF draws the chart, not a picture of it");
+        assertTrue(pdf.size() > 1000, "the page carries the chart");
     }
 
     @Test

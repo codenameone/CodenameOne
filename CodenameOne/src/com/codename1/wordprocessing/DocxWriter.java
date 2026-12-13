@@ -3503,7 +3503,11 @@ final class DocxWriter {
         // a chart part holds numbers only: a cell that is not one (text, a blank kept as
         // typed) would read back changed, so such a chart keeps the drawn group, whose first
         // shape carries the source exactly
-        if (back == null || !g.equals(DrawingGraphic.fromChartSpec(back))) {
+        // options are compared as the spec carries them (an option the kind ignores, such as
+        // a secondary axis left on a line chart, is not lost by the part), the table as typed
+        DrawingGraphic read = back == null ? null : DrawingGraphic.fromChartSpec(back);
+        if (read == null || !read.body.equals(g.body)
+                || !read.equals(DrawingGraphic.fromChartSpec(g.toChartSpec()))) {
             return false;
         }
         int k = chartNames.size() + 1;
