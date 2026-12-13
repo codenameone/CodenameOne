@@ -176,7 +176,7 @@ final class DocSubDocuments {
                 }
             }
         }
-        if (out != d) {
+        if (out != d) { // NOPMD CompareObjectsWithEquals - the same instance means nothing changed
             view.getModel().setDocument(out);
         }
         return missing.isEmpty() ? null : "Not found, the last content is kept: " + missing;

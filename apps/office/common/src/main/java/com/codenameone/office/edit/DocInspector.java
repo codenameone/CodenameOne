@@ -406,7 +406,7 @@ final class DocInspector extends InspectorPane {
     // one row per linked sub-document, named by its file, with its own update, open and
     // unlink; each finds its link again when clicked, since an edit moves the blocks
     private void subDocumentRows() {
-        java.util.List<SubDocuments.Link> links = SubDocuments.list(view.getModel().getDocument());
+        List<SubDocuments.Link> links = SubDocuments.list(view.getModel().getDocument());
         if (links.isEmpty()) {
             return;
         }
@@ -425,7 +425,7 @@ final class DocInspector extends InspectorPane {
     }
 
     private SubDocuments.Link link(int index) {
-        java.util.List<SubDocuments.Link> links = SubDocuments.list(view.getModel().getDocument());
+        List<SubDocuments.Link> links = SubDocuments.list(view.getModel().getDocument());
         return index < links.size() ? links.get(index) : null;
     }
 
