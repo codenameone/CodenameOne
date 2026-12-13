@@ -54,6 +54,8 @@ final class BackendSettings {
     static final String MCP_KEY = "cn1.mcp.enabled";
     /// `cn1.otel.enabled`: link the OpenTelemetry exporters.
     static final String TELEMETRY_KEY = "cn1.otel.enabled";
+    /// `cn1.corsProxy.enabled`: link the JavaScript client's CORS proxy.
+    static final String CORS_PROXY_KEY = "cn1.corsProxy.enabled";
 
     /// Every key whose truth, in the module's properties files, makes the build link
     /// something into the server that would not otherwise be there. These are the
@@ -66,7 +68,8 @@ final class BackendSettings {
     /// Every read of such a key goes through one of these constants; nothing else in the
     /// build names one.
     static final String[] BUILD_TIME_KEYS = {
-        SECURITY_SCHEMA_KEY, MANAGEMENT_KEY, MCP_KEY, OPENAPI_KEY, TELEMETRY_KEY
+        SECURITY_SCHEMA_KEY, MANAGEMENT_KEY, MCP_KEY, OPENAPI_KEY, TELEMETRY_KEY,
+        CORS_PROXY_KEY
     };
 
     /// Keys whose mere presence in a properties file links the MCP endpoint, because
@@ -88,6 +91,8 @@ final class BackendSettings {
     boolean mcp;
     /// Whether the build asked for the OpenAPI document to be served.
     boolean openApi;
+    /// Whether the build asked for the JavaScript client's CORS proxy.
+    boolean corsProxy;
     /// Whether the build asked for the security layer's own tables:
     /// `cn1.security.schema.enabled=true`.
     boolean securitySchema;
@@ -132,6 +137,8 @@ final class BackendSettings {
         out.mcp |= RestControllerAnnotationProcessor.applicationPropertyTrue(ctx, MCP_KEY);
         out.openApi |= RestControllerAnnotationProcessor.applicationPropertyTrue(ctx,
                 OPENAPI_KEY);
+        out.corsProxy |= RestControllerAnnotationProcessor.applicationPropertyTrue(ctx,
+                CORS_PROXY_KEY);
         // Moving the endpoint or naming its origins is asking for it; the
         // endpoint's own default -- on when the server has a tool to serve --
         // still decides whether it answers.

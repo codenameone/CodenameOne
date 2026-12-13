@@ -136,14 +136,21 @@ public class JSOImplementations {
         //abstract public String encodeURIComponent(String uri);
         
         /**
-         * Gets the URL to use for the CORS proxy.  This will be used
-         * In the stub by default.  Implementing in Javascript allows 
-         * us to more easily override it after the app is compiled.
-         * This can be overridden by adding the following in a <script> tag:
-         * window.cn1CORSProxyURL="http://example.com/path/to/proxy"
+         * Reads {@code window.cn1CORSProxyURL}, the CORS proxy URL the build
+         * writes into index.html (or a page author sets in a script tag).
+         *
+         * The name is load-bearing. The ParparVM JS runtime turns a no-arg
+         * {@code getXxx()} on a JSObject into a READ of property {@code xxx}
+         * on the main thread (parparvm_runtime.js, the getter inference), so
+         * this method must be named after the property itself. It was once
+         * {@code getCorsProxyURL()}, which read the never-set
+         * {@code window.corsProxyURL}: the proxy URL was always null and
+         * every cross-origin request went out unproxied and hit CORS. A
+         * {@code @JSBody} would not work either -- it runs in the worker,
+         * which cannot see the page's {@code window}.
          * @return The proxy URL or null if none is defined.
          */
-        abstract public String getCorsProxyURL();
+        abstract public String getCn1CORSProxyURL();
         
         /**
          * A native method that should return the deployment type of the 

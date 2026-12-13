@@ -1387,6 +1387,28 @@ public class BackendBeansTest {
     }
 
     @Test
+    public void aPackagedServerLinksTheCorsProxyOnlyWhenAsked() throws Exception {
+        Map<String, String> plain = new LinkedHashMap<String, String>();
+        plain.put("com.example.Api", PKG
+                + "@RestController public class Api {\n"
+                + "    @GetMapping(\"/x\") public String x() { return \"x\"; }\n"
+                + "}\n");
+        RestControllerAnnotationProcessor proc = new RestControllerAnnotationProcessor();
+        proc.setDevTools(true);
+        File classes = compile(plain);
+        assertNoErrors(process(classes, proc));
+        assertFalse("not asked for, yet the entry point names the CORS proxy",
+                proc.generateBootstrap("com.example").contains("cn1Access.corsProxy("));
+
+        classes = compile(plain);
+        writeProperties(classes, "application.properties", "cn1.corsProxy.enabled=true\n");
+        proc = new RestControllerAnnotationProcessor();
+        proc.setDevTools(false);
+        assertNoErrors(process(classes, proc));
+        assertTrue(proc.generateBootstrap("com.example").contains("cn1Access.corsProxy(cn1Builder)"));
+    }
+
+    @Test
     public void applicationPropertiesBecomeCompiledSettings() throws Exception {
         File classes = compile(sample());
         writeProperties(classes, "application.properties", "cn1.server.port=8081\n"

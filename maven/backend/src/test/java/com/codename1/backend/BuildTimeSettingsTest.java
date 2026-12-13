@@ -192,12 +192,13 @@ class BuildTimeSettingsTest {
     }
 
     @Test
-    @DisplayName("each key is its owner's, and the list is the five the build reads")
+    @DisplayName("each key is its owner's, and the list is the six the build reads")
     void theKeysAreTheirOwners() {
         assertEquals(java.util.Arrays.asList(SecuritySchema.ENABLED,
                 com.codename1.impl.backend.Management.ENABLED,
                 com.codename1.impl.backend.mcp.McpServer.ENABLED,
-                com.codename1.impl.backend.OpenApiDocs.ENABLED, "cn1.otel.enabled"),
+                com.codename1.impl.backend.OpenApiDocs.ENABLED, "cn1.otel.enabled",
+                CorsProxyRoute.ENABLED),
                 java.util.Arrays.asList(BuildTimeSettings.keys()));
     }
 
@@ -211,7 +212,7 @@ class BuildTimeSettingsTest {
     }
 
     @Test
-    @DisplayName("management, MCP, OpenAPI and OpenTelemetry asked for at run time in a build without them stop the start")
+    @DisplayName("management, MCP, OpenAPI, OpenTelemetry and the CORS proxy asked for at run time in a build without them stop the start")
     void everyOtherKeyIsRefusedTheSameWay() {
         String[][] cases = {
             {"cn1.management.enabled", refusal("cn1.management.enabled",
@@ -224,6 +225,8 @@ class BuildTimeSettingsTest {
                     "nothing would be exported", " A server assembled by hand passes an "
                     + "OtlpTracer to Backend.Builder.tracing() and an OtlpMetricExporter to "
                     + "metrics() instead.")},
+            {"cn1.corsProxy.enabled", refusal("cn1.corsProxy.enabled", "the CORS proxy was",
+                    "nothing would serve it", "")},
         };
         for (String[] c : cases) {
             IllegalStateException refused = assertThrows(IllegalStateException.class,
@@ -250,9 +253,10 @@ class BuildTimeSettingsTest {
         settings.setProperty("cn1.mcp.enabled", "true");
         settings.setProperty("cn1.mcp.token", "agent-token");
         settings.setProperty("cn1.otel.enabled", "true");
+        settings.setProperty("cn1.corsProxy.enabled", "true");
         Opened tracer = new Opened();
         Backend backend = Backend.builder(Config.of(settings, "prod")).quiet().port(0)
-                .handler(NOTHING).management().mcp(null).tracing(tracer).start();
+                .handler(NOTHING).management().mcp(null).tracing(tracer).corsProxy().start();
         try {
             assertTrue(tracer.asked, "a tracer that was built in and asked for is opened");
         } finally {
