@@ -49,7 +49,8 @@ public final class PrintJobs {
     /// Slides: what is printed, an index into [#LAYOUTS].
     public static final String LAYOUT = "layout";
     /// Slides: the layouts.
-    public static final String[] LAYOUTS = {"Slides", "Handouts", "Notes pages", "Outline"};
+    // package-private: a public array could be changed by any caller
+    static final String[] LAYOUTS = {"Slides", "Handouts", "Notes pages", "Outline"};
     /// Slides: skipped slides are printed too.
     public static final String SKIPPED = "skipped";
     /// Sheets and Draw: each page fitted to the paper.
@@ -57,8 +58,10 @@ public final class PrintJobs {
     public static final String AREA = "area";
     public static final String GRIDLINES = "gridlines";
     public static final String HEADINGS = "headings";
-    public static final String[] AREAS = {"Active sheet", "Selection", "Entire workbook"};
-    public static final String[] FITS = {"Actual size", "Fit to page width", "Fit to page height",
+    // package-private: a public array could be changed by any caller
+    static final String[] AREAS = {"Active sheet", "Selection", "Entire workbook"};
+    // package-private: a public array could be changed by any caller
+    static final String[] FITS = {"Actual size", "Fit to page width", "Fit to page height",
         "Fit sheet on one page"};
     private static final String[] HANDOUTS = {"2", "3", "4", "6", "9"};
     private static final int[] HANDOUT_COUNTS = {2, 3, 4, 6, 9};

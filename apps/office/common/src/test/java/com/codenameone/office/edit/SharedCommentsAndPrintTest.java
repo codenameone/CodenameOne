@@ -147,6 +147,21 @@ public class SharedCommentsAndPrintTest {
                         com.codename1.presentation.TextFrame.of("b", "Revenue up 12%, costs flat, two new markets",
                                 com.codename1.wordprocessing.TextStyle.DEFAULT.withSize(24), "left")));
             }
+            if (ed instanceof PartEditors.SheetEditor) {
+                // a print preview of an empty sheet is a blank page: give it a small table
+                com.codename1.spreadsheet.Sheet sh = ((PartEditors.SheetEditor) ed).getWorkbook().getSheet(0);
+                String[] head = {"Region", "Q1", "Q2", "Q3", "Q4"};
+                String[] regions = {"North", "South", "East", "West", "Online"};
+                for (int c = 0; c < head.length; c++) {
+                    sh.setCellValue(0, c, head[c]);
+                }
+                for (int r = 0; r < regions.length; r++) {
+                    sh.setCellValue(r + 1, 0, regions[r]);
+                    for (int c = 1; c < head.length; c++) {
+                        sh.setCellValue(r + 1, c, Double.valueOf(1000 + r * 250 + c * 125));
+                    }
+                }
+            }
             ToolStrips strips = new ToolStrips(ed);
             List<Component> bar = strips.build(ed::undo, ed::redo, x -> { });
             final Form form = new Form(KINDS[k].name(), new BorderLayout());
@@ -183,9 +198,15 @@ public class SharedCommentsAndPrintTest {
                 }
                 form.revalidate();
             });
+            assertActionsVisible(pane[0], NAMES[k]);
             shot(form, "cmt-" + NAMES[k]);
 
             final PrintDialog.Settings s = new PrintDialog.Settings();
+            if (ed instanceof PartEditors.SheetEditor) {
+                // printed as a grid, with its headings, so the preview reads as a sheet
+                s.options.put(PrintJobs.GRIDLINES, Boolean.TRUE);
+                s.options.put(PrintJobs.HEADINGS, Boolean.TRUE);
+            }
             final Form pf = new Form("Print", new BorderLayout());
             Display.getInstance().callSeriallyAndWait(() -> {
                 pf.add(BorderLayout.CENTER, PrintDialog.content(PrintJobs.of(ed, ""), s, b -> { }, () -> { }));
@@ -298,6 +319,43 @@ public class SharedCommentsAndPrintTest {
         store.setResolved(id, true);
         m.layout();
         assertTrue(m.shownIds().isEmpty(), "a resolved thread draws no marker");
+    }
+
+    // every thread's Reply / Resolve / Delete buttons that the list shows are inside its visible
+    // area: at the foot of a tall thread they fell under the composer on a short window
+    private static void assertActionsVisible(CommentsPane pane, String name) throws Exception {
+        final Component[] reply = new Component[1];
+        final Component[] composer = new Component[1];
+        Display.getInstance().callSeriallyAndWait(() -> {
+            reply[0] = findButton(pane, "Reply");
+            composer[0] = findButton(pane, "Comment");
+        });
+        assertNotNull(reply[0], name);
+        assertNotNull(composer[0], name);
+        int bottom = reply[0].getAbsoluteY() + reply[0].getHeight();
+        Component list = reply[0].getParent();
+        while (list != null && !list.isScrollableY()) {
+            list = list.getParent();
+        }
+        assertNotNull(list, name);
+        assertTrue(bottom <= list.getAbsoluteY() + list.getHeight(), name + ": Reply is cut off by the list's end");
+        assertTrue(bottom <= composer[0].getAbsoluteY(), name + ": Reply is under the composer");
+    }
+
+    private static Component findButton(Component c, String text) {
+        if (c instanceof com.codename1.ui.Button && text.equals(((com.codename1.ui.Button) c).getText())) {
+            return c;
+        }
+        if (c instanceof com.codename1.ui.Container) {
+            com.codename1.ui.Container k = (com.codename1.ui.Container) c;
+            for (int i = 0; i < k.getComponentCount(); i++) {
+                Component f = findButton(k.getComponentAt(i), text);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
     }
 
     private static void shot(Component c, String name) throws Exception {

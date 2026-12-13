@@ -72,6 +72,9 @@ public final class CommentsPane extends Container {
         super(new BorderLayout());
         this.store = store;
         list.setScrollableY(true);
+        // no scroll thumb: the app's other side panels (InfoPanel, the inspector) show none, and
+        // here it drew a thick black bar down the pane's edge
+        list.setScrollVisible(false);
         composer.setUIID("InspectorField");
         composer.setHint("Add a comment");
         target.setTextUIID("CardMeta");
@@ -239,7 +242,14 @@ public final class CommentsPane extends Container {
         Button anchor = new Button(t.anchor + (t.resolved ? "  -  Resolved" : ""));
         anchor.setUIID("CommentAnchor");
         anchor.addActionListener(e -> store.reveal(t.id));
-        c.add(anchor);
+        // the thread's actions sit in its header, beside the anchor, as Pages and Numbers put a
+        // comment's menu at its top: at the foot of a tall thread they fell below the list's
+        // visible end, under the composer, whenever the pane was short (800x480)
+        Container actions = new Container(new FlowLayout());
+        actions.add(action("Reply", () -> startReply(t.id)));
+        actions.add(action(t.resolved ? "Reopen" : "Resolve", () -> store.setResolved(t.id, !t.resolved)));
+        actions.add(action("Delete", () -> store.delete(t.id)));
+        c.add(BorderLayout.centerEastWest(anchor, actions, null));
         for (CommentStore.Entry e : t.entries) {
             Container head = BorderLayout.centerEastWest(label(e.author.length() == 0 ? "Unknown" : e.author, "CardTitle"),
                     null, new Avatar(e.author));
@@ -266,11 +276,6 @@ public final class CommentsPane extends Container {
             });
             c.add(BorderLayout.centerEastWest(r, send, null));
         }
-        Container actions = new Container(new FlowLayout());
-        actions.add(action("Reply", () -> startReply(t.id)));
-        actions.add(action(t.resolved ? "Reopen" : "Resolve", () -> store.setResolved(t.id, !t.resolved)));
-        actions.add(action("Delete", () -> store.delete(t.id)));
-        c.add(actions);
         return c;
     }
 

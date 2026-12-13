@@ -1549,13 +1549,35 @@ public class DocumentModel {
     /// the new comment
     public Comment addComment(TextPosition from, TextPosition to, String text) {
         TextPosition[] ends = order(from, to);
-        Comment c = new Comment(newId('c'), author, null, text, false, ends[0].paragraphId,
+        Comment c = new Comment(newId('c'), author, nowUtc(), text, false, ends[0].paragraphId,
                 ends[0].offset, ends[1].paragraphId, ends[1].offset);
         List<Comment> list = new ArrayList<Comment>(document.comments);
         list.add(c);
         setDocument(document.withComments(list));
         typing = null;
         return c;
+    }
+
+    /// The current time as an ISO 8601 UTC date and time, which is what a comment's date holds
+    /// and what DOCX `w:date` and ODT `dc:date` carry. A comment with no date shows no time in
+    /// any editor, so a new one records when it was written.
+    static String nowUtc() {
+        java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        StringBuilder b = new StringBuilder();
+        b.append(c.get(java.util.Calendar.YEAR)).append('-');
+        pad2(b, c.get(java.util.Calendar.MONTH) + 1).append('-');
+        pad2(b, c.get(java.util.Calendar.DAY_OF_MONTH)).append('T');
+        pad2(b, c.get(java.util.Calendar.HOUR_OF_DAY)).append(':');
+        pad2(b, c.get(java.util.Calendar.MINUTE)).append(':');
+        pad2(b, c.get(java.util.Calendar.SECOND)).append('Z');
+        return b.toString();
+    }
+
+    private static StringBuilder pad2(StringBuilder b, int v) {
+        if (v < 10) {
+            b.append('0');
+        }
+        return b.append(v);
     }
 
     /// Removes a review comment.
@@ -1610,7 +1632,7 @@ public class DocumentModel {
         if (parent == null) {
             return null;
         }
-        Comment c = new Comment(newId('c'), author, null, text, false, parent.startId, parent.start,
+        Comment c = new Comment(newId('c'), author, nowUtc(), text, false, parent.startId, parent.start,
                 parent.endId, parent.end, parent.id);
         List<Comment> list = new ArrayList<Comment>(document.comments);
         list.add(c);

@@ -57,11 +57,13 @@ import java.util.function.Consumer;
 /// printed as it is, keeping its text and vectors.
 public final class PrintDialog {
     /// Paper names, "As document" first.
-    public static final String[] PAPERS = {"As document", "Letter", "A4", "Legal", "A3", "A5", "Tabloid"};
+    // package-private: a public array could be changed by any caller
+    static final String[] PAPERS = {"As document", "Letter", "A4", "Legal", "A3", "A5", "Tabloid"};
     private static final PdfPageSize[] SIZES = {null, PdfPageSize.LETTER, PdfPageSize.A4, PdfPageSize.LEGAL,
         PdfPageSize.A3, PdfPageSize.A5, PdfPageSize.TABLOID};
     /// The pages-per-sheet choices.
-    public static final int[] PER_SHEET = {1, 2, 3, 4, 6, 9};
+    // package-private: a public array could be changed by any caller
+    static final int[] PER_SHEET = {1, 2, 3, 4, 6, 9};
     // how many preview pages are drawn at most
     private static final int PREVIEW_PAGES = 12;
     // the resolution pages are redrawn at when the shared settings change them, per point
@@ -212,6 +214,8 @@ public final class PrintDialog {
             final Runnable close) {
         final Container preview = new Container(BoxLayout.y());
         preview.setScrollableY(true);
+        // no scroll thumb, as in the app's side panels: it drew a thick black bar
+        preview.setScrollVisible(false);
         final Label count = new Label();
         count.setUIID("CardMeta");
         final Runnable refresh = () -> {
@@ -288,6 +292,7 @@ public final class PrintDialog {
         });
         form.add(BorderLayout.centerEastWest(count, FlowLayout.encloseRight(cancel, ok), null));
         form.setScrollableY(true);
+        form.setScrollVisible(false);
         Container body = new Container(new GridLayout(1, 2));
         body.add(preview).add(form);
         refresh.run();
@@ -478,8 +483,11 @@ public final class PrintDialog {
         float fit = Math.min(cellW / iw, cellH / ih) * s.scale / 100f;
         float dw = iw * fit;
         float dh = ih * fit;
-        float x = margin + (k % cols) * (cellW + margin) + (cellW - dw) / 2;
-        float y = margin + (k / cols) * (cellH + margin) + (cellH - dh) / 2;
+        // the cell's column and row are whole numbers by design: page k of a sheet
+        int col = k % cols;
+        int row = k / cols;
+        float x = margin + col * (cellW + margin) + (cellW - dw) / 2;
+        float y = margin + row * (cellH + margin) + (cellH - dh) / 2;
         return new float[]{x, y, dw, dh};
     }
 

@@ -115,6 +115,27 @@ class ReviewTest extends UITestBase {
     }
 
     @FormTest
+    void newCommentsAreDatedAndKeepTheDateThroughDocxAndOdt() throws Exception {
+        DocumentModel m = model("Hello world");
+        m.setAuthor("Ada");
+        Comment c = m.addComment(new TextPosition("p0", 0), new TextPosition("p0", 5), "why?");
+        Comment r = m.replyToComment(c.id, "because");
+        // an undated comment shows no time in the comments pane, nor in Word or Writer
+        assertTrue(c.date.length() == 20 && c.date.charAt(10) == 'T' && c.date.endsWith("Z"), c.date);
+        assertTrue(r.date.length() == 20 && r.date.charAt(10) == 'T', r.date);
+        Document.Format[] formats = {Document.Format.DOCX, Document.Format.ODT};
+        for (int i = 0; i < formats.length; i++) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            m.getDocument().write(out, formats[i]);
+            Document back = Document.read(new ByteArrayInputStream(out.toByteArray()), formats[i]);
+            assertEquals(2, back.comments.size(), formats[i].toString());
+            for (Comment x : back.comments) {
+                assertTrue(x.date.startsWith(c.date.substring(0, 16)), formats[i] + ": " + x.date);
+            }
+        }
+    }
+
+    @FormTest
     void commentsAddResolveRemove() {
         DocumentModel m = model("one two", "three");
         m.setAuthor("Bo");
