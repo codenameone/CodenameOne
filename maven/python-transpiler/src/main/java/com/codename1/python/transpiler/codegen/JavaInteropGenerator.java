@@ -1304,6 +1304,10 @@ public final class JavaInteropGenerator {
             "join", "sleep", "wait", "await", "invokeAndBlock", "callSeriallyAndWait", "addToQueueAndWait",
             "take", "acquire", "lockInterruptibly", "invokeAll", "invokeAny", "awaitTermination"));
 
+    /// Codename One calls that can run a modal loop (see [#blocking]).
+    private static final Set<String> MODAL = new HashSet<String>(java.util.Arrays.asList(
+            "show", "showMessage", "showPacked", "showStretched", "showDialog"));
+
     /// Set while emitting calls that give up the lock whatever their name:
     /// those on a peer (the member dispatch's peer branch and `cn1Call`).
     private boolean releaseAll;
@@ -1322,7 +1326,13 @@ public final class JavaInteropGenerator {
     }
 
     private static boolean blocking(String name, String recv) {
-        return BLOCKING.contains(name) || "get".equals(name) && recv.contains("java.util.concurrent.");
+        // Codename One's modal and animated calls wait in invokeAndBlock
+        // inside: a Dialog's show, ToastBar.showMessage (it slides the bar
+        // in and waits), every `...AndWait`. Held across them, the GIL
+        // deadlocks the EDT against a Python peer the repaint calls back
+        // (a GameView's frame on the AWT thread).
+        return BLOCKING.contains(name) || MODAL.contains(name) || name.endsWith("AndWait")
+                || name.endsWith("AndBlock") || "get".equals(name) && recv.contains("java.util.concurrent.");
     }
 
     /// The top-level comma-separated pieces of an argument list.
