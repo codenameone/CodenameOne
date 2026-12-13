@@ -105,11 +105,54 @@ module Cn1PythonTwins
       nil
     end
   end
+
+  # A cross reference to a section only the Java edition has (the backend,
+  # Maven, the GUI builder) would render as a dangling [id]. It becomes the
+  # section's title, saying where it is, instead of a link to nowhere.
+  class JavaOnlyXrefs < Asciidoctor::Extensions::Treeprocessor
+    XREF = /<<([\w:.\- ]+?)(?:,\s*([^>]*))?>>|xref:([\w:.\-]+)\[([^\]]*)\]/
+
+    def process(document)
+      refs = document.catalog[:refs]
+      titles = nil
+      rewrite = lambda do |text|
+        text.gsub(XREF) do |whole|
+          id, label = $1 ? [$1, $2] : [$3, $4]
+          next whole if refs.key?(id) || id.include?('#') || id.include?('.adoc') ||
+                        (document.respond_to?(:resolve_id) && document.resolve_id(id))
+          titles ||= Cn1PythonTwins.java_titles(document)
+          name = label && !label.strip.empty? ? label.strip : (titles[id] || id.tr('-_', '  ').strip)
+          "#{name} (in the Java edition of this guide)"
+        end
+      end
+      document.find_by(traverse_documents: true) { |b| true }.each do |block|
+        if block.respond_to?(:lines) && block.content_model == :simple && block.lines.any? { |l| l.match?(XREF) }
+          block.lines.map! { |l| rewrite.call(l) }
+        end
+        if (block.context == :list_item || block.context == :table_cell) && block.instance_variable_get(:@text).to_s.match?(XREF)
+          block.text = rewrite.call(block.instance_variable_get(:@text))
+        end
+      end
+      nil
+    end
+  end
+
+  # Section titles of the Java edition, by id: what an excluded section is called.
+  def self.java_titles(document)
+    java = Asciidoctor.load_file(document.attr('docfile'), safe: :unsafe, parse: true,
+                                 attributes: { 'lang-python!' => '' })
+    java.catalog[:refs].each_with_object({}) do |(id, node), out|
+      out[id] = node.title if node.respond_to?(:title) && node.title
+    end
+  rescue StandardError
+    {}
+  end
 end
 
 Asciidoctor::Extensions.register do
   if @document.attr?('lang-python')
     include_processor Cn1PythonTwins::Include
     treeprocessor Cn1PythonTwins::Relabel
+    treeprocessor Cn1PythonTwins::JavaOnlyXrefs
   end
 end
