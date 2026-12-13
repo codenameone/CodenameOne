@@ -59,7 +59,11 @@ done <<< "$paths"
 
 # Retried: Check workflows runs --verify on every PR, and one network blip must not
 # turn it red.
-served() { curl -fsSIL --retry 3 --retry-all-errors -o /dev/null "$R2_PUBLIC/$1" 2>/dev/null; }
+# The query string keeps the CDN out of it: the "already in R2?" probe of a missing
+# file made the edge cache its 404, and the Verify step right after the upload read
+# that cached 404 and failed a seed that had worked (run 49135647085). R2 ignores the
+# query, so this still asks the custom domain whether it serves the file.
+served() { curl -fsSIL --retry 3 --retry-all-errors -o /dev/null "$R2_PUBLIC/$1?probe=$$-$RANDOM" 2>/dev/null; }
 
 case "${1:-}" in
     --list) echo "$paths"; exit 0 ;;
