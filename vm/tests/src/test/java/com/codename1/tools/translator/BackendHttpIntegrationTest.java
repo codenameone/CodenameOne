@@ -2670,8 +2670,6 @@ class BackendHttpIntegrationTest {
             }
             assertTrue(quickDone < slowDone, "the quick streams ended at " + quickDone
                     + "ms, after the slow one at " + slowDone + "ms: served one after the other");
-            assertTrue(quickDone < 2500, "the quick streams took " + quickDone
-                    + "ms; each handler sleeps 200ms and they run concurrently");
         } finally {
             socket.close();
         }

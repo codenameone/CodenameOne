@@ -9025,6 +9025,11 @@ public final class HttpServer {
         boolean finished() {
             return state.get() == 2;
         }
+
+        /// Marks an exchange no thread has started as finished without running it.
+        void cancel() {
+            state.compareAndSet(0, 2);
+        }
     }
 
     /// Starts an exchange's handler on the pool, or on a virtual task. Where
@@ -9067,8 +9072,8 @@ public final class HttpServer {
     /// on the turn, holding every finished response behind it.
     private static boolean runUnclaimedHttp2Exchange(List window) {
         long now = System.currentTimeMillis();
-        for (int each = 0 ; each < window.size() ; each++) {
-            H2Exchange exchange = (H2Exchange) window.get(each);
+        for (Object element : window) {
+            H2Exchange exchange = (H2Exchange) element;
             if (exchange.state.get() == 0
                     && now - exchange.dispatchedAt >= HTTP2_UNCLAIMED_MILLIS) {
                 exchange.run();
@@ -9081,9 +9086,17 @@ public final class HttpServer {
     /// Waits briefly for a handler to finish or for the peer to send. A virtual
     /// thread naps, which frees its host for every other connection on it; a
     /// pool worker waits on the socket, so new frames end the wait at once.
-    private void awaitHttp2Progress(int fd) {
+    private void awaitHttp2Progress(int fd, boolean peerGone) {
         if (virtualThreads && VirtualThread.current() != 0) {
             napUntil(System.currentTimeMillis() + 1);
+        } else if (peerGone) {
+            // A socket at EOF polls readable at once, so waiting on it would spin
+            // a core for as long as the remaining handlers run.
+            try {
+                Thread.sleep(2);
+            } catch (InterruptedException err) {
+                Thread.currentThread().interrupt();
+            }
         } else {
             try {
                 ServerSocket.awaitReadable(fd, 2);
@@ -9095,14 +9108,15 @@ public final class HttpServer {
 
     /// Feeds the session whatever the peer has already sent, without waiting:
     /// new streams, RST_STREAM and WINDOW_UPDATE are taken while handlers run.
-    /// False when the peer has gone.
-    private static boolean pumpHttp2(int fd, long session, Http2 h2) throws IOException {
+    /// Answers -1 when the peer has gone, 1 when anything was received, else 0.
+    private static int pumpHttp2(int fd, long session, Http2 h2) throws IOException {
         byte[] scratch = null;
+        int received = 0;
         while (true) {
             boolean ready = ServerSocket.awaitReadable(fd, 0)
                     || session != 0 && Tls.pending(session) > 0;
             if (!ready) {
-                return true;
+                return received;
             }
             if (scratch == null) {
                 scratch = new byte[16384];
@@ -9110,12 +9124,13 @@ public final class HttpServer {
             int n = session != 0 ? Tls.readNow(session, scratch, 0, scratch.length)
                     : readFrom(fd, session, scratch, 0, scratch.length);
             if (n == Tls.WOULD_BLOCK) {
-                return true;            // a partial TLS record; the rest comes later
+                return received;        // a partial TLS record; the rest comes later
             }
             if (n <= 0) {
-                return false;
+                return -1;
             }
             h2.receive(scratch, 0, n);
+            received = 1;
         }
     }
 
@@ -9124,9 +9139,12 @@ public final class HttpServer {
     /// the request's body and its span are not leaked with it. Its handler does
     /// not touch the session, so it may outlive a dropped connection.
     private void releaseHttp2Window(List window) {
-        for (int each = 0 ; each < window.size() ; each++) {
-            H2Exchange exchange = (H2Exchange) window.get(each);
-            exchange.run();             // a no-op once claimed
+        for (Object element : window) {
+            H2Exchange exchange = (H2Exchange) element;
+            // Never started: cancelled, not run. The connection has failed, and
+            // running a handler -- a POST, say -- whose answer can no longer be
+            // sent would only do its side effects for nobody.
+            exchange.cancel();
             while (!exchange.finished()) {
                 if (virtualThreads && VirtualThread.current() != 0) {
                     napUntil(System.currentTimeMillis() + 1);
@@ -9471,9 +9489,16 @@ public final class HttpServer {
                     // Nothing finished yet. Run one nobody has started (a busy
                     // pool), or wait a moment and take whatever frames arrived.
                     if (virtualThreads || !runUnclaimedHttp2Exchange(window)) {
-                        awaitHttp2Progress(fd);
+                        awaitHttp2Progress(fd, peerGone);
                         if (!peerGone) {
-                            peerGone = !pumpHttp2(fd, session, h2);
+                            int pumped = pumpHttp2(fd, session, h2);
+                            peerGone = pumped < 0;
+                            if (pumped > 0) {
+                                // The ACKs and WINDOW_UPDATEs the session owes for
+                                // what just arrived, and response bodies the peer's
+                                // window now lets out -- not after the slow handler.
+                                flushHttp2Turn(fd, session, h2);
+                            }
                         }
                     }
                     continue;
@@ -9506,6 +9531,11 @@ public final class HttpServer {
                 // Whether the span has been handed to tracedStreams, which then
                 // owns ending it.
                 boolean spanRegistered = false;
+                // A streaming body writer runs below, on this thread, and is still
+                // this request's code: a stop() it calls must discount it as one
+                // from the handler does. Cleared in the finally after submission.
+                SERVING_FD.set(Integer.valueOf(fd));
+                SERVING_H2.set(Boolean.TRUE);
                 try {
                     boolean headOnly = "HEAD".equals(stream.getMethod());
                     List extra = new ArrayList();
@@ -9776,7 +9806,9 @@ public final class HttpServer {
                             // by the idle deadline rather than held forever.
                             // The handlers already running still get their answers
                             // submitted (a refused body becomes a bodiless 503); only
-                            // streams not yet taken wait for the next turn.
+                            // streams not yet taken wait for the next turn. Those are
+                            // at most the window, which is the price of running them
+                            // concurrently: master had run none of them yet.
                             overBudget = true;
                         }
                     }
