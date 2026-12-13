@@ -137,6 +137,20 @@ final class DocxWriter {
         List<String> paragraphIds = new ArrayList<String>();
         DocumentModel.collectIds(doc.blocks, paragraphIds);
         boxIds(doc.blocks, paragraphIds);
+        // a comment may sit in a header or footer: Word keeps its range in that part
+        List<List<Block>> margins = new ArrayList<List<Block>>();
+        margins.add(doc.header);
+        margins.add(doc.footer);
+        margins.add(doc.firstHeader);
+        margins.add(doc.firstFooter);
+        margins.add(doc.evenHeader);
+        margins.add(doc.evenFooter);
+        for (List<Block> m : margins) {
+            if (m != null) {
+                DocumentModel.collectIds(m, paragraphIds);
+                boxIds(m, paragraphIds);
+            }
+        }
         Set<String> present = new HashSet<String>(paragraphIds);
         for (Comment c : doc.comments) {
             if (present.contains(c.startId) && present.contains(c.endId)) {

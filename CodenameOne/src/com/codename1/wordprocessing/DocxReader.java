@@ -439,6 +439,11 @@ final class DocxReader {
                 }
             }
         }
+        // the headers and footers are read after the body: a comment anchored in one is added now
+        List<Comment> allComments = buildComments();
+        if (allComments.size() != d.comments.size()) {
+            d = d.withComments(allComments);
+        }
         if (watermark != null && watermark.length() > 0) {
             d = d.withWatermark(watermark);
         }
