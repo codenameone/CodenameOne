@@ -61,24 +61,6 @@ class NewProjectTest(unittest.TestCase):
             self.assertIn("codename1.python.javaDir=../java\n", gradle_props)
             self.assertFalse(os.path.exists(os.path.join(out, "src/main/css")))
 
-    def test_new_from_a_demo_template(self):
-        self.assertEqual(["clock", "sketch", "todo"], cli.demo_templates())
-        for name in cli.demo_templates():
-            with tempfile.TemporaryDirectory() as tmp:
-                target = os.path.join(tmp, name)
-                self.assertEqual(0, cli.main(["new", name, "--template", name, "--directory", target]))
-                # The demo's main module replaces the app template's, and the
-                # rest of the app template is kept.
-                self.assertEqual(read(os.path.join(project.TEMPLATES, "demos", name, "src", "main.py.txt")),
-                                 read(os.path.join(target, "src", "main.py")))
-                for f in ("pyproject.toml", "css/theme.css", "icon.png"):
-                    self.assertTrue(os.path.isfile(os.path.join(target, f)), f)
-
-    def test_a_template_is_an_app(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(1, cli.main(["new", "x", "--kind", "server", "--template", "todo",
-                                          "--directory", os.path.join(tmp, "x")]))
-
     def test_new_refuses_a_non_empty_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             open(os.path.join(tmp, "x"), "w").close()

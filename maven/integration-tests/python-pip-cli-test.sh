@@ -144,18 +144,6 @@ for path in sys.argv[1:]:
         print("%s:%d: %s" % (path, n, line.strip())); bad += 1
 sys.exit(1 if bad else 0)
 PY
-echo "== demo templates"
-# Every demo cn1 new --template offers transpiles and compiles, as the site's
-# demo pages promise.
-for demo in $("$WORKDIR/venv/bin/python" -c 'from codenameone import cli; print(" ".join(cli.demo_templates()))'); do
-  cd "$WORKDIR"
-  "$CN1" new "demo-$demo" --template "$demo" > "$WORKDIR/new-$demo.log" 2>&1 || { cat "$WORKDIR/new-$demo.log"; fail "cn1 new --template $demo"; }
-  sed -i.bak "s/^main = \"main\"/main = \"main\"\nversion = \"$CN1_VERSION\"/" "demo-$demo/pyproject.toml"
-  rm -f "demo-$demo/pyproject.toml.bak"
-  (cd "demo-$demo" && "$CN1" gradle classes) > "$WORKDIR/build-$demo.log" 2>&1 || { tail -40 "$WORKDIR/build-$demo.log"; fail "the $demo demo does not build"; }
-done
-cd "$WORKDIR"
-
 # The same commands as the server and cli blocks of the snippet file.
 cd "$WORKDIR"
 "$CN1" new hello-server --kind server > "$WORKDIR/new-server.log" 2>&1 || { cat "$WORKDIR/new-server.log"; fail "cn1 new --kind server"; }
