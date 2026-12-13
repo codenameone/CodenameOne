@@ -24,7 +24,9 @@ package com.codename1.wordprocessing;
 
 import com.codename1.pdf.PdfFont;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /// Measures with the fonts a PDF is drawn in, so a document paginates identically on screen and
@@ -53,6 +55,7 @@ import java.util.Map;
 /// ```
 public final class PdfMeasurer implements Measurer {
     private final Map<String, PdfFont> fonts = new HashMap<String, PdfFont>();
+    private final List<PdfFont> registered = new ArrayList<PdfFont>();
 
     /// Registers a font for a family and face. A face without its own registration falls back
     /// to the family's regular font, and a family without any to a standard font.
@@ -71,6 +74,20 @@ public final class PdfMeasurer implements Measurer {
             throw new IllegalArgumentException("Family and font are required");
         }
         fonts.put(key(family, bold, italic), font);
+        if (!registered.contains(font)) {
+            registered.add(font);
+        }
+    }
+
+    /// Every font registered, in the order it was first registered: what text drawn outside
+    /// the document's styles, such as a chart's labels, falls back to when a standard font
+    /// cannot encode it.
+    ///
+    /// #### Returns
+    ///
+    /// the fonts, a copy
+    public List<PdfFont> getRegisteredFonts() {
+        return new ArrayList<PdfFont>(registered);
     }
 
     private static String key(String family, boolean bold, boolean italic) {

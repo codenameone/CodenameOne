@@ -38,7 +38,10 @@ import com.codename1.ui.geom.Shape;
 /// onto the rectangle `(x, y, width, height)` of the page, in points. Text is set in
 /// `regular` or `bold` (Helvetica unless [#setFonts(PdfFont, PdfFont)] says otherwise),
 /// sized to the ascent of the font the painter measured with and stretched horizontally to
-/// the width that font gave it, so the layout the painter computed holds.
+/// the width that font gave it, so the layout the painter computed holds. A string the
+/// font cannot encode (Hebrew, Arabic or CJK in a standard font) is set in the first
+/// font added with [#addFallbackFont(PdfFont)] that covers it, embedded as the document's
+/// own text is; right-to-left text is reordered by [PdfCanvas#drawText(String, float, float)].
 ///
 /// ```java
 /// PdfGraphicsTarget t = new PdfGraphicsTarget(page.getCanvas(), 36, 36, 300, 200, 600, 400);
@@ -50,6 +53,7 @@ public final class PdfGraphicsTarget extends VectorGraphicsTarget {
     private final float scale;
     private PdfFont regular = PdfFont.HELVETICA;
     private PdfFont bold = PdfFont.HELVETICA_BOLD;
+    private final java.util.List<PdfFont> fallbacks = new java.util.ArrayList<PdfFont>();
     private float opacity = 1;
     private boolean clipped;
     private boolean finished;
@@ -98,6 +102,51 @@ public final class PdfGraphicsTarget extends VectorGraphicsTarget {
         if (bold != null) {
             this.bold = bold;
         }
+    }
+
+    /// Adds a font for text the regular and bold fonts cannot encode, typically a TrueType
+    /// font covering the document's scripts. Fonts are tried in the order they were added.
+    ///
+    /// #### Parameters
+    ///
+    /// - `font`: the font, ignored when null
+    public void addFallbackFont(PdfFont font) {
+        if (font != null && !fallbacks.contains(font)) {
+            fallbacks.add(font);
+        }
+    }
+
+    // the font a whole string is set in: the face's own when it covers every character,
+    // else the first fallback that does, else whichever covers the most (the face on a tie);
+    // one font per string, so the canvas reorders a right-to-left string as one run
+    private PdfFont fontFor(String text, PdfFont face) {
+        int best = covered(face, text);
+        if (best == text.length()) {
+            return face;
+        }
+        PdfFont pick = face;
+        for (PdfFont f : fallbacks) {
+            int c = covered(f, text);
+            if (c > best) {
+                best = c;
+                pick = f;
+                if (c == text.length()) {
+                    break;
+                }
+            }
+        }
+        return pick;
+    }
+
+    private static int covered(PdfFont f, String text) {
+        int n = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch <= ' ' || f.canDisplay(ch)) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /// Multiplies every color's alpha, for a drawing that fades as a whole.
@@ -191,7 +240,7 @@ public final class PdfGraphicsTarget extends VectorGraphicsTarget {
             return;
         }
         boolean isBold = font != null && (font.getStyle() & Font.STYLE_BOLD) != 0;
-        PdfFont pf = isBold ? bold : regular;
+        PdfFont pf = fontFor(text, isBold ? bold : regular);
         float ascentPx = font == null ? 12 : font.getAscent();
         float unitAscent = pf.getAscent(1);
         float size = unitAscent > 0 ? ascentPx / unitAscent : ascentPx;

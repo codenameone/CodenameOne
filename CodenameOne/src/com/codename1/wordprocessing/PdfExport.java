@@ -442,7 +442,8 @@ public final class PdfExport {
             // the renderer the editor draws with, so the export shows the chart the page shows;
             // drawn as vectors, so its title and labels stay text
             c.save();
-            source.toChartSpec().drawPdf(c, it.x, it.y, it.width, it.height);
+            source.toChartSpec().drawPdf(c, it.x, it.y, it.width, it.height,
+                    fonts.getRegisteredFonts());
             c.restore();
             return;
         }

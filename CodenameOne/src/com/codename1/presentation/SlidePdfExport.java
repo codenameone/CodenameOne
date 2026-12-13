@@ -525,7 +525,7 @@ public final class SlidePdfExport {
             // vectors, so the chart's title and labels stay text; the group's fade
             // multiplies the alpha each drawing operation sets
             c.save();
-            SlideRenderer.chartPdf(chart, c, x, y, w, h, alpha);
+            SlideRenderer.chartPdf(chart, c, x, y, w, h, alpha, fonts.getRegisteredFonts());
             c.restore();
         }
 

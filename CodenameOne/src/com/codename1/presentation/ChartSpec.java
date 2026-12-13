@@ -366,8 +366,31 @@ public final class ChartSpec {
     /// - `heightPoints`: height, points
     public void drawPdf(com.codename1.pdf.PdfCanvas canvas, float x, float y, float widthPoints,
             float heightPoints) {
+        drawPdf(canvas, x, y, widthPoints, heightPoints, null);
+    }
+
+    /// Draws the chart onto a PDF page as [#drawPdf(com.codename1.pdf.PdfCanvas, float, float, float, float)]
+    /// does, setting text the standard fonts cannot encode in the first of `fallbacks` that
+    /// covers it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `canvas`: the page canvas
+    ///
+    /// - `x`: left, points
+    ///
+    /// - `y`: top, points
+    ///
+    /// - `widthPoints`: width, points
+    ///
+    /// - `heightPoints`: height, points
+    ///
+    /// - `fallbacks`: fonts for text in other scripts, typically the document's TrueType
+    ///   fonts; null for none
+    public void drawPdf(com.codename1.pdf.PdfCanvas canvas, float x, float y, float widthPoints,
+            float heightPoints, java.util.List<com.codename1.pdf.PdfFont> fallbacks) {
         SlideRenderer.chartPdf(toElement("chart", 0, 0, widthPoints, heightPoints), canvas, x, y,
-                widthPoints, heightPoints, 1);
+                widthPoints, heightPoints, 1, fallbacks);
     }
 
     /// The options and data of a chart element, so an editor can change one option and build

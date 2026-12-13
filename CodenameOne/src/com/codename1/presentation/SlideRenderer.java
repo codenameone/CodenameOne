@@ -1114,6 +1114,15 @@ public class SlideRenderer {
     /// out, so text stays text. A 3D chart has no vector form and is drawn as its image.
     static void chartPdf(ChartElement c, com.codename1.pdf.PdfCanvas canvas, float x, float y,
             float widthPoints, float heightPoints, float opacity) {
+        chartPdf(c, canvas, x, y, widthPoints, heightPoints, opacity, null);
+    }
+
+    /// `chartPdf` with the fonts text a standard font cannot encode falls back to: the
+    /// document's registered TrueType fonts, so a Hebrew or CJK label is embedded and
+    /// extractable like the document's own text instead of losing its characters.
+    static void chartPdf(ChartElement c, com.codename1.pdf.PdfCanvas canvas, float x, float y,
+            float widthPoints, float heightPoints, float opacity,
+            java.util.List<com.codename1.pdf.PdfFont> fallbacks) {
         float k = chartPixelsPerPoint();
         float big = Math.max(widthPoints, heightPoints) * k;
         if (big > MAX_CHART_PIXELS) {
@@ -1132,6 +1141,11 @@ public class SlideRenderer {
         com.codename1.pdf.ui.PdfGraphicsTarget t = new com.codename1.pdf.ui.PdfGraphicsTarget(
                 canvas, x, y, widthPoints, heightPoints, pw, ph);
         t.setOpacity(opacity);
+        if (fallbacks != null) {
+            for (com.codename1.pdf.PdfFont f : fallbacks) {
+                t.addFallbackFont(f);
+            }
+        }
         try {
             chart.toVector(t, pw, ph);
         } finally {
