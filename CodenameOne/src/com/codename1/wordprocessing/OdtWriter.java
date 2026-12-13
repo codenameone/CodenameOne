@@ -30,9 +30,11 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 
@@ -81,7 +83,7 @@ final class OdtWriter {
     private final List<String> pictureNames = new ArrayList<String>();
     private final List<byte[]> pictureData = new ArrayList<byte[]>();
     private final List<String> pictureTypes = new ArrayList<String>();
-    private final java.util.Set<String> usedParts = new java.util.HashSet<String>();
+    private final Set<String> usedParts = new HashSet<String>();
     // unedited frames read from an OpenDocument file, with their styles and parts
     private final OdfFrames.Sink kept = new OdfFrames.Sink(usedParts);
     private final StringBuilder changes = new StringBuilder(); //NOPMD AvoidStringBufferField - a single-use writer owns its output
@@ -993,6 +995,93 @@ final class OdtWriter {
     }
 
     // ------------------------------------------------------------------ blocks
+
+    private static List<Block> paragraphsOnly(List<Block> list) {
+        List<Block> out = new ArrayList<Block>();
+        for (Block blk : list) {
+            if (blk instanceof Table) {
+                Table t = (Table) blk;
+                for (int r = 0; r < t.rows(); r++) {
+                    for (int c = 0; c < t.columns(); c++) {
+                        if (!t.covered(r, c)) {
+                            out.addAll(paragraphsOnly(t.cell(r, c)));
+                        }
+                    }
+                }
+            } else {
+                out.add(blk);
+            }
+        }
+        return out;
+    }
+
+    // the names of the linked text-box chains: chain name -> their boxes' places
+    private Map<String, Set<Integer>> chains;
+
+    private String chainName(String chain, int seq) {
+        if (chains == null) {
+            chainHas(chain, seq);
+        }
+        int k = 0;
+        for (String c : chains.keySet()) {
+            if (c.equals(chain)) {
+                break;
+            }
+            k++;
+        }
+        return "Chain" + k + "." + seq;
+    }
+
+    private boolean chainHas(String chain, int seq) {
+        if (chains == null) {
+            chains = new LinkedHashMap<String, Set<Integer>>();
+            collectChains(doc.blocks, 0);
+        }
+        Set<Integer> places = chains.get(chain);
+        return places != null && places.contains(Integer.valueOf(seq));
+    }
+
+    private void collectChains(List<Block> list, int depth) {
+        if (list == null || depth > 32) {
+            return;
+        }
+        for (Block blk : list) {
+            if (blk instanceof Paragraph) {
+                RichText t = ((Paragraph) blk).text;
+                for (int i = 0; i < t.runCount(); i++) {
+                    Inline o = t.runObject(i);
+                    if (o instanceof Picture) {
+                        collectChain((Picture) o, depth);
+                    }
+                }
+            } else if (blk instanceof Table) {
+                Table t = (Table) blk;
+                for (int r = 0; r < t.rows(); r++) {
+                    for (int c = 0; c < t.columns(); c++) {
+                        collectChains(t.cell(r, c), depth + 1);
+                    }
+                }
+            } else if (blk instanceof Picture) {
+                collectChain((Picture) blk, depth);
+            }
+        }
+    }
+
+    private void collectChain(Picture p, int depth) {
+        DrawingShape d = p.shape;
+        if (d == null) {
+            return;
+        }
+        if (d.chain() != null) {
+            Set<Integer> places = chains.get(d.chain());
+            if (places == null) {
+                places = new HashSet<Integer>();
+                chains.put(d.chain(), places);
+            }
+            places.add(Integer.valueOf(d.chainSequence()));
+        }
+        collectChains(d.content(), depth + 1);
+    }
 
     private void blocks(StringBuilder b, List<Block> list) {
         // open lists, one entry per level: the kind of the list at that level
@@ -2032,8 +2121,13 @@ final class OdtWriter {
             DocxWriter.esc(b, extra);
             b.append(p.isFloating() ? "\" text:anchor-type=\"paragraph\">" : "\" text:anchor-type=\"as-char\">");
         }
-        b.append(s.textBox ? "<draw:frame draw:name=\"Text" : "<draw:custom-shape draw:name=\"Shape")
-                .append(n).append("\" draw:style-name=\"").append(graphicStyleName(k.toString()));
+        if (s.textBox && s.chain() != null) {
+            b.append("<draw:frame draw:name=\"").append(chainName(s.chain(), s.chainSequence()));
+        } else {
+            b.append(s.textBox ? "<draw:frame draw:name=\"Text" : "<draw:custom-shape draw:name=\"Shape")
+                    .append(n);
+        }
+        b.append("\" draw:style-name=\"").append(graphicStyleName(k.toString()));
         if (extra != null) {
             // the editable source of SmartArt, a chart or ink, and the rotation
             b.append("\" xmlns:cn1=\"urn:codenameone:drawing\" cn1:cn1drawing=\"");
@@ -2050,13 +2144,26 @@ final class OdtWriter {
         b.append("\" svg:width=\"").append(pt(p.width)).append("\" svg:height=\"").append(pt(p.height))
                 .append("\" draw:z-index=\"0\">");
         if (s.textBox) {
-            b.append("<draw:text-box>");
+            b.append("<draw:text-box");
+            if (s.chain() != null && chainHas(s.chain(), s.chainSequence() + 1)) {
+                // the box the text continues in when it overflows this one
+                b.append(" draw:chain-next-name=\"").append(chainName(s.chain(), s.chainSequence() + 1))
+                        .append('"');
+            }
+            b.append('>');
         } else {
             // a custom shape's svg:desc comes before its text, a frame's after its text box
             desc(b, p);
         }
         int start = 0;
-        while (s.text.length() > 0) {
+        // a later box of a chain writes nothing: the text is the first box's
+        boolean plain = s.content() == null && (!s.textBox || s.chain() == null || s.chainSequence() == 0);
+        if (s.content() != null) {
+            // a shape's text is the same flow as a text box's; a custom shape takes no table
+            // in ODF, so a table there is written as its paragraphs
+            blocks(b, s.textBox ? s.content() : paragraphsOnly(s.content()));
+        }
+        while (plain && s.text.length() > 0) {
             int nl = s.text.indexOf('\n', start);
             b.append("<text:p>");
             DocxWriter.esc(b, nl < 0 ? s.text.substring(start) : s.text.substring(start, nl));

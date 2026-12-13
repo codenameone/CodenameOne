@@ -3044,7 +3044,13 @@ final class OdtReader {
 
     private boolean frameDisplay;
 
+    // a frame name a draw:chain-next-name pointed at: the chain it continues and its place
+    private final Map<String, Object[]> chainOf = new HashMap<String, Object[]>();
+
     private Picture frame(XmlScanner x, boolean custom) throws IOException {
+        List<Block> boxBlocks = null;
+        StringBuilder customText = null;
+        Object[] chain = null;
         StringBuilder text = null;
         int paragraphs = 0;
         String geometry = "rect";
@@ -3083,7 +3089,37 @@ final class OdtReader {
                 if (w <= 0) {
                     w = length(x.attr("min-width"), 0);
                 }
-                depth++;
+                String next = x.attr("chain-next-name");
+                // the box's paragraphs, lists and tables, read like the body's
+                boxBlocks = new ArrayList<Block>();
+                content(x, boxBlocks, null);
+                for (int i = 0; i < boxBlocks.size(); i++) {
+                    if (i > 0) {
+                        text.append('\n');
+                    }
+                    Document.appendPlainText(text, boxBlocks.get(i));
+                }
+                chain = alt == null ? null : chainOf.get(alt);
+                if (chain == null && next != null && alt != null) {
+                    chain = new Object[] {alt, Integer.valueOf(0)};
+                }
+                if (chain != null && next != null) {
+                    int place = ((Integer) chain[1]).intValue() + 1;
+                    chainOf.put(next, new Object[] {chain[0], Integer.valueOf(place)});
+                }
+            } else if (custom && text == null && ("p".equals(x.name) || "h".equals(x.name))) {
+                // a custom shape's own paragraphs, read with their formatting
+                if (boxBlocks == null) {
+                    boxBlocks = new ArrayList<Block>();
+                }
+                paragraph(x, boxBlocks, "h".equals(x.name), null);
+                customText = new StringBuilder();
+                for (int i = 0; i < boxBlocks.size(); i++) {
+                    if (i > 0) {
+                        customText.append('\n');
+                    }
+                    Document.appendPlainText(customText, boxBlocks.get(i));
+                }
             } else if ("p".equals(x.name) && (custom || text != null)) {
                 if (text == null) {
                     text = new StringBuilder();
@@ -3115,8 +3151,19 @@ final class OdtReader {
                 depth++;
             }
         }
+        if (customText != null) {
+            text = customText;
+        }
         if (href == null && (custom || text != null)) {
             Picture shape = shapeOf(text, geometry, custom, gs, w, h, y, anchor, extra);
+            if (shape != null && (boxBlocks != null && !boxBlocks.isEmpty() || chain != null)) {
+                DrawingShape ds = boxBlocks != null && !boxBlocks.isEmpty()
+                        ? shape.shape.withContent(boxBlocks) : shape.shape;
+                if (chain != null) {
+                    ds = ds.withChain((String) chain[0], ((Integer) chain[1]).intValue());
+                }
+                shape = shape.withShape(ds);
+            }
             if (shape != null && shape.isFloating()) {
                 shape = shape.withOffsetX(fx);
             }

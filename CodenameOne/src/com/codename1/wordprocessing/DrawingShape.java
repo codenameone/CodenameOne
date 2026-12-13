@@ -24,6 +24,10 @@ package com.codename1.wordprocessing;
 
 import com.codename1.presentation.ShapeGeometry;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /// What a floating drawing draws: a preset outline from `ShapeGeometry`, its fill and outline,
 /// and an optional frame of text. A `Picture` carrying one (see `Picture#shape`) is laid out,
 /// wrapped and anchored like any floating picture, and is painted from this description rather
@@ -112,6 +116,11 @@ public final class DrawingShape {
     /// the paragraphs of the text box.
     public final int textDirection;
 
+    // set once by the copy that creates the shape, never changed after it is handed out
+    private List<Block> content;
+    private String chainId;
+    private int chainSeq;
+
     @SuppressWarnings("PMD.ExcessiveParameterList")
     DrawingShape(String geometry, int fill, int line, float lineWidth, String text,
             int textColor, int textOutline, float textSize, boolean bold, String anchor,
@@ -190,7 +199,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withGeometry(String value) {
         return new DrawingShape(value, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection).flowOf(this);
     }
 
     /// A copy with another fill.
@@ -204,7 +213,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withFill(int value) {
         return new DrawingShape(geometry, value, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection).flowOf(this);
     }
 
     /// A copy with another outline.
@@ -220,7 +229,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withLine(int color, float width) {
         return new DrawingShape(geometry, fill, color, width, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection).flowOf(this);
     }
 
     /// A copy with other text.
@@ -233,8 +242,133 @@ public final class DrawingShape {
     ///
     /// the copy
     public DrawingShape withText(String value) {
-        return new DrawingShape(geometry, fill, line, lineWidth, value, textColor, textOutline,
+        DrawingShape out = new DrawingShape(geometry, fill, line, lineWidth, value, textColor, textOutline,
                 textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection);
+        out.chainId = chainId;
+        out.chainSeq = chainSeq;
+        out.content = content == null ? null : out.text.equals(text) ? content : retext(content, out.text);
+        return out;
+    }
+
+    // the paragraphs of `blocks` carrying `value`, one per line: a paragraph whose text did
+    // not change is kept whole, a changed one keeps its formatting and the style its text
+    // started with, and a new line gets a plain paragraph
+    private static List<Block> retext(List<Block> blocks, String value) {
+        List<Block> out = new ArrayList<Block>();
+        List<Paragraph> paras = new ArrayList<Paragraph>();
+        for (Block b : blocks) {
+            if (b instanceof Paragraph) {
+                paras.add((Paragraph) b);
+            }
+        }
+        int start = 0;
+        int k = 0;
+        while (start <= value.length()) {
+            int end = value.indexOf('\n', start);
+            if (end < 0) {
+                end = value.length();
+            }
+            String line = value.substring(start, end);
+            Paragraph p = k < paras.size() ? paras.get(k) : null;
+            if (p == null) {
+                Paragraph last = paras.isEmpty() ? null : paras.get(paras.size() - 1);
+                p = last == null ? new Paragraph(null, RichText.of(line))
+                        : last.withText(RichText.of(line, styleOf(last)));
+            } else if (!line.equals(p.text.displayText())) {
+                p = p.withText(RichText.of(line, styleOf(p)));
+            }
+            out.add(p);
+            k++;
+            start = end + 1;
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    private static TextStyle styleOf(Paragraph p) {
+        return p.text.length() > 0 ? p.text.styleAt(0) : TextStyle.DEFAULT;
+    }
+
+    /// The text as formatted blocks: paragraphs with their runs, lists and tables, the way a
+    /// word processor keeps the inside of a text box. Null when the shape's text is plain,
+    /// one paragraph per line of `text`, which then stays the whole story.
+    ///
+    /// #### Returns
+    ///
+    /// the blocks, read only, or null
+    public List<Block> content() {
+        return content;
+    }
+
+    /// A copy whose text is these blocks; `text` becomes their plain text, paragraphs and
+    /// table rows on lines of their own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blocks`: the blocks, or null for plain text
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingShape withContent(List<Block> blocks) {
+        StringBuilder b = new StringBuilder();
+        if (blocks != null) {
+            for (int i = 0; i < blocks.size(); i++) {
+                if (i > 0) {
+                    b.append('\n');
+                }
+                Document.appendPlainText(b, blocks.get(i));
+            }
+        }
+        DrawingShape out = blocks == null ? withText(text) : withText(b.toString());
+        out.content = blocks == null ? null
+                : Collections.unmodifiableList(new ArrayList<Block>(blocks));
+        return out;
+    }
+
+    /// The chain of linked text boxes this one belongs to: text that overflows one box
+    /// continues in the next box of the same chain. Null for a box of its own.
+    ///
+    /// #### Returns
+    ///
+    /// the chain's name, or null
+    public String chain() {
+        return chainId;
+    }
+
+    /// The box's place in its chain, 0 for the first, which holds the chain's whole text.
+    ///
+    /// #### Returns
+    ///
+    /// the place
+    public int chainSequence() {
+        return chainSeq;
+    }
+
+    /// A copy linked into a chain of text boxes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the chain's name, or null to unlink
+    /// - `sequence`: the box's place in it, 0 for the first
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingShape withChain(String name, int sequence) {
+        DrawingShape out = withText(text);
+        out.chainId = name;
+        out.chainSeq = name == null ? 0 : Math.max(0, sequence);
+        return out;
+    }
+
+    // carries the formatted text and the chain of `from` onto a copy that kept its text
+    private DrawingShape flowOf(DrawingShape from) {
+        if (text.equals(from.text)) {
+            content = from.content;
+        }
+        chainId = from.chainId;
+        chainSeq = from.chainSeq;
+        return this;
     }
 
     /// A copy whose text looks different.
@@ -254,7 +388,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withTextLook(int color, int outline, float size, boolean isBold) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, color, outline, size,
-                isBold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection);
+                isBold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection).flowOf(this);
     }
 
     /// A copy with the text placed elsewhere.
@@ -268,7 +402,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withAnchor(String value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, value, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection);
+                textSize, bold, value, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection).flowOf(this);
     }
 
     /// A copy with or without a drop shadow.
@@ -282,7 +416,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withShadow(boolean value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, value, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection);
+                textSize, bold, anchor, value, textBox, graphic, rotation, verticalText, warp, upwardText, textDirection).flowOf(this);
     }
 
     /// A drawing painted from a SmartArt diagram, a chart or ink, with no fill or outline of
@@ -311,7 +445,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withGraphic(DrawingGraphic value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, value, rotation, verticalText, warp, upwardText, textDirection);
+                textSize, bold, anchor, shadow, textBox, value, rotation, verticalText, warp, upwardText, textDirection).flowOf(this);
     }
 
     /// A copy turned to another angle.
@@ -325,7 +459,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withRotation(int degrees) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, degrees, verticalText, warp, upwardText, textDirection);
+                textSize, bold, anchor, shadow, textBox, graphic, degrees, verticalText, warp, upwardText, textDirection).flowOf(this);
     }
 
     /// A copy whose text runs top to bottom, or across again.
@@ -339,7 +473,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withVerticalText(boolean value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, value, warp, false, textDirection);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, value, warp, false, textDirection).flowOf(this);
     }
 
     /// A copy whose paragraphs read in another direction.
@@ -354,7 +488,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withTextDirection(int value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, value);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText, value).flowOf(this);
     }
 
     /// Whether a line of the text reads right to left: the text's own direction when it has
@@ -381,7 +515,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withUpwardText() {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, true, warp, true, textDirection);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, true, warp, true, textDirection).flowOf(this);
     }
 
     /// The extra attributes the native and interchange formats store beside the shape:
@@ -410,7 +544,7 @@ public final class DrawingShape {
                     textSize, bold, anchor, shadow, textBox,
                     DrawingGraphic.decode(v.substring(b + 1)), Integer.parseInt(v.substring(0, a)),
                     v.charAt(a + 1) == '1' || v.charAt(a + 1) == '2', a + 2 <= b ? v.substring(a + 2, b) : warp,
-                    v.charAt(a + 1) == '2', textDirection);
+                    v.charAt(a + 1) == '2', textDirection).flowOf(this);
         } catch (NumberFormatException e) {
             return this;
         }
@@ -428,7 +562,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withWarp(String value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, value, upwardText, textDirection);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, value, upwardText, textDirection).flowOf(this);
     }
 
     /// Whether a name is one of the warps.
@@ -622,8 +756,8 @@ public final class DrawingShape {
     }
 
     /// The text broken into lines no wider than `max`: at newlines, and between words.
-    static java.util.List<String> lines(String text, float max, Widths w) {
-        java.util.List<String> out = new java.util.ArrayList<String>();
+    static List<String> lines(String text, float max, Widths w) {
+        List<String> out = new ArrayList<String>();
         int start = 0;
         while (start <= text.length()) {
             int nl = text.indexOf('\n', start);
@@ -666,7 +800,8 @@ public final class DrawingShape {
                 && bold == s.bold && anchor.equals(s.anchor) && shadow == s.shadow
                 && textBox == s.textBox && rotation == s.rotation
                 && verticalText == s.verticalText && upwardText == s.upwardText && warp.equals(s.warp)
-                && textDirection == s.textDirection
+                && textDirection == s.textDirection && chainSeq == s.chainSeq
+                && (chainId == null ? s.chainId == null : chainId.equals(s.chainId))
                 && (graphic == null ? s.graphic == null : graphic.equals(s.graphic));
     }
 

@@ -4674,6 +4674,10 @@ final class DocxReader {
         int vert;
         // the first w:bidi inside the text box: the box's reading direction
         int textDirection;
+        // the box's w:txbxContent read as blocks, and the chain of linked boxes it is in
+        List<Block> content;
+        String chainId;
+        int chainSeq;
         // a wpg:wgp: its depth, its own and its children's frame (off, ext, chOff, chExt in
         // EMUs), the members read so far with their boxes, and the member being read
         int groupDepth;
@@ -4768,6 +4772,13 @@ final class DocxReader {
                 } else if (fill == -2) {
                     fill = c;
                 }
+            } else if ("txbx".equals(n) && x.attr("id") != null && chainId == null) {
+                // the first box of a chain names it; the others are wps:linkedTxbx
+                chainId = x.attr("id");
+            } else if ("linkedTxbx".equals(n)) {
+                chainId = x.attr("id");
+                chainSeq = (int) x.doubleAttr("seq", 1);
+                textBox = true;
             } else if ("txbxContent".equals(n)) {
                 inText = true;
             } else if (inText && "p".equals(n)) {
@@ -4835,7 +4846,20 @@ final class DocxReader {
             return member.start(x, depth);
         }
 
+        // the shape a txbxContent being read belongs to: the group member being read, if any
+        ShapeState textTarget() {
+            return member != null ? member.textTarget() : this;
+        }
+
         DrawingShape shape() {
+            DrawingShape s = plainShape();
+            if (members.isEmpty() && content != null && !content.isEmpty()) {
+                s = s.withContent(content);
+            }
+            return chainId != null && members.isEmpty() ? s.withChain(chainId, chainSeq) : s;
+        }
+
+        private DrawingShape plainShape() {
             if (!members.isEmpty()) {
                 ShapeState lead = members.get(0);
                 if (lead.extra != null || members.size() < 2) {
@@ -4887,6 +4911,78 @@ final class DocxReader {
     // the hyperlink the last drawing read carries on itself, or null
     private String drawingLink;
 
+    // reads a w:txbxContent, which arrives in the middle of a run of the paragraph around the
+    // drawing: the state that paragraph is building is set aside while the box is read
+    private List<Block> textBoxContent(XmlScanner x) throws IOException {
+        boolean savedSection = sectionPending;
+        ParaState savedField = pendingField;
+        List<String> savedRaws = new ArrayList<String>(carryRaws);
+        int savedDepth = carryDepth;
+        ParaState savedOwner = carryOwner;
+        FieldMark.Span savedSpan = carrySpan;
+        FieldMark.Span savedEnd = endSpan;
+        List<String> savedPerms = new ArrayList<String>(blockPerms);
+        List<String> savedMarks = new ArrayList<String>(blockBookmarks);
+        RichText savedDrop = pendingDropCap;
+        int savedDropLines = pendingDropLines;
+        boolean savedDropMargin = pendingDropMargin;
+        String savedLink = drawingLink;
+        carryRaws.clear();
+        carryDepth = 0;
+        carryOwner = null;
+        carrySpan = null;
+        endSpan = null;
+        pendingField = null;
+        pendingDropCap = null;
+        blockPerms.clear();
+        blockBookmarks.clear();
+        List<Block> out = new ArrayList<Block>();
+        try {
+            content(x, out, false);
+            flushPermissions(out);
+        } finally {
+            sectionPending = savedSection;
+            pendingField = savedField;
+            carryRaws.clear();
+            carryRaws.addAll(savedRaws);
+            carryDepth = savedDepth;
+            carryOwner = savedOwner;
+            carrySpan = savedSpan;
+            endSpan = savedEnd;
+            blockPerms.clear();
+            blockPerms.addAll(savedPerms);
+            blockBookmarks.clear();
+            blockBookmarks.addAll(savedMarks);
+            pendingDropCap = savedDrop;
+            pendingDropLines = savedDropLines;
+            pendingDropMargin = savedDropMargin;
+            drawingLink = savedLink;
+        }
+        return out;
+    }
+
+    // the shape's own text look, which a plain-text reader of the box still shows: the colour,
+    // size, weight and direction of the first run and paragraph
+    private static void firstLook(ShapeState s, List<Block> inner) {
+        for (Block b : inner) {
+            if (b instanceof Paragraph) {
+                Paragraph p = (Paragraph) b;
+                if (p.text.length() > 0) {
+                    TextStyle st = p.text.styleAt(0);
+                    if (s.textColor == -2) {
+                        s.textColor = st.color & 0xffffff;
+                    }
+                    s.textSize = st.size;
+                    s.bold = st.bold;
+                }
+                if (s.textDirection == Paragraph.DIRECTION_INHERIT) {
+                    s.textDirection = p.direction();
+                }
+                return;
+            }
+        }
+    }
+
     private Picture drawing(XmlScanner x) throws IOException {
         ShapeState shape = new ShapeState();
         shape.theme = docTheme;
@@ -4921,6 +5017,26 @@ final class DocxReader {
             }
             depth++;
             String n = x.name;
+            if ("txbxContent".equals(n)) {
+                // the text box's own blocks, read like the body's: formatting, lists, tables
+                ShapeState target = shape.textTarget();
+                target.start(x, depth);
+                List<Block> inner = textBoxContent(x);
+                target.inText = false;
+                target.content = inner;
+                StringBuilder t = new StringBuilder();
+                for (int i = 0; i < inner.size(); i++) {
+                    if (i > 0) {
+                        t.append('\n');
+                    }
+                    Document.appendPlainText(t, inner.get(i));
+                }
+                target.text.setLength(0);
+                target.text.append(t);
+                firstLook(target, inner);
+                depth--;
+                continue;
+            }
             if (shape.start(x, depth)) {
                 depth--;
                 continue;

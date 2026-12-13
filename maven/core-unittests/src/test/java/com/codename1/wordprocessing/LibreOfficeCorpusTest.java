@@ -308,6 +308,7 @@ class LibreOfficeCorpusTest {
                 c[7]++;
             } else if (b instanceof Picture) {
                 c[12]++;
+                countShape(((Picture) b).shape, c, depth);
             }
         }
     }
@@ -329,9 +330,23 @@ class LibreOfficeCorpusTest {
                 c[8]++;
             } else if (o instanceof Picture) {
                 c[12]++;
+                countShape(((Picture) o).shape, c, depth);
             } else if (o instanceof Equation) {
                 c[13]++;
             }
         }
+    }
+
+    // a text box's characters and blocks count like the body's: Word counts them too
+    private static void countShape(DrawingShape s, int[] c, int depth) {
+        if (s == null) {
+            return;
+        }
+        for (int i = 0; i < s.text.length(); i++) {
+            if (s.text.charAt(i) > ' ') {
+                c[0]++;
+            }
+        }
+        countBlocks(s.content(), c, depth + 1);
     }
 }

@@ -1433,6 +1433,18 @@ final class DocxWriter {
 
     // ------------------------------------------------------------------ blocks
 
+    // the number Word names a chain of linked text boxes by
+    private final Map<String, Integer> chainNumbers = new HashMap<String, Integer>();
+
+    private int chainNumber(String chain) {
+        Integer n = chainNumbers.get(chain);
+        if (n == null) {
+            n = Integer.valueOf(chainNumbers.size() + 1);
+            chainNumbers.put(chain, n);
+        }
+        return n.intValue();
+    }
+
     private void blocks(StringBuilder b, List<Block> list) {
         Map<String, List<String[]>> wraps = sdtByFirst();
         Map<String, Integer> at = null;
@@ -3492,7 +3504,19 @@ final class DocxWriter {
             b.append("\"/></a:ext></a:extLst>");
         }
         b.append("</wps:spPr>");
-        if (s.text.length() > 0) {
+        if (s.chain() != null && s.chainSequence() > 0) {
+            // a later box of a chain: Word keeps the text on the first box only
+            b.append("<wps:linkedTxbx id=\"").append(chainNumber(s.chain()))
+                    .append("\" seq=\"").append(s.chainSequence()).append("\"/>");
+        } else if (s.content() != null) {
+            b.append("<wps:txbx");
+            if (s.chain() != null) {
+                b.append(" id=\"").append(chainNumber(s.chain())).append('"');
+            }
+            b.append("><w:txbxContent>");
+            blocks(b, s.content());
+            b.append("</w:txbxContent></wps:txbx>");
+        } else if (s.text.length() > 0) {
             b.append("<wps:txbx><w:txbxContent>");
             int start = 0;
             while (true) {
