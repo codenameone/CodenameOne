@@ -2080,9 +2080,19 @@ ScrollThumb {
         background-color: #2a2f38;
     }
 
+    /* The native theme defines a $DarkRaisedButton of its own, with a tonal image border
+       that paints a muted fill over this one. A dark style resolves alone, so everything the
+       light rule says, the border above all, is restated here. */
     RaisedButton {
         color: #0e1014;
         background-color: #8b93ff;
+        font-family: "native:MainBold";
+        font-size: 8.0pt;
+        border: none;
+        border-radius: 1.2mm;
+        padding: 1.4mm 3.5mm;
+        margin: 0.5mm;
+        text-align: center;
     }
 
     RaisedButton.pressed {
@@ -2091,6 +2101,9 @@ ScrollThumb {
 
     Dialog {
         background-color: #171a20;
+        border-radius: 3mm;
+        padding: 3mm;
+        margin: 0;
     }
 
     DialogBody, DialogContentPane {

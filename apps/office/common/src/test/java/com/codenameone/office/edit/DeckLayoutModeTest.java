@@ -236,6 +236,39 @@ public class DeckLayoutModeTest {
         });
     }
 
+    private static com.codename1.ui.Component named(com.codename1.ui.Container c, String n) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            com.codename1.ui.Component x = c.getComponentAt(i);
+            if (n.equals(x.getName())) {
+                return x;
+            }
+            if (x instanceof com.codename1.ui.Container) {
+                com.codename1.ui.Component r = named((com.codename1.ui.Container) x, n);
+                if (r != null) {
+                    return r;
+                }
+            }
+        }
+        return null;
+    }
+
+    // the first thumbnail label of a navigator's rows
+    private static com.codename1.ui.Label thumbLabel(com.codename1.ui.Container c) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            com.codename1.ui.Component x = c.getComponentAt(i);
+            if (x instanceof com.codename1.ui.Label && "DeckLayoutThumb".equals(x.getUIID())) {
+                return (com.codename1.ui.Label) x;
+            }
+            if (x instanceof com.codename1.ui.Container) {
+                com.codename1.ui.Label l = thumbLabel((com.codename1.ui.Container) x);
+                if (l != null) {
+                    return l;
+                }
+            }
+        }
+        return null;
+    }
+
     // writes the component as painted, when the run names a directory for journey shots
     private static void shot(com.codename1.ui.Component c, String name) throws Exception {
         String dir = System.getProperty("journey.out");
@@ -309,6 +342,26 @@ public class DeckLayoutModeTest {
                 // the navigator's rows, rebuilt by that edit, are laid out again
                 com.codename1.ui.Component again = nav.getComponentAt(0);
                 assertTrue(again.getHeight() > 0 && again.getWidth() > 0, "rows after an edit are laid out");
+                // the thumbnail's border hugs the image: the row used to stretch the label past it
+                com.codename1.ui.Label pic = thumbLabel(nav);
+                assertNotNull(pic, "a navigator row has a thumbnail");
+                assertEquals(pic.getPreferredW(), pic.getWidth(), "the thumbnail's box is as wide as its image");
+                // an accent button is the accent, with no native tonal border over it
+                com.codename1.ui.Button done = (com.codename1.ui.Button) named(mode, "deck.layouts.done");
+                com.codename1.ui.plaf.Style ds = done.getUnselectedStyle();
+                assertEquals(dark ? 0x8b93ff : 0x4f5bd5, ds.getBgColor(), "accent fill");
+                assertTrue(ds.getBorder() instanceof com.codename1.ui.plaf.RoundRectBorder,
+                        "no native tonal border over the accent fill: " + ds.getBorder());
+                com.codename1.ui.plaf.Style dss = done.getSelectedStyle();
+                assertEquals(dark ? 0x8b93ff : 0x4f5bd5, dss.getBgColor(), "accent fill while focused");
+                assertTrue(dss.getBorder() instanceof com.codename1.ui.plaf.RoundRectBorder, "no tonal focused border: " + dss.getBorder());
+                // a layout has no speaker notes, and their empty page shows below the slide
+                assertTrue(!mode.getCanvas().isNotesShown(), "notes are hidden in layout mode");
+                for (int i = 0; i < mode.getCanvas().getComponentCount(); i++) {
+                    com.codename1.ui.Component c = mode.getCanvas().getComponentAt(i);
+                    assertTrue(!c.getClass().getSimpleName().equals("DocumentView") || !c.isVisible(),
+                            "the notes page is not shown under the layout");
+                }
                 shot(f, dark ? "deck-layout-mode-dark" : "deck-layout-mode-light");
                 mode.cancel();
             });

@@ -82,6 +82,7 @@ public class SlideView extends Container {
     private final ThumbStrip thumbs = new ThumbStrip();
     private final Sorter sorter = new Sorter();
     private boolean sorterShown;
+    private boolean notesShown = true;
     private final Canvas canvas = new Canvas();
     private final DocumentView notes;
     private final PresentationListener modelListener = new PresentationListener() {
@@ -176,8 +177,30 @@ public class SlideView extends Container {
             add(BorderLayout.WEST, thumbs);
             add(BorderLayout.CENTER, canvas);
         }
-        notes.setVisible(!show);
+        notes.setVisible(notesShown && !show);
         revalidate();
+    }
+
+    /// Shows or hides the speaker notes under the slide. A view that edits something with no
+    /// notes of its own, such as the slide layouts, hides them: the empty notes page would
+    /// otherwise show below the slide as if it were another one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shown`: false to hide the notes
+    public void setNotesShown(boolean shown) {
+        notesShown = shown;
+        notes.setVisible(shown && !sorterShown);
+        revalidate();
+    }
+
+    /// Whether the speaker notes are shown under the slide.
+    ///
+    /// #### Returns
+    ///
+    /// true when shown
+    public boolean isNotesShown() {
+        return notesShown;
     }
 
     private void loadNotes() {

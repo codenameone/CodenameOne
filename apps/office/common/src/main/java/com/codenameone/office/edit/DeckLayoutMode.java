@@ -82,6 +82,8 @@ final class DeckLayoutMode extends Container {
         staging = new PresentationModel(p.withSlides(rows).withLayouts(null).withMaster(null));
         masterId = p.getMaster() == null ? null : p.getMaster().id;
         canvas = new SlideView(staging);
+        // a layout has no speaker notes: their empty page showed under it like a second layout
+        canvas.setNotesShown(false);
         // the canvas's own strip would list the same layouts a second time
         Component strip = ((BorderLayout) canvas.getLayout()).getWest();
         if (strip != null) {
@@ -268,7 +270,11 @@ final class DeckLayoutMode extends Container {
             if (s.id.equals(masterId)) {
                 row.add(new Label("Slide Master", "DeckLayoutName"));
             }
-            row.add(pic).add(new Label(s.layout == null ? "" : s.layout, "DeckLayoutName"));
+            // the row stretches what it holds: alone, the label's border ran past the image
+            Container frame = new Container(new com.codename1.ui.layouts.FlowLayout(Component.CENTER));
+            frame.setName("deck.layouts.thumb");
+            frame.add(pic);
+            row.add(frame).add(new Label(s.layout == null ? "" : s.layout, "DeckLayoutName"));
             rows.add(row);
         }
         navigator.setRows(rows);
