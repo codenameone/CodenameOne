@@ -106,6 +106,9 @@ final class XlsxReader {
     // external targets, by relations part and id
     private final HashMap<String, HashMap<String, String>> externals = new HashMap<String, HashMap<String, String>>();
     // the comments of each comments part: {row, column} and the text
+    // the threaded comments of each part: {row, column}, then an entry {id, parentId, personId, date, text, done}
+    private final HashMap<String, ArrayList<Object[]>> threadParts = new HashMap<String, ArrayList<Object[]>>();
+    private final HashMap<String, String> personNames = new HashMap<String, String>();
     private final HashMap<String, ArrayList<Object[]>> commentParts = new HashMap<String, ArrayList<Object[]>>();
     // the Excel tables read, by part path
     private final HashMap<String, TableDefinition> tableParts = new HashMap<String, TableDefinition>();
@@ -828,6 +831,18 @@ final class XlsxReader {
             }
         } else if ("comments".equals(x.name)) {
             commentParts.put(path, readComments(x));
+        } else if ("ThreadedComments".equals(x.name)) {
+            threadParts.put(path, readThreads(x));
+        } else if ("personList".equals(x.name)) {
+            for (int e2 = x.next(); e2 != XmlScanner.EOF; e2 = x.next()) {
+                if (e2 == XmlScanner.START && "person".equals(x.name)) {
+                    String pid = x.attr("id");
+                    String dn = x.attr("displayName");
+                    if (pid != null) {
+                        personNames.put(pid, dn == null ? "" : dn);
+                    }
+                }
+            }
         } else if ("table".equals(x.name)) {
             TableDefinition t = readTable(x);
             if (t != null) {
@@ -2654,6 +2669,34 @@ final class XlsxReader {
         }
     }
 
+    private static ArrayList<Object[]> readThreads(XmlScanner x) throws IOException {
+        ArrayList<Object[]> out = new ArrayList<Object[]>();
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.START && "threadedComment".equals(x.name)) {
+                int[] at = range(x.attr("ref"));
+                String id = x.attr("id");
+                String parent = x.attr("parentId");
+                String person = x.attr("personId");
+                String date = x.attr("dT");
+                String done = x.attr("done");
+                String text = "";
+                for (int c = x.next(); c != XmlScanner.EOF; c = x.next()) {
+                    if (c == XmlScanner.END && "threadedComment".equals(x.name)) {
+                        break;
+                    }
+                    if (c == XmlScanner.START && "text".equals(x.name)) {
+                        text = x.elementText();
+                    }
+                }
+                if (at != null && id != null) {
+                    out.add(new Object[]{at, id, parent, person, date, text,
+                            Boolean.valueOf("1".equals(done) || "true".equals(done))});
+                }
+            }
+        }
+        return out;
+    }
+
     private static ArrayList<Object[]> readComments(XmlScanner x) throws IOException {
         ArrayList<Object[]> out = new ArrayList<Object[]>();
         ArrayList<String> authors = new ArrayList<String>();
@@ -2743,6 +2786,41 @@ final class XlsxReader {
                             (String) n[4]);
                 }
             }
+        }
+        // a thread wins over the legacy note Excel keeps beside it, so it goes on last
+        for (String t : rels.values()) {
+            ArrayList<Object[]> threads = threadParts.get(target(sheetPath, t));
+            if (threads != null) {
+                attachThreads(sheet, threads);
+            }
+        }
+    }
+
+    private void attachThreads(Sheet sheet, ArrayList<Object[]> entries) {
+        ArrayList<int[]> order = new ArrayList<int[]>();
+        HashMap<String, ArrayList<ThreadedComment>> byCell = new HashMap<String, ArrayList<ThreadedComment>>();
+        for (Object[] n : entries) {
+            int[] at = (int[]) n[0];
+            String key = at[0] + ":" + at[1];
+            ArrayList<ThreadedComment> list = byCell.get(key);
+            if (list == null) {
+                list = new ArrayList<ThreadedComment>();
+                byCell.put(key, list);
+                order.add(at);
+            }
+            String name = (String) n[3] == null ? null : personNames.get((String) n[3]);
+            boolean reply = n[2] != null && ((String) n[2]).length() > 0;
+            // the root first, replies in file order after it
+            ThreadedComment tc = new ThreadedComment((String) n[1], reply ? (String) n[2] : null, name,
+                    (String) n[4], (String) n[5], ((Boolean) n[6]).booleanValue());
+            if (reply || list.isEmpty()) {
+                list.add(tc);
+            } else {
+                list.add(0, tc);
+            }
+        }
+        for (int[] at : order) {
+            sheet.setThreadedComments(at[0], at[1], byCell.get(at[0] + ":" + at[1]));
         }
     }
 

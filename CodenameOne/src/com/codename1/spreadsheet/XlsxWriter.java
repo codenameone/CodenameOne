@@ -184,6 +184,17 @@ final class XlsxWriter {
                         .raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml\"/>");
             }
         }
+        boolean anyThreads = false;
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            if (hasThreads(book.getSheet(i))) {
+                anyThreads = true;
+                x.raw("<Override PartName=\"/xl/threadedComments/threadedComment").raw(i + 1)
+                        .raw(".xml\" ContentType=\"application/vnd.ms-excel.threadedcomments+xml\"/>");
+            }
+        }
+        if (anyThreads) {
+            x.raw("<Override PartName=\"/xl/persons/person.xml\" ContentType=\"application/vnd.ms-excel.person+xml\"/>");
+        }
         boolean svg = false;
         for (int i = 0; i < book.getSheetCount(); i++) {
             for (SheetPicture p : book.getSheet(i).getPictures()) {
@@ -239,6 +250,7 @@ final class XlsxWriter {
         x = part(zip, "xl/workbook.xml");
         writeWorkbook(x, sheets);
         end(zip, x);
+        writePersons(zip);
 
         x = part(zip, "xl/_rels/workbook.xml.rels");
         x.raw(HEAD).raw("<Relationships xmlns=\"").raw(PACKAGE_REL).raw("\">");
@@ -249,6 +261,10 @@ final class XlsxWriter {
         x.raw("<Relationship Id=\"rId").raw(sheets + 1).raw("\" Type=\"").raw(REL).raw("/styles\" Target=\"styles.xml\"/>")
                 .raw("<Relationship Id=\"rId").raw(sheets + 2).raw("\" Type=\"").raw(REL)
                 .raw("/sharedStrings\" Target=\"sharedStrings.xml\"/>");
+        if (persons().size() > 0) {
+            x.raw("<Relationship Id=\"rIdp\" Type=\"").raw(THREADED_REL)
+                    .raw("/person\" Target=\"persons/person.xml\"/>");
+        }
         if (book.xlsxTheme != null) {
             x.raw("<Relationship Id=\"rId").raw(sheets + 3).raw("\" Type=\"").raw(REL)
                     .raw("/theme\" Target=\"theme/theme1.xml\"/>");
@@ -573,6 +589,12 @@ final class XlsxWriter {
                 x.raw("N").raw(c.row).raw(":").raw(c.col).raw(":").raw(c.comment.length())
                         .raw(":").raw(c.comment).raw(c.commentAuthor == null ? "" : c.commentAuthor)
                         .raw(c.commentRichText == null ? "" : c.commentRichText);
+                ThreadedComment[] t = c.liveThread();
+                for (int i = 0; t != null && i < t.length; i++) {
+                    x.raw("T").raw(t[i].id).raw("|").raw(t[i].parentId == null ? "" : t[i].parentId).raw("|")
+                            .raw(t[i].author).raw("|").raw(t[i].date).raw("|").raw(t[i].resolved ? "1" : "0")
+                            .raw("|").raw(t[i].text.length()).raw(":").raw(t[i].text);
+                }
             }
         }
         for (int i = 0; i < w.strings.size(); i++) {
@@ -1555,8 +1577,15 @@ final class XlsxWriter {
                     .raw(".xml\"/><Relationship Id=\"rIdv\" Type=\"").raw(REL)
                     .raw("/vmlDrawing\" Target=\"../drawings/vmlDrawing").raw(n).raw(".vml\"/>");
         }
+        if (hasThreads(sheet)) {
+            x.raw("<Relationship Id=\"rIdtc\" Type=\"").raw(THREADED_REL).raw("/threadedComment\" Target=\"../threadedComments/threadedComment")
+                    .raw(n).raw(".xml\"/>");
+        }
         x.raw("</Relationships>");
         end(zip, x);
+        if (hasThreads(sheet)) {
+            writeThreads(zip, sheet, n);
+        }
         for (int t = 0; t < tables.size(); t++) {
             int id = tableBase[n - 1] + t + 1;
             x = part(zip, "xl/tables/table" + id + ".xml");
@@ -1571,6 +1600,9 @@ final class XlsxWriter {
         ArrayList<String> authors = new ArrayList<String>();
         authors.add("");
         for (Cell c : notes) {
+            if (c.liveThread() != null) {
+                authors.add("tc=" + c.liveThread()[0].id);
+            }
             if (c.comment != null && c.comment.equals(c.commentRichText) && c.commentAuthor != null
                     && !authors.contains(c.commentAuthor)) {
                 authors.add(c.commentAuthor);
@@ -1584,9 +1616,13 @@ final class XlsxWriter {
         for (Cell c : notes) {
             if (c.comment != null) {
                 boolean kept = c.comment.equals(c.commentRichText);
-                int author = kept && c.commentAuthor != null ? authors.indexOf(c.commentAuthor) : 0;
+                ThreadedComment[] live = c.liveThread();
+                int author = live != null ? authors.indexOf("tc=" + live[0].id)
+                        : kept && c.commentAuthor != null ? authors.indexOf(c.commentAuthor) : 0;
                 x.raw("<comment").attr("ref", ref(c.row, c.col)).raw(" authorId=\"").raw(author).raw("\">");
-                if (kept && c.commentRich != null) {
+                if (live != null) {
+                    x.raw("<text><t xml:space=\"preserve\">").text(threadFallback(live), true).raw("</t></text>");
+                } else if (kept && c.commentRich != null) {
                     x.raw(c.commentRich);
                 } else {
                     x.raw("<text><t xml:space=\"preserve\">").text(c.comment, true).raw("</t></text>");
@@ -1620,6 +1656,94 @@ final class XlsxWriter {
                     .raw("<x:Row>").raw(c.row).raw("</x:Row><x:Column>").raw(c.col).raw("</x:Column></x:ClientData></v:shape>");
         }
         x.raw("</xml>");
+        end(zip, x);
+    }
+
+    private static final String THREADED_REL = "http://schemas.microsoft.com/office/2017/10/relationships";
+
+    private static boolean hasThreads(Sheet sheet) {
+        if (sheet == null) {
+            return false;
+        }
+        for (Cell c : notes(sheet)) {
+            if (c.liveThread() != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // the text Excel shows in the legacy note of a threaded comment, for a version that knows no threads
+    private static String threadFallback(ThreadedComment[] t) {
+        StringBuilder sb = new StringBuilder("[Threaded comment]\n\nYour version of Excel allows you to read this threaded comment; "
+                + "however, any edits to it will get removed if the file is opened in a newer version of Excel. "
+                + "Learn more: https://go.microsoft.com/fwlink/?linkid=870924\n\nComment:\n    ");
+        sb.append(t[0].text);
+        for (int i = 1; i < t.length; i++) {
+            sb.append("\nReply:\n    ").append(t[i].text);
+        }
+        return sb.toString();
+    }
+
+    // every distinct author of every thread of the workbook, in order of appearance
+    private ArrayList<String> persons() {
+        ArrayList<String> out = new ArrayList<String>();
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            for (Cell c : notes(book.getSheet(i))) {
+                ThreadedComment[] t = c.liveThread();
+                for (int k = 0; t != null && k < t.length; k++) {
+                    if (!out.contains(t[k].author)) {
+                        out.add(t[k].author);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String personId(int index) {
+        String n = String.valueOf(index + 1);
+        StringBuilder sb = new StringBuilder("{00000000-0000-0000-0000-");
+        for (int i = n.length(); i < 12; i++) {
+            sb.append('0');
+        }
+        return sb.append(n).append('}').toString();
+    }
+
+    private void writeThreads(ZipArchiveOutputStream zip, Sheet sheet, int n) throws IOException {
+        ArrayList<String> people = persons();
+        XmlOut x = part(zip, "xl/threadedComments/threadedComment" + n + ".xml");
+        x.raw(HEAD).raw("<ThreadedComments xmlns=\"http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments\">");
+        for (Cell c : notes(sheet)) {
+            ThreadedComment[] t = c.liveThread();
+            for (int i = 0; t != null && i < t.length; i++) {
+                x.raw("<threadedComment").attr("ref", ref(c.row, c.col)).attr("dT", t[i].date)
+                        .attr("personId", personId(people.indexOf(t[i].author))).attr("id", t[i].id);
+                if (t[i].parentId != null) {
+                    x.attr("parentId", t[i].parentId);
+                }
+                if (i == 0 && t[i].resolved) {
+                    x.attr("done", "1");
+                }
+                x.raw("><text>").text(t[i].text, true).raw("</text></threadedComment>");
+            }
+        }
+        x.raw("</ThreadedComments>");
+        end(zip, x);
+    }
+
+    private void writePersons(ZipArchiveOutputStream zip) throws IOException {
+        ArrayList<String> people = persons();
+        if (people.isEmpty()) {
+            return;
+        }
+        XmlOut x = part(zip, "xl/persons/person.xml");
+        x.raw(HEAD).raw("<personList xmlns=\"http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments\">");
+        for (int i = 0; i < people.size(); i++) {
+            x.raw("<person").attr("displayName", people.get(i)).attr("id", personId(i))
+                    .attr("userId", people.get(i)).attr("providerId", "None").raw("/>");
+        }
+        x.raw("</personList>");
         end(zip, x);
     }
 

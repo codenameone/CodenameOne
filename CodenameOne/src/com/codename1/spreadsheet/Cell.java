@@ -62,6 +62,10 @@ final class Cell {
     /// formula of one cell.
     // a note on the cell and where the cell links to; both move with the cell
     String comment;
+    // the comment thread and the legacy text it was folded into; the thread is live only while
+    // comment still equals that text
+    ThreadedComment[] thread;
+    String threadText;
     String link;
     // a link's tooltip and display text as read, name and value pairs, or a link with no
     // target that only shows them; dropped when the link changes
@@ -120,5 +124,10 @@ final class Cell {
 
     boolean isFormula() {
         return formulaText != null;
+    }
+
+    // the live comment thread, or null when the cell has none or its comment was changed since
+    ThreadedComment[] liveThread() {
+        return thread != null && comment != null && comment.equals(threadText) ? thread : null;
     }
 }

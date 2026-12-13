@@ -3180,6 +3180,92 @@ public final class Sheet extends AbstractTableModel {
         annotate(row, column, PROP_COMMENT, text == null || text.length() == 0 ? null : text);
     }
 
+    /// The comment thread on a cell: the comment first, then its replies in order. A cell with
+    /// only a plain comment answers one entry, the comment, with the id `legacy-row-column`
+    /// and no author.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    /// - `column`: the column of the sheet
+    ///
+    /// #### Returns
+    ///
+    /// the entries, empty when the cell has no comment
+    public List<ThreadedComment> getThreadedComments(int row, int column) {
+        ArrayList<ThreadedComment> out = new ArrayList<ThreadedComment>();
+        Cell c = cell(row, column);
+        if (c == null || c.comment == null) {
+            return out;
+        }
+        ThreadedComment[] t = c.liveThread();
+        if (t == null) {
+            out.add(new ThreadedComment("legacy-" + row + "-" + column, null, "", "", c.comment, false));
+        } else {
+            for (ThreadedComment e : t) {
+                out.add(e);
+            }
+        }
+        return out;
+    }
+
+    /// Replaces the comment thread of a cell, or with null or an empty list removes the
+    /// comment. The plain comment, [#getCellComment(int, int)], is kept as the entries'
+    /// text, one `author: text` line each, for readers that know no threads.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    /// - `column`: the column of the sheet
+    /// - `thread`: the comment first and then its replies, or null or empty for none
+    public void setThreadedComments(int row, int column, List<ThreadedComment> thread) {
+        if (thread == null || thread.isEmpty()) {
+            Cell c = cell(row, column);
+            if (c != null) {
+                c.thread = null;
+                c.threadText = null;
+            }
+            annotate(row, column, PROP_COMMENT, null);
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (ThreadedComment e : thread) {
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            if (e.author.length() > 0) {
+                sb.append(e.author).append(": ");
+            }
+            sb.append(e.text);
+        }
+        String legacy = sb.length() == 0 ? " " : sb.toString();
+        Cell c = ensure(row, column);
+        c.thread = thread.toArray(new ThreadedComment[thread.size()]);
+        c.threadText = legacy;
+        annotate(row, column, PROP_COMMENT, legacy);
+    }
+
+    /// The cells that carry a comment.
+    ///
+    /// #### Returns
+    ///
+    /// `{row, column}` pairs in row-major order; empty when none
+    public int[][] getCommentedCells() {
+        ArrayList<int[]> out = new ArrayList<int[]>();
+        for (int r = 0; r < usedRows(); r++) {
+            Cell[] cells = rowCells(r);
+            if (cells == null) {
+                continue;
+            }
+            for (Cell c : cells) {
+                if (c != null && c.comment != null) {
+                    out.add(new int[]{c.row, c.col});
+                }
+            }
+        }
+        return out.toArray(new int[out.size()][]);
+    }
+
     /// The cells that carry a comment or a link, for a view to mark them.
     ///
     /// #### Returns
