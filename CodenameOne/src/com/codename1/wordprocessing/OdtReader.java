@@ -120,6 +120,9 @@ final class OdtReader {
     private boolean sawWatermark;
     private boolean inBody;
 
+    // notes being read around the current paragraph
+    private int noteDepth;
+
     /// Whether the styles being read are content.xml's automatic ones.
     private boolean contentStyles;
     private boolean bodyStarted;
@@ -1544,7 +1547,8 @@ final class OdtReader {
         boolean pictureBlock = "true".equals(x.attr("picture-block"));
         int level = heading ? Math.max(1, x.intAttr("outline-level", 1)) : 0;
         Style own = styleName == null ? null : styles.get(styleName);
-        if (inBody && own != null && own.master != null && masterPage(own.master) != null) {
+        if (inBody && noteDepth == 0 && own != null && own.master != null
+                && masterPage(own.master) != null) {
             PageSpec mp = masterPage(own.master);
             if (!bodyStarted) {
                 firstPage = mp;
@@ -2844,7 +2848,11 @@ final class OdtReader {
                     mark = shown;
                 }
             } else if ("note-body".equals(x.name)) {
+                // a note's paragraph naming a master page starts no page: LibreOffice ignores it
+                int savedNotes = noteDepth;
+                noteDepth++;
                 content(x, body, null);
+                noteDepth = savedNotes;
             } else {
                 x.skipElement();
             }

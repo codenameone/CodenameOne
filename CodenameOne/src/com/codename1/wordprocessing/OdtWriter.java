@@ -199,6 +199,12 @@ final class OdtWriter {
             if (br.headers != null) {
                 current = br.headers;
             }
+            if (br.newPage && body.length() == 0) {
+                // a page section before any text: OpenDocument names a master page only on a
+                // paragraph, so the first section needs one of its own (Word's mark paragraph)
+                paragraph(body, br.sectionMark != null ? br.sectionMark
+                        : new Paragraph("odt-start", RichText.EMPTY));
+            }
             if (br.newPage) {
                 String name = "M" + (masters.size() + 1);
                 masters.put(name, br.page);
@@ -1083,7 +1089,63 @@ final class OdtWriter {
         collectChains(d.content(), depth + 1);
     }
 
+    /// Writes blocks that are not the body's own: a note's, a cell's, a text box's or a
+    /// header's. A section kept from OpenDocument inside one (a bibliography in an endnote, a
+    /// section in a cell) is written back as it was read; a page section cannot occur there.
     private void blocks(StringBuilder b, List<Block> list) {
+        int from = 0;
+        int nested = 0;
+        boolean inSection = false;
+        String end = "</text:section>";
+        for (int i = 0; i < list.size(); i++) {
+            Block block = list.get(i);
+            if (!(block instanceof SectionBreak)) {
+                continue;
+            }
+            flatBlocks(b, list.subList(from, i));
+            from = i + 1;
+            OdfFrames.Kept k = ((SectionBreak) block).odfSection;
+            if (k == null || ((SectionBreak) block).newPage) {
+                continue;
+            }
+            if (k.xml.startsWith(OdtReader.NESTED)) {
+                if (k.xml.length() > OdtReader.NESTED.length()) {
+                    kept.write(b, new OdfFrames.Kept(k.xml.substring(OdtReader.NESTED.length()),
+                            k.styles, k.parts, k.types));
+                    nested++;
+                } else if (nested > 0) {
+                    b.append("</text:section>");
+                    nested--;
+                }
+                continue;
+            }
+            for (; nested > 0; nested--) {
+                b.append("</text:section>");
+            }
+            if (inSection) {
+                b.append(end);
+                end = "</text:section>";
+                inSection = false;
+            }
+            if (k.xml.startsWith(OdtReader.INDEX_REST)) {
+                end = indexEnd(k.xml.substring(OdtReader.INDEX_REST.length()));
+                inSection = true;
+            } else if (k.xml.length() > 0) {
+                kept.write(b, k);
+                end = indexEnd(k.xml);
+                inSection = true;
+            }
+        }
+        flatBlocks(b, from == 0 ? list : list.subList(from, list.size()));
+        for (; nested > 0; nested--) {
+            b.append("</text:section>");
+        }
+        if (inSection) {
+            b.append(end);
+        }
+    }
+
+    private void flatBlocks(StringBuilder b, List<Block> list) {
         // open lists, one entry per level: the kind of the list at that level
         List<String> open = new ArrayList<String>();
         // per open level, the item element: list-item or list-header
