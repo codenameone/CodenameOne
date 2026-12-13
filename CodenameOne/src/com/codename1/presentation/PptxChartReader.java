@@ -36,96 +36,37 @@ final class PptxChartReader {
     private static final int MAX_ROWS = 1000;
     private static final int MAX_COLUMNS = 64;
 
-    private static final String[] KINDS = {"barChart", "bar3DChart", "lineChart",
-        "line3DChart", "areaChart", "area3DChart", "pieChart", "pie3DChart", "ofPieChart",
-        "doughnutChart", "scatterChart", "bubbleChart", "radarChart"};
-
     private PptxChartReader() {
     }
 
     /// A chart from a chart part's root.
     static ChartElement chart(PptxNode space, String id, String name, float x, float y, float w,
             float h, PptxReader r) {
-        PptxNode chart = space.child("chart");
-        PptxNode plot = chart == null ? null : chart.child("plotArea");
-        if (plot == null) {
+        ChartXml.Plot p = ChartXml.plot(space);
+        if (p == null) {
             r.warn("A chart with no plot area was left out");
             return null;
         }
-        PptxNode type = null;
-        String tname = null;
-        for (int i = 0; i < plot.children.size() && type == null; i++) {
-            PptxNode c = plot.children.get(i);
-            for (String item : KINDS) {
-                if (item.equals(c.name)) {
-                    type = c;
-                    tname = c.name;
-                    break;
-                }
-            }
-        }
-        if (type == null) {
+        if (p.type == null) {
             r.warn("A chart of a kind that cannot be converted was left out");
             return null;
         }
-        String kind;
-        boolean stacked = false;
-        boolean percent = false;
-        if (tname.startsWith("bar")) {
-            PptxNode dir = type.child("barDir");
-            kind = dir != null && "bar".equals(dir.attr("val")) ? ChartElement.BAR
-                    : ChartElement.COLUMN;
-        } else if (tname.startsWith("line")) {
-            kind = ChartElement.LINE;
-        } else if (tname.startsWith("area")) {
-            kind = ChartElement.AREA;
-        } else if (tname.startsWith("doughnut")) {
-            kind = ChartElement.DOUGHNUT;
-        } else if (tname.startsWith("scatter") || tname.startsWith("bubble")) {
-            kind = ChartElement.SCATTER;
-        } else if (tname.startsWith("radar")) {
-            kind = ChartElement.RADAR;
-        } else {
-            kind = ChartElement.PIE;
-        }
+        PptxNode chart = p.chart;
+        PptxNode plot = p.area;
+        PptxNode type = p.type;
+        String tname = p.typeName;
+        String kind = p.kind;
+        boolean stacked = p.stacked;
+        boolean percent = p.percent;
         View3D view = tname.indexOf("3D") >= 0 ? view3D(chart.child("view3D"), type) : null;
         if ("ofPieChart".equals(tname)) {
             r.warn("A " + tname + " was read as a flat " + kind + " chart");
         }
-        PptxNode grouping = type.child("grouping");
-        if (grouping != null) {
-            String g = grouping.attr("val");
-            stacked = "stacked".equals(g) || "percentStacked".equals(g);
-            percent = "percentStacked".equals(g);
-        }
-        List<PptxNode> sers = type.all("ser");
         // a combo chart: bar, line and area groups sharing one plot, each series keeping its kind
-        List<String> serKinds = new ArrayList<String>();
-        List<PptxNode> serTypes = new ArrayList<PptxNode>();
-        for (int i = sers.size(); i > 0; i--) {
-            serKinds.add(null);
-            serTypes.add(type);
-        }
-        boolean combo = false;
-        if (comboable(tname)) {
-            sers = new ArrayList<PptxNode>(sers);
-            for (int i = 0; i < plot.children.size(); i++) {
-                PptxNode c = plot.children.get(i);
-                if (c == type || !comboable(c.name)) { //NOPMD CompareObjectsWithEquals - the same node is meant
-                    continue;
-                }
-                String k = c.name.startsWith("line") ? ChartElement.LINE
-                        : c.name.startsWith("area") ? ChartElement.AREA
-                        : c.child("barDir") != null && "bar".equals(c.child("barDir").attr("val"))
-                        ? ChartElement.BAR : ChartElement.COLUMN;
-                for (PptxNode s : c.all("ser")) {
-                    sers.add(s);
-                    serKinds.add(k);
-                    serTypes.add(c);
-                    combo = true;
-                }
-            }
-        }
+        List<PptxNode> sers = p.series;
+        List<String> serKinds = p.seriesKinds;
+        List<PptxNode> serTypes = p.seriesTypes;
+        boolean combo = p.combo;
         int n = Math.min(MAX_SERIES, sers.size());
         String[] names = new String[n];
         double[][] values = new double[n][];
@@ -394,12 +335,6 @@ final class PptxChartReader {
         return new ChartTrends.ErrorBars(type, dir, amount, plus, minus);
     }
 
-    private static boolean comboable(String typeName) {
-        return "barChart".equals(typeName) || "lineChart".equals(typeName)
-                || "areaChart".equals(typeName);
-    }
-
-    // the axis of the given element name a chart type's c:axId entries point at, or null
     private static PptxNode axisOf(PptxNode plot, PptxNode type, String axisName) {
         List<PptxNode> ids = type.all("axId");
         for (PptxNode ax : plot.all(axisName)) {

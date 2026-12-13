@@ -24,6 +24,7 @@ package com.codenameone.office.edit;
 
 import com.codename1.presentation.ChartElement;
 import com.codename1.presentation.ChartSpec;
+import com.codename1.presentation.ChartXml;
 import com.codename1.presentation.Fill;
 import com.codename1.presentation.Presentation;
 import com.codename1.presentation.Slide;
@@ -48,6 +49,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The same data and options give the same chart in Sheets, Slides and Docs: one structure,
@@ -215,5 +217,40 @@ public class ChartUnificationTest {
             }
         }
         throw new AssertionError("no chart read back");
+    }
+
+    // one c:chartSpace, read by the reader XLSX and PPTX share: a column plot with a line plot
+    // on a second value axis, a title, a legend, labels and a moving average
+    private static final String COMBO_SPACE = "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\""
+            + " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><c:chart>"
+            + "<c:title><c:tx><c:rich><a:p><a:r><a:t>Sales</a:t></a:r></a:p></c:rich></c:tx></c:title>"
+            + "<c:plotArea><c:barChart><c:barDir val=\"col\"/><c:grouping val=\"stacked\"/>"
+            + "<c:ser><c:idx val=\"0\"/><c:tx><c:strRef><c:f>Sheet1!$B$1</c:f></c:strRef></c:tx>"
+            + "<c:dLbls><c:showVal val=\"1\"/></c:dLbls>"
+            + "<c:trendline><c:trendlineType val=\"movingAvg\"/><c:period val=\"3\"/></c:trendline>"
+            + "<c:cat><c:strRef><c:f>Sheet1!$A$2:$A$5</c:f></c:strRef></c:cat>"
+            + "<c:val><c:numRef><c:f>Sheet1!$B$2:$B$5</c:f></c:numRef></c:val></c:ser>"
+            + "<c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>"
+            + "<c:lineChart><c:grouping val=\"standard\"/><c:ser><c:idx val=\"1\"/>"
+            + "<c:tx><c:v>Plan</c:v></c:tx>"
+            + "<c:val><c:numRef><c:f>Sheet1!$C$2:$C$5</c:f></c:numRef></c:val></c:ser>"
+            + "<c:axId val=\"1\"/><c:axId val=\"3\"/></c:lineChart></c:plotArea>"
+            + "<c:legend><c:legendPos val=\"b\"/></c:legend></c:chart></c:chartSpace>";
+
+    @Test
+    public void oneChartSpaceReaderForEveryFormat() throws Exception {
+        ChartXml.Space s = ChartXml.read(COMBO_SPACE.getBytes("UTF-8"));
+        assertEquals(ChartElement.COLUMN, s.getKind());
+        assertTrue(s.isCombo());
+        assertEquals("stacked", s.getGrouping());
+        assertEquals("Sales", s.getTitle());
+        assertTrue(s.isLegend());
+        assertTrue(s.isValues());
+        assertEquals("movingAvg", s.getTrendType());
+        assertEquals(3, s.getTrendPeriod());
+        assertFalse(s.isHorizontal());
+        assertEquals(2, s.getPlots().size());
+        assertEquals(1, s.getNameFormulas().size());
+        assertEquals(3, s.getDataFormulas().size());
     }
 }

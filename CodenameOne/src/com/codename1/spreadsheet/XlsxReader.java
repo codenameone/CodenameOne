@@ -24,6 +24,7 @@ package com.codename1.spreadsheet;
 
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.impl.xml.XmlScanner;
+import com.codename1.presentation.ChartXml;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -3199,111 +3200,79 @@ final class XlsxReader {
         }
     }
 
-    /// A chart part. The kind is that of the first plot in it; a kind there is no
-    /// `SheetChart` type for leaves the chart out.
+    /// A chart part, read by the reader the PPTX reader shares (`ChartXml.read`). The kind is
+    /// that of the first plot in it; a kind there is no `SheetChart` type for leaves the
+    /// chart out.
     private static ChartPart readChart(XmlScanner x) throws IOException {
+        ChartXml.Space space = ChartXml.read(x.rawElement().getBytes("UTF-8"));
+        if (space == null) {
+            return null;
+        }
         ChartPart part = new ChartPart();
-        boolean plotSeen = false;
-        int titleDepth = 0;
-        int nameDepth = 0;
-        StringBuilder title = new StringBuilder();
-        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
-            if (e == XmlScanner.END) {
-                if ("title".equals(x.name) && titleDepth > 0) {
-                    titleDepth--;
-                } else if ("tx".equals(x.name) && nameDepth > 0) {
-                    nameDepth--;
-                }
-                continue;
+        List<String> plots = space.getPlots();
+        if (!plots.isEmpty()) {
+            String first = plots.get(0);
+            if ("barChart".equals(first)) {
+                part.type = space.isHorizontal() ? SheetChart.BAR : SheetChart.COLUMN;
+            } else if ("lineChart".equals(first)) {
+                part.type = SheetChart.LINE;
+            } else if ("pieChart".equals(first)) {
+                part.type = SheetChart.PIE;
+            } else if ("scatterChart".equals(first)) {
+                part.type = SheetChart.SCATTER;
+            } else if ("areaChart".equals(first)) {
+                part.type = SheetChart.AREA;
+            } else if ("bubbleChart".equals(first)) {
+                part.type = SheetChart.BUBBLE;
+            } else if ("radarChart".equals(first)) {
+                part.type = SheetChart.RADAR;
+            } else {
+                return null;
             }
-            if (e != XmlScanner.START) {
-                continue;
-            }
-            String tag = x.name;
-            if ("title".equals(tag)) {
-                titleDepth++;
-            } else if ("extLst".equals(tag)) {
-                if (histogramMark(x) && titleDepth == 0 && nameDepth == 0) {
-                    part.type = SheetChart.HISTOGRAM;
-                }
-            } else if (titleDepth > 0) {
-                // a title's own references name no data
-                if ("t".equals(tag)) {
-                    title.append(x.elementText());
-                } else if ("strRef".equals(tag)) {
-                    x.skipElement();
-                }
-            } else if ("tx".equals(tag)) {
-                nameDepth++;
-            } else if (tag.endsWith("Chart") && plotSeen) {
-                // a line plot after a column plot is a combo chart; other mixes keep the first
-                if ("lineChart".equals(tag) && part.type == SheetChart.COLUMN) {
-                    part.type = SheetChart.COMBO;
-                }
-            } else if (tag.endsWith("Chart")) {
-                plotSeen = true;
-                if ("barChart".equals(tag)) {
-                    part.type = SheetChart.COLUMN;
-                } else if ("lineChart".equals(tag)) {
-                    part.type = SheetChart.LINE;
-                } else if ("pieChart".equals(tag)) {
-                    part.type = SheetChart.PIE;
-                } else if ("scatterChart".equals(tag)) {
-                    part.type = SheetChart.SCATTER;
-                } else if ("areaChart".equals(tag)) {
-                    part.type = SheetChart.AREA;
-                } else if ("bubbleChart".equals(tag)) {
-                    part.type = SheetChart.BUBBLE;
-                } else if ("radarChart".equals(tag)) {
-                    part.type = SheetChart.RADAR;
-                } else {
-                    return null;
-                }
-            } else if ("barDir".equals(tag) && part.type == SheetChart.COLUMN && "bar".equals(x.attr("val"))) {
-                part.type = SheetChart.BAR;
-            } else if ("grouping".equals(tag) && !secondPlot(part)) {
-                String g = x.attr("val");
-                part.grouping = "stacked".equals(g) ? SheetChart.STACKED
-                        : "percentStacked".equals(g) ? SheetChart.PERCENT_STACKED : SheetChart.STANDARD;
-            } else if ("trendlineType".equals(tag)) {
-                String t = x.attr("val");
-                part.trendline = "linear".equals(t) ? SheetChart.TREND_LINEAR : "exp".equals(t)
-                        ? SheetChart.TREND_EXPONENTIAL : "movingAvg".equals(t) ? SheetChart.TREND_MOVING_AVERAGE
-                        : part.trendline;
-            } else if ("period".equals(tag)) {
-                int n = cellIndex(x.attr("val") == null ? "" : x.attr("val"), 255);
-                part.trendPeriod = n >= 2 ? n : part.trendPeriod;
-            } else if ("legend".equals(tag)) {
-                part.legend = true;
-            } else if ("showVal".equals(tag)) {
-                String v = x.attr("val");
-                part.labels |= v == null || "1".equals(v) || "true".equals(v);
-            } else if ("f".equals(tag)) {
-                int[] r = chartRange(x.elementText());
-                if (r == null && nameDepth > 0) {
-                    // a series name may be a literal or a defined name rather than a cell;
-                    // it names no data, so the chart keeps its place in the model
-                    continue;
-                }
-                if (r == null) {
-                    return null;
-                }
-                int[] b = part.block;
-                part.block = b == null ? r : new int[] {Math.min(b[0], r[0]), Math.min(b[1], r[1]),
-                    Math.max(b[2], r[2]), Math.max(b[3], r[3])};
+            // a line plot after a column plot is a combo chart; other mixes keep the first
+            if (part.type == SheetChart.COLUMN && plots.subList(1, plots.size()).contains("lineChart")) {
+                part.type = SheetChart.COMBO;
             }
         }
-        part.title = title.length() == 0 ? null : title.toString();
+        if (space.hasExtension(XlsxWriter.HISTOGRAM_EXT)) {
+            part.type = SheetChart.HISTOGRAM;
+        }
+        String g = space.getGrouping();
+        part.grouping = "stacked".equals(g) ? SheetChart.STACKED
+                : "percentStacked".equals(g) ? SheetChart.PERCENT_STACKED : SheetChart.STANDARD;
+        String t = space.getTrendType();
+        part.trendline = "linear".equals(t) ? SheetChart.TREND_LINEAR : "exp".equals(t)
+                ? SheetChart.TREND_EXPONENTIAL : "movingAvg".equals(t) ? SheetChart.TREND_MOVING_AVERAGE
+                : part.trendline;
+        if (space.getTrendPeriod() >= 2) {
+            part.trendPeriod = space.getTrendPeriod();
+        }
+        part.legend = space.isLegend();
+        part.labels = space.isValues();
+        part.title = space.getTitle();
+        // a series name may be a literal or a defined name rather than a cell; it names no
+        // data, so the chart keeps its place in the model
+        for (String f : space.getNameFormulas()) {
+            int[] r = chartRange(f);
+            if (r != null) {
+                part.block = grow(part.block, r);
+            }
+        }
+        for (String f : space.getDataFormulas()) {
+            int[] r = chartRange(f);
+            if (r == null) {
+                return null;
+            }
+            part.block = grow(part.block, r);
+        }
         return part;
     }
 
-    // the grouping of a combo chart's line plot is not the chart's
-    private static boolean secondPlot(ChartPart part) {
-        return part.type == SheetChart.COMBO;
+    private static int[] grow(int[] b, int[] r) {
+        return b == null ? r : new int[] {Math.min(b[0], r[0]), Math.min(b[1], r[1]),
+            Math.max(b[2], r[2]), Math.max(b[3], r[3])};
     }
 
-    /// Whether the extension list the scanner stands on marks a histogram this writer made;
-    /// the list is read to its end either way.
     // the worksheet's extension list, read for its x14 sparkline groups; the rest of it is
     // carried by PackagePassthrough. A sparkline whose formula is not one block is left out.
     private static void readSparklines(Sheet sheet, XmlScanner x) throws IOException {
@@ -3413,26 +3382,6 @@ final class XlsxReader {
             p = p.withDataSheet(name);
         }
         return p;
-    }
-
-    private static boolean histogramMark(XmlScanner x) throws IOException {
-        boolean mark = false;
-        int depth = 1;
-        while (depth > 0) {
-            int e = x.next();
-            if (e == XmlScanner.EOF) {
-                break;
-            }
-            if (e == XmlScanner.START) {
-                depth++;
-                if ("ext".equals(x.name) && XlsxWriter.HISTOGRAM_EXT.equals(x.attr("uri"))) {
-                    mark = true;
-                }
-            } else if (e == XmlScanner.END) {
-                depth--;
-            }
-        }
-        return mark;
     }
 
     /// `'Sheet name'!$A$2:$A$5` as the block it names; null for anything else.
