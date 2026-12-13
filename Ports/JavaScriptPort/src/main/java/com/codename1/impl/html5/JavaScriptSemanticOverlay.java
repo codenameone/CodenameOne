@@ -262,7 +262,11 @@ public final class JavaScriptSemanticOverlay {
                         if (form != null && form == com.codename1.ui.Display.getInstance().getCurrent()
                                 && field.hasFocus() && !field.isEditing() && field.isEditable()
                                 && field.isEnabled()) {
-                            field.startEditingAsync();
+                            // startEditing, not startEditingAsync: the async form queues
+                            // the edit once more, and a callback queued ahead of it could
+                            // move focus to another component first; the editor would then
+                            // open on a field that no longer has focus.
+                            field.startEditing();
                         }
                     }
                 });
@@ -275,13 +279,19 @@ public final class JavaScriptSemanticOverlay {
     /**
      * Whether a framework focus change onto {@code owner} should open its editor rather than
      * move DOM focus to the field's hidden SET_TEXT control. True for an editable, enabled
-     * text component on a desktop browser.
+     * text component on a desktop browser, other than a NUMERIC one.
      */
     static boolean opensEditorOnFocus(Component owner) {
         if (!(owner instanceof TextArea)) {
             return false;
         }
         TextArea ta = (TextArea) owner;
+        // Not a NUMERIC field: its editor is an input of type=number, which sanitizes model
+        // text such as "1,234" to "" and commits that on blur. Opening it without a user
+        // edit would erase the value; those fields keep the overlay control until clicked.
+        if ((ta.getConstraint() & 0xffff) == TextArea.NUMERIC) {
+            return false;
+        }
         return ta.isEditable() && ta.isEnabled() && !HTML5Implementation.isPhoneOrTablet_();
     }
 

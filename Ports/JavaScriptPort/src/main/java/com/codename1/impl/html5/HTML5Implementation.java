@@ -3588,10 +3588,17 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
             @Override
             public void handleEvent(Event evt) {
+                final KeyEvent kevt = (KeyEvent) evt;
+                // Consume the editor's Enter first: a done listener may have started a
+                // lightweight input session, and returning for that before clearing the flag
+                // would leave it set to swallow the next, unrelated Enter release.
+                if (editorConsumedEnter && (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13)) {
+                    editorConsumedEnter = false;
+                    return;
+                }
                 if (lightweightTextInputClient != null) {
                     return;
                 }
-                final KeyEvent kevt = (KeyEvent) evt;
                 JavaScriptKeyboardInteractionAdapter.handleKeyUp(new JavaScriptKeyboardInteractionAdapter.BacksideHooks() {
                     @Override
                     public void installBacksideHooksInUserInteraction() {
@@ -3633,10 +3640,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
                     @Override
                     public void keyReleased(int code) {
-                        if (editorConsumedEnter && (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13)) {
-                            editorConsumedEnter = false;
-                            return;
-                        }
                         HTML5Implementation.this.keyReleased(code);
                     }
 
