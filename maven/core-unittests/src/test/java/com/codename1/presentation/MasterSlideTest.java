@@ -250,4 +250,38 @@ class MasterSlideTest extends UITestBase {
         }
         return "";
     }
+
+    /// A deck read from a package and saved over it keeps the layout and master edits made in
+    /// between, rather than the source's unedited parts, and keeps the unedited layout as it was.
+    @Test
+    void editedLayoutsAndMasterAreSavedOverTheSourcePackage() throws IOException {
+        ByteArrayOutputStream first = new ByteArrayOutputStream();
+        deck().write(first, Presentation.Format.PPTX);
+        Presentation read = Presentation.read(new ByteArrayInputStream(first.toByteArray()),
+                Presentation.Format.PPTX);
+        int dark = read.getLayouts().indexOf(read.getLayout("Dark"));
+        Slide l = read.getLayout("Dark");
+        String tid = titleId(l);
+        Presentation edited = read.withLayoutChanged(dark, l.withBackground(Fill.solid(0xff336699))
+                .withElements(movedTitle(l, tid, 321)));
+        edited = edited.withMaster(edited.getMaster().withBackground(Fill.solid(0xff445566)));
+        ByteArrayOutputStream again = new ByteArrayOutputStream();
+        edited.write(again, Presentation.Format.PPTX);
+        Presentation back = Presentation.read(new ByteArrayInputStream(again.toByteArray()),
+                Presentation.Format.PPTX);
+        assertEquals(0x336699, back.getLayout("Dark").background.color & 0xffffff);
+        assertEquals(321f, back.getLayout("Dark").find(titleId(back.getLayout("Dark"))).y, 0.01f);
+        assertEquals(0x445566, back.getMaster().background.color & 0xffffff);
+        assertEquals(0xffffff, back.getLayout("Title").background.color & 0xffffff);
+        assertEquals(40f, back.getLayout("Title").find(titleId(back.getLayout("Title"))).y, 0.01f);
+        assertEquals("Title", back.slides.get(0).layout);
+    }
+
+    private static List<SlideElement> movedTitle(Slide l, String id, float y) {
+        List<SlideElement> out = new ArrayList<SlideElement>();
+        for (SlideElement e : l.elements) {
+            out.add(e.id.equals(id) ? e.withBounds(e.x, y, e.width, e.height) : e);
+        }
+        return out;
+    }
 }
