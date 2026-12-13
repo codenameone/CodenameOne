@@ -256,7 +256,7 @@ public class DocCommandSweepTest {
         for (OfficeCommand x : d.set.all()) {
             on.append(x.isToggle() && x.isOn() ? '1' : '0');
         }
-        return v.getZoom() + "|" + v.isFitWidth() + "|" + v.isEditable() + "|" + v.hasBlockSelection() + "|"
+        return (com.codenameone.office.ui.FindBar.current() == null ? "-" : "find") + v.getZoom() + "|" + v.isFitWidth() + "|" + v.isEditable() + "|" + v.hasBlockSelection() + "|"
                 + (c == null ? "" : c.paragraphId + ":" + c.offset) + "|"
                 + (sel == null ? "" : sel[0].paragraphId + ":" + sel[0].offset + "-" + sel[1].paragraphId + ":"
                 + sel[1].offset) + "|" + on + "|" + d.inserted.size();
@@ -326,6 +326,9 @@ public class DocCommandSweepTest {
                         acted = true;
                     }
                     continue;
+                }
+                if (com.codenameone.office.ui.FindBar.current() != null) {
+                    com.codenameone.office.ui.FindBar.current().close();
                 }
                 Document before = d.view.getModel().getDocument();
                 String fp = fingerprint(d);

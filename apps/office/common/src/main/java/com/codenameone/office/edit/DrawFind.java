@@ -35,9 +35,11 @@ import java.util.List;
 /// The drawing editor's side of the shared find bar: its text objects, a match being one.
 final class DrawFind implements FindTarget {
     private final ArtModel model;
+    private final com.codename1.art.ArtView view;
 
-    DrawFind(ArtModel model) {
+    DrawFind(ArtModel model, com.codename1.art.ArtView view) {
         this.model = model;
+        this.view = view;
     }
 
     @Override
@@ -75,7 +77,19 @@ final class DrawFind implements FindTarget {
 
     @Override
     public void highlight(List<Object> all) {
-        // a drawing shows its matches as the selection of the current one
+        // every matched text node washed in the view; the current one is also the selection
+        if (view == null) {
+            return;
+        }
+        List<ArtNode> nodes = new ArrayList<ArtNode>();
+        if (all != null) {
+            for (Object o : all) {
+                if (o instanceof ArtNode && !nodes.contains(o)) {
+                    nodes.add((ArtNode) o);
+                }
+            }
+        }
+        view.setFindMatches(nodes.toArray(new ArtNode[nodes.size()]));
     }
 
     @Override

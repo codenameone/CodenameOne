@@ -314,7 +314,13 @@ public abstract class InspectorPane extends Container {
         g.setDraggable(false);
         g.setFocusable(false);
         g.addPointerDraggedListener(e -> {
-            int right = getAbsoluteX() + getWidth();
+            // the pane is the grip's parent; read it through the grip so the listener built in
+            // the constructor calls nothing overridable on this
+            Container pane = g.getParent();
+            if (pane == null) {
+                return;
+            }
+            int right = pane.getAbsoluteX() + pane.getWidth();
             int w = Math.max(Shell.mm(50), Math.min(Shell.mm(140), right - e.getX()));
             if (w != width) {
                 width = w;

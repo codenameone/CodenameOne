@@ -143,7 +143,7 @@ public final class Slide {
     ///
     /// an unmodifiable list, never null
     public List<SlideComment> getComments() {
-        return java.util.Collections.unmodifiableList(comments);
+        return Collections.unmodifiableList(comments);
     }
 
     /// Replaces the comments on this slide.

@@ -37,6 +37,27 @@
     <Method name="getButton"/>
     <Bug pattern="EI_EXPOSE_REP"/>
   </Match>
+  <!-- The inspector hands out its dock and each section its head and rows: live components
+       the editor places and the tests find on screen, not state to copy. It keeps the
+       editor's command set it registers into, a shared collaborator. -->
+  <Match>
+    <Class name="com.codenameone.office.ui.InspectorPane"/>
+    <Method name="getDock"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
+  <Match>
+    <Class name="com.codenameone.office.ui.InspectorPane"/>
+    <Method name="register"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Class name="com.codenameone.office.ui.InspectorSection"/>
+    <Or>
+      <Method name="getHead"/>
+      <Method name="getContent"/>
+    </Or>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
   <Match>
     <Class name="com.codenameone.office.model.OfficeFile$Part"/>
     <Method name="getData"/>

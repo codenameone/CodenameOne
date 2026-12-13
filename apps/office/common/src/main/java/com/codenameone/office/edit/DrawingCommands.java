@@ -143,7 +143,7 @@ final class DrawingCommands {
     }
 
     void register(CommandSet set) {
-        com.codenameone.office.ui.FindBar.commands(set, DRAW, "Find", new DrawFind(model));
+        com.codenameone.office.ui.FindBar.commands(set, DRAW, "Find", new DrawFind(model, editor.getView()));
         for (int i = 0; i < TOOLS.length; i++) {
             final int t = TOOLS[i];
             set.add(new OfficeCommand(TOOL_IDS[i], DRAW, i < 2 ? "Pointer" : i < 4 ? "Shapes"

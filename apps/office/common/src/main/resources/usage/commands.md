@@ -2122,3 +2122,69 @@ Picks an exact magnification for the canvas, from half size to four times; a mac
 ## art.fit
 screenshot: drawing-editor
 Scales and centres the view so the whole drawing fits in the window, a quick way back after zooming or panning far away.
+
+## references.customToc
+Inserts a table of contents built to your choice of heading levels and look, as a real TOC field. Update field regenerates its entries with the page each heading lands on.
+
+## references.updateTocField
+Regenerates the table of contents at the caret, or every one in the document, so its entries and page numbers match the headings as they are now.
+
+## references.footnoteNumbering
+Sets how footnotes are numbered. Answer with a format (1, i, I, a, A or *), an optional start, whether numbering is continuous or restarts each section or page, and where the notes go: bottom of the page or beneath the text, as "i 1 section beneath".
+
+## references.endnoteNumbering
+Sets how endnotes are numbered: a format (1, i, I, a, A or *), an optional start, continuous or restarting per section or page, and whether they collect at the end of each section or of the document.
+
+## section.insert
+Starts a named section at the caret. Named sections can be jumped to, renamed, protected from editing or hidden.
+
+## section.goTo
+Moves the caret to the start of the named section you choose. It is unavailable while the document has no named sections.
+
+## section.rename
+Gives the section that holds the caret a new name. It is unavailable when the caret is not in a section.
+
+## section.remove
+Removes the section marks around the caret, keeping the text that was in the section.
+
+## section.protect
+Protects the section that holds the caret, so its text cannot be edited until protection is turned off again.
+
+## section.hide
+Hides the section that holds the caret from view and from print; run it again to show it.
+
+## data.goalSeek
+Finds the value of one cell that makes a formula reach a target. Answer with the formula cell, the target value and the cell to change, as "B3, 40, A1"; the changed cell keeps the answer and Undo puts it back.
+
+## chart.area
+Inserts an area chart of the block of filled cells around the selected cell, each series a filled band under its line. When a chart is already selected it turns that chart into an area chart instead.
+
+## chart.bubble
+Inserts a bubble chart: the first column gives the x values, the second the y values and the third the size of each bubble. A selected chart becomes a bubble chart instead.
+
+## chart.radar
+Inserts a radar chart, each series drawn as a closed line around spokes, one spoke per category. A selected chart becomes a radar chart instead.
+
+## chart.histogram
+Inserts a histogram of the selected values, counting how many fall in each range. A selected chart becomes a histogram instead.
+
+## chart.combo
+Inserts a combo chart: the first series as columns and the rest as lines over them, for comparing amounts with a trend. A selected chart becomes a combo chart instead.
+
+## sparkline.line
+Draws a small line chart inside the selected cell. Answer with the values to plot, as "A1:D1".
+
+## sparkline.column
+Draws small columns inside the selected cell, one per value. Answer with the values to plot, as "A1:D1".
+
+## sparkline.winLoss
+Draws a win/loss sparkline in the selected cell: an up bar for each positive value, a down bar for each negative one. Answer with the values, as "A1:D1".
+
+## sparkline.remove
+Removes the sparkline from the selected cell, leaving its value. It is unavailable when the selected cell has no sparkline.
+
+## view.organize
+Opens or closes the Organize pane of the inspector: sorting, filtering and grouping for the sheet.
+
+## view.sheet
+Opens or closes the Sheet pane of the inspector: the sheet's name, tab color, grid lines and frozen rows and columns.

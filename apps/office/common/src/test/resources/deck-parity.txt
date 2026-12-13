@@ -105,3 +105,6 @@ file.label	yes
 file.audit	yes
 file.serverSettings	yes
 file.submit	yes
+edit.findNext	yes
+edit.findPrevious	yes
+edit.replaceAll	yes

@@ -478,7 +478,8 @@ public final class SheetClipboard {
             int col = sel.length == 4 ? sel[1] : 0;
             for (int i = 0; i < all.size(); i++) {
                 int[] m = (int[]) all.get(i);
-                if (m[0] > row || m[0] == row && m[1] >= col) {
+                // the first match after the active cell, as a spreadsheet's find starts
+                if (m[0] > row || m[0] == row && m[1] > col) {
                     return i;
                 }
             }

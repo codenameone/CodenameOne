@@ -104,6 +104,7 @@ public class SlideView extends Container {
     private String selection;
     // every selected id, the primary `selection` last
     private final List<String> selectedIds = new ArrayList<String>();
+    private String[] findIds = new String[0];
     private boolean syncingNotes;
     private TextEdit textEdit;
 
@@ -845,6 +846,34 @@ public class SlideView extends Container {
         return (float) deg;
     }
 
+    /// Highlights the elements a find matched on the slide shown, until it is given an empty
+    /// array or null. Ids not on the slide shown are ignored, so the caller can pass every
+    /// match of the deck's current slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ids`: the matched elements' ids
+    public void setFindMatches(String[] ids) {
+        if (ids == null) {
+            findIds = new String[0];
+        } else {
+            findIds = new String[ids.length];
+            System.arraycopy(ids, 0, findIds, 0, ids.length);
+        }
+        canvas.repaint();
+    }
+
+    /// The element ids a find highlights now.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the ids, empty when nothing is highlighted
+    public String[] getFindMatches() {
+        String[] out = new String[findIds.length];
+        System.arraycopy(findIds, 0, out, 0, out.length);
+        return out;
+    }
+
     private final class Canvas extends Container {
         private static final int NONE = -1;
         private static final int MOVE = 9;
@@ -908,6 +937,7 @@ public class SlideView extends Container {
                     g.drawLine(sx, gy, sx + Math.round(p.width * a[2]), gy);
                 }
             }
+            paintFindMatches(g, s, sx, sy, a[2]);
             for (String id : selectedIds) {
                 SlideElement e = s.find(id);
                 if (e != null) {
@@ -949,6 +979,37 @@ public class SlideView extends Container {
                 return s;
             }
             return s.withElement(i, ((ShapeElement) e).withText(null));
+        }
+
+        // every match on this slide a translucent wash of the accent over the element's box
+        private void paintFindMatches(Graphics g, Slide s, int sx, int sy, float scale) {
+            if (findIds.length == 0 || !g.isShapeSupported()) {
+                return;
+            }
+            int alpha = g.getAlpha();
+            g.setColor(ACCENT);
+            g.setAlpha(64);
+            int[] order = {0, 2, 4, 6};
+            for (String id : findIds) {
+                SlideElement e = s.find(id);
+                if (e == null) {
+                    continue;
+                }
+                float[][] h = handles(e, handleRadius() * 5);
+                GeneralPath box = new GeneralPath();
+                for (int i = 0; i < order.length; i++) {
+                    float px = sx + h[order[i]][0] * scale;
+                    float py = sy + h[order[i]][1] * scale;
+                    if (i == 0) {
+                        box.moveTo(px, py);
+                    } else {
+                        box.lineTo(px, py);
+                    }
+                }
+                box.closePath();
+                g.fillShape(box);
+            }
+            g.setAlpha(alpha);
         }
 
         private void paintSelection(Graphics g, SlideElement e, int sx, int sy, float scale) {

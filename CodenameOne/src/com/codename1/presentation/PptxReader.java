@@ -527,7 +527,7 @@ final class PptxReader {
             if (type == null || target == null || !type.endsWith("/relationships/comments")) {
                 continue;
             }
-            boolean modern = type.indexOf("2018/10") > 0;
+            boolean modern = type.indexOf("2018/10") >= 0;
             Part cp = part(target);
             if (cp == null) {
                 continue;

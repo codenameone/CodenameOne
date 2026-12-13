@@ -261,7 +261,7 @@ final class XlsxWriter {
         x.raw("<Relationship Id=\"rId").raw(sheets + 1).raw("\" Type=\"").raw(REL).raw("/styles\" Target=\"styles.xml\"/>")
                 .raw("<Relationship Id=\"rId").raw(sheets + 2).raw("\" Type=\"").raw(REL)
                 .raw("/sharedStrings\" Target=\"sharedStrings.xml\"/>");
-        if (persons().size() > 0) {
+        if (!persons().isEmpty()) {
             x.raw("<Relationship Id=\"rIdp\" Type=\"").raw(THREADED_REL)
                     .raw("/person\" Target=\"persons/person.xml\"/>");
         }

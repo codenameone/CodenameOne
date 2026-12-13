@@ -64,7 +64,21 @@ final class DocFind implements FindTarget {
 
     @Override
     public void highlight(List<Object> all) {
-        // the document view has no find highlight yet; the selected match is what shows
+        // every match washed in the view, the current one selected over it
+        List<TextPosition> out = new ArrayList<TextPosition>();
+        if (all != null) {
+            for (Object o : all) {
+                if (o instanceof Object[]) {
+                    Object[] m = (Object[]) o;
+                    if (m.length == 2 && m[0] instanceof String && m[1] instanceof int[]) {
+                        int[] r = (int[]) m[1];
+                        out.add(new TextPosition((String) m[0], r[0]));
+                        out.add(new TextPosition((String) m[0], r[1]));
+                    }
+                }
+            }
+        }
+        view.setFindMatches(out.toArray(new TextPosition[out.size()]));
     }
 
     @Override

@@ -480,9 +480,56 @@ public class ArtView extends Component implements ArtListener {
             dirty = false;
         }
         g.drawImage(cache, getX(), getY());
+        paintFindMatches(g);
         if (showSelection) {
             paintSelection(g);
         }
+    }
+
+    private ArtNode[] findMatches = new ArtNode[0];
+
+    /// Highlights the nodes a find matched, until it is given an empty array or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `nodes`: the matched nodes
+    public void setFindMatches(ArtNode[] nodes) {
+        if (nodes == null) {
+            findMatches = new ArtNode[0];
+        } else {
+            findMatches = new ArtNode[nodes.length];
+            System.arraycopy(nodes, 0, findMatches, 0, nodes.length);
+        }
+        repaint();
+    }
+
+    /// The nodes a find highlights now.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the matched nodes, empty when nothing is highlighted
+    public ArtNode[] getFindMatches() {
+        ArtNode[] out = new ArtNode[findMatches.length];
+        System.arraycopy(findMatches, 0, out, 0, out.length);
+        return out;
+    }
+
+    // every match a translucent wash of the selection color, as find marks them elsewhere
+    private void paintFindMatches(Graphics g) {
+        if (findMatches.length == 0) {
+            return;
+        }
+        int alpha = g.getAlpha();
+        g.setColor(selectionColor);
+        g.setAlpha(64);
+        for (ArtNode n : findMatches) {
+            double[] b = viewBounds(n);
+            if (b != null) {
+                g.fillRect(getX() + (int) Math.round(b[0]), getY() + (int) Math.round(b[1]),
+                        Math.max(1, (int) Math.round(b[2])), Math.max(1, (int) Math.round(b[3])));
+            }
+        }
+        g.setAlpha(alpha);
     }
 
     private static void checker(Graphics g, int x, int y, int w, int h) {

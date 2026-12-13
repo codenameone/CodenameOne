@@ -86,9 +86,53 @@ public class FindBarTest {
             assertNotNull(b, k + ": Find opens the shared bar");
             assertSame(FindBar.class, b.getClass(), k.name());
             assertNotNull(b.getParent(), k + ": the bar is on screen");
+            b.setQuery("e", false, false, false, false);
+            b.search();
+            Display.getInstance().callSeriallyAndWait(() -> { });
+            shot(form, "find-" + new String[] {"docs", "sheets", "slides", "draw"}[indexOf(kinds, k)]);
             b.close();
             assertNull(FindBar.current(), k + ": closing it clears it");
         }
+    }
+
+    @Test
+    public void docsSlidesAndDrawHighlightEveryMatch() {
+        com.codename1.wordprocessing.DocumentView dv = new com.codename1.wordprocessing.DocumentView();
+        DocFind df = new DocFind(dv);
+        List<Object> dm = new java.util.ArrayList<Object>();
+        dm.add(new Object[] {"p1", new int[] {0, 3}});
+        dm.add(new Object[] {"p2", new int[] {4, 7}});
+        df.highlight(dm);
+        com.codename1.wordprocessing.TextPosition[] r = dv.getFindMatches();
+        assertEquals(4, r.length, "a (from, to) pair per match");
+        assertEquals("p2", r[2].paragraphId);
+        assertEquals(7, r[3].offset);
+        df.highlight(new java.util.ArrayList<Object>());
+        assertEquals(0, dv.getFindMatches().length, "closing the bar clears the wash");
+
+        com.codename1.presentation.PresentationModel pm = new com.codename1.presentation.PresentationModel();
+        com.codename1.presentation.SlideView sv = new com.codename1.presentation.SlideView(pm);
+        DeckFindTarget deck = new DeckFindTarget(sv, pm);
+        assertNotNull(deck.optionLabel(), "Slides offers searching the speaker notes");
+        List<Object> sm = new java.util.ArrayList<Object>();
+        sm.add(new Object[] {Integer.valueOf(sv.getSlideIndex()), "e1"});
+        sm.add(new Object[] {Integer.valueOf(sv.getSlideIndex()), "e1"});
+        sm.add(new Object[] {Integer.valueOf(sv.getSlideIndex()), null});
+        sm.add(new Object[] {Integer.valueOf(sv.getSlideIndex() + 1), "e2"});
+        deck.highlight(sm);
+        assertArrayEquals(new String[] {"e1"}, sv.getFindMatches(),
+                "the elements matched on the slide shown, once each; notes have no element");
+
+        com.codename1.art.ArtModel am = new com.codename1.art.ArtModel();
+        com.codename1.art.ArtView av = new com.codename1.art.ArtView(am);
+        DrawFind draw = new DrawFind(am, av);
+        com.codename1.art.TextNode t = new com.codename1.art.TextNode("cat", 12, 0);
+        List<Object> am2 = new java.util.ArrayList<Object>();
+        am2.add(t);
+        am2.add(t);
+        draw.highlight(am2);
+        assertEquals(1, av.getFindMatches().length);
+        assertSame(t, av.getFindMatches()[0]);
     }
 
     @Test
@@ -113,5 +157,30 @@ public class FindBarTest {
     public void pageSizesAreNamedInEitherOrientation() {
         assertEquals(1, DocTabs.pageSizeIndex(841.89f, 595.28f));
         assertEquals(-1, DocTabs.pageSizeIndex(500, 500));
+    }
+
+    private static int indexOf(PartKind[] a, PartKind k) {
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] == k) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    // the editor with the bar open, for a reviewer to look at, when -Djourney.out names a folder
+    private static void shot(Form form, String name) throws Exception {
+        String dir = System.getProperty("journey.out");
+        if (dir == null) {
+            return;
+        }
+        int w = form.getWidth();
+        int h = form.getHeight();
+        com.codename1.ui.Image img = com.codename1.ui.Image.createImage(w, h, 0xffffffff);
+        form.paintComponent(img.getGraphics(), true);
+        java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(w, h,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        b.setRGB(0, 0, w, h, img.getRGB(), 0, w);
+        javax.imageio.ImageIO.write(b, "png", new java.io.File(dir, name + ".png"));
     }
 }

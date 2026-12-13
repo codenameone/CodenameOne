@@ -706,6 +706,22 @@ final class DocTabs {
         toc(insertNew, null);
     }
 
+    // the page each heading lands on, read from the layout on screen
+    private static final class LayoutPages
+            implements com.codename1.wordprocessing.TableOfContents.PageNumbers {
+        private final com.codename1.wordprocessing.DocumentLayout layout;
+
+        LayoutPages(com.codename1.wordprocessing.DocumentLayout layout) {
+            this.layout = layout;
+        }
+
+        @Override
+        public int pageOf(String id) {
+            float[] r = layout == null ? null : layout.caretRect(new TextPosition(id, 0));
+            return r == null ? 0 : (int) r[0] + 1;
+        }
+    }
+
     /// Inserts a table of contents field at the caret, or updates the tables already there.
     /// The table is a real `TOC` field: its switches decide the levels and the look, and Update
     /// regenerates its entries with the page each heading lands on.
@@ -717,14 +733,7 @@ final class DocTabs {
     /// - `instruction`: the field instruction for a new table, null for Word's default
     void toc(boolean insertNew, String instruction) {
         final com.codename1.wordprocessing.DocumentLayout layout = view.getLayout();
-        com.codename1.wordprocessing.TableOfContents.PageNumbers pages =
-                new com.codename1.wordprocessing.TableOfContents.PageNumbers() {
-                    @Override
-                    public int pageOf(String id) {
-                        float[] r = layout == null ? null : layout.caretRect(new TextPosition(id, 0));
-                        return r == null ? 0 : (int) r[0] + 1;
-                    }
-                };
+        com.codename1.wordprocessing.TableOfContents.PageNumbers pages = new LayoutPages(layout);
         Document d = doc();
         Document out;
         if (com.codename1.wordprocessing.TableOfContents.has(d)) {

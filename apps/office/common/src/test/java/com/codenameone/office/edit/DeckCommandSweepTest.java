@@ -156,6 +156,7 @@ public class DeckCommandSweepTest {
     // (slides compare by value: equal slides have equal elements, notes, builds and settings)
     private static List<Object> fingerprint(Fixture x) {
         List<Object> l = new ArrayList<Object>(x.model.getPresentation().slides);
+        l.add((com.codenameone.office.ui.FindBar.current() == null ? "-" : "find"));
         l.add(x.view.getSlideIndex());
         l.add(String.valueOf(x.view.getSelection()));
         l.add(x.view.getSelectedIds());
@@ -212,6 +213,9 @@ public class DeckCommandSweepTest {
                 continue;
             }
             System.out.println("sweep " + id);
+if (com.codenameone.office.ui.FindBar.current() != null) {
+                com.codenameone.office.ui.FindBar.current().close();
+            }
             List<Object> before = fingerprint(x);
             told.clear();
             INSERTED.clear();

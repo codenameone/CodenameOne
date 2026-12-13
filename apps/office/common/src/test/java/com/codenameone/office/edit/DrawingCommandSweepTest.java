@@ -146,6 +146,7 @@ public class DrawingCommandSweepTest {
     // everything a command can change that a person would see
     private static List<Object> fingerprint(Fixture x) throws Exception {
         List<Object> l = new ArrayList<Object>();
+        l.add((com.codenameone.office.ui.FindBar.current() == null ? "-" : "find"));
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         x.art.exportNative(out);
         l.add(Arrays.toString(out.toByteArray()));
@@ -217,6 +218,9 @@ public class DrawingCommandSweepTest {
             if (!c.isEnabled()) {
                 dead.add(id + " is disabled: " + c.getDisabledReason());
                 continue;
+            }
+if (com.codenameone.office.ui.FindBar.current() != null) {
+                com.codenameone.office.ui.FindBar.current().close();
             }
             List<Object> before = fingerprint(x);
             x.log.clear();

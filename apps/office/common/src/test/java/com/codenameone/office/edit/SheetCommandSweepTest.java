@@ -141,6 +141,8 @@ public class SheetCommandSweepTest {
             x.set.run("data.sortAsc", null);
         } else if ("data.clearFilter".equals(id)) {
             x.set.run("data.filter", null);
+        } else if ("sparkline.remove".equals(id)) {
+            x.set.run("sparkline.line", "A1:D1");
         } else if ("chart.edit".equals(id)) {
             x.set.run("chart.column", null);
         } else if ("chart.column".equals(id)) {
@@ -172,10 +174,19 @@ public class SheetCommandSweepTest {
         }
     }
 
+    // which inspector pane is open
+    private static String panes(Fixture x) {
+        StringBuilder b = new StringBuilder();
+        for (String pane : new String[] {"view.format", "view.organize", "view.sheet"}) {
+            b.append(x.set.get(pane) != null && x.set.get(pane).isOn());
+        }
+        return b.toString();
+    }
+
     private static String fingerprint(Fixture x) throws Exception {
-        return Arrays.hashCode(x.ed.save()) + "|" + x.grid.getSelectedRow() + ":" + x.grid.getSelectedColumn()
+        return (com.codenameone.office.ui.FindBar.current() == null ? "-" : "find") + Arrays.hashCode(x.ed.save()) + "|" + x.grid.getSelectedRow() + ":" + x.grid.getSelectedColumn()
                 + "|" + x.grid.getSelectedRowCount() + "|" + x.sheet.getCharts()
-                + "|" + ((ChartGrid) x.grid).getSelectedChart() + "|" + x.grid.getZoom();
+                + "|" + ((ChartGrid) x.grid).getSelectedChart() + "|" + x.grid.getZoom() + "|" + panes(x);
     }
 
     // A command that opens a modal window waits for a person, and inside a serial call nothing
@@ -227,6 +238,9 @@ public class SheetCommandSweepTest {
             }
             // the last one printed names a command that hung the sweep
             System.out.println("sweep " + id);
+if (com.codenameone.office.ui.FindBar.current() != null) {
+                com.codenameone.office.ui.FindBar.current().close();
+            }
             String before = fingerprint(x);
             told.clear();
             INSERTED.clear();

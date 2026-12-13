@@ -53,7 +53,7 @@ final class DeckFindTarget implements com.codenameone.office.ui.FindTarget {
 
     @Override
     public String optionLabel() {
-        return null;
+        return "Speaker notes";
     }
 
     @Override
@@ -66,13 +66,52 @@ final class DeckFindTarget implements com.codenameone.office.ui.FindTarget {
                     out.add(new Object[] {Integer.valueOf(si), e.id});
                 }
             }
+            if (option) {
+                // a match in the notes is the slide's, with no element: id null
+                int n = notesCount(model.getSlide(si).notes, q);
+                for (int k = 0; k < n; k++) {
+                    out.add(new Object[] {Integer.valueOf(si), null});
+                }
+            }
         }
         return out;
     }
 
     @Override
     public void highlight(List<Object> all) {
-        // the slide view has no find highlight yet; the selected element is what shows
+        highlighted = all == null ? new ArrayList<Object>() : new ArrayList<Object>(all);
+        showHighlight();
+    }
+
+    private List<Object> highlighted = new ArrayList<Object>();
+
+    // the slide view washes the matched elements of the slide it shows
+    private void showHighlight() {
+        int cur = view.getSlideIndex();
+        List<String> ids = new ArrayList<String>();
+        for (Object o : highlighted) {
+            if (o instanceof Object[]) {
+                Object[] m = (Object[]) o;
+                if (m[1] instanceof String && m[0] instanceof Integer
+                        && ((Integer) m[0]).intValue() == cur && !ids.contains(m[1])) {
+                    ids.add((String) m[1]);
+                }
+            }
+        }
+        view.setFindMatches(ids.toArray(new String[ids.size()]));
+    }
+
+    private static int notesCount(List<Block> notes, FindQuery q) {
+        int n = 0;
+        if (notes == null) {
+            return 0;
+        }
+        for (Block b : notes) {
+            if (b instanceof Paragraph) {
+                n += q.count(((Paragraph) b).text.plainText());
+            }
+        }
+        return n;
     }
 
     @Override
@@ -93,22 +132,26 @@ final class DeckFindTarget implements com.codenameone.office.ui.FindTarget {
             view.endTextEdit();
         }
         view.setSlideIndex(((Integer) m[0]).intValue());
-        view.setSelection((String) m[1]);
+        if (m[1] != null) {
+            view.setSelection((String) m[1]);
+        }
+        showHighlight();
     }
 
     @Override
     public void replace(Object o, FindQuery q, String with, boolean option) {
         // an element is the unit a slide selects, so its matches are replaced together
         Object[] m = (Object[]) o;
-        run(q, with, ((Integer) m[0]).intValue(), (String) m[1]);
+        run(q, with, ((Integer) m[0]).intValue(), (String) m[1], m[1] == null);
     }
 
     @Override
     public int replaceAll(FindQuery q, String with, boolean option) {
-        return run(q, with, -1, null);
+        return run(q, with, -1, null, option);
     }
 
-    private int run(FindQuery q, String with, int onlySlide, String onlyId) {
+    // notes: replace in the speaker notes too; with onlyId null and a slide given, the notes alone
+    private int run(FindQuery q, String with, int onlySlide, String onlyId, boolean notes) {
         if (view.getTextEditor() != null) {
             view.endTextEdit();
         }
@@ -122,7 +165,10 @@ final class DeckFindTarget implements com.codenameone.office.ui.FindTarget {
                 Slide s = model.getSlide(si);
                 List<SlideElement> in = s.elements;
                 List<SlideElement> els = in;
-                if (onlyId == null) {
+                boolean notesOnly = onlySlide >= 0 && onlyId == null && notes;
+                if (notesOnly) {
+                    els = in;
+                } else if (onlyId == null) {
                     els = elements(in, q, with, count);
                 } else {
                     for (int i = 0; i < in.size(); i++) {
@@ -132,8 +178,15 @@ final class DeckFindTarget implements com.codenameone.office.ui.FindTarget {
                         }
                     }
                 }
-                if (els != s.elements) { // NOPMD CompareObjectsWithEquals - identity means unchanged
-                    model.setSlide(si, s.withElements(els));
+                Slide ns = els != s.elements ? s.withElements(els) : s; // NOPMD CompareObjectsWithEquals - identity means unchanged
+                if (notes && s.notes != null) {
+                    List<Block> nb = blocks(s.notes, q, with, count);
+                    if (nb != s.notes) { // NOPMD CompareObjectsWithEquals - identity means unchanged
+                        ns = ns.withNotes(nb);
+                    }
+                }
+                if (ns != s) { // NOPMD CompareObjectsWithEquals - identity means unchanged
+                    model.setSlide(si, ns);
                 }
             }
         } finally {
