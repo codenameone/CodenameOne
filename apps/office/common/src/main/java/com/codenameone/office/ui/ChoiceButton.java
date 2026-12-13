@@ -82,6 +82,21 @@ public final class ChoiceButton extends Container {
         });
     }
 
+    @Override
+    protected com.codename1.ui.geom.Dimension calcPreferredSize() {
+        // as wide for the widest choice as for the current one, so a column of pickers
+        // lines up and none of them changes width when a choice is made
+        com.codename1.ui.geom.Dimension d = super.calcPreferredSize();
+        com.codename1.ui.plaf.Style st = button.getStyle();
+        com.codename1.ui.Font f = st.getFont();
+        int now = f.stringWidth(button.getText());
+        int widest = now;
+        for (int i = 0; i < labels.length; i++) {
+            widest = Math.max(widest, f.stringWidth(labels[i]));
+        }
+        return new com.codename1.ui.geom.Dimension(d.getWidth() + widest - now, d.getHeight());
+    }
+
     /// Shows another choice as the current one.
     ///
     /// #### Parameters

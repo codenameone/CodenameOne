@@ -108,6 +108,8 @@ final class DeckInspector extends Container {
 
     private String pane;
     private String tab;
+    // the tab the controls on screen were built for
+    private String builtTab;
     // the tab asked for by name, kept until the selection offers it
     private String wantTab;
     private String shownKey;
@@ -428,6 +430,9 @@ final class DeckInspector extends Container {
             });
             tabStrip.add(b);
         }
+        // a rebuild of the tab being read keeps the place in it; another tab starts at its top
+        final int keepScroll = tab != null && tab.equals(builtTab) ? body.getScrollY() : 0;
+        builtTab = tab;
         body.removeAll();
         group = null;
         if (SLIDE.equals(tab)) {
@@ -449,6 +454,16 @@ final class DeckInspector extends Container {
         }
         revalidateAround();
         revalidate();
+        if (keepScroll > 0) {
+            // removeAll shrank the pane and laid the scroll back to the top: lay out the new
+            // controls now, then put the user back where they were
+            body.layoutContainer();
+            boolean smooth = body.isSmoothScrolling();
+            body.setSmoothScrolling(false);
+            body.scrollRectToVisible(0, keepScroll, Math.max(1, body.getWidth()),
+                    Math.max(1, body.getHeight()), body);
+            body.setSmoothScrolling(smooth);
+        }
     }
 
     // ---------------------------------------------------------------- controls
@@ -1621,8 +1636,9 @@ final class DeckInspector extends Container {
                 : shortText(e);
         boolean emphasis = Build.EMPHASIS.equals(b.kind);
         String kind = Build.EXIT.equals(b.kind) ? "Out" : emphasis ? "Action" : "In";
-        Label l = new Label((at + 1) + ". " + what + " - " + kind, "InspectorLabel");
+        Label l = new Label((at + 1) + ". " + what + " - " + kind, "BuildTitle");
         l.setName("build.title:" + at);
+        l.setEndsWith3Points(true);
         Container top = new Container(new BorderLayout());
         top.add(BorderLayout.CENTER, l);
         if (!emphasis) {
@@ -1646,8 +1662,8 @@ final class DeckInspector extends Container {
         TextField duration = drawerNumber("build.duration:" + at, "Duration (s)", b.duration, at,
                 false);
         Container times = new Container(new GridLayout(1, 2));
-        times.add(delay);
-        times.add(duration);
+        times.add(secondsCell(delay));
+        times.add(secondsCell(duration));
         Container bottom = new Container(new BorderLayout());
         bottom.add(BorderLayout.CENTER, start);
         bottom.add(BorderLayout.EAST, times);
@@ -1655,6 +1671,14 @@ final class DeckInspector extends Container {
         r.add(top);
         r.add(bottom);
         return r;
+    }
+
+    // a number the way the other panes show one: in its own bordered cell, with its unit
+    private static Container secondsCell(TextField f) {
+        Container cell = new Container(new BorderLayout(), "InspectorNumber");
+        cell.add(BorderLayout.CENTER, f);
+        cell.add(BorderLayout.EAST, new Label("s", "InspectorUnit"));
+        return cell;
     }
 
     private TextField drawerNumber(String name, final String label, int millis, final int at,

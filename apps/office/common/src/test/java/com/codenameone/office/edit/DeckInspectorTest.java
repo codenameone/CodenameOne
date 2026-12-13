@@ -365,6 +365,67 @@ public class DeckInspectorTest {
         shot("inspector-build-order");
     }
 
+    private ShapeElement addNamed(String name) {
+        PresentationModel m = ed.getModel();
+        ShapeElement box = new ShapeElement(m.newId('e'), name, "rect", 100, 100, 400, 120, 0, false,
+                false, null, null, null, null, null);
+        m.addElement(ed.getView().getSlideIndex(), box);
+        return box;
+    }
+
+    /// A slide with five builds of every kind and long names, to look at the Build Order drawer
+    /// in both appearances, and a scrolled inspector that keeps its place when a build changes.
+    @Test
+    public void theBuildOrderDrawerWithManyBuildsKeepsItsScrollAndReadsInBothModes() throws Exception {
+        open();
+        String[] names = {"Quarterly revenue headline", "A very long title that cannot possibly fit the inspector",
+            "Logo", "Customer quote with attribution and a long tail", "Roadmap"};
+        ShapeElement first = null;
+        for (int i = 0; i < names.length; i++) {
+            ShapeElement e = addNamed(names[i]);
+            first = first == null ? e : first;
+            Build b = Build.entrance(e.id, i % 2 == 0 ? Build.FADE : Build.FLY);
+            if (i == 3) {
+                b = new Build(e.id, Build.EXIT, Build.FADE, Build.AFTER_PREVIOUS, 500, 250, null);
+            } else if (i == 4) {
+                b = new Build(e.id, Build.EMPHASIS, Build.PULSE, Build.WITH_PREVIOUS, 500, 0, null);
+            }
+            ed.getModel().addBuild(0, b);
+        }
+        ed.getView().setSelection(first.id);
+        settle();
+        assertNull(set.run("view.animate", null));
+        settle();
+        com.codenameone.office.ui.ReorderList list =
+                (com.codenameone.office.ui.ReorderList) named("build.order");
+        assertNotNull(list);
+        Component body = named("inspector.body");
+        body.setSmoothScrolling(false);
+        reveal(named("build.delay:4"));
+        int scrolled = body.getScrollY();
+        assertTrue(scrolled > 0, "the drawer is below the fold of the pane, so the pane scrolls");
+        ((TextField) named("build.delay:2")).setText("0.5");
+        ((TextField) named("build.delay:2")).fireDoneEvent();
+        settle();
+        // a few pixels may go where the rebuilt rows are shorter, but never back to the top
+        assertTrue(Math.abs(scrolled - named("inspector.body").getScrollY()) < 20,
+                "changing a build rebuilds the pane without losing the user's place in it");
+        for (final boolean dark : new boolean[] {false, true}) {
+            Display.getInstance().callSeriallyAndWait(() -> {
+                com.codenameone.office.ui.Appearance.setMode(dark
+                        ? com.codenameone.office.ui.Appearance.DARK : com.codenameone.office.ui.Appearance.LIGHT);
+                form.revalidate();
+            });
+            settle();
+            ((com.codenameone.office.ui.ReorderList) named("build.order")).select(1);
+            settle();
+            reveal(named("build.delay:4"));
+            shot("drawer-" + (dark ? "dark" : "light"));
+        }
+        Display.getInstance().callSeriallyAndWait(() ->
+                com.codenameone.office.ui.Appearance.setMode(com.codenameone.office.ui.Appearance.LIGHT));
+    }
+
     @Test
     public void aPointerDragThroughTheGripReordersBuilds() throws Exception {
         open();

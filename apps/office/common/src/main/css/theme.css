@@ -1656,6 +1656,17 @@ InspectorLabel {
     margin: 0;
 }
 
+/* a build's name in the Build Order drawer: left aligned and cut with an ellipsis */
+BuildTitle {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    text-align: left;
+    padding: 1.2mm 1.5mm 1.2mm 1mm;
+    margin: 0;
+}
+
 InspectorSection {
     color: #1a1d23;
     background-color: transparent;
@@ -1744,6 +1755,10 @@ PopUpChevron {
 @media (prefers-color-scheme: dark) {
     InspectorLabel {
         color: #b4bac5;
+    }
+
+    BuildTitle {
+        color: #e8eaef;
     }
 
     InspectorSection {
