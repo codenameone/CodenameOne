@@ -132,6 +132,8 @@ final class SupportInboxScreen {
 
     private SupportInboxScreen(SupportInbox inbox) {
         this.inbox = inbox;
+        // decided once, when the inbox opens; rotating a tablet keeps the layout
+        // it opened with until the inbox is shown again
         Display d = Display.getInstance();
         wide = d.getDisplayWidth() >= d.convertToPixels(160);
     }
@@ -673,6 +675,8 @@ final class SupportInboxScreen {
         inbox.watch(null);
         binding = null;
         open = null;
+        chat = null;
+        chatForm = null;
         seenAt = 0;
         draftBox.remove();
         cannedBar.remove();
@@ -902,11 +906,16 @@ final class SupportInboxScreen {
     }
 
     private SuccessCallback<Throwable> failed(final String text) {
+        // the agent may have moved to another conversation by the time the
+        // send fails; the text goes back only into the composer it came from
+        final InboxView from = chat;
+        final Conversation to = open;
         return new SuccessCallback<Throwable>() {
             @Override
             public void onSucess(Throwable err) {
                 ToastBar.showErrorMessage("Not sent: " + err.getMessage());
-                if (chat != null && chat.getInput().getText().length() == 0) {
+                if (chat != null && chat == from && open == to // NOPMD CompareObjectsWithEquals
+                        && chat.getInput().getText().length() == 0) {
                     chat.getInput().setText(text);
                 }
             }
@@ -1000,8 +1009,10 @@ final class SupportInboxScreen {
         b.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
-                chat.getInput().setText(value);
-                updateCanned(value);
+                if (chat != null) {
+                    chat.getInput().setText(value);
+                    updateCanned(value);
+                }
             }
         });
         return b;
@@ -1023,7 +1034,9 @@ final class SupportInboxScreen {
                 @Override
                 public void actionPerformed(ActionEvent evt) {
                     sh.back();
-                    chat.getInput().setText(e.getValue());
+                    if (chat != null) {
+                        chat.getInput().setText(e.getValue());
+                    }
                 }
             });
             Button del = iconButton(FontImage.MATERIAL_DELETE_OUTLINE, MUTED, "Delete", new ActionListener() {
@@ -1079,7 +1092,9 @@ final class SupportInboxScreen {
                 }
                 String question = q.getText().trim();
                 sh.back();
-                chat.getInput().clear();
+                if (chat != null) {
+                    chat.getInput().clear();
+                }
                 report(inbox.sendChoices(c, question.length() == 0 ? "Choose an option:" : question, opts), null);
             }
         });
@@ -1250,6 +1265,12 @@ final class SupportInboxScreen {
                 @Override
                 public void run() {
                     report(inbox.close(c), "Resolved");
+                    if (wide) {
+                        // a resolved conversation leaves the pane, as it leaves the Open view
+                        closeConversation();
+                        emptyConversation();
+                        listForm.revalidate();
+                    }
                 }
             }));
         }
