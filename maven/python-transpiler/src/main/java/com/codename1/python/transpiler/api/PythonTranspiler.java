@@ -335,10 +335,12 @@ public final class PythonTranspiler {
         }
         String interop = null;
         Set<String> javaAnswered = new HashSet<String>();
+        Set<String> calledFromJava = new HashSet<String>();
         if (com.codename1.python.transpiler.codegen.JavaInteropGenerator.usesJava(trees.values())) {
             try (com.codename1.python.transpiler.codegen.ClassPathReader cp =
                     new com.codename1.python.transpiler.codegen.ClassPathReader(classPath)) {
-                interop = com.codename1.python.transpiler.codegen.JavaInteropGenerator.generate(trees, cp, PACKAGE, javaAnswered);
+                interop = com.codename1.python.transpiler.codegen.JavaInteropGenerator.generate(trees, cp, PACKAGE, javaAnswered,
+                        calledFromJava);
             } catch (IOException e) {
                 throw new IllegalStateException("cannot read the class path: " + e.getMessage(), e);
             }
@@ -426,6 +428,11 @@ public final class PythonTranspiler {
         // a time (see Liveness), and nothing downstream sees it.
         Set<String> dead = new HashSet<String>();
         Set<String> runtimeNames = runtimeNames(classPath, nativeModules);
+        if (runtimeNames != null) {
+            // A Python override of a Java method is called by the generated
+            // peer, by name, like the runtime's own lookups.
+            runtimeNames.addAll(calledFromJava);
+        }
         truncateDoomed(trees, nativeModules, runtimeNames);
         // Library mode (no main module): the application's own modules are
         // the roots, each kept whole, and what they import is pruned as it is

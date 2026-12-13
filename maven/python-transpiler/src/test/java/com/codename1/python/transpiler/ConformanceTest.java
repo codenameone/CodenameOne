@@ -165,8 +165,10 @@ class ConformanceTest {
         String backend = stem.startsWith("pil_") || stem.startsWith("cli_")
                 ? location(com.codename1.backend.image.RasterImage.class) : null;
         // A pilclient_ program is built as a client app is (no backend), so
-        // PIL runs on PyImageNative over a headless Display.
-        boolean client = stem.startsWith("pilclient_");
+        // PIL runs on PyImageNative over a headless Display; a uiclient_
+        // program gets the same Display, without the JDK image codecs.
+        boolean pilClient = stem.startsWith("pilclient_");
+        boolean client = pilClient || stem.startsWith("uiclient_");
         List<File> classPath = new ArrayList<File>();
         classPath.add(new File(core));
         // The runtime too, as an application has it: the build then leaves
@@ -318,8 +320,10 @@ class ConformanceTest {
                     Class<?> hi =loader.loadClass("com.codename1.compat.testing.HeadlessImplementation");
                     hi.getField("pixelImages").setBoolean(null, true);
                     hi.getField("rasterImages").setBoolean(null, true);
-                    hi.getField("imageIO").set(null, loader.loadClass("pilclienttest.JdkImageIO")
-                            .getConstructor().newInstance());
+                    if (pilClient) {
+                        hi.getField("imageIO").set(null, loader.loadClass("pilclienttest.JdkImageIO")
+                                .getConstructor().newInstance());
+                    }
                     hi.getMethod("install").invoke(null);
                 }
                 if (http) {

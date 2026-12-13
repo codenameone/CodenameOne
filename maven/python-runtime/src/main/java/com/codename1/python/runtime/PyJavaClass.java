@@ -62,6 +62,13 @@ public final class PyJavaClass extends PyObject {
         return bridge.className(id);
     }
 
+    /// The class itself, where Java takes a `Class`: `RestClients.create(Api, url)`.
+    @Override
+    public Object toJava() {
+        Object c = bridge.classObject(id);
+        return c == null ? this : c;
+    }
+
     @Override
     public String repr() {
         return "<java class '" + name() + "'>";

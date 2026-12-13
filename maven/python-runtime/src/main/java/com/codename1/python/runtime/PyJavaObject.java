@@ -110,6 +110,10 @@ public final class PyJavaObject extends PyObject {
 
     @Override
     public int len() {
+        int n = JavaArrays.length(value);
+        if (n >= 0) {
+            return n;
+        }
         if (value instanceof java.util.Collection) {
             return ((java.util.Collection) value).size();
         }
@@ -139,6 +143,8 @@ public final class PyJavaObject extends PyObject {
             it = ((java.util.Map) value).keySet().iterator();
         } else if (value instanceof java.util.Iterator) {
             it = (java.util.Iterator) value;
+        } else if (JavaArrays.length(value) >= 0) {
+            return new PyJavaIter(new ArraySource(value));
         } else {
             return super.iter();
         }
@@ -159,8 +165,53 @@ public final class PyJavaObject extends PyObject {
         }
     }
 
+    /// Python iteration over a Java array.
+    private static final class ArraySource implements PyJavaIter.Source {
+        private final Object array;
+        private int next;
+
+        ArraySource(Object array) {
+            this.array = array;
+        }
+
+        @Override
+        public Object next() {
+            return next < JavaArrays.length(array) ? JavaArrays.get(array, next++) : null;
+        }
+    }
+
+    @Override
+    public void setItem(Object key, Object v) {
+        int n = JavaArrays.length(value);
+        if (n >= 0) {
+            JavaArrays.set(value, JavaArrays.index(key, n), v);
+            return;
+        }
+        if (value instanceof java.util.List && Py.isInt(key)) {
+            java.util.List l = (java.util.List) value;
+            long i = Py.asLong(key);
+            if (i < 0) {
+                i += l.size();
+            }
+            if (i < 0 || i >= l.size()) {
+                throw Py.error(Py.INDEX_ERROR, "list assignment index out of range");
+            }
+            l.set((int) i, JavaBridge.toJava(v));
+            return;
+        }
+        if (value instanceof java.util.Map) {
+            ((java.util.Map) value).put(JavaBridge.toJava(key), JavaBridge.toJava(v));
+            return;
+        }
+        super.setItem(key, v);
+    }
+
     @Override
     public Object getItem(Object key) {
+        int n = JavaArrays.length(value);
+        if (n >= 0) {
+            return JavaArrays.get(value, JavaArrays.index(key, n));
+        }
         if (value instanceof java.util.List && Py.isInt(key)) {
             java.util.List l = (java.util.List) value;
             long i = Py.asLong(key);

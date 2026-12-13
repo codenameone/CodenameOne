@@ -27,6 +27,7 @@ import com.codename1.python.transpiler.api.PythonSyntaxError;
 import com.codename1.python.transpiler.ast.Node;
 import com.codename1.python.transpiler.codegen.ClassPathReader.ClassInfo;
 import com.codename1.python.transpiler.codegen.ClassPathReader.Member;
+import com.codename1.python.transpiler.parser.Parser;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -73,6 +74,18 @@ public final class JavaInteropGenerator {
     /// Array types a Python list or tuple is converted to, by helper id.
     private final Map<String, Integer> arrays = new LinkedHashMap<String, Integer>();
     private final StringBuilder adapterCode = new StringBuilder(); // NOPMD AvoidStringBufferField - the generator's output
+    /// Java classes a Python class extends, to the number of the peer class
+    /// generated for each (see the runtime's PyPeer).
+    private final Map<String, Integer> peers = new LinkedHashMap<String, Integer>();
+    /// Every method name a Python class of the program defines: the methods
+    /// a peer overrides are those of its base among these.
+    private final Set<String> pyMethods = new HashSet<String>();
+    /// The names the generated peers call on their Python objects: nothing
+    /// in the Python program may call them, so dead-code removal keeps them.
+    private final Set<String> calledFromJava = new HashSet<String>();
+    /// Set while the constructors of a peer are emitted: the argument that
+    /// passes the Python object to each.
+    private String peerSelf;
 
     private JavaInteropGenerator(ClassPathReader cp) {
         this.cp = cp;
@@ -109,14 +122,24 @@ public final class JavaInteropGenerator {
     /// As [#generate], adding to `answered` every attribute name a Java
     /// object of the program answers: a method or field of a class in the
     /// universe that the Python code names. Only those names can reach
-    /// something other than the program's own methods -- a Python class
-    /// cannot extend a Java one, so Java calls back into Python only
-    /// through a callable it was handed.
+    /// something other than the program's own methods. Java calls back into
+    /// Python through a callable it was handed, or through the generated
+    /// peer of a Python class extending a Java one, which looks the
+    /// overriding method up on that class itself.
     public static String generate(Map<String, Node.Module> trees, ClassPathReader cp, String pkg,
             Set<String> answered) {
+        return generate(trees, cp, pkg, answered, new HashSet<String>());
+    }
+
+    /// As [#generate(Map, ClassPathReader, String, Set)], adding to
+    /// `calledFromJava` the method names the generated peers call on Python
+    /// objects (the overrides of a Python class extending a Java one).
+    public static String generate(Map<String, Node.Module> trees, ClassPathReader cp, String pkg,
+            Set<String> answered, Set<String> calledFromJava) {
         JavaInteropGenerator g = new JavaInteropGenerator(cp);
         g.collect(trees);
         g.close();
+        calledFromJava.addAll(g.calledFromJava);
         for (String c : g.universe) {
             for (Member m : g.visibleMethods(c)) {
                 if (g.names.contains(m.name)) {
@@ -236,16 +259,201 @@ public final class JavaInteropGenerator {
         for (Map.Entry<String, Node.Module> e : trees.entrySet()) {
             for (Node n : all(e.getValue())) {
                 if (n instanceof Node.ClassDef) {
-                    for (Node.Expr b : ((Node.ClassDef) n).bases) {
-                        if (b instanceof Node.Name && javaName(((Node.Name) b).id)) {
-                            throw new PythonSyntaxError(e.getKey(), n.line, 0, "a Python class cannot extend the "
-                                    + "Java class " + ((Node.Name) b).id + "; wrap it, or pass a function where "
-                                    + "the Java API takes an interface");
+                    for (Node.Stmt st : ((Node.ClassDef) n).body) {
+                        if (st instanceof Node.FunctionDef) {
+                            pyMethods.add(((Node.FunctionDef) st).name);
                         }
                     }
                 }
             }
         }
+        for (Map.Entry<String, Node.Module> e : trees.entrySet()) {
+            Set<String> bases = new LinkedHashSet<String>();
+            for (Node n : all(e.getValue())) {
+                if (n instanceof Node.ClassDef) {
+                    List<Node.Expr> bs = ((Node.ClassDef) n).bases;
+                    for (int i = 0; i < bs.size(); i++) {
+                        Node.Expr b = bs.get(i);
+                        if (b instanceof Node.Name && javaName(((Node.Name) b).id)) {
+                            String internal = javaInternal(((Node.Name) b).id);
+                            String why = unextendable(internal);
+                            if (why != null) {
+                                throw new PythonSyntaxError(e.getKey(), n.line, 0, "a Python class cannot extend the "
+                                        + "Java class " + ((Node.Name) b).id + ": " + why);
+                            }
+                            Integer id = peers.get(internal);
+                            if (id == null) {
+                                id = peers.size();
+                                peers.put(internal, id);
+                            }
+                            Node.Name stub = new Node.Name(PEER + id);
+                            stub.line = b.line;
+                            bs.set(i, stub);
+                            bases.add(internal);
+                        }
+                    }
+                }
+            }
+            if (!bases.isEmpty()) {
+                addPeerStubs(e.getKey(), e.getValue(), bases);
+            }
+        }
+        if (!peers.isEmpty()) {
+            // _cn1peer reaches the runtime through the bridge like any import.
+            String jb = "com/codename1/python/runtime/JavaBridge";
+            if (!imported.containsKey(jb)) {
+                imported.put(jb, imported.size());
+            }
+            modules.computeIfAbsent("java.com.codename1.python.runtime", k -> new TreeMap<String, String>())
+                    .put("JavaBridge", jb);
+            names.add("newPeer");
+            names.add("peerAttr");
+            names.add("superAttr");
+        }
+    }
+
+    /// The prefix of the Python class standing between a Python class and the
+    /// Java class it extends.
+    private static final String PEER = "_cn1_peer";
+
+    /// Why Java class `internal` cannot be a Python class's base, or null.
+    private String unextendable(String internal) {
+        ClassInfo c = cp.find(internal);
+        if (c == null) {
+            return "it is not on the class path";
+        }
+        if ((c.access & 0x10) != 0) {
+            return "it is final";
+        }
+        if (!c.is(ClassPathReader.INTERFACE) && ctorsOf(internal).isEmpty()) {
+            return "it has no public or protected constructor";
+        }
+        return null;
+    }
+
+    private String javaInternal(String id) {
+        for (Map<String, String> m : modules.values()) {
+            String v = m.get(id);
+            if (v != null) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+    /// The constructors a subclass of `c` in another package can call.
+    private List<Member> ctorsOf(String c) {
+        List<Member> r = new ArrayList<Member>();
+        ClassInfo i = cp.find(c);
+        if (i != null) {
+            for (Member m : i.methods) {
+                if ("<init>".equals(m.name) && (m.access & 0x5) != 0 && !m.is(ClassPathReader.SYNTHETIC)) {
+                    r.add(m);
+                }
+            }
+        }
+        return r;
+    }
+
+    /// The methods the peer of `base` overrides: every method a subclass in
+    /// another package can override whose name a Python class defines, and
+    /// every abstract method nothing in the hierarchy implements. Most
+    /// derived first; one per name and parameter list.
+    private List<Member> peerMethods(String base) {
+        Map<String, Member> found = new LinkedHashMap<String, Member>();
+        Set<String> concrete = new HashSet<String>();
+        List<String> work = new ArrayList<String>();
+        Set<String> done = new HashSet<String>();
+        // Classes before interfaces: an interface's abstract method is
+        // implemented by any class method of the same signature.
+        List<String> ifaces = new ArrayList<String>();
+        for (String cur = base; cur != null;) {
+            ClassInfo i = cp.find(cur);
+            if (i == null) {
+                break;
+            }
+            if (i.is(ClassPathReader.INTERFACE)) {
+                ifaces.add(cur);
+                break;
+            }
+            work.add(cur);
+            ifaces.addAll(i.interfaces);
+            cur = i.superName;
+        }
+        if (!work.contains("java/lang/Object")) {
+            // An interface's peer extends Object too, whose public methods
+            // implement what an interface redeclares (Comparator.equals).
+            work.add("java/lang/Object");
+        }
+        for (int k = 0; k < ifaces.size(); k++) { //NOPMD ForLoopCanBeForeach - the list grows while walked
+            ClassInfo i = cp.find(ifaces.get(k));
+            if (i != null && done.add(ifaces.get(k))) {
+                work.add(ifaces.get(k));
+                ifaces.addAll(i.interfaces);
+            }
+        }
+        for (String cur : work) {
+            ClassInfo i = cp.find(cur);
+            boolean iface = i.is(ClassPathReader.INTERFACE);
+            for (Member m : i.methods) {
+                if (m.name.startsWith("<") || m.is(ClassPathReader.STATIC) || m.is(ClassPathReader.SYNTHETIC)
+                        || m.is(ClassPathReader.BRIDGE) || (m.access & 0x2) != 0) {
+                    continue;
+                }
+                String key = m.name + m.desc.substring(0, m.desc.indexOf(')') + 1);
+                boolean abs = m.is(ClassPathReader.ABSTRACT);
+                if (found.containsKey(key) || concrete.contains(key)) {
+                    continue;
+                }
+                // Object's protected clone and finalize stay Java's.
+                boolean visible = iface || (m.access & 0x1) != 0
+                        || (m.access & 0x4) != 0 && !"java/lang/Object".equals(cur);
+                boolean fin = (m.access & 0x10) != 0;
+                if (abs && visible || !abs && visible && !fin && pyMethods.contains(m.name)) {
+                    found.put(key, m);
+                    calledFromJava.add(m.name);
+                } else if (!abs) {
+                    concrete.add(key);
+                }
+            }
+        }
+        return new ArrayList<Member>(found.values());
+    }
+
+    /// Puts before module `tree`'s first class the Python class standing for
+    /// each Java base it extends: `class _cn1_peerN(JavaPeer)` with the base's
+    /// number, and a method per overridden name that runs the Java
+    /// superclass's, which is what `super().name(...)` in the Python class
+    /// reaches.
+    private void addPeerStubs(String path, Node.Module tree, Set<String> bases) {
+        StringBuilder src = new StringBuilder("from _cn1peer import JavaPeer as _cn1_JavaPeer, java_super as _cn1_java_super\n");
+        for (String b : bases) {
+            int id = peers.get(b);
+            src.append("class ").append(PEER).append(id).append("(_cn1_JavaPeer):\n");
+            src.append("    _cn1_base = ").append(id).append('\n');
+            Set<String> seen = new TreeSet<String>();
+            for (Member m : peerMethods(b)) {
+                if (!m.is(ClassPathReader.ABSTRACT) && seen.add(m.name) && !m.name.startsWith("__")) {
+                    names.add(m.name);
+                    String py = m.name;
+                    src.append("    def ").append(py).append("(self, *args):\n");
+                    src.append("        return _cn1_java_super(self, ").append(q(m.name)).append(")(*args)\n");
+                }
+            }
+        }
+        Node.Module stubs = Parser.parse(src.toString(), path);
+        int at = 0;
+        List<Node.Stmt> body = tree.body;
+        while (at < body.size() && (body.get(at) instanceof Node.ImportFrom
+                && "__future__".equals(((Node.ImportFrom) body.get(at)).module)
+                || at == 0 && body.get(at) instanceof Node.ExprStmt
+                && ((Node.ExprStmt) body.get(at)).value instanceof Node.Constant)) {
+            at++;
+        }
+        for (Node.Stmt st : stubs.body) {
+            st.line = body.isEmpty() ? 1 : body.get(Math.min(at, body.size() - 1)).line;
+        }
+        body.addAll(at, stubs.body);
     }
 
     private boolean javaName(String id) {
@@ -780,7 +988,37 @@ public final class JavaInteropGenerator {
         }
         String ret = ctor ? "L;" : returnType(m.desc);
         String invocation = ctor ? "new " + recv + "(" + call + ")" : recv + "." + name + "(" + call + ")";
-        if ("V".equals(ret)) {
+        if (ctor && peerSelf != null) {
+            String all = call.length() == 0 ? peerSelf : peerSelf + ", " + call;
+            sb.append(in).append("return new ").append(RT).append("PyJavaObject(new ").append(recv).append('(')
+                    .append(all).append("));\n");
+        } else if (!ctor && blocking(name, recv)) {
+            // The arguments are converted while this thread still holds the
+            // GIL; only the Java call itself runs without it.
+            StringBuilder hoisted = new StringBuilder();
+            StringBuilder plain = new StringBuilder();
+            int k = 0;
+            for (String piece : splitArgs(call.toString())) {
+                sb.append(in).append("final Object b").append(k).append(" = ").append(piece).append(";\n");
+                hoisted.append(k > 0 ? ", " : "").append("(").append(typeOfArg(ps, k, spread, fixed)).append(") b")
+                        .append(k);
+                k++;
+            }
+            plain.append(recv).append('.').append(name).append('(').append(hoisted).append(')');
+            sb.append(in).append("int gil = ").append(RT).append("Gil.release();\n");
+            if ("V".equals(ret)) {
+                sb.append(in).append("try {\n").append(in).append("    ").append(plain).append(";\n");
+                sb.append(in).append("} finally {\n").append(in).append("    ").append(RT).append("Gil.restore(gil);\n")
+                        .append(in).append("}\n");
+                sb.append(in).append("return ").append(RT).append("Py.NONE;\n");
+            } else {
+                sb.append(in).append(javaType(ret)).append(" r;\n");
+                sb.append(in).append("try {\n").append(in).append("    r = ").append(plain).append(";\n");
+                sb.append(in).append("} finally {\n").append(in).append("    ").append(RT).append("Gil.restore(gil);\n")
+                        .append(in).append("}\n");
+                sb.append(in).append("return ").append(toPy(ret, "r")).append(";\n");
+            }
+        } else if ("V".equals(ret)) {
             sb.append(in).append(invocation).append(";\n");
             sb.append(in).append("return ").append(RT).append("Py.NONE;\n");
         } else {
@@ -790,6 +1028,158 @@ public final class JavaInteropGenerator {
             sb.append(ind).append("    }\n");
         }
         sb.append(ind).append("}\n");
+    }
+
+    /// One Java subclass per Java class a Python class extends, and
+    /// `createPeer`, which makes one for a Python object.
+    private void emitPeers(StringBuilder body) {
+        if (peers.isEmpty()) {
+            return;
+        }
+        List<String[]> cases = new ArrayList<String[]>();
+        for (Map.Entry<String, Integer> e : peers.entrySet()) {
+            String base = e.getKey();
+            int id = e.getValue();
+            String cls = "Peer" + id;
+            boolean iface = cp.find(base).is(ClassPathReader.INTERFACE);
+            String bt = javaType("L" + base + ";");
+            body.append("    static final class ").append(cls).append(iface ? " implements " : " extends ").append(bt)
+                    .append(iface ? ", " : " implements ").append(RT).append("PyPeer {\n");
+            body.append("        private final Object py;\n        private String sup;\n\n");
+            List<Member> ctors = iface ? new ArrayList<Member>() : ctorsOf(base);
+            if (iface) {
+                body.append("        ").append(cls).append("(Object py) {\n            this.py = py;\n        }\n\n");
+            }
+            for (Member c : ctors) {
+                List<String> ps = params(c.desc);
+                body.append("        ").append(cls).append("(Object py");
+                StringBuilder args = new StringBuilder();
+                for (int i = 0; i < ps.size(); i++) {
+                    body.append(", ").append(javaType(ps.get(i))).append(" a").append(i);
+                    args.append(i > 0 ? ", " : "").append('a').append(i);
+                }
+                body.append(") {\n            super(").append(args).append(");\n            this.py = py;\n        }\n\n");
+            }
+            body.append("        @Override\n        public Object cn1Python() {\n            return py;\n        }\n\n");
+            body.append("        @Override\n        public void cn1Super(String name) {\n            sup = name;\n        }\n\n");
+            for (Member m : peerMethods(base)) {
+                emitOverride(body, m, iface, base);
+            }
+            body.append("    }\n\n");
+            body.append("    private static Object peer").append(id).append("(Object self, Object[] args) {\n");
+            if (iface) {
+                body.append("        if (args.length == 0) {\n            return new ").append(RT).append("PyJavaObject(new ")
+                        .append(cls).append("(self));\n        }\n");
+            } else {
+                peerSelf = "self";
+                tryOpen(body);
+                overloads(body, ctors, cls, null, "            ", true);
+                tryClose(body);
+                peerSelf = null;
+            }
+            body.append("        throw ").append(JB).append(".noOverload(").append(q(simple(base)))
+                    .append(", \"__init__\", args, ").append(q(signatures(ctors, simple(base)))).append(");\n    }\n\n");
+            cases.add(new String[] {String.valueOf(id), "return peer" + id + "(self, args);"});
+        }
+        dispatch(body, "@Override\n    public Object createPeer(int base, Object self, Object[] args)", "base",
+                "base, self, args", cases, "null");
+    }
+
+    /// The override of `m` in a peer: the Python method of the same name when
+    /// the Python class defines one, else the Java superclass's.
+    private void emitOverride(StringBuilder body, Member m, boolean iface, String base) {
+        List<String> ps = params(m.desc);
+        String ret = returnType(m.desc);
+        boolean abs = m.is(ClassPathReader.ABSTRACT);
+        String mod = iface || (m.access & 0x1) != 0 ? "public" : "protected";
+        body.append("        @Override\n        ").append(mod).append(' ').append(javaType(ret)).append(' ')
+                .append(m.name).append('(');
+        StringBuilder args = new StringBuilder();
+        StringBuilder pyArgs = new StringBuilder();
+        for (int i = 0; i < ps.size(); i++) {
+            body.append(i > 0 ? ", " : "").append(javaType(ps.get(i))).append(" p").append(i);
+            args.append(i > 0 ? ", " : "").append('p').append(i);
+            pyArgs.append(i > 0 ? ", " : "").append(toPy(ps.get(i), "p" + i));
+        }
+        body.append(") {\n");
+        body.append("            boolean s = ").append(q(m.name)).append(".equals(sup);\n");
+        body.append("            sup = null;\n");
+        body.append("            Object f = s || py == null ? null : ").append(JB).append(".peerMethod(py, ")
+                .append(q(m.name)).append(");\n");
+        body.append("            if (f == null) {\n");
+        boolean callSuper = !abs && !(iface && m.is(ClassPathReader.ABSTRACT));
+        if (!callSuper) {
+            body.append("                throw ").append(RT).append("Py.error(").append(RT).append("Py.NOT_IMPLEMENTED_ERROR, ")
+                    .append(q(m.name + " is abstract and the Python class does not define it")).append(");\n");
+        } else {
+            String sup = (iface ? javaType("L" + base + ";") + ".super." : "super.") + m.name + "(" + args + ")";
+            body.append("                try {\n");
+            body.append("                    ").append("V".equals(ret) ? sup + ";\n                    return;\n" : "return " + sup + ";\n");
+            body.append("                } catch (RuntimeException e) {\n                    throw e;\n");
+            body.append("                } catch (Exception e) {\n                    throw ").append(JB)
+                    .append(".javaError(e);\n                }\n");
+        }
+        body.append("            }\n");
+        String call = JB + ".callPy(f, new Object[] {" + pyArgs + "})";
+        if ("V".equals(ret)) {
+            body.append("            ").append(call).append(";\n");
+        } else {
+            body.append("            Object r = ").append(call).append(";\n");
+            body.append("            return ").append(fromPy(ret, "r")).append(";\n");
+        }
+        body.append("        }\n\n");
+    }
+
+    /// Java methods that wait for another thread, which may need to run
+    /// Python meanwhile: `Thread.join`, `Display.invokeAndBlock` (its body
+    /// runs on a thread of its own), `NetworkManager.addToQueueAndWait`
+    /// (a response listener runs on the network thread), the
+    /// `java.util.concurrent` waits. The bridge releases the GIL for the call,
+    /// as `time.sleep` and Python's locks do; holding it, the waiting thread
+    /// and the one it waits for deadlock. Names alone decide it, so a
+    /// method of one of these names elsewhere merely gives the lock up for
+    /// the call -- correct, and cheap next to a wait.
+    private static final Set<String> BLOCKING = new HashSet<String>(java.util.Arrays.asList(
+            "join", "sleep", "wait", "await", "invokeAndBlock", "callSeriallyAndWait", "addToQueueAndWait",
+            "take", "acquire", "lockInterruptibly", "invokeAll", "invokeAny", "awaitTermination"));
+
+    private static boolean blocking(String name, String recv) {
+        return BLOCKING.contains(name) || "get".equals(name) && recv.contains("java.util.concurrent.");
+    }
+
+    /// The top-level comma-separated pieces of an argument list.
+    private static List<String> splitArgs(String call) {
+        List<String> r = new ArrayList<String>();
+        int depth = 0;
+        boolean str = false;
+        int start = 0;
+        for (int i = 0; i < call.length(); i++) {
+            char c = call.charAt(i);
+            if (str) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == '"') {
+                    str = false;
+                }
+            } else if (c == '"') {
+                str = true;
+            } else if (c == '(' || c == '[' || c == '{') {
+                depth++;
+            } else if (c == ')' || c == ']' || c == '}') {
+                depth--;
+            } else if (c == ',' && depth == 0) {
+                r.add(call.substring(start, i).trim());
+                start = i + 1;
+            }
+        }
+        if (call.trim().length() > 0) {
+            r.add(call.substring(start).trim());
+        }
+        return r;
+    }
+
+    private String typeOfArg(List<String> ps, int k, boolean spread, int fixed) {
+        return javaType(ps.get(spread && k >= fixed ? ps.size() - 1 : k));
     }
 
     private static String signatures(List<Member> ms, String name) {
@@ -880,6 +1270,8 @@ public final class JavaInteropGenerator {
             body.append("        throw ").append(JB).append(".noOverload(").append(q(simple(c))).append(", \"__init__\", args, ")
                     .append(q(signatures(ctors, simple(c)))).append(");\n    }\n\n");
         }
+
+        emitPeers(body);
 
         // statics
         Map<Integer, Map<String, List<Member>>> staticMethods = new TreeMap<Integer, Map<String, List<Member>>>();
@@ -1023,6 +1415,14 @@ public final class JavaInteropGenerator {
                     "return value instanceof " + javaType("L" + c + ";") + ";"});
         }
         dispatch(body, "@Override\n    public boolean isInstance(int cls, Object value)", "cls", "cls, value", instanceCases, "false");
+        List<String[]> classCases = new ArrayList<String[]>();
+        for (String c : ids) {
+            classCases.add(new String[] {String.valueOf(imported.get(c)),
+                    "return " + javaType("L" + c + ";") + ".class;"});
+        }
+        // An imported class passed where Java takes a Class
+        // (RestClients.create(AccountApi, url)).
+        dispatch(body, "@Override\n    public Class<?> classObject(int cls)", "cls", "cls", classCases, "null");
         body.append("    @Override\n    public String className(int cls) {\n        return NAMES[cls];\n    }\n\n");
 
         StringBuilder sb = new StringBuilder();

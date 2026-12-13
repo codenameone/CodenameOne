@@ -171,6 +171,29 @@ A Java member whose name is a Python keyword takes a trailing underscore, as
 PEP 8 suggests: `Promise.except` is `promise.except_(handler)`, and
 `Optional.or` is `opt.or_(supplier)`.
 
+[[python-extending-java-classes]]
+==== Extending Java classes
+
+A Python class can extend a Java class or implement a Java interface. Java
+code then sees an object of that class, so it can be added to a form,
+painted, sorted or run on a thread, and every method the Python class
+defines overrides the Java method of the same name -- protected ones such
+as `calcPreferredSize` included. `super()` reaches the Java superclass, and
+attributes the Python class doesn't define are the Java object's:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/custom_component.py[tag=python-interop-python-subclass,indent=0]
+----
+
+The Java object is a subclass the build generates for each Java class your
+Python classes extend; the instance you hold in Python and the one Java code
+holds are the same value on each side, so `form.getComponentAt(0) is meter`
+is true. Two limits remain: a Python class extends at most one Java class,
+which must be public with a public or protected constructor, and a Java
+constructor that calls an overridden method runs the Java version, because
+the Python object is not attached until that constructor returns.
+
 To call into Python from Java, import the module through the runtime and call
 its attributes. The build generates
 `com.codename1.generated.python.PythonModules`, which registers every
@@ -453,7 +476,10 @@ the pure Python version runs instead.
 CPython, one global interpreter lock serializes Python code: it's released
 while a thread sleeps, waits on a lock, a queue or a future, or waits for a
 network response, so threads help with blocking work and not with
-computation. `ProcessPoolExecutor` is accepted and runs its tasks on threads.
+computation. A Java call that waits for another thread -- `Thread.join`,
+`Display.invokeAndBlock`, `NetworkManager.addToQueueAndWait`, the
+`java.util.concurrent` waits -- releases it too, so the thread it waits for
+can run Python. `ProcessPoolExecutor` is accepted and runs its tasks on threads.
 
 Codename One's user interface belongs to its event dispatch thread. Python
 code started by the application runs on that thread, so update components

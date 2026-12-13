@@ -304,6 +304,8 @@ _autocommit
 _children
 _clear
 _closed
+_cn1_base
+_cn1_peer
 _cn1aes
 _cn1binascii
 _cn1bisect
