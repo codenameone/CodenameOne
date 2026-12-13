@@ -66,6 +66,11 @@ def attributes(lang_id):
     return args
 
 
+def render_command(lang_id):
+    """The asciidoctor command line that renders this language's edition."""
+    return [str(ROOT / "scripts/developer-guide/render-guide.sh"), lang_id, "asciidoctor"]
+
+
 def main(argv):
     if argv[:1] == ["ids"]:
         print("\n".join(ids()))

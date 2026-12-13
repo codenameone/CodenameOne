@@ -463,7 +463,11 @@ def render(root: Path) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "guide.html"
         result = subprocess.run(
-            ["asciidoctor", "--require", "rouge", "-o", str(out), str(root)],
+            # The source edition, through the guide's extension (it holds
+            # every chapter any edition has; without the extension an
+            # [only=...] block's sections would not be sections).
+            guide_languages.render_command(guide_languages.ids()[0])
+            + ["--require", "rouge", "-o", str(out), str(root)],
             capture_output=True,
             text=True,
         )
