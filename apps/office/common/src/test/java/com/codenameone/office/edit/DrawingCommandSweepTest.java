@@ -114,7 +114,7 @@ public class DrawingCommandSweepTest {
 
     /// What a command needs first so that running it can show.
     private static void prepare(Fixture x, String id) {
-        if ("art.select".equals(id)) {
+        if ("art.select".equals(id) || "art.brush".equals(id)) {
             x.art.setTool(ArtEditor.TOOL_PAN);
         } else if ("edit.undo".equals(id)) {
             x.set.run("art.duplicate", null);

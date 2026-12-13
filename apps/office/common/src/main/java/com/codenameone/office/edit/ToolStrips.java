@@ -564,7 +564,7 @@ public final class ToolStrips {
     private static final String[] DRAW_LEADING = {"menu:" + DrawingCommands.VIEW,
         "pick:Zoom:art.zoomIn|art.zoomOut"};
     private static final String[] DRAWING_ESSENTIALS = {
-        "art.select", "art.rectangle", "art.ellipse", "art.line", "art.pen", "art.text", "art.insertImage", null,
+        "art.select", "art.brush", "art.rectangle", "art.ellipse", "art.line", "art.pen", "art.text", "art.insertImage", null,
         "art.fillColor", "art.strokeColor", null, "art.front", "art.back"};
 
     private Component drawingBar(final ArtEditor art, Runnable undo, Runnable redo) {

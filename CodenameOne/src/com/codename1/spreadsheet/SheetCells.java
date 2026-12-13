@@ -181,6 +181,27 @@ final class SheetCells {
         }
     }
 
+    // Grey or black text on a cell with no fill, as a spreadsheet saved with an explicit black
+    // default font has on every cell, turns into the theme's own text colour when it would barely
+    // show on the theme's background: black on a dark sheet reads as the theme's light text, as
+    // Numbers shows it. A colour with a hue (a link's blue, a red total) is the author's and kept.
+    static int legibleOnTheme(int color, int background) {
+        if (color < 0) {
+            return color;
+        }
+        int r = (color >> 16) & 0xff;
+        int g = (color >> 8) & 0xff;
+        int b = color & 0xff;
+        int max = Math.max(r, Math.max(g, b));
+        int min = Math.min(r, Math.min(g, b));
+        if (max - min > 40) {
+            return color;
+        }
+        int luma = r * 299 + g * 587 + b * 114;
+        int bg = ((background >> 16) & 0xff) * 299 + ((background >> 8) & 0xff) * 587 + (background & 0xff) * 114;
+        return Math.abs(luma - bg) < 100000 ? -1 : color;
+    }
+
     /// Gives each cell of a grid the look of its sheet cell's style.
     static final class Styler implements GridCellStyler {
         private final Sheet sheet;
@@ -213,6 +234,9 @@ final class SheetCells {
                 int g = (fill >> 8) & 0xff;
                 int b = fill & 0xff;
                 return r * 299 + g * 587 + b * 114 > 128000 ? 0x1f2328 : 0xffffff;
+            }
+            if (fill < 0) {
+                return legibleOnTheme(color, grid.getUnselectedStyle().getBgColor());
             }
             return color;
         }

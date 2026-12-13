@@ -67,6 +67,10 @@ public final class OfficeServer {
     public static final String CLIENT_ID = "office-app";
     /// The redirect the server's app-kit accepts from a native client.
     public static final String REDIRECT_URI = "http://127.0.0.1/callback";
+    /// The server Connect to Server offers first: Codename One's cloud server. Production will
+    /// be `https://qc.codenameone.com`; until it is up this is the development server, run
+    /// with `CN1_PROFILE=dev backend/server.sh run` on its default port.
+    public static final String DEFAULT_SERVER = "http://localhost:8080";
     private static final String DISCOVERY = "/.well-known/cn1-office";
     private static final String SESSION_COOKIE = "CN1SESSION";
     private static final String API_KEY = "office.server.api";

@@ -404,6 +404,11 @@ public final class PartEditors {
         }
 
         @Override
+        public int getEditState() {
+            return model.getEditState();
+        }
+
+        @Override
         public boolean undo() {
             return model.undo();
         }
@@ -748,6 +753,11 @@ public final class PartEditors {
         }
 
         @Override
+        public int getEditState() {
+            return workbook.getHistory().getEditState();
+        }
+
+        @Override
         public boolean undo() {
             WorkbookHistory h = workbook.getHistory();
             if (!h.canUndo()) {
@@ -920,6 +930,11 @@ public final class PartEditors {
         }
 
         @Override
+        public int getEditState() {
+            return model.getEditState();
+        }
+
+        @Override
         public boolean undo() {
             return model.undo();
         }
@@ -964,6 +979,14 @@ public final class PartEditors {
         DrawingEditor(com.codename1.art.ArtDocument doc) {
             model = new ArtModel(doc);
             editor = new ArtEditor(model);
+            // a drawing opens ready to draw, as a sketching app does: with the brush, not
+            // the pointer, which drew nothing and showed no tool as picked
+            editor.setTool(ArtEditor.TOOL_BRUSH);
+        }
+
+        @Override
+        public void setHistoryActions(Runnable undo, Runnable redo) {
+            editor.getView().setHistoryActions(undo, redo);
         }
 
         ArtModel getModel() {
@@ -996,6 +1019,11 @@ public final class PartEditors {
         @Override
         public Component getComponent() {
             return editor;
+        }
+
+        @Override
+        public int getEditState() {
+            return model.getEditState();
         }
 
         @Override

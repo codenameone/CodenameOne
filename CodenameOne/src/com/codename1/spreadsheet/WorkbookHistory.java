@@ -89,6 +89,13 @@ public final class WorkbookHistory {
 
     private final List<List<Change>> undoStack = new ArrayList<List<Change>>();
     private final List<List<Change>> redoStack = new ArrayList<List<Change>>();
+    // the edit state each undo and redo step restores, parallel to the two stacks
+    private final List<Integer> undoStates = new ArrayList<Integer>();
+    private final List<Integer> redoStates = new ArrayList<Integer>();
+    private int editState;
+    private int editStateCounter;
+    // the state before the step being recorded: what undoing that step gives back
+    private int stepState;
     private final Set<String> touched = new HashSet<String>();
     private List<Change> step;
     private int depth;
@@ -105,6 +112,12 @@ public final class WorkbookHistory {
         if (depth == 0) {
             step = new ArrayList<Change>();
             touched.clear();
+            if (!undoing && !redoing) {
+                // listeners hear of a change while its step is open, so the new state is
+                // taken before the first one
+                stepState = editState;
+                editState = ++editStateCounter;
+            }
         }
         depth++;
     }
@@ -120,6 +133,18 @@ public final class WorkbookHistory {
             step = null;
             push(done);
         }
+    }
+
+    /// Identifies the workbook's place in its undo history. Every recorded change gives a new
+    /// value, and undo and redo give back the value the workbook had then, so a host that
+    /// remembers the value when it saves knows the workbook is back to what it saved when the
+    /// two are equal.
+    ///
+    /// #### Returns
+    ///
+    /// the current edit state
+    public int getEditState() {
+        return editState;
     }
 
     /// True when there is a step to undo.
@@ -146,6 +171,8 @@ public final class WorkbookHistory {
             return;
         }
         List<Change> s = undoStack.remove(undoStack.size() - 1);
+        stepState = editState;
+        editState = undoStates.remove(undoStates.size() - 1).intValue();
         undoing = true;
         try {
             replay(s);
@@ -160,6 +187,8 @@ public final class WorkbookHistory {
             return;
         }
         List<Change> s = redoStack.remove(redoStack.size() - 1);
+        stepState = editState;
+        editState = redoStates.remove(redoStates.size() - 1).intValue();
         redoing = true;
         try {
             replay(s);
@@ -172,6 +201,8 @@ public final class WorkbookHistory {
     public void clear() {
         undoStack.clear();
         redoStack.clear();
+        undoStates.clear();
+        redoStates.clear();
     }
 
     /// The largest number of steps kept; 200 by default.
@@ -185,18 +216,26 @@ public final class WorkbookHistory {
 
     private void push(List<Change> s) {
         if (s.isEmpty()) {
+            if (!undoing && !redoing) {
+                // nothing changed: the content is still in the state it was
+                editState = stepState;
+            }
             return;
         }
         if (undoing) {
             redoStack.add(s);
+            redoStates.add(Integer.valueOf(stepState));
             return;
         }
         undoStack.add(s);
+        undoStates.add(Integer.valueOf(stepState));
         if (undoStack.size() > limit) {
             undoStack.remove(0);
+            undoStates.remove(0);
         }
         if (!redoing) {
             redoStack.clear();
+            redoStates.clear();
         }
     }
 

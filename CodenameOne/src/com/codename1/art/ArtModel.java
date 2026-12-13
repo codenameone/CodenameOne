@@ -52,6 +52,13 @@ public class ArtModel {
     private final List<ArtListener> listeners = new ArrayList<ArtListener>();
     private final List<GroupNode> undo = new ArrayList<GroupNode>();
     private final List<GroupNode> redo = new ArrayList<GroupNode>();
+    // the edit state each undo and redo entry restores, parallel to the two stacks
+    private final List<Integer> undoStates = new ArrayList<Integer>();
+    private final List<Integer> redoStates = new ArrayList<Integer>();
+    private int editState;
+    private int editStateCounter;
+    // set while undo or redo notifies, which restores a state rather than making one
+    private boolean restoring;
     private final List<String> selection = new ArrayList<String>();
     private int undoLimit = 50;
     private int groupDepth;
@@ -102,7 +109,9 @@ public class ArtModel {
         groupSaved = false;
         document = doc;
         undo.clear();
+        undoStates.clear();
         redo.clear();
+        redoStates.clear();
         selection.clear();
         assignIds(doc.getRoot());
         fire(true);
@@ -127,6 +136,9 @@ public class ArtModel {
     }
 
     private void fire(boolean content) {
+        if (content && !restoring) {
+            editState = ++editStateCounter;
+        }
         ArtListener[] ls = listeners.toArray(new ArtListener[listeners.size()]);
         for (int i = 0; i < ls.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
             ls[i].artChanged(this, content);
@@ -207,10 +219,13 @@ public class ArtModel {
             groupSaved = true;
         }
         undo.add((GroupNode) document.getRoot().snapshot());
+        undoStates.add(Integer.valueOf(editState));
         while (undo.size() > undoLimit) {
             undo.remove(0);
+            undoStates.remove(0);
         }
         redo.clear();
+        redoStates.clear();
     }
 
     /// Starts a group of changes that undo as one.
@@ -248,6 +263,29 @@ public class ArtModel {
         fire(true);
     }
 
+    private void restore(int state) {
+        pruneSelection();
+        editState = state;
+        restoring = true;
+        try {
+            fire(true);
+        } finally {
+            restoring = false;
+        }
+    }
+
+    /// Identifies the drawing's place in the undo history. Every change gives a new value,
+    /// and undo and redo give back the value the drawing had then, so a host that remembers
+    /// the value when it saves knows the drawing is back to what it saved when the two are
+    /// equal.
+    ///
+    /// #### Returns
+    ///
+    /// the current edit state
+    public int getEditState() {
+        return editState;
+    }
+
     /// True when there is something to undo.
     public boolean canUndo() {
         return !undo.isEmpty();
@@ -267,9 +305,9 @@ public class ArtModel {
         groupDepth = 0;
         groupSaved = false;
         redo.add(document.getRoot());
+        redoStates.add(Integer.valueOf(editState));
         document.setRoot(undo.remove(undo.size() - 1));
-        pruneSelection();
-        fire(true);
+        restore(undoStates.remove(undoStates.size() - 1).intValue());
         return true;
     }
 
@@ -282,9 +320,9 @@ public class ArtModel {
         groupDepth = 0;
         groupSaved = false;
         undo.add(document.getRoot());
+        undoStates.add(Integer.valueOf(editState));
         document.setRoot(redo.remove(redo.size() - 1));
-        pruneSelection();
-        fire(true);
+        restore(redoStates.remove(redoStates.size() - 1).intValue());
         return true;
     }
 

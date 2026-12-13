@@ -286,12 +286,15 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     // host name, then the account: the server decides who may open what
     private void connectToServer() {
-        final com.codename1.ui.TextField host = new com.codename1.ui.TextField("", "office.example.com");
+        // our cloud server unless the person names their own
+        final com.codename1.ui.TextField host = new com.codename1.ui.TextField(OfficeServer.DEFAULT_SERVER,
+                "office.example.com");
         Command connect = new Command("Connect");
         if (Dialog.show("Connect to server", host, connect, new Command("Cancel")) != connect) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
             return;
         }
-        OfficeServer.connect(host.getText(), this::signInToServer,
+        String named = host.getText().trim();
+        OfficeServer.connect(named.length() == 0 ? OfficeServer.DEFAULT_SERVER : named, this::signInToServer,
                 (status, message) -> Dialog.show("Cannot connect", message, "OK", null));
     }
 
@@ -357,7 +360,16 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }
             return;
         }
+        if (com.codenameone.office.ui.CloudLocations.ADD_ACCOUNT.equals(key)) {
+            addAccount();
+            return;
+        }
         final CloudAccounts acct = account(key);
+        if (acct != null && !acct.isConfigured()) {
+            String[] why = com.codenameone.office.ui.CloudLocations.notConfigured(key);
+            Dialog.show(why[0], why[1], "OK", null);
+            return;
+        }
         if (acct == null) {
             storage = new LocalStorageProvider();
             com.codename1.io.Preferences.set("office.storage", "local");
@@ -372,7 +384,28 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (acct.isSignedIn()) {
             switched.run();
         } else {
-            acct.signIn(switched);
+            // the first time, what happens next: the browser, the account, the way back
+            String[] guide = com.codenameone.office.ui.CloudLocations.signInGuide(key);
+            if (Dialog.show(guide[0], guide[1], "Continue", "Cancel")) {
+                acct.signIn(switched);
+            }
+        }
+    }
+
+    // the sidebar's Add Account: the services a person can keep files in, each signing in
+    private void addAccount() {
+        Command google = new Command("Google Drive");
+        Command onedrive = new Command("OneDrive");
+        Command server = new Command("Quantum Office server");
+        Command picked = Dialog.show("Add Account", "Open and save files in another place. "
+                + "Google Drive holds Google Docs, Sheets and Slides; OneDrive holds Office 365 files.",
+                google, onedrive, server, new Command("Cancel"));
+        if (picked == google) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+            useStorage(com.codenameone.office.ui.CloudLocations.GOOGLE);
+        } else if (picked == onedrive) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+            useStorage(com.codenameone.office.ui.CloudLocations.MICROSOFT);
+        } else if (picked == server) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+            connectToServer();
         }
     }
 
@@ -383,12 +416,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         places.add(new HomeScreen.Place("local", "This device", FontImage.MATERIAL_LAPTOP_MAC));
         places.add(new HomeScreen.Place(SERVER, OfficeServer.isSignedIn() ? String.valueOf(OfficeServer.name())
                 : "Connect to server", FontImage.MATERIAL_DNS));
-        if (CloudAccounts.google().isConfigured()) {
-            places.add(new HomeScreen.Place("google", "Google Drive", FontImage.MATERIAL_CLOUD));
-        }
-        if (CloudAccounts.microsoft().isConfigured()) {
-            places.add(new HomeScreen.Place("microsoft", "OneDrive", FontImage.MATERIAL_CLOUD_QUEUE));
-        }
+        // always offered, configured or not: hidden until a deployment set a client id, the
+        // clouds were a feature nobody could find; an unconfigured one says how to set it up
+        places.addAll(com.codenameone.office.ui.CloudLocations.places(CloudAccounts.google().isSignedIn(),
+                CloudAccounts.microsoft().isSignedIn()));
         List<FileEntry> files = null;
         String error = null;
         try {
@@ -702,7 +733,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             m.item(k.getLabel(), key, AppMenus.CMD, () -> newFile(k));
         }
         m.end()
-                .item("Open...", 'o', AppMenus.CMD, this::openFile);
+                .item("Open...", 'o', AppMenus.CMD, this::openFile)
+                // where a person looks for a Google Docs or Office 365 file: the File menu
+                .item(com.codenameone.office.ui.CloudLocations.openTitle(com.codenameone.office.ui.CloudLocations.GOOGLE),
+                        () -> useStorage(com.codenameone.office.ui.CloudLocations.GOOGLE))
+                .item(com.codenameone.office.ui.CloudLocations.openTitle(com.codenameone.office.ui.CloudLocations.MICROSOFT),
+                        () -> useStorage(com.codenameone.office.ui.CloudLocations.MICROSOFT));
         final List<String> recent = deviceStorage().recentPaths();
         if (!recent.isEmpty()) {
             m.submenu("Open Recent");
@@ -994,6 +1030,16 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             this.form = form;
             this.editor = editor;
             this.fileId = new String[]{id};
+            this.savedState = editor.getEditState();
+        }
+
+        // the editor's edit state when the file was opened or last saved: undoing back to it
+        // shows the file as saved again, and redoing away from it shows it edited
+        int savedState;
+
+        void markSaved() {
+            edited = false;
+            savedState = editor.getEditState();
         }
 
         DocumentView documentView() {
@@ -1101,6 +1147,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             if (closed || live != null) {
                 return;
             }
+            if (editor.getEditState() == savedState) {
+                backToSaved();
+                return;
+            }
             edited = true;
             if (shell != null) {
                 shell.setSaveStatus("Edited");
@@ -1121,6 +1171,26 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             // written back only when they save, never behind their back as they type
             if (target == null && com.codename1.io.Preferences.get("office.autosave", true)) {
                 pending = com.codename1.ui.util.UITimer.timer(AUTOSAVE_DELAY, false, form, this::autosave);
+            }
+        }
+
+        // undo reached the state the file was saved in: nothing is left to save
+        private void backToSaved() {
+            if (!edited) {
+                return;
+            }
+            edited = false;
+            if (pending != null) {
+                pending.cancel();
+                pending = null;
+            }
+            if (shell != null) {
+                shell.setSaveStatus("");
+            }
+            form.setDocumentModified(false);
+            AppMenus menus = AppMenus.of(form);
+            if (menus != null) {
+                menus.sync();
             }
         }
 
@@ -1224,7 +1294,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     // a Word, Excel, PowerPoint or ODF save is searchable like a native one
                     file.setPartData(file.getRoot().getId(), editor.save());
                     com.codenameone.office.search.LocalSearch.get().update(target.getId(), file, false);
-                    edited = false;
+                    markSaved();
                     // saved as it stands: the title names nothing after it, as Keynote shows a saved file
                     shell.setSaveStatus("");
                     AppMenus saved = AppMenus.of(form);
@@ -1261,7 +1331,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             if (session[0] != null && relay == null) {
                 session[0].saved();
             }
-            edited = false;
+            markSaved();
             shell.setSaveStatus("Saved to " + storage.getName());
             com.codenameone.office.ui.DocumentWindow.saved(form, localPath());
         }
@@ -1322,7 +1392,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                         cloud.delete(old);
                     }
                     fileId[0] = moved;
-                    edited = false;
+                    markSaved();
                     shell.setSaveStatus("Moved");
                     AppMenus menus = AppMenus.of(form);
                     if (menus != null) {
@@ -1726,6 +1796,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 "Window", "Customize Toolbar...", FontImage.MATERIAL_TUNE,
                 a -> com.codenameone.office.ui.TopBarCommands.customize(barKind, doc.commands, fillBar)));
         editor.addEditListener(doc::edited);
+        // a canvas that answers Cmd+Z itself undoes what the Edit menu would
+        editor.setHistoryActions(doc::undo, doc::redo);
         strips.setStatusChanged(() -> doc.shell.setStatus(strips.status()));
         Appearance.decorate(editor.getComponent());
         DocumentView view = doc.documentView();

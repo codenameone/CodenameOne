@@ -52,6 +52,26 @@ public interface PartEditor {
     /// false when there was nothing to undo
     boolean undo();
 
+    /// The part's place in its undo history: every edit gives a new value and undo or redo
+    /// gives back the value the content had then. The host remembers it when it saves, so
+    /// undoing back to that point shows the file as saved again.
+    ///
+    /// #### Returns
+    ///
+    /// the edit state
+    int getEditState();
+
+    /// Routes the editor's own keyboard undo and redo (Cmd+Z, Shift+Cmd+Z) through the host,
+    /// which reverts a shared file's changes per person. Editors whose keys already reach the
+    /// host's Edit menu ignore it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `undo`: the host's undo
+    /// - `redo`: the host's redo
+    default void setHistoryActions(Runnable undo, Runnable redo) {
+    }
+
     /// Redoes the last undone change.
     ///
     /// #### Returns

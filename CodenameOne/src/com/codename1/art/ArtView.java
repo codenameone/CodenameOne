@@ -70,6 +70,8 @@ public class ArtView extends Component implements ArtListener {
     }
 
     private ArtModel model;
+    private Runnable undoAction;
+    private Runnable redoAction;
     private double zoom = 1;
     private double panX;
     private double panY;
@@ -102,7 +104,68 @@ public class ArtView extends Component implements ArtListener {
     public ArtView(ArtModel model) {
         setUIID("ArtView");
         setFocusable(true);
+        // asks a desktop port for the letter of a Control or Command combination, which it
+        // otherwise keeps from a component: Cmd+Z and Shift+Cmd+Z reach the view
+        putClientProperty("cn1$shortcutKeys", Boolean.TRUE);
         setModel(model);
+    }
+
+    /// Sets what Cmd+Z (Ctrl+Z) and Shift+Cmd+Z (Ctrl+Y) do while the view has the focus. By
+    /// default they undo and redo the model; a host that keeps its own history (a shared
+    /// drawing undoes per person) passes its own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `undo`: what undo does, or null for the model's
+    /// - `redo`: what redo does, or null for the model's
+    public void setHistoryActions(Runnable undo, Runnable redo) {
+        undoAction = undo;
+        redoAction = redo;
+    }
+
+    /// Answers a keyboard shortcut: undo for Z with Command or Control held, redo for the same
+    /// with Shift, or for Y.
+    ///
+    /// #### Parameters
+    ///
+    /// - `keyCode`: the key, a letter
+    /// - `command`: whether Command or Control is held
+    /// - `shift`: whether Shift is held
+    ///
+    /// #### Returns
+    ///
+    /// true when the key was a shortcut the view answered
+    public boolean handleShortcut(int keyCode, boolean command, boolean shift) {
+        if (!command) {
+            return false;
+        }
+        boolean redo;
+        if (keyCode == 'z' || keyCode == 'Z') {
+            redo = shift;
+        } else if (keyCode == 'y' || keyCode == 'Y') {
+            redo = true;
+        } else {
+            return false;
+        }
+        // the gesture in progress ends first, so what it drew is the step undone
+        endHandlerGesture();
+        Runnable r = redo ? redoAction : undoAction;
+        if (r != null) {
+            r.run();
+        } else if (redo) {
+            model.redo();
+        } else {
+            model.undo();
+        }
+        return true;
+    }
+
+    @Override
+    public void keyPressed(int keyCode) {
+        Display d = Display.getInstance();
+        if (!handleShortcut(keyCode, d.isMetaKeyDown() || d.isControlKeyDown(), d.isShiftKeyDown())) {
+            super.keyPressed(keyCode);
+        }
     }
 
     /// The model.
@@ -522,6 +585,11 @@ public class ArtView extends Component implements ArtListener {
     @Override
     public void pointerPressed(int x, int y) {
         super.pointerPressed(x, y);
+        // the canvas takes the focus, so the keyboard's undo reaches it rather than a field
+        // of the panels beside it
+        if (!hasFocus()) {
+            requestFocus();
+        }
         // a release that never came (a lost trackpad event) still ends the last gesture
         endHandlerGesture();
         lastX = x;

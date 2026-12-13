@@ -48,6 +48,11 @@ public final class PresentationModel {
     private Presentation presentation;
     private final List<Presentation> undo = new ArrayList<Presentation>();
     private final List<Presentation> redo = new ArrayList<Presentation>();
+    // the edit state each undo and redo entry restores, parallel to the two stacks
+    private final List<Integer> undoStates = new ArrayList<Integer>();
+    private final List<Integer> redoStates = new ArrayList<Integer>();
+    private int editState;
+    private int editStateCounter;
     private final List<PresentationListener> listeners = new ArrayList<PresentationListener>();
     private int undoLimit = 100;
     private int groupDepth;
@@ -92,10 +97,11 @@ public final class PresentationModel {
             return;
         }
         if (groupDepth == 0 || !groupRecorded) {
-            push(undo, presentation);
+            push(undo, undoStates, presentation);
             groupRecorded = groupDepth > 0;
         }
         redo.clear();
+        redoStates.clear();
         replace(value);
     }
 
@@ -109,11 +115,18 @@ public final class PresentationModel {
             throw new IllegalArgumentException("presentation");
         }
         undo.clear();
+        undoStates.clear();
         redo.clear();
+        redoStates.clear();
         replace(value);
     }
 
     private void replace(Presentation value) {
+        replace(value, ++editStateCounter);
+    }
+
+    private void replace(Presentation value, int state) {
+        editState = state;
         Presentation before = presentation;
         presentation = value;
         PresentationListener[] l = listeners.toArray(new PresentationListener[listeners.size()]);
@@ -122,10 +135,12 @@ public final class PresentationModel {
         }
     }
 
-    private void push(List<Presentation> stack, Presentation p) {
+    private void push(List<Presentation> stack, List<Integer> states, Presentation p) {
         stack.add(p);
+        states.add(Integer.valueOf(editState));
         while (stack.size() > undoLimit) {
             stack.remove(0);
+            states.remove(0);
         }
     }
 
@@ -143,6 +158,17 @@ public final class PresentationModel {
             throw new IllegalStateException("endGroup without beginGroup");
         }
         groupDepth--;
+    }
+
+    /// Identifies the content's place in the undo history. Every edit gives a new value, and
+    /// undo and redo give back the value the content had then, so a host that remembers the
+    /// value when it saves knows the content is back to what it saved when the two are equal.
+    ///
+    /// #### Returns
+    ///
+    /// the current edit state
+    public int getEditState() {
+        return editState;
     }
 
     /// True when there is an edit to undo.
@@ -175,8 +201,8 @@ public final class PresentationModel {
         // an edit after this starts a step of its own even inside an open group, so what
         // was undone cannot be swallowed into the group's old step
         groupRecorded = false;
-        push(redo, presentation);
-        replace(undo.remove(undo.size() - 1));
+        push(redo, redoStates, presentation);
+        replace(undo.remove(undo.size() - 1), undoStates.remove(undoStates.size() - 1).intValue());
         return true;
     }
 
@@ -190,8 +216,8 @@ public final class PresentationModel {
             return false;
         }
         groupRecorded = false;
-        push(undo, presentation);
-        replace(redo.remove(redo.size() - 1));
+        push(undo, undoStates, presentation);
+        replace(redo.remove(redo.size() - 1), redoStates.remove(redoStates.size() - 1).intValue());
         return true;
     }
 
@@ -204,6 +230,7 @@ public final class PresentationModel {
         undoLimit = Math.max(1, limit);
         while (undo.size() > undoLimit) {
             undo.remove(0);
+            undoStates.remove(0);
         }
     }
 

@@ -53,6 +53,11 @@ public class DocumentModel {
     private final List<DocumentListener> listeners = new ArrayList<DocumentListener>();
     private final List<Document> undo = new ArrayList<Document>();
     private final List<Document> redo = new ArrayList<Document>();
+    // the edit state each undo and redo entry restores, parallel to the two stacks
+    private final List<Integer> undoStates = new ArrayList<Integer>();
+    private final List<Integer> redoStates = new ArrayList<Integer>();
+    private int editState;
+    private int editStateCounter;
     private int undoLimit = 200;
     private int groupDepth;
     private boolean groupRecorded;
@@ -107,14 +112,16 @@ public class DocumentModel {
         if (typingRun != null && typingRun.equals(typing) && !undo.isEmpty()) {
             // the next keystroke of the same run: no new undo step
             redo.clear();
+            redoStates.clear();
             replace(next);
             return;
         }
         if (groupDepth == 0 || !groupRecorded) {
-            push(undo, document);
+            push(undo, undoStates, document);
             groupRecorded = groupDepth > 0;
         }
         redo.clear();
+        redoStates.clear();
         typing = typingRun;
         replace(next);
     }
@@ -123,10 +130,11 @@ public class DocumentModel {
     /// for a change equality does not see (a tracked formatting record).
     private void recordStep(Document next) {
         if (groupDepth == 0 || !groupRecorded) {
-            push(undo, document);
+            push(undo, undoStates, document);
             groupRecorded = groupDepth > 0;
         }
         redo.clear();
+        redoStates.clear();
         replace(next);
     }
 
@@ -222,12 +230,19 @@ public class DocumentModel {
             throw new IllegalArgumentException("document");
         }
         undo.clear();
+        undoStates.clear();
         redo.clear();
+        redoStates.clear();
         typing = null;
         replace(value);
     }
 
     private void replace(Document value) {
+        replace(value, ++editStateCounter);
+    }
+
+    private void replace(Document value, int state) {
+        editState = state;
         Document before = document;
         document = value;
         DocumentListener[] l = listeners.toArray(new DocumentListener[listeners.size()]);
@@ -236,10 +251,12 @@ public class DocumentModel {
         }
     }
 
-    private void push(List<Document> stack, Document d) {
+    private void push(List<Document> stack, List<Integer> states, Document d) {
         stack.add(d);
+        states.add(Integer.valueOf(editState));
         while (stack.size() > undoLimit) {
             stack.remove(0);
+            states.remove(0);
         }
     }
 
@@ -271,6 +288,17 @@ public class DocumentModel {
         groupDepth--;
     }
 
+    /// Identifies the content's place in the undo history. Every edit gives a new value, and
+    /// undo and redo give back the value the content had then, so a host that remembers the
+    /// value when it saves knows the content is back to what it saved when the two are equal.
+    ///
+    /// #### Returns
+    ///
+    /// the current edit state
+    public int getEditState() {
+        return editState;
+    }
+
     /// Whether `undo` would do anything.
     ///
     /// #### Returns
@@ -298,9 +326,9 @@ public class DocumentModel {
         if (undo.isEmpty()) {
             return false;
         }
-        push(redo, document);
+        push(redo, redoStates, document);
         typing = null;
-        replace(undo.remove(undo.size() - 1));
+        replace(undo.remove(undo.size() - 1), undoStates.remove(undoStates.size() - 1).intValue());
         return true;
     }
 
@@ -313,9 +341,9 @@ public class DocumentModel {
         if (redo.isEmpty()) {
             return false;
         }
-        push(undo, document);
+        push(undo, undoStates, document);
         typing = null;
-        replace(redo.remove(redo.size() - 1));
+        replace(redo.remove(redo.size() - 1), redoStates.remove(redoStates.size() - 1).intValue());
         return true;
     }
 
@@ -328,6 +356,7 @@ public class DocumentModel {
         undoLimit = Math.max(1, limit);
         while (undo.size() > undoLimit) {
             undo.remove(0);
+            undoStates.remove(0);
         }
     }
 
@@ -1536,6 +1565,7 @@ public class DocumentModel {
         if (group != null && group.equals(typing) && groupDepth == 0 && !undo.isEmpty()) {
             // the next keystroke of the same word: no new undo step
             redo.clear();
+            redoStates.clear();
             replace(recalculated(value));
         } else {
             setDocument(value);

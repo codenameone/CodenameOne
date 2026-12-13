@@ -103,6 +103,8 @@ public final class HomeScreen {
         final String key;
         final String label;
         final char icon;
+        // listed under Locations, the accounts in other services, rather than under Places
+        boolean location;
 
         /// A place.
         ///
@@ -117,6 +119,16 @@ public final class HomeScreen {
             this.key = key;
             this.label = label;
             this.icon = icon;
+        }
+
+        /// Lists the place under Locations, with the accounts in other services.
+        ///
+        /// #### Returns
+        ///
+        /// this place
+        public Place location() {
+            location = true;
+            return this;
         }
     }
 
@@ -312,9 +324,17 @@ public final class HomeScreen {
         openFile.setTooltip("Open or import a Word, Excel, PowerPoint or other file");
         topPart.add(openFile);
         topPart.add(Shell.label("Places", "NavHeading"));
+        boolean locations = false;
         for (final Place p : places) {
+            if (p.location && !locations) {
+                // Google Drive, OneDrive and Add Account: where a person looks for their files
+                // in another service
+                locations = true;
+                topPart.add(Shell.label("Locations", "NavHeading"));
+            }
             String uiid = p.key.equals(current) ? "NavItemSelected" : "NavItem";
             Button b = Shell.button(p.label, p.icon, uiid, e -> host.useStorage(p.key));
+            b.setName("place." + p.key);
             topPart.add(b);
         }
         side.add(BorderLayout.NORTH, topPart);
