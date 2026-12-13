@@ -700,9 +700,14 @@ final class KeynoteReader {
         }
         Slide slide = new Slide(sid, null, background, elements, notes, null, null, hidden);
         if (s != null && !elements.isEmpty()) {
-            List<Build> builds = builds(object(slideId, T_SLIDE));
-            if (!builds.isEmpty()) {
-                slide = slide.withBuilds(builds);
+            try {
+                List<Build> builds = builds(object(slideId, T_SLIDE));
+                if (!builds.isEmpty()) {
+                    slide = slide.withBuilds(builds);
+                }
+            } catch (IOException e) {
+                // the build fields are read by guess; a deck they misread still opens
+                warn("A Keynote slide's builds could not be read and were left out");
             }
         }
         if (elements.isEmpty()) {
@@ -856,13 +861,11 @@ final class KeynoteReader {
 
     /// The builds of a `KN.SlideArchive`, in the order the show plays them.
     ///
-    /// What the format shows: field 2 of the slide references its builds and field 3 lists
-    /// its build chunks inline; each build references the drawable it builds, and nested in
-    /// it is the same `KN.AnimationAttributesArchive` shape a transition carries -- the
-    /// effect name in field 2 (`apple:dissolve`...), the length in seconds in 3 and the
-    /// direction in 4. Those are read as `leaving` reads them.
-    ///
-    /// Guesses, from no deck seen with builds: a chunk's field 1 references its build, 3 is
+    /// Every field number here is a guess, from no deck seen with builds and not yet checked
+    /// against the descriptors Keynote carries: field 2 of the slide references its builds
+    /// and field 3 lists its build chunks inline; a build references its drawable in field 2
+    /// and nests the `KN.AnimationAttributesArchive` shape a transition carries (effect name
+    /// in 2, seconds in 3, direction in 4, as `leaving` reads them); a chunk's field 1 references its build, 3 is
     /// its delay and 4 its length in seconds, and a non zero 5 starts it automatically,
     /// read as after the previous build (Keynote's "with" start is not told apart); the
     /// build's kind is the string in its field 1 ("In", "Out", "Action"); a build of a

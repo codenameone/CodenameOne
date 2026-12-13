@@ -1740,6 +1740,19 @@ final class PptxReader {
                 delivery);
     }
 
+    // whether an element still has several builds of one kind by paragraph: paragraphs
+    // PowerPoint starts each on a click of its own
+    private static boolean clickParagraphs(List<Build> in, Build b) {
+        int n = 0;
+        for (Build o : in) {
+            if (o.elementId.equals(b.elementId) && o.kind.equals(b.kind)
+                    && Build.BY_PARAGRAPH.equals(o.delivery)) {
+                n++;
+            }
+        }
+        return n > 1;
+    }
+
     // PowerPoint builds a text box by paragraph through p:bldP build="p", with one effect per
     // paragraph aimed at a p:txEl range; those collapse into the first, delivered by paragraph
     private static List<Build> byParagraph(PptxNode timing, Context c, List<Build> in) {
@@ -1771,6 +1784,14 @@ final class PptxReader {
             }
             out.add(b.withDelivery(Build.BY_PARAGRAPH));
         }
-        return out;
+        // a paragraph started by a click of its own stays a plain build of the box: only
+        // merged paragraphs (or one effect on the whole box, as written here) mean delivery
+        // by paragraph
+        List<Build> kept = new ArrayList<Build>();
+        for (Build b : out) {
+            boolean split = Build.BY_PARAGRAPH.equals(b.delivery) && clickParagraphs(out, b);
+            kept.add(split ? b.withDelivery(Build.ALL_AT_ONCE) : b);
+        }
+        return kept;
     }
 }

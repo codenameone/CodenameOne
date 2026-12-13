@@ -1628,7 +1628,7 @@ final class DeckInspector extends Container {
         if (!emphasis) {
             String[] labels = Build.EXIT.equals(b.kind) ? BUILD_OUT_EFFECTS : BUILD_EFFECTS;
             top.add(BorderLayout.EAST, new ChoiceButton("build.effect:" + at, "Effect", labels,
-                    Math.max(0, indexOf(EFFECT_IDS, b.effect)), i -> {
+                    indexOf(EFFECT_IDS, b.effect), i -> {
                         if (i == 0) {
                             editBuild(at, null);
                         } else {

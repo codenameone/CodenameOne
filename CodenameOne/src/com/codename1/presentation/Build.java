@@ -225,7 +225,9 @@ public final class Build {
         }
         this.elementId = elementId;
         this.kind = EXIT.equals(kind) || EMPHASIS.equals(kind) ? kind : ENTRANCE;
-        this.effect = EMPHASIS.equals(this.kind) ? action(effect) : appearance(effect);
+        // a typewriter types each letter at once, so its effect is always appear
+        this.effect = EMPHASIS.equals(this.kind) ? action(effect)
+                : TYPEWRITER.equals(delivery) ? APPEAR : appearance(effect);
         this.amount = Float.isNaN(amount) || Float.isInfinite(amount) ? 0
                 : Math.max(-3600, Math.min(3600, amount));
         this.toX = Float.isNaN(toX) || Float.isInfinite(toX) ? 0 : toX;
