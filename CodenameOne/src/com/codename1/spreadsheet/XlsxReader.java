@@ -1995,7 +1995,7 @@ final class XlsxReader {
                 sheet.xlsxDvSource = prefixedTag(raw) ? withNamespaces(raw, rootNs) : raw;
                 sheet.xlsxDvModel = sheet.getDataValidations();
             } else if ("extLst".equals(tag)) {
-                x.skipElement();
+                readSparklines(sheet, x);
             }
         }
         if (fittedRow >= 0) {
@@ -2364,6 +2364,7 @@ final class XlsxReader {
             attachNotes(sheet, path);
             attachTables(sheet, path);
             book.attach(sheet, sheetNames.get(i));
+            ownSparklineData(sheet);
             // the names local to the sheet are the sheet's, and hide a workbook name there
             for (String[] d : localNames) {
                 if (String.valueOf(i).equals(d[2].trim())) {
@@ -3221,6 +3222,117 @@ final class XlsxReader {
 
     /// Whether the extension list the scanner stands on marks a histogram this writer made;
     /// the list is read to its end either way.
+    // the worksheet's extension list, read for its x14 sparkline groups; the rest of it is
+    // carried by PackagePassthrough. A sparkline whose formula is not one block is left out.
+    private static void readSparklines(Sheet sheet, XmlScanner x) throws IOException {
+        List<SheetSparkline> out = new ArrayList<SheetSparkline>();
+        int depth = 1;
+        int type = SheetSparkline.LINE;
+        boolean markers = false;
+        int color = 0x376092;
+        String f = null;
+        String at = null;
+        while (depth > 0) {
+            int e = x.next();
+            if (e == XmlScanner.EOF) {
+                break;
+            }
+            if (e == XmlScanner.END) {
+                depth--;
+                continue;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            String tag = x.name;
+            if ("sparklineGroup".equals(tag)) {
+                String t = x.attr("type");
+                type = "column".equals(t) ? SheetSparkline.COLUMN
+                        : "stacked".equals(t) ? SheetSparkline.WIN_LOSS : SheetSparkline.LINE;
+                markers = x.boolAttr("markers");
+                color = 0x376092;
+                depth++;
+            } else if ("colorSeries".equals(tag)) {
+                String rgb = x.attr("rgb");
+                if (rgb != null && rgb.length() >= 6) {
+                    try {
+                        color = Integer.parseInt(rgb.substring(rgb.length() - 6), 16);
+                    } catch (NumberFormatException ex) {
+                        // a theme colour, or nonsense: keeps the default
+                    }
+                }
+                depth++;
+            } else if ("f".equals(tag)) {
+                f = x.elementText();
+            } else if ("sqref".equals(tag)) {
+                at = x.elementText();
+            } else if ("sparkline".equals(tag)) {
+                f = null;
+                at = null;
+                depth++;
+            } else {
+                depth++;
+            }
+            if (f != null && at != null) {
+                SheetSparkline p = sparkline(type, f, at);
+                if (p != null) {
+                    out.add(p.withColor(color).withMarkers(markers));
+                }
+                f = null;
+                at = null;
+            }
+        }
+        if (!out.isEmpty()) {
+            sheet.loadSparklines(out);
+        }
+    }
+
+    // a sparkline's formula names its own sheet by name; once the sheet has its name, those
+    // are the sheet's own values, which move with its rows
+    private static void ownSparklineData(Sheet sheet) {
+        List<SheetSparkline> list = sheet.getSparklines();
+        if (list.isEmpty()) {
+            return;
+        }
+        boolean changed = false;
+        for (int i = 0; i < list.size(); i++) {
+            SheetSparkline p = list.get(i);
+            if (sheet.getName().equals(p.getDataSheet())) {
+                list.set(i, p.withDataSheet(null));
+                changed = true;
+            }
+        }
+        if (changed) {
+            sheet.loadSparklines(list);
+        }
+    }
+
+    private static SheetSparkline sparkline(int type, String f, String at) {
+        int[] data = chartRange(f);
+        int[] cell = range(at.trim());
+        if (data == null || cell == null || cell[0] < 0 || cell[1] < 0) {
+            return null;
+        }
+        SheetSparkline p = new SheetSparkline(type, cell[0], cell[1], data[0], data[1], data[2], data[3]);
+        int bang = f.lastIndexOf('!');
+        if (bang > 0) {
+            String name = f.substring(0, bang).trim();
+            if (name.length() > 1 && name.charAt(0) == '\'' && name.charAt(name.length() - 1) == '\'') {
+                StringBuilder b = new StringBuilder();
+                for (int i = 1; i < name.length() - 1; i++) {
+                    char c = name.charAt(i);
+                    b.append(c);
+                    if (c == '\'' && i + 1 < name.length() - 1 && name.charAt(i + 1) == '\'') {
+                        i++;
+                    }
+                }
+                name = b.toString();
+            }
+            p = p.withDataSheet(name);
+        }
+        return p;
+    }
+
     private static boolean histogramMark(XmlScanner x) throws IOException {
         boolean mark = false;
         int depth = 1;

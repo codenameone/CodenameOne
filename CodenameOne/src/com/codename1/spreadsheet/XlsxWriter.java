@@ -1867,6 +1867,7 @@ final class XlsxWriter {
             }
             x.raw("</tableParts>");
         }
+        writeSparklines(x, sheet);
         // tells PackagePassthrough how much of the source's extension list and drawing still
         // holds: its x14 rules, sparklines and shape anchors name cells by address, so they
         // follow each move of this sheet's rows or columns ("moved", then r|c at:delta per
@@ -1899,6 +1900,82 @@ final class XlsxWriter {
             x.raw("<!--cn1-ext elsewhere-->");
         }
         x.raw("</worksheet>");
+    }
+
+    /// The x14 extension that carries sparklines, as Excel 2010 and later write it.
+    static final String SPARKLINES_EXT = "{05C60535-1F16-4fd2-B633-F4F36F0B64E0}";
+
+    // the sheet's sparklines as x14:sparklineGroups, a group per run of sparklines that look
+    // alike, in the worksheet's own extension list, its last child
+    private static void writeSparklines(XmlOut x, Sheet sheet) throws IOException {
+        List<SheetSparkline> list = sheet.getSparklines();
+        if (list.isEmpty()) {
+            return;
+        }
+        x.raw("<extLst><ext uri=\"").raw(SPARKLINES_EXT)
+                .raw("\" xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\">")
+                .raw("<x14:sparklineGroups xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\">");
+        int i = 0;
+        while (i < list.size()) {
+            SheetSparkline first = list.get(i);
+            int end = i + 1;
+            while (end < list.size() && looksAlike(first, list.get(end))) {
+                end++;
+            }
+            x.raw("<x14:sparklineGroup");
+            if (first.getType() != SheetSparkline.LINE) {
+                x.raw(first.getType() == SheetSparkline.COLUMN ? " type=\"column\"" : " type=\"stacked\"");
+            }
+            if (first.isMarkers()) {
+                x.raw(" markers=\"1\"");
+            }
+            x.raw(" displayEmptyCellsAs=\"gap\">");
+            String rgb = hex6(first.getColor());
+            x.raw("<x14:colorSeries rgb=\"FF").raw(rgb).raw("\"/><x14:colorNegative rgb=\"FFD00000\"/>")
+                    .raw("<x14:colorAxis rgb=\"FF000000\"/><x14:colorMarkers rgb=\"FF").raw(rgb)
+                    .raw("\"/><x14:colorFirst rgb=\"FF").raw(rgb).raw("\"/><x14:colorLast rgb=\"FF").raw(rgb)
+                    .raw("\"/><x14:colorHigh rgb=\"FF").raw(rgb).raw("\"/><x14:colorLow rgb=\"FF").raw(rgb)
+                    .raw("\"/><x14:sparklines>");
+            for (int k = i; k < end; k++) {
+                SheetSparkline p = list.get(k);
+                String data = p.getDataSheet() == null ? sheet.getName() : p.getDataSheet();
+                StringBuilder at = new StringBuilder();
+                FormulaParser.appendColumn(at, p.getColumn());
+                at.append(p.getRow() + 1);
+                x.raw("<x14:sparkline><xm:f>")
+                        .text(relative(chartRef(data, p.getFirstRow(), p.getFirstColumn(), p.getLastRow(),
+                                p.getLastColumn())), false)
+                        .raw("</xm:f><xm:sqref>").raw(at.toString()).raw("</xm:sqref></x14:sparkline>");
+            }
+            x.raw("</x14:sparklines></x14:sparklineGroup>");
+            i = end;
+        }
+        x.raw("</x14:sparklineGroups></ext></extLst>");
+    }
+
+    private static boolean looksAlike(SheetSparkline a, SheetSparkline b) {
+        return a.getType() == b.getType() && a.getColor() == b.getColor() && a.isMarkers() == b.isMarkers();
+    }
+
+    private static String hex6(int rgb) {
+        StringBuilder b = new StringBuilder(6);
+        for (int shift = 20; shift >= 0; shift -= 4) {
+            b.append("0123456789ABCDEF".charAt((rgb >> shift) & 15));
+        }
+        return b.toString();
+    }
+
+    // a reference without its dollar signs, as a sparkline's formula is written
+    private static String relative(String ref) {
+        StringBuilder b = new StringBuilder(ref.length());
+        int bang = ref.lastIndexOf('!');
+        for (int i = 0; i < ref.length(); i++) {
+            char c = ref.charAt(i);
+            if (c != '$' || i < bang) {
+                b.append(c);
+            }
+        }
+        return b.toString();
     }
 
     private void writeCell(XmlOut x, Cell cell, int row, int col, boolean header) throws IOException {

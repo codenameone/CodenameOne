@@ -264,6 +264,7 @@ public final class ToolStrips {
         SheetEdit.register(set, grid);
         SheetClipboard.register(set, grid);
         SheetCharts.register(set, grid);
+        SheetSparklines.register(set, grid);
         SheetTabs.register(set, se);
         SheetPivot.register(set, se);
         SheetVisibility.register(set, grid);

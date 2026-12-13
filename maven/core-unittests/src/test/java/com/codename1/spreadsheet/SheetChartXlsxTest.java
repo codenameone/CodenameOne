@@ -76,7 +76,7 @@ class SheetChartXlsxTest {
         return out.toByteArray();
     }
 
-    private static Map<String, String> parts(byte[] zip) throws IOException {
+    static Map<String, String> parts(byte[] zip) throws IOException {
         Map<String, String> map = new LinkedHashMap<String, String>();
         ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip));
         byte[] buf = new byte[8192];
@@ -90,7 +90,7 @@ class SheetChartXlsxTest {
         return map;
     }
 
-    private static byte[] zip(Map<String, String> parts) throws IOException {
+    static byte[] zip(Map<String, String> parts) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ZipOutputStream zip = new ZipOutputStream(bytes);
         for (Map.Entry<String, String> e : parts.entrySet()) {

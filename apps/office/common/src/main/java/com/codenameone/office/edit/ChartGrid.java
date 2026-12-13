@@ -645,6 +645,7 @@ public class ChartGrid extends DataGrid {
             g.setAlpha(alpha);
         }
         paintPictures(g, x, y, b);
+        paintSparklines(g, x, y, b);
         paintNotes(g, x, y, b);
         paintFindMatches(g, x, y, b);
         paintLeadCell(g, x, y, b);
@@ -739,6 +740,24 @@ public class ChartGrid extends DataGrid {
             images.put(p, img);
         }
         return img;
+    }
+
+    // each sparkline inside its cell, over what the cell holds, as a spreadsheet draws it
+    private void paintSparklines(Graphics g, int x, int y, int[] b) {
+        java.util.List<com.codename1.spreadsheet.SheetSparkline> all = sheet.getSparklines();
+        int columns = getVisibleColumns().length;
+        for (com.codename1.spreadsheet.SheetSparkline p : all) {
+            int view = SheetData.viewRow(this, p.getRow());
+            if (view < 0 || p.getColumn() >= columns) {
+                continue;
+            }
+            getCellBounds(view, p.getColumn(), b);
+            if (b[2] <= 0 || b[3] <= 0) {
+                continue;
+            }
+            SheetSparklines.draw(g, p.getType(), p.getColor(), p.isMarkers(), p.values(sheet), x + b[0], y + b[1],
+                    b[2], b[3]);
+        }
     }
 
     private void paintNotes(Graphics g, int x, int y, int[] b) {

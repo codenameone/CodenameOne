@@ -79,6 +79,7 @@ public final class Sheet extends AbstractTableModel {
     private final HashMap<Integer, Integer> outlineLevels = new HashMap<Integer, Integer>();
     private int usedColumns;
     private List<SheetChart> charts = new ArrayList<SheetChart>();
+    private List<SheetSparkline> sparklines = new ArrayList<SheetSparkline>();
     private List<SheetPicture> pictures = new ArrayList<SheetPicture>();
     private List<TableDefinition> tables = new ArrayList<TableDefinition>();
     // the tables as the reader gave them, which a carrying save leaves to the source's parts
@@ -1653,6 +1654,30 @@ public final class Sheet extends AbstractTableModel {
         setObjects(charts, next);
     }
 
+    /// The sparklines on this sheet, each drawn in its own cell.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the list
+    public List<SheetSparkline> getSparklines() {
+        return new ArrayList<SheetSparkline>(sparklines);
+    }
+
+    /// Replaces the sparklines on this sheet, as one step to undo.
+    ///
+    /// #### Parameters
+    ///
+    /// - `list`: the sparklines, none of them null
+    public void setSparklines(List<SheetSparkline> list) {
+        ArrayList<SheetSparkline> next = new ArrayList<SheetSparkline>(list);
+        for (SheetSparkline p : next) {
+            if (p == null) {
+                throw new IllegalArgumentException("A null sparkline");
+            }
+        }
+        setObjects(charts, pictures, next);
+    }
+
     /// Adds a picture on top of the others, as one step to undo.
     ///
     /// #### Parameters
@@ -1664,9 +1689,14 @@ public final class Sheet extends AbstractTableModel {
         setPictures(next);
     }
 
-    // charts and pictures are one record in the history, so one step can move both
     private void setObjects(List<SheetChart> nextCharts, List<SheetPicture> nextPictures) {
-        if (nextCharts.equals(charts) && nextPictures.equals(pictures)) {
+        setObjects(nextCharts, nextPictures, sparklines);
+    }
+
+    // charts, pictures and sparklines are one record in the history, so one step can move all
+    private void setObjects(List<SheetChart> nextCharts, List<SheetPicture> nextPictures,
+            List<SheetSparkline> nextSparklines) {
+        if (nextCharts.equals(charts) && nextPictures.equals(pictures) && nextSparklines.equals(sparklines)) {
             return;
         }
         WorkbookHistory history = workbook.history;
@@ -1677,6 +1707,7 @@ public final class Sheet extends AbstractTableModel {
             }
             charts = new ArrayList<SheetChart>(nextCharts);
             pictures = new ArrayList<SheetPicture>(nextPictures);
+            sparklines = new ArrayList<SheetSparkline>(nextSparklines);
             chartsTouched = true;
             workbook.chartsChanged(this);
         } finally {
@@ -1686,11 +1717,12 @@ public final class Sheet extends AbstractTableModel {
         }
     }
 
-    // what the history records: the charts, then the pictures
+    // what the history records: the charts, then the pictures, then the sparklines
     List<Object> floatingObjects() {
-        ArrayList<Object> out = new ArrayList<Object>(charts.size() + pictures.size());
+        ArrayList<Object> out = new ArrayList<Object>(charts.size() + pictures.size() + sparklines.size());
         out.addAll(charts);
         out.addAll(pictures);
+        out.addAll(sparklines);
         return out;
     }
 
@@ -2066,32 +2098,48 @@ public final class Sheet extends AbstractTableModel {
     void restoreCharts(List<?> list) {
         ArrayList<SheetChart> next = new ArrayList<SheetChart>(list.size());
         ArrayList<SheetPicture> pics = new ArrayList<SheetPicture>();
+        ArrayList<SheetSparkline> sparks = new ArrayList<SheetSparkline>();
         for (Object o : list) {
             if (o instanceof SheetChart) {
                 next.add((SheetChart) o);
             } else if (o instanceof SheetPicture) {
                 pics.add((SheetPicture) o);
+            } else if (o instanceof SheetSparkline) {
+                sparks.add((SheetSparkline) o);
             }
         }
-        setObjects(next, pics);
+        setObjects(next, pics, sparks);
     }
 
     // a reader's charts: no step to undo and nobody told, as for the cells it reads
     void loadCharts(List<SheetChart> list) {
         charts = new ArrayList<SheetChart>(list);
-        chartsTouched = !charts.isEmpty() || !pictures.isEmpty();
+        chartsTouched = !charts.isEmpty() || !pictures.isEmpty() || !sparklines.isEmpty();
+    }
+
+    // a reader's sparklines, as for its charts
+    void loadSparklines(List<SheetSparkline> list) {
+        sparklines = new ArrayList<SheetSparkline>(list);
+        chartsTouched |= !sparklines.isEmpty();
     }
 
     // a reader's pictures, as for its charts
     void loadPictures(List<SheetPicture> list) {
         pictures = new ArrayList<SheetPicture>(list);
-        chartsTouched = !charts.isEmpty() || !pictures.isEmpty();
+        chartsTouched = !charts.isEmpty() || !pictures.isEmpty() || !sparklines.isEmpty();
     }
 
     // rows or columns moved under the charts; the history recorded the list before
     void shiftCharts(boolean rows, int at, int delta) {
-        if (delta == 0 || charts.isEmpty() && pictures.isEmpty()) {
+        if (delta == 0 || charts.isEmpty() && pictures.isEmpty() && sparklines.isEmpty()) {
             return;
+        }
+        ArrayList<SheetSparkline> sparks = new ArrayList<SheetSparkline>(sparklines.size());
+        for (SheetSparkline p : sparklines) {
+            SheetSparkline moved = p.shifted(rows, at, delta);
+            if (moved != null) {
+                sparks.add(moved);
+            }
         }
         ArrayList<SheetChart> next = new ArrayList<SheetChart>(charts.size());
         for (SheetChart c : charts) {
@@ -2104,9 +2152,10 @@ public final class Sheet extends AbstractTableModel {
         for (SheetPicture p : pictures) {
             pics.add(p.shifted(rows, at, delta));
         }
-        if (!next.equals(charts) || !pics.equals(pictures)) {
+        if (!next.equals(charts) || !pics.equals(pictures) || !sparks.equals(sparklines)) {
             charts = next;
             pictures = pics;
+            sparklines = sparks;
             workbook.chartsChanged(this);
         }
     }

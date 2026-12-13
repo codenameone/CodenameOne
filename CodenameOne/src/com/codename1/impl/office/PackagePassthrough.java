@@ -2776,6 +2776,9 @@ public final class PackagePassthrough {
             // the tab colour and outline settings are its own, so an edit may have cleared them
             o = viewState(s, o);
             s = sheetExtensions(s, o);
+            String[] lists = ownSparklines(s, o);
+            s = lists[0];
+            o = lists[1];
             boolean cellsMoved = extMoves(o) != null;
             o = withoutExtMark(o);
             String fit = RawXml.element(s, "pageSetUpPr");
@@ -3217,6 +3220,57 @@ public final class PackagePassthrough {
         }
         String body = kept.length() == 0 ? "" : "<extLst>" + kept + "</extLst>";
         return before + body + src.substring(listEnd + 9);
+    }
+
+    /// The source worksheet `src` and the written one `out` once the sparklines are the
+    /// writer's: it models them whole, so the source's group is dropped whatever the writer
+    /// wrote (a sparkline deleted in the editor stays deleted), and when the writer has an
+    /// extension list of its own the source's other extensions move into it, as a worksheet
+    /// has one list.
+    static String[] ownSparklines(String src, String out) {
+        int[] sl = sheetList(src);
+        if (sl == null) {
+            return new String[] {src, out};
+        }
+        StringBuilder kept = new StringBuilder();
+        int i = sl[0] + 8;
+        while (true) {
+            int start = nextExt(src, i, sl[1]);
+            if (start < 0) {
+                break;
+            }
+            int end = extEnd(src, start);
+            if (end < 0 || end > sl[1]) {
+                return new String[] {src, out};
+            }
+            String ext = src.substring(start, end);
+            String uri = attrValue(ext.substring(0, ext.indexOf('>') + 1), "uri");
+            if (!X14_SPARKLINES.equalsIgnoreCase(uri)) {
+                kept.append(ext);
+            }
+            i = end;
+        }
+        int[] ol = sheetList(out);
+        String before = src.substring(0, sl[0]);
+        String after = src.substring(sl[1] + 9);
+        if (ol == null) {
+            return new String[] {before + (kept.length() == 0 ? "" : "<extLst>" + kept + "</extLst>") + after, out};
+        }
+        return new String[] {before + after, out.substring(0, ol[1]) + kept + out.substring(ol[1])};
+    }
+
+    // where a worksheet's own extension list starts and where its closing tag is; null when
+    // it has none. A cfRule's nested lists close before it.
+    private static int[] sheetList(String xml) {
+        int listEnd = xml.lastIndexOf("</extLst>");
+        if (listEnd < 0) {
+            return null;
+        }
+        int list = xml.lastIndexOf("<extLst>", listEnd);
+        while (list > 0 && xml.substring(list, listEnd).indexOf("</extLst>") >= 0) {
+            list = xml.lastIndexOf("<extLst>", list - 1);
+        }
+        return list < 0 ? null : new int[] {list, listEnd};
     }
 
     /// `ext` with every `xm:sqref` and every `xm:f` that is a plain list of cells on this
