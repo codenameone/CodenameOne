@@ -321,6 +321,50 @@ public class SharedCommentsAndPrintTest {
         assertTrue(m.shownIds().isEmpty(), "a resolved thread draws no marker");
     }
 
+    @Test
+    public void sheetMarkerIsACornerFlagThatNeverCoversTheCellValue() throws Exception {
+        com.codenameone.office.ui.OfficeScreensTest.installTheme();
+        PartEditor ed = PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        CommentStore store = CommentStores.of(ed);
+        select(ed);
+        Form f = ed.getComponent().getComponentForm();
+        String id = store.add("Corner");
+        com.codenameone.office.ui.CommentMarkers.attach(f, store);
+        com.codenameone.office.ui.CommentMarkers m = com.codenameone.office.ui.CommentMarkers.of(f);
+        m.layout();
+        int[] box = m.box(id);
+        assertNotNull(box);
+        com.codename1.ui.table.DataGrid grid = EditorTools.grid(ed);
+        int[] at = store.marker(id);
+        int[] cell = new int[4];
+        // the commented cell is the selected one: find the bounds whose top right is the anchor
+        int cx = -1;
+        int cy = -1;
+        for (int r = 0; r < 4 && cx < 0; r++) {
+            for (int c = 0; c < 4; c++) {
+                grid.getCellBounds(r, c, cell);
+                if (grid.getAbsoluteX() + cell[0] + cell[2] == at[0] && grid.getAbsoluteY() + cell[1] == at[1]) {
+                    cx = c;
+                    cy = r;
+                    break;
+                }
+            }
+        }
+        assertTrue(cx >= 0, "the anchor is a cell's top right corner");
+        int z = box[2];
+        int left = grid.getAbsoluteX() + cell[0];
+        int top = grid.getAbsoluteY() + cell[1];
+        int right = left + cell[2];
+        int bottom = top + cell[3];
+        assertTrue(box[0] >= left && box[1] >= top && box[0] + z <= right && box[1] + z <= bottom,
+                "the flag is inside the cell's bounds");
+        // the value is centered vertically in the cell, so its line starts below the flag
+        int lineH = grid.getStyle().getFont().getHeight();
+        int textTop = top + (cell[3] - lineH) / 2;
+        assertTrue(box[1] + z <= textTop + 1, "the flag ends above the value's line: flag bottom "
+                + (box[1] + z) + ", text top " + textTop);
+    }
+
     // every thread's Reply / Resolve / Delete buttons that the list shows are inside its visible
     // area: at the foot of a tall thread they fell under the composer on a short window
     private static void assertActionsVisible(CommentsPane pane, String name) throws Exception {

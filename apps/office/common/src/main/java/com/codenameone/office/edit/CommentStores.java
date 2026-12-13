@@ -464,6 +464,19 @@ public final class CommentStores {
         }
 
         @Override
+        public int cornerFlag(String threadId) {
+            int[] at = cell(threadId);
+            int r = at.length < 2 ? -1 : SheetData.viewRow(grid, at[0]);
+            if (r < 0) {
+                return 0;
+            }
+            int[] out = new int[4];
+            grid.getCellBounds(r, at[1], out);
+            // a quarter of the cell's short side, so it stays above the value's line
+            return Math.max(4, Math.min(8, Math.min(out[2], out[3]) / 4));
+        }
+
+        @Override
         public void reveal(String threadId) {
             int[] at = cell(threadId);
             if (at.length >= 2) {

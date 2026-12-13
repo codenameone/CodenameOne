@@ -35,7 +35,8 @@ import java.util.List;
 /// The comment markers every editor draws on its canvas: a small note at the top right corner
 /// of each open thread's anchor, as Pages and Keynote mark a comment. One painter serves Docs,
 /// Sheets, Slides and Draw; where a marker goes is the store's (`CommentStore.marker`).
-/// A click on a marker opens its thread in the comments pane. Resolved threads draw no marker.
+/// A spreadsheet cell gets a small corner flag inside its own bounds instead (Numbers does the
+/// same), so a marker never covers the cell's value. A click on a marker opens its thread in the comments pane. Resolved threads draw no marker.
 public final class CommentMarkers implements Painter {
     private static final String KEY = "office.commentMarkers";
     private static final int FILL = 0xf5c400;
@@ -90,9 +91,9 @@ public final class CommentMarkers implements Painter {
     ///
     /// the thread's id, or null
     public String hit(int x, int y) {
-        int z = size();
         for (int i = shown.size() - 1; i >= 0; i--) {
             Object[] m = shown.get(i);
+            int z = ((Integer) m[3]).intValue();
             int mx = ((Integer) m[1]).intValue();
             int my = ((Integer) m[2]).intValue();
             if (x >= mx && x < mx + z && y >= my && y < my + z) {
@@ -143,10 +144,28 @@ public final class CommentMarkers implements Painter {
         return out;
     }
 
+    /// The box a thread's marker occupies, as last laid out.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the thread
+    ///
+    /// #### Returns
+    ///
+    /// `{x, y, side}` in absolute pixels, or null when it has no marker
+    public int[] box(String id) {
+        for (Object[] m : shown) {
+            if (m[0].equals(id)) {
+                return new int[] {((Integer) m[1]).intValue(), ((Integer) m[2]).intValue(),
+                    ((Integer) m[3]).intValue()};
+            }
+        }
+        return null;
+    }
+
     /// Works out where every open thread's marker goes, as `paint` does, without drawing.
     public void layout() {
         shown.clear();
-        int z = size();
         for (CommentStore.Thread t : store.threads()) {
             if (t.resolved) {
                 continue;
@@ -156,7 +175,10 @@ public final class CommentMarkers implements Painter {
                 continue;
             }
             // the note's corner sits on the anchor's corner, inside the canvas edge
-            shown.add(new Object[] {t.id, Integer.valueOf(at[0] - z), Integer.valueOf(at[1])});
+            int flag = store.cornerFlag(t.id);
+            int z = flag > 0 ? flag : size();
+            shown.add(new Object[] {t.id, Integer.valueOf(at[0] - z), Integer.valueOf(at[1]),
+                Integer.valueOf(z), Boolean.valueOf(flag > 0)});
         }
     }
 
@@ -166,7 +188,6 @@ public final class CommentMarkers implements Painter {
         if (shown.isEmpty()) {
             return;
         }
-        int z = size();
         int fx = form.getAbsoluteX();
         int fy = form.getAbsoluteY();
         String current = store.current();
@@ -176,8 +197,18 @@ public final class CommentMarkers implements Painter {
             int x = ((Integer) m[1]).intValue() - fx;
             int y = ((Integer) m[2]).intValue() - fy;
             boolean on = m[0].equals(current);
+            int z = ((Integer) m[3]).intValue();
             g.setAlpha(255);
             g.setColor(on ? ACTIVE : FILL);
+            if (((Boolean) m[4]).booleanValue()) {
+                // a corner flag inside the cell: a right triangle on its top right corner
+                int[] fxs = {x, x + z, x + z};
+                int[] fys = {y, y, y + z};
+                g.fillPolygon(fxs, fys, 3);
+                g.setColor(EDGE);
+                g.drawLine(x, y, x + z, y + z);
+                continue;
+            }
             // a note with its lower left corner folded, the speech-bubble tail of Pages
             int fold = z / 3;
             g.fillPolygon(new int[] {x, x + z, x + z, x + fold, x},

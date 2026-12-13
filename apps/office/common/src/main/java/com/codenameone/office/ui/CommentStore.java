@@ -192,6 +192,21 @@ public interface CommentStore {
         return null;
     }
 
+    /// The side in pixels of a thread's marker when the anchor is too small for the standard
+    /// note: a spreadsheet cell shows a corner flag inside its own bounds, as Numbers does, so
+    /// the marker never covers the cell's value. 0 means the standard note.
+    ///
+    /// #### Parameters
+    ///
+    /// - `threadId`: the thread
+    ///
+    /// #### Returns
+    ///
+    /// the flag's side, or 0 for the standard marker
+    default int cornerFlag(String threadId) {
+        return 0;
+    }
+
     /// A thread by id.
     ///
     /// #### Parameters
