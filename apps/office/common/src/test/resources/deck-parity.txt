@@ -94,6 +94,7 @@ view.format	yes
 view.animate	yes
 view.document	yes
 view.sorter	yes
+view.editLayouts	yes
 file.close	yes
 view.darkMode	yes
 tools.search	yes

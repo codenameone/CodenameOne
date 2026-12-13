@@ -217,21 +217,14 @@ public class SheetDataTest {
         assertNull(set.run("edit.find", "prev:fig"));
         assertEquals(0, grid.getSelectedRow(), "previous wraps back to A1");
         assertNull(set.run("edit.find", "case:whole:fig"));
-        assertEquals(2, grid.getSelectedRow(), "only A3 is exactly fig");
-        assertEquals(2, grid.getFindMatches().length);
+        // whole words: "fig tree" holds the word, "Fig" is the wrong case
+        assertEquals(1, grid.getSelectedRow(), "B2 and A3 hold the word fig");
+        assertEquals(4, grid.getFindMatches().length);
         assertEquals("Not found: FIG", set.run("edit.find", "case:FIG"));
 
-        // the dialog: Next, Previous, then Match whole cell, then Done; the highlight goes
-        grid.setSelectedCell(0, 0);
-        answers.add(0);
-        answers.add(1);
-        answers.add(3);
-        answers.add(4);
-        set.run("edit.find", null);
-        assertEquals(4, picks.size(), picks.toString());
-        assertTrue(picks.get(0).contains("Ignore case"), "the last find matched case: " + picks.get(0));
-        assertTrue(picks.get(3).contains("Match part of a cell"), "whole cell is on: " + picks.get(3));
-        assertEquals(0, grid.getFindMatches().length, "Done clears the highlight");
+        // find is the shared bar now; closing it clears the highlight
+        com.codenameone.office.ui.FindBar.current().close();
+        assertEquals(0, grid.getFindMatches().length, "closing the bar clears the highlight");
 
         // split: the preview names what each separator would do, before anything changes
         grid.selectCells(3, 0, 3, 0);

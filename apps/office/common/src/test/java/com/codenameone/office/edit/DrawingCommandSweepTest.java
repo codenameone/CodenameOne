@@ -77,6 +77,7 @@ public class DrawingCommandSweepTest {
     }
 
     private static final class Fixture {
+        PartEditors.DrawingEditor ed;
         ArtEditor art;
         ArtModel model;
         CommandSet set;
@@ -91,6 +92,7 @@ public class DrawingCommandSweepTest {
         Fixture x = new Fixture();
         PartEditors.DrawingEditor ed = (PartEditors.DrawingEditor) PartEditors.open(PartKind.DRAWING,
                 PartKind.DRAWING.empty());
+        x.ed = ed;
         x.art = ed.getEditor();
         x.model = ed.getModel();
         x.strips = new ToolStrips(ed);
@@ -116,6 +118,10 @@ public class DrawingCommandSweepTest {
 
     /// What a command needs first so that running it can show.
     private static void prepare(Fixture x, String id) {
+        if (id.startsWith("comment.") && !com.codenameone.office.ui.CommentCommands.INSERT.equals(id)) {
+            // replying, resolving and deleting need a thread at the selection
+            CommentStores.of(x.ed).add("Check this shape");
+        }
         if ("art.select".equals(id) || "art.brush".equals(id)) {
             x.art.setTool(ArtEditor.TOOL_PAN);
         } else if ("edit.undo".equals(id)) {
@@ -223,6 +229,8 @@ if (com.codenameone.office.ui.FindBar.current() != null) {
                 com.codenameone.office.ui.FindBar.current().close();
             }
             List<Object> before = fingerprint(x);
+            boolean wasOn = c.isOn();
+            boolean paneWas = x.set.get(com.codenameone.office.ui.CommentCommands.VIEW).isOn();
             x.log.clear();
             told.clear();
             String err;
@@ -233,7 +241,8 @@ if (com.codenameone.office.ui.FindBar.current() != null) {
                 continue;
             }
             swept++;
-            if (x.log.isEmpty() && told.isEmpty() && before.equals(fingerprint(x))) {
+            if (x.log.isEmpty() && told.isEmpty() && before.equals(fingerprint(x)) && wasOn == c.isOn()
+                    && paneWas == x.set.get(com.codenameone.office.ui.CommentCommands.VIEW).isOn()) {
                 dead.add(id + " did nothing" + (err == null ? "" : ": " + err));
             }
         }

@@ -116,6 +116,19 @@ public class SheetCommandSweepTest {
     /// What a command needs first so that running it can show: something to redo, something
     /// frozen, and a cell that is not already what a command sets it to (the first number
     /// format and bottom alignment are a new cell's own).
+    // the charts with the options their toString leaves out
+    private static String charts(Fixture x) {
+        StringBuilder b = new StringBuilder();
+        for (com.codename1.spreadsheet.SheetChart c : x.sheet.getCharts()) {
+            b.append(c).append(c.isSecondaryAxis() ? "+2nd" : "").append(';');
+        }
+        return b.toString();
+    }
+
+    private static final Set<String> CHART_OPTIONS = new HashSet<String>(Arrays.asList("chart.type",
+            "chart.grouping", "chart.trendline", "chart.dataLabels", "chart.secondaryAxis", "chart.legend",
+            "chart.title"));
+
     private static void prepare(Fixture x, String id) {
         if ("cell.pickFromList".equals(id)) {
             x.set.run("cell.validation", "list Alpha,Beta");
@@ -143,6 +156,16 @@ public class SheetCommandSweepTest {
             x.set.run("data.filter", null);
         } else if ("sparkline.remove".equals(id)) {
             x.set.run("sparkline.line", "A1:D1");
+        } else if (id.startsWith("chart.") && CHART_OPTIONS.contains(id)) {
+            // a chart's options need a chart selected; two series, so one can take the second axis
+            x.sheet.setCellValue(1, 2, "5");
+            x.sheet.setCellValue(2, 2, "7");
+            x.grid.selectCells(1, 1, 2, 2);
+            x.set.run("chart.line", null);
+            ((ChartGrid) x.grid).selectChart(0);
+        } else if (id.startsWith("comment.") && !com.codenameone.office.ui.CommentCommands.INSERT.equals(id)) {
+            // replying, resolving and deleting need a thread at the selection
+            CommentStores.of(x.ed).add("Check this number");
         } else if ("chart.edit".equals(id)) {
             x.set.run("chart.column", null);
         } else if ("chart.column".equals(id)) {
@@ -185,7 +208,7 @@ public class SheetCommandSweepTest {
 
     private static String fingerprint(Fixture x) throws Exception {
         return (com.codenameone.office.ui.FindBar.current() == null ? "-" : "find") + Arrays.hashCode(x.ed.save()) + "|" + x.grid.getSelectedRow() + ":" + x.grid.getSelectedColumn()
-                + "|" + x.grid.getSelectedRowCount() + "|" + x.sheet.getCharts()
+                + "|" + x.grid.getSelectedRowCount() + "|" + charts(x)
                 + "|" + ((ChartGrid) x.grid).getSelectedChart() + "|" + x.grid.getZoom() + "|" + panes(x);
     }
 
@@ -242,6 +265,8 @@ if (com.codenameone.office.ui.FindBar.current() != null) {
                 com.codenameone.office.ui.FindBar.current().close();
             }
             String before = fingerprint(x);
+            boolean wasOn = cmd.isOn();
+            boolean paneWas = x.set.get(com.codenameone.office.ui.CommentCommands.VIEW).isOn();
             told.clear();
             INSERTED.clear();
             String err;
@@ -251,7 +276,8 @@ if (com.codenameone.office.ui.FindBar.current() != null) {
                 dead.add(id + " threw " + e);
                 continue;
             }
-            if (before.equals(fingerprint(x)) && told.isEmpty() && INSERTED.isEmpty()) {
+            if (before.equals(fingerprint(x)) && told.isEmpty() && INSERTED.isEmpty() && wasOn == cmd.isOn()
+                    && paneWas == x.set.get(com.codenameone.office.ui.CommentCommands.VIEW).isOn()) {
                 dead.add(id + " did nothing" + (err == null ? "" : ": " + err));
             }
         }

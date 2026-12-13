@@ -1697,6 +1697,9 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         nativeFontSchemeSupported = true;
         installedFontFamilies.clear();
         nativeImageCacheSupported = false;
+        // SlideShowRecorderTest empties this to stand for a device with no microphone;
+        // left so, every later MediaRecorderBuilder threw on index 0.
+        availableRecordingMimeTypes = new String[]{"audio/wav"};
         resetTextSelectionTracking();
         resetHeavyButtonTracking();
         flushStorageCacheInvocations = 0;

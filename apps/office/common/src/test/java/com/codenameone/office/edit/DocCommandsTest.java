@@ -811,7 +811,7 @@ public class DocCommandsTest {
 
     /// The master-document commands: insert a linked sub-document from a file, update it after
     /// the file changes, keep it when the file is gone, list its chapters and unlink it.
-    private static String writeChapter(String name, String heading) throws Exception {
+    static String writeChapter(String name, String heading) throws Exception {
         java.util.List<com.codename1.wordprocessing.Block> b = new java.util.ArrayList<com.codename1.wordprocessing.Block>();
         b.add(new com.codename1.wordprocessing.Paragraph("h", com.codename1.wordprocessing.RichText.of(heading)).withStyle("Heading1"));
         b.add(new com.codename1.wordprocessing.Paragraph("t", com.codename1.wordprocessing.RichText.of("Text of " + heading)));

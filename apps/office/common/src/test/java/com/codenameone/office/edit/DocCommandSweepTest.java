@@ -68,6 +68,8 @@ public class DocCommandSweepTest {
             // compare and combine open the other version through the file chooser; DocCommandsTest
             // runs them on a file given as their argument
             "review.compare", "review.combine",
+            // linking a sub-document picks its file; DocCommandsTest links one given as the argument
+            "insert.subDocument",
             // offered only to a server's administrator, which the sweep's unsigned app is not;
             // PrivacyPolicyClientTest covers what it decides
             "file.serverSettings", "file.audit"));
@@ -130,6 +132,43 @@ public class DocCommandSweepTest {
         }
         if ("para.ltr".equals(id)) {
             d.set.run("para.rtl", null);
+        }
+        if ("edit.undoTo".equals(id)) {
+            // undoing several steps needs them: the sweep answers "2"
+            DocumentModel m = d.view.getModel();
+            Paragraph p = starting(m.getDocument(), "Heading");
+            m.insertText(new TextPosition(p.id, 0), "x", TextStyle.DEFAULT);
+            m.insertText(new TextPosition(p.id, 0), "y", TextStyle.DEFAULT);
+        }
+        if (id.startsWith("section.") && !"section.insert".equals(id)) {
+            // a named section that holds the caret
+            // goTo is answered "2", and starts from the heading, outside it
+            d.set.run("section.insert", "section.goTo".equals(id) ? "2" : "Terms");
+            if ("section.goTo".equals(id)) {
+                d.view.setCaret(new TextPosition(starting(d.view.getModel().getDocument(), "Heading").id, 0));
+            }
+        }
+        if (id.startsWith("subDocument.")) {
+            // a linked chapter, with the caret inside it
+            try {
+                String path = DocCommandsTest.writeChapter("sweep-chapter.odt", "Sweep Chapter");
+                d.set.run("insert.subDocument", path);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            Document doc = d.view.getModel().getDocument();
+            java.util.List<com.codename1.wordprocessing.SubDocuments.Link> links =
+                    com.codename1.wordprocessing.SubDocuments.list(doc);
+            // the chapter list moves the caret to a chapter, so it starts outside one
+            d.view.setCaret("subDocument.chapters".equals(id)
+                    ? new TextPosition(starting(doc, "Heading").id, 0)
+                    : new TextPosition(doc.blocks.get(links.get(0).start + 1).id(), 0));
+        }
+        if (com.codenameone.office.ui.CommentCommands.VIEW.equals(id) && d.editor.getComponent().getComponentForm() == null) {
+            // the pane docks in the editor's form
+            com.codename1.ui.Form f = new com.codename1.ui.Form("doc", new com.codename1.ui.layouts.BorderLayout());
+            f.add(com.codename1.ui.layouts.BorderLayout.CENTER, d.editor.getComponent());
+            f.show();
         }
     }
 
@@ -331,6 +370,7 @@ public class DocCommandSweepTest {
                     com.codenameone.office.ui.FindBar.current().close();
                 }
                 Document before = d.view.getModel().getDocument();
+                boolean wasOn = cmd.isOn();
                 String fp = fingerprint(d);
                 told.clear();
                 try {
@@ -344,7 +384,7 @@ public class DocCommandSweepTest {
                     continue;
                 }
                 acted = !before.equals(d.view.getModel().getDocument()) || !fp.equals(fingerprint(d))
-                        || !told.isEmpty();
+                        || !told.isEmpty() || wasOn != cmd.isOn();
             }
             if (!acted) {
                 dead.add(id + " did nothing from any place" + why);

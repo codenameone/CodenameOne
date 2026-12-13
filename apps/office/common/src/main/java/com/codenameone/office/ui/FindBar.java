@@ -302,11 +302,7 @@ public final class FindBar extends Container {
     /// - `target`: the editor's side of find
     public static void commands(CommandSet set, String tab, String group, final FindTarget target) {
         set.add(new OfficeCommand("edit.find", tab, group, "Find", FontImage.MATERIAL_SEARCH,
-                a -> open(target, false)).arg("the text to find", v -> {
-                    FindBar b = open(target, false);
-                    b.setQuery(v, false, false, false, false);
-                    return b.next(true) ? null : "Not found: " + v;
-                }).keywords("search match case whole words wildcard"));
+                a -> open(target, false)).arg("the text to find", v -> findArg(target, v)).keywords("search match case whole words wildcard"));
         set.add(new OfficeCommand("edit.findNext", tab, group, "Find next", (char) 0,
                 a -> step(target, true)).hide());
         set.add(new OfficeCommand("edit.findPrevious", tab, group, "Find previous", (char) 0,
@@ -315,6 +311,35 @@ public final class FindBar extends Container {
                 a -> open(target, true)).arg("find=>replacement", v -> replaceArg(target, v)));
         set.add(new OfficeCommand("edit.replaceAll", tab, group, "Replace all", (char) 0,
                 a -> open(target, true)).hide().arg("find=>replacement", v -> replaceArg(target, v)));
+    }
+
+    /// Find from a command line: "case:", "whole:" and "prev:" in front of the text, in any
+    /// order, turn on match case, whole words and a backwards step.
+    private static String findArg(FindTarget target, String v) {
+        boolean mc = false;
+        boolean ww = false;
+        boolean back = false;
+        String t = v == null ? "" : v;
+        while (true) {
+            if (t.regionMatches(true, 0, "case:", 0, 5)) {
+                mc = true;
+                t = t.substring(5);
+            } else if (t.regionMatches(true, 0, "whole:", 0, 6)) {
+                ww = true;
+                t = t.substring(6);
+            } else if (t.regionMatches(true, 0, "prev:", 0, 5)) {
+                back = true;
+                t = t.substring(5);
+            } else {
+                break;
+            }
+        }
+        if (t.length() == 0) {
+            return "Name the text to find";
+        }
+        FindBar b = open(target, false);
+        b.setQuery(t, mc, ww, false, false);
+        return b.next(!back) ? null : "Not found: " + t;
     }
 
     private static void step(FindTarget target, boolean forward) {
