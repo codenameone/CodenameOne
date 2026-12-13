@@ -6097,7 +6097,42 @@ public final class Emitter {
     /// A Java string literal for any text, in ASCII. Line breaks, quotes and
     /// backslashes use their short escapes: a backslash-u escape for them
     /// would be decoded by javac before the literal is even lexed.
+    /// The most modified UTF-8 bytes one string constant is given, under the
+    /// class file's limit of 65535.
+    static final int STRING_PART_BYTES = 60000;
+
+    private static int utf8Size(char c) {
+        return c >= 1 && c < 0x80 ? 1 : c < 0x800 ? 2 : 3;
+    }
+
+    private static int utf8Length(String s) {
+        int n = 0;
+        for (int i = 0; i < s.length(); i++) {
+            n += utf8Size(s.charAt(i));
+        }
+        return n;
+    }
+
     public static String javaString(String s) {
+        // A class file holds a string constant of at most 65535 bytes of
+        // modified UTF-8, and javac folds a concatenation of literals into
+        // one constant, so a longer literal (an embedded file, say) is built
+        // at run time from parts that each fit.
+        if (s.length() > STRING_PART_BYTES / 3 && utf8Length(s) > STRING_PART_BYTES) {
+            StringBuilder sb = new StringBuilder("new StringBuilder(").append(s.length()).append(')');
+            int start = 0;
+            int bytes = 0;
+            for (int i = 0; i < s.length(); i++) {
+                int size = utf8Size(s.charAt(i));
+                if (bytes + size > STRING_PART_BYTES) {
+                    sb.append(".append(").append(javaString(s.substring(start, i))).append(')');
+                    start = i;
+                    bytes = 0;
+                }
+                bytes += size;
+            }
+            return sb.append(".append(").append(javaString(s.substring(start))).append(").toString()").toString();
+        }
         StringBuilder sb = new StringBuilder("\"");
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);

@@ -37,8 +37,62 @@ class _JavaPackage(types.ModuleType):
             cls = jpype.JClass((jvm_name + "." if jvm_name else "") + name)
         except Exception:
             raise AttributeError("no Java class %s.%s on the class path" % (jvm_name, name))
+        if cls.class_.isInterface():
+            cls = _implementable(cls)
         setattr(self, name, cls)
         return cls
+
+
+def _implementable(iface):
+    """A Java interface as a Python base class, the way Codename One offers
+    it: ``class Keys(PdfSignatureProvider)`` is an implementation Java code
+    can call. JPype cannot extend a Java type, so each subclass is turned
+    into a JPype proxy class (``JImplements``) as it is defined; the
+    interface's constants and static methods stay reachable through it."""
+    import jpype
+    defining = []
+
+    class _Meta(type):
+        def __new__(mcs, name, bases, ns):
+            # A body that calls super() or names __class__ asks type() to
+            # return the very class it defined, and JImplements returns a
+            # class derived from it. There is nothing above it to reach.
+            if "__classcell__" in ns and not defining and "_java_interface" not in ns:
+                raise TypeError(name + " implements a Java interface and cannot use super() or __class__")
+            cls = super().__new__(mcs, name, bases, ns)
+            # JImplements derives a class of its own from this one; that
+            # class, and the base below, are left as they are.
+            if defining or "_java_interface" in ns:
+                return cls
+            for method in iface.class_.getMethods():
+                member = getattr(cls, str(method.getName()), None)
+                if callable(member):
+                    setattr(cls, str(method.getName()), jpype.JOverride(member))
+            defining.append(cls)
+            try:
+                return jpype.JImplements(iface)(cls)
+            finally:
+                defining.pop()
+
+        def __getattr__(cls, name):
+            return getattr(iface, name)
+
+    class _Interface(metaclass=_Meta):
+        _java_interface = iface
+
+        # JPype asks a proxy for every abstract method, Object's included
+        # (Comparator declares equals); a Python object answers them itself.
+        def equals(self, other):
+            return self is other
+
+        def hashCode(self):
+            return id(self) & 0x7fffffff
+
+        def toString(self):
+            return object.__repr__(self)
+
+    _Interface.__name__ = str(iface.class_.getSimpleName())
+    return _Interface
 
 
 class _Loader(importlib.abc.Loader):

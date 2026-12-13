@@ -36,6 +36,10 @@ class TypeEngine:
     def ddl(self):
         return self._ddl
 
+    def compile(self, dialect=None):
+        """The type as ``dialect`` spells it in a CREATE TABLE."""
+        return (dialect if dialect is not None else _active[-1]).type_ddl(self)
+
     def bind(self, value):
         return value
 
@@ -183,6 +187,18 @@ class Date(TypeEngine):
 
 class LargeBinary(TypeEngine):
     _ddl = "BLOB"
+
+    def __init__(self, length=None, *args, **kwargs):
+        self.length = length
+
+
+def _blob():
+    # MySQL's plain BLOB holds 64 KB. BLOB(n), as SQLAlchemy writes a
+    # LargeBinary with a length, makes the server pick a type that holds n.
+    def ddl(t):
+        n = getattr(t, "length", None)
+        return "BLOB" if n is None else "BLOB(%d)" % n
+    return ddl
 
 
 def _to_type(t):
@@ -2069,7 +2085,10 @@ class _Dialect:
         return isinstance(c.type, Integer)
 
     def column_ddl(self, c, table):
-        return c.type.ddl()
+        return self.type_ddl(c.type)
+
+    def type_ddl(self, t):
+        return t.ddl()
 
     def limit_clause(self, ctx, limit, offset):
         ctx.params.append(limit if limit is not None else -1)
@@ -2116,6 +2135,9 @@ class PGDialect(_Dialect):
             if isinstance(t, SmallInteger):
                 return "SMALLSERIAL"
             return "SERIAL"
+        return self.type_ddl(t)
+
+    def type_ddl(self, t):
         return _server_type(t, (
             (Text, "TEXT"), (String, _varchar("postgresql")), (BigInteger, "BIGINT"),
             (SmallInteger, "SMALLINT"), (Integer, "INTEGER"), (Boolean, "BOOLEAN"),
@@ -2161,11 +2183,14 @@ class MySQLDialect(_Dialect):
         return t.ddl()
 
     def column_ddl(self, c, table):
-        return _server_type(c.type, (
+        return self.type_ddl(c.type)
+
+    def type_ddl(self, t):
+        return _server_type(t, (
             (Text, "TEXT"), (String, _varchar(self.name)), (BigInteger, "BIGINT"),
             (SmallInteger, "SMALLINT"), (Integer, "INTEGER"), (Boolean, "BOOL"),
             (DateTime, "DATETIME"), (Date, "DATE"), (Numeric, "NUMERIC"), (Float, "FLOAT"),
-            (LargeBinary, "BLOB")))
+            (LargeBinary, _blob())))
 
     def limit_clause(self, ctx, limit, offset):
         if offset is None:

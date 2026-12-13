@@ -370,6 +370,15 @@ jobs:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') }}
+    - name: 'lingo: Run the Python server tests under CPython'
+      working-directory: scripts/lingo
+      run: |
+        python3 -m venv "$RUNNER_TEMP/lingo-py"
+        "$RUNNER_TEMP/lingo-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/lingo-py/bin/python" -m pytest -q python-backend/tests
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') }}
     - name: 'fieldline: Check that both runners reported'
       working-directory: scripts/fieldline/backend/target/surefire-reports
       run: |
@@ -1019,6 +1028,21 @@ jobs:
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
+    - name: 'lingo: Run the Python server tests on ${{ matrix.database }}'
+      working-directory: scripts/lingo
+      run: |
+        if [ "${{ matrix.database }}" = mysql ]; then
+          export CN1_TEST_DATABASE_URL="mysql://cn1:secret@127.0.0.1:3306/cn1?sslmode=disable"
+        else
+          export CN1_TEST_DATABASE_URL="postgres://cn1:secret@localhost:5432/cn1?sslmode=disable"
+        fi
+        python3 -m venv "$RUNNER_TEMP/lingo-py"
+        "$RUNNER_TEMP/lingo-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
+          psycopg2-binary PyMySQL cryptography
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/lingo-py/bin/python" -m pytest -q python-backend/tests
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
     - name: 'fieldline: Upload the test reports'
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') && (always()) }}
       uses: actions/upload-artifact@v7
@@ -1478,6 +1502,13 @@ jobs:
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/lingo/run-python-e2e.sh --prebuilt
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') }}
+    - name: 'lingo: Run the Python edition against the Python server'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/lingo/run-python-e2e.sh --python-server
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') }}
     - name: 'lingo: Upload the Python edition captures'
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' lingo ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
@@ -1486,6 +1517,8 @@ jobs:
         path: |
           scripts/lingo/target/python-e2e-shots/**
           scripts/lingo/target/python-e2e-server.log
+          scripts/lingo/target/python-e2e-pyserver-shots/**
+          scripts/lingo/target/python-e2e-pyserver.log
         if-no-files-found: warn
         retention-days: 14
     - name: 'papercut: Build a project generated from the Initializr template'

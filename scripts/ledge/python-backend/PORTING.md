@@ -149,3 +149,21 @@ template, and hold it with a test:
 - `FastAPI.mount` and `a2wsgi.WSGIMiddleware` (also
   `starlette.middleware.wsgi`) were missing, so a Flask server could not
   gain a socket (conformance test `fastapi_mount_flask`).
+- Lingo: a Java interface implemented in Python (`class
+  CertificateKeys(PdfSignatureProvider)`, the PDF signer). The native
+  runtime has it (conformance test `java_subclass`); the transpiler needs
+  `codenameone-python-runtime` on the class path it reads, which
+  `build.sh` now passes. Under CPython, `javabridge` turns such a class
+  into a JPype proxy (`JImplements`) as it is defined. The proxy is a class
+  derived from the one written, so its body cannot call `super()` or name
+  `__class__`; the bridge says so rather than failing inside Python.
+- Lingo: a string literal over 65535 bytes of modified UTF-8 (the seed's
+  embedded videos) made javac fail with `constant string too long`. The
+  transpiler now builds such a literal at run time from parts that fit
+  (conformance test `long_string_literal`).
+- Lingo: `LargeBinary(length)` and `TypeEngine.compile(dialect)` were
+  missing; MySQL's plain `BLOB` holds 64 KB, so a sized column is
+  `BLOB(n)` there (conformance test `sqlalchemy_blob_sizes`).
+- Lingo: the tree shaker dropped a module-level function that was only
+  referenced as a value from inside a method (handed on, never called by
+  name); the port wraps it in a closure. Not fixed yet.
