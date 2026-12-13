@@ -1175,7 +1175,7 @@ final class OdtWriter {
         for (int bi = 0; bi < list.size(); bi++) {
             Block block = list.get(bi);
             Paragraph p = block instanceof Paragraph ? (Paragraph) block : null;
-            if (tocLast != null && prev == tocLast) {
+            if (tocLast != null && prev == tocLast) { //NOPMD CompareObjectsWithEquals - the same block
                 closeLists(b, open, items, 0);
                 b.append("</text:index-body></text:table-of-content>");
                 tocLast = null;
@@ -1656,7 +1656,7 @@ final class OdtWriter {
 
     private int fieldMarkCount;
     // the table of contents marks written as text:table-of-content, and how many were
-    private final java.util.Set<FieldMark> tocMarks = new java.util.HashSet<FieldMark>();
+    private final Set<FieldMark> tocMarks = new HashSet<FieldMark>();
     private int tocCount;
 
     /// A field held whole as a field mark around its result, marked `cn1:whole` so our reader
