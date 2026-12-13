@@ -764,7 +764,7 @@ final class DocTabs {
             return;
         }
         int style = Ask.pick("Table of contents", "Page numbers", new String[] {
-            "Right aligned with dot leaders", "After the entry", "None"});
+                "Right aligned with dot leaders", "After the entry", "None"});
         if (style < 0) {
             return;
         }

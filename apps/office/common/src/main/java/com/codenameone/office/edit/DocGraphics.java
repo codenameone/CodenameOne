@@ -479,9 +479,9 @@ final class DocGraphics {
     }
 
     /// The groupings `chart.grouping` takes, in `ChartSpec` order.
-    static final String[] GROUPINGS = InspectorPane.CHART_GROUPINGS;
+    static final String[] GROUPINGS = InspectorPane.chartGroupings();
     /// The trendlines `chart.trendline` takes, in `ChartSpec` order.
-    static final String[] TRENDS = InspectorPane.CHART_TRENDS;
+    static final String[] TRENDS = InspectorPane.chartTrends();
 
     private String grouping(String v) {
         int i = index(GROUPINGS, GROUPINGS, v);

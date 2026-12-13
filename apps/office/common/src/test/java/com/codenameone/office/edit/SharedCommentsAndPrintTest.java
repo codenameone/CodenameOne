@@ -333,7 +333,7 @@ public class SharedCommentsAndPrintTest {
         com.codenameone.office.ui.CommentMarkers m = com.codenameone.office.ui.CommentMarkers.of(f);
         m.layout();
         int[] box = m.box(id);
-        assertNotNull(box);
+        assertEquals(3, box.length, "the thread has a marker");
         com.codename1.ui.table.DataGrid grid = EditorTools.grid(ed);
         int[] at = store.marker(id);
         int[] cell = new int[4];

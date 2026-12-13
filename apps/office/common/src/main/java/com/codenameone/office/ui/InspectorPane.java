@@ -1115,10 +1115,30 @@ public abstract class InspectorPane extends Container {
         com.codename1.presentation.ChartSpec get();
     }
 
+    private static final String[] CHART_GROUPINGS = {"Side by side", "Stacked", "Stacked to 100%"};
+    private static final String[] CHART_TRENDS = {"None", "Linear", "Exponential", "Moving average"};
+
     /// The groupings the chart section and every editor's `chart.grouping` name.
-    public static final String[] CHART_GROUPINGS = {"Side by side", "Stacked", "Stacked to 100%"};
+    ///
+    /// #### Returns
+    ///
+    /// a fresh copy
+    public static String[] chartGroupings() {
+        String[] c = new String[CHART_GROUPINGS.length];
+        System.arraycopy(CHART_GROUPINGS, 0, c, 0, c.length);
+        return c;
+    }
+
     /// The trendlines the chart section and every editor's `chart.trendline` name.
-    public static final String[] CHART_TRENDS = {"None", "Linear", "Exponential", "Moving average"};
+    ///
+    /// #### Returns
+    ///
+    /// a fresh copy
+    public static String[] chartTrends() {
+        String[] c = new String[CHART_TRENDS.length];
+        System.arraycopy(CHART_TRENDS, 0, c, 0, c.length);
+        return c;
+    }
 
     /// The chart section Sheets, Slides and Docs share: type, grouping, trendline, data
     /// labels, legend, the secondary axis of a combo chart and the title. Each row runs the

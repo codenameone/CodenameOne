@@ -152,7 +152,7 @@ public final class CommentMarkers implements Painter {
     ///
     /// #### Returns
     ///
-    /// `{x, y, side}` in absolute pixels, or null when it has no marker
+    /// `{x, y, side}` in absolute pixels, or an empty array when it has no marker
     public int[] box(String id) {
         for (Object[] m : shown) {
             if (m[0].equals(id)) {
@@ -160,7 +160,7 @@ public final class CommentMarkers implements Painter {
                     ((Integer) m[3]).intValue()};
             }
         }
-        return null;
+        return new int[0];
     }
 
     /// Works out where every open thread's marker goes, as `paint` does, without drawing.
@@ -178,7 +178,7 @@ public final class CommentMarkers implements Painter {
             int flag = store.cornerFlag(t.id);
             int z = flag > 0 ? flag : size();
             shown.add(new Object[] {t.id, Integer.valueOf(at[0] - z), Integer.valueOf(at[1]),
-                Integer.valueOf(z), Boolean.valueOf(flag > 0)});
+                    Integer.valueOf(z), Boolean.valueOf(flag > 0)});
         }
     }
 
