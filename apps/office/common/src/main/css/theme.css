@@ -1613,6 +1613,33 @@ InfoDone.pressed {
 }
 
 /* Keynote's inspector: a right-aligned label column, one column of controls */
+ReorderList {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+ReorderRow {
+    background-color: transparent;
+    border-radius: 1.2mm;
+    padding: 0.6mm 1.5mm 0.6mm 0;
+    margin: 0 0 0.4mm 0;
+}
+
+ReorderRowSelected {
+    background-color: #eceefd;
+    border-radius: 1.2mm;
+    padding: 0.6mm 1.5mm 0.6mm 0;
+    margin: 0 0 0.4mm 0;
+}
+
+ReorderGrip {
+    color: #8a909c;
+    background-color: transparent;
+    padding: 0.5mm 0.8mm;
+    margin: 0;
+}
+
 InspectorRow {
     background-color: transparent;
     padding: 0.4mm 1.5mm 0.4mm 0;
@@ -2447,6 +2474,14 @@ PopUpChevron {
 
     ArtEditorHint {
         color: #a0a7b4;
+    }
+
+    ReorderRowSelected {
+        background-color: #262a4a;
+    }
+
+    ReorderGrip {
+        color: #8e93a0;
     }
 
     ArtEditorLayerSelected {

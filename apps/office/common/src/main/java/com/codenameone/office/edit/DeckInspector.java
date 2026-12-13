@@ -55,6 +55,8 @@ import com.codename1.wordprocessing.TextStyle;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
+import com.codenameone.office.ui.ChoiceButton;
+import com.codenameone.office.ui.ReorderList;
 import com.codenameone.office.ui.Shell;
 
 import java.util.ArrayList;
@@ -1512,15 +1514,14 @@ final class DeckInspector extends Container {
             }
             String effect = emphasis ? Build.APPEAR : EFFECT_IDS[i];
             return was == null ? new Build(id, kind, effect, Build.ON_CLICK, 500, 0, Transition.FROM_BOTTOM)
-                    : new Build(id, kind, effect, was.trigger, was.duration, was.delay, was.direction);
+                    : was.withEffect(effect);
         }));
         Build b = current(kind);
         if (b != null) {
             number("build.duration", "Duration (s)", () -> {
                 Build c = current(kind);
                 return c == null ? null : c.duration / 1000f;
-            }, v -> builds(kind, (id, was) -> was == null ? null : new Build(id, kind, was.effect, was.trigger,
-                    Math.round(v * 1000), was.delay, was.direction)));
+            }, v -> builds(kind, (id, was) -> was == null ? null : was.withDuration(Math.round(v * 1000))));
             if (Build.FLY.equals(b.effect)) {
                 choice("build.direction", "Direction", BUILD_DIRECTIONS, () -> {
                     Build c = current(kind);
@@ -1543,38 +1544,168 @@ final class DeckInspector extends Container {
                 }
                 return -1;
             }, i -> builds(kind, (id, was) -> was == null ? null : was.withTrigger(START_IDS[i])));
+            if (!emphasis && !texts().isEmpty()) {
+                choice("build.delivery", "Text", DELIVERIES, () -> {
+                    Build c = current(kind);
+                    return c == null ? -1 : indexOf(DELIVERY_IDS, c.delivery);
+                }, i -> builds(kind, (id, was) -> was == null ? null
+                        : was.withDelivery(DELIVERY_IDS[i])));
+            }
             number("build.delay", "Delay (s)", () -> {
                 Build c = current(kind);
                 return c == null ? null : c.delay / 1000f;
-            }, v -> builds(kind, (id, was) -> was == null ? null : new Build(id, kind, was.effect, was.trigger,
-                    was.duration, Math.round(Math.max(0, v) * 1000), was.direction)));
+            }, v -> builds(kind, (id, was) -> was == null ? null
+                    : was.withDelay(Math.round(Math.max(0, v) * 1000))));
         }
         tools(null, wide("animate.preview", "Preview", () -> ToolStrips.present(model, slideIndex())));
         buildOrder();
     }
 
+    private static final String[] DELIVERIES = {"All at Once", "By Paragraph", "By Word",
+        "By Letter", "Typewriter"};
+    private static final String[] DELIVERY_IDS = {Build.ALL_AT_ONCE, Build.BY_PARAGRAPH,
+        Build.BY_WORD, Build.BY_LETTER, Build.TYPEWRITER};
+    // the build the Build Order drawer has selected, kept across the pane's rebuilds
+    private Build drawerBuild;
+
+    private static int indexOf(String[] ids, String id) {
+        for (int i = 0; i < ids.length; i++) {
+            if (ids[i] == null ? id == null : ids[i].equals(id)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // Keynote's Build Order drawer: every build of the slide, dragged into order by its
+    // grip, each with its effect, when it starts and its delay and duration; selecting one
+    // selects its element on the slide
     private void buildOrder() {
-        Slide s = slide();
+        final Slide s = slide();
         if (s == null || s.builds.isEmpty()) {
             return;
         }
         section("Build Order");
+        final ReorderList list = new ReorderList("build.order", new ReorderList.Listener() {
+            @Override
+            public void moved(int from, int to) {
+                moveBuild(from, to - from);
+            }
+
+            @Override
+            public void selected(int index) {
+                Slide now = slide();
+                if (now != null && index < now.builds.size()) {
+                    drawerBuild = now.builds.get(index);
+                    view.setSelection(drawerBuild.elementId);
+                }
+            }
+        });
+        List<Component> rows = new ArrayList<Component>();
+        int chosen = -1;
         for (int i = 0; i < s.builds.size(); i++) {
-            final int at = i;
             Build b = s.builds.get(i);
-            SlideElement e = s.find(b.elementId);
-            String what = e == null ? b.elementId : e.name != null && e.name.length() > 0 ? e.name
-                    : shortText(e);
-            String kind = Build.EXIT.equals(b.kind) ? "Out" : Build.EMPHASIS.equals(b.kind) ? "Action" : "In";
-            Label l = new Label((i + 1) + ". " + what + " - " + kind, "FieldLabel");
-            Container r = new Container(new BorderLayout());
-            r.setName("build.order:" + i);
-            r.add(BorderLayout.CENTER, l);
-            r.add(BorderLayout.EAST, Shell.line(
-                    action("build.up:" + i, "Earlier", FontImage.MATERIAL_ARROW_UPWARD, () -> moveBuild(at, -1)),
-                    action("build.down:" + i, "Later", FontImage.MATERIAL_ARROW_DOWNWARD, () -> moveBuild(at, 1))));
-            rows().add(r);
+            if (b.equals(drawerBuild)) {
+                chosen = i;
+            }
+            rows.add(drawerRow(s, i, b));
         }
+        list.setRows(rows);
+        list.setSelected(chosen);
+        rows().add(list);
+    }
+
+    private Component drawerRow(Slide s, final int at, Build b) {
+        SlideElement e = s.find(b.elementId);
+        String what = e == null ? b.elementId : e.name != null && e.name.length() > 0 ? e.name
+                : shortText(e);
+        boolean emphasis = Build.EMPHASIS.equals(b.kind);
+        String kind = Build.EXIT.equals(b.kind) ? "Out" : emphasis ? "Action" : "In";
+        Label l = new Label((at + 1) + ". " + what + " - " + kind, "InspectorLabel");
+        l.setName("build.title:" + at);
+        Container top = new Container(new BorderLayout());
+        top.add(BorderLayout.CENTER, l);
+        if (!emphasis) {
+            String[] labels = Build.EXIT.equals(b.kind) ? BUILD_OUT_EFFECTS : BUILD_EFFECTS;
+            top.add(BorderLayout.EAST, new ChoiceButton("build.effect:" + at, "Effect", labels,
+                    Math.max(0, indexOf(EFFECT_IDS, b.effect)), i -> {
+                        if (i == 0) {
+                            editBuild(at, null);
+                        } else {
+                            Build was = buildAt(at);
+                            editBuild(at, was == null ? null : was.withEffect(EFFECT_IDS[i]));
+                        }
+                    }));
+        }
+        ChoiceButton start = new ChoiceButton("build.start:" + at, "Start", STARTS,
+                indexOf(START_IDS, b.trigger), i -> {
+                    Build was = buildAt(at);
+                    editBuild(at, was == null ? null : was.withTrigger(START_IDS[i]));
+                });
+        TextField delay = drawerNumber("build.delay:" + at, "Delay (s)", b.delay, at, true);
+        TextField duration = drawerNumber("build.duration:" + at, "Duration (s)", b.duration, at,
+                false);
+        Container times = new Container(new GridLayout(1, 2));
+        times.add(delay);
+        times.add(duration);
+        Container bottom = new Container(new BorderLayout());
+        bottom.add(BorderLayout.CENTER, start);
+        bottom.add(BorderLayout.EAST, times);
+        Container r = new Container(BoxLayout.y());
+        r.add(top);
+        r.add(bottom);
+        return r;
+    }
+
+    private TextField drawerNumber(String name, final String label, int millis, final int at,
+            final boolean isDelay) {
+        final TextField f = new TextField(DocHome.sizeLabel(Math.round(millis / 10f) / 100f), "",
+                4, TextArea.DECIMAL);
+        f.setName(name);
+        f.setUIID("InspectorField");
+        f.setAccessibilityText(label);
+        f.setHint(isDelay ? "Delay" : "Duration");
+        final Runnable commit = () -> {
+            float n = Ask.number(f.getText(), Float.NaN);
+            Build was = buildAt(at);
+            if (Float.isNaN(n) || was == null) {
+                return;
+            }
+            int ms = Math.round(Math.max(0, n) * 1000);
+            if (ms != (isDelay ? was.delay : was.duration)) {
+                editBuild(at, isDelay ? was.withDelay(ms) : was.withDuration(ms));
+            }
+        };
+        f.setDoneListener(e -> commit.run());
+        f.addActionListener(e -> commit.run());
+        f.addFocusListener(new CommitOnLeave(commit));
+        return f;
+    }
+
+    private Build buildAt(int at) {
+        Slide s = slide();
+        return s == null || at < 0 || at >= s.builds.size() ? null : s.builds.get(at);
+    }
+
+    // replaces one build of the slide's order, or takes it out (null)
+    private void editBuild(int at, Build n) {
+        Slide s = slide();
+        if (s == null || at < 0 || at >= s.builds.size()) {
+            return;
+        }
+        List<Build> l = new ArrayList<Build>(s.builds);
+        Build was = l.get(at);
+        if (n == null) {
+            l.remove(at);
+        } else {
+            l.set(at, n);
+        }
+        if (was.equals(drawerBuild)) {
+            drawerBuild = n;
+        }
+        model.setSlide(slideIndex(), s.withBuilds(l));
+        shownKey = null;
+        refresh();
     }
 
     private static String shortText(SlideElement e) {

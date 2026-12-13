@@ -324,6 +324,59 @@ public class DeckInspectorTest {
     }
 
     @Test
+    public void theBuildOrderDrawerReordersRetimesAndSelects() throws Exception {
+        open();
+        ShapeElement a = addText("First", 24);
+        ShapeElement b = addText("Second", 24);
+        ed.getModel().addBuild(0, Build.entrance(a.id, Build.FADE));
+        ed.getModel().addBuild(0, Build.entrance(b.id, Build.FLY));
+        ed.getView().setSelection(a.id);
+        settle();
+        assertNull(set.run("view.animate", null));
+        settle();
+        com.codenameone.office.ui.ReorderList list =
+                (com.codenameone.office.ui.ReorderList) named("build.order");
+        assertNotNull(list, "the drawer is a shared reorderable list");
+        assertNotNull(named("build.order.grip:1"), "each build has a grip to drag it by");
+        assertEquals("Move In", ((Button) named("build.effect:1")).getText());
+        list.move(1, 0);
+        settle();
+        assertEquals(b.id, ed.getModel().getSlide(0).builds.get(0).elementId,
+                "dragging the second build first reorders the slide's builds");
+        TextField delay = (TextField) named("build.delay:1");
+        delay.setText("0.5");
+        delay.fireDoneEvent();
+        settle();
+        assertEquals(500, ed.getModel().getSlide(0).builds.get(1).delay);
+        TextField dur = (TextField) named("build.duration:0");
+        dur.setText("2");
+        dur.fireDoneEvent();
+        settle();
+        assertEquals(2000, ed.getModel().getSlide(0).builds.get(0).duration);
+        com.codenameone.office.ui.ReorderList again =
+                (com.codenameone.office.ui.ReorderList) named("build.order");
+        again.select(0);
+        settle();
+        assertEquals(b.id, ed.getView().getSelection(),
+                "selecting a build highlights its element on the slide");
+        assertEquals(0, ((com.codenameone.office.ui.ReorderList) named("build.order")).getSelected(),
+                "and the drawer keeps it selected after the pane rebuilds");
+        shot("inspector-build-order");
+    }
+
+    @Test
+    public void textDeliveryIsPickedInTheBuildPane() throws Exception {
+        open();
+        ShapeElement a = addText("One two three", 24);
+        ed.getModel().addBuild(0, Build.entrance(a.id, Build.FADE));
+        ed.getView().setSelection(a.id);
+        settle();
+        assertNull(set.run("view.animate", null));
+        settle();
+        assertEquals("All at Once", ((Button) named("build.delivery")).getText());
+    }
+
+    @Test
     public void theTransitionCommandOpensAnimateTransition() throws Exception {
         open();
         ShapeElement box = addText("Selected", 24);
