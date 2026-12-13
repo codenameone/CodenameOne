@@ -152,8 +152,20 @@ public class PythonJourneyTest extends AbstractTest {
     }
 
     private boolean visible(String name) {
+        // Every container above it too: the answer buttons sit in a row
+        // inside the action bar, and the bar is what hides after an action.
+        // Testing only the row clicked a hidden button and sent the server
+        // an action out of turn ("It is not your turn").
         Component c = findByName(name);
-        return c != null && c.isVisible() && c.getParent() != null && c.getParent().isVisible();
+        if (c == null) {
+            return false;
+        }
+        for (Component x = c; x != null; x = x.getParent()) {
+            if (!x.isVisible()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void back() {

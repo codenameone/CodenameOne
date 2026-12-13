@@ -58,6 +58,10 @@ class Table:
         self.wins = 0
         self.time = 0.0
         self.over = False
+        # Whether the current hand's chips are in the stacks: a hand completes
+        # on one tick and settles on a later one, so a cash-out in between
+        # settles it first (see Table.java).
+        self._settled = False
         # The poker face score for the session, 0 to 100; set by the trainer.
         self.faceScore = 0
         # The biggest pot you took, for the result card.
@@ -166,6 +170,8 @@ class Table:
 
     def cashOut(self):
         """Leaves the table with what you have."""
+        if not self.over and self._hand is not None and self._hand.isComplete() and not self._settled:
+            self._settle()
         self._end()
 
     # ---- inside the clock -----------------------------------------------
@@ -175,6 +181,7 @@ class Table:
         lv = self.level()
         self._hand = HoldemHand(list(self._stacks), self._button, lv.smallBlind(), lv.bigBlind(), lv.ante(),
                                 Deck(self._random.nextLong()))
+        self._settled = False
         self._seen = 0
         self.hands += 1
         for i in range(SEATS):
@@ -185,6 +192,7 @@ class Table:
         self._flush()
 
     def _settle(self):
+        self._settled = True
         hand = self._hand
         won = hand.winnings()
         before = self._stacks[YOU]
