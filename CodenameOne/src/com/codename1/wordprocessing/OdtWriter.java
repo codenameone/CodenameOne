@@ -477,6 +477,23 @@ final class OdtWriter {
         return b.toString();
     }
 
+    private static void notesConfiguration(StringBuilder b, String kind, NoteNumbering n) {
+        if (n == null) {
+            return;
+        }
+        // ODF has no symbol format here: those notes are written as numbers
+        String[] fmts = {"1", "i", "I", "a", "A", "1"};
+        b.append("<text:notes-configuration text:note-class=\"").append(kind)
+                .append("\" style:num-format=\"").append(fmts[n.format]).append("\" text:start-value=\"")
+                .append(n.start - 1).append("\" text:start-numbering-at=\"")
+                .append(n.restart == NoteNumbering.RESTART_PAGE ? "page"
+                        : n.restart == NoteNumbering.RESTART_SECTION ? "chapter" : "document").append('"');
+        if ("footnote".equals(kind)) {
+            b.append(" text:footnotes-position=\"page\"");
+        }
+        b.append("/>");
+    }
+
     private String styles() {
         StringBuilder b = new StringBuilder(XML);
         b.append("<office:document-styles").append(NS).append("><office:styles>")
@@ -571,6 +588,8 @@ final class OdtWriter {
             DocxWriter.esc(b, doc.theme.majorFont);
             b.append("\"/></style:style>");
         }
+        notesConfiguration(b, "footnote", doc.page.footnoteNumbering());
+        notesConfiguration(b, "endnote", doc.page.endnoteNumbering());
         b.append("</office:styles><office:automatic-styles>");
         // the header's paragraphs name automatic styles, and styles.xml cannot see those of
         // content.xml: the same definitions are written into both

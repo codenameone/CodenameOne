@@ -240,6 +240,9 @@ final class OdtReader {
         if (page != null && lineNumbers > 0) {
             page = page.withLineNumbers(lineNumbers);
         }
+        if (odtFootnotes != null || odtEndnotes != null) {
+            page = page.withNoteNumbering(odtFootnotes, odtEndnotes);
+        }
         Document d = new Document(blocks, page, title, ids.peek(), comments, trackChanges);
         Style standard = styles.get("Standard");
         d.language = styleLanguage(styles.get("!default-paragraph"));
@@ -678,6 +681,15 @@ final class OdtReader {
                     }
                     listStyleFormats.put(name, formats);
                 }
+            } else if ("notes-configuration".equals(n)) {
+                boolean end = "endnote".equals(x.attr("note-class"));
+                NoteNumbering rules = notesConfiguration(x, end);
+                if (end) {
+                    odtEndnotes = rules;
+                } else {
+                    odtFootnotes = rules;
+                }
+                x.skipElement();
             } else if ("page-layout".equals(n)) {
                 String name = x.attr("name");
                 for (int f = x.next(); f != XmlScanner.END; f = x.next()) {
@@ -2879,6 +2891,31 @@ final class OdtReader {
         p.text.append(new Note("n" + ++noteCounter, kind, mark, body),
                 style(props, p.link, p.revision));
         p.space = false;
+    }
+
+    // text:notes-configuration of the styles part, null when it has none
+    private NoteNumbering odtFootnotes;
+    private NoteNumbering odtEndnotes;
+
+    /// Reads a `text:notes-configuration`; its start value counts from 0.
+    static NoteNumbering notesConfiguration(XmlScanner x, boolean endnote) {
+        NoteNumbering n = endnote ? NoteNumbering.ENDNOTES : NoteNumbering.FOOTNOTES;
+        String nf = x.attr("num-format");
+        int format = NoteNumbering.FORMAT_DECIMAL;
+        if ("i".equals(nf)) {
+            format = NoteNumbering.FORMAT_LOWER_ROMAN;
+        } else if ("I".equals(nf)) {
+            format = NoteNumbering.FORMAT_UPPER_ROMAN;
+        } else if ("a".equals(nf)) {
+            format = NoteNumbering.FORMAT_LOWER_LETTER;
+        } else if ("A".equals(nf)) {
+            format = NoteNumbering.FORMAT_UPPER_LETTER;
+        }
+        n = n.withFormat(format).withStart(x.intAttr("start-value", 0) + 1);
+        String at = x.attr("start-numbering-at");
+        n = n.withRestart("page".equals(at) ? NoteNumbering.RESTART_PAGE
+                : "chapter".equals(at) ? NoteNumbering.RESTART_SECTION : NoteNumbering.RESTART_CONTINUOUS);
+        return n;
     }
 
     private static boolean isNumber(String s) {

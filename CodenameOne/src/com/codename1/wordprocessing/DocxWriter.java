@@ -226,6 +226,7 @@ final class DocxWriter {
                 + (doc.page.has(PageSpec.COMPRESS_PUNCTUATION)
                 ? "<w:characterSpacingControl w:val=\"compressPunctuation\"/>"
                 : "<w:characterSpacingControl w:val=\"doNotCompress\"/>")
+                + settingsNotes()
                 + "<w:compat><w:compatSetting w:name="
                 + "\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" "
                 + "w:val=\"15\"/></w:compat></w:settings>");
@@ -281,8 +282,41 @@ final class DocxWriter {
         zip.closeEntry();
     }
 
+    /// Writes a `w:footnotePr` or `w:endnotePr`; `inner` is markup that goes before its rules
+    /// (the separator references the settings part carries).
+    static void notePr(StringBuilder b, String name, NoteNumbering n, String inner) {
+        if (n == null) {
+            return;
+        }
+        boolean end = "endnotePr".equals(name);
+        b.append("<w:").append(name).append('>');
+        String[] pos = {"pageBottom", "beneathText", "sectEnd", "docEnd"};
+        boolean posOk = end ? n.position >= NoteNumbering.POSITION_SECTION_END
+                : n.position <= NoteNumbering.POSITION_BENEATH_TEXT;
+        if (posOk) {
+            b.append("<w:pos w:val=\"").append(pos[n.position]).append("\"/>");
+        }
+        String[] fmts = {"decimal", "lowerRoman", "upperRoman", "lowerLetter", "upperLetter", "chicago"};
+        b.append("<w:numFmt w:val=\"").append(fmts[n.format]).append("\"/><w:numStart w:val=\"")
+                .append(n.start).append("\"/>");
+        if (n.restart != NoteNumbering.RESTART_CONTINUOUS) {
+            b.append("<w:numRestart w:val=\"")
+                    .append(n.restart == NoteNumbering.RESTART_PAGE ? "eachPage" : "eachSect").append("\"/>");
+        }
+        b.append(inner).append("</w:").append(name).append('>');
+    }
+
+    private String settingsNotes() {
+        StringBuilder b = new StringBuilder();
+        notePr(b, "footnotePr", doc.page.footnoteNumbering(), "");
+        notePr(b, "endnotePr", doc.page.endnoteNumbering(), "");
+        return b.toString();
+    }
+
     private void sectPr(StringBuilder b, PageSpec p, boolean continuous, int index) {
         b.append("<w:sectPr>").append(sectionRefs.get(index));
+        notePr(b, "footnotePr", p.footnoteNumbering(), "");
+        notePr(b, "endnotePr", p.endnoteNumbering(), "");
         // the default spelled out, as Word and LibreOffice do
         // the first section's own start is not in the model, so it is always as read
         if (p.typeXml != null && (index == 0

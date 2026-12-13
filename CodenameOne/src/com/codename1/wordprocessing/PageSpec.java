@@ -196,9 +196,9 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec withVerticalAlign(int align) {
-        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+        return carry(new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance,
-                lineNumbers, align, linesPerPage, charsPerLine, textFlags);
+                lineNumbers, align, linesPerPage, charsPerLine, textFlags));
     }
 
     // a distance that is not a number, negative or the default itself is automatic, so a file
@@ -258,9 +258,9 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec withGrid(int lines, int chars) {
-        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+        return carry(new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance,
-                lineNumbers, verticalAlign, lines, chars, textFlags);
+                lineNumbers, verticalAlign, lines, chars, textFlags));
     }
 
     /// A copy with different text flags.
@@ -273,9 +273,9 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec withTextFlags(int flags) {
-        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+        return carry(new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance,
-                lineNumbers, verticalAlign, linesPerPage, charsPerLine, flags);
+                lineNumbers, verticalAlign, linesPerPage, charsPerLine, flags));
     }
 
     /// Whether a text flag is set.
@@ -321,8 +321,8 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec withHeaderDistance(float header, float footer) {
-        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
-                borderWidth, borderColor, numberFormat, numberStart, header, footer, lineNumbers, verticalAlign, linesPerPage, charsPerLine, textFlags);
+        return carry(new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+                borderWidth, borderColor, numberFormat, numberStart, header, footer, lineNumbers, verticalAlign, linesPerPage, charsPerLine, textFlags));
     }
 
     /// A copy that numbers the body's lines.
@@ -335,9 +335,9 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec withLineNumbers(int countBy) {
-        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+        return carry(new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance,
-                countBy, verticalAlign, linesPerPage, charsPerLine, textFlags);
+                countBy, verticalAlign, linesPerPage, charsPerLine, textFlags));
     }
 
     /// Page numbers as 1, 2, 3.
@@ -398,9 +398,9 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec withPageColor(int color) {
-        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, color,
+        return carry(new PageSpec(width, height, top, right, bottom, left, columns, columnGap, color,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
-                verticalAlign, linesPerPage, charsPerLine, textFlags);
+                verticalAlign, linesPerPage, charsPerLine, textFlags));
     }
 
     /// A copy with a box around every page, drawn halfway into the margins.
@@ -415,9 +415,9 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec withBorder(float widthPoints, int color) {
-        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+        return carry(new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
                 widthPoints, color, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
-                verticalAlign, linesPerPage, charsPerLine, textFlags);
+                verticalAlign, linesPerPage, charsPerLine, textFlags));
     }
 
     /// A copy with a page number format and starting number.
@@ -432,9 +432,9 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec withNumbering(int format, int start) {
-        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+        return carry(new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
                 borderWidth, borderColor, format, start, headerDistance, footerDistance, lineNumbers,
-                verticalAlign, linesPerPage, charsPerLine, textFlags);
+                verticalAlign, linesPerPage, charsPerLine, textFlags));
     }
 
     /// Writes a page number in this page's format.
@@ -511,9 +511,9 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec withColumns(int count, float gap) {
-        return new PageSpec(width, height, top, right, bottom, left, count, gap, pageColor,
+        return carry(new PageSpec(width, height, top, right, bottom, left, count, gap, pageColor,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
-                verticalAlign, linesPerPage, charsPerLine, textFlags);
+                verticalAlign, linesPerPage, charsPerLine, textFlags));
     }
 
     /// A copy with different margins and every other setting kept.
@@ -532,9 +532,9 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec withMargins(float top, float right, float bottom, float left) {
-        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+        return carry(new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
-                verticalAlign, linesPerPage, charsPerLine, textFlags);
+                verticalAlign, linesPerPage, charsPerLine, textFlags));
     }
 
     /// A copy turned to the other orientation, margins rotating with the paper.
@@ -543,9 +543,57 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec rotated() {
-        return new PageSpec(height, width, left, top, right, bottom, columns, columnGap, pageColor,
+        return carry(new PageSpec(height, width, left, top, right, bottom, columns, columnGap, pageColor,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
-                verticalAlign, linesPerPage, charsPerLine, textFlags);
+                verticalAlign, linesPerPage, charsPerLine, textFlags));
+    }
+
+    private NoteNumbering footnotes;
+    private NoteNumbering endnotes;
+
+    private PageSpec carry(PageSpec p) {
+        p.footnotes = footnotes;
+        p.endnotes = endnotes;
+        return p;
+    }
+
+    /// The section's footnote numbering, or null when it continues the section before (the
+    /// first section then numbers as `NoteNumbering.FOOTNOTES`).
+    ///
+    /// #### Returns
+    ///
+    /// the rules or null
+    public NoteNumbering footnoteNumbering() {
+        return footnotes;
+    }
+
+    /// The section's endnote numbering, or null when it continues the section before.
+    ///
+    /// #### Returns
+    ///
+    /// the rules or null
+    public NoteNumbering endnoteNumbering() {
+        return endnotes;
+    }
+
+    /// A copy with its own note numbering.
+    ///
+    /// #### Parameters
+    ///
+    /// - `footnoteRules`: the footnote numbering, or null to continue the section before
+    ///
+    /// - `endnoteRules`: the endnote numbering, or null to continue the section before
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public PageSpec withNoteNumbering(NoteNumbering footnoteRules, NoteNumbering endnoteRules) {
+        PageSpec p = carry(new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+                borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
+                verticalAlign, linesPerPage, charsPerLine, textFlags));
+        p.footnotes = footnoteRules;
+        p.endnotes = endnoteRules;
+        return p;
     }
 
     /// The width of one column.
@@ -609,7 +657,11 @@ public final class PageSpec {
                 && Float.floatToIntBits(footerDistance) == Float.floatToIntBits(p.footerDistance)
                 && lineNumbers == p.lineNumbers && verticalAlign == p.verticalAlign
                 && linesPerPage == p.linesPerPage && charsPerLine == p.charsPerLine
-                && textFlags == p.textFlags;
+                && textFlags == p.textFlags && same(footnotes, p.footnotes) && same(endnotes, p.endnotes);
+    }
+
+    private static boolean same(Object a, Object b) {
+        return a == null ? b == null : a.equals(b);
     }
 
     /// A hash consistent with `equals`.

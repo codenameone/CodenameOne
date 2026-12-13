@@ -383,15 +383,16 @@ final class DocxReader {
             // the settings part is read after the sections: its switches go on the first page
             PageSpec read = first;
             first = first.withTextFlags(first.textFlags | textFlags);
-            first.typeXml = read.typeXml;
-            first.pgNumTypeXml = read.pgNumTypeXml;
-            first.formProtXml = read.formProtXml;
-            first.paperSrcXml = read.paperSrcXml;
-            first.noEndnoteXml = read.noEndnoteXml;
-            first.footnoteColumnsXml = read.footnoteColumnsXml;
-            first.sectPrChangeXml = read.sectPrChangeXml;
-            first.pgBordersXml = read.pgBordersXml;
-            first.colsXml = read.colsXml;
+            keepRead(read, first);
+        }
+        if (first != null && (settingsFootnotes != null && first.footnoteNumbering() == null
+                || settingsEndnotes != null && first.endnoteNumbering() == null)) {
+            // the document's own note rules, for a first section that names none
+            PageSpec read = first;
+            first = first.withNoteNumbering(
+                    first.footnoteNumbering() != null ? first.footnoteNumbering() : settingsFootnotes,
+                    first.endnoteNumbering() != null ? first.endnoteNumbering() : settingsEndnotes);
+            keepRead(read, first);
         }
         Document d = new Document(body, first, title, ids.peek(), buildComments(), track);
         if (protection != null) {
@@ -1004,6 +1005,47 @@ final class DocxReader {
     private String protection;
 
     /// Reads change tracking, which it answers, and the editing restriction.
+    private NoteNumbering settingsFootnotes;
+    private NoteNumbering settingsEndnotes;
+
+    private static void keepRead(PageSpec read, PageSpec copy) {
+        copy.typeXml = read.typeXml;
+        copy.pgNumTypeXml = read.pgNumTypeXml;
+        copy.formProtXml = read.formProtXml;
+        copy.paperSrcXml = read.paperSrcXml;
+        copy.noEndnoteXml = read.noEndnoteXml;
+        copy.footnoteColumnsXml = read.footnoteColumnsXml;
+        copy.sectPrChangeXml = read.sectPrChangeXml;
+        copy.pgBordersXml = read.pgBordersXml;
+        copy.colsXml = read.colsXml;
+    }
+
+    /// Reads a `w:footnotePr` or `w:endnotePr`, the scanner on its start tag.
+    static NoteNumbering notePr(XmlScanner x, boolean endnote) throws IOException {
+        NoteNumbering n = endnote ? NoteNumbering.ENDNOTES : NoteNumbering.FOOTNOTES;
+        for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            String v = x.attr("val");
+            if ("numFmt".equals(x.name)) {
+                n = n.withFormat("chicago".equals(v) ? NoteNumbering.FORMAT_SYMBOLS : numberFormat(v));
+            } else if ("numStart".equals(x.name)) {
+                n = n.withStart(x.intAttr("val", 1));
+            } else if ("numRestart".equals(x.name)) {
+                n = n.withRestart("eachSect".equals(v) ? NoteNumbering.RESTART_SECTION
+                        : "eachPage".equals(v) ? NoteNumbering.RESTART_PAGE : NoteNumbering.RESTART_CONTINUOUS);
+            } else if ("pos".equals(x.name)) {
+                n = n.withPosition("beneathText".equals(v) ? NoteNumbering.POSITION_BENEATH_TEXT
+                        : "sectEnd".equals(v) ? NoteNumbering.POSITION_SECTION_END
+                        : "docEnd".equals(v) ? NoteNumbering.POSITION_DOCUMENT_END
+                        : NoteNumbering.POSITION_PAGE_BOTTOM);
+            }
+            x.skipElement();
+        }
+        return n;
+    }
+
     private boolean readSettings() throws IOException {
         String part = relPart("settings");
         XmlScanner x = part == null ? null : scanner(part);
@@ -1012,7 +1054,13 @@ final class DocxReader {
         }
         boolean track = false;
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
-            if (e == XmlScanner.START && "trackRevisions".equals(x.name)) {
+            if (e == XmlScanner.START && ("footnotePr".equals(x.name) || "endnotePr".equals(x.name))) {
+                if ("endnotePr".equals(x.name)) {
+                    settingsEndnotes = notePr(x, true);
+                } else {
+                    settingsFootnotes = notePr(x, false);
+                }
+            } else if (e == XmlScanner.START && "trackRevisions".equals(x.name)) {
                 track = onOff(x);
             } else if (e == XmlScanner.START && "autoHyphenation".equals(x.name)) {
                 textFlags = onOff(x) ? textFlags | PageSpec.HYPHENATE : textFlags & ~PageSpec.HYPHENATE;
@@ -1998,6 +2046,8 @@ final class DocxReader {
         String noEndnoteXml = null;
         String footnoteColumnsXml = null;
         String sectPrChangeXml = null;
+        NoteNumbering sectionFootnotes = null;
+        NoteNumbering sectionEndnotes = null;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
                 continue;
@@ -2052,6 +2102,12 @@ final class DocxReader {
             } else if ("type".equals(n)) {
                 newPage = !"continuous".equals(x.attr("val"));
                 typeXml = keptSectionChild(x);
+                continue;
+            } else if ("footnotePr".equals(n)) {
+                sectionFootnotes = notePr(x, false);
+                continue;
+            } else if ("endnotePr".equals(n)) {
+                sectionEndnotes = notePr(x, true);
                 continue;
             } else if ("paperSrc".equals(n)) {
                 // the printer trays: nothing in the model stands for them
@@ -2133,6 +2189,9 @@ final class DocxReader {
             }
             if (rtlGutter) {
                 spec = spec.withTextFlags(spec.textFlags | PageSpec.RTL_GUTTER);
+            }
+            if (sectionFootnotes != null || sectionEndnotes != null) {
+                spec = spec.withNoteNumbering(sectionFootnotes, sectionEndnotes);
             }
             spec = spec.withGrid(gridLines > 0 ? Math.round(spec.contentHeight() * 20 / gridLines) : 0,
                     gridPitch > 0.5f ? Math.round(spec.contentWidth() / gridPitch) : 0);

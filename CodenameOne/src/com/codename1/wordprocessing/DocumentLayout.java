@@ -74,6 +74,35 @@ public final class DocumentLayout {
     // starts again, as the separate list definitions it is written with do in Word
     private final String[] listFormats = new String[9];
     private int noteCounter;
+    // the endnotes counted so far and the rules both kinds are numbered by now
+    private int endnoteCounter;
+    private NoteNumbering footnoteRules;
+    private NoteNumbering endnoteRules;
+
+    // a section's own note rules take over; a section restarting its count starts again
+    private void noteRules(PageSpec section, boolean first) {
+        NoteNumbering f = section.footnoteNumbering();
+        NoteNumbering e = section.endnoteNumbering();
+        if (f != null) {
+            footnoteRules = f;
+        }
+        if (e != null) {
+            endnoteRules = e;
+        }
+        if (first || footnoteRules.restart == NoteNumbering.RESTART_SECTION) {
+            noteCounter = 0;
+        }
+        if (first || endnoteRules.restart == NoteNumbering.RESTART_SECTION) {
+            endnoteCounter = 0;
+        }
+    }
+
+    private String noteMark(Note n) {
+        if (Note.ENDNOTE.equals(n.kind)) {
+            return endnoteRules.mark(endnoteCounter++);
+        }
+        return footnoteRules.mark(noteCounter++);
+    }
     private int fieldDigits = 1;
     private boolean hasFields;
 
@@ -161,7 +190,10 @@ public final class DocumentLayout {
             listCounters[i] = 0;
             listFormats[i] = null;
         }
-        noteCounter = 0;
+        // with no rules in the file both kinds count 1, 2, 3
+        footnoteRules = NoteNumbering.FOOTNOTES;
+        endnoteRules = NoteNumbering.FOOTNOTES;
+        noteRules(spec, true);
         cur = spec;
         Paginator pg = new Paginator(new Source(), true);
         pg.open(spec, null, Restart.TOP);
@@ -320,6 +352,9 @@ public final class DocumentLayout {
         final int[] listCounters = new int[9];
         final String[] listFormats = new String[9];
         int noteCounter;
+        int endnoteCounter;
+        NoteNumbering footnoteRules;
+        NoteNumbering endnoteRules;
         String paraLanguage;
         HeaderFooters hfActive;
         HeaderFooters hfPending;
@@ -330,6 +365,9 @@ public final class DocumentLayout {
             System.arraycopy(l.listCounters, 0, listCounters, 0, 9);
             System.arraycopy(l.listFormats, 0, listFormats, 0, 9);
             noteCounter = l.noteCounter;
+            endnoteCounter = l.endnoteCounter;
+            footnoteRules = l.footnoteRules;
+            endnoteRules = l.endnoteRules;
             paraLanguage = l.paraLanguage;
             hfActive = l.hfActive;
             hfPending = l.hfPending;
@@ -341,6 +379,9 @@ public final class DocumentLayout {
             System.arraycopy(listCounters, 0, l.listCounters, 0, 9);
             System.arraycopy(listFormats, 0, l.listFormats, 0, 9);
             l.noteCounter = noteCounter;
+            l.endnoteCounter = endnoteCounter;
+            l.footnoteRules = footnoteRules;
+            l.endnoteRules = endnoteRules;
             l.paraLanguage = paraLanguage;
             l.hfActive = hfActive;
             l.hfPending = hfPending;
@@ -430,6 +471,7 @@ public final class DocumentLayout {
                     made = new ArrayList<Slice>();
                     made.add(mark);
                     cur = mark.section;
+                    noteRules(cur, false);
                     flow = new Flow(bodyWidth());
                 } else {
                     List<Block> one = new ArrayList<Block>(1);
@@ -1295,7 +1337,7 @@ public final class DocumentLayout {
             Note n = (Note) obj;
             p.note = n;
             p.style = st.withScript(TextStyle.SUPERSCRIPT);
-            p.text = n.mark != null && n.mark.length() > 0 ? n.mark : String.valueOf(++noteCounter);
+            p.text = n.mark != null && n.mark.length() > 0 ? n.mark : noteMark(n);
         } else if (obj instanceof ContentControl) {
             ContentControl c = (ContentControl) obj;
             p.control = c;
