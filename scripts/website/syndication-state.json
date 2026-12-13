@@ -3870,6 +3870,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-12T01:01:06+00:00"
+      },
+      "devto": {
+        "id": 5251615,
+        "url": "https://dev.to/codenameone/faster-reads-the-build-wont-let-you-break-and-grpc-for-your-java-backend-j4n",
+        "syndicated_at": "2026-12-13T02:55:19+00:00"
       }
     },
     "build-a-side-scroller-your-server-can-verify": {
