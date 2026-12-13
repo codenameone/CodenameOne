@@ -24,6 +24,7 @@ package com.codename1.pdf.ui;
 
 import com.codename1.impl.pdf.PdfDevice;
 import com.codename1.impl.pdf.PdfPath;
+import com.codename1.pdf.PdfFont;
 import com.codename1.ui.EncodedImage;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
@@ -51,6 +52,9 @@ final class GraphicsPdfDevice implements PdfDevice {
     private final boolean transforms;
     private final List<Object> stack = new ArrayList<Object>();
     private Object clip;
+    // per style (bold, italic, serif): what a native font's size must be
+    // multiplied by for its text to be as wide as the PDF font it stands for
+    private final float[] fit = new float[8];
 
     /// A device drawing on `g`. `surface` is the image `g` draws on, when
     /// there is one, so blend modes can read back the backdrop.
@@ -308,6 +312,36 @@ final class GraphicsPdfDevice implements PdfDevice {
         }
     }
 
+    // the smallest size a platform font is derived at; smaller text is scaled
+    private static final float MIN_DERIVED = 12;
+
+    // A sample of ordinary text, measured in both fonts.
+    private static final String FIT_SAMPLE = "The quick brown fox jumps over the lazy dog 0123456789";
+
+    /// The factor that makes `base`, derived at a size, set text as wide as
+    /// the standard PDF font a glyph without outlines stands for. A
+    /// platform font derived at `n` pixels is not an `n`-pixel em: the port
+    /// scales it (the simulator by its font scale) and its face is wider or
+    /// narrower than Helvetica or Times. Drawn at the PDF size, each glyph
+    /// was then wider than the advance the PDF placed it at, and the glyphs
+    /// of a run overlapped into a smear. Measured once per style, at a size
+    /// where hinting does not distort the widths.
+    private float fit(Font base, boolean serif, boolean bold, boolean italic, int style) {
+        int key = (serif ? 4 : 0) | (bold ? 2 : 0) | (italic ? 1 : 0);
+        float k = fit[key];
+        if (k == 0) {
+            PdfFont pdf = serif
+                    ? bold ? italic ? PdfFont.TIMES_BOLD_ITALIC : PdfFont.TIMES_BOLD
+                            : italic ? PdfFont.TIMES_ITALIC : PdfFont.TIMES_ROMAN
+                    : bold ? italic ? PdfFont.HELVETICA_BOLD_OBLIQUE : PdfFont.HELVETICA_BOLD
+                            : italic ? PdfFont.HELVETICA_OBLIQUE : PdfFont.HELVETICA;
+            int w = base.derive(100, style).stringWidth(FIT_SAMPLE);
+            k = w > 0 ? pdf.getStringWidth(FIT_SAMPLE, 100) / w : 1;
+            fit[key] = k;
+        }
+        return k;
+    }
+
     @Override
     public void text(String text, int family, boolean bold, boolean italic, double[] m, int argb) {
         double sx = Math.sqrt(m[0] * m[0] + m[1] * m[1]);
@@ -319,10 +353,22 @@ final class GraphicsPdfDevice implements PdfDevice {
         int face = family == 2 ? Font.FACE_MONOSPACE : family == 1 ? Font.FACE_PROPORTIONAL : Font.FACE_SYSTEM;
         Font f;
         float px = (float) sy;
+        // the em is drawn this many times the derived font's own size
+        double shrink = 1;
         if (Font.isNativeFontSchemeSupported() && family != 2) {
             String name = bold ? (italic ? "native:ItalicBold" : "native:MainBold")
                     : italic ? "native:ItalicRegular" : "native:MainRegular";
-            f = Font.createTrueTypeFont(name, name).derive(px, style);
+            Font base = Font.createTrueTypeFont(name, name);
+            float want = px * fit(base, family == 1, bold, italic, style);
+            if (want < MIN_DERIVED && transforms) {
+                // A port need not honour a tiny size: the simulator doubles
+                // a size under 6px, which is a 10pt cell at half scale. Such
+                // text is drawn from a larger font, scaled down.
+                f = base.derive(MIN_DERIVED, style);
+                shrink = want / MIN_DERIVED;
+            } else {
+                f = base.derive(want, style);
+            }
         } else {
             f = Font.createSystemFont(face, style, Font.SIZE_MEDIUM);
         }
@@ -330,13 +376,14 @@ final class GraphicsPdfDevice implements PdfDevice {
         g.setFont(f);
         int ascent = f.getAscent();
         boolean axis = m[1] == 0 && m[2] == 0 && m[0] > 0 && m[3] < 0;
-        if (axis || !transforms) {
+        if (!transforms || axis && shrink == 1) {
             g.drawString(text, (int) Math.round(m[4]), (int) Math.round(m[5]) - ascent);
         } else {
             Transform old = g.getTransform();
             Transform t = old.copy();
             // m maps a 1-unit em, y up; draw the font at its pixel size, y down.
-            t.concatenate(Transform.makeAffine(m[0] / sx, m[1] / sx, -m[2] / sy, -m[3] / sy, m[4], m[5]));
+            t.concatenate(Transform.makeAffine(m[0] / sx * shrink, m[1] / sx * shrink,
+                    -m[2] / sy * shrink, -m[3] / sy * shrink, m[4], m[5]));
             g.setTransform(t);
             g.drawString(text, 0, -ascent);
             g.setTransform(old);

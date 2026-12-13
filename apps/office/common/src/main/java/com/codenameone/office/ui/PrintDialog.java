@@ -226,9 +226,15 @@ public final class PrintDialog {
                 int n = v.getPageCount();
                 count.setText(n == 1 ? "1 sheet" : n + " sheets");
                 for (int i = 0; i < Math.min(n, PREVIEW_PAGES); i++) {
-                    Image img = v.renderPage(i, 0.5);
-                    Label page = new Label(img);
+                    Label page = new Label();
                     page.setUIID("CommentCard");
+                    // drawn at the card's own pixel width, so it is sharp at any density
+                    int avail = preview.getWidth() - preview.getStyle().getHorizontalPadding()
+                            - page.getStyle().getHorizontalPadding() - page.getStyle().getHorizontalMargins();
+                    if (avail <= 0) {
+                        avail = com.codename1.ui.CN.convertToPixels(60);
+                    }
+                    page.setIcon(v.renderPage(i, avail / v.getPageWidth(i)));
                     preview.add(page);
                 }
             } catch (IOException ex) {
