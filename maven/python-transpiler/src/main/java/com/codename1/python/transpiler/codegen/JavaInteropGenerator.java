@@ -329,6 +329,10 @@ public final class JavaInteropGenerator {
         if (!peers.isEmpty()) {
             // _cn1peer reaches the runtime through the bridge like any import.
             String jb = "com/codename1/python/runtime/JavaBridge";
+            if (cp.find(jb) == null) {
+                throw new IllegalStateException("a Python class extends a Java class, which needs the Python "
+                        + "runtime (codenameone-python-runtime) on the transpiler's class path");
+            }
             if (!imported.containsKey(jb)) {
                 imported.put(jb, imported.size());
             }
