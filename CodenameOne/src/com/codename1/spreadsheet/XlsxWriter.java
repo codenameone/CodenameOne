@@ -2436,18 +2436,13 @@ final class XlsxWriter {
                 x.raw("<c:marker><c:symbol val=\"none\"/></c:marker>");
             }
             if (chart.isDataLabels()) {
-                x.raw("<c:dLbls><c:showLegendKey val=\"0\"/><c:showVal val=\"1\"/><c:showCatName val=\"0\"/>")
-                        .raw("<c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/>")
-                        .raw("</c:dLbls>");
+                x.raw(com.codename1.presentation.ChartXml.dataLabels());
             }
             if (trends) {
-                int t = chart.getTrendline();
-                x.raw("<c:trendline><c:trendlineType val=\"").raw(t == SheetChart.TREND_LINEAR ? "linear"
-                        : t == SheetChart.TREND_EXPONENTIAL ? "exp" : "movingAvg").raw("\"/>");
-                if (t == SheetChart.TREND_MOVING_AVERAGE) {
-                    x.raw("<c:period val=\"").raw(chart.getTrendPeriod()).raw("\"/>");
-                }
-                x.raw("<c:dispRSqr val=\"0\"/><c:dispEq val=\"0\"/></c:trendline>");
+                // SheetChart's TREND_* constants are ChartSpec's
+                x.raw(com.codename1.presentation.ChartXml.trendline(
+                        com.codename1.presentation.ChartXml.trendType(chart.getTrendline()),
+                        chart.getTrendPeriod()));
             }
             if (categories) {
                 x.raw(xy ? "<c:xVal>" : "<c:cat>");

@@ -179,6 +179,16 @@ final class PptxChart {
             if (bar) {
                 x.raw("<c:invertIfNegative val=\"0\"/>");
             }
+            ChartElement.Style st = c.getStyle();
+            if (st.showValues) {
+                x.raw(ChartXml.dataLabels());
+            }
+            ChartTrends.Trend[][] tr = st.trends;
+            if (tr != null && i < tr.length && tr[i] != null) {
+                for (ChartTrends.Trend t : tr[i]) {
+                    x.raw(ChartXml.trendline(t.type, t.period));
+                }
+            }
             double[] v = c.values(i);
             x.raw(scatter ? "<c:xVal>" : "<c:cat>");
             categories(x, c, scatter);

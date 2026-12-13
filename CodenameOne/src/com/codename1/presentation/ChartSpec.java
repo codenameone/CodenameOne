@@ -1,0 +1,292 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.ui.chart.Chart;
+
+/// The one chart vocabulary every office editor speaks: the data and the options of a chart,
+/// built into a `com.codename1.ui.chart.Chart` through `ChartElement#toChart`, so a
+/// spreadsheet, a slide and a document draw the same chart from the same data and options.
+///
+/// A spec is a mutable builder; `toElement` and `toChart` read it as it stands.
+///
+/// ```java
+/// Chart c = new ChartSpec(ChartElement.COLUMN)
+///         .setData(new String[] {"Q1", "Q2"}, new String[] {"Sales"},
+///                 new double[][] {{3, 5}})
+///         .setGrouping(ChartSpec.STACKED)
+///         .setTrendline(ChartSpec.TREND_LINEAR, 2)
+///         .setDataLabels(true)
+///         .toChart();
+/// ```
+public final class ChartSpec {
+    /// Series side by side.
+    public static final int STANDARD = 0;
+    /// Series stacked on one another.
+    public static final int STACKED = 1;
+    /// Series stacked as shares of each category's total.
+    public static final int PERCENT_STACKED = 2;
+
+    /// No trendline.
+    public static final int TREND_NONE = 0;
+    /// A least squares line.
+    public static final int TREND_LINEAR = 1;
+    /// An exponential fit.
+    public static final int TREND_EXPONENTIAL = 2;
+    /// A moving average over `getTrendPeriod` points.
+    public static final int TREND_MOVING_AVERAGE = 3;
+
+    /// The kind of a combo chart: the first series as columns, the rest as lines.
+    public static final String COMBO = "combo";
+
+    /// The colors every editor draws series with, Office's accents.
+    public static final int[] PALETTE = {0x4472C4, 0xED7D31, 0xA5A5A5, 0xFFC000, 0x5B9BD5,
+        0x70AD47};
+
+    private String kind;
+    private int grouping;
+    private int trendline;
+    private int trendPeriod = 2;
+    private boolean dataLabels;
+    private String title;
+    private boolean legend = true;
+    private String categoryTitle;
+    private String valueTitle;
+    private int[] colors;
+    private String[] categories = new String[0];
+    private String[] seriesNames = new String[0];
+    private double[][] values = new double[0][];
+    private double[][] bubbleSizes;
+
+    /// A spec of the given kind: one of `ChartElement`'s kind constants or `COMBO`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: the kind
+    public ChartSpec(String kind) {
+        this.kind = kind == null ? ChartElement.COLUMN : kind;
+    }
+
+    /// The kind, one of `ChartElement`'s kind constants or `COMBO`.
+    public String getKind() {
+        return kind;
+    }
+
+    /// Sets the kind.
+    public ChartSpec setKind(String value) {
+        kind = value == null ? ChartElement.COLUMN : value;
+        return this;
+    }
+
+    /// `STANDARD`, `STACKED` or `PERCENT_STACKED`.
+    public int getGrouping() {
+        return grouping;
+    }
+
+    /// Sets the grouping; ignored by kinds that cannot stack.
+    public ChartSpec setGrouping(int value) {
+        grouping = value < STANDARD || value > PERCENT_STACKED ? STANDARD : value;
+        return this;
+    }
+
+    /// One of the `TREND_*` constants.
+    public int getTrendline() {
+        return trendline;
+    }
+
+    /// The moving average period.
+    public int getTrendPeriod() {
+        return trendPeriod;
+    }
+
+    /// Sets the trendline drawn for every series.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: one of the `TREND_*` constants
+    ///
+    /// - `period`: the moving average period, 2 or more
+    public ChartSpec setTrendline(int kind, int period) {
+        trendline = kind < TREND_NONE || kind > TREND_MOVING_AVERAGE ? TREND_NONE : kind;
+        trendPeriod = Math.max(2, period);
+        return this;
+    }
+
+    /// Whether each value is printed on the chart.
+    public boolean isDataLabels() {
+        return dataLabels;
+    }
+
+    /// Shows or hides the values.
+    public ChartSpec setDataLabels(boolean value) {
+        dataLabels = value;
+        return this;
+    }
+
+    /// The title, or null.
+    public String getTitle() {
+        return title;
+    }
+
+    /// Sets the title; null or empty for none.
+    public ChartSpec setTitle(String value) {
+        title = value;
+        return this;
+    }
+
+    /// Whether a legend shows.
+    public boolean isLegend() {
+        return legend;
+    }
+
+    /// Shows or hides the legend.
+    public ChartSpec setLegend(boolean value) {
+        legend = value;
+        return this;
+    }
+
+    /// Sets the category and value axis titles; null for none.
+    public ChartSpec setAxisTitles(String category, String value) {
+        categoryTitle = category;
+        valueTitle = value;
+        return this;
+    }
+
+    /// Sets one 0xRRGGBB per series, or null for `PALETTE`.
+    public ChartSpec setColors(int[] value) {
+        colors = value == null ? null : copy(value);
+        return this;
+    }
+
+    /// Sets the data.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cats`: the category labels; for a scatter or bubble chart, the x values as text
+    ///
+    /// - `names`: one name per series
+    ///
+    /// - `data`: one row per series, one value per category; a histogram's samples
+    public ChartSpec setData(String[] cats, String[] names, double[][] data) {
+        categories = cats == null ? new String[0] : cats;
+        seriesNames = names == null ? new String[0] : names;
+        values = data == null ? new double[0][] : data;
+        return this;
+    }
+
+    /// Sets one row of bubble sizes per series of a bubble chart.
+    public ChartSpec setBubbleSizes(double[][] value) {
+        bubbleSizes = value;
+        return this;
+    }
+
+    /// The categories.
+    public String[] getCategories() {
+        return categories;
+    }
+
+    /// The series names.
+    public String[] getSeriesNames() {
+        return seriesNames;
+    }
+
+    /// The values, one row per series.
+    public double[][] getValues() {
+        return values;
+    }
+
+    /// This spec as a slide chart of the given bounds, carrying every option.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the element id
+    ///
+    /// - `x`: left edge in points
+    ///
+    /// - `y`: top edge
+    ///
+    /// - `w`: width
+    ///
+    /// - `h`: height
+    public ChartElement toElement(String id, float x, float y, float w, float h) {
+        boolean combo = COMBO.equals(kind);
+        String k = combo ? ChartElement.COLUMN : kind;
+        boolean stacks = ChartElement.COLUMN.equals(k) || ChartElement.BAR.equals(k)
+                || ChartElement.LINE.equals(k) || ChartElement.AREA.equals(k);
+        boolean stacked = stacks && !combo && grouping != STANDARD;
+        int n = values.length;
+        int[] cols = colors;
+        if (cols == null) {
+            cols = new int[Math.max(n, ChartElement.PIE.equals(k) || ChartElement.DOUGHNUT.equals(k)
+                    ? PALETTE.length : 0)];
+            for (int i = 0; i < cols.length; i++) {
+                cols[i] = PALETTE[i % PALETTE.length];
+            }
+        }
+        ChartElement e = new ChartElement(id, null, k, x, y, w, h, 0, title, stacked, legend,
+                categories, seriesNames, values, cols, null,
+                stacked && grouping == PERCENT_STACKED);
+        String[] kinds = null;
+        if (combo && n > 1) {
+            kinds = new String[n];
+            kinds[0] = ChartElement.COLUMN;
+            for (int i = 1; i < n; i++) {
+                kinds[i] = ChartElement.LINE;
+            }
+        }
+        ChartTrends.Trend[][] trends = null;
+        boolean xy = ChartElement.SCATTER.equals(k) || ChartElement.BUBBLE.equals(k);
+        // Office draws no trendline on a stacked series, and refuses a file that gives one
+        if (trendline != TREND_NONE && (grouping == STANDARD || xy) && !ChartElement.PIE.equals(k)
+                && !ChartElement.DOUGHNUT.equals(k) && !ChartElement.RADAR.equals(k)
+                && !ChartElement.HISTOGRAM.equals(k)) {
+            String t = trendline == TREND_LINEAR ? "linear"
+                    : trendline == TREND_EXPONENTIAL ? "exp" : "movingAvg";
+            trends = new ChartTrends.Trend[n][];
+            for (int i = 0; i < n; i++) {
+                trends[i] = new ChartTrends.Trend[] {new ChartTrends.Trend(t, 2, trendPeriod, null)};
+            }
+        }
+        ChartElement.Style s = new ChartElement.Style(-1, dataLabels, null, null, categoryTitle,
+                valueTitle, null, null, ChartElement.BUBBLE.equals(k) ? bubbleSizes : null, kinds,
+                null, null, null, null, null, false, null, trends, null, null);
+        return e.withStyle(s);
+    }
+
+    /// This spec drawn: the one renderer every editor uses.
+    ///
+    /// #### Returns
+    ///
+    /// a chart component, not yet animated in
+    public Chart toChart() {
+        Chart c = toElement("chart", 0, 0, 100, 100).toChart();
+        c.setAnimationDuration(0);
+        return c;
+    }
+
+    private static int[] copy(int[] a) {
+        int[] c = new int[a.length];
+        System.arraycopy(a, 0, c, 0, a.length);
+        return c;
+    }
+}

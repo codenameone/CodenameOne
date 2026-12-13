@@ -545,6 +545,24 @@ public class LayoutPainter {
 
     private void paintMarks(Graphics g, DrawingGraphic source, Picture p, int x, int y, int w,
             int h) {
+        if (source.isChart() && w > 0 && h > 0) {
+            // the one chart renderer Sheets and Slides draw with, so a chart looks alike in
+            // every editor; exports still write the source's vector marks
+            com.codename1.ui.chart.Chart c = source.toChartSpec().toChart();
+            c.getAllStyles().setBgTransparency(0);
+            c.setX(x);
+            c.setY(y);
+            c.setWidth(w);
+            c.setHeight(h);
+            int cx = g.getClipX();
+            int cy = g.getClipY();
+            int cw = g.getClipWidth();
+            int ch = g.getClipHeight();
+            g.clipRect(x, y, w, h);
+            c.paint(g);
+            g.setClip(cx, cy, cw, ch);
+            return;
+        }
         int alpha = g.getAlpha();
         g.translate(x, y);
         for (DrawingGraphic.Mark m : source.marks(w, h, w / p.width)) {

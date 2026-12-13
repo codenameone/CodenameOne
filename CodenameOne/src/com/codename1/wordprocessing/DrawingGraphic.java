@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.presentation.ChartSpec;
 import com.codename1.presentation.ShapeGeometry;
 import com.codename1.ui.geom.GeneralPath;
 import com.codename1.ui.geom.PathIterator;
@@ -37,7 +38,7 @@ import java.util.List;
 /// - **SmartArt**: `style` is the layout (`list`, `process`, `cycle`, `hierarchy`,
 ///   `pyramid`), `color` the colour set and `body` a bullet outline, one item per line, each
 ///   leading tab one level deeper.
-/// - **Chart**: `style` is the type (`column`, `bar`, `line`, `pie`), `title` its title and
+/// - **Chart**: `style` is the type (a `ChartElement` kind or `ChartSpec.COMBO`), `title` its title and
 ///   `body` a small table: tab separated cells, the first row naming the series and every
 ///   other row a category and its values. Flag `LEGEND` shows a legend, `LABELS` the values.
 /// - **Ink**: `body` holds the strokes, one per line: tool, color, width, then `x,y` points in
@@ -57,6 +58,15 @@ public final class DrawingGraphic {
     public static final int LEGEND = 1;
     /// The chart flag that shows each value.
     public static final int LABELS = 2;
+    /// The chart flag that stacks the series (see `ChartSpec#STACKED`).
+    public static final int STACKED = 4;
+    /// The chart flag that stacks the series as shares of each category's total.
+    public static final int PERCENT_STACKED = 8;
+    /// The chart flags' trendline field: `ChartSpec`'s `TREND_*` constant shifted by
+    /// `TREND_SHIFT`, its moving average period by `PERIOD_SHIFT`.
+    public static final int TREND_SHIFT = 4;
+    /// The shift of the trendline's moving average period in the chart flags.
+    public static final int PERIOD_SHIFT = 8;
     /// The pen ink tool.
     public static final String PEN = "pen";
     /// The pencil ink tool, a thinner and lighter stroke.
@@ -94,7 +104,8 @@ public final class DrawingGraphic {
         this.kind = SMART_ART.equals(kind) || CHART.equals(kind) || GROUP.equals(kind) ? kind : INK;
         this.style = style == null ? "" : style;
         this.color = Math.max(0, Math.min(COLOR_SETS.length - 1, color));
-        this.flags = flags & (LEGEND | LABELS);
+        this.flags = flags & (LEGEND | LABELS | STACKED | PERCENT_STACKED | 3 << TREND_SHIFT
+                | 0xff << PERIOD_SHIFT);
         this.title = title == null ? "" : title;
         this.body = body == null ? "" : body;
     }
@@ -120,13 +131,13 @@ public final class DrawingGraphic {
     ///
     /// #### Parameters
     ///
-    /// - `type`: `column`, `bar`, `line` or `pie`
+    /// - `type`: a `ChartElement` kind or `ChartSpec.COMBO`
     ///
     /// - `title`: its title, or empty
     ///
     /// - `data`: the table, tab separated, the first row naming the series
     ///
-    /// - `flags`: `LEGEND` and `LABELS`
+    /// - `flags`: `LEGEND`, `LABELS` and the rest of `flagsOf`'s options
     ///
     /// #### Returns
     ///
@@ -410,7 +421,14 @@ public final class DrawingGraphic {
     }
 
     private static String knownType(String s) {
-        return "bar".equals(s) || "line".equals(s) || "pie".equals(s) ? s : "column";
+        String[] all = {"bar", "line", "pie", "area", "doughnut", "scatter", "bubble", "radar",
+            "histogram", ChartSpec.COMBO};
+        for (String k : all) {
+            if (k.equals(s)) {
+                return k;
+            }
+        }
+        return "column";
     }
 
     /// True for SmartArt.
@@ -910,6 +928,59 @@ public final class DrawingGraphic {
     }
 
     // ------------------------------------------------------------------ chart data
+
+    /// This chart in the vocabulary every office editor shares, drawn by the same
+    /// `com.codename1.ui.chart.Chart` as a sheet's and a slide's charts.
+    ///
+    /// #### Returns
+    ///
+    /// the spec, or null when this is not a chart
+    public ChartSpec toChartSpec() {
+        if (!isChart()) {
+            return null;
+        }
+        List<List<String>> t = table();
+        List<String> head = t.isEmpty() ? new ArrayList<String>() : t.get(0);
+        int series = Math.max(1, head.size() - 1);
+        int cats = Math.max(0, t.size() - 1);
+        String[] names = new String[series];
+        for (int s = 0; s < series; s++) {
+            names[s] = s + 1 < head.size() ? head.get(s + 1) : "Series " + (s + 1);
+        }
+        String[] labels = new String[cats];
+        double[][] v = new double[series][cats];
+        for (int c = 0; c < cats; c++) {
+            List<String> row = t.get(c + 1);
+            labels[c] = row.isEmpty() ? "" : row.get(0);
+            for (int s = 0; s < series; s++) {
+                v[s][c] = s + 1 < row.size() ? parse(row.get(s + 1)) : 0;
+            }
+        }
+        int grouping = (flags & PERCENT_STACKED) != 0 ? ChartSpec.PERCENT_STACKED
+                : (flags & STACKED) != 0 ? ChartSpec.STACKED : ChartSpec.STANDARD;
+        return new ChartSpec(style).setData(labels, names, v).setTitle(title)
+                .setLegend((flags & LEGEND) != 0).setDataLabels((flags & LABELS) != 0)
+                .setGrouping(grouping)
+                .setTrendline((flags >> TREND_SHIFT) & 3, (flags >> PERIOD_SHIFT) & 0xff);
+    }
+
+    /// The chart flags that carry a spec's options.
+    ///
+    /// #### Parameters
+    ///
+    /// - `spec`: the options
+    ///
+    /// #### Returns
+    ///
+    /// the flags to build a chart with
+    public static int flagsOf(ChartSpec spec) {
+        int f = (spec.isLegend() ? LEGEND : 0) | (spec.isDataLabels() ? LABELS : 0);
+        f |= spec.getGrouping() == ChartSpec.STACKED ? STACKED
+                : spec.getGrouping() == ChartSpec.PERCENT_STACKED ? PERCENT_STACKED : 0;
+        f |= (spec.getTrendline() & 3) << TREND_SHIFT;
+        f |= Math.min(0xff, spec.getTrendPeriod()) << PERIOD_SHIFT;
+        return f;
+    }
 
     /// The chart table as rows of cells.
     ///

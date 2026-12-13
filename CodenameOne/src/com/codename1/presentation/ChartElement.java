@@ -31,6 +31,7 @@ import com.codename1.ui.chart.axis.CategoryAxis;
 import com.codename1.ui.chart.axis.NumberAxis;
 import com.codename1.ui.chart.series.BarSeries;
 import com.codename1.ui.chart.series.ErrorBarSeries;
+import com.codename1.ui.chart.series.HistogramSeries;
 import com.codename1.ui.chart.series.LineSeries;
 import com.codename1.ui.chart.series.PieSeries;
 import com.codename1.ui.chart.series.RadarSeries;
@@ -68,6 +69,12 @@ public final class ChartElement extends SlideElement {
 
     /// A radar (spider) chart.
     public static final String RADAR = "radar";
+
+    /// A histogram: each series' values are samples, counted into equal-width bins.
+    public static final String HISTOGRAM = "histogram";
+
+    /// A bubble chart: a scatter whose points are sized by the style's bubble sizes.
+    public static final String BUBBLE = "bubble";
 
     /// The kind, one of the constants.
     public final String kind;
@@ -213,7 +220,8 @@ public final class ChartElement extends SlideElement {
     }
 
     private static String kind(String k) {
-        String[] all = {COLUMN, BAR, LINE, AREA, PIE, DOUGHNUT, SCATTER, RADAR};
+        String[] all = {COLUMN, BAR, LINE, AREA, PIE, DOUGHNUT, SCATTER, RADAR, HISTOGRAM,
+            BUBBLE};
         for (String s : all) {
             if (s.equals(k)) {
                 return s;
@@ -501,7 +509,20 @@ public final class ChartElement extends SlideElement {
             }
             return c;
         }
-        if (SCATTER.equals(kind)) {
+        if (HISTOGRAM.equals(kind)) {
+            c.setXAxis(new NumberAxis(Axis.BOTTOM));
+            c.setYAxis(valueAxis(Axis.LEFT, style.primaryAxis));
+            axes(c);
+            for (int i = 0; i < values.length; i++) {
+                HistogramSeries h = new HistogramSeries(seriesNames[i]);
+                h.setSamples(values[i], 0);
+                h.setShowValues(style.showValues);
+                color(h, i);
+                c.addSeries(h);
+            }
+            return c;
+        }
+        if (SCATTER.equals(kind) || BUBBLE.equals(kind)) {
             c.setXAxis(new NumberAxis(Axis.BOTTOM));
             c.setYAxis(valueAxis(Axis.LEFT, style.primaryAxis));
             axes(c);

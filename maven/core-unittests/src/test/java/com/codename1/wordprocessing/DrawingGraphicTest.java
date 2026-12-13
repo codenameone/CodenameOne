@@ -177,7 +177,8 @@ class DrawingGraphicTest extends UITestBase {
         assertEquals(g, DrawingGraphic.decode(g.encode()));
         assertTrue(g.encode().indexOf('\n') < 0);
         assertNull(DrawingGraphic.decode("nonsense|x"));
-        assertEquals("column", DrawingGraphic.chart("radar", "", "", 0).style);
+        assertEquals("column", DrawingGraphic.chart("sunburst", "", "", 0).style);
+        assertEquals("radar", DrawingGraphic.chart("radar", "", "", 0).style);
         assertEquals("list", DrawingGraphic.smartArt("zigzag", 99, "").style);
     }
 
