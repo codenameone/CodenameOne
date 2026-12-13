@@ -30,3 +30,31 @@
 @media (max-width: 560px) {
   .cn1-lang-choice { grid-template-columns: 1fr; }
 }
+
+/* A code window used as a story's evidence sits in the flow, not over the hero. */
+.cn1-home-visual .cn1-code-window {
+  position: relative;
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+/* A template with no capture shows the command that creates it. */
+.cn1-home-template__command {
+  margin: 0;
+  max-width: 100%;
+  padding: 14px;
+  border: 1px solid #25365f;
+  border-radius: 10px;
+  background: var(--cn1-code) !important;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cn1-home-template__command code {
+  color: var(--cn1-code-text);
+  font: 12px/1.6 var(--cn1-mono);
+}
+
+/* Long source lines scroll inside their window instead of widening the hero grid. */
+.cn1-v2-hero__copy,
+.cn1-v2-hero__product { min-width: 0; }
+.cn1-code-window pre { overflow-x: auto; }

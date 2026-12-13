@@ -1,0 +1,16 @@
+<section class="cn1-v2-section cn1-v2-agent" id="agentic-development">
+  <div class="cn1-v2-agent__intro">
+    <p class="cn1-eyebrow">Agentic development</p>
+    <h2>Let the agent see what it built.</h2>
+    <p>Point Codex or Claude Code at Codename One. It creates the project, runs the app and checks every screen through MCP, then signs and submits it to the stores through cloud.codenameone.com.</p>
+    <div class="cn1-action-row">
+      {{ partial "cn1-cta.html" (dict "label" "Build an app with an agent" "href" "/agents/" "event" "home-agent-tools" "variant" "secondary") }}
+      {{ partial "cn1-cta.html" (dict "label" "Read the MCP implementation" "href" "/developer-guide/mcp-headless-api/#_mcp_headless_api" "event" "home-agent-mcp" "variant" "text") }}
+    </div>
+  </div>
+  <figure class="cn1-home-visual cn1-home-agent-loop">
+    <div class="cn1-home-flow"><div><small>01 · Edit</small><strong>{{ .s.source }}</strong></div><span aria-hidden="true">→</span><div><small>02 · Verify</small><strong>Compiler + tests</strong></div><span aria-hidden="true">→</span><div><small>03 · Inspect</small><strong>Live UI via MCP</strong></div></div>
+    <figcaption>↶ UI state and test results inform the next edit.</figcaption>
+  </figure>
+  <p class="cn1-v2-agent__scope">MCP also connects to native development builds on ports with server sockets, including Linux. Device connections need forwarding; release builds block access by default.</p>
+</section>
