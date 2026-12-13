@@ -1,0 +1,76 @@
+# Copyright (c) 2026, Codename One and/or its affiliates.
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to
+# deal in the Software without restriction, including without limitation the
+# rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+# sell copies of the Software, and to permit persons to whom the Software is
+# furnished to do so.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+# FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+# IN THE SOFTWARE.
+#
+"""Runs the server under CPython with Flask's test client.
+
+The game rules the server replays runs with are Java (the template's
+``shared`` module and Codename One's platformer core), imported under
+``java.`` as Codename One does; ``scripts/python-backend/javabridge.py``
+starts a JVM in the process for them (``pip install JPype1``). The jars
+come from ``LEDGE_CLASSPATH`` (colon separated), else from the built
+``shared`` module and the Maven repository in ``M2_REPO`` (default
+``~/.m2/repository``)::
+
+    mvn -f scripts/ledge/pom.xml -Dcodename1.platform=backend -pl shared -am install
+    M2_REPO=... pytest scripts/ledge/python-backend/tests
+"""
+import os
+import sys
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SERVER = os.path.dirname(HERE)
+LEDGE = os.path.dirname(SERVER)
+REPO = os.path.dirname(os.path.dirname(LEDGE))
+
+sys.path.insert(0, os.path.join(SERVER, "src"))
+sys.path.insert(0, os.path.join(REPO, "scripts", "python-backend"))
+
+os.environ["CN1_PROFILE"] = "test"
+
+import javabridge  # noqa: E402
+
+
+def _classpath():
+    given = os.environ.get("LEDGE_CLASSPATH")
+    if given:
+        return given.split(os.pathsep)
+    m2 = os.environ.get("M2_REPO", os.path.expanduser("~/.m2/repository"))
+    return [os.path.join(LEDGE, "shared", "target", "ledge-shared-1.0-SNAPSHOT.jar"),
+            javabridge.maven_jar(m2, "com.codenameone", "codenameone-core", "8.0-SNAPSHOT")]
+
+
+javabridge.install(_classpath())
+
+from ledge import config  # noqa: E402
+
+# Tokens are minted outside a request, so the issuer is fixed to what the
+# test client's requests carry as their Host.
+config.set_for_tests("cn1.security.authorizationserver.issuer", "http://localhost")
+
+from ledge.app import create_app  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def app():
+    return create_app()
+
+
+@pytest.fixture
+def client(app):
+    return app.test_client()
