@@ -2563,7 +2563,16 @@ final class OdtWriter {
             b.append('>');
             for (int c = 0; c < columns; c++) {
                 if (t.covered(r, c)) {
-                    b.append("<table:covered-table-cell/>");
+                    // a covered cell keeps what it holds (Word's merged-away paragraphs), as
+                    // LibreOffice writes it
+                    List<Block> hidden = t.cell(r, c);
+                    if (hidden == null || hidden.isEmpty()) {
+                        b.append("<table:covered-table-cell/>");
+                    } else {
+                        b.append("<table:covered-table-cell>");
+                        blocks(b, hidden);
+                        b.append("</table:covered-table-cell>");
+                    }
                     continue;
                 }
                 Table.Merge m = t.span(r, c);

@@ -97,6 +97,19 @@ class OdtSectionsInContainersTest extends UITestBase {
     }
 
     @Test
+    void mergedAwayCellKeepsItsParagraphs() throws IOException {
+        List<Block> blocks = new ArrayList<Block>();
+        List<Table.Merge> merges = new ArrayList<Table.Merge>();
+        merges.add(new Table.Merge(0, 0, 2, 1));
+        Table t = Table.ofText("t1", new String[][] {{"Top"}, {"Hidden"}}).withMerges(merges);
+        blocks.add(t);
+        Document back = again(new Document(blocks, PageSpec.A4, null, 10));
+        Table read = (Table) back.blocks.get(0);
+        assertEquals(1, read.cell(1, 0).size());
+        assertEquals("Hidden", ((Paragraph) read.cell(1, 0).get(0)).text.toString());
+    }
+
+    @Test
     void pageSectionBeforeTheFirstParagraphSurvives() throws IOException {
         List<Block> blocks = new ArrayList<Block>();
         blocks.add(new SectionBreak("s1", PageSpec.LETTER, true));
