@@ -690,36 +690,36 @@ public class SupportHandler implements HttpServer.Handler {
             if (deskChange && !agent.isAdmin()) {
                 return request.respondJson(403, error("only an administrator can do that"));
             }
-        if ("replies".equals(a)) {
-            // the team's saved replies, shared across agents and devices
-            if ("POST".equals(method)) {
-                // one reply at a time, so agents saving at once each keep
-                // theirs; replacing the whole list is an administrator's
-                Map b = body(request);
-                Object list = b.get("replies");
-                if (b.get("add") instanceof String) {
-                    service.addSavedReply((String) b.get("add"));
-                } else if (b.get("remove") instanceof String) {
-                    service.removeSavedReply((String) b.get("remove"));
-                } else if (list instanceof List) {
-                    if (!agent.isAdmin()) {
-                        return request.respondJson(403, error("only an administrator can do that"));
-                    }
-                    List<String> replies = new ArrayList<String>();
-                    for (Object x : (List) list) {
-                        if (x instanceof String) {
-                            replies.add((String) x);
+            if ("replies".equals(a)) {
+                // the team's saved replies, shared across agents and devices
+                if ("POST".equals(method)) {
+                    // one reply at a time, so agents saving at once each keep
+                    // theirs; replacing the whole list is an administrator's
+                    Map b = body(request);
+                    Object list = b.get("replies");
+                    if (b.get("add") instanceof String) {
+                        service.addSavedReply((String) b.get("add"));
+                    } else if (b.get("remove") instanceof String) {
+                        service.removeSavedReply((String) b.get("remove"));
+                    } else if (list instanceof List) {
+                        if (!agent.isAdmin()) {
+                            return request.respondJson(403, error("only an administrator can do that"));
                         }
+                        List<String> replies = new ArrayList<String>();
+                        for (Object x : (List) list) {
+                            if (x instanceof String) {
+                                replies.add((String) x);
+                            }
+                        }
+                        service.setSavedReplies(replies);
+                    } else {
+                        return request.respondJson(400, error("add, remove or replies expected"));
                     }
-                    service.setSavedReplies(replies);
-                } else {
-                    return request.respondJson(400, error("add, remove or replies expected"));
                 }
+                Map<String, Object> out = new LinkedHashMap<String, Object>();
+                out.put("replies", service.getSavedReplies());
+                return request.respondJson(200, out);
             }
-            Map<String, Object> out = new LinkedHashMap<String, Object>();
-            out.put("replies", service.getSavedReplies());
-            return request.respondJson(200, out);
-        }
             return agentApi(request, method, a, agent.getName());
         }
         if ("widget.js".equals(rest) || "widget".equals(rest) || rest.startsWith("widget/")) {
