@@ -266,16 +266,13 @@ public final class JavaInteropGenerator {
                 local.putAll(m);
             }
             for (Node n : all(e.getValue())) {
-                if (!(n instanceof Node.Attribute) || !(((Node.Attribute) n).value instanceof Node.Name)) {
+                if (!(n instanceof Node.Attribute)) {
                     continue;
                 }
-                String outer = local.get(((Node.Name) ((Node.Attribute) n).value).id);
-                if (outer == null) {
-                    continue;
-                }
-                String inner = outer + "$" + ((Node.Attribute) n).attr;
-                ClassInfo c = cp.find(inner);
-                if (c != null && c.is(ClassPathReader.PUBLIC) && !imported.containsKey(inner)) {
+                // Any depth: XYSeriesRenderer.FillOutsideLine.Type names a
+                // class nested in a nested class, and each level is imported.
+                String inner = nestedName((Node.Attribute) n, local, cp);
+                if (inner != null && !imported.containsKey(inner)) {
                     imported.put(inner, imported.size());
                 }
             }
@@ -1726,6 +1723,25 @@ public final class JavaInteropGenerator {
         }
         seen.remove(c);
         return d;
+    }
+
+    /// The internal name of the public class an attribute chain rooted at
+    /// an imported class names (`Outer.Inner.Deeper`), or null.
+    private static String nestedName(Node.Attribute a, Map<String, String> local, ClassPathReader cp) {
+        String outer;
+        if (a.value instanceof Node.Name) {
+            outer = local.get(((Node.Name) a.value).id);
+        } else if (a.value instanceof Node.Attribute) {
+            outer = nestedName((Node.Attribute) a.value, local, cp);
+        } else {
+            return null;
+        }
+        if (outer == null) {
+            return null;
+        }
+        String inner = outer + "$" + a.attr;
+        ClassInfo c = cp.find(inner);
+        return c != null && c.is(ClassPathReader.PUBLIC) ? inner : null;
     }
 
     private static String simple(String internal) {
