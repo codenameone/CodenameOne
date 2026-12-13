@@ -878,6 +878,15 @@
       ]
     },
     {
+      "id": "web-cors-proxy",
+      "category": "Application runtime",
+      "name": "CORS proxy for cross-origin requests in the browser",
+      "description": "A ConnectionRequest to another origin that sends no CORS headers reaches it through the cn1-cors-proxy beside the page, with the proxy URL written the way a JavaScript build writes it and the page served under a context path.",
+      "tests": [
+        "CorsProxyRoutingTest"
+      ]
+    },
+    {
       "id": "backend-networking",
       "category": "Application runtime",
       "name": "Networking against a Codename One backend",
@@ -1175,6 +1184,9 @@
     }
   ],
   "test_scopes": {
+    "CorsProxyRoutingTest": [
+      "javascript"
+    ],
     "NativeModalRotationTest": [
       "ios-metal"
     ],
