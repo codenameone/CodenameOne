@@ -114,6 +114,55 @@ class SubDocumentsTest extends UITestBase {
         return asMaster ? repack(b, "mimetype", "application/vnd.oasis.opendocument.text-master") : b;
     }
 
+    private static Document includeMaster() {
+        Field f = new Field("INCLUDETEXT \"C:\\\\docs\\\\sub.docx\" part \\! ", "Cached", false);
+        RichText t = RichText.of("Intro ").insert(6, RichText.of(f, TextStyle.DEFAULT));
+        List<Block> b = new ArrayList<Block>();
+        b.add(new Paragraph("p", t));
+        return new Document(b, PageSpec.A4, "Master", 10);
+    }
+
+    @Test
+    void includeTextFieldNamesItsFileAndBookmarkAndKeepsItsResultThroughDocx() throws IOException {
+        List<SubDocuments.Include> in = SubDocuments.includes(includeMaster());
+        assertEquals(1, in.size());
+        assertEquals("C:\\docs\\sub.docx", in.get(0).source);
+        assertEquals("part", in.get(0).bookmark);
+        Document back = Document.read(new ByteArrayInputStream(save(includeMaster(), Document.Format.DOCX)),
+                Document.Format.DOCX);
+        in = SubDocuments.includes(back);
+        assertEquals(1, in.size(), "the field is written back as a field");
+        assertEquals("Cached", in.get(0).field.result, "with its cached result");
+        assertEquals("part", in.get(0).bookmark);
+    }
+
+    @Test
+    void includeTextUpdatesFromTheBookmarkAndUnlinksToText() throws IOException {
+        final String xml = "<w:document xmlns:w=\"w\"><w:body><w:p><w:r><w:t>Other</w:t></w:r></w:p>"
+                + "<w:p><w:bookmarkStart w:id=\"0\" w:name=\"part\"/><w:r><w:t>Fresh text</w:t></w:r>"
+                + "<w:bookmarkEnd w:id=\"0\"/></w:p></w:body></w:document>";
+        final List<String> asked = new ArrayList<String>();
+        SubDocuments.Loader loader = new SubDocuments.Loader() {
+            public Document load(String source) throws IOException {
+                asked.add(source);
+                return DocxFormatTest.read(DocxFormatTest.zip(new String[] {"word/document.xml"}, new String[] {xml}));
+            }
+        };
+        Document d = includeMaster();
+        Document u = SubDocuments.update(d, SubDocuments.includes(d).get(0), loader);
+        assertEquals("C:\\docs\\sub.docx", asked.get(0));
+        SubDocuments.Include in = SubDocuments.includes(u).get(0);
+        assertEquals("Fresh text", in.field.result, "only the bookmarked text is included");
+        Document plain = SubDocuments.unlink(u, in);
+        assertTrue(SubDocuments.includes(plain).isEmpty());
+        assertEquals("Intro Fresh text", ((Paragraph) plain.blocks.get(0)).plainText());
+        Document locked = new Document(java.util.Collections.<Block>singletonList(new Paragraph("p",
+                RichText.of(SubDocuments.includes(d).get(0).field.withLocked(true), TextStyle.DEFAULT))),
+                PageSpec.A4, "Master", 10);
+        assertSame(locked, SubDocuments.update(locked, SubDocuments.includes(locked).get(0), loader),
+                "a locked field keeps its result");
+    }
+
     @Test
     void odtLinkedSectionIsReadLockedAndWrittenBack() throws IOException {
         Document d = Document.read(new ByteArrayInputStream(linkedOdt(false)), Document.Format.ODT);

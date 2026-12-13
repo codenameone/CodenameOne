@@ -373,4 +373,204 @@ public final class SubDocuments {
         blocks.addAll(d.blocks.subList(from, d.blocks.size()));
         return d.withBlocks(blocks);
     }
+
+    // ---- INCLUDETEXT fields ----
+
+    /// One INCLUDETEXT field: an inline link to the text of another file, or of one bookmark
+    /// in it, whose cached result is what the document shows until it is updated.
+    public static final class Include {
+        /// The id of the paragraph holding the field.
+        public final String paragraphId;
+
+        /// The field's offset in that paragraph's text.
+        public final int offset;
+
+        /// The file the field names, relative to the document.
+        public final String source;
+
+        /// The bookmark whose text it includes, or null for the whole file.
+        public final String bookmark;
+
+        /// The field itself, with its cached result.
+        public final Field field;
+
+        Include(String paragraphId, int offset, String source, String bookmark, Field field) {
+            this.paragraphId = paragraphId;
+            this.offset = offset;
+            this.source = source;
+            this.bookmark = bookmark;
+            this.field = field;
+        }
+    }
+
+    /// The INCLUDETEXT fields of a document's body paragraphs, in order.
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: the document
+    ///
+    /// #### Returns
+    ///
+    /// the fields, empty when there are none
+    public static List<Include> includes(Document d) {
+        List<Include> out = new ArrayList<Include>();
+        for (Block b : d.blocks) {
+            if (!(b instanceof Paragraph)) {
+                continue;
+            }
+            Paragraph p = (Paragraph) b;
+            RichText t = p.text;
+            for (int i = 0; i < t.length() && t.hasObjects(); i++) {
+                Inline o = t.objectAt(i);
+                if (o instanceof Field && "INCLUDETEXT".equals(((Field) o).type())) {
+                    Field f = (Field) o;
+                    List<String> args = includeArguments(f.instruction);
+                    if (!args.isEmpty()) {
+                        out.add(new Include(p.id, i, args.get(0), args.size() > 1 ? args.get(1) : null, f));
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    // the plain arguments of an INCLUDETEXT instruction: the file, then the bookmark. Switches
+    // and their values are skipped, and a doubled backslash in a quoted path is one
+    static List<String> includeArguments(String instruction) {
+        List<String> out = new ArrayList<String>();
+        int n = instruction.length();
+        int i = 0;
+        boolean first = true;
+        boolean skipValue = false;
+        while (i < n) {
+            char c = instruction.charAt(i);
+            if (c <= ' ') {
+                i++;
+                continue;
+            }
+            StringBuilder tok = new StringBuilder();
+            boolean quoted = c == '"';
+            if (quoted) {
+                i++;
+                while (i < n && instruction.charAt(i) != '"') {
+                    char q = instruction.charAt(i);
+                    if (q == '\\' && i + 1 < n && instruction.charAt(i + 1) == '\\') {
+                        i++;
+                    }
+                    tok.append(instruction.charAt(i));
+                    i++;
+                }
+                i++;
+            } else {
+                while (i < n && instruction.charAt(i) > ' ') {
+                    tok.append(instruction.charAt(i));
+                    i++;
+                }
+            }
+            String v = tok.toString();
+            if (first) {
+                // the field's name
+                first = false;
+            } else if (!quoted && v.startsWith("\\")) {
+                // \c and \t name a converter or a stylesheet; \! and \* take none we skip here
+                skipValue = v.length() == 2 && (v.charAt(1) == 'c' || v.charAt(1) == 't'
+                        || v.charAt(1) == 'x' || v.charAt(1) == '*' || v.charAt(1) == '#'
+                        || v.charAt(1) == '@');
+            } else if (skipValue) {
+                skipValue = false;
+            } else if (v.length() > 0) {
+                out.add(v);
+            }
+        }
+        return out;
+    }
+
+    /// Updates an INCLUDETEXT field from its file: its result becomes the file's text, or the
+    /// text of the bookmarked paragraph when the field names a bookmark. A locked field, a
+    /// file the loader does not find and a bookmark the file lacks leave the cached result.
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: the document
+    /// - `include`: one of its fields, from [#includes(Document)]
+    /// - `loader`: reads the file
+    ///
+    /// #### Returns
+    ///
+    /// the new document, or `d` when nothing changed
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the file cannot be read
+    public static Document update(Document d, Include include, Loader loader) throws IOException {
+        if (include.field.locked) {
+            return d;
+        }
+        Document src = loader.load(include.source);
+        if (src == null) {
+            return d;
+        }
+        String text;
+        if (include.bookmark != null) {
+            Paragraph p = Bookmarks.find(src, include.bookmark);
+            if (p == null) {
+                return d;
+            }
+            text = p.plainText();
+        } else {
+            text = src.plainText();
+        }
+        StringBuilder flat = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            // the field is one inline in a paragraph: the file's paragraphs run on as one line
+            flat.append(c == '\n' || c == '\r' ? ' ' : c);
+        }
+        String result = flat.toString().trim();
+        if (result.equals(include.field.result)) {
+            return d;
+        }
+        return replaceInline(d, include, include.field.withResult(result), null);
+    }
+
+    /// Unlinks an INCLUDETEXT field: its cached result becomes plain text in its place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: the document
+    /// - `include`: one of its fields, from [#includes(Document)]
+    ///
+    /// #### Returns
+    ///
+    /// the new document
+    public static Document unlink(Document d, Include include) {
+        String r = include.field.result == null ? "" : include.field.result;
+        return replaceInline(d, include, null, r);
+    }
+
+    private static Document replaceInline(Document d, Include include, Field field, String text) {
+        List<Block> blocks = new ArrayList<Block>(d.blocks);
+        for (int i = 0; i < blocks.size(); i++) {
+            Block b = blocks.get(i);
+            if (b instanceof Paragraph && include.paragraphId.equals(((Paragraph) b).id)) {
+                Paragraph p = (Paragraph) b;
+                RichText t = p.text;
+                if (include.offset >= t.length() || t.objectAt(include.offset) != include.field) {
+                    return d;
+                }
+                if (field != null) {
+                    t = t.withObject(include.offset, field);
+                } else {
+                    TextStyle st = t.styleAt(include.offset);
+                    t = t.delete(include.offset, include.offset + 1);
+                    if (text.length() > 0) {
+                        t = t.insert(include.offset, RichText.of(text, st));
+                    }
+                }
+                blocks.set(i, p.withText(t));
+                return d.withBlocks(blocks);
+            }
+        }
+        return d;
+    }
 }
