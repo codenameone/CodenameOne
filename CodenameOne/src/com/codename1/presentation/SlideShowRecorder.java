@@ -209,8 +209,15 @@ public class SlideShowRecorder {
             micStartedAt = getElapsed();
             mic.play();
         } catch (IOException e) {
-            // no microphone, or permission refused: the timing alone is still a recording
+            // no microphone: the timing alone is still a recording
             mic = null;
+        } catch (RuntimeException e) { //NOPMD AvoidCatchingGenericException - ports report a refused microphone so
+            // permission refused, or the device in use: the JavaSE port throws from play()
+            Media m = mic;
+            mic = null;
+            if (m != null) {
+                m.cleanup();
+            }
         }
     }
 

@@ -1001,7 +1001,17 @@ public final class Presentation {
         Presentation p = (Presentation) o;
         return Float.floatToIntBits(width) == Float.floatToIntBits(p.width) && Float.floatToIntBits(height) == Float.floatToIntBits(p.height) && slides.equals(p.slides)
                 && theme.equals(p.theme) && (title == null ? p.title == null
-                : title.equals(p.title));
+                : title.equals(p.title)) && sameRecording(recording, p.recording);
+    }
+
+    // a recording made or cleared is a change, so the model takes it as an edit; two reads
+    // of one recording are the same
+    private static boolean sameRecording(Recording a, Recording b) {
+        if (a == b) { //NOPMD CompareObjectsWithEquals - the same recording, or both none
+            return true;
+        }
+        return a != null && b != null && a.duration == b.duration && a.steps() == b.steps()
+                && a.audioSegments() == b.audioSegments();
     }
 
     @Override

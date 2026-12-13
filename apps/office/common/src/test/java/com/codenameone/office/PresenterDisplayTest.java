@@ -218,6 +218,45 @@ public class PresenterDisplayTest {
         return p;
     }
 
+    // Keynote's "Record Slideshow": the show runs with a Recording mark, every slide change
+    // is timed, and leaving stores the recording in the deck, where Play Recording finds it
+    // and Clear Recording (an undoable edit) removes it.
+    @Test
+    public void recordSlideshowStoresTheNarrationInTheDeck() throws Exception {
+        SlideView v = newDeck("Narrated", 3);
+        assertFalse(v.getModel().getPresentation().hasRecording());
+        UserInput.onEdt(() -> Presenting.record(v.getModel(), 0));
+        UserInput.settle();
+        Presenting p = Presenting.active();
+        assertNotNull(p);
+        assertTrue(p.isRecordingNarration(), "the show records");
+        Container top = p.getShow().getParent();
+        while (top.getParent() != null) {
+            top = top.getParent();
+        }
+        assertNotNull(named(top, "presentRecording"), "and says so");
+        UserInput.onEdt(() -> p.getShow().next());
+        UserInput.settle();
+        UserInput.onEdt(() -> p.getShow().next());
+        UserInput.settle();
+        UserInput.onEdt(() -> p.exit());
+        UserInput.settle();
+        com.codename1.presentation.Presentation deck = v.getModel().getPresentation();
+        assertTrue(deck.hasRecording(), "leaving the show keeps the recording in the deck");
+
+        UserInput.onEdt(() -> Presenting.start(v.getModel(), 0));
+        UserInput.settle();
+        Presenting replay = Presenting.active();
+        assertTrue(replay.getShow().isPlayingRecording(), "Play plays it");
+        UserInput.onEdt(() -> replay.exit());
+        UserInput.settle();
+
+        UserInput.onEdt(() -> v.getModel().setPresentation(v.getModel().getPresentation().withoutRecording()));
+        assertFalse(v.getModel().getPresentation().hasRecording(), "Clear Recording removes it");
+        UserInput.onEdt(() -> v.getModel().undo());
+        assertTrue(v.getModel().getPresentation().hasRecording(), "as an edit that can be undone");
+    }
+
     @Test
     public void playStartsAtTheSlideBeingEditedAndPlayFromStartAtTheFirst() throws Exception {
         // the fixture deck has a recorded narration: that is what sent Play back to slide 1

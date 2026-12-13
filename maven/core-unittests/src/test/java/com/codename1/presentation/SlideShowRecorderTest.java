@@ -131,6 +131,29 @@ class SlideShowRecorderTest extends UITestBase {
     }
 
     @Test
+    void aRefusedMicrophoneStillRecordsTheTiming() {
+        SlideShow show = new SlideShow(deck());
+        SlideShowRecorder rec = new SlideShowRecorder(show);
+        implementation.setAvailableRecordingMimeTypes(new String[] {"audio/wav"});
+        implementation.setMediaRecorder((Media) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] {Media.class}, (proxy, m, args) -> {
+                    if ("play".equals(m.getName())) {
+                        throw new RuntimeException("Failed to access microphone");
+                    }
+                    return m.getReturnType() == boolean.class ? Boolean.FALSE
+                            : m.getReturnType() == int.class ? Integer.valueOf(0) : null;
+                }));
+        AnimationTime.setTime(0);
+        rec.start();
+        AnimationTime.setTime(1000);
+        show.next();
+        flushSerialCalls();
+        Presentation p = rec.stop();
+        assertEquals(2, p.getRecording().steps());
+        assertEquals(0, p.getRecording().audioSegments());
+    }
+
+    @Test
     void withoutAMicrophoneTheTimingIsStillRecorded() {
         SlideShow show = new SlideShow(deck());
         SlideShowRecorder rec = new SlideShowRecorder(show);

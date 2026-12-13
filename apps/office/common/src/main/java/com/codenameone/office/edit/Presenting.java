@@ -78,6 +78,9 @@ public final class Presenting {
     private Button narration;
     private Button presenterToggle;
     private boolean ended;
+    // Record Slideshow: the recorder over the show, and the model its recording goes into
+    private com.codename1.presentation.SlideShowRecorder recorder;
+    private PresentationModel recordInto;
     // the control bar's holder, shown while the pointer moves and hidden once it rests
     private Component controls;
     private long lastMove;
@@ -129,6 +132,32 @@ public final class Presenting {
     ///
     /// the presentation
     public static Presenting start(PresentationModel model, int from, boolean rehearse) {
+        return start(model, from, rehearse, false);
+    }
+
+    /// Keynote's "Record Slideshow": plays the deck from `from` while recording the
+    /// presenter's narration and the moment of every slide and build. Leaving the show stores
+    /// the recording in the deck, replacing any it had, as one undoable edit; Play Recording
+    /// then plays it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `model`: the deck
+    /// - `from`: the slide to start from
+    ///
+    /// #### Returns
+    ///
+    /// the presentation being recorded
+    public static Presenting record(PresentationModel model, int from) {
+        return start(model, from, false, true);
+    }
+
+    /// True while this show records a narration.
+    public boolean isRecordingNarration() {
+        return recorder != null && recorder.isRecording();
+    }
+
+    private static Presenting start(PresentationModel model, int from, boolean rehearse, boolean record) {
         if (ACTIVE[0] != null) {
             ACTIVE[0].exit();
         }
@@ -150,7 +179,12 @@ public final class Presenting {
             s.goTo(Math.min(from, model.getPresentation().slides.size() - 1));
         }
         p.open(rehearse);
-        if (!rehearse && s.hasRecording()) {
+        if (record) {
+            p.recordInto = model;
+            p.recorder = new com.codename1.presentation.SlideShowRecorder(s);
+            p.recorder.start();
+            p.recordingBadge();
+        } else if (!rehearse && s.hasRecording()) {
             // Keynote's "Play Recording": a deck with a narration recorded over it plays it.
             // From the first slide the recording plays from its start; from a later slide it
             // is joined where it reached that slide, so Play does not jump back to slide 1.
@@ -162,6 +196,20 @@ public final class Presenting {
         }
         p.refreshBar();
         return p;
+    }
+
+    // a red "Recording" mark in the corner for as long as the narration records
+    private void recordingBadge() {
+        com.codename1.ui.Label rec = new com.codename1.ui.Label("\u25cf Recording");
+        rec.setName("presentRecording");
+        rec.getAllStyles().setFgColor(0xff453a);
+        rec.getAllStyles().setBgColor(0x202428);
+        rec.getAllStyles().setBgTransparency(180);
+        rec.getAllStyles().setPadding(1, 1, 2, 2);
+        Container layer = FlowLayout.encloseRight(rec);
+        Container content = stage.getParent();
+        content.add(layer);
+        content.revalidate();
     }
 
     private void open(boolean rehearse) {
@@ -585,6 +633,9 @@ public final class Presenting {
             ACTIVE[0] = null;
         }
         show.stopRecording();
+        if (recorder != null && recorder.isRecording()) {
+            recordInto.setPresentation(recorder.stop());
+        }
         if (presenterView != null) {
             presenterView.detach();
         }

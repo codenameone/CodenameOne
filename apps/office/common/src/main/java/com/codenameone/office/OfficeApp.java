@@ -2007,6 +2007,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                             () -> ToolStrips.present(slides.getModel(), 0))
                     .item("Play Recording", () -> play(slides, false, true))
                     .enabledWhen(() -> slides.getModel().getPresentation().hasRecording())
+                    .item("Record Slideshow", () -> com.codenameone.office.edit.Presenting.record(
+                            slides.getModel(), slides.getSlideIndex()))
+                    .item("Clear Recording", () -> slides.getModel().setPresentation(
+                            slides.getModel().getPresentation().withoutRecording()))
+                    .enabledWhen(() -> slides.getModel().getPresentation().hasRecording())
                     .item("Rehearse Slideshow", () -> play(slides, true, false))
                     .command(cmds, "slide.hide", "Skip Slide", (char) 0, 0)
                     .separator()
