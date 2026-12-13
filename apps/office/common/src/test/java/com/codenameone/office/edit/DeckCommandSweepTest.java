@@ -144,6 +144,15 @@ public class DeckCommandSweepTest {
             x.set.run("arrange.group", null);
         } else if ("format.alignLeft".equals(id)) {
             x.set.run("format.alignCenter", null);
+        } else if (id.startsWith("chart.")) {
+            // a chart for the chart commands to act on; inserting one selects it
+            x.set.run("insert.chart", "Column");
+            if ("chart.secondaryAxis".equals(id)) {
+                // the one kind with a second value axis
+                x.set.run("chart.type", "Combo");
+            }
+        } else if (id.startsWith("comment.")) {
+            x.set.run("insert.comment", "Sweep note");
         } else if ("animate.remove".equals(id)) {
             x.set.run("animate.add", "fade");
         } else if ("animate.order".equals(id)) {
@@ -168,6 +177,10 @@ public class DeckCommandSweepTest {
         for (String pane : new String[] {"view.format", "view.animate", "view.document"}) {
             l.add(x.set.get(pane) != null && x.set.get(pane).isOn());
         }
+        // the comments pane, docked or not
+        l.add(com.codenameone.office.ui.CommentsPane.current(x.ed.getComponent().getComponentForm()) != null);
+        // the layouts
+        l.add(x.model.getPresentation().getLayouts());
         l.add(x.view.getZoom() + "|" + x.view.getGrid() + "|" + x.view.isGuides() + "|" + x.view.isSorterShown());
         return l;
     }
@@ -217,6 +230,10 @@ public class DeckCommandSweepTest {
             System.out.println("sweep " + id);
 if (com.codenameone.office.ui.FindBar.current() != null) {
                 com.codenameone.office.ui.FindBar.current().close();
+            }
+            // nor with the comments pane a previous command docked on the shared form
+            if (com.codenameone.office.ui.CommentsPane.current(f) != null) {
+                com.codenameone.office.ui.CommentsPane.hide(f);
             }
             List<Object> before = fingerprint(x);
             told.clear();

@@ -102,7 +102,12 @@ final class DeckSlides {
         set.add(new OfficeCommand("chart.legend", "Insert", "Chart", "Legend", FontImage.MATERIAL_LIST,
                 a -> say(onOff(null, 1))).hide().enabledWhen(chosen, none).arg("on or off", v -> onOff(v, 1)));
         set.add(new OfficeCommand("chart.secondaryAxis", "Insert", "Chart", "Secondary axis",
-                FontImage.MATERIAL_SHOW_CHART, a -> say(onOff(null, 2))).hide().enabledWhen(chosen, none)
+                FontImage.MATERIAL_SHOW_CHART, a -> say(onOff(null, 2))).hide()
+                // only a combo chart has a second value axis; on any other kind the switch
+                // would change nothing a person could see
+                .enabledWhen(() -> selectedChart() != null
+                        && ChartSpec.COMBO.equals(ChartSpec.of(selectedChart()).getKind()),
+                        "Only a combo chart has a secondary axis")
                 .arg("on or off", v -> onOff(v, 2)));
         set.add(new OfficeCommand("chart.title", "Insert", "Chart", "Chart title", FontImage.MATERIAL_TITLE, a -> {
             ChartElement c = selectedChart();
