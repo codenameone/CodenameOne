@@ -310,9 +310,37 @@ final class PptxWriter {
     private void master() throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         XmlOut x = new XmlOut(b);
-        x.raw(XML).raw("<p:sldMaster").raw(NAMESPACES).raw("><p:cSld><p:bg><p:bgPr><a:solidFill>"
-                + "<a:schemeClr val=\"bg1\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>");
+        Slide m = pres.getMaster();
+        rels = new Rels();
+        rels.slides = slideNumbers;
+        // the layouts are rId1 on, as sldLayoutIdLst says, before any part the artwork adds
+        rels.add(rel("slideLayout"), "../slideLayouts/slideLayout1.xml", false);
+        for (int i = 0; i < pres.getLayouts().size(); i++) {
+            rels.add(rel("slideLayout"), "../slideLayouts/slideLayout" + (i + 2) + ".xml", false);
+        }
+        nextShape = 2;
+        shapeIds.clear();
+        textShapes.clear();
+        sourceIds.clear();
+        keptIds.clear();
+        x.raw(XML).raw("<p:sldMaster").raw(NAMESPACES).raw("><p:cSld");
+        if (m != null) {
+            x.attr("name", m.layout);
+        }
+        x.raw("><p:bg><p:bgPr>");
+        // the deck's own master: its background, placeholders and artwork
+        if (m != null && m.background != null && m.background.kind != Fill.NONE) {
+            fill(x, m.background);
+        } else {
+            x.raw("<a:solidFill><a:schemeClr val=\"bg1\"/></a:solidFill>");
+        }
+        x.raw("<a:effectLst/></p:bgPr></p:bg><p:spTree>");
         emptyTree(x);
+        if (m != null) {
+            for (SlideElement e : m.elements) {
+                element(x, e);
+            }
+        }
         x.raw("</p:spTree></p:cSld>").raw(colorMap("p:clrMap"))
                 .raw("<p:sldLayoutIdLst>");
         // the blank layout is rId1; the deck's own layouts follow it, one rel each
@@ -323,11 +351,7 @@ final class PptxWriter {
         x.raw("</p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/>"
                         + "<p:otherStyle/></p:txStyles></p:sldMaster>");
         part("ppt/slideMasters/slideMaster1.xml", CT_PML + "slideMaster+xml", b, x);
-        Rels r = new Rels();
-        r.add(rel("slideLayout"), "../slideLayouts/slideLayout1.xml", false);
-        for (int i = 0; i < pres.getLayouts().size(); i++) {
-            r.add(rel("slideLayout"), "../slideLayouts/slideLayout" + (i + 2) + ".xml", false);
-        }
+        Rels r = rels;
         r.add(rel("theme"), "../theme/theme1.xml", false);
         put("ppt/slideMasters/_rels/slideMaster1.xml.rels", r.toBytes());
 
@@ -370,7 +394,10 @@ final class PptxWriter {
         x.raw("<p:spTree>");
         emptyTree(x);
         for (SlideElement e : l.elements) {
-            element(x, e);
+            // what the layout copied from the master is the master's to write
+            if (pres.getMaster() == null || !e.id.startsWith(SlideLayouts.ART)) {
+                element(x, e);
+            }
         }
         x.raw("</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>"
                 + "</p:sldLayout>");

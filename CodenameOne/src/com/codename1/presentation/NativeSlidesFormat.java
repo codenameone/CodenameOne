@@ -63,6 +63,11 @@ final class NativeSlidesFormat {
         theme(x, p.theme);
         // the layouts first, written as slides under another tag; a reader that predates
         // them skips the tag and gets the slides, which hold copies of what they take
+        if (p.getMaster() != null) {
+            x.raw("<master>");
+            slide(x, p.getMaster());
+            x.raw("</master>");
+        }
         for (Slide l : p.getLayouts()) {
             x.raw("<layout>");
             slide(x, l);
@@ -436,6 +441,7 @@ final class NativeSlidesFormat {
         Set<String> ids = new HashSet<String>();
         Recording recording = null;
         List<Slide> layouts = new ArrayList<Slide>();
+        List<Slide> masters = new ArrayList<Slide>();
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
                 throw truncated();
@@ -452,6 +458,8 @@ final class NativeSlidesFormat {
                 recording = readRecording(x);
             } else if ("layout".equals(x.name)) {
                 readLayout(x, ids, layouts);
+            } else if ("master".equals(x.name) && masters.isEmpty()) {
+                readLayout(x, ids, masters);
             } else {
                 x.skipElement();
             }
@@ -459,6 +467,9 @@ final class NativeSlidesFormat {
         Presentation out = new Presentation(w, h, slides, theme, title, next, null);
         if (!layouts.isEmpty()) {
             out = out.withLayouts(layouts);
+        }
+        if (!masters.isEmpty()) {
+            out = out.withMaster(masters.get(0));
         }
         return recording == null ? out : out.withRecording(recording);
     }

@@ -165,6 +165,8 @@ final class PptxReader {
     }
 
     // the layouts the slides use, by part name, in the order first met
+    // the first slide master a layout was read under, or null
+    private Slide masterRead;
     private final Map<String, Slide> layoutsRead = new java.util.LinkedHashMap<String, Slide>();
 
     String nextId(char prefix) {
@@ -261,6 +263,7 @@ final class PptxReader {
                 warn("A slide that could not be read was left out: " + e.getMessage());
             }
         }
+        unusedLayouts(pres);
         for (String item : raw) {
             warn(item);
         }
@@ -275,6 +278,9 @@ final class PptxReader {
                 new ArrayList<String>(warnings));
         if (!layoutsRead.isEmpty()) {
             deck = deck.withLayouts(new ArrayList<Slide>(layoutsRead.values()));
+        }
+        if (masterRead != null) {
+            deck = deck.withMaster(masterRead);
         }
         if (rec != null) {
             deck = deck.withRecording(rec);
@@ -523,7 +529,18 @@ final class PptxReader {
         c.inherited = true;
         if (c.master != null && !"0".equals(c.layout.root.attr("showMasterSp"))) {
             c.part = c.master;
-            els.addAll(shapes(c.master.root.path("cSld", "spTree"), c, identity(), 0));
+            // the master's artwork, copied in as SlideLayouts copies it, so a change to the
+            // master replaces it
+            for (SlideElement e : shapes(c.master.root.path("cSld", "spTree"), c, identity(), 0)) {
+                seq++;
+                SlideElement art = e.withId(SlideLayouts.ART + seq);
+                art.source = e.source;
+                art.sourceAt = e.sourceAt;
+                els.add(art);
+            }
+        }
+        if (c.master != null && masterRead == null) {
+            masterRead = master(c);
         }
         c.part = c.layout;
         PptxNode tree = c.layout.root.path("cSld", "spTree");
@@ -553,6 +570,75 @@ final class PptxReader {
         }
         return new Slide(nextId('l'), name, bg == null ? Fill.NO_FILL : bg, els, null, null, null,
                 false);
+    }
+
+    // the first master's layouts that no slide uses, which a deck keeps all the same (an empty
+    // one, like the blank layout every writer adds, holds nothing to keep)
+    private void unusedLayouts(Part pres) {
+        Part m = related(pres, "/slideMaster");
+        for (int i = 0; m != null && i < m.order.size(); i++) {
+            String id = m.order.get(i);
+            String t = m.types.get(id);
+            String path = m.targets.get(id);
+            if (t == null || !t.endsWith("/slideLayout") || path == null
+                    || layoutsRead.containsKey(path)) {
+                continue;
+            }
+            Part lp = part(path);
+            PptxNode cs = lp == null ? null : lp.root.child("cSld");
+            String name = cs == null ? null : cs.attr("name");
+            PptxNode tree = cs == null ? null : cs.child("spTree");
+            if (name == null || tree == null || tree.children.size() <= 2) {
+                continue;
+            }
+            boolean taken = false;
+            for (Slide l : layoutsRead.values()) {
+                taken |= name.equals(l.layout);
+            }
+            if (!taken) {
+                Context c = new Context();
+                c.part = lp;
+                c.layout = lp;
+                c.master = m;
+                try {
+                    layoutsRead.put(path, layout(c, name));
+                } catch (RuntimeException e) { //NOPMD AvoidCatchingGenericException - a damaged layout must not lose the file
+                    warn("A layout that could not be read was left out: " + e.getMessage());
+                }
+            }
+        }
+    }
+
+    // the master as the model holds it: its background, its artwork and a shape for each
+    // title and body placeholder, at the master's frame and in the master's text style
+    private Slide master(Context c) {
+        Fill bg = background(c.master);
+        Part keep = c.part;
+        boolean keepInherited = c.inherited;
+        c.inherited = true;
+        c.part = c.master;
+        PptxNode tree = c.master.root.path("cSld", "spTree");
+        List<SlideElement> els = new ArrayList<SlideElement>(shapes(tree, c, identity(), 0));
+        c.part = keep;
+        c.inherited = keepInherited;
+        for (int i = 0; tree != null && i < tree.children.size(); i++) {
+            PptxNode sh = tree.children.get(i);
+            PptxNode nv = nv(sh);
+            PptxNode ph = nv == null ? null : nv.path("nvPr", "ph");
+            String type = ph == null ? null : normalType(ph.attr("type"), false);
+            if (type == null || "dt".equals(type) || "ftr".equals(type) || "sldNum".equals(type)) {
+                continue;
+            }
+            float[] at = place(sh.path("spPr", "xfrm"), identity());
+            if (at != null) {
+                els.add(new ShapeElement(nextId('e'), type, "rect", at[0], at[1], at[2], at[3],
+                        0, false, false, Fill.NO_FILL, LineStyle.NONE, null, type, null));
+            }
+        }
+        PptxNode cs = c.master.root.child("cSld");
+        String name = cs == null ? null : cs.attr("name");
+        return new Slide(nextId('m'), name == null || name.length() == 0 ? "Master" : name,
+                bg == null ? Fill.NO_FILL : bg, els, null, null, null, false);
     }
 
     /// Name by author id, from the modern authors part or the legacy commentAuthors part.

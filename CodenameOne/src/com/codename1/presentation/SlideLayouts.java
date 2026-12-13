@@ -201,7 +201,7 @@ final class SlideLayouts {
                         q = q.withText(t);
                     }
                 }
-                changed |= q != p;
+                changed |= q != p; //NOPMD CompareObjectsWithEquals - whether the paragraph was replaced
                 b = q;
             }
             out.add(b);

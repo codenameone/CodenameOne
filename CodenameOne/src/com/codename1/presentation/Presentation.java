@@ -179,6 +179,8 @@ public final class Presentation {
     // the slide layouts (Keynote's master slides), set only on a fresh copy before anyone
     // else holds it and carried by every with* copy like the recording
     private List<Slide> layouts = Collections.emptyList();
+    // the slide master the layouts inherit from, or null; set like the layouts
+    private Slide master;
 
     /// An empty 16:9 presentation with the default theme.
     public Presentation() {
@@ -418,6 +420,7 @@ public final class Presentation {
     private Presentation keepRecording(Presentation copy) {
         copy.recording = recording;
         copy.layouts = layouts;
+        copy.master = master;
         return copy;
     }
 
@@ -426,6 +429,7 @@ public final class Presentation {
         Presentation p = new Presentation(width, height, slides, theme, title, nextId, warnings);
         p.recording = value;
         p.layouts = layouts;
+        p.master = master;
         return p;
     }
 
@@ -546,7 +550,78 @@ public final class Presentation {
 
     private Presentation carry(Presentation from) {
         recording = from.recording;
+        master = from.master;
         return this;
+    }
+
+    /// The slide master: the background, artwork and placeholder text styles every layout
+    /// inherits, as a slide inherits from its layout (slide, then layout, then master). Each
+    /// layout holds copies of what it takes from the master, so a reader of the layouts never
+    /// needs it. Null for a deck with none.
+    ///
+    /// #### Returns
+    ///
+    /// the master, or null
+    public Slide getMaster() {
+        return master;
+    }
+
+    /// This presentation with another master. The layouts and slides are left as they are;
+    /// use `withMasterChanged` to make them follow.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the master, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation withMaster(Slide value) {
+        Presentation p = keepRecording(new Presentation(width, height, slides, theme, title,
+                nextId, warnings));
+        p.master = named(value);
+        return p;
+    }
+
+    // a master always has a name, which is how a file refers to it
+    private static Slide named(Slide m) {
+        return m == null || m.layout != null ? m : m.withLayout("Master");
+    }
+
+    /// This presentation with its master changed, every layout following the master as a slide
+    /// follows its layout -- background, artwork, the frame and text style of each placeholder
+    /// the layout left as the master had it -- and every slide following its changed layout.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the new master
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    public Presentation withMasterChanged(Slide value) {
+        if (value == null) {
+            return withMaster(null);
+        }
+        long[] next = {nextId};
+        // a deck given its first master takes it as the layouts already were: they gain its
+        // artwork, and nothing of theirs moves or restyles
+        Slide before = master == null ? value : master;
+        List<Slide> nl = new ArrayList<Slide>();
+        for (Slide l : layouts) {
+            Slide f = SlideLayouts.follow(l, before, value, next);
+            // a layout keeps its name: follow names the slide after what it follows
+            nl.add(f.withLayout(l.layout));
+        }
+        List<Slide> out = new ArrayList<Slide>();
+        for (Slide s : slides) {
+            int i = s.layout == null ? -1 : layouts.indexOf(getLayout(s.layout));
+            out.add(i < 0 ? s : SlideLayouts.follow(s, layouts.get(i), nl.get(i), next));
+        }
+        Presentation p = new Presentation(width, height, out, theme, title, next[0], warnings)
+                .carry(this).withLayoutsOnly(nl);
+        p.master = named(value);
+        return p;
     }
 
     private Presentation withLayoutsOnly(List<Slide> l) {
@@ -1133,7 +1208,8 @@ public final class Presentation {
         return Float.floatToIntBits(width) == Float.floatToIntBits(p.width) && Float.floatToIntBits(height) == Float.floatToIntBits(p.height) && slides.equals(p.slides)
                 && theme.equals(p.theme) && (title == null ? p.title == null
                 : title.equals(p.title)) && sameRecording(recording, p.recording)
-                && layouts.equals(p.layouts);
+                && layouts.equals(p.layouts)
+                && (master == null ? p.master == null : master.equals(p.master));
     }
 
     // a recording made or cleared is a change, so the model takes it as an edit; two reads
