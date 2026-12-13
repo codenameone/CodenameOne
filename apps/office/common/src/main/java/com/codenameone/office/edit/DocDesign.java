@@ -25,6 +25,7 @@ package com.codenameone.office.edit;
 import com.codename1.ui.FontImage;
 import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentView;
+import com.codename1.wordprocessing.NoteNumbering;
 import com.codename1.wordprocessing.PageSpec;
 import com.codename1.wordprocessing.TextStyle;
 import com.codenameone.office.commands.Ask;
@@ -71,6 +72,17 @@ final class DocDesign {
                     }
                     Ask.choose(a, "Page number format", FORMATS, page().numberFormat, acts);
                 }).arg("format (1, i, I, a or A) and optional start, as \"i 3\"", this::numberArg));
+        for (int k = 0; k < 2; k++) {
+            final boolean end = k == 1;
+            final String title = end ? "Endnote numbering" : "Footnote numbering";
+            set.add(new OfficeCommand(end ? "references.endnoteNumbering" : "references.footnoteNumbering",
+                    "References", "Footnotes", title, FontImage.MATERIAL_FORMAT_LIST_NUMBERED, a -> {
+                        String v = Ask.value(title, NOTE_RULES, noteRulesText(end));
+                        if (v != null) {
+                            tellError(title, noteRules(end, v));
+                        }
+                    }).arg(NOTE_RULES, v -> noteRules(end, v)));
+        }
         set.add(new OfficeCommand("hf.position", "Insert", "Header and footer", "Header and footer position",
                 FontImage.MATERIAL_VERTICAL_ALIGN_TOP, a -> {
                     PageSpec p = page();
@@ -320,5 +332,59 @@ final class DocDesign {
         }
         numbering(format, start);
         return null;
+    }
+
+    static final String NOTE_RULES = "format (1, i, I, a, A or *), optional start, and continuous, section"
+            + " or page, as \"i 1 section\"";
+    private static final String[] NOTE_FORMATS = {"1", "i", "I", "a", "A", "*"};
+    private static final String[] NOTE_RESTARTS = {"continuous", "section", "page"};
+
+    private NoteNumbering noteRulesOf(boolean end) {
+        NoteNumbering n = end ? page().endnoteNumbering() : page().footnoteNumbering();
+        return n != null ? n : end ? NoteNumbering.ENDNOTES : NoteNumbering.FOOTNOTES;
+    }
+
+    String noteRulesText(boolean end) {
+        NoteNumbering n = noteRulesOf(end);
+        return NOTE_FORMATS[n.format] + " " + n.start + " " + NOTE_RESTARTS[n.restart];
+    }
+
+    /// Sets the document's footnote or endnote numbering from "format [start] [restart]".
+    String noteRules(boolean end, String v) {
+        if (v == null || v.trim().length() == 0) {
+            return "Give a format";
+        }
+        NoteNumbering n = noteRulesOf(end);
+        String rest = v.trim();
+        int word = 0;
+        while (rest.length() > 0) {
+            int sp = rest.indexOf(' ');
+            String w = sp < 0 ? rest : rest.substring(0, sp);
+            rest = sp < 0 ? "" : rest.substring(sp + 1).trim();
+            int f = indexOf(NOTE_FORMATS, w);
+            int r = indexOf(NOTE_RESTARTS, w);
+            if (word == 0 && f >= 0) {
+                n = n.withFormat(f);
+            } else if (r >= 0) {
+                n = n.withRestart(r);
+            } else if (word > 0 && Ask.number(w, -1) >= 1) {
+                n = n.withStart((int) Ask.number(w, 1));
+            } else {
+                return "Not a numbering rule: " + w;
+            }
+            word++;
+        }
+        PageSpec p = page();
+        setPage(end ? p.withNoteNumbering(p.footnoteNumbering(), n) : p.withNoteNumbering(n, p.endnoteNumbering()));
+        return null;
+    }
+
+    private static int indexOf(String[] a, String w) {
+        for (int i = 0; i < a.length; i++) {
+            if (a[i].equals(w)) {
+                return i;
+            }
+        }
+        return -1;
     }
 }

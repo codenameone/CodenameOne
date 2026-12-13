@@ -469,6 +469,12 @@ public class DocCommandsTest {
         assertEquals(null, d.run("layout.margins", "36"));
         assertEquals(36f, doc(d).page.left, 0.01f);
         assertTrue(w > 0);
+        assertEquals(null, d.run("references.footnoteNumbering", "i 3 section"));
+        assertEquals(new com.codename1.wordprocessing.NoteNumbering(1, 1, 3, 0), doc(d).page.footnoteNumbering());
+        assertEquals(null, d.run("references.endnoteNumbering", "A page"));
+        assertEquals(4, doc(d).page.endnoteNumbering().format);
+        assertEquals(2, doc(d).page.endnoteNumbering().restart);
+        assertTrue(d.run("references.endnoteNumbering", "q") != null);
     }
 
     @Test
