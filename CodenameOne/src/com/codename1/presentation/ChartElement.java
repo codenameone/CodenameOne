@@ -770,6 +770,11 @@ public final class ChartElement extends SlideElement {
                 .keepObject(object).keepStyle(value);
     }
 
+    // the series colors as given, null when the theme's; the constructor copies it again
+    int[] rawColors() {
+        return colors;
+    }
+
     Style getStyle() {
         return style;
     }

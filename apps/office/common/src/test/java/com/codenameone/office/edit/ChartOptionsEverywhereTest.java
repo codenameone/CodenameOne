@@ -134,6 +134,37 @@ public class ChartOptionsEverywhereTest {
         assertEquals(ChartSpec.TREND_EXPONENTIAL, ChartSpec.of(selected(ed)).getTrendline());
     }
 
+    // every chart command used to rebuild the chart from ChartSpec alone and dropped the
+    // element's name, rotation, 3D view and colors; each must now change only its option
+    @Test
+    @RunOnEdt
+    public void deckChartOptionsKeepWhatTheyDoNotTouch() throws Exception {
+        PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
+        ToolStrips strips = new ToolStrips(ed);
+        strips.build(ed::undo, ed::redo, k -> { });
+        CommandSet set = strips.getCommands();
+        assertNull(set.run("insert.chart", "Column"));
+        ChartElement c = selected(ed);
+        com.codename1.ui.chart.View3D view = new com.codename1.ui.chart.View3D(25, 40, 150, false, 45, 220, "box");
+        ChartElement rich = new ChartElement(c.id, "Revenue", ChartElement.COLUMN, c.x, c.y, c.width,
+                c.height, 12, "T", false, true, new String[] {"Q1", "Q2"}, new String[] {"A", "B"},
+                new double[][] {{1, 2}, {2, 1}}, new int[] {0x123456, 0x654321}, view, false);
+        ed.getModel().replaceElement(ed.getView().getSlideIndex(), rich);
+        String[][] runs = {{"chart.title", "Plan"}, {"chart.grouping", "Stacked"},
+            {"chart.dataLabels", "on"}, {"chart.legend", "off"}, {"chart.grouping", "Side by side"},
+            {"chart.trendline", "Linear"}, {"chart.type", "Bar"}};
+        for (String[] r : runs) {
+            assertNull(set.run(r[0], r[1]), r[0]);
+            ChartElement now = selected(ed);
+            assertEquals("Revenue", now.name, r[0] + " keeps the name");
+            assertEquals(12f, now.rotation, 0.001f, r[0] + " keeps the rotation");
+            assertEquals(view, now.view3D, r[0] + " keeps the 3D view");
+            assertEquals(0x654321, now.seriesColor(1), r[0] + " keeps the colors");
+        }
+        assertEquals(ChartElement.BAR, selected(ed).kind);
+        assertEquals("Plan", selected(ed).title);
+    }
+
     private static ChartElement selected(PartEditors.DeckEditor ed) {
         SlideElement e = ed.getModel().getSlide(ed.getView().getSlideIndex()).find(ed.getView().getSelection());
         assertTrue(e instanceof ChartElement);

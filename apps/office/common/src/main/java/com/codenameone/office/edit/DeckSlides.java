@@ -134,7 +134,7 @@ final class DeckSlides {
         }
         ChartSpec spec = ChartSpec.of(c);
         change.apply(spec);
-        model.replaceElement(view.getSlideIndex(), spec.toElement(c.id, c.x, c.y, c.width, c.height));
+        model.replaceElement(view.getSlideIndex(), spec.applyTo(c));
         return null;
     }
 

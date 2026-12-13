@@ -393,4 +393,107 @@ public final class ChartSpec {
                 .setTrendline(trend, period).setSecondaryAxis(combo && second)
                 .setColors(n == 0 ? null : cols);
     }
+    /// The chart `original` with only the options this spec changed from `of(original)`
+    /// applied: everything `ChartSpec` has no word for -- the 3D view, axis scales and number
+    /// formats, per-point colors, label placement, error bars, the element's name and rotation
+    /// -- is kept as the file gave it. An editor changing one option calls this, never
+    /// `toElement`, which builds a chart from the spec alone.
+    ///
+    /// #### Parameters
+    ///
+    /// - `original`: the chart the spec was read from with `of`
+    ///
+    /// #### Returns
+    ///
+    /// the changed chart
+    public ChartElement applyTo(ChartElement original) {
+        ChartSpec was = of(original);
+        ChartElement fresh = toElement(original.id, original.x, original.y, original.width,
+                original.height);
+        ChartElement.Style os = original.getStyle();
+        ChartElement.Style fs = fresh.getStyle();
+        boolean kindChanged = !eq(was.kind, kind);
+        boolean groupingChanged = was.grouping != grouping;
+        boolean trendChanged = was.trendline != trendline || was.trendPeriod != trendPeriod;
+        boolean secondChanged = was.secondaryAxis != secondaryAxis;
+        boolean dataChanged = !sameData(was);
+        String k = kindChanged ? fresh.kind : original.kind;
+        boolean stacked = kindChanged || groupingChanged ? fresh.stacked : original.stacked;
+        boolean percent = kindChanged || groupingChanged ? fresh.percent : original.percent;
+        boolean legendOn = was.legend != legend ? fresh.legend : original.legend;
+        String t = eq(was.title, title) ? original.title : fresh.title;
+        int[] cols = colors != null && !sameInts(was.colors, colors) ? copy(colors) : null;
+        int n = original.seriesCount();
+        String[] cats = new String[original.categoryCount()];
+        for (int i = 0; i < cats.length; i++) {
+            cats[i] = original.category(i);
+        }
+        String[] names = new String[n];
+        double[][] v = new double[n][];
+        for (int i = 0; i < n; i++) {
+            names[i] = original.seriesName(i);
+            v[i] = original.values(i);
+        }
+        if (dataChanged) {
+            cats = categories;
+            names = seriesNames;
+            v = values;
+        }
+        ChartElement e = new ChartElement(original.id, original.name, k, original.x, original.y,
+                original.width, original.height, original.rotation, t, stacked, legendOn, cats,
+                names, v, cols != null ? cols : original.rawColors(), original.view3D, percent);
+        boolean combo = kindChanged || secondChanged;
+        boolean trends = kindChanged || groupingChanged || trendChanged;
+        ChartElement.Style s = new ChartElement.Style(os.legendPosition,
+                was.dataLabels != dataLabels ? fs.showValues : os.showValues, os.min, os.max,
+                eq(was.categoryTitle, categoryTitle) ? os.categoryTitle : fs.categoryTitle,
+                eq(was.valueTitle, valueTitle) ? os.valueTitle : fs.valueTitle, os.grid,
+                os.pointColors, dataChanged || kindChanged ? fs.bubbleSizes : os.bubbleSizes,
+                combo ? fs.seriesKinds : os.seriesKinds, combo ? fs.secondary : os.secondary,
+                os.primaryAxis, os.secondaryAxis, os.seriesPointColors, os.labelPosition,
+                os.showCategory, os.gradientEnds, trends ? fs.trends : os.trends,
+                os.errorBars, os.explosion);
+        return e.withStyle(s);
+    }
+
+    private static boolean eq(Object a, Object b) {
+        return a == null ? b == null : a.equals(b);
+    }
+
+    private static boolean sameInts(int[] a, int[] b) {
+        if (a == null || b == null) {
+            return a == null && b == null;
+        }
+        if (a.length != b.length) {
+            return false;
+        }
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean sameData(ChartSpec o) {
+        if (o.categories.length != categories.length || o.values.length != values.length) {
+            return false;
+        }
+        for (int i = 0; i < categories.length; i++) {
+            if (!eq(o.categories[i], categories[i])) {
+                return false;
+            }
+        }
+        for (int i = 0; i < values.length; i++) {
+            if (!eq(o.seriesNames[i], seriesNames[i]) || o.values[i].length != values[i].length) {
+                return false;
+            }
+            for (int j = 0; j < values[i].length; j++) {
+                if (Double.doubleToLongBits(o.values[i][j]) != Double.doubleToLongBits(values[i][j])) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
 }
