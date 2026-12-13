@@ -163,8 +163,8 @@ class SlideExportOptionsTest extends UITestBase {
         FakeWriter w = new FakeWriter();
         SlideMovieExport.write(p, w, new SlideMovieExport.Options().recorded(true));
         assertEquals(30, w.pts.size(), "the recording's 3 s at 10 fps");
-        assertEquals(1, w.audioAt.size(), "the WAV segment is the sound track; the compressed one is left out");
-        assertEquals(800, w.samples);
+        assertEquals(3, w.audioAt.size(), "the WAV segment is the sound track, a second at a time");
+        assertEquals(3 * 8000, w.samples, "as long as the movie; the compressed segment is not decodable here");
     }
 
     private static byte[] wav(int rate, int samples) {

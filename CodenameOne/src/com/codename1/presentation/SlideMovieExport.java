@@ -217,7 +217,6 @@ public final class SlideMovieExport {
         private final List<short[]> pcm;
         private final List<int[]> formats;
         private final long[] offsets;
-        private final long frames;
 
         SoundTrack(int rate, int channels, List<short[]> pcm, List<int[]> formats, List<Long> at) {
             this.rate = rate;
@@ -225,23 +224,15 @@ public final class SlideMovieExport {
             this.pcm = pcm;
             this.formats = formats;
             offsets = new long[at.size()];
-            long end = 0;
             for (int i = 0; i < offsets.length; i++) {
                 offsets[i] = at.get(i).longValue() * rate / 1000;
-                int[] f = formats.get(i);
-                end = Math.max(end, offsets[i] + (long) pcm.get(i).length / f[1] * rate / f[0]);
             }
-            frames = end;
         }
 
-        /// The track's length in frames (samples per channel).
-        long frames() {
-            return frames;
-        }
-
-        /// Writes the track in blocks, cut at the movie's end.
+        /// Writes the track in blocks to the movie's end: cut there, and silent after the last
+        /// segment, since a muxer may end the movie with its shortest stream.
         void write(VideoWriter w, long movieMillis) throws IOException {
-            long end = Math.min(frames, movieMillis * rate / 1000);
+            long end = movieMillis * rate / 1000;
             // a second at a time, so a long talk never needs a buffer the length of the movie
             int block = Math.max(1, rate);
             for (long start = 0; start < end; start += block) {

@@ -141,7 +141,7 @@ class SlideMovieFramesTest extends UITestBase {
             assertTrue(SlideMovieExport.hasSoundTrack(p, o));
             SlideExportOptionsTest.FakeWriter w = new SlideExportOptionsTest.FakeWriter();
             SlideMovieExport.write(p, w, o);
-            assertEquals(4000 + 8000, w.samples, "0.5 s of silence, then 1 s of narration");
+            assertEquals(3 * 8000, w.samples, "the movie's 3 s: 0.5 s of silence, 1 s of narration, silence");
             short[] all = new short[w.samples];
             int at = 0;
             for (int i = 0; i < w.audio.size(); i++) {
@@ -151,6 +151,7 @@ class SlideMovieFramesTest extends UITestBase {
             }
             assertEquals(0, all[3999]);
             assertTrue(all[4000 + 100] > 10000, "the decoded samples, at their moment");
+            assertEquals(0, all[12000 + 10], "silent after the narration");
         } finally {
             implementation.setVideoIO(null);
         }

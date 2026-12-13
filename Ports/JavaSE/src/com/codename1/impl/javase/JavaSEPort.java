@@ -20315,6 +20315,21 @@ public class JavaSEPort extends CodenameOneImplementation {
         new File(unfile(directory)).mkdirs();
     }
     
+    /// The file a `FileSystemStorage` path names on this machine, for code that hands
+    /// paths to another process (the ffmpeg media support): `file://home/` is a virtual
+    /// root unless the file system is exposed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `file`: a path from `FileSystemStorage`
+    ///
+    /// #### Returns
+    ///
+    /// the native path
+    public String nativeFilePath(String file) {
+        return unfile(file);
+    }
+
     protected String unfile(String file) {
         
         if(!exposeFilesystem){

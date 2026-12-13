@@ -53,6 +53,14 @@
             <artifactId>codenameone-javase</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- the host's ffmpeg for the JavaSE port's VideoIO, so the movie export test
+             writes and decodes real mp4 and m4a (MovieExportEndToEndTest) -->
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>cn1-binaries-javase</artifactId>
+            <type>pom</type>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
