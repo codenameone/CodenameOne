@@ -9120,14 +9120,25 @@ public final class HttpServer {
     /// its own and handed to the turn as chunks. Only the turn touches the
     /// session: the writer side only queues, and wakes the turn through the
     /// connection's H2Wake. Settles like an exchange -- `state` 0 queued,
-    /// 1 running, 3 settled -- and adds to `wake.outstanding` while it can still
-    /// signal, so the wake target is never closed under it.
+    /// 1 running, 3 settled -- but is NOT counted in `wake.outstanding`: an
+    /// event stream's writer can sit in its own code between events for as long
+    /// as it likes, where it never sees `cancelled`, and a connection that ends
+    /// must not wait for it. Instead the turn DETACHES a pipe it gives up on
+    /// (under `lock`, so no signal is in flight to a wake target being closed)
+    /// and whichever side finishes last releases the request, exactly once.
     private static final class H2Pipe extends OutputStream implements Runnable {
         final int streamId;
         final Request request;
         private final Response response;
         private final int fd;
-        final H2Wake wake;
+        /// Null once the turn has detached; guarded by `lock`.
+        private H2Wake wake;
+        private final Object lock = new Object();
+        private final java.util.concurrent.atomic.AtomicInteger inFlight;
+        private final java.util.concurrent.atomic.AtomicBoolean released =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        /// When the turn handed it to the pool, for the start deadline.
+        final long dispatchedAt = System.currentTimeMillis();
         private final java.util.LinkedList chunks = new java.util.LinkedList();
         /// Bytes in `chunks`; guarded by `chunks`.
         private int queued;
@@ -9149,12 +9160,47 @@ public final class HttpServer {
         /// Turn-only: what the session still held for the peer last time.
         int lastPending;
 
-        H2Pipe(int streamId, Request request, Response response, int fd, H2Wake wake) {
+        H2Pipe(int streamId, Request request, Response response, int fd, H2Wake wake,
+                java.util.concurrent.atomic.AtomicInteger inFlight) {
             this.streamId = streamId;
             this.request = request;
             this.response = response;
             this.fd = fd;
             this.wake = wake;
+            this.inFlight = inFlight;
+        }
+
+        /// Wakes the turn, unless it has detached this pipe and may be closing
+        /// the wake target. Held only for the signal itself, never across a wait.
+        void signalTurn() {
+            synchronized (lock) {
+                if (wake != null) {
+                    wake.signal();
+                }
+            }
+        }
+
+        /// The turn gives up on this pipe: no further signal reaches it. Answers
+        /// whether the writer has settled, in which case the caller releases.
+        boolean detach() {
+            synchronized (lock) {
+                wake = null;
+                return state.get() == 3;
+            }
+        }
+
+        boolean detached() {
+            synchronized (lock) {
+                return wake == null;
+            }
+        }
+
+        /// Releases the request and its in-flight count, once, from either side.
+        void releaseOnce() {
+            if (released.compareAndSet(false, true)) {
+                request.release();
+                inFlight.decrementAndGet();
+            }
         }
 
         @Override
@@ -9182,11 +9228,18 @@ public final class HttpServer {
                 outcome.compareAndSet(0, 2);
                 SERVING_FD.set(null);
                 SERVING_H2.set(null);
-                try {
-                    wake.signal();
-                } finally {
-                    wake.outstanding.decrementAndGet();
+                boolean orphaned;
+                // Settled BEFORE the signal: a turn woken by it must see the
+                // writer done, or it ends nothing and sleeps with no wake coming.
+                synchronized (lock) {
                     state.set(3);
+                    orphaned = wake == null;
+                    if (!orphaned) {
+                        wake.signal();
+                    }
+                }
+                if (orphaned) {
+                    releaseOnce();
                 }
             }
         }
@@ -9245,7 +9298,7 @@ public final class HttpServer {
                 }
             }
             if (wakeTurn || wasEmpty) {
-                wake.signal();
+                signalTurn();
             }
             long nap = 1;
             while (queuedBytes() > HTTP2_PIPE_BYTES) {
@@ -9305,13 +9358,10 @@ public final class HttpServer {
                 started = false;
             }
         }
-        if (!started) {
+        if (!started && pipe.state.compareAndSet(0, 3)) {
             pipe.cancelled.set(true);
             pipe.outcome.set(2);
             pipe.response.releaseWriter();
-            if (pipe.state.compareAndSet(0, 3)) {
-                pipe.wake.outstanding.decrementAndGet();
-            }
         }
     }
 
@@ -9324,6 +9374,19 @@ public final class HttpServer {
         long now = System.currentTimeMillis();
         for (int each = pipes.size() - 1 ; each >= 0 ; each--) {
             H2Pipe pipe = (H2Pipe) pipes.get(each); //NOPMD CloseResource - the writer's own output; the turn ends it with END_STREAM or a reset
+            if (pipe.state.get() == 0 && now - pipe.dispatchedAt > SOCKET_TIMEOUT_MILLIS
+                    && pipe.state.compareAndSet(0, 3)) {
+                // Pool mode, every worker busy (long event streams on other
+                // connections) for a whole socket timeout: the writer cannot run
+                // on the turn -- it waits for the turn to drain it -- so the
+                // stream is reset rather than left open with only its headers.
+                pipe.response.releaseWriter();
+                pipe.outcome.set(2);
+                if (!pipe.cancelled.getAndSet(true)) {
+                    h2.resetStream(pipe.streamId);
+                    flushHttp2Turn(fd, session, h2);
+                }
+            }
             if (!pipe.cancelled.get() && !pipe.endSent) {
                 int pending = h2.streamPending(pipe.streamId);
                 if (pending < 0) {
@@ -9360,7 +9423,7 @@ public final class HttpServer {
                         h2.resetStream(pipe.streamId);
                         pipe.cancelled.set(true);
                         flushHttp2Turn(fd, session, h2);
-                    } else if (pending == 0) {
+                    } else if (pending == 0 && pipe.state.get() != 0) {
                         pipe.lastProgress = now;
                     }
                     pipe.lastPending = pending;
@@ -9368,16 +9431,8 @@ public final class HttpServer {
             }
             if (pipe.settled() && (pipe.endSent || pipe.cancelled.get())) {
                 pipes.remove(each);
-                pipe.request.release();
-                inFlightRequests.decrementAndGet();
+                pipe.releaseOnce();
             }
-        }
-    }
-
-    /// Tells every streamed body's writer that its stream is gone.
-    private static void cancelHttp2Pipes(List pipes) {
-        for (Object element : pipes) {
-            ((H2Pipe) element).cancelled.set(true);
         }
     }
 
@@ -9389,21 +9444,13 @@ public final class HttpServer {
             pipe.cancelled.set(true);
             if (pipe.state.compareAndSet(0, 3)) {
                 pipe.response.releaseWriter();
-                pipe.wake.outstanding.decrementAndGet();
             }
-            while (!pipe.settled()) {
-                if (virtualThreads && VirtualThread.current() != 0) {
-                    napUntil(System.currentTimeMillis() + 1);
-                } else {
-                    try {
-                        Thread.sleep(1);
-                    } catch (InterruptedException err) {
-                        Thread.currentThread().interrupt();
-                    }
-                }
+            // Never wait for the writer: one parked in its own code between
+            // events would hold this turn, its fd and its session for as long as
+            // it liked. Detached, it releases the request itself when it ends.
+            if (pipe.detach()) {
+                pipe.releaseOnce();
             }
-            pipe.request.release();
-            inFlightRequests.decrementAndGet();
         }
         pipes.clear();
     }
@@ -10075,16 +10122,18 @@ public final class HttpServer {
                 if (window.isEmpty() && !pipes.isEmpty()) {
                     // Only streamed bodies left: wait for their writers or for
                     // the peer's window, then go round and drain again.
-                    awaitHttp2Progress(fd, peerGone, wake, 1000, quiet);
                     if (peerGone) {
-                        cancelHttp2Pipes(pipes);
-                    } else {
-                        int pumped = pumpHttp2(fd, session, h2);
-                        peerGone = pumped < 0;
-                        quiet = pumped == 0;
-                        if (pumped > 0) {
-                            flushHttp2Turn(fd, session, h2);
-                        }
+                        // Nobody to stream to. The finally detaches the writers
+                        // rather than waiting: one may be parked in its own code
+                        // between events, where it never sees the cancel.
+                        break;
+                    }
+                    awaitHttp2Progress(fd, peerGone, wake, 1000, quiet);
+                    int pumped = pumpHttp2(fd, session, h2);
+                    peerGone = pumped < 0;
+                    quiet = pumped == 0;
+                    if (pumped > 0) {
+                        flushHttp2Turn(fd, session, h2);
                     }
                     continue;
                 }
@@ -10217,8 +10266,8 @@ public final class HttpServer {
                             h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(), null);
                             fallbackStatus = 503;
                         } else {
-                            H2Pipe pipe = new H2Pipe(stream.getId(), request, response, fd, wake); //NOPMD CloseResource - owned by its writer thread and drained by this turn
-                            wake.outstanding.incrementAndGet();
+                            H2Pipe pipe = new H2Pipe(stream.getId(), request, response, fd, wake, //NOPMD CloseResource - owned by its writer thread and drained by this turn
+                                    inFlightRequests);
                             pipes.add(pipe);
                             piped = true;
                             dispatchHttp2Pipe(pipe);

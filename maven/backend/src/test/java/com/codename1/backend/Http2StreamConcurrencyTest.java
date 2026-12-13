@@ -151,6 +151,83 @@ class Http2StreamConcurrencyTest {
         }
     }
 
+    @Test
+    @DisplayName("a connection that ends does not wait for an idle event-stream writer")
+    void closedConnectionDetachesIdleStreamWriter() throws Exception {
+        // An event stream's writer sits in its own code between events, where it
+        // cannot see that its stream was cancelled. With four workers, two such
+        // connections closed by their clients must not keep their turns waiting
+        // on the writers -- that is all four workers -- and the requests must be
+        // released exactly once when the writers do end.
+        final java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        HttpServer server = HttpServer.start("127.0.0.1", 0, 64, 4, request -> {
+            if (request.queryParam("events") == null) {
+                return HttpServer.Response.text(200, "ok");
+            }
+            return HttpServer.Response.stream(200, "text/event-stream", output -> {
+                output.write("data: a\n\n".getBytes(StandardCharsets.US_ASCII));
+                output.flush();
+                try {
+                    gate.await();
+                } catch (InterruptedException err) {
+                    Thread.currentThread().interrupt();
+                }
+                output.write("data: b\n\n".getBytes(StandardCharsets.US_ASCII));
+            });
+        });
+        try {
+            for (int c = 0; c < 2; c++) {
+                Socket s = new Socket();
+                s.connect(new InetSocketAddress("127.0.0.1", server.getPort()), 5000);
+                s.setSoTimeout(5000);
+                try {
+                    OutputStream out = s.getOutputStream();
+                    out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                    out.write(frame(4, 0, 0, new byte[0]));
+                    out.write(frame(1, 0x05, 1, headers("/?events=1")));
+                    out.flush();
+                    InputStream in = s.getInputStream();
+                    boolean data = false;
+                    while (!data) {
+                        byte[] header = readExactly(in, 9);
+                        assertNotNull(header, "closed before the first event");
+                        int length = ((header[0] & 0xff) << 16) | ((header[1] & 0xff) << 8) | (header[2] & 0xff);
+                        assertNotNull(length == 0 ? new byte[0] : readExactly(in, length));
+                        data = (header[3] & 0xff) == 0 && length > 0;
+                    }
+                } finally {
+                    s.close();
+                }
+            }
+            Thread.sleep(500);
+            long start = System.currentTimeMillis();
+            Socket fresh = new Socket();
+            try {
+                fresh.connect(new InetSocketAddress("127.0.0.1", server.getPort()), 5000);
+                fresh.setSoTimeout(10000);
+                fresh.getOutputStream().write(("GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+                        .getBytes(StandardCharsets.US_ASCII));
+                byte[] head = readExactly(fresh.getInputStream(), 12);
+                assertNotNull(head, "the new connection was closed unanswered");
+                assertEquals("HTTP/1.1 200", new String(head, StandardCharsets.US_ASCII));
+            } finally {
+                fresh.close();
+            }
+            long took = System.currentTimeMillis() - start;
+            assertTrue(took < 2000, "a new client waited " + took
+                    + "ms: closed connections are still waiting on their writers");
+            gate.countDown();
+            long deadline = System.currentTimeMillis() + 5000;
+            while (server.getActiveRequests() != 0 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20);
+            }
+            assertEquals(0, server.getActiveRequests(), "the detached requests were not released once each");
+        } finally {
+            gate.countDown();
+            server.stop(1000);
+        }
+    }
+
     /// Sends one GET stream per path on ONE connection, all at once, and answers
     /// the stream ids that ended with status 200.
     private static Set<Integer> sendAll(int port, List<String> paths, int timeout) throws IOException {

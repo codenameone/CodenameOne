@@ -396,7 +396,7 @@ there is nothing next to the binary.
 | `cn1.http2.stream.parallelism`
 | How many streams of one HTTP/2 connection are served at the same time, 32 by
   default. The next stream starts when one of them has been answered. With a
-  thread pool it is never more than half of `cn1.server.workers`, so one
+  thread pool it's never more than half of `cn1.server.workers`, so one
   connection can't take every worker.
 
 | `cn1.server.forwardHeaders`, `cn1.server.trustedProxies`
