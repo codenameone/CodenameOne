@@ -214,6 +214,7 @@ public final class SupportChat extends Container {
     }
 
     private void wireComposer() {
+        view.getInput().setEmojiEnabled(true);
         final TextField field = view.getInput().getField();
         field.addDataChangedListener(new DataChangedListener() {
             @Override

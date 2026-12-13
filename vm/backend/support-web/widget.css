@@ -86,3 +86,5 @@ button.si{border:0;border-radius:999px;background:#b45309;color:#fff;font:600 12
 .rate{align-self:center;text-align:center;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:12px 14px;margin:8px auto;max-width:280px;display:flex;flex-direction:column;gap:8px;font-size:13px}
 .rate .stars{display:flex;justify-content:center;gap:4px}.rate .stars button{border:0;background:none;color:#d1d5db;cursor:pointer;padding:2px}.rate .stars button.on,.rate .stars button:hover{color:#f59e0b}
 .rate textarea{font:inherit;border:1px solid #e5e7eb;border-radius:8px;padding:6px;resize:none}.rate .si.big{margin:0;align-self:center}
+.emoji{flex:none;display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:6px 10px;max-height:150px;overflow:auto;border-top:1px solid #e5e7eb;background:#fff}
+.emoji[hidden]{display:none}.emoji button{border:0;background:none;font-size:20px;line-height:1;padding:5px 0;border-radius:6px;cursor:pointer}.emoji button:hover{background:#f1f5f9}

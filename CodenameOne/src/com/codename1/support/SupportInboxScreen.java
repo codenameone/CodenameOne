@@ -796,6 +796,7 @@ final class SupportInboxScreen {
         if (chat == null) {
             return;
         }
+        chat.getInput().setEmojiEnabled(true);
         final TextField field = chat.getInput().getField();
         Container bottom = chat.getInput().getParent();
 

@@ -118,12 +118,17 @@ final class SupportWebPages {
                         + "Get replies by email</button>")
                 .append("<div class=\"werr\" id=\"werr\" role=\"alert\" hidden></div>")
                 .append("<div class=\"editing\" id=\"editing\" hidden></div>")
+                .append("<div class=\"emoji\" id=\"emoji\" role=\"group\" aria-label=\"Emoji\" hidden></div>")
                 .append("<div class=\"wc\"><input type=\"file\" id=\"file\" hidden"
                         + " accept=\"image/*,application/pdf\">")
                 .append("<button type=\"button\" class=\"ib\" id=\"attach\" aria-label=\"Attach a file\""
                         + " title=\"Attach a file\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\""
                         + " fill=\"currentColor\" aria-hidden=\"true\"><path d=\"")
                 .append(CLIP_PATH).append("\"/></svg></button>")
+                .append("<button type=\"button\" class=\"ib\" id=\"emojibtn\" aria-label=\"Emoji\""
+                        + " aria-expanded=\"false\" title=\"Emoji\"><svg width=\"18\" height=\"18\""
+                        + " viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"")
+                .append(SMILE_PATH).append("\"/></svg></button>")
                 .append("<textarea id=\"text\" rows=\"1\" maxlength=\"4000\" aria-label=\"Message\""
                         + " placeholder=\"Write a message...\"></textarea>")
                 .append("<button type=\"button\" class=\"sb\" id=\"send\" aria-label=\"Send\">"
@@ -265,6 +270,9 @@ final class SupportWebPages {
     // constants because the compiler folds a concatenation of literals into
     // one constant, and a class file constant holds at most 64KB.
 
+    private static final String SMILE_PATH = "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16"
+            + " 8 8 0 0 1 0 16zm-3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0"
+            + " 0 3zM12 17.5a5.5 5.5 0 0 0 5.1-3.5H6.9a5.5 5.5 0 0 0 5.1 3.5z";
     private static final String CLIP_PATH = "M16.5 6.5v9.6a4.5 4.5 0 0 1-9 0V5.6a3 3 0 0 1 6 0v9.9a1.5 1.5 0"
             + " 0 1-3 0V6.5H9v9a3 3 0 0 0 6 0V5.6a4.5 4.5 0 0 0-9 0v10.5a6 6 0 0 0 12 0V6.5z";
 
@@ -366,7 +374,9 @@ final class SupportWebPages {
             + ".editing button{border:0;background:none;color:var(--brand);cursor:pointer;font:600 12px inherit}\n"
             + ".rate{align-self:center;text-align:center;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:12px 14px;margin:8px auto;max-width:280px;display:flex;flex-direction:column;gap:8px;font-size:13px}\n"
             + ".rate .stars{display:flex;justify-content:center;gap:4px}.rate .stars button{border:0;background:none;color:#d1d5db;cursor:pointer;padding:2px}.rate .stars button.on,.rate .stars button:hover{color:#f59e0b}\n"
-            + ".rate textarea{font:inherit;border:1px solid #e5e7eb;border-radius:8px;padding:6px;resize:none}.rate .si.big{margin:0;align-self:center}\n";
+            + ".rate textarea{font:inherit;border:1px solid #e5e7eb;border-radius:8px;padding:6px;resize:none}.rate .si.big{margin:0;align-self:center}\n"
+            + ".emoji{flex:none;display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:6px 10px;max-height:150px;overflow:auto;border-top:1px solid #e5e7eb;background:#fff}\n"
+            + ".emoji[hidden]{display:none}.emoji button{border:0;background:none;font-size:20px;line-height:1;padding:5px 0;border-radius:6px;cursor:pointer}.emoji button:hover{background:#f1f5f9}\n";
     static final String WIDGET_CSS = WIDGET_CSS_0;
     private static final String SHARED_JS_0 = "function T(k,d){var t=window.cn1Text&&window.cn1Text[k];return typeof t==='string'&&t?t:d;}\n"
             + "function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=String(text);return e;}\n"
@@ -454,6 +464,9 @@ final class SupportWebPages {
             + " c.appendChild(el('b',null,T('rateAsk','How did we do?')));var row=el('div','stars');var pick=0;var note=el('textarea');note.rows=2;note.maxLength=1000;note.placeholder=T('ratePlaceholder','Anything to add? (optional)');note.hidden=true;var send=el('button','si big',T('rateSend','Send rating'));send.type='button';send.hidden=true;\n"
             + " for(var i=1;i<=5;i++)(function(n){var b=el('button',null);b.type='button';b.setAttribute('aria-label',T('rateStar','{n} of 5').replace('{n}',n));b.appendChild(icon('star',22));b.onclick=function(){pick=n;[].forEach.call(row.children,function(x,j){x.classList.toggle('on',j<n);});note.hidden=false;send.hidden=false;};row.appendChild(b);})(i);\n"
             + " send.onclick=function(){if(!pick)return;send.disabled=true;vapi('POST',cid()+'/rating',{rating:pick,comment:note.value}).then(function(){W.conv.rating=pick;renderLog();up({cn1rating:pick});}).catch(function(e){send.disabled=false;showErr(e.message);});};add(c,row,note,send);return c;}\n"
+            + "var EMOJI='\\ud83d\\ude00 \\ud83d\\ude03 \\ud83d\\ude04 \\ud83d\\ude01 \\ud83d\\ude06 \\ud83d\\ude05 \\ud83d\\ude02 \\ud83d\\ude42 \\ud83d\\ude09 \\ud83d\\ude0a \\ud83d\\ude07 \\ud83d\\ude0d \\ud83e\\udd29 \\ud83d\\ude18 \\ud83d\\ude0b \\ud83e\\udd14 \\ud83e\\udd10 \\ud83d\\ude10 \\ud83d\\ude44 \\ud83d\\ude0c \\ud83d\\ude14 \\ud83d\\ude22 \\ud83d\\ude2d \\ud83d\\ude31 \\ud83d\\ude21 \\ud83d\\ude4f \\ud83d\\udc4d \\ud83d\\udc4e \\ud83d\\udc4c \\ud83d\\udc4b \\ud83d\\udc4f \\ud83d\\ude4c \\ud83d\\udcaa \\u2764\\ufe0f \\ud83d\\udc94 \\ud83d\\udd25 \\u2728 \\ud83c\\udf89 \\u2705 \\u274c \\u26a0\\ufe0f \\u2753 \\ud83d\\udca1 \\ud83d\\ude80 \\ud83d\\udc1b \\ud83d\\udcf1 \\ud83d\\udcbb \\u2615'.split(' ');\n"
+            + "function emojiPanel(){var p=$('emoji');if(p.childNodes.length)return p;EMOJI.forEach(function(e){var b=el('button',null,e);b.type='button';b.setAttribute('aria-label',e);b.onclick=function(){var s=ta.selectionStart||ta.value.length,en=ta.selectionEnd||s;ta.value=ta.value.slice(0,s)+e+ta.value.slice(en);ta.selectionStart=ta.selectionEnd=s+e.length;grow();sync();ta.focus();};p.appendChild(b);});return p;}\n"
+            + "function toggleEmoji(){var p=emojiPanel();p.hidden=!p.hidden;$('emojibtn').setAttribute('aria-expanded',String(!p.hidden));}\n"
             + "function renderLog(){var log=$('log');var near=log.scrollHeight-log.scrollTop-log.clientHeight<120;log.textContent='';var base=W.conv?VAPI+cid():'';\n"
             + " if(!W.conv||!W.msgs.length){var g=el('div','grp bot');var ai=cfg.ai;g.className=ai?'grp bot':'grp';g.appendChild(ai?botAvatar(28):avatar(cfg.team,28));var st=el('div','stack');var nl=el('div','nmline');nl.appendChild(el('b',null,ai?(cfg.assistantName||T('assistant','AI assistant')):cfg.team));if(ai)nl.appendChild(el('span','ai-badge','AI'));add(st,nl,el('div','bub text',(cfg.greeting||T('greeting','Hi! How can we help you today?'))));g.appendChild(st);log.appendChild(g);}\n"
             + " var lastDay='',prev=null,grp=null,lastMine=null;W.msgs.forEach(function(m){if(m.author==='visitor')lastMine=m;});\n"
@@ -512,7 +525,7 @@ final class SupportWebPages {
             + "ta.onkeydown=function(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();go();}};\n"
             + "sb.onclick=go;\n"
             + "function go(){var t=ta.value.trim();if(!t||W.sending)return;if(W.editing){var em=W.editing;W.editing=null;renderEditing();ta.value='';grow();vapi('POST',cid()+'/messages/'+em.id+'/edit',{text:t}).then(applyUpd).catch(function(x){showErr(x.message);ta.value=t;W.editing=em;renderEditing();sync();});return;}clearTimeout(W.draftT);ta.value='';grow();post(t).catch(function(){ta.value=t;sync();});}\n"
-            + "$('attach').onclick=function(){$('file').click();};\n"
+            + "$('attach').onclick=function(){$('file').click();};$('emojibtn').onclick=toggleEmoji;\n"
             + "$('file').onchange=function(){var f=this.files[0];this.value='';upload(f);};\n"
             + "function upload(f){if(!f)return;if(f.size>10*1024*1024){showErr(T('tooLarge','That file is larger than 10 MB.'));return;}W.sending=true;sync();showErr(null);ensure().then(function(){return vapi('POST',cid()+'/files',undefined,f);}).then(function(m){merge([m]);}).catch(function(e){showErr(e.message);}).then(function(){W.sending=false;sync();});}\n"
             + "$('log').addEventListener('scroll',function(){if(W.emailOpen&&W.conv&&W.conv.needsEmail&&this.scrollTop+this.clientHeight<this.scrollHeight-80){W.emailOpen=false;renderEmail();}},{passive:true});\n"
