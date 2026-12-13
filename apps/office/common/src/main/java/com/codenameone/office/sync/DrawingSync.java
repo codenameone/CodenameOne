@@ -58,6 +58,8 @@ public final class DrawingSync implements PartSync {
     private final Map<String, String> last = new HashMap<String, String>();
     private boolean applying;
     private boolean issuing;
+    // the review comments, beside the content
+    private final CommentSync comments;
 
     /// A sync for a drawing.
     ///
@@ -75,6 +77,7 @@ public final class DrawingSync implements PartSync {
         model.setIdSuffix("~" + doc.getReplica());
         model.addArtListener(mirror);
         doc.addListener(listener);
+        comments = new CommentSync(doc, prefix, CommentSides.drawing(model));
     }
 
     private SharedList order() {
@@ -126,16 +129,19 @@ public final class DrawingSync implements PartSync {
             doc.endGroup();
             issuing = false;
         }
+        comments.seed();
         doc.clearHistory();
     }
 
     @Override
     public void load() {
         rebuild();
+        comments.load();
     }
 
     @Override
     public void detach() {
+        comments.detach();
         model.removeArtListener(mirror);
         doc.removeListener(listener);
     }

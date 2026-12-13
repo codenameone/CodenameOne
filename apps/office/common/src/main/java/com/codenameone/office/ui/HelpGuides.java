@@ -151,7 +151,7 @@ public final class HelpGuides {
                         + "or Modify style to edit it directly.",
                 "Create a style of your own to reuse a look you made."),
         new Guide("doc.review", PartKind.DOCUMENT, "Comment and track changes", "review",
-                new String[] {"review.newComment", "review.reply", "review.resolveComment", "review.trackChanges",
+                new String[] {"insert.comment", "comment.reply", "comment.resolve", "review.trackChanges",
                     "review.accept", "review.reject", "review.acceptAll"},
                 "Select text and choose Comment to comment on it. Reply to a comment or resolve it when done.",
                 "Turn on Track changes in the Review section; every edit is kept as a suggestion.",

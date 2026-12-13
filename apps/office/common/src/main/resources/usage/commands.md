@@ -342,8 +342,8 @@ Turns the selected text into a link to a web address, or inserts a link at the c
 ## insert.removeLink
 Removes the link from the text at the caret but keeps the words. Use it when a link should become plain text.
 
-## review.newComment
-Attaches a comment to the current selection. It asks for the comment's text, and the note appears beside the passage for reviewers to read and reply to.
+## insert.comment
+Starts a comment thread on what is selected: the selected text in a document, the selected cell in a sheet, the slide or selected object in a deck, the drawing or selected object in a drawing. It asks for the comment's text and opens the Comments pane on the new thread. Adding, replying, resolving and deleting are each one step for Undo, and reach everyone editing the file together.
 
 ## insert.header
 Adds a header to the page top, repeated on every page. It asks for the header's text and replaces any existing header text.
@@ -747,20 +747,23 @@ Finds the next misspelled word or grammar problem from the cursor and selects it
 ## review.wordCount
 Shows counts for the document, including words, characters and paragraphs, in a message box.
 
-## review.deleteComment
-Removes the comment at the cursor from the document. It is only available when the cursor is inside a comment.
+## comment.reply
+Adds a reply to the comment thread at the caret or selection, or to the thread chosen in the Comments pane. It asks for the reply's text.
+
+## comment.resolve
+Marks the current comment thread as resolved, or reopens it if it was resolved. Resolved threads stay in the file and show under All in the Comments pane.
+
+## comment.delete
+Removes the current comment thread with all its replies. Undo brings it back.
+
+## view.comments
+Opens the Comments pane beside the editor: every thread with its replies, filtered to open or all, each with the text, cell, slide or object it is on. Clicking a thread's anchor goes to it.
 
 ## review.previousComment
 Jumps backward to the comment before the cursor. It is unavailable when the document has no comments.
 
 ## review.nextComment
 Jumps forward to the next comment after the cursor. It is unavailable when the document has no comments.
-
-## review.resolveComment
-Marks the comment at the cursor as resolved, or reopens it if it was already resolved. The cursor must be in a comment.
-
-## review.comments
-Lists every comment in the document so you can read them together and pick one to go to.
 
 ## review.trackChanges
 Turns tracking on or off. While it is on, your edits are recorded as changes that others can accept or reject.
@@ -794,9 +797,6 @@ Reads the document out loud using the device's speech. Choose it again to stop w
 
 ## review.language
 Sets the language used to check spelling. It asks for a language code such as en, or lists the installed ones.
-
-## review.reply
-Adds a reply to the comment at the cursor. It asks for the reply text and the cursor must be in a comment.
 
 ## review.markup
 Chooses how much markup the document shows. It asks for all, simple, none or original.

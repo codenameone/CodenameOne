@@ -77,6 +77,12 @@ public final class ToolStrips {
             statusChanged.run();
         }
     }
+    // comments: one store over the editor's own model, the same commands in every editor
+    private void comments(CommandSet set) {
+        com.codenameone.office.ui.CommentCommands.register(set, CommentStores.of(editor),
+                () -> editor.getComponent().getComponentForm());
+    }
+
 
     /// Builds the tools.
     ///
@@ -143,7 +149,7 @@ public final class ToolStrips {
         "format.bold", "format.italic", "format.underline", "format.color", "format.highlight", null,
         "para.bullets", "para.numbering", "para.alignLeft", "para.alignCenter",
         "para.alignRight", "para.justify", "para.rightToLeft", null,
-        "insert.link", "review.newComment"};
+        "insert.link", com.codenameone.office.ui.CommentCommands.INSERT};
 
     private Component documentToolbar(final PartEditors.DocEditor doc, final Runnable undo, final Runnable redo,
             InsertHandler insert) {
@@ -165,7 +171,10 @@ public final class ToolStrips {
         new DocHome(view, doc.getProfile()).register(set);
         new DocCaret(view).register(set);
         new DocNavigate(view).register(set);
-        new DocTabs(view, doc.getProfile(), insert).register(set);
+        DocTabs tabs = new DocTabs(view, doc.getProfile(), insert);
+        tabs.register(set);
+        comments(set);
+        tabs.gateComments(set);
         new DocParagraphs(view, doc.getProfile()).register(set);
         new DocOutline(view).register(set);
         new DocPictures(view).register(set);
@@ -303,6 +312,7 @@ public final class ToolStrips {
             SheetPictures.register(set, (ChartGrid) grid);
         }
         final SheetInspector inspector = SheetInspector.register(set, grid, se.getWorkbook());
+        comments(set);
         embedCommands(set, insert, PartKind.SHEET);
         commands = set;
         CommandBar bar = new CommandBar(set, phoneOnly(lead), VIEW_ENTRIES, SHEET_ESSENTIALS,
@@ -404,6 +414,7 @@ public final class ToolStrips {
         DeckCommands.register(set, view, model, inspector);
         DeckInserts.register(set, view, model);
         DeckSlides.register(set, view, model);
+        comments(set);
         embedCommands(set, insert, PartKind.DECK);
         commands = set;
         CommandBar bar = new CommandBar(set, phoneOnly(lead), DECK_LEADING, DECK_CENTRE, DECK_TRAILING,
@@ -427,23 +438,6 @@ public final class ToolStrips {
         /// - `kind`: the kind
         void insert(PartKind kind);
     }
-
-    /// Asks for a comment on the selection and adds it.
-    ///
-    /// #### Parameters
-    ///
-    /// - `view`: the document
-    public static void comment(DocumentView view) {
-        if (view.getSelection() == null) {
-            Ask.tell("Comment", "Select the text to comment on first.");
-            return;
-        }
-        String text = Ask.value("Comment", "Add a comment", "");
-        if (text != null) {
-            view.commentSelection(text);
-        }
-    }
-
 
     /// Number formats offered for cells: label, format code.
     private static final String[][] NUMBER_FORMATS = {{"Automatic", null}, {"Number", "#,##0.00"},
@@ -584,6 +578,7 @@ public final class ToolStrips {
         List<OfficeCommand> lead = undoRedo(set, undo, redo, model::canUndo, model::canRedo);
         new DrawingCommands(art).register(set);
         DrawInspector inspector = DrawInspector.register(set, art);
+        comments(set);
         commands = set;
         CommandBar bar = new CommandBar(set, phoneOnly(lead), DRAW_LEADING, DRAWING_ESSENTIALS,
                 new String[] {"art.panels", "view.format"}, java.util.Arrays.asList(DrawingCommands.DRAW),

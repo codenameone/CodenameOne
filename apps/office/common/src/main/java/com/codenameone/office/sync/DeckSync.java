@@ -57,6 +57,8 @@ public final class DeckSync implements PartSync {
     private final Map<String, Object> decoded = new HashMap<String, Object>();
     private boolean applying;
     private boolean issuing;
+    // the review comments, beside the content
+    private final CommentSync comments;
 
     /// A sync for a presentation.
     ///
@@ -74,6 +76,7 @@ public final class DeckSync implements PartSync {
         model.setIdSuffix("~" + doc.getReplica());
         model.addPresentationListener(mirror);
         doc.addListener(listener);
+        comments = new CommentSync(doc, prefix, CommentSides.slides(model));
     }
 
     private SharedList slides() {
@@ -196,10 +199,12 @@ public final class DeckSync implements PartSync {
     }
 
     private String encode(Slide slide) {
-        Slide s = slide;
+        // comments travel through CommentSync, one entry each; inside the slide's snapshot a
+        // reply on one replica and a resolve on another would overwrite each other whole
+        Slide s = slide.getComments().isEmpty() ? slide : slide.withComments(null);
         if (blobs != null) {
             try {
-                s = slide.withElements(swapClips(blobs, slide.elements, true));
+                s = s.withElements(swapClips(blobs, s.elements, true));
             } catch (IOException e) {
                 throw new IllegalStateException("Cannot share the clips of slide " + slide.id, e);
             }
@@ -279,6 +284,7 @@ public final class DeckSync implements PartSync {
             doc.endGroup();
             issuing = false;
         }
+        comments.seed();
         doc.clearHistory();
     }
 
@@ -294,7 +300,9 @@ public final class DeckSync implements PartSync {
                 els.add(e);
             }
         }
-        return shell.withElements(els);
+        Slide here = find(model.getPresentation().slides, id);
+        Slide out = shell.withElements(els);
+        return here == null || here.getComments().isEmpty() ? out : out.withComments(here.getComments());
     }
 
     /// Rebuilds the presentation's slides from the shared objects.
@@ -317,10 +325,12 @@ public final class DeckSync implements PartSync {
     @Override
     public void load() {
         rebuild();
+        comments.load();
     }
 
     @Override
     public void detach() {
+        comments.detach();
         model.removePresentationListener(mirror);
         doc.removeListener(listener);
     }

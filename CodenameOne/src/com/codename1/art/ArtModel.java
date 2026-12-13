@@ -55,6 +55,9 @@ public class ArtModel {
     // the edit state each undo and redo entry restores, parallel to the two stacks
     private final List<Integer> undoStates = new ArrayList<Integer>();
     private final List<Integer> redoStates = new ArrayList<Integer>();
+    // the comments beside each snapshot: they live on the document, not in the node tree
+    private final List<List<ArtComment>> undoComments = new ArrayList<List<ArtComment>>();
+    private final List<List<ArtComment>> redoComments = new ArrayList<List<ArtComment>>();
     private int editState;
     private int editStateCounter;
     // set while undo or redo notifies, which restores a state rather than making one
@@ -110,8 +113,10 @@ public class ArtModel {
         document = doc;
         undo.clear();
         undoStates.clear();
+        undoComments.clear();
         redo.clear();
         redoStates.clear();
+        redoComments.clear();
         selection.clear();
         assignIds(doc.getRoot());
         fire(true);
@@ -220,12 +225,15 @@ public class ArtModel {
         }
         undo.add((GroupNode) document.getRoot().snapshot());
         undoStates.add(Integer.valueOf(editState));
+        undoComments.add(document.getComments());
         while (undo.size() > undoLimit) {
             undo.remove(0);
             undoStates.remove(0);
+            undoComments.remove(0);
         }
         redo.clear();
         redoStates.clear();
+        redoComments.clear();
     }
 
     /// Starts a group of changes that undo as one.
@@ -306,6 +314,8 @@ public class ArtModel {
         groupSaved = false;
         redo.add(document.getRoot());
         redoStates.add(Integer.valueOf(editState));
+        redoComments.add(document.getComments());
+        document.setComments(undoComments.remove(undoComments.size() - 1));
         document.setRoot(undo.remove(undo.size() - 1));
         restore(undoStates.remove(undoStates.size() - 1).intValue());
         return true;
@@ -321,6 +331,8 @@ public class ArtModel {
         groupSaved = false;
         undo.add(document.getRoot());
         undoStates.add(Integer.valueOf(editState));
+        undoComments.add(document.getComments());
+        document.setComments(redoComments.remove(redoComments.size() - 1));
         document.setRoot(redo.remove(redo.size() - 1));
         restore(redoStates.remove(redoStates.size() - 1).intValue());
         return true;

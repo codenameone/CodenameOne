@@ -3220,12 +3220,7 @@ public final class Sheet extends AbstractTableModel {
     /// - `thread`: the comment first and then its replies, or null or empty for none
     public void setThreadedComments(int row, int column, List<ThreadedComment> thread) {
         if (thread == null || thread.isEmpty()) {
-            Cell c = cell(row, column);
-            if (c != null) {
-                c.thread = null;
-                c.threadText = null;
-            }
-            annotate(row, column, PROP_COMMENT, null);
+            threadComment(row, column, null, null);
             return;
         }
         StringBuilder sb = new StringBuilder();
@@ -3239,10 +3234,52 @@ public final class Sheet extends AbstractTableModel {
             sb.append(e.text);
         }
         String legacy = sb.length() == 0 ? " " : sb.toString();
-        Cell c = ensure(row, column);
-        c.thread = thread.toArray(new ThreadedComment[thread.size()]);
-        c.threadText = legacy;
-        annotate(row, column, PROP_COMMENT, legacy);
+        threadComment(row, column, legacy, thread.toArray(new ThreadedComment[thread.size()]));
+    }
+
+    // a cell's comment and its thread as one undo step: a reply, a resolve or a delete is
+    // taken back whole, and a resolve -- which leaves the plain text as it was -- is a step too
+    private void threadComment(int row, int column, String legacy, ThreadedComment[] thread) {
+        Cell old = cell(row, column);
+        String wasText = old == null ? null : old.comment;
+        ThreadedComment[] wasThread = old == null ? null : old.liveThread();
+        if ((wasText == null ? legacy == null : wasText.equals(legacy)) && sameThread(wasThread, thread)) {
+            return;
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.property(this, PROP_COMMENT, row, column, new Object[] {wasText, wasThread});
+            }
+            Cell c = legacy == null && old == null ? null : ensure(row, column);
+            if (c != null) {
+                c.comment = legacy;
+                c.thread = thread;
+                c.threadText = thread == null ? null : legacy;
+            }
+            fire(row, column);
+            workbook.styleChanged(this, row, column);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    private static boolean sameThread(ThreadedComment[] a, ThreadedComment[] b) {
+        if (a == null || b == null) {
+            return a == b; // NOPMD CompareObjectsWithEquals - both null
+        }
+        if (a.length != b.length) {
+            return false;
+        }
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) { // NOPMD CompareObjectsWithEquals - entries are immutable values replaced, never edited
+                return false;
+            }
+        }
+        return true;
     }
 
     /// The cells that carry a comment.
@@ -3386,6 +3423,12 @@ public final class Sheet extends AbstractTableModel {
 
     // undo putting a property back as it was
     void restoreProperty(int kind, int index, int column, Object value) {
+        if (kind == PROP_COMMENT && value instanceof Object[]) {
+            Object[] v = (Object[]) value;
+            threadComment(index, column, v[0] instanceof String ? (String) v[0] : null,
+                    v[1] instanceof ThreadedComment[] ? (ThreadedComment[]) v[1] : null);
+            return;
+        }
         if (kind == PROP_COMMENT || kind == PROP_LINK) {
             annotate(index, column, kind, value instanceof String ? (String) value : null);
             return;

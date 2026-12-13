@@ -147,7 +147,7 @@ insert.link	yes
 insert.removeLink	yes
 insert.bookmark	yes
 insert.crossReference	yes
-review.newComment	yes
+insert.comment	yes
 insert.header	yes
 insert.footer	yes
 insert.pageNumber	yes
@@ -264,12 +264,12 @@ review.wordCount	yes
 review.readAloud	yes
 view.altTextPane	yes
 review.language	yes
-review.deleteComment	yes
 review.previousComment	yes
 review.nextComment	yes
-review.comments	yes
-review.resolveComment	yes
-review.reply	yes
+comment.reply	yes
+comment.resolve	yes
+comment.delete	yes
+view.comments	yes
 review.trackChanges	yes
 review.markup	yes
 review.showMarkup	yes

@@ -109,6 +109,8 @@ public final class SheetSync implements PartSync {
     // a picture is immutable, so the id is what follows one through a move, a resize or a rename
     private final HashMap<Sheet, List<SheetPicture>> picturesSeen = new HashMap<Sheet, List<SheetPicture>>();
     private final HashMap<Sheet, List<String>> pictureIds = new HashMap<Sheet, List<String>>();
+    // the review comments, beside the content
+    private final CommentSync comments;
 
     /// A sync for a workbook.
     ///
@@ -131,6 +133,7 @@ public final class SheetSync implements PartSync {
         workbook.addChartListener(chartMirror);
         workbook.addLayoutListener(widthMirror);
         doc.addListener(listener);
+        comments = new CommentSync(doc, prefix, CommentSides.sheets(workbook));
     }
 
     /// The sheet's charts, one key `list`: a chart is an object, not cells, so the whole list
@@ -1016,6 +1019,7 @@ public final class SheetSync implements PartSync {
             doc.endGroup();
             issuing = false;
         }
+        comments.seed();
         doc.clearHistory();
     }
 
@@ -1025,6 +1029,7 @@ public final class SheetSync implements PartSync {
         for (int i = 0; i < workbook.getSheetCount(); i++) {
             loadSheet(workbook.getSheet(i));
         }
+        comments.load();
     }
 
     // takes everything the document has for a sheet, in place of what the sheet had
@@ -1069,6 +1074,7 @@ public final class SheetSync implements PartSync {
 
     @Override
     public void detach() {
+        comments.detach();
         workbook.removeWorkbookListener(mirror);
         workbook.removeChartListener(chartMirror);
         workbook.removeLayoutListener(widthMirror);

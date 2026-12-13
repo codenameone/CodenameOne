@@ -66,6 +66,8 @@ public final class DocSync implements PartSync {
     private final Listener listener = new Listener();
     private boolean applying;
     private boolean issuing;
+    // the review comments, beside the content
+    private final CommentSync comments;
 
     /// A sync for a document.
     ///
@@ -83,6 +85,7 @@ public final class DocSync implements PartSync {
         model.setIdSuffix("~" + doc.getReplica());
         model.addDocumentListener(mirror);
         doc.addListener(listener);
+        comments = new CommentSync(doc, prefix, CommentSides.docs(model));
     }
 
     private SharedList order() {
@@ -111,6 +114,7 @@ public final class DocSync implements PartSync {
             doc.endGroup();
             issuing = false;
         }
+        comments.seed();
         doc.clearHistory();
     }
 
@@ -133,10 +137,12 @@ public final class DocSync implements PartSync {
         } finally {
             applying = false;
         }
+        comments.load();
     }
 
     @Override
     public void detach() {
+        comments.detach();
         model.removeDocumentListener(mirror);
         doc.removeListener(listener);
     }

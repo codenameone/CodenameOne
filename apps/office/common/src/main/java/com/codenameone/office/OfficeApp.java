@@ -1665,9 +1665,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // File > Get Info, in the command search and the menus, and choosable for the top bar
         doc.commands.add(new com.codenameone.office.commands.OfficeCommand("file.info", "File", "File",
                 "Get Info", FontImage.MATERIAL_INFO_OUTLINE, a -> doc.info()));
-        // comments: one store over the editor's own model, the same commands and pane in every editor
-        com.codenameone.office.ui.CommentCommands.register(doc.commands,
-                com.codenameone.office.edit.CommentStores.of(editor), () -> doc.form);
+        // comments: ToolStrips registers the shared comment commands for every editor
         HostCommands.register(doc.commands, editor.getKind(), new HostCommands.Host() {
             @Override
             public void newFile(PartKind kind) {
@@ -1993,7 +1991,6 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         m.end();
         if (view != null) {
             final DocumentView v = view;
-            m.separator().item("Comment", 'm', AppMenus.CMD | AppMenus.ALT, () -> ToolStrips.comment(v));
             formatMenu(m, v, strips);
         } else {
             m.menu("Format").submenu("Font")

@@ -155,3 +155,8 @@ sparkline.winLoss	yes
 view.format	yes
 view.organize	yes
 view.sheet	yes
+insert.comment	yes
+comment.reply	yes
+comment.resolve	yes
+comment.delete	yes
+view.comments	yes

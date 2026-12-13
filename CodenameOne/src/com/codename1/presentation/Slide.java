@@ -156,6 +156,23 @@ public final class Slide {
         this.commentsRead = false;
     }
 
+    /// This slide with other comments, leaving this one as it is: what an undoable edit of the
+    /// comments hands [PresentationModel#setSlide(int, Slide)].
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the comments, replies included, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the new slide
+    public Slide withComments(List<SlideComment> value) {
+        Slide s = carry(new Slide(id, layout, background, elements, notes, transition, builds, hidden,
+                source, readBuilds, readNotes, colorMap));
+        s.setComments(value);
+        return s;
+    }
+
     private static <T> List<T> list(List<T> in) {
         List<T> out = new ArrayList<T>();
         if (in != null) {
@@ -438,7 +455,7 @@ public final class Slide {
                 && background.equals(s.background) && elements.equals(s.elements)
                 && notes.equals(s.notes) && transition.equals(s.transition)
                 && builds.equals(s.builds) && hidden == s.hidden
-                && java.util.Arrays.equals(colorMap, s.colorMap);
+                && java.util.Arrays.equals(colorMap, s.colorMap) && comments.equals(s.comments);
     }
 
     @Override

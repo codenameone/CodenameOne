@@ -192,7 +192,7 @@ public final class Tours {
                 .step("lists", "para.bullets", "Lists and alignment",
                         "Bulleted and numbered lists, and the paragraph's alignment.")
                 .step("link", "insert.link", "Links", "Turn the selected text into a link.")
-                .step("comment", "review.newComment", "Comments",
+                .step("comment", "insert.comment", "Comments",
                         "Comment on the selection. Comments can be replied to, resolved and deleted.")
                 .step("insert", "menu:Insert", "Insert",
                         "Tables, pictures, charts, equations, shapes, headers, footers and page numbers.");

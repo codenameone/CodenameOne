@@ -81,6 +81,21 @@ final class DocTabs {
         return profile == null || profile.allows(f);
     }
 
+    /// Disables the shared comment commands, which [ToolStrips] registers for every editor,
+    /// when this file's format keeps no comments.
+    ///
+    /// #### Parameters
+    ///
+    /// - `set`: the editor's commands
+    void gateComments(CommandSet set) {
+        for (String id : com.codenameone.office.ui.CommentCommands.IDS) {
+            OfficeCommand c = set.get(id);
+            if (c != null) {
+                gate(c, MarkupProfile.Feature.COMMENTS);
+            }
+        }
+    }
+
     private OfficeCommand gate(OfficeCommand c, MarkupProfile.Feature f) {
         if (!allows(f)) {
             c.disable(f.label() + " is not available in this file's format");
@@ -196,15 +211,6 @@ final class DocTabs {
                         : s.withLink("").withUnderline(false).withColor(TextStyle.DEFAULT.color)))
                 .enabledWhen(() -> DocFormat.caretStyle(view).link.length() > 0 || view.getSelection() != null,
                         "Put the caret in a link")), MarkupProfile.Feature.LINKS);
-        gate(set.add(new OfficeCommand("review.newComment", INSERT, "Comments", "Comment",
-                FontImage.MATERIAL_ADD_COMMENT, a -> ToolStrips.comment(view))
-                .arg("the comment's text", v -> {
-                    if (view.getSelection() == null) {
-                        return "Select the text to comment on first";
-                    }
-                    view.commentSelection(v);
-                    return null;
-                })), MarkupProfile.Feature.COMMENTS);
         headerFooter(set);
         gate(set.add(new OfficeCommand("insert.dateTime", INSERT, "Text", "Date and time",
                 FontImage.MATERIAL_EVENT, a -> {
@@ -928,27 +934,12 @@ final class DocTabs {
                 a -> nextIssue()).keywords("grammar proofing"));
         set.add(new OfficeCommand("review.wordCount", REVIEW, "Proofing", "Word count",
                 FontImage.MATERIAL_NUMBERS, a -> Ask.tell("Word count", wordCount())));
-        gate(set.add(new OfficeCommand("review.deleteComment", REVIEW, "Comments", "Delete comment",
-                FontImage.MATERIAL_DELETE_OUTLINE, a -> {
-                    for (Comment c : view.getCommentsAtCaret()) {
-                        model().removeComment(c.id);
-                    }
-                }).enabledWhen(() -> !view.getCommentsAtCaret().isEmpty(), "Put the caret in a comment")),
-                MarkupProfile.Feature.COMMENTS);
         set.add(new OfficeCommand("review.previousComment", REVIEW, "Comments", "Previous comment",
                 FontImage.MATERIAL_ARROW_UPWARD, a -> nextComment(false))
                 .enabledWhen(() -> !doc().comments.isEmpty(), "There are no comments"));
         set.add(new OfficeCommand("review.nextComment", REVIEW, "Comments", "Next comment",
                 FontImage.MATERIAL_ARROW_DOWNWARD, a -> nextComment(true))
                 .enabledWhen(() -> !doc().comments.isEmpty(), "There are no comments"));
-        set.add(new OfficeCommand("review.resolveComment", REVIEW, "Comments", "Resolve",
-                FontImage.MATERIAL_CHECK_CIRCLE_OUTLINE, a -> {
-                    for (Comment c : view.getCommentsAtCaret()) {
-                        model().setCommentResolved(c.id, !c.resolved);
-                    }
-                }).enabledWhen(() -> !view.getCommentsAtCaret().isEmpty(), "Put the caret in a comment"));
-        set.add(new OfficeCommand("review.comments", REVIEW, "Comments", "All comments",
-                FontImage.MATERIAL_FORUM, a -> listComments()).keywords("show comments pane"));
         gate(set.add(new OfficeCommand("review.trackChanges", REVIEW, "Tracking", "Track changes",
                 FontImage.MATERIAL_TRACK_CHANGES, a -> model().setTrackChanges(!doc().trackChanges))
                 .on(() -> doc().trackChanges).wide()), MarkupProfile.Feature.TRACKED_CHANGES);
@@ -1056,25 +1047,6 @@ final class DocTabs {
             }
         }
         return -1;
-    }
-
-    private void listComments() {
-        List<Comment> cs = doc().comments;
-        if (cs.isEmpty()) {
-            Ask.tell("Comments", "There are no comments.");
-            return;
-        }
-        String[] labels = new String[cs.size()];
-        Runnable[] acts = new Runnable[cs.size()];
-        for (int i = 0; i < cs.size(); i++) {
-            final Comment c = cs.get(i);
-            labels[i] = (c.resolved ? "Resolved: " : "") + c.author + ": " + c.text;
-            acts[i] = () -> {
-                view.setSelection(new TextPosition(c.startId, c.start), new TextPosition(c.endId, c.end));
-                view.revealCaret();
-            };
-        }
-        Ask.choose(null, "Comments", labels, -1, acts);
     }
 
     private Revision revisionAtCaret() {

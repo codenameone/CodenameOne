@@ -137,14 +137,6 @@ final class DocReview {
                     language(v.trim());
                     return null;
                 }));
-        set.add(new OfficeCommand("review.reply", REVIEW, "Comments", "Reply",
-                FontImage.MATERIAL_REPLY, a -> {
-                    String text = Ask.value("Reply", "Your reply", "");
-                    if (text != null && text.length() > 0) {
-                        reply(text);
-                    }
-                }).arg("the reply", v -> reply(v) ? null : "Put the caret in a comment")
-                .enabledWhen(() -> !view.getCommentsAtCaret().isEmpty(), "Put the caret in a comment"));
         set.add(new OfficeCommand("review.markup", REVIEW, "Tracking", "Display for review",
                 FontImage.MATERIAL_PREVIEW, a -> {
                     int checked = 0;
@@ -391,19 +383,6 @@ final class DocReview {
     }
 
     // ---- comments and changes ----
-
-    boolean reply(String text) {
-        List<Comment> here = view.getCommentsAtCaret();
-        if (here.isEmpty()) {
-            return false;
-        }
-        // reply to the thread, not to a reply in it
-        Comment c = here.get(here.size() - 1);
-        while (c.parentId != null && doc().comment(c.parentId) != null) {
-            c = doc().comment(c.parentId);
-        }
-        return model().replyToComment(c.id, text) != null;
-    }
 
     private void listChanges() {
         final List<Revision> all = model().getRevisions();

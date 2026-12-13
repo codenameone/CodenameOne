@@ -61,7 +61,7 @@ public final class CommandBar extends Container {
         {"format.color", "Color"}, {"format.highlight", "Highlight"}, {"para.bullets", "Bullets"},
         {"para.numbering", "Numbers"}, {"para.alignLeft", "Left"}, {"para.alignCenter", "Center"},
         {"para.alignRight", "Right"}, {"para.justify", "Justify"}, {"para.rightToLeft", "Direction"},
-        {"insert.link", "Link"}, {"review.newComment", "Comment"},
+        {"insert.link", "Link"}, {com.codenameone.office.ui.CommentCommands.INSERT, "Comment"},
         {"cell.bold", "Bold"}, {"cell.fill", "Fill"}, {"cell.currency", "Currency"},
         {"cell.percent", "Percent"}, {"cell.number", "Number"}, {"cell.format", "Format"},
         {"cell.autoSum", "Sum"}, {"row.insertAbove", "Row"}, {"column.insertLeft", "Column"},

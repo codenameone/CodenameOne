@@ -56,7 +56,7 @@ public class SharedCommentsAndPrintTest {
     private static final String[] NAMES = {"docs", "sheets", "slides", "draw"};
 
     // something selected that can take a comment
-    private static void select(PartEditor ed) {
+    static void select(PartEditor ed) {
         DocumentView v = EditorTools.documentView(ed);
         {
             if (ed.getComponent().getComponentForm() == null) {
@@ -137,6 +137,16 @@ public class SharedCommentsAndPrintTest {
                 Preferences.set("office." + p + ".inspector", "");
             }
             PartEditor ed = PartEditors.open(KINDS[k], KINDS[k].empty());
+            if (ed instanceof PartEditors.DeckEditor) {
+                // a print preview of a blank slide shows nothing worth checking
+                com.codename1.presentation.PresentationModel pm = ((PartEditors.DeckEditor) ed).getModel();
+                pm.addElement(0, com.codename1.presentation.ShapeElement.textBox(pm.newId('e'), 60, 40, 840, 90,
+                        com.codename1.presentation.TextFrame.of("t", "Quarterly review",
+                                com.codename1.wordprocessing.TextStyle.DEFAULT.withSize(40), "center")));
+                pm.addElement(0, com.codename1.presentation.ShapeElement.textBox(pm.newId('e'), 60, 160, 840, 300,
+                        com.codename1.presentation.TextFrame.of("b", "Revenue up 12%, costs flat, two new markets",
+                                com.codename1.wordprocessing.TextStyle.DEFAULT.withSize(24), "left")));
+            }
             ToolStrips strips = new ToolStrips(ed);
             List<Component> bar = strips.build(ed::undo, ed::redo, x -> { });
             final Form form = new Form(KINDS[k].name(), new BorderLayout());

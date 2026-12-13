@@ -474,6 +474,65 @@ public class DocumentModel {
         return find(document.blocks, id);
     }
 
+    /// The text between two positions, across paragraphs and table cells: each paragraph
+    /// boundary is a newline. What a comment pane quotes for the text a comment is on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: where the range starts
+    /// - `to`: where it ends, exclusive
+    ///
+    /// #### Returns
+    ///
+    /// the characters, empty when either position names no paragraph or the end comes first
+    public String textBetween(TextPosition from, TextPosition to) {
+        if (from == null || to == null) {
+            return "";
+        }
+        if (from.paragraphId.equals(to.paragraphId)) {
+            Paragraph p = findParagraph(from.paragraphId);
+            return p == null ? "" : slice(p.text.plainText(), from.offset, to.offset);
+        }
+        List<Paragraph> flat = new ArrayList<Paragraph>();
+        flatten(document.blocks, flat);
+        StringBuilder b = new StringBuilder();
+        boolean in = false;
+        for (Paragraph p : flat) {
+            String t = p.text.plainText();
+            if (!in && p.id.equals(from.paragraphId)) {
+                in = true;
+                b.append(slice(t, from.offset, t.length()));
+            } else if (in && p.id.equals(to.paragraphId)) {
+                return b.append('\n').append(slice(t, 0, to.offset)).toString();
+            } else if (in) {
+                b.append('\n').append(t);
+            }
+        }
+        return "";
+    }
+
+    private static String slice(String t, int a, int z) {
+        int s = Math.max(0, Math.min(a, t.length()));
+        int e = Math.max(s, Math.min(z, t.length()));
+        return t.substring(s, e);
+    }
+
+    // the paragraphs of the body in reading order, table cells row by row
+    private static void flatten(List<Block> blocks, List<Paragraph> out) {
+        for (Block b : blocks) {
+            if (b instanceof Paragraph) {
+                out.add((Paragraph) b);
+            } else if (b instanceof Table) {
+                Table t = (Table) b;
+                for (int r = 0; r < t.rows(); r++) {
+                    for (int c = 0; c < t.columns(); c++) {
+                        flatten(t.cell(r, c), out);
+                    }
+                }
+            }
+        }
+    }
+
     private static Paragraph find(List<Block> blocks, String id) {
         for (Block b : blocks) {
             if (b instanceof Paragraph) {

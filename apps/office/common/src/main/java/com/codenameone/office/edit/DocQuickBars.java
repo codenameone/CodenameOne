@@ -44,7 +44,7 @@ public final class DocQuickBars {
     /// The commands the floating bar offers, in order.
     static final String[] SELECTION_TOOLS = {
         "format.bold", "format.italic", "format.underline", "format.strikethrough",
-        "format.highlight", "insert.link", "review.newComment"};
+        "format.highlight", "insert.link", com.codenameone.office.ui.CommentCommands.INSERT};
 
     private final DocumentView view;
     private final CommandBar bar;

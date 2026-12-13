@@ -25,6 +25,7 @@ package com.codenameone.office.edit;
 import com.codename1.art.ArtComment;
 import com.codename1.art.ArtModel;
 import com.codename1.art.ArtNode;
+import com.codename1.presentation.PresentationModel;
 import com.codename1.presentation.Slide;
 import com.codename1.presentation.SlideComment;
 import com.codename1.presentation.SlideView;
@@ -169,6 +170,7 @@ public final class CommentStores {
 
     // ---- Docs: Word's threaded comments ----
     static final class Docs extends Base {
+        private static final int QUOTE_LENGTH = 48;
         private final DocumentView view;
 
         Docs(PartEditor editor, DocumentView view) {
@@ -212,9 +214,35 @@ public final class CommentStores {
                         list.add(0, list.remove(i));
                     }
                 }
-                out.add(new Thread(e.getKey(), "Text, comment " + n++, e.getValue().resolved, list));
+                out.add(new Thread(e.getKey(), quote(e.getValue(), n++), e.getValue().resolved, list));
             }
             return out;
+        }
+
+        // the text the comment is on, quoted as a reviewer reads it; a comment on no text
+        // (a point, or text since deleted) keeps its number
+        private String quote(Comment c, int n) {
+            String t = c.startId == null || c.endId == null ? ""
+                    : view.getModel().textBetween(new TextPosition(c.startId, c.start), new TextPosition(c.endId, c.end));
+            StringBuilder b = new StringBuilder();
+            boolean space = false;
+            for (int i = 0; i < t.length() && b.length() < QUOTE_LENGTH; i++) {
+                char ch = t.charAt(i);
+                if (ch <= ' ') {
+                    space = b.length() > 0;
+                    continue;
+                }
+                if (space) {
+                    b.append(' ');
+                    space = false;
+                }
+                b.append(ch);
+            }
+            if (b.length() == 0) {
+                return "Text, comment " + n;
+            }
+            boolean cut = b.length() >= QUOTE_LENGTH;
+            return "\"" + b.toString() + (cut ? "...\"" : "\"");
         }
 
         @Override
@@ -556,15 +584,31 @@ public final class CommentStores {
 
         @Override
         void store(List<SlideComment> list) {
-            // each comment back on the slide it was on; a new one on the slide shown
-            for (Slide s : slides()) {
+            // each comment back on the slide it was on; a new one on the slide shown. A slide
+            // whose comments change is replaced through the model, so the change is one undo
+            // step, marks the deck edited, and reaches collaborators like any other edit
+            PresentationModel model = ((PartEditors.DeckEditor) editor).getModel();
+            List<Slide> before = new ArrayList<Slide>(slides());
+            // where each comment goes, settled before the first slide is replaced
+            List<List<SlideComment>> per = new ArrayList<List<SlideComment>>();
+            for (Slide s : before) {
                 List<SlideComment> keep = new ArrayList<SlideComment>();
                 for (SlideComment c : list) {
                     if (slideOf(c) == s) {
                         keep.add(c);
                     }
                 }
-                s.setComments(keep);
+                per.add(keep);
+            }
+            model.beginGroup();
+            try {
+                for (int i = 0; i < before.size(); i++) {
+                    if (!per.get(i).equals(before.get(i).getComments())) {
+                        model.setSlide(i, before.get(i).withComments(per.get(i)));
+                    }
+                }
+            } finally {
+                model.endGroup();
             }
         }
 
@@ -718,8 +762,9 @@ public final class CommentStores {
         }
 
         @Override
-        void store(List<ArtComment> list) {
-            model.getDocument().setComments(list);
+        void store(final List<ArtComment> list) {
+            // through the model, so the change is one undo step and marks the drawing edited
+            model.edit(() -> model.getDocument().setComments(list));
         }
 
         @Override

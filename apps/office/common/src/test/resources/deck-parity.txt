@@ -108,3 +108,8 @@ file.submit	yes
 edit.findNext	yes
 edit.findPrevious	yes
 edit.replaceAll	yes
+insert.comment	yes
+comment.reply	yes
+comment.resolve	yes
+comment.delete	yes
+view.comments	yes

@@ -68,4 +68,24 @@ public final class SlideComment {
         this.y = y;
         this.resolved = resolved;
     }
+
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof SlideComment)) {
+            return false;
+        }
+        SlideComment c = (SlideComment) o;
+        return eq(id, c.id) && eq(parentId, c.parentId) && eq(author, c.author) && eq(date, c.date)
+                && eq(text, c.text) && eq(elementId, c.elementId) && Double.doubleToLongBits(x) == Double.doubleToLongBits(c.x)
+                && Double.doubleToLongBits(y) == Double.doubleToLongBits(c.y) && resolved == c.resolved;
+    }
+
+    private static boolean eq(String a, String b) {
+        return a == null ? b == null : a.equals(b);
+    }
+
+    @Override
+    public int hashCode() {
+        return (id == null ? 0 : id.hashCode()) * 31 + (text == null ? 0 : text.hashCode()) + (resolved ? 1 : 0);
+    }
 }
