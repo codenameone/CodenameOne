@@ -497,6 +497,10 @@ final class PptxReader {
         }
         String layoutName = c.layout == null || c.layout.root.child("cSld") == null ? null
                 : c.layout.root.child("cSld").attr("name");
+        if (layoutName != null && emptyBlank(c.layout)) {
+            // the blank layout every writer adds holds nothing: a slide on it has no layout
+            layoutName = null;
+        }
         if (layoutName != null && !layoutsRead.containsKey(c.layout.name)) {
             boolean taken = false;
             for (Slide l : layoutsRead.values()) {
@@ -570,6 +574,11 @@ final class PptxReader {
         }
         return new Slide(nextId('l'), name, bg == null ? Fill.NO_FILL : bg, els, null, null, null,
                 false);
+    }
+
+    private static boolean emptyBlank(Part layout) {
+        PptxNode tree = layout.root.path("cSld", "spTree");
+        return "blank".equals(layout.root.attr("type")) && (tree == null || tree.children.size() <= 2);
     }
 
     // the first master's layouts that no slide uses, which a deck keeps all the same (an empty

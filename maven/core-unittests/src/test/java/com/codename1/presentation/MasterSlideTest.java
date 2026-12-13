@@ -155,4 +155,35 @@ class MasterSlideTest extends UITestBase {
         assertEquals(0x112233, q.getLayout("Title").background.color & 0xffffff);
         assertEquals(0x112233, q.slides.get(0).background.color & 0xffffff);
     }
+
+    @Test
+    void reSavingAReadDeckKeepsEachSlidesLayoutAndTheMaster() throws IOException {
+        Presentation p = deck();
+        Presentation back = p;
+        for (int round = 0; round < 2; round++) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            back.write(out, Presentation.Format.PPTX);
+            back = Presentation.read(new ByteArrayInputStream(out.toByteArray()),
+                    Presentation.Format.PPTX);
+        }
+        assertEquals("Title", back.slides.get(0).layout);
+        assertEquals(1, art(back.slides.get(0)));
+        StringBuilder names = new StringBuilder();
+        for (Slide l : back.getLayouts()) {
+            names.append(l.layout).append(':').append(l.elements.size()).append(' ');
+        }
+        assertEquals(2, back.getLayouts().size(), names.toString());
+        assertNotNull(back.getMaster());
+        assertEquals(1, art(back.getLayout("Title")));
+        assertEquals(200f, back.getLayout("Dark").find(titleId(back.getLayout("Dark"))).y, 0.01f);
+    }
+
+    private static String titleId(Slide l) {
+        for (SlideElement e : l.elements) {
+            if (ShapeElement.TITLE.equals(SlideLayouts.roleOf(e))) {
+                return e.id;
+            }
+        }
+        return null;
+    }
 }

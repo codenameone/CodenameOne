@@ -984,9 +984,9 @@ final class PptxWriter {
         keepSourceIds(s.elements, true);
         // a slide on one of the deck's own layouts refers to it and leaves the layout's
         // artwork to it, as PowerPoint does; any other slide is on the blank layout
-        // (a slide read from a package keeps referring to its source layout through the
-        // cn1-layout mark below, which a save over that package resolves)
-        int own = s.getSource() != null ? -1 : pres.getLayouts().indexOf(pres.getLayout(s.layout));
+        // (a slide read from a package does too, so a save of its own keeps the link; a save
+        // over that package resolves the cn1-layout mark below to the source layout instead)
+        int own = pres.getLayouts().indexOf(pres.getLayout(s.layout));
         rels.add(rel("slideLayout"), "../slideLayouts/slideLayout" + (own < 0 ? 1 : own + 2)
                 + ".xml", false);
         ByteArrayOutputStream b = new ByteArrayOutputStream();

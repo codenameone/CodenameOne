@@ -2525,11 +2525,14 @@ public final class PackagePassthrough {
             byte[] rels = result.get(relsOf(slide));
             if (layout != null && rels != null) {
                 String r = str(rels);
-                int t = r.indexOf("slideLayouts/slideLayout1.xml\"");
+                // the writer's layout the slide refers to: its blank one, or one of the deck's
+                // own that the slide was read with
+                int t = r.indexOf("slideLayouts/slideLayout");
+                int end = t < 0 ? -1 : r.indexOf(".xml\"", t);
                 int q = t < 0 ? -1 : r.lastIndexOf('"', t);
-                if (q >= 0) {
+                if (q >= 0 && end > t) {
                     result.put(relsOf(slide), utf8(r.substring(0, q + 1) + "/" + attr(layout)
-                            + r.substring(t + "slideLayouts/slideLayout1.xml".length())));
+                            + r.substring(end + 4)));
                     result.put(slide, utf8(layoutSlide(s, true)));
                     continue;
                 }
