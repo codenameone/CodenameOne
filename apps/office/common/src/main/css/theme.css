@@ -1367,6 +1367,13 @@ FormulaBarInput.disabled {
     border-radius: 1mm;
 }
 
+FormulaBarInput.pressed {
+    color: #1a1d23;
+    background-color: #ffffff;
+    border: 1px solid #4f5bd5;
+    border-radius: 1mm;
+}
+
 SheetChart {
     color: #1a1d23;
     background-color: #ffffff;
@@ -2522,12 +2529,21 @@ PopUpChevron {
     }
 
     FormulaBarInput {
+        color: #e8eaef;
         background-color: #171a20;
         border: 1px solid #2a2f38;
         border-radius: 1mm;
     }
 
+    FormulaBarInput.pressed {
+        color: #e8eaef;
+        background-color: #171a20;
+        border: 1px solid #8b93ff;
+        border-radius: 1mm;
+    }
+
     FormulaBarInput.selected {
+        color: #e8eaef;
         background-color: #171a20;
         border: 1px solid #8b93ff;
         border-radius: 1mm;

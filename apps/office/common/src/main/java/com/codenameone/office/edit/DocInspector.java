@@ -351,6 +351,21 @@ final class DocInspector extends InspectorPane {
         section("Page Setup");
         choice("document.orientation", "Orientation", ORIENTATIONS, () -> page().width > page().height ? 1 : 0,
                 i -> run("layout.orientation", i == 1 ? "landscape" : "portrait"));
+        String[] sizes = new String[DocTabs.PAGE_SIZE_NAMES.length + 1];
+        System.arraycopy(DocTabs.PAGE_SIZE_NAMES, 0, sizes, 0, sizes.length - 1);
+        sizes[sizes.length - 1] = "Custom";
+        choice("document.size", "Size", sizes, () -> {
+            int i = DocTabs.pageSizeIndex(page().width, page().height);
+            return i < 0 ? sizes.length - 1 : i;
+        }, i -> {
+            if (i < sizes.length - 1) {
+                run("layout.size", sizes[i]);
+            }
+        });
+        number("document.width", "Width (pt)", () -> page().width,
+                v -> run("layout.size", InspectorPane.numberLabel(v) + "x" + InspectorPane.numberLabel(page().height)));
+        number("document.height", "Height (pt)", () -> page().height,
+                v -> run("layout.size", InspectorPane.numberLabel(page().width) + "x" + InspectorPane.numberLabel(v)));
         section("Margins");
         number("document.margins", "All sides (pt)", () -> {
             PageSpec p = page();

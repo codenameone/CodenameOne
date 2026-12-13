@@ -71,7 +71,6 @@ final class SheetInspector extends InspectorPane {
     private final DataGrid grid;
     private final Workbook workbook;
     private final List<Sheet> watched = new ArrayList<Sheet>();
-    private boolean building;
 
     private SheetInspector(DataGrid grid, Workbook workbook) {
         super("sheet", PANES, PANE_ICONS, PANE_IDS);
@@ -207,25 +206,7 @@ final class SheetInspector extends InspectorPane {
     }
 
     @Override
-    public void refresh() {
-        // a listener that fires while the rows are made must not start a second build into
-        // the same pane; the build reads the model as it is anyway
-        if (!building) {
-            super.refresh();
-        }
-    }
-
-    @Override
     protected void buildTab(String t) {
-        building = true;
-        try {
-            buildRows(t);
-        } finally {
-            building = false;
-        }
-    }
-
-    private void buildRows(String t) {
         if (CHART.equals(t)) {
             buildChart();
         } else if (CELL.equals(t)) {
@@ -238,6 +219,26 @@ final class SheetInspector extends InspectorPane {
     }
 
     // ---------------------------------------------------------------- Format
+
+    /// The decimal places a number format code shows: the digits after its first point.
+    static int decimals(String code) {
+        if (code == null) {
+            return 0;
+        }
+        int dot = code.indexOf('.');
+        if (dot < 0) {
+            return 0;
+        }
+        int n = 0;
+        for (int i = dot + 1; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c != '0' && c != '#') {
+                break;
+            }
+            n++;
+        }
+        return n;
+    }
 
     private void buildCell() {
         final String[][] formats = ToolStrips.numberFormats();
@@ -262,6 +263,8 @@ final class SheetInspector extends InspectorPane {
         tools("Decimals",
                 action("cell.decimalLess", "Fewer decimals", FontImage.MATERIAL_REMOVE,
                         () -> run("cell.decimalLess", null)),
+                stepValue("cell.decimals", () -> hasCell() ? Float.valueOf(decimals(sheet().getCellFormat(row(), column())))
+                        : null),
                 action("cell.decimalMore", "More decimals", FontImage.MATERIAL_ADD,
                         () -> run("cell.decimalMore", null)));
 

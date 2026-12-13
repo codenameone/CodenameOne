@@ -71,6 +71,7 @@ public abstract class InspectorPane extends Container {
     private final String prefSection;
     private CommandSet commands;
     private final Container slot = new Container(new BorderLayout());
+    private Runnable crowding;
     private final Container tabStrip = new Container(new GridLayout(1, 1), "Segmented");
     private final Container body = new Container(BoxLayout.y());
     private Container group;
@@ -187,6 +188,30 @@ public abstract class InspectorPane extends Container {
         System.arraycopy(values, 0, colorValues, 0, values.length);
     }
 
+    /// Below this window width an open inspector is narrowed and the editor's own side panels
+    /// fold, the rule every editor shares.
+    ///
+    /// #### Parameters
+    ///
+    /// - `windowWidth`: the window's width in pixels
+    ///
+    /// #### Returns
+    ///
+    /// true when the window is too narrow for a document, a side panel and the inspector
+    public static boolean isNarrow(int windowWidth) {
+        return windowWidth < Shell.mm(220);
+    }
+
+    /// What folds the editor's own side panels when the inspector opens in a narrow window, as
+    /// the drawing editor's Layers.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: run when the inspector opens narrow, or null
+    public void setCrowding(Runnable r) {
+        crowding = r;
+    }
+
     /// The dock to place beside the document; it holds the inspector while a pane is open.
     ///
     /// #### Returns
@@ -248,8 +273,14 @@ public abstract class InspectorPane extends Container {
         wantTab = t;
         Preferences.set(prefPane, p);
         if (getParent() == null) {
-            setPreferredW(width);
             slot.add(BorderLayout.CENTER, this);
+        }
+        // in a narrow window the inspector takes at most two fifths of it and the editor's own
+        // side panels fold away, so the document keeps the middle (every editor)
+        boolean narrow = isNarrow(Display.getInstance().getDisplayWidth());
+        setPreferredW(narrow ? Math.min(width, Display.getInstance().getDisplayWidth() * 2 / 5) : width);
+        if (narrow && crowding != null) {
+            crowding.run();
         }
         shownKey = null;
         refresh();
@@ -386,6 +417,10 @@ public abstract class InspectorPane extends Container {
         syncs.clear();
         tabStrip.removeAll();
         tabStrip.setLayout(new GridLayout(1, Math.max(1, tabs.size())));
+        // one tab is a title, not a choice: a lone segment reads as a broken control, so the
+        // strip shows only when there is something to switch between (every editor)
+        tabStrip.setHidden(tabs.size() < 2);
+        tabStrip.setVisible(tabs.size() > 1);
         for (final String t : tabs) {
             Button b = new Button(t, t.equals(tab) ? "SegmentSelected" : "Segment");
             b.setName("inspector.tab:" + t);
@@ -1020,6 +1055,27 @@ public abstract class InspectorPane extends Container {
             c.add(i);
         }
         row(label == null ? "" : label, c);
+    }
+
+    /// A read-only value shown between a pair of step buttons, as the decimals a cell shows
+    /// between Fewer and More: every stepper shows what it steps.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the label's name
+    /// - `get`: reads the value; null shows a dash
+    ///
+    /// #### Returns
+    ///
+    /// the label, kept current by every sync
+    protected Label stepValue(String name, final Num get) {
+        final Label l = new Label("", "InspectorUnit");
+        l.setName(name);
+        syncs.add(() -> {
+            Float v = get.get();
+            l.setText(v == null ? "-" : numberLabel(v));
+        });
+        return l;
     }
 
     /// Runs a command of the editor with a value, as the menus, voice and MCP run it.

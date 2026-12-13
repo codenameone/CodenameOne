@@ -91,6 +91,8 @@ final class DrawInspector extends InspectorPane {
     static DrawInspector register(CommandSet set, ArtEditor editor) {
         DrawInspector in = new DrawInspector(editor);
         in.register(set);
+        // Layers beside the inspector crush the canvas in a narrow window: fold them
+        in.setCrowding(() -> editor.setPanelsVisible(false));
         return in;
     }
 

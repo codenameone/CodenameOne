@@ -519,16 +519,16 @@ final class DocTabs {
                 })), MarkupProfile.Feature.PAGE_FEATURES);
         gate(set.add(new OfficeCommand("layout.size", LAYOUT, "Page setup", "Size", FontImage.MATERIAL_DESCRIPTION,
                 a -> {
-                    final float[][] sizes = {{612, 792}, {595.28f, 841.89f}, {612, 1008}, {419.53f, 595.28f},
-                        {498.9f, 708.66f}};
-                    String[] labels = {"Letter", "A4", "Legal", "A5", "B5"};
+                    final float[][] sizes = PAGE_SIZES;
+                    String[] labels = PAGE_SIZE_NAMES;
                     Runnable[] acts = new Runnable[sizes.length];
                     for (int i = 0; i < sizes.length; i++) {
                         final float[] s = sizes[i];
                         acts[i] = () -> size(s[0], s[1]);
                     }
-                    Ask.choose(a, "Page size", labels, -1, acts);
-                })), MarkupProfile.Feature.PAGE_FEATURES);
+                    Ask.choose(a, "Page size", labels, pageSizeIndex(doc().page.width, doc().page.height), acts);
+                }).arg("Letter, A4, Legal, A5, B5, or width x height in points (in or mm after a number)",
+                        this::sizeArg)), MarkupProfile.Feature.PAGE_FEATURES);
         gate(set.add(new OfficeCommand("layout.columns", LAYOUT, "Page setup", "Columns",
                 FontImage.MATERIAL_VIEW_COLUMN, a -> {
                     String[] labels = {"One", "Two", "Three"};
@@ -1616,5 +1616,70 @@ final class DocTabs {
         } finally {
             m.endGroup();
         }
+    }
+
+    /// The named page sizes, portrait, in points; [#PAGE_SIZE_NAMES] names them.
+    static final float[][] PAGE_SIZES = {{612, 792}, {595.28f, 841.89f}, {612, 1008}, {419.53f, 595.28f},
+        {498.9f, 708.66f}};
+
+    /// The names of [#PAGE_SIZES], as the size command and the inspector offer them.
+    static final String[] PAGE_SIZE_NAMES = {"Letter", "A4", "Legal", "A5", "B5"};
+
+    /// Which named size a page is, in either orientation, or -1 for a custom one.
+    static int pageSizeIndex(float w, float h) {
+        float lo = Math.min(w, h);
+        float hi = Math.max(w, h);
+        for (int i = 0; i < PAGE_SIZES.length; i++) {
+            if (Math.abs(PAGE_SIZES[i][0] - lo) < 1 && Math.abs(PAGE_SIZES[i][1] - hi) < 1) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // a size name, or "width x height" with an optional in or mm after each number; the page
+    // keeps its orientation for a named size
+    private String sizeArg(String v) {
+        String t = v == null ? "" : v.trim();
+        for (int i = 0; i < PAGE_SIZE_NAMES.length; i++) {
+            if (PAGE_SIZE_NAMES[i].equalsIgnoreCase(t)) {
+                float[] s = PAGE_SIZES[i];
+                if (doc().page.width > doc().page.height) {
+                    size(s[1], s[0]);
+                } else {
+                    size(s[0], s[1]);
+                }
+                return null;
+            }
+        }
+        int x = t.indexOf('x');
+        if (x < 0) {
+            x = t.indexOf('X');
+        }
+        if (x <= 0) {
+            return "Not a page size: " + v;
+        }
+        float w = points(t.substring(0, x));
+        float h = points(t.substring(x + 1));
+        if (!(w >= 72 && w <= 4000 && h >= 72 && h <= 4000)) {
+            return "Not a page size: " + v;
+        }
+        size(w, h);
+        return null;
+    }
+
+    private static float points(String s) {
+        String t = s.trim();
+        float scale = 1;
+        if (t.endsWith("in")) {
+            scale = 72;
+            t = t.substring(0, t.length() - 2);
+        } else if (t.endsWith("mm")) {
+            scale = 72f / 25.4f;
+            t = t.substring(0, t.length() - 2);
+        } else if (t.endsWith("pt")) {
+            t = t.substring(0, t.length() - 2);
+        }
+        return Ask.number(t.trim(), Float.NaN) * scale;
     }
 }

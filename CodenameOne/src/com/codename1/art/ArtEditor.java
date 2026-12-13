@@ -211,6 +211,8 @@ public class ArtEditor extends Container implements ArtListener {
         view.setPointerHandler(t == TOOL_PAN ? null : new ToolHandler());
         for (int i = 0; i < toolButtons.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
             toolButtons.get(i).setUIID(i == t ? "ArtEditorToolSelected" : "ArtEditorTool");
+            // the icon is drawn in the UIID's colour, so a new UIID needs it drawn again
+            toolButtons.get(i).setMaterialIcon(toolButtons.get(i).getMaterialIcon());
         }
         toolbar.repaint();
     }
@@ -372,7 +374,7 @@ public class ArtEditor extends Container implements ArtListener {
         for (int i = 0; i < icons.length; i++) {
             final int t = i;
             Button b = new Button("", "ArtEditorTool");
-            FontImage.setMaterialIcon(b, icons[i]);
+            b.setMaterialIcon(icons[i]);
             b.setAccessibilityText(names[i]);
             b.addActionListener(new ActionListener() {
                 @Override
@@ -384,7 +386,7 @@ public class ArtEditor extends Container implements ArtListener {
             toolbar.add(b);
         }
         Button undo = new Button("", "ArtEditorTool");
-        FontImage.setMaterialIcon(undo, FontImage.MATERIAL_UNDO);
+        undo.setMaterialIcon(FontImage.MATERIAL_UNDO);
         undo.setAccessibilityText("Undo");
         undo.addActionListener(new ActionListener() {
             @Override
@@ -394,7 +396,7 @@ public class ArtEditor extends Container implements ArtListener {
             }
         });
         Button redo = new Button("", "ArtEditorTool");
-        FontImage.setMaterialIcon(redo, FontImage.MATERIAL_REDO);
+        redo.setMaterialIcon(FontImage.MATERIAL_REDO);
         redo.setAccessibilityText("Redo");
         redo.addActionListener(new ActionListener() {
             @Override
@@ -403,7 +405,7 @@ public class ArtEditor extends Container implements ArtListener {
             }
         });
         Button fit = new Button("", "ArtEditorTool");
-        FontImage.setMaterialIcon(fit, FontImage.MATERIAL_ZOOM_OUT_MAP);
+        fit.setMaterialIcon(FontImage.MATERIAL_ZOOM_OUT_MAP);
         fit.setAccessibilityText("Fit");
         fit.addActionListener(new ActionListener() {
             @Override
@@ -412,7 +414,7 @@ public class ArtEditor extends Container implements ArtListener {
             }
         });
         Button panel = new Button("", "ArtEditorTool");
-        FontImage.setMaterialIcon(panel, FontImage.MATERIAL_LAYERS);
+        panel.setMaterialIcon(FontImage.MATERIAL_LAYERS);
         panel.setAccessibilityText("Layers");
         panel.addActionListener(new ActionListener() {
             @Override
@@ -519,7 +521,7 @@ public class ArtEditor extends Container implements ArtListener {
         row.setUIID(model.isSelected(n) ? "ArtEditorLayerSelected" : "ArtEditorLayer");
         row.getAllStyles().setPaddingLeft(depth * 3);
         Button eye = new Button("", "ArtEditorLayerButton");
-        FontImage.setMaterialIcon(eye, n.isVisible() ? FontImage.MATERIAL_VISIBILITY : FontImage.MATERIAL_VISIBILITY_OFF);
+        eye.setMaterialIcon(n.isVisible() ? FontImage.MATERIAL_VISIBILITY : FontImage.MATERIAL_VISIBILITY_OFF);
         eye.setAccessibilityText(n.isVisible() ? "Hide" : "Show");
         eye.addActionListener(new ActionListener() {
             @Override
@@ -536,7 +538,7 @@ public class ArtEditor extends Container implements ArtListener {
         });
         Container moves = new Container(BoxLayout.x());
         Button up = new Button("", "ArtEditorLayerButton");
-        FontImage.setMaterialIcon(up, FontImage.MATERIAL_ARROW_UPWARD);
+        up.setMaterialIcon(FontImage.MATERIAL_ARROW_UPWARD);
         up.setAccessibilityText("Bring forward");
         up.addActionListener(new ActionListener() {
             @Override
@@ -545,7 +547,7 @@ public class ArtEditor extends Container implements ArtListener {
             }
         });
         Button down = new Button("", "ArtEditorLayerButton");
-        FontImage.setMaterialIcon(down, FontImage.MATERIAL_ARROW_DOWNWARD);
+        down.setMaterialIcon(FontImage.MATERIAL_ARROW_DOWNWARD);
         down.setAccessibilityText("Send backward");
         down.addActionListener(new ActionListener() {
             @Override
@@ -703,7 +705,7 @@ public class ArtEditor extends Container implements ArtListener {
             inspector.add(group);
         }
         Button delete = new Button("Delete", "ArtEditorAction");
-        FontImage.setMaterialIcon(delete, FontImage.MATERIAL_DELETE);
+        delete.setMaterialIcon(FontImage.MATERIAL_DELETE);
         delete.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -735,7 +737,7 @@ public class ArtEditor extends Container implements ArtListener {
                 }
             });
             Button remove = new Button("", "ArtEditorLayerButton");
-            FontImage.setMaterialIcon(remove, FontImage.MATERIAL_CLEAR);
+            remove.setMaterialIcon(FontImage.MATERIAL_CLEAR);
             remove.setAccessibilityText("Remove effect");
             remove.addActionListener(new ActionListener() {
                 @Override
