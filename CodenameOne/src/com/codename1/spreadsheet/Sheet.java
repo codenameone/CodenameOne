@@ -354,7 +354,16 @@ public final class Sheet extends AbstractTableModel {
     /// formula clears the cells it filled, as in Excel; editing one of the filled cells leaves
     /// the formula in its own cell only and the other cells holding the values they showed.
     private void dissolveArray(Cell c) {
-        if (c.isArrayMember()) {
+        if (c.isArrayMember() && c.arrayAnchor.dynamic) {
+            // a cell a formula's result spilled into: the result no longer fits, and the
+            // formula answers #SPILL! until the cell is emptied again
+            Cell anchor = c.arrayAnchor;
+            workbook.unspill(anchor);
+            anchor.state = Cell.DIRTY;
+            workbook.cellChanged(this, anchor.row, anchor.col);
+        } else if (c.formula != null && c.dynamic) {
+            workbook.unspill(c);
+        } else if (c.isArrayMember()) {
             dissolve(c.arrayAnchor, false);
         } else if (c.formula != null && c.arrayFormula && c.arrayRows * c.arrayCols > 1) {
             dissolve(c, true);
@@ -415,6 +424,7 @@ public final class Sheet extends AbstractTableModel {
         c.arrayAnchor = null;
         c.arrayRows = 1;
         c.arrayCols = 1;
+        c.dynamic = false;
         c.keepsCached = false;
         c.circular = false;
         c.state = Cell.CLEAN;
@@ -445,6 +455,7 @@ public final class Sheet extends AbstractTableModel {
         c.arrayAnchor = null;
         c.arrayRows = 1;
         c.arrayCols = 1;
+        c.dynamic = false;
         try {
             c.formula = FormulaParser.parse(text, ods);
             c.formulaText = FormulaParser.display(c.formula);
@@ -469,6 +480,7 @@ public final class Sheet extends AbstractTableModel {
         c.arrayAnchor = null;
         c.arrayRows = 1;
         c.arrayCols = 1;
+        c.dynamic = false;
         c.formula = node;
         c.formulaText = FormulaParser.display(node);
         workbook.allocated(formulaCost(c.formulaText.length()));
@@ -655,6 +667,7 @@ public final class Sheet extends AbstractTableModel {
                 history.cell(this, row, column);
             }
             Cell c = ensure(row, column);
+            boolean spilled = c.dynamic;
             dissolveArray(c);
             clearFormula(c);
             c.formula = node;
@@ -663,6 +676,11 @@ public final class Sheet extends AbstractTableModel {
             formatOfTyped(c, node);
             workbook.formulaSet(c);
             workbook.cellChanged(this, row, column);
+            if (spilled) {
+                // the cells the old result filled were emptied; the new one fills them now,
+                // since asking one of them no longer reaches this formula
+                workbook.valueOf(c);
+            }
     
         } finally {
             if (history != null) {

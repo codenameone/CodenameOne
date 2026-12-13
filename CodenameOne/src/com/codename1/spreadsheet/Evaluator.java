@@ -116,6 +116,10 @@ final class Evaluator {
     }
 
     private Object result(Object v) {
+        if (v instanceof Lambda) {
+            // a function is not a value a cell can show
+            return CellError.VALUE;
+        }
         if (v instanceof Ref) {
             Ref r = (Ref) v;
             if (r.isSingleCell()) {
@@ -635,7 +639,15 @@ final class Evaluator {
         String name = n.name();
         int info = Functions.info(name);
         if (info < 0) {
-            return custom(name, n.args);
+            Lambda f = lambdaNamed(name);
+            if (f == null) {
+                return custom(name, n.args);
+            }
+            Object[] args = new Object[n.args.length];
+            for (int i = 0; i < args.length; i++) {
+                args[i] = eval(n.args[i]);
+            }
+            return invoke(f, args);
         }
         Node[] a = n.args;
         argDepth++;
@@ -898,9 +910,197 @@ final class Evaluator {
                 }
                 return formula ? "=" + cell.formulaText : (Object) CellError.NA;
             }
+            case 11: // LAMBDA
+                return lambda(a);
+            case 12: // MAP
+            case 13: // REDUCE
+            case 14: // SCAN
+            case 15: // BYROW
+            case 16: // BYCOL
+            case 17: // MAKEARRAY
+                return lambdaHelper(name, a);
+            case 18: // ISOMITTED
+                if (a.length != 1) {
+                    return CellError.VALUE;
+                }
+                return Boolean.valueOf(eval(a[0]) == MISSING);
             default:
                 return CellError.NAME;
         }
+    }
+
+    /// A function made by `LAMBDA`: its parameter names and its body, called by binding the
+    /// names as `LET` does. Never a cell's value: a cell holding one shows `#VALUE!`.
+    static final class Lambda {
+        final String[] params;
+        final Node body;
+
+        Lambda(String[] params, Node body) {
+            this.params = params;
+            this.body = body;
+        }
+    }
+
+    private static Object lambda(Node[] a) {
+        if (a.length < 1) {
+            return CellError.VALUE;
+        }
+        String[] params = new String[a.length - 1];
+        for (int i = 0; i < params.length; i++) {
+            if (a[i].kind != Node.NAME) {
+                return CellError.VALUE;
+            }
+            params[i] = a[i].name();
+        }
+        return new Lambda(params, a[a.length - 1]);
+    }
+
+    /// Calls `f` with `args` bound to its parameters; a parameter left out is omitted,
+    /// which `ISOMITTED` tells.
+    Object invoke(Lambda f, Object[] args) {
+        if (args.length > f.params.length || nameDepth > 64) {
+            return CellError.VALUE;
+        }
+        int mark = letNames.size();
+        nameDepth++;
+        try {
+            for (int i = 0; i < f.params.length; i++) {
+                letNames.add(f.params[i]);
+                letValues.add(i < args.length ? args[i] : MISSING);
+            }
+            charge();
+            return eval(f.body);
+        } finally {
+            nameDepth--;
+            while (letNames.size() > mark) {
+                letNames.remove(letNames.size() - 1);
+                letValues.remove(letValues.size() - 1);
+            }
+        }
+    }
+
+    /// The function a name holds, when it is a `LET` name or a defined name bound to a
+    /// `LAMBDA`; null otherwise.
+    private Lambda lambdaNamed(String n) {
+        for (int i = letNames.size() - 1; i >= 0; i--) {
+            if (letNames.get(i).equalsIgnoreCase(n)) {
+                Object v = letValues.get(i);
+                return v instanceof Lambda ? (Lambda) v : null;
+            }
+        }
+        if (workbook.definedNameNode(sheet, n) == null) {
+            return null;
+        }
+        Object v = name(n);
+        return v instanceof Lambda ? (Lambda) v : null;
+    }
+
+    // the value a lambda's call gave, as one element of an array
+    private Object element(Object v) {
+        if (v instanceof Ref || v instanceof Object[][]) {
+            Object[][] m = matrix(v);
+            return m.length == 0 || m[0].length == 0 ? null : m[0][0];
+        }
+        if (v == MISSING || v instanceof Lambda) {
+            return v instanceof Lambda ? CellError.VALUE : null;
+        }
+        return v;
+    }
+
+    private Object lambdaHelper(String name, Node[] a) {
+        if (a.length < 2) {
+            return CellError.VALUE;
+        }
+        Object fn = eval(a[a.length - 1]);
+        if (!(fn instanceof Lambda)) {
+            return fn instanceof CellError ? fn : CellError.VALUE;
+        }
+        Lambda f = (Lambda) fn;
+        if ("MAKEARRAY".equals(name)) {
+            if (a.length != 3) {
+                return CellError.VALUE;
+            }
+            int rows = (int) Values.num(scalar(eval(a[0])));
+            int cols = (int) Values.num(scalar(eval(a[1])));
+            if (rows < 1 || cols < 1) {
+                return CellError.VALUE;
+            }
+            Object[][] out = elements(rows, cols);
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    out[r][c] = element(invoke(f, new Object[] {Double.valueOf(r + 1), Double.valueOf(c + 1)}));
+                }
+            }
+            return out;
+        }
+        if ("MAP".equals(name)) {
+            Object[][][] in = new Object[a.length - 1][][];
+            for (int i = 0; i < in.length; i++) {
+                in[i] = elementsOf(eval(a[i]));
+            }
+            int rows = in[0].length;
+            int cols = rows == 0 ? 0 : in[0][0].length;
+            Object[][] out = elements(rows, cols);
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    Object[] args = new Object[in.length];
+                    for (int i = 0; i < in.length; i++) {
+                        args[i] = element(in[i], r, c);
+                    }
+                    out[r][c] = element(invoke(f, args));
+                }
+            }
+            return out;
+        }
+        if ("BYROW".equals(name) || "BYCOL".equals(name)) {
+            if (a.length != 2) {
+                return CellError.VALUE;
+            }
+            Object[][] m = elementsOf(eval(a[0]));
+            boolean byRow = "BYROW".equals(name);
+            int rows = m.length;
+            int cols = rows == 0 ? 0 : m[0].length;
+            int n = byRow ? rows : cols;
+            Object[][] out = byRow ? elements(n, 1) : elements(1, n);
+            for (int i = 0; i < n; i++) {
+                Object[][] line;
+                if (byRow) {
+                    line = new Object[][] {m[i]};
+                } else {
+                    line = new Object[rows][1];
+                    for (int r = 0; r < rows; r++) {
+                        line[r][0] = m[r][i];
+                    }
+                }
+                Object v = element(invoke(f, new Object[] {line}));
+                if (byRow) {
+                    out[i][0] = v;
+                } else {
+                    out[0][i] = v;
+                }
+            }
+            return out;
+        }
+        // REDUCE and SCAN: an initial value, an array, and a function of the total so far
+        // and each element, row by row
+        if (a.length != 3) {
+            return CellError.VALUE;
+        }
+        Object acc = a[0].kind == Node.MISSING ? Double.valueOf(0) : element(eval(a[0]));
+        Object[][] m = elementsOf(eval(a[1]));
+        boolean scan = "SCAN".equals(name);
+        int rows = m.length;
+        int cols = rows == 0 ? 0 : m[0].length;
+        Object[][] out = scan ? elements(rows, cols) : null;
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                acc = element(invoke(f, new Object[] {acc, m[r][c]}));
+                if (scan) {
+                    out[r][c] = acc;
+                }
+            }
+        }
+        return scan ? out : acc;
     }
 
     private Object ifFunction(Node[] a) {
@@ -1357,5 +1557,5 @@ final class Evaluator {
 
     private static final java.util.HashMap<String, Integer> SWITCH_1 = Functions.switchTable(
             "IF", "IFERROR", "IFNA", "IFS", "SWITCH", "CHOOSE", "LET", "ROW", "COLUMN", "ISFORMULA",
-            "FORMULATEXT");
+            "FORMULATEXT", "LAMBDA", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "ISOMITTED");
 }

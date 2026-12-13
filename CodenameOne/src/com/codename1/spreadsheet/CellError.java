@@ -45,7 +45,10 @@ public final class CellError {
     /// writes it as `#REF!`, OpenDocument as LibreOffice's `Err:522`, and CSV as `#CIRC!`.
     public static final CellError CIRCULAR = new CellError("#CIRC!", 4);
 
-    private static final CellError[] ALL = {DIV0, NA, NAME, NULL, NUM, REF, VALUE, CIRCULAR};
+    /// An array result that cannot spill: a cell it would fill is not empty.
+    public static final CellError SPILL = new CellError("#SPILL!", 9);
+
+    private static final CellError[] ALL = {DIV0, NA, NAME, NULL, NUM, REF, VALUE, CIRCULAR, SPILL};
 
     private final String text;
     private final int type;

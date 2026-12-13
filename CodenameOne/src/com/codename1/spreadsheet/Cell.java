@@ -83,11 +83,14 @@ final class Cell {
     /// On the other cells an array formula fills: the cell that holds it. Their values are
     /// the elements of its result.
     Cell arrayAnchor;
+    /// On a formula that is not an array formula: its result is an array, spilled into the
+    /// `arrayRows` by `arrayCols` cells from this one, as Excel's dynamic arrays spill.
+    boolean dynamic;
 
     /// Whether this cell is one an array formula of several cells fills, other than its own.
     boolean isArrayMember() {
         Cell a = arrayAnchor;
-        if (a == null || a.formula == null || !a.arrayFormula || a.sheet != sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+        if (a == null || a.formula == null || !a.arrayFormula && !a.dynamic || a.sheet != sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
             return false;
         }
         int dr = row - a.row;

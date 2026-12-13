@@ -318,6 +318,144 @@ public final class Workbook {
         return true;
     }
 
+    /// Spills the array result `m` of a formula that is not an array formula into the cells
+    /// below and to the right of it, as Excel's dynamic arrays do; the cells of an earlier,
+    /// different spill are emptied. Answers the anchor's own value, `#SPILL!` when a cell
+    /// the result needs holds something.
+    private Object spill(Cell anchor, Object[][] m, Object v) {
+        int rows = m == null ? 1 : m.length;
+        int cols = m == null || rows == 0 ? 1 : m[0].length;
+        if (rows * (long) cols <= 1) {
+            unspill(anchor);
+            return v;
+        }
+        Sheet sheet = anchor.sheet;
+        if (anchor.dynamic && anchor.arrayRows == rows && anchor.arrayCols == cols) {
+            fillSpill(anchor, m, false);
+            return v;
+        }
+        unspill(anchor);
+        if (anchor.row + rows - 1 > Node.MAX_ROW || anchor.col + cols - 1 > Node.MAX_COL
+                || (long) rows * cols > ArrayFunctions.MAX_CELLS) {
+            return CellError.SPILL;
+        }
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                Cell other = r == 0 && c == 0 ? null : sheet.cell(anchor.row + r, anchor.col + c);
+                if (other != null && (other.formula != null || other.arrayAnchor != null && other.isArrayMember()
+                        || other.value != null && !(other.value instanceof String
+                        && ((String) other.value).length() == 0))) {
+                    // tried again when a cell of the place it needs changes
+                    if (spillBlocked == null) {
+                        spillBlocked = new ArrayList<Object[]>();
+                    }
+                    for (int i = spillBlocked.size() - 1; i >= 0; i--) {
+                        if (spillBlocked.get(i)[0] == anchor) { //NOPMD CompareObjectsWithEquals - a cell is an identity
+                            spillBlocked.remove(i);
+                        }
+                    }
+                    spillBlocked.add(new Object[] {anchor, new int[] {rows, cols}});
+                    return CellError.SPILL;
+                }
+            }
+        }
+        anchor.dynamic = true;
+        anchor.arrayRows = rows;
+        anchor.arrayCols = cols;
+        fillSpill(anchor, m, true);
+        return v;
+    }
+
+    private void fillSpill(Cell anchor, Object[][] m, boolean claim) {
+        for (int r = 0; r < anchor.arrayRows; r++) {
+            for (int c = 0; c < anchor.arrayCols; c++) {
+                if (r == 0 && c == 0) {
+                    continue;
+                }
+                Cell member = claim ? anchor.sheet.ensure(anchor.row + r, anchor.col + c)
+                        : anchor.sheet.cell(anchor.row + r, anchor.col + c);
+                if (member == null) {
+                    continue;
+                }
+                if (claim) {
+                    member.arrayAnchor = anchor;
+                }
+                Object was = member.value;
+                Object now = r < m.length && c < m[r].length ? m[r][c] : CellError.NA;
+                member.value = now == null ? Double.valueOf(0) : now;
+                member.state = Cell.CLEAN;
+                if (claim || was == null ? member.value != null : !was.equals(member.value)) {
+                    spillChanged(anchor.sheet, member.row, member.col);
+                }
+            }
+        }
+    }
+
+    // formulas whose result could not spill, with the size it needed
+    private ArrayList<Object[]> spillBlocked;
+
+    // a blocked spill that the change at row, col may have freed is calculated again
+    private void retrySpills(Sheet sheet, int row, int col, ArrayList<Cell> queue) {
+        if (spillBlocked == null) {
+            return;
+        }
+        for (int i = spillBlocked.size() - 1; i >= 0; i--) {
+            Object[] b = spillBlocked.get(i);
+            Cell a = (Cell) b[0];
+            int[] size = (int[]) b[1];
+            if (a.sheet != sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+                continue;
+            }
+            if (row >= a.row && col >= a.col && row < a.row + size[0] && col < a.col + size[1]) {
+                spillBlocked.remove(i);
+                if (a.formula != null && a.state == Cell.CLEAN) {
+                    a.state = Cell.DIRTY;
+                    queue.add(a);
+                }
+            }
+        }
+    }
+
+    /// Empties the cells a formula's earlier result spilled into.
+    void unspill(Cell anchor) {
+        if (!anchor.dynamic) {
+            return;
+        }
+        int rows = anchor.arrayRows;
+        int cols = anchor.arrayCols;
+        anchor.dynamic = false;
+        anchor.arrayRows = 1;
+        anchor.arrayCols = 1;
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                Cell member = r == 0 && c == 0 ? null : anchor.sheet.cell(anchor.row + r, anchor.col + c);
+                if (member != null && member.arrayAnchor == anchor) { //NOPMD CompareObjectsWithEquals - a cell is an identity
+                    member.arrayAnchor = null;
+                    member.value = null;
+                    spillChanged(anchor.sheet, member.row, member.col);
+                }
+            }
+        }
+    }
+
+    // a spilled cell's value changed by calculation: the formulas that read it are stale and
+    // the sheet repaints it, but nobody edited anything
+    private void spillChanged(Sheet sheet, int row, int col) {
+        if (silent) {
+            return;
+        }
+        if (pointReaders == null) {
+            rebuildReaders();
+        }
+        ArrayList<Cell> queue = new ArrayList<Cell>();
+        markReaders(sheet, row, col, queue);
+        for (int i = 0; i < queue.size(); i++) { //NOPMD ForLoopCanBeForeach - the list grows while it is walked
+            Cell c = queue.get(i);
+            markReaders(c.sheet, c.row, c.col, queue);
+        }
+        sheet.fire(row, col);
+    }
+
     /// Hands the elements of an array formula's result to the other cells it fills.
     private void distribute(Cell anchor, Object[][] m, Object scalar) {
         for (int r = 0; r < anchor.arrayRows; r++) {
@@ -1827,6 +1965,8 @@ public final class Workbook {
                 }
                 if (!evaluator.spent && c.arrayRows * c.arrayCols > 1 && c.arrayFormula) {
                     distribute(c, evaluator.lastMatrix, v);
+                } else if (!evaluator.spent && !c.arrayFormula) {
+                    v = spill(c, evaluator.lastSpread ? evaluator.lastMatrix : null, v);
                 }
             }
             int last = visiting.size() - 1;
@@ -2062,6 +2202,7 @@ public final class Workbook {
         }
         ArrayList<Cell> queue = new ArrayList<Cell>();
         markReaders(sheet, row, col, queue);
+        retrySpills(sheet, row, col, queue);
         for (Cell v : volatileCells) {
             if (v.state == Cell.CLEAN && v.formula != null && v.alwaysDirty) {
                 v.state = Cell.DIRTY;

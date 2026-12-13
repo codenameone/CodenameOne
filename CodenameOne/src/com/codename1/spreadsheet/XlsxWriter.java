@@ -1931,7 +1931,7 @@ final class XlsxWriter {
         if (formula != null) {
             if (cell.arrayFormula || book.spreads(cell)) {
                 // an array formula filling several cells names all of them
-                String span = cell.arrayFormula && cell.arrayRows * cell.arrayCols > 1
+                String span = (cell.arrayFormula || cell.dynamic) && cell.arrayRows * cell.arrayCols > 1
                         ? ref(row, col) + ":" + ref(row + cell.arrayRows - 1, col + cell.arrayCols - 1) : ref(row, col);
                 x.raw("<f t=\"array\"").attr("ref", span).raw(">");
             } else {
