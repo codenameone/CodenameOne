@@ -31,29 +31,31 @@ browser:
    redirect ``/signin/code`` on this server, which answers the code as JSON.
 3. ``POST /oauth2/token``, grant ``authorization_code`` with the verifier,
    or ``refresh_token``: ``access_token``, ``refresh_token``,
-   ``token_type`` Bearer, ``expires_in`` 300 and ``scope``.
+   ``token_type`` Bearer, ``expires_in`` 300, ``scope`` and, for the
+   ``openid`` scope, an ``id_token``. A refresh token is replaced every
+   time it is used and lasts an hour from its last use; presenting one that
+   was replaced revokes the whole grant.
 4. ``POST /oauth2/revoke`` and ``POST /logout`` (204) end it.
 
-Where this differs from the Java server, and why:
+The tokens are what the Java server's authorization server issues, signed by
+the same backend classes (``ledge.jose``): RS256 under the keys named by
+``cn1.security.authorizationserver.jwk.keys`` (a key made at start-up on a
+development profile), access tokens typed ``at+jwt`` with ``iss``, ``sub``,
+``aud``, ``iat``, ``nbf``, ``exp``, ``jti``, ``client_id`` and ``scope``,
+ID tokens with ``azp``, ``at_hash``, ``auth_time``, ``amr``, ``nonce`` and
+``sid``. ``/oauth2/jwks``, ``/.well-known/openid-configuration`` and
+``/userinfo`` answer as there.
 
-- Access tokens are HS256 JWTs signed with ``ledge.jwt.secret`` (random per
-  process when unset), not RS256: the Python runtime's ``cryptography`` has
-  ciphers, not RSA signatures. ``/oauth2/jwks`` therefore publishes no keys
-  -- this server is the only one that checks its tokens -- and no
-  ``id_token`` is issued; the app does not need one.
-- Sessions, codes and refresh tokens are rows of this server's own tables,
-  not Spring Authorization Server's.
+Sessions, codes and refresh tokens are rows of this server's own tables.
 """
-import base64
 import hashlib
 import hmac
-import json
 import secrets
 
-from flask import Blueprint, g, redirect, request
+from flask import Blueprint, Response, g, redirect, request
 from sqlalchemy import delete
 
-from ledge import clock, config, ids
+from ledge import clock, config, ids, jose
 from ledge.domain import Account, AuthCode, RefreshToken, SignIn
 from ledge.web import RateLimiter, client_address, json_response, text_response
 
@@ -64,10 +66,12 @@ AUDIENCE = "urn:ledge:api"
 SESSION_COOKIE = "CN1SESSION"
 SCOPES = ("openid", "profile")
 
+# TokenSettings' defaults, which the Java server's client keeps.
 ACCESS_SECONDS = 300
-REFRESH_MILLIS = 7 * clock.DAY
-CODE_MILLIS = 5 * 60 * 1000
-SESSION_MILLIS = 60 * 60 * 1000
+ID_TOKEN_SECONDS = 1800
+REFRESH_MILLIS = 3600 * 1000
+CODE_MILLIS = 300 * 1000
+SESSION_MILLIS = 30 * 60 * 1000
 
 # PBKDF2-SHA256 for passwords. Modest on purpose: the test and dev profiles
 # hash a password for each of the nineteen demo accounts at start-up.
@@ -75,15 +79,7 @@ HASH_ITERATIONS = 30000
 
 bp = Blueprint("security", __name__)
 
-_secret = [None]
 _sign_ins = [None]
-
-
-def secret():
-    if _secret[0] is None:
-        configured = config.get("ledge.jwt.secret", "")
-        _secret[0] = configured.encode("utf-8") if len(configured) >= 32 else secrets.token_bytes(32)
-    return _secret[0]
 
 
 # -- passwords
@@ -104,14 +100,6 @@ def password_matches(password, encoded):
 
 # -- tokens
 
-def _b64(data):
-    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
-
-
-def _unb64(text):
-    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-
-
 def here():
     """The address the caller reached this server by: the issuer."""
     issuer = config.get("cn1.security.authorizationserver.issuer", "")
@@ -123,49 +111,57 @@ def here():
     return request.scheme + "://" + host
 
 
-def access_token(username, scope):
+def access_token(username, scope, grant=""):
+    """``OAuth2AuthorizationServer.issue``'s access token: an ``at+jwt``
+    for ``AUDIENCE``, its ``jti`` led by the id of the grant it was issued
+    under."""
     now = clock.wall() // 1000
-    header = {"alg": "HS256", "typ": "at+jwt"}
-    claims = {"iss": here(), "sub": username, "aud": AUDIENCE, "iat": now, "nbf": now,
-              "exp": now + ACCESS_SECONDS, "jti": secrets.token_urlsafe(16), "client_id": CLIENT_ID,
-              "scope": scope}
-    signing = _b64(json.dumps(header, separators=(",", ":")).encode("utf-8")) + "." + \
-        _b64(json.dumps(claims, separators=(",", ":")).encode("utf-8"))
-    sig = hmac.new(secret(), signing.encode("ascii"), hashlib.sha256).digest()
-    return signing + "." + _b64(sig)
+    claims = {"iss": here(), "sub": username, "aud": [AUDIENCE], "iat": now, "nbf": now,
+              "exp": now + ACCESS_SECONDS, "jti": (grant + "." if grant else "") + jose.random(12),
+              "client_id": CLIENT_ID}
+    if scope:
+        claims["scope"] = scope
+    return jose.sign(claims, "at+jwt")
+
+
+def id_token(username, scope, access, auth_time, nonce, sid):
+    """The ID token issued with an access token for the ``openid`` scope:
+    for the client, naming the user and how and when they signed in."""
+    now = clock.wall() // 1000
+    claims = {}
+    if "profile" in scope.split(" "):
+        claims["preferred_username"] = username
+    claims["sub"] = username
+    claims["iss"] = here()
+    claims["aud"] = [CLIENT_ID]
+    claims["iat"] = now
+    claims["exp"] = now + ID_TOKEN_SECONDS
+    claims["azp"] = CLIENT_ID
+    claims["at_hash"] = jose.left_half(access)
+    if auth_time:
+        claims["auth_time"] = auth_time
+    claims["amr"] = ["pwd"]
+    if nonce:
+        claims["nonce"] = nonce
+    if sid:
+        claims["sid"] = sid
+    return jose.sign(claims, "JWT")
+
+
+def claims_of(token):
+    """The claims of an access token of ours that is valid now, for this
+    audience and issued at this address; None otherwise."""
+    claims = jose.verify(token)
+    if claims is None or AUDIENCE not in claims["aud"] or claims["iss"] != here() or not claims["sub"]:
+        return None
+    return claims
 
 
 def subject_of(token):
     """The username a bearer token was issued to, or None when it is not
     one of ours, has expired, or was issued for another audience or address."""
-    parts = token.split(".")
-    if len(parts) != 3:
-        return None
-    try:
-        header = json.loads(_unb64(parts[0]).decode("utf-8"))
-        if not isinstance(header, dict) or header.get("alg") != "HS256":
-            return None
-        expected = hmac.new(secret(), (parts[0] + "." + parts[1]).encode("ascii"), hashlib.sha256).digest()
-        if not hmac.compare_digest(_b64(expected), parts[2]):
-            return None
-        claims = json.loads(_unb64(parts[1]).decode("utf-8"))
-    except Exception:
-        return None
-    if not isinstance(claims, dict):
-        return None
-    now = clock.wall() // 1000
-    aud = claims.get("aud")
-    auds = aud if isinstance(aud, list) else [aud]
-    if AUDIENCE not in auds:
-        return None
-    if not isinstance(claims.get("exp"), int) or claims["exp"] + 60 < now:
-        return None
-    if isinstance(claims.get("nbf"), int) and claims["nbf"] - 60 > now:
-        return None
-    if claims.get("iss") != here():
-        return None
-    sub = claims.get("sub")
-    return sub if isinstance(sub, str) else None
+    claims = claims_of(token)
+    return None if claims is None else claims["sub"]
 
 
 def _unauthorized():
@@ -239,14 +235,16 @@ def _same_origin_refusal():
     return json_response({"error": "cross_origin"}, 403, no_store=True)
 
 
-def _session_user(s):
+def _session(s):
+    """The sign-in the request's cookie names, while it lasts and the
+    account is enabled; None otherwise."""
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         return None
     row = s.get(SignIn, ids.sha256(token))
     if row is None or row.expires_at < clock.wall():
         return None
-    return row.username if is_enabled(s, row.username) else None
+    return row if is_enabled(s, row.username) else None
 
 
 def _with_session(fn):
@@ -284,8 +282,11 @@ def login(s):
     if account is None or not account.enabled or not password_matches(password, account.password):
         return json_response({"signedIn": False}, 401, no_store=True)
     token = secrets.token_urlsafe(32)
-    s.execute(delete(SignIn).where(SignIn.expires_at < clock.wall()))
-    s.add(SignIn(id=ids.sha256(token), username=username, expires_at=clock.wall() + SESSION_MILLIS))
+    now = clock.wall()
+    s.execute(delete(SignIn).where(SignIn.expires_at < now))
+    timeout = int(config.get("cn1.session.timeout", "1800")) * 1000
+    s.add(SignIn(id=ids.sha256(token), username=username, expires_at=now + timeout, auth_time=now // 1000,
+                 sid=jose.random(16)))
     r = json_response({"signedIn": True}, 200, no_store=True)
     r.set_cookie(SESSION_COOKIE, token, path="/", httponly=True, samesite="Lax")
     return r
@@ -329,8 +330,8 @@ def authorize(s):
     if a.get("client_id") != CLIENT_ID or redirect_uri not in _redirects():
         return json_response({"error": "invalid_request"}, 400, no_store=True)
     state = a.get("state")
-    username = _session_user(s)
-    if username is None:
+    session = _session(s)
+    if session is None:
         return redirect("/login")
     if a.get("response_type") != "code":
         return redirect(_with_query(redirect_uri, [("error", "unsupported_response_type"), ("state", state)]))
@@ -342,8 +343,9 @@ def authorize(s):
         return redirect(_with_query(redirect_uri, [("error", "invalid_scope"), ("state", state)]))
     code = secrets.token_urlsafe(32)
     s.execute(delete(AuthCode).where(AuthCode.expires_at < clock.wall()))
-    s.add(AuthCode(id=ids.sha256(code), username=username, redirect_uri=redirect_uri, scope=" ".join(scope),
-                   challenge=challenge, expires_at=clock.wall() + CODE_MILLIS))
+    s.add(AuthCode(id=ids.sha256(code), username=session.username, redirect_uri=redirect_uri,
+                   scope=" ".join(scope), challenge=challenge, expires_at=clock.wall() + CODE_MILLIS,
+                   grant=ids.next_id(), nonce=a.get("nonce"), auth_time=session.auth_time, sid=session.sid))
     return redirect(_with_query(redirect_uri, [("code", code), ("state", state), ("iss", here())]))
 
 
@@ -351,14 +353,27 @@ def _token_error(error, code=400):
     return json_response({"error": error}, code, no_store=True)
 
 
-def _tokens(s, username, scope, refresh):
-    if refresh is None:
-        refresh = secrets.token_urlsafe(48)
-        s.add(RefreshToken(id=ids.sha256(refresh), username=username, scope=scope,
-                           expires_at=clock.wall() + REFRESH_MILLIS))
-    return json_response({"access_token": access_token(username, scope), "token_type": "Bearer",
-                          "expires_in": ACCESS_SECONDS, "scope": scope, "refresh_token": refresh},
-                         200, no_store=True)
+def _tokens(s, row):
+    """The answer of the token endpoint for a grant: a new access token, a
+    new refresh token in place of any it was asked with, and an ID token
+    when the grant has the ``openid`` scope."""
+    refresh = jose.random(32)
+    s.add(RefreshToken(id=ids.sha256(refresh), username=row.username, scope=row.scope,
+                       expires_at=clock.wall() + REFRESH_MILLIS, grant=row.grant, replaced=0, nonce=row.nonce,
+                       auth_time=row.auth_time, sid=row.sid))
+    access = access_token(row.username, row.scope, row.grant)
+    answer = {"access_token": access, "token_type": "Bearer", "expires_in": ACCESS_SECONDS}
+    if row.scope:
+        answer["scope"] = row.scope
+    answer["refresh_token"] = refresh
+    if "openid" in row.scope.split(" "):
+        answer["id_token"] = id_token(row.username, row.scope, access, row.auth_time, row.nonce, row.sid)
+    return json_response(answer, 200, no_store=True)
+
+
+def _revoke_grant(s, grant):
+    if grant:
+        s.execute(delete(RefreshToken).where(RefreshToken.grant == grant))
 
 
 @bp.route("/oauth2/token", methods=["POST"])
@@ -375,36 +390,106 @@ def token(s):
             return _token_error("invalid_grant")
         s.delete(row)
         verifier = f.get("code_verifier") or ""
-        expected = _b64(hashlib.sha256(verifier.encode("ascii", "replace")).digest())
+        expected = _s256(verifier)
         if row.expires_at < clock.wall() or f.get("redirect_uri") != row.redirect_uri \
                 or not hmac.compare_digest(expected, row.challenge):
             return _token_error("invalid_grant")
         if not is_enabled(s, row.username):
             return _token_error("invalid_grant")
-        return _tokens(s, row.username, row.scope, None)
+        return _tokens(s, row)
     if grant == "refresh_token":
         presented = f.get("refresh_token") or ""
         row = s.get(RefreshToken, ids.sha256(presented)) if presented else None
-        if row is None or row.expires_at < clock.wall() or not is_enabled(s, row.username):
+        if row is None:
             return _token_error("invalid_grant")
-        return _tokens(s, row.username, row.scope, presented)
+        if row.replaced:
+            # A refresh token used twice was stolen, or the one using it
+            # now is the thief: the whole grant goes.
+            _revoke_grant(s, row.grant)
+            return _token_error("invalid_grant")
+        if row.expires_at < clock.wall() or not is_enabled(s, row.username):
+            return _token_error("invalid_grant")
+        row.replaced = 1
+        return _tokens(s, row)
     return _token_error("unsupported_grant_type")
+
+
+def _s256(verifier):
+    import base64
+    digest = hashlib.sha256(verifier.encode("ascii", "replace")).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
 
 
 @bp.route("/oauth2/revoke", methods=["POST"])
 @_with_session
 def revoke(s):
+    """Revoking either token ends the grant it was issued under."""
     presented = request.form.get("token") or ""
     if presented:
         row = s.get(RefreshToken, ids.sha256(presented))
         if row is not None:
-            s.delete(row)
+            _revoke_grant(s, row.grant)
+        elif "." in presented:
+            claims = jose.verify(presented)
+            jti = claims.get("jti", "") if claims is not None else ""
+            if "." in jti:
+                _revoke_grant(s, jti[:jti.index(".")])
     return text_response(200, "")
 
 
 @bp.route("/oauth2/jwks", methods=["GET"])
 def jwks():
-    return json_response({"keys": []})
+    return Response(jose.jwks_json(), status=200, mimetype="application/json")
+
+
+@bp.route("/.well-known/oauth-authorization-server", methods=["GET"])
+def server_metadata():
+    return metadata()
+
+
+@bp.route("/.well-known/openid-configuration", methods=["GET"])
+def metadata():
+    """What a client library reads to find the endpoints and the keys."""
+    issuer = here()
+    m = {"issuer": issuer,
+         "authorization_endpoint": issuer + "/oauth2/authorize",
+         "token_endpoint": issuer + "/oauth2/token",
+         "jwks_uri": issuer + "/oauth2/jwks",
+         "userinfo_endpoint": issuer + "/userinfo",
+         "revocation_endpoint": issuer + "/oauth2/revoke",
+         "response_types_supported": ["code"],
+         "response_modes_supported": ["query"],
+         "grant_types_supported": ["authorization_code", "refresh_token"],
+         "subject_types_supported": ["public"],
+         "id_token_signing_alg_values_supported": jose.algorithms(),
+         "token_endpoint_auth_methods_supported": ["none"],
+         "code_challenge_methods_supported": ["S256"],
+         "claims_supported": ["sub", "iss", "aud", "exp", "iat", "auth_time", "amr", "nonce", "at_hash",
+                              "preferred_username"],
+         "authorization_response_iss_parameter_supported": True}
+    return json_response(m)
+
+
+@bp.route("/userinfo", methods=["GET", "POST"])
+def userinfo():
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer "):
+        return _unauthorized()
+    claims = claims_of(header[7:].strip())
+    if claims is None:
+        r = _unauthorized()
+        r.headers["WWW-Authenticate"] = 'Bearer error="invalid_token"'
+        return r
+    scopes = claims["scope"].split(" ")
+    if "openid" not in scopes:
+        r = json_response({"error": "insufficient_scope"}, 403)
+        r.headers["WWW-Authenticate"] = 'Bearer error="insufficient_scope"'
+        return r
+    out = {}
+    if "profile" in scopes:
+        out["preferred_username"] = claims["sub"]
+    out["sub"] = claims["sub"]
+    return json_response(out)
 
 
 @bp.route(WEB_REDIRECT_PATH, methods=["GET"])

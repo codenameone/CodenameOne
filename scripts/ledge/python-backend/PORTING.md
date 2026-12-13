@@ -30,8 +30,16 @@ ported. Python imports it as `from java.<package> import Class`:
 - under CPython, `scripts/python-backend/javabridge.py` (JPype) starts a JVM
   with the same jars, so the tests run the real rules.
 
-Put every Java call behind one facade module (Ledge's `levels.py`) that turns
-Java results into plain Python values. Nothing else imports `java.*`.
+Put every call into the template's Java behind one facade module (Ledge's
+`levels.py`) that turns Java results into plain Python values.
+
+The Codename One backend's own Java is imported the same way wherever the
+Java server leans on it, so the behaviour is the same code rather than a
+copy: JWT signing and keys (`jose.py`), push delivery (`push/broadcasts.py`,
+the app kit's senders, so add the `cn1-app-kit-backend` jar to
+`CN1_PY_EXTRA_JARS` and to the test class path) and the stores' HTTP calls
+(`shop/receipts.py`, `Web`). A Java member named after a Python keyword is
+reached with a trailing underscore: `JwsHeader.with_(...)`.
 
 ## Mapping
 
@@ -49,8 +57,10 @@ Java results into plain Python values. Nothing else imports `java.*`.
 | record DTO | `dict` built in the Java field order; `web.json_response` writes it with `json.dumps` (`jsonify` sorts keys) |
 | `@Scheduled(fixedDelay)` | `web.every(millis, chore)`, run lazily before a request when due |
 | `application.properties` / profiles | `config.get(key)`: env var (`a.b-c` -> `A_B_C`), then profile defaults (`CN1_PROFILE`) |
-| Spring Authorization Server | `security.py`: `/login`, `/oauth2/authorize` (PKCE S256), `/oauth2/token`, `/oauth2/revoke`, `/oauth2/jwks`; HS256 access tokens signed with `<template>.jwt.secret` |
+| Spring Authorization Server | `security.py`: `/login`, `/oauth2/authorize` (PKCE S256), `/oauth2/token` (rotating refresh tokens, `id_token` for `openid`), `/oauth2/revoke`, `/oauth2/jwks`, `/userinfo`, `/.well-known/openid-configuration`. Tokens are signed by the backend's own `DefaultJwtEncoder` under the keys `cn1.security.authorizationserver.jwk.keys` names (`jose.py`), so they are the Java server's RS256 JWTs |
 | `PasswordEncoder` | PBKDF2-SHA256 (`hashlib.pbkdf2_hmac`) |
+| `PushSender` beans (`Services.pushSender`) | the same app-kit senders (`CloudPushSender` over `CloudPush`, console, recording), imported under `java.` and chosen by the same `<t>.push.*` settings |
+| `ReceiptValidator` (`StoreReceipts`) | `receipts.py`: the same Apple and Play calls through the backend's `Web` client, and the same `<t>.iap.*` selection |
 | `String.hashCode` in seeds | `ids.java_hash` (must match, demo data depends on it) |
 
 Status codes and plain-text error bodies matter: the app's client reads them.
@@ -92,16 +102,16 @@ the template has one. In `.github/workflows/samples.yml` add the two steps
 Ledge has: "Run the Python server tests under CPython" and "Run the Python
 edition against the Python server".
 
-## Gaps (fix in the runtime, never in the template)
+## Runtime fixes this port needed
 
-- `build.sh --jvm`: `create_engine("sqlite://")` (in-memory) fails with
-  `OperationalError: unable to open database file`; the native binary and
-  CPython work. Use a file URL with `--jvm` until it is fixed.
-- Store receipt verification against Apple/Google and cloud push delivery
-  are not ported: the simulated store (dev/test profiles) works, a real
-  store answers 503, and broadcasts are counted and logged, not delivered.
-- Access tokens are HS256 and `/oauth2/jwks` is empty; nothing in the app
-  verifies them itself. No `id_token` is issued.
-- `sqlalchemy.pool` was missing from the runtime's site packages and was
-  added with this port; expect similar small module gaps per template and
-  add each to `maven/python-transpiler` with a conformance test.
+Fix a missing module or a runtime bug where it lives, never in the
+template, and hold it with a test:
+
+- `sqlalchemy.pool` was missing from the runtime's site packages
+  (`maven/python-transpiler`, conformance test `sqlalchemy_pool`).
+- `build.sh --jvm` left sqlite-jdbc off the launcher's class path, so every
+  `sqlite3.connect` -- `create_engine("sqlite://")` included -- failed with
+  `unable to open database file`. Held by the Flask sample's `/tally`
+  route in `scripts/python-backend/e2e-test.sh`.
+- pytest's faulthandler aborts on the SIGSEGV the JVM raises and handles
+  itself; `pyproject.toml` turns it off (`-p no:faulthandler`).

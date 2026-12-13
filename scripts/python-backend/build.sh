@@ -99,9 +99,23 @@ done
 "$J17/bin/java" -cp "$ENGINE:$ASM" com.codename1.maven.PythonLineMapper "$CLASSES"
 
 if [ "$JVM" = 1 ]; then
+    # sqlite3 (and SQLAlchemy over it) opens through the backend's Db, which
+    # on a JVM is sqlite-jdbc -- an optional dependency of the backend jar,
+    # so not in it. Without the driver on the class path every connect,
+    # ":memory:" included, failed with "unable to open database file".
+    # sqlite-jdbc also needs slf4j-api beside it, or DriverManager reports
+    # "no suitable driver". The versions are the backend pom's.
+    SQLITE=""
+    for j in "$(art org/xerial sqlite-jdbc 3.46.1.0)" "$(art org/slf4j slf4j-api 1.7.36)"; do
+        if [ -f "$j" ]; then
+            SQLITE="$SQLITE:$j"
+        else
+            echo "warning: $j is missing; sqlite3 will not open databases under --jvm" >&2
+        fi
+    done
     mkdir -p "$(dirname "$OUT")"
-    printf '#!/bin/sh\nexec "%s/bin/java" -cp "%s:%s" com.pybackend.PyBackendMain "$@"\n' \
-        "$J17" "$CLASSES" "$BACKEND" > "$OUT"
+    printf '#!/bin/sh\nexec "%s/bin/java" -cp "%s:%s%s" com.pybackend.PyBackendMain "$@"\n' \
+        "$J17" "$CLASSES" "$BACKEND" "$SQLITE" > "$OUT"
     chmod +x "$OUT"
     exit 0
 fi

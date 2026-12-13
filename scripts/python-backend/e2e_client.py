@@ -286,6 +286,9 @@ def fastapi():
 def flask():
     st, h, b = http("GET", "/")
     check("GET / answers", st in (200, 404), st)
+    http("POST", "/todos", json.dumps({"title": "count me"}).encode(), {"Content-Type": "application/json"})
+    st, h, b = http("GET", "/tally")
+    check("flask /tally opens an in-memory SQLite database", st == 200 and json.loads(b)["total"] >= 1, (st, b))
     body = streaming("/stream?who=bob", b"bob 0", b"bob 2")
     check("flask /stream body with request context", body == b"bob 0\nbob 1\nbob 2\n", body)
     st, h, b = http("GET", "/badge.png?who=bob")

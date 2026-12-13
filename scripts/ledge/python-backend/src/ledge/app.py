@@ -27,7 +27,9 @@ from ledge.friends import friends
 from ledge.progress import achievements
 from ledge.run import run_endpoint, runs
 from ledge.shop import shop_endpoint
-from ledge import security
+from ledge import jose, security
+from ledge.push import broadcasts
+from ledge.shop import receipts
 
 _app = [None]
 
@@ -36,6 +38,11 @@ def create_app():
     """The application, built once per process."""
     if _app[0] is not None:
         return _app[0]
+    # A server without a key to sign tokens with, or with push or store
+    # settings that are wrong, says so now, as the Java one does.
+    jose.check_configuration()
+    receipts.validator()
+    broadcasts.sender()
     app = Flask(__name__)
     for bp in (security.bp, account_endpoint.bp, run_endpoint.bp, shop_endpoint.bp, friends.bp,
                achievements.bp, levels_endpoint.bp, admin_endpoint.bp):

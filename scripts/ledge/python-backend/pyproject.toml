@@ -32,3 +32,7 @@ main = "main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The JVM the tests start (javabridge) uses SIGSEGV itself, for null checks
+# and safepoints, and handles it; pytest's faulthandler would take the
+# signal first and abort the run.
+addopts = "-p no:faulthandler"

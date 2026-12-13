@@ -18,14 +18,27 @@
 """``Broadcasts`` and ``Services.pushSender``: a push message to every
 player, or to those not seen for some days.
 
-``ledge.push.provider`` picks the sender as in the Java server:
-``recording`` (test; ``SENT`` holds what was sent), ``console`` (dev;
-printed) or ``cloud``. ``cloud`` -- Codename One's push service -- is not
-ported yet: it is recorded as unavailable and nothing is sent, as the Java
-server does when the provider is misconfigured.
-"""
-import sys
+The senders are the Java server's own -- the app kit's ``CloudPushSender``
+over the backend's ``CloudPush``, ``ConsolePushSender``,
+``RecordingPushSender`` and ``MisconfiguredPushSender`` -- imported under
+``java.``, and ``ledge.push.provider`` picks one by the same rules:
 
+- ``cloud``: the Codename One push service. It needs ``ledge.push.app``,
+  the app's push id, and ``ledge.push.key``, a server key with the push
+  scope; ``ledge.push.url`` replaces the service's address.
+- ``console``: prints each notification, on a development profile only.
+- ``recording``: keeps each notification for the tests to read
+  (``sender().all()``), on a development profile only.
+
+Unset, it is ``recording`` on the ``test`` profile, ``console`` on the other
+development profiles and ``cloud`` otherwise. A server whose push settings
+are missing still starts: it logs a configuration error at start-up and
+again for every notification it could not send.
+"""
+from java.com.codename1.appkit.server.push import (CloudPushSender, ConsolePushSender, MisconfiguredPushSender,
+                                                  RecordingPushSender)
+from java.com.codename1.backend.push import CloudPush, PushNotification, PushTarget
+from java.java.util import ArrayList
 from sqlalchemy import select
 
 from ledge import clock, config, ids
@@ -37,23 +50,53 @@ from ledge.web import Status
 PAGE = 500
 NEVER = (1 << 63) - 1
 
-SENT = []
+_sender = []
 
 
-def _send(targets, notification):
+def _missing(prefix, names_and_values):
+    out = []
+    for i in range(0, len(names_and_values) - 1, 2):
+        if not names_and_values[i + 1].strip():
+            out.append(prefix + names_and_values[i])
+    return ", ".join(out)
+
+
+def _choose():
     chosen = config.get("ledge.push.provider", "").strip()
     kind = chosen if chosen else ("recording" if config.profile() == "test"
                                   else "console" if config.is_development() else "cloud")
-    if kind.lower() in ("console", "recording") and config.is_development():
-        if kind.lower() == "console":
-            print("[push] %s to %d device(s)" % (notification, len(targets)))
-        else:
-            SENT.append((list(targets), dict(notification)))
-        return
-    sys.stderr.write("[config] ledge.push.provider=%s cannot send from the Python server\n" % kind)
+    if kind.lower() in ("console", "recording"):
+        if not config.is_development():
+            return MisconfiguredPushSender("ledge.push.provider=" + kind + " sends nothing and is refused on the '"
+                                           + config.profile() + "' profile; set it to cloud")
+        return ConsolePushSender() if kind.lower() == "console" else RecordingPushSender()
+    if kind.lower() != "cloud":
+        return MisconfiguredPushSender("ledge.push.provider is '" + kind
+                                       + "', which is none of cloud, console or recording")
+    app = config.get("ledge.push.app", "")
+    key = config.get("ledge.push.key", "")
+    url = config.get("ledge.push.url", "")
+    missing = _missing("ledge.push.", ["app", app, "key", key])
+    if missing:
+        return MisconfiguredPushSender("push provider 'cloud' is not configured; set " + missing)
+    try:
+        push = CloudPush(app.strip(), key.strip())
+        return CloudPushSender(push.withEndpoint(url.strip()) if url.strip() else push)
+    except Exception as err:
+        return MisconfiguredPushSender("push provider 'cloud' is misconfigured: " + str(err))
+
+
+def sender():
+    """The ``PushSender`` the settings pick, made once."""
+    if not _sender:
+        _sender.append(_choose())
+    return _sender[0]
 
 
 def send(s, request):
+    """Sends it and records it. ``targets`` in the answer counts players
+    with at least one device, not devices: that is the number an admin
+    means."""
     if request is None:
         raise Status(400, "Nothing to send")
     title = required(request.get("title"), 80, "the title")
@@ -61,7 +104,7 @@ def send(s, request):
     days = max(0, int(request.get("days") or 0))
     seen_before = NEVER if days == 0 else clock.now() - days * clock.DAY
     bid = ids.next_id()
-    targets = []
+    targets = ArrayList()
     reached = 0
     page = 0
     while True:
@@ -71,14 +114,20 @@ def send(s, request):
             mine = push_devices.targets_of(s, p.username)
             if mine:
                 reached += 1
-                targets.extend(mine)
+                for provider, token in mine:
+                    targets.add(PushTarget.of(provider, token))
         if len(batch) < PAGE:
             break
         page += 1
     created = clock.wall()
     s.add(Broadcast(id=bid, title=title, body=body_text, days=days, targets=reached, created_at=created))
-    if targets:
-        _send(targets, {"id": bid, "title": title, "body": body_text, "collapseKey": "broadcast",
-                        "ttlSeconds": 86400, "broadcast": bid, "screen": "daily"})
+    # The push goes last: it cannot be rolled back, so everything that can
+    # fail is written first. The caller audits before calling this.
+    s.flush()
+    if not targets.isEmpty():
+        sender().send(targets, PushNotification.builder().id(bid).title(title).body(body_text)
+                      .collapseKey("broadcast").ttlSeconds(24 * 60 * 60).data("broadcast", bid)
+                      # The app opens today's sheet from it (Notifications).
+                      .data("screen", "daily").build(), None)
     # BroadcastDto(id, title, body, days, targets, createdAt)
     return {"id": bid, "title": title, "body": body_text, "days": days, "targets": reached, "createdAt": created}

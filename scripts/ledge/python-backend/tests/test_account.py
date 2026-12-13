@@ -93,7 +93,8 @@ def test_the_app_signs_in_with_a_password_and_pkce(client):
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     r = client.get("/oauth2/authorize", query_string={
         "response_type": "code", "client_id": "ledge-app", "redirect_uri": "http://127.0.0.1/callback",
-        "scope": "openid profile", "state": "st1", "code_challenge": challenge, "code_challenge_method": "S256"},
+        "scope": "openid profile", "state": "st1", "code_challenge": challenge, "code_challenge_method": "S256",
+        "nonce": "n-0S6_WzA2Mj"},
         headers={"Cookie": cookie.split(";")[0]})
     assert r.status_code == 302
     where = urlparse(r.headers["Location"])
@@ -108,10 +109,61 @@ def test_the_app_signs_in_with_a_password_and_pkce(client):
     assert client.post("/oauth2/token", data=form).status_code == 400
     me = client.get("/api/me", headers={"Authorization": "Bearer " + tokens["access_token"]})
     assert json.loads(me.get_data(as_text=True))["username"] == "player@ledge.example"
+    _signed_as_the_java_server_signs(client, tokens)
+    info = client.get("/userinfo", headers={"Authorization": "Bearer " + tokens["access_token"]})
+    assert json.loads(info.get_data(as_text=True)) == {"preferred_username": "player@ledge.example",
+                                                       "sub": "player@ledge.example"}
     refreshed = client.post("/oauth2/token", data={"grant_type": "refresh_token", "client_id": "ledge-app",
                                                    "refresh_token": tokens["refresh_token"]})
     assert refreshed.status_code == 200
-    assert client.post("/oauth2/revoke", data={"token": tokens["refresh_token"]}).status_code == 200
+    second = json.loads(refreshed.get_data(as_text=True))
+    # A refresh token is replaced each time it is used, and the ID token
+    # still says how and when the user signed in.
+    assert second["refresh_token"] != tokens["refresh_token"]
+    assert _claims(second["id_token"])["nonce"] == "n-0S6_WzA2Mj"
+    # Using the replaced one again ends the grant: the new one stops too.
     assert client.post("/oauth2/token", data={"grant_type": "refresh_token", "client_id": "ledge-app",
                                               "refresh_token": tokens["refresh_token"]}).status_code == 400
+    assert client.post("/oauth2/token", data={"grant_type": "refresh_token", "client_id": "ledge-app",
+                                              "refresh_token": second["refresh_token"]}).status_code == 400
     assert client.post("/logout").status_code == 204
+
+
+def _part(token, index):
+    text = token.split(".")[index]
+    return json.loads(base64.urlsafe_b64decode(text + "=" * (-len(text) % 4)))
+
+
+def _claims(token):
+    return _part(token, 1)
+
+
+def _signed_as_the_java_server_signs(client, tokens):
+    """RS256 under a key the JWKS publishes, the Java server's claims, and a
+    signature the backend's own decoder accepts from the published keys."""
+    jwks = json.loads(client.get("/oauth2/jwks").get_data(as_text=True))
+    assert [k["kty"] for k in jwks["keys"]] == ["RSA"]
+    assert "d" not in jwks["keys"][0], "only the public half is published"
+    kid = jwks["keys"][0]["kid"]
+    access = tokens["access_token"]
+    assert _part(access, 0) == {"alg": "RS256", "kid": kid, "typ": "at+jwt"}
+    c = _claims(access)
+    assert sorted(c) == ["aud", "client_id", "exp", "iat", "iss", "jti", "nbf", "scope", "sub"]
+    assert c["aud"] in (["urn:ledge:api"], "urn:ledge:api") and c["client_id"] == "ledge-app"
+    assert c["iss"] == "http://localhost" and c["scope"] == "openid profile" and c["exp"] - c["iat"] == 300
+    id_token = tokens["id_token"]
+    assert _part(id_token, 0) == {"alg": "RS256", "kid": kid, "typ": "JWT"}
+    i = _claims(id_token)
+    assert i["aud"] in (["ledge-app"], "ledge-app") and i["azp"] == "ledge-app"
+    assert i["sub"] == "player@ledge.example" and i["preferred_username"] == "player@ledge.example"
+    assert i["nonce"] == "n-0S6_WzA2Mj" and i["amr"] == ["pwd"] and i["sid"] and i["auth_time"] <= i["iat"]
+    digest = hashlib.sha256(access.encode()).digest()
+    assert i["at_hash"] == base64.urlsafe_b64encode(digest[:16]).decode().rstrip("=")
+    assert i["exp"] - i["iat"] == 1800
+    from java.com.codename1.backend.security.crypto import JwkSet
+    from java.com.codename1.backend.security.oauth2.jwt import DefaultJwtDecoder
+    decoder = DefaultJwtDecoder.withJwkSource(JwkSet.parse(json.dumps(jwks))).build()
+    assert str(decoder.decode(access).getSubject()) == "player@ledge.example"
+    meta = json.loads(client.get("/.well-known/openid-configuration").get_data(as_text=True))
+    assert meta["jwks_uri"] == "http://localhost/oauth2/jwks"
+    assert meta["id_token_signing_alg_values_supported"] == ["RS256"]

@@ -52,7 +52,11 @@ def _classpath():
         return given.split(os.pathsep)
     m2 = os.environ.get("M2_REPO", os.path.expanduser("~/.m2/repository"))
     return [os.path.join(LEDGE, "shared", "target", "ledge-shared-1.0-SNAPSHOT.jar"),
-            javabridge.maven_jar(m2, "com.codenameone", "codenameone-core", "8.0-SNAPSHOT")]
+            javabridge.maven_jar(m2, "com.codenameone", "codenameone-core", "8.0-SNAPSHOT"),
+            # The backend's JWT signing and push client, and the app kit's
+            # push senders: what the Java server signs and sends with.
+            javabridge.maven_jar(m2, "com.codenameone", "codenameone-backend", "8.0-SNAPSHOT"),
+            javabridge.maven_jar(m2, "com.codenameone", "cn1-app-kit-backend", "8.0-SNAPSHOT")]
 
 
 javabridge.install(_classpath())

@@ -19,6 +19,7 @@
 import api
 from ledge import clock, db, levels
 from ledge.admin import flags
+from ledge.push import broadcasts
 
 ADMIN = "admin@ledge.example"
 
@@ -99,6 +100,15 @@ def test_a_broadcast_is_audited_and_counts_its_audience(client):
                            {"title": "New scarf", "body": "Gold is in the shop", "days": 0}))
     assert sent["targets"] >= 1
     assert _audited(client, "", "BROADCAST")
+    # Handed to the push sender the Java server sends with (the recording
+    # one on the test profile), as Broadcasts builds it.
+    mine = list(broadcasts.sender().sentTo("device-token-for-listener-0001"))
+    assert len(mine) == 1 and str(mine[0].provider()) == "fcm"
+    message = mine[0].message()
+    assert str(message.get("title")) == "New scarf" and str(message.get("body")) == "Gold is in the shop"
+    assert str(message.get("collapseKey")) == "broadcast" and int(message.get("ttl")) == 86400
+    assert str(message.get("data").get("broadcast")) == sent["id"]
+    assert str(message.get("data").get("screen")) == "daily"
 
 
 def test_deaths_land_on_the_map(client):

@@ -182,6 +182,10 @@ class SignIn(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     username: Mapped[str] = mapped_column(String(190))
     expires_at: Mapped[int] = mapped_column(BigInteger, default=0)
+    # When the password was checked, in seconds (an ID token's auth_time),
+    # and the session's id as the ID tokens it leads to name it (sid).
+    auth_time: Mapped[int] = mapped_column(BigInteger, default=0)
+    sid: Mapped[str] = mapped_column(String(64), default="")
 
 
 class AuthCode(Base):
@@ -193,12 +197,23 @@ class AuthCode(Base):
     scope: Mapped[str] = mapped_column(String(255), default="")
     challenge: Mapped[str] = mapped_column(String(128))
     expires_at: Mapped[int] = mapped_column(BigInteger, default=0)
+    grant: Mapped[str] = mapped_column(String(64), default="")
+    nonce: Mapped[str] = mapped_column(String(255), nullable=True)
+    auth_time: Mapped[int] = mapped_column(BigInteger, default=0)
+    sid: Mapped[str] = mapped_column(String(64), default="")
 
 
 class RefreshToken(Base):
-    """A refresh token, keyed by its digest."""
+    """A refresh token, keyed by its digest, and the grant it belongs to.
+    It is replaced every time it is used; a replaced one is kept, marked,
+    so that presenting it again is recognised -- and revokes the grant."""
     __tablename__ = "refresh_token"
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     username: Mapped[str] = mapped_column(String(190))
     scope: Mapped[str] = mapped_column(String(255), default="")
     expires_at: Mapped[int] = mapped_column(BigInteger, default=0)
+    grant: Mapped[str] = mapped_column(String(64), default="", index=True)
+    replaced: Mapped[int] = mapped_column(Integer, default=0)
+    nonce: Mapped[str] = mapped_column(String(255), nullable=True)
+    auth_time: Mapped[int] = mapped_column(BigInteger, default=0)
+    sid: Mapped[str] = mapped_column(String(64), default="")

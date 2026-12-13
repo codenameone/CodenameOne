@@ -56,7 +56,8 @@ if [ "$PYSERVER" = 1 ]; then
     "$MVN" -B -q -f "$HERE/pom.xml" -Dcodename1.platform=backend -pl shared -am install -DskipTests
     REPO="$("$MVN" -B -q -f "$HERE/pom.xml" help:evaluate -Dexpression=settings.localRepository -DforceStdout)"
     # build.sh runs the transpiler on JDK 17 and the native build on JDK 8.
-    CN1_PY_EXTRA_JARS="$HERE/shared/target/ledge-shared-1.0-SNAPSHOT.jar" \
+    # The shared rules, and the app kit's push senders the server sends with.
+    CN1_PY_EXTRA_JARS="$HERE/shared/target/ledge-shared-1.0-SNAPSHOT.jar:$REPO/com/codenameone/cn1-app-kit-backend/8.0-SNAPSHOT/cn1-app-kit-backend-8.0-SNAPSHOT.jar" \
       JAVA17_HOME="${JAVA17_HOME:-$JAVA_HOME}" JAVA_HOME="${JDK_8_HOME:-$JAVA_HOME}" \
       "$ROOT/scripts/python-backend/build.sh" "$HERE/python-backend" "$PYBIN" "$REPO"
   fi
