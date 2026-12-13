@@ -676,25 +676,28 @@ Recolors the diagram with a preset palette. It asks for Blue, Colorful, Green, O
 Discards your formatting changes to the diagram and returns it to the default look of its layout.
 
 ## chart.type
-Redraws a chart as another kind, keeping its data. In a document it offers Column, Bar, Line or Pie and works on the chart in the paragraph at the caret, or the first chart in the document. In a spreadsheet it offers every kind the sheet draws (Column, Bar, Line, Pie, Scatter, Area, Bubble, Radar, Histogram and Combo) and works on the selected chart. It is unavailable when there is no chart to change.
+Redraws a chart as another kind, keeping its data. In a document it offers Column, Bar, Line, Pie, Area, Doughnut, Scatter, Radar or Combo and works on the chart in the paragraph at the caret, or the first chart in the document. In a spreadsheet it offers every kind the sheet draws (Column, Bar, Line, Pie, Scatter, Area, Bubble, Radar, Histogram and Combo) and works on the selected chart. On a slide it offers Column, Bar, Line, Area, Pie, Doughnut or Combo and works on the selected chart, keeping its 3D view, axis scale, point colors and name. It is unavailable when there is no chart to change.
 
 ## chart.editData
 Replaces the data of the chart in the document (the one at the caret, else the first). It asks with the current data filled in, rows separated by semicolons and cells by commas, the first row naming the series. It needs the series row and at least one row of values.
 
 ## chart.title
-Sets the heading shown above a chart: in a document the one at the caret, else the first; in a spreadsheet the selected chart. It asks for the title, filled in with the current one; leave it empty for no title.
+Sets the heading shown above a chart: in a document the chart at the caret, else the first; in a spreadsheet or a slide the selected chart. It asks for the title, filled in with the current one; leave it empty for no title.
 
 ## chart.legend
-Turns the key that names each series of a chart (in a document the one at the caret, else the first; in a spreadsheet the selected chart) on when it is off and off when it is on. Given the argument on or off, it sets that instead. A spreadsheet saved as XLSX keeps the choice.
+Turns the key that names each series of a chart (in a document the chart at the caret, else the first; in a spreadsheet or a slide the selected chart) on when it is off and off when it is on. Given the argument on or off, it sets that instead. A spreadsheet saved as XLSX keeps the choice.
 
 ## chart.dataLabels
-Turns the value printed on each bar, point or slice of a chart (in a document the one at the caret, else the first; in a spreadsheet the selected chart) on when it is off and off when it is on. Given the argument on or off, it sets that instead.
+Turns the value printed on each bar, point or slice of a chart (in a document the chart at the caret, else the first; in a spreadsheet or a slide the selected chart) on when it is off and off when it is on. Given the argument on or off, it sets that instead.
 
 ## chart.grouping
-Sets how the series of the selected spreadsheet chart sit together: Side by side, Stacked, or Stacked to 100%. Only column, bar, line and area charts stack; other kinds keep the choice and draw as before. Given one of those names as the argument, it sets it directly. Tap a chart first.
+Sets how the series of a chart (in a document the chart at the caret, else the first; in a spreadsheet or a slide the selected chart) sit together: Side by side, Stacked, or Stacked to 100%. Only column, bar, line and area charts stack; other kinds keep the choice and draw as before. Given one of those names as the argument, it sets it directly.
 
 ## chart.trendline
-Draws a trendline through each series of the selected spreadsheet chart: None, Linear, Exponential or Moving average (a moving average keeps the chart's period, two values unless the file set another). Given one of those names as the argument, it sets it directly. Tap a chart first.
+Draws a trendline through each series of a chart (in a document the chart at the caret, else the first; in a spreadsheet or a slide the selected chart): None, Linear, Exponential or Moving average (a moving average keeps the chart's period, two values unless the file set another). A stacked chart draws none, as Office does. Given one of those names as the argument, it sets it directly.
+
+## chart.secondaryAxis
+Plots the line series of a combo chart (in a document the chart at the caret, else the first; in a spreadsheet or a slide the selected chart) against a second value axis on the right, so series of very different sizes can share the chart; on other kinds it is kept and draws nothing. Without an argument it turns the axis on when it is off and off when it is on; given on or off, it sets that instead.
 
 ## draw.select
 Returns to normal pointer mode, so tapping selects and moves things rather than drawing ink.

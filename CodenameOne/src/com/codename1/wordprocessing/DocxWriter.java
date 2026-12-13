@@ -3381,6 +3381,12 @@ final class DocxWriter {
             smartArt(b, p, s.graphic);
             return;
         }
+        // A Word chart is a c:chart reference inside wp:inline / wp:anchor and nothing else:
+        // neither drawing element takes a rotation, the chart's graphicData has no a:xfrm to
+        // carry one, and Word offers no rotation for a chart. Nor has a chart part a place for
+        // shape text. So a rotated chart, or one with text, stays the drawn group below (its
+        // first shape carries the editable chart, which this reader takes back): dropping the
+        // rotation or the text to get a chart part would lose what the user made.
         if (s.graphic != null && s.graphic.isChart() && s.rotation == 0
                 && (s.text == null || s.text.length() == 0) && chart(b, p, s.graphic)) {
             return;

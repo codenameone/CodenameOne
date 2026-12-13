@@ -113,3 +113,10 @@ comment.reply	yes
 comment.resolve	yes
 comment.delete	yes
 view.comments	yes
+chart.type	yes
+chart.grouping	yes
+chart.trendline	yes
+chart.dataLabels	yes
+chart.legend	yes
+chart.secondaryAxis	yes
+chart.title	yes

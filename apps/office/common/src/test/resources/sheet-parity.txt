@@ -160,3 +160,4 @@ comment.reply	yes
 comment.resolve	yes
 comment.delete	yes
 view.comments	yes
+chart.secondaryAxis	yes
