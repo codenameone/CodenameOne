@@ -1091,8 +1091,8 @@ final class FormulaParser {
         if (scope == null) {
             return false;
         }
-        for (int i = 0; i < scope.size(); i++) {
-            if (scope.get(i).equalsIgnoreCase(name)) {
+        for (String s : scope) {
+            if (s.equalsIgnoreCase(name)) {
                 return true;
             }
         }
