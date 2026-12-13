@@ -315,6 +315,10 @@ final class GraphicsPdfDevice implements PdfDevice {
     // the smallest size a platform font is derived at; smaller text is scaled
     private static final float MIN_DERIVED = 12;
 
+    // how far a substituted glyph is stretched or narrowed to its advance
+    private static final double MIN_STRETCH = 0.75;
+    private static final double MAX_STRETCH = 1.35;
+
     // A sample of ordinary text, measured in both fonts.
     private static final String FIT_SAMPLE = "The quick brown fox jumps over the lazy dog 0123456789";
 
@@ -330,16 +334,21 @@ final class GraphicsPdfDevice implements PdfDevice {
         int key = (serif ? 4 : 0) | (bold ? 2 : 0) | (italic ? 1 : 0);
         float k = fit[key];
         if (k == 0) {
-            PdfFont pdf = serif
-                    ? bold ? italic ? PdfFont.TIMES_BOLD_ITALIC : PdfFont.TIMES_BOLD
-                            : italic ? PdfFont.TIMES_ITALIC : PdfFont.TIMES_ROMAN
-                    : bold ? italic ? PdfFont.HELVETICA_BOLD_OBLIQUE : PdfFont.HELVETICA_BOLD
-                            : italic ? PdfFont.HELVETICA_OBLIQUE : PdfFont.HELVETICA;
+            PdfFont pdf = standard(serif, bold, italic);
             int w = base.derive(100, style).stringWidth(FIT_SAMPLE);
             k = w > 0 ? pdf.getStringWidth(FIT_SAMPLE, 100) / w : 1;
             fit[key] = k;
         }
         return k;
+    }
+
+    // the standard PDF font a glyph without outlines stands for
+    private static PdfFont standard(boolean serif, boolean bold, boolean italic) {
+        return serif
+                ? bold ? italic ? PdfFont.TIMES_BOLD_ITALIC : PdfFont.TIMES_BOLD
+                        : italic ? PdfFont.TIMES_ITALIC : PdfFont.TIMES_ROMAN
+                : bold ? italic ? PdfFont.HELVETICA_BOLD_OBLIQUE : PdfFont.HELVETICA_BOLD
+                        : italic ? PdfFont.HELVETICA_OBLIQUE : PdfFont.HELVETICA;
     }
 
     @Override
@@ -355,6 +364,10 @@ final class GraphicsPdfDevice implements PdfDevice {
         float px = (float) sy;
         // the em is drawn this many times the derived font's own size
         double shrink = 1;
+        // how far, in pixels along the baseline, the text is moved into its advance
+        double center = 0;
+        // how much wider than the derived font the glyphs are drawn
+        double stretch = 1;
         if (Font.isNativeFontSchemeSupported() && family != 2) {
             String name = bold ? (italic ? "native:ItalicBold" : "native:MainBold")
                     : italic ? "native:ItalicRegular" : "native:MainRegular";
@@ -369,6 +382,19 @@ final class GraphicsPdfDevice implements PdfDevice {
             } else {
                 f = base.derive(want, style);
             }
+            // The fit matches the face's average width, not each glyph's:
+            // a Times Q is far wider than a sans Q, and drawn at the left of
+            // its advance it left a gap after it ("Q uarterly") while a
+            // narrow advance crowded its glyph into the next. As a reader
+            // substituting a font does, each glyph is stretched to the
+            // advance the PDF gave it -- within limits, so no letter is
+            // distorted out of shape -- and centred in what is left.
+            double advance = standard(family == 1, bold, italic).getStringWidth(text, px);
+            double drawn = f.stringWidth(text) * shrink;
+            if (transforms && drawn > 0 && advance > 0) {
+                stretch = Math.max(MIN_STRETCH, Math.min(MAX_STRETCH, advance / drawn));
+            }
+            center = (advance - drawn * stretch) / 2;
         } else {
             f = Font.createSystemFont(face, style, Font.SIZE_MEDIUM);
         }
@@ -376,14 +402,16 @@ final class GraphicsPdfDevice implements PdfDevice {
         g.setFont(f);
         int ascent = f.getAscent();
         boolean axis = m[1] == 0 && m[2] == 0 && m[0] > 0 && m[3] < 0;
-        if (!transforms || axis && shrink == 1) {
-            g.drawString(text, (int) Math.round(m[4]), (int) Math.round(m[5]) - ascent);
+        double ox = m[4] + center * m[0] / sx;
+        double oy = m[5] + center * m[1] / sx;
+        if (!transforms || axis && shrink == 1 && stretch == 1) {
+            g.drawString(text, (int) Math.round(ox), (int) Math.round(oy) - ascent);
         } else {
             Transform old = g.getTransform();
             Transform t = old.copy();
             // m maps a 1-unit em, y up; draw the font at its pixel size, y down.
-            t.concatenate(Transform.makeAffine(m[0] / sx * shrink, m[1] / sx * shrink,
-                    -m[2] / sy * shrink, -m[3] / sy * shrink, m[4], m[5]));
+            t.concatenate(Transform.makeAffine(m[0] / sx * shrink * stretch, m[1] / sx * shrink * stretch,
+                    -m[2] / sy * shrink, -m[3] / sy * shrink, ox, oy));
             g.setTransform(t);
             g.drawString(text, 0, -ascent);
             g.setTransform(old);

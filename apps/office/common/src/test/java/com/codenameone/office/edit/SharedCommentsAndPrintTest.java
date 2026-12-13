@@ -223,6 +223,9 @@ public class SharedCommentsAndPrintTest {
             });
             byte[] pdf = PrintDialog.finish(PrintJobs.of(ed, "").pdf(s), s);
             assertTrue(pdf.length > 100, NAMES[k]);
+            // the preview is redrawn after the first layout and laid out later: wait for both
+            Display.getInstance().callSeriallyAndWait(() -> { });
+            Display.getInstance().callSeriallyAndWait(pf::revalidate);
             shot(pf, "prt-" + NAMES[k]);
             previewPageFitsAndShows(pf, NAMES[k]);
         }

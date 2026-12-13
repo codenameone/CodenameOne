@@ -451,14 +451,18 @@ public class DeckInspectorTest {
         int x = grip.getAbsoluteX() + grip.getWidth() / 2;
         int y = grip.getAbsoluteY() + grip.getHeight() / 2;
         int ty = target.getAbsoluteY() + target.getHeight() / 3;
-        form.pointerPressed(x, y);
+        // pointer events go through the EDT, as a port delivers them: sent from the test
+        // thread, the drop's layout raced the EDT's paint of the same list and threw
+        Display.getInstance().callSeriallyAndWait(() -> form.pointerPressed(x, y));
         settle();
         int steps = 12;
         for (int i = 1; i <= steps; i++) {
-            form.pointerDragged(x + (i % 2), y + (ty - y) * i / steps);
+            final int px = x + (i % 2);
+            final int py = y + (ty - y) * i / steps;
+            Display.getInstance().callSeriallyAndWait(() -> form.pointerDragged(px, py));
             settle();
         }
-        form.pointerReleased(x, ty);
+        Display.getInstance().callSeriallyAndWait(() -> form.pointerReleased(x, ty));
         settle();
         assertEquals(b.id, ed.getModel().getSlide(0).builds.get(0).elementId,
                 "a real drag of the second build's grip onto the first row moves it first");
