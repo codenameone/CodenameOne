@@ -761,12 +761,13 @@ public final class SheetSync implements PartSync {
     }
 
     // a chart's kind and options as one number: the kind in the low four bits, then the
-    // grouping, the trendline, its period and the data labels. A chart of the first five
+    // grouping, the trendline, its period, the data labels and a hidden legend (a set bit,
+    // so a replica that predates the option reads every chart with its legend). A chart of the first five
     // kinds with no options is its kind alone, as replicas before the options wrote it.
     private static int packType(SheetChart c) {
         int period = c.getTrendline() == SheetChart.TREND_NONE ? 0 : c.getTrendPeriod();
         return c.getType() | c.getGrouping() << 4 | c.getTrendline() << 6 | period << 8
-                | (c.isDataLabels() ? 0x10000 : 0);
+                | (c.isDataLabels() ? 0x10000 : 0) | (c.isLegend() ? 0 : 0x20000);
     }
 
     private static SheetChart decodeChart(String line, List<String> rs, List<String> cs) {
@@ -804,7 +805,8 @@ public final class SheetSync implements PartSync {
             String title = line.substring(at);
             return new SheetChart(type, fr, fc, lr, lc).withPlace(ar, ac, rows, cols)
                     .withTitle(title.length() == 0 ? null : title).withGrouping(grouping)
-                    .withTrendline(trend, Math.max(2, period)).withDataLabels((packed & 0x10000) != 0);
+                    .withTrendline(trend, Math.max(2, period)).withDataLabels((packed & 0x10000) != 0)
+                    .withLegend((packed & 0x20000) == 0);
         } catch (NumberFormatException e) {
             return null;
         }

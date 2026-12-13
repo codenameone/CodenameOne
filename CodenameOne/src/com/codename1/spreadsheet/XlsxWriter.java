@@ -2374,8 +2374,11 @@ final class XlsxWriter {
                     break;
             }
         }
-        x.raw("</c:plotArea><c:legend><c:legendPos val=\"r\"/><c:overlay val=\"0\"/></c:legend>")
-                .raw("<c:plotVisOnly val=\"1\"/></c:chart>");
+        x.raw("</c:plotArea>");
+        if (chart.isLegend()) {
+            x.raw("<c:legend><c:legendPos val=\"r\"/><c:overlay val=\"0\"/></c:legend>");
+        }
+        x.raw("<c:plotVisOnly val=\"1\"/></c:chart>");
         if (type == SheetChart.HISTOGRAM) {
             x.raw("<c:extLst><c:ext uri=\"").raw(HISTOGRAM_EXT).raw("\"/></c:extLst>");
         }

@@ -435,7 +435,7 @@ public class SheetSyncFuzzTest {
         // a kind past the first five, with every option, reaches the other replica whole
         a.addChart(new com.codename1.spreadsheet.SheetChart(com.codename1.spreadsheet.SheetChart.AREA, 1, 0, 3, 0)
                 .withGrouping(com.codename1.spreadsheet.SheetChart.PERCENT_STACKED)
-                .withTrendline(com.codename1.spreadsheet.SheetChart.TREND_MOVING_AVERAGE, 3).withDataLabels(true));
+                .withTrendline(com.codename1.spreadsheet.SheetChart.TREND_MOVING_AVERAGE, 3).withDataLabels(true).withLegend(false));
         b.insertRows(0, 2);
         round(rs);
         assertEquals(dump(a), dump(b));

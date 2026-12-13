@@ -69,6 +69,7 @@ class SheetChartKindsTest {
         list.add(new SheetChart(SheetChart.COLUMN, 0, 0, 5, 1).withTrendline(SheetChart.TREND_MOVING_AVERAGE, 3)
                 .withDataLabels(true));
         list.add(new SheetChart(SheetChart.PIE, 0, 0, 5, 1).withDataLabels(true));
+        list.add(new SheetChart(SheetChart.BAR, 0, 0, 5, 1).withLegend(false));
         return list;
     }
 

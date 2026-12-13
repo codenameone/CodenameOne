@@ -2541,6 +2541,8 @@ final class XlsxReader {
         int trendline;
         int trendPeriod = 2;
         boolean labels;
+        // a chart with no c:legend element shows none
+        boolean legend;
     }
 
     /// The directory of a part, with its slash.
@@ -2851,7 +2853,7 @@ final class XlsxReader {
                 SheetChart c = new SheetChart(part.type, b[0], b[1], b[2], b[3]).withTitle(part.title)
                         .withPlace(a[0], a[1], Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1]))
                         .withGrouping(part.grouping).withTrendline(part.trendline, part.trendPeriod)
-                        .withDataLabels(part.labels);
+                        .withDataLabels(part.labels).withLegend(part.legend);
                 String[] k = kinds == null || i >= kinds.size() ? null : kinds.get(i);
                 if (k != null) {
                     c.xlsxAnchorKind = k[0];
@@ -3271,6 +3273,8 @@ final class XlsxReader {
             } else if ("period".equals(tag)) {
                 int n = cellIndex(x.attr("val") == null ? "" : x.attr("val"), 255);
                 part.trendPeriod = n >= 2 ? n : part.trendPeriod;
+            } else if ("legend".equals(tag)) {
+                part.legend = true;
             } else if ("showVal".equals(tag)) {
                 String v = x.attr("val");
                 part.labels |= v == null || "1".equals(v) || "true".equals(v);

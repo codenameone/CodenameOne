@@ -76,6 +76,7 @@ public final class SheetChart {
     private int trendline;
     private int trendPeriod = 2;
     private boolean dataLabels;
+    private boolean legend = true;
 
     private final int type;
     private final String title;
@@ -312,6 +313,7 @@ public final class SheetChart {
         c.trendline = trendline;
         c.trendPeriod = trendPeriod;
         c.dataLabels = dataLabels;
+        c.legend = legend;
         return c;
     }
 
@@ -410,6 +412,31 @@ public final class SheetChart {
         return c;
     }
 
+    /// Whether the chart shows a legend naming its series.
+    ///
+    /// #### Returns
+    ///
+    /// true when the legend shows; a new chart has one
+    public boolean isLegend() {
+        return legend;
+    }
+
+    /// This chart with its legend shown or hidden.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shown`: true to show the legend
+    ///
+    /// #### Returns
+    ///
+    /// the changed copy
+    public SheetChart withLegend(boolean shown) {
+        SheetChart c = options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn, row, column,
+                rows, columns));
+        c.legend = shown;
+        return c;
+    }
+
     /// This chart after rows or columns were inserted (a positive `delta`) or removed (a
     /// negative one) at `at`; null when the whole of its data was removed.
     SheetChart shifted(boolean byRows, int at, int delta) {
@@ -447,7 +474,7 @@ public final class SheetChart {
         return type == c.type && firstRow == c.firstRow && firstColumn == c.firstColumn && lastRow == c.lastRow
                 && lastColumn == c.lastColumn && row == c.row && column == c.column && rows == c.rows
                 && columns == c.columns && grouping == c.grouping && trendline == c.trendline
-                && trendPeriod == c.trendPeriod && dataLabels == c.dataLabels
+                && trendPeriod == c.trendPeriod && dataLabels == c.dataLabels && legend == c.legend
                 && (title == null ? c.title == null : title.equals(c.title));
     }
 
@@ -464,7 +491,7 @@ public final class SheetChart {
         h = h * 31 + columns;
         h = h * 31 + grouping;
         h = h * 31 + trendline * 256 + trendPeriod;
-        h = h * 31 + (dataLabels ? 1 : 0);
+        h = h * 31 + (dataLabels ? 1 : 0) + (legend ? 2 : 0);
         return h * 31 + (title == null ? 0 : title.hashCode());
     }
 

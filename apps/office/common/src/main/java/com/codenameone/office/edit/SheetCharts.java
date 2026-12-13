@@ -153,7 +153,8 @@ public final class SheetCharts {
         final SheetChart chart = all.get(index);
         String[] labels = {"Title...", "Bigger", "Smaller", "Move right", "Move down", "Remove chart",
             "Side by side", "Stacked", "Stacked to 100%", "No trendline", "Linear trendline",
-            "Exponential trendline", "Moving average trendline", chart.isDataLabels() ? "Hide values" : "Show values"};
+            "Exponential trendline", "Moving average trendline", chart.isDataLabels() ? "Hide values" : "Show values",
+            chart.isLegend() ? "Hide legend" : "Show legend"};
         Runnable[] actions = new Runnable[labels.length];
         int[] groupings = {SheetChart.STANDARD, SheetChart.STACKED, SheetChart.PERCENT_STACKED};
         for (int i = 0; i < 3; i++) {
@@ -167,6 +168,7 @@ public final class SheetCharts {
             actions[9 + i] = () -> replace(index, chart.withTrendline(t, chart.getTrendPeriod()));
         }
         actions[13] = () -> replace(index, chart.withDataLabels(!chart.isDataLabels()));
+        actions[14] = () -> replace(index, chart.withLegend(!chart.isLegend()));
         actions[0] = () -> {
             String t = Ask.value("Chart title", "Title", chart.getTitle() == null ? "" : chart.getTitle());
             if (t != null) {
@@ -353,7 +355,8 @@ public final class SheetCharts {
                 .setTitle(chart.getTitle())
                 .setGrouping(chart.getGrouping())
                 .setTrendline(chart.getTrendline(), chart.getTrendPeriod())
-                .setDataLabels(chart.isDataLabels());
+                .setDataLabels(chart.isDataLabels())
+                .setLegend(chart.isLegend());
     }
 
     // the shared kind of each SheetChart type, indexed by the type
