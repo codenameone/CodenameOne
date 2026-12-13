@@ -1759,7 +1759,72 @@ PopUpChevron {
     margin: 0;
 }
 
+/* The shared comments pane (ui/CommentsPane): the same cards in Docs, Sheets, Slides and Draw. */
+CommentCard {
+    color: #1a1d23;
+    background-color: #ffffff;
+    border: 1px solid #dde1e7;
+    border-radius: 1.5mm;
+    padding: 1.5mm;
+    margin: 1mm 1.5mm 1mm 1.5mm;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+}
+CommentCardResolved {
+    color: #5f6673;
+    background-color: #f4f5f7;
+    border: 1px solid #e6e8ec;
+    border-radius: 1.5mm;
+    padding: 1.5mm;
+    margin: 1mm 1.5mm 1mm 1.5mm;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+}
+CommentAnchor {
+    color: #3b63d1;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 6.8pt;
+    padding: 0.6mm 1.2mm 0.6mm 0;
+    margin: 0;
+}
+CommentText {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+    padding: 0.4mm 0 0.6mm 0;
+    margin: 0;
+}
+CommentAction {
+    color: #3b63d1;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    padding: 0.6mm 1.2mm 0.6mm 0;
+    margin: 0;
+}
+
 @media (prefers-color-scheme: dark) {
+    CommentCard {
+        color: #e6e8ec;
+        background-color: #24272e;
+        border: 1px solid #353a44;
+    }
+    CommentCardResolved {
+        color: #9aa1ad;
+        background-color: #1c1f25;
+        border: 1px solid #2c3038;
+    }
+    CommentAnchor {
+        color: #8aa8ff;
+    }
+    CommentText {
+        color: #e6e8ec;
+    }
+    CommentAction {
+        color: #8aa8ff;
+    }
     InspectorLabel {
         color: #b4bac5;
     }

@@ -124,6 +124,21 @@ final class NativeSlidesFormat {
             BlockXml.write(x, s.notes);
             x.raw("</notes>");
         }
+        // review comments, threads by parent, the same fields PPTX keeps
+        for (SlideComment c : s.getComments()) {
+            x.raw("<comment").attr("id", c.id).attr("author", c.author).attr("date", c.date)
+                    .attr("text", c.text).attr("x", String.valueOf(c.x)).attr("y", String.valueOf(c.y));
+            if (c.parentId != null) {
+                x.attr("parent", c.parentId);
+            }
+            if (c.elementId != null) {
+                x.attr("element", c.elementId);
+            }
+            if (c.resolved) {
+                x.attr("resolved", "true");
+            }
+            x.raw("/>");
+        }
         x.raw("</slide>");
     }
 
@@ -479,6 +494,7 @@ final class NativeSlidesFormat {
         List<SlideElement> elements = new ArrayList<SlideElement>();
         List<Build> builds = new ArrayList<Build>();
         List<Block> notes = new ArrayList<Block>();
+        List<SlideComment> comments = new ArrayList<SlideComment>();
         Set<String> blockIds = new HashSet<String>();
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
@@ -504,6 +520,11 @@ final class NativeSlidesFormat {
                 x.skipElement();
             } else if ("notes".equals(n)) {
                 readBlocks(x, notes, blockIds);
+            } else if ("comment".equals(n)) {
+                comments.add(new SlideComment(x.attr("id"), x.attr("parent"), x.attr("author"), x.attr("date"),
+                        x.attr("text"), x.attr("element"), number(x.attr("x")), number(x.attr("y")),
+                        x.boolAttr("resolved")));
+                x.skipElement();
             } else {
                 SlideElement e = readElement(x, ids, blockIds, 0);
                 if (e != null) {
@@ -511,7 +532,23 @@ final class NativeSlidesFormat {
                 }
             }
         }
-        return new Slide(id, layout, bg, elements, notes, tr, builds, hidden);
+        Slide slide = new Slide(id, layout, bg, elements, notes, tr, builds, hidden);
+        if (!comments.isEmpty()) {
+            slide.setComments(comments);
+        }
+        return slide;
+    }
+
+    // a number attribute, 0 when absent or unreadable
+    private static double number(String v) {
+        if (v == null || v.length() == 0) {
+            return 0;
+        }
+        try {
+            return Double.parseDouble(v);
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
     }
 
     private static void readBlocks(XmlScanner x, List<Block> out, Set<String> blockIds)

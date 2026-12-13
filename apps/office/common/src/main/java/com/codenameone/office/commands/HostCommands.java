@@ -159,15 +159,12 @@ public final class HostCommands {
                     .enabledWhen(() -> OrgPolicy.exportRefusal(null) == null, "Your organization does not allow exporting")
                     .hide().keywords("export save as " + ext));
         }
-        boolean pdf = false;
-        for (String[] fmt : Imports.exportFormats(kind)) {
-            pdf |= "pdf".equals(fmt[1]);
-        }
-        if (pdf) {
+        {
+            // every editor prints through the shared Print dialog, Draw too (as one page)
             set.add(new OfficeCommand("file.print", "File", "File", "Print", FontImage.MATERIAL_PRINT,
                     a -> host.print())
                     .enabledWhen(() -> OrgPolicy.printRefusal(null) == null, "Your organization does not allow printing")
-                    .hide().keywords("printer paper"));
+                    .hide().keywords("printer paper preview handouts copies"));
         }
         set.add(new OfficeCommand("file.encrypt", "File", "Info", "Encrypt with password", FontImage.MATERIAL_LOCK,
                 a -> Ask.choose(a, "Encrypt with password", new String[]{"Set a password", "Remove the password"}, -1,

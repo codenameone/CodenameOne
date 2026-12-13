@@ -844,6 +844,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 .radio("appearance", "Match System", () -> Appearance.getMode() == Appearance.SYSTEM,
                         () -> Appearance.setMode(Appearance.SYSTEM));
         if (doc != null) {
+            m.separator().command(doc.commands, com.codenameone.office.ui.CommentCommands.VIEW, "Comments",
+                    (char) 0, 0);
             m.separator()
                     .toggle("Dark Page While Dark", Appearance::isInvertEditing, () -> {
                         Appearance.setInvertEditing(!Appearance.isInvertEditing());
@@ -1417,18 +1419,24 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // printed as the PDF it exports to; where the platform cannot print, that PDF is offered
         // as a download, which the system viewer prints
         void print() {
-            if (!Printer.isPrintingSupported()) {
-                writeExport("pdf");
-                return;
-            }
+            // the shared Print dialog: preview, range, copies, paper and the editor's own options
+            com.codenameone.office.ui.PrintDialog.show(file.getTitle(),
+                    com.codenameone.office.edit.PrintJobs.of(editor, exportWatermark()), this::printPdf);
+        }
+
+        void printPdf(byte[] data) {
             String path = FileSystemStorage.getInstance().getAppHomePath() + "print-" + System.currentTimeMillis() + ".pdf";
             try {
-                byte[] data = Imports.export(editor, "pdf", null, exportWatermark());
                 try (java.io.OutputStream out = FileSystemStorage.getInstance().openOutputStream(path)) {
                     out.write(data);
                 }
             } catch (IOException ex) {
                 Dialog.show("Cannot print", ex.getMessage(), "OK", null);
+                return;
+            }
+            if (!Printer.isPrintingSupported()) {
+                // where the platform cannot print, the PDF is kept for the system viewer to print
+                Dialog.show("Print", "Saved the PDF to print at " + path, "OK", null);
                 return;
             }
             Printer.printPDF(path, result -> FileSystemStorage.getInstance().delete(path));
@@ -1657,6 +1665,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // File > Get Info, in the command search and the menus, and choosable for the top bar
         doc.commands.add(new com.codenameone.office.commands.OfficeCommand("file.info", "File", "File",
                 "Get Info", FontImage.MATERIAL_INFO_OUTLINE, a -> doc.info()));
+        // comments: one store over the editor's own model, the same commands and pane in every editor
+        com.codenameone.office.ui.CommentCommands.register(doc.commands,
+                com.codenameone.office.edit.CommentStores.of(editor), () -> doc.form);
         HostCommands.register(doc.commands, editor.getKind(), new HostCommands.Host() {
             @Override
             public void newFile(PartKind kind) {
@@ -1946,6 +1957,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             view.addCaretListener(e -> caretMenus.sync());
         }
         m.menu("Insert");
+        // Alt-Cmd-A in every editor, as in Pages
+        m.command(cmds, com.codenameone.office.ui.CommentCommands.INSERT, "Comment",
+                com.codenameone.office.ui.CommentCommands.SHORTCUT_KEY,
+                com.codenameone.office.ui.CommentCommands.SHORTCUT_MODIFIERS).separator();
         if (view != null) {
             final DocumentView v = view;
             m.item("Image...", () -> com.codenameone.office.edit.DocInserts.image(v))
