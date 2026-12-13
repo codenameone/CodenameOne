@@ -58,6 +58,36 @@ public final class PdfMeasurer implements Measurer {
     private final Map<String, PdfFont> fonts = new HashMap<String, PdfFont>();
     private final List<PdfFont> registered = new ArrayList<PdfFont>();
     private static List<PdfFont> fallbacks = new ArrayList<PdfFont>();
+    private static FontSource source;
+
+    /// Supplies the font file of a named family, such as the system's `Arial` or `Times New
+    /// Roman`, so a PDF is set in the face the document names rather than a standard font.
+    public interface FontSource {
+        /// The font for a family and face.
+        ///
+        /// #### Parameters
+        ///
+        /// - `family`: the family name as the document gives it
+        ///
+        /// - `bold`: the bold face
+        ///
+        /// - `italic`: the italic face
+        ///
+        /// #### Returns
+        ///
+        /// the font, or null to use a standard font
+        PdfFont font(String family, boolean bold, boolean italic);
+    }
+
+    /// Sets where every PDF export finds a family's font when none was registered with
+    /// [#register(String, boolean, boolean, PdfFont)]; the source should cache what it loads.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the source, or null for standard fonts only
+    public static void setFontSource(FontSource s) {
+        source = s;
+    }
 
     /// Sets the fonts every PDF export falls back to for text its own font cannot encode:
     /// TrueType fonts covering the scripts a standard font lacks, such as Hebrew, Arabic,
@@ -270,6 +300,14 @@ public final class PdfMeasurer implements Measurer {
     public PdfFont font(TextStyle style) {
         String family = style.font == null ? "Serif" : style.font;
         PdfFont f = fonts.get(key(family, style.bold, style.italic));
+        if (f == null && source != null) {
+            // the face the document names, embedded, so the page measures and draws as the
+            // screen does; registered so charts and other free text fall back to it too
+            f = source.font(family, style.bold, style.italic);
+            if (f != null) {
+                register(family, style.bold, style.italic, f);
+            }
+        }
         if (f == null) {
             f = fonts.get(key(family, false, false));
         }

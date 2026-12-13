@@ -98,6 +98,29 @@ public class PdfFontsScriptsTest {
     }
 
     @Test
+    public void namedFamilyIsSetInItsOwnFile() throws Exception {
+        // a paragraph in Arial embeds the file the family table names for Arial, not Helvetica
+        String arial = write(font(new int[][] {{0x20, 0x7e}}));
+        PdfFonts.setFamilyFiles(new String[][] {{"Arial", arial, null, null, null}});
+        try {
+            List<Block> blocks = new ArrayList<Block>();
+            blocks.add(new Paragraph("p1", RichText.of("Plain Latin words",
+                    TextStyle.DEFAULT.withFont("Arial"))));
+            Document d = new Document(blocks, PageSpec.LETTER, "t", 1, new ArrayList<Comment>(), false);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            PdfExport.write(d, out);
+            String raw = new String(out.toByteArray(), "ISO-8859-1");
+            assertTrue(raw.indexOf("/Helvetica") < 0, "no standard font stands in for Arial");
+            assertTrue(raw.indexOf("/FontFile2") >= 0, "the Arial file is embedded");
+            assertTrue(PdfReader.open(out.toByteArray()).extractText().indexOf("Plain Latin words") >= 0);
+            assertTrue(PdfFonts.familyFont("arial", false, false) == PdfFonts.familyFont("ARIAL", false, false),
+                    "one font per family and face");
+        } finally {
+            PdfFonts.setFamilyFiles(null);
+        }
+    }
+
+    @Test
     public void sheetCell() throws Exception {
         Workbook book = new Workbook();
         com.codename1.spreadsheet.Sheet s = book.addSheet("S");

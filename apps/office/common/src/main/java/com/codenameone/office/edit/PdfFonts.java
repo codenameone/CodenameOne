@@ -30,7 +30,9 @@ import com.codename1.wordprocessing.PdfMeasurer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /// The TrueType fonts PDF export falls back to for text the standard PDF fonts cannot encode:
 /// Hebrew, Arabic, Cyrillic, Greek, CJK and Latin beyond WinAnsi. Without them a Hebrew
@@ -91,8 +93,95 @@ public final class PdfFonts {
         },
     };
 
+    // a family's regular, bold, italic and bold italic files, one row per place it is found;
+    // Liberation, Carlito and Caladea are metric compatible with Arial, Times New Roman, Courier
+    // New, Calibri and Cambria, so a Linux page breaks where Word's does. Only the first face of
+    // a collection loads, so the .ttc rows name the regular face alone and the other faces fall
+    // back to it.
+    private static final String[][] FAMILY_FILES = {
+        {"Arial",
+            "/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/System/Library/Fonts/Supplemental/Arial Italic.ttf", "/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf"},
+        {"Arial",
+            "C:/Windows/Fonts/arial.ttf", "C:/Windows/Fonts/arialbd.ttf", "C:/Windows/Fonts/ariali.ttf", "C:/Windows/Fonts/arialbi.ttf"},
+        {"Arial",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf"},
+        {"Arial",
+            "/usr/share/fonts/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/liberation/LiberationSans-Bold.ttf", "/usr/share/fonts/liberation/LiberationSans-Italic.ttf", "/usr/share/fonts/liberation/LiberationSans-BoldItalic.ttf"},
+        {"Times New Roman",
+            "/System/Library/Fonts/Supplemental/Times New Roman.ttf", "/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf", "/System/Library/Fonts/Supplemental/Times New Roman Italic.ttf", "/System/Library/Fonts/Supplemental/Times New Roman Bold Italic.ttf"},
+        {"Times New Roman",
+            "C:/Windows/Fonts/times.ttf", "C:/Windows/Fonts/timesbd.ttf", "C:/Windows/Fonts/timesi.ttf", "C:/Windows/Fonts/timesbi.ttf"},
+        {"Times New Roman",
+            "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf"},
+        {"Times New Roman",
+            "/usr/share/fonts/liberation/LiberationSerif-Regular.ttf", "/usr/share/fonts/liberation/LiberationSerif-Bold.ttf", "/usr/share/fonts/liberation/LiberationSerif-Italic.ttf", "/usr/share/fonts/liberation/LiberationSerif-BoldItalic.ttf"},
+        {"Courier New",
+            "/System/Library/Fonts/Supplemental/Courier New.ttf", "/System/Library/Fonts/Supplemental/Courier New Bold.ttf", "/System/Library/Fonts/Supplemental/Courier New Italic.ttf", "/System/Library/Fonts/Supplemental/Courier New Bold Italic.ttf"},
+        {"Courier New",
+            "C:/Windows/Fonts/cour.ttf", "C:/Windows/Fonts/courbd.ttf", "C:/Windows/Fonts/couri.ttf", "C:/Windows/Fonts/courbi.ttf"},
+        {"Courier New",
+            "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Italic.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-BoldItalic.ttf"},
+        {"Courier New",
+            "/usr/share/fonts/liberation/LiberationMono-Regular.ttf", "/usr/share/fonts/liberation/LiberationMono-Bold.ttf", "/usr/share/fonts/liberation/LiberationMono-Italic.ttf", "/usr/share/fonts/liberation/LiberationMono-BoldItalic.ttf"},
+        {"Georgia",
+            "/System/Library/Fonts/Supplemental/Georgia.ttf", "/System/Library/Fonts/Supplemental/Georgia Bold.ttf", "/System/Library/Fonts/Supplemental/Georgia Italic.ttf", "/System/Library/Fonts/Supplemental/Georgia Bold Italic.ttf"},
+        {"Georgia",
+            "C:/Windows/Fonts/georgia.ttf", "C:/Windows/Fonts/georgiab.ttf", "C:/Windows/Fonts/georgiai.ttf", "C:/Windows/Fonts/georgiaz.ttf"},
+        {"Verdana",
+            "/System/Library/Fonts/Supplemental/Verdana.ttf", "/System/Library/Fonts/Supplemental/Verdana Bold.ttf", "/System/Library/Fonts/Supplemental/Verdana Italic.ttf", "/System/Library/Fonts/Supplemental/Verdana Bold Italic.ttf"},
+        {"Verdana",
+            "C:/Windows/Fonts/verdana.ttf", "C:/Windows/Fonts/verdanab.ttf", "C:/Windows/Fonts/verdanai.ttf", "C:/Windows/Fonts/verdanaz.ttf"},
+        {"Trebuchet MS",
+            "/System/Library/Fonts/Supplemental/Trebuchet MS.ttf", "/System/Library/Fonts/Supplemental/Trebuchet MS Bold.ttf", "/System/Library/Fonts/Supplemental/Trebuchet MS Italic.ttf", "/System/Library/Fonts/Supplemental/Trebuchet MS Bold Italic.ttf"},
+        {"Trebuchet MS",
+            "C:/Windows/Fonts/trebuc.ttf", "C:/Windows/Fonts/trebucbd.ttf", "C:/Windows/Fonts/trebucit.ttf", "C:/Windows/Fonts/trebucbi.ttf"},
+        {"Calibri",
+            "C:/Windows/Fonts/calibri.ttf", "C:/Windows/Fonts/calibrib.ttf", "C:/Windows/Fonts/calibrii.ttf", "C:/Windows/Fonts/calibriz.ttf"},
+        {"Calibri",
+            "/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf", "/usr/share/fonts/truetype/crosextra/Carlito-Bold.ttf", "/usr/share/fonts/truetype/crosextra/Carlito-Italic.ttf", "/usr/share/fonts/truetype/crosextra/Carlito-BoldItalic.ttf"},
+        {"Calibri",
+            "/usr/share/fonts/google-carlito-fonts/Carlito-Regular.ttf", "/usr/share/fonts/google-carlito-fonts/Carlito-Bold.ttf", "/usr/share/fonts/google-carlito-fonts/Carlito-Italic.ttf", "/usr/share/fonts/google-carlito-fonts/Carlito-BoldItalic.ttf"},
+        {"Cambria",
+            "C:/Windows/Fonts/cambria.ttf", "C:/Windows/Fonts/cambriab.ttf", "C:/Windows/Fonts/cambriai.ttf", "C:/Windows/Fonts/cambriaz.ttf"},
+        {"Cambria",
+            "/usr/share/fonts/truetype/crosextra/Caladea-Regular.ttf", "/usr/share/fonts/truetype/crosextra/Caladea-Bold.ttf", "/usr/share/fonts/truetype/crosextra/Caladea-Italic.ttf", "/usr/share/fonts/truetype/crosextra/Caladea-BoldItalic.ttf"},
+        {"Cambria",
+            "/usr/share/fonts/google-crosextra-caladea-fonts/Caladea-Regular.ttf", "/usr/share/fonts/google-crosextra-caladea-fonts/Caladea-Bold.ttf", "/usr/share/fonts/google-crosextra-caladea-fonts/Caladea-Italic.ttf", "/usr/share/fonts/google-crosextra-caladea-fonts/Caladea-BoldItalic.ttf"},
+        {"Tahoma",
+            "/System/Library/Fonts/Supplemental/Tahoma.ttf", "/System/Library/Fonts/Supplemental/Tahoma Bold.ttf", null, null},
+        {"Tahoma",
+            "C:/Windows/Fonts/tahoma.ttf", "C:/Windows/Fonts/tahomabd.ttf", "C:/Windows/Fonts/tahoma.ttf", "C:/Windows/Fonts/tahomabd.ttf"},
+        {"Helvetica",
+            "/System/Library/Fonts/Helvetica.ttc", null, null, null},
+        {"Helvetica",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf"},
+        {"Helvetica",
+            "/usr/share/fonts/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/liberation/LiberationSans-Bold.ttf", "/usr/share/fonts/liberation/LiberationSans-Italic.ttf", "/usr/share/fonts/liberation/LiberationSans-BoldItalic.ttf"},
+        {"Helvetica Neue",
+            "/System/Library/Fonts/HelveticaNeue.ttc", null, null, null},
+        {"Times",
+            "/System/Library/Fonts/Times.ttc", null, null, null},
+        {"Times",
+            "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf"},
+        {"Times",
+            "/usr/share/fonts/liberation/LiberationSerif-Regular.ttf", "/usr/share/fonts/liberation/LiberationSerif-Bold.ttf", "/usr/share/fonts/liberation/LiberationSerif-Italic.ttf", "/usr/share/fonts/liberation/LiberationSerif-BoldItalic.ttf"},
+        {"Courier",
+            "/System/Library/Fonts/Courier.ttc", null, null, null},
+        {"Courier",
+            "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Italic.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-BoldItalic.ttf"},
+        {"Courier",
+            "/usr/share/fonts/liberation/LiberationMono-Regular.ttf", "/usr/share/fonts/liberation/LiberationMono-Bold.ttf", "/usr/share/fonts/liberation/LiberationMono-Italic.ttf", "/usr/share/fonts/liberation/LiberationMono-BoldItalic.ttf"},
+        {"Roboto",
+            "/system/fonts/Roboto-Regular.ttf", "/system/fonts/Roboto-Bold.ttf", "/system/fonts/Roboto-Italic.ttf", "/system/fonts/Roboto-BoldItalic.ttf"},
+        {"DejaVu Sans",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf"},
+    };
+
     private static String[][] candidates = SYSTEM;
+    private static String[][] familyFiles = FAMILY_FILES;
     private static boolean installed;
+    // family and face to its loaded font, a miss kept as a key with a null value
+    private static final Map<String, PdfFont> FAMILIES = new HashMap<String, PdfFont>();
 
     private PdfFonts() {
     }
@@ -120,6 +209,64 @@ public final class PdfFonts {
             }
         }
         PdfMeasurer.setFallbackFonts(fonts);
+        PdfMeasurer.setFontSource(new PdfMeasurer.FontSource() {
+            @Override
+            public PdfFont font(String family, boolean bold, boolean italic) {
+                return familyFont(family, bold, italic);
+            }
+        });
+    }
+
+    /// The system font of a named family and face, loaded once and cached, a family not found
+    /// included.
+    ///
+    /// #### Parameters
+    ///
+    /// - `family`: the family name, compared without case
+    ///
+    /// - `bold`: the bold face
+    ///
+    /// - `italic`: the italic face
+    ///
+    /// #### Returns
+    ///
+    /// the font, or null when the system has no file for it
+    public static PdfFont familyFont(String family, boolean bold, boolean italic) {
+        if (family == null) {
+            return null;
+        }
+        String key = family.length() + ":" + (bold ? "b" : "") + (italic ? "i" : "") + ":";
+        // the name folded by hand: a family is ASCII by convention, and toLowerCase is locale
+        // sensitive
+        StringBuilder k = new StringBuilder(key);
+        for (int i = 0; i < family.length(); i++) {
+            char c = family.charAt(i);
+            k.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        key = k.toString();
+        if (FAMILIES.containsKey(key)) {
+            return FAMILIES.get(key);
+        }
+        int face = (bold ? 1 : 0) + (italic ? 2 : 0);
+        PdfFont found = null;
+        for (int r = 0; r < familyFiles.length && found == null; r++) {
+            String[] row = familyFiles[r];
+            if (row[0].equalsIgnoreCase(family) && face + 1 < row.length && row[face + 1] != null) {
+                found = load(row[face + 1]);
+            }
+        }
+        FAMILIES.put(key, found);
+        return found;
+    }
+
+    /// Replaces the family table, for tests; null restores the system's.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rows`: each a family name, then its regular, bold, italic and bold italic files
+    public static void setFamilyFiles(String[][] rows) {
+        familyFiles = rows == null ? FAMILY_FILES : rows;
+        FAMILIES.clear();
     }
 
     /// Replaces the system font files searched, for tests and for a deployment with fonts of
