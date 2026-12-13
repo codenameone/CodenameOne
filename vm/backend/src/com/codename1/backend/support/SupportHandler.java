@@ -603,6 +603,20 @@ public class SupportHandler implements HttpServer.Handler {
             out.put("quiet", Boolean.valueOf(service.isQuietMode()));
             return request.respondJson(200, out);
         }
+        if ("metrics".equals(rest) && "GET".equals(method)) {
+            int days = 30;
+            try {
+                String d = request.queryParam("days");
+                if (d != null) {
+                    days = Math.max(0, Math.min(3650, Integer.parseInt(d)));
+                }
+            } catch (NumberFormatException e) {
+                return request.respondJson(400, error("days must be a number"));
+            }
+            Map<String, Object> out = ok();
+            out.putAll(service.metrics(days));
+            return request.respondJson(200, out);
+        }
         if ("campaigns".equals(rest) && "POST".equals(method)) {
             Map cb = body(request);
             String text = str(cb, "text");

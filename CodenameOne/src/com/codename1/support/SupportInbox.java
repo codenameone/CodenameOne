@@ -728,6 +728,18 @@ public class SupportInbox extends MessagingAccount {
         });
     }
 
+    /// The team's numbers over the last `days` days (the backend's
+    /// `SupportService.metrics`): volume, median first-response and
+    /// resolution times, ratings and CSAT. Null when it failed.
+    public AsyncResource<Map> metrics(final int days) {
+        return run(new Task<Map>() {
+            @Override
+            public Map run() {
+                return SupportJson.call("GET", api("metrics") + "?days=" + days, null, token);
+            }
+        });
+    }
+
     /// Sends a message to many conversations at once (the backend's
     /// `SupportCampaign`): those active in the last `activeDays` days (0 for
     /// all), optionally only signed-in visitors, and mailed with `subject`

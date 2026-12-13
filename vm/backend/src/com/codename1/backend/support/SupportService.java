@@ -1068,6 +1068,114 @@ public final class SupportService {
         return b.toString();
     }
 
+    /// How the team is doing over the last `days` days, from what the store
+    /// holds (the 5000 most recent conversations):
+    ///
+    /// | key | meaning |
+    /// |---|---|
+    /// | `conversations` | conversations started |
+    /// | `web`, `app` | of those, by channel |
+    /// | `handedOff` | how many reached a person |
+    /// | `firstResponseMedianMs` | median time from the visitor's first message to the first answer, by the assistant or a person; -1 with none |
+    /// | `firstHumanResponseMedianMs` | the same, counting only people |
+    /// | `resolutionMedianMs` | median time from start to resolved, for resolved ones; -1 with none |
+    /// | `resolved`, `open`, `pending` | by status now |
+    /// | `ratings`, `ratingAverage`, `csat` | ratings given, their mean, and the share of 4 and 5 in percent |
+    ///
+    /// It reads every message of every conversation in the window, so call it
+    /// for a report, not per request.
+    public Map<String, Object> metrics(int days) {
+        long now = System.currentTimeMillis();
+        long from = days <= 0 ? 0 : now - days * 86400000L;
+        int count = 0;
+        int web = 0;
+        int handed = 0;
+        int resolved = 0;
+        int open = 0;
+        int pending = 0;
+        int ratings = 0;
+        int ratingSum = 0;
+        int happy = 0;
+        List<Long> first = new ArrayList<Long>();
+        List<Long> firstHuman = new ArrayList<Long>();
+        List<Long> resolution = new ArrayList<Long>();
+        for (SupportConversation c : store.list(null, 5000)) {
+            if (c.getCreatedAt() < from) {
+                continue;
+            }
+            count++;
+            if ("web".equals(c.getChannel())) {
+                web++;
+            }
+            if (c.isHumanMode()) {
+                handed++;
+            }
+            switch (c.getStatus()) {
+                case CLOSED:
+                    resolved++;
+                    resolution.add(Long.valueOf(c.getUpdatedAt() - c.getCreatedAt()));
+                    break;
+                case PENDING:
+                    pending++;
+                    break;
+                default:
+                    open++;
+            }
+            if (c.getRating() > 0) {
+                ratings++;
+                ratingSum += c.getRating();
+                if (c.getRating() >= 4) {
+                    happy++;
+                }
+            }
+            long asked = -1;
+            boolean answered = false;
+            for (SupportMessage m : store.messages(c.getId(), 0)) {
+                SupportMessage.Author a = m.getAuthor();
+                if (a == SupportMessage.Author.VISITOR && asked < 0) {
+                    asked = m.getTimestamp();
+                } else if (asked >= 0 && (a == SupportMessage.Author.BOT || a == SupportMessage.Author.AGENT)) {
+                    if (!answered) {
+                        first.add(Long.valueOf(m.getTimestamp() - asked));
+                        answered = true;
+                    }
+                    if (a == SupportMessage.Author.AGENT) {
+                        firstHuman.add(Long.valueOf(m.getTimestamp() - asked));
+                        break;
+                    }
+                }
+            }
+        }
+        Map<String, Object> out = new java.util.LinkedHashMap<String, Object>();
+        out.put("days", Integer.valueOf(days));
+        out.put("conversations", Integer.valueOf(count));
+        out.put("web", Integer.valueOf(web));
+        out.put("app", Integer.valueOf(count - web));
+        out.put("handedOff", Integer.valueOf(handed));
+        out.put("firstResponseMedianMs", Long.valueOf(median(first)));
+        out.put("firstHumanResponseMedianMs", Long.valueOf(median(firstHuman)));
+        out.put("resolutionMedianMs", Long.valueOf(median(resolution)));
+        out.put("resolved", Integer.valueOf(resolved));
+        out.put("open", Integer.valueOf(open));
+        out.put("pending", Integer.valueOf(pending));
+        out.put("ratings", Integer.valueOf(ratings));
+        out.put("ratingAverage", Double.valueOf(ratings == 0 ? 0 : Math.round(ratingSum * 10.0 / ratings) / 10.0));
+        out.put("csat", Integer.valueOf(ratings == 0 ? 0 : happy * 100 / ratings));
+        return out;
+    }
+
+    private static long median(List<Long> values) {
+        if (values.isEmpty()) {
+            return -1;
+        }
+        long[] v = new long[values.size()];
+        for (int i = 0; i < v.length; i++) {
+            v[i] = values.get(i).longValue();
+        }
+        java.util.Arrays.sort(v);
+        return v[v.length / 2];
+    }
+
     /// Stops campaign mail to an address, on every conversation it has.
     public void unsubscribe(String email) {
         if (email == null) {

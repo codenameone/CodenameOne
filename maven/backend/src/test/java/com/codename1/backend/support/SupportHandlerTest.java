@@ -314,6 +314,13 @@ class SupportHandlerTest {
         assertEquals(0, ((Number) r.get("emails")).intValue(), r.toString());
         assertEquals(1, ((Number) r.get("unsubscribed")).intValue(), r.toString());
         assertEquals(0, mail.sent().size());
+        // the team's numbers
+        desk.rate(signed, 5, null);
+        Map m = Json.parseObject(call("GET", "/support/agent/metrics?days=7", null, TOKEN)[1]);
+        assertEquals(3, ((Number) m.get("conversations")).intValue(), m.toString());
+        assertEquals(1, ((Number) m.get("app")).intValue(), m.toString());
+        assertEquals(100, ((Number) m.get("csat")).intValue(), m.toString());
+        assertEquals("401", call("GET", "/support/agent/metrics", null, null)[0]);
         // visitors can't send campaigns
         assertEquals("401", call("POST", "/support/agent/campaigns", "{\"text\":\"x\"}", null)[0]);
     }

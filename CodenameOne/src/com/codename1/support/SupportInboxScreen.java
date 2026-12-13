@@ -310,6 +310,53 @@ final class SupportInboxScreen {
     }
 
     /// Reports the outcome of a desk action with a toast.
+    /// The last 30 days at a glance.
+    private void insights() {
+        inbox.metrics(30).ready(new SuccessCallback<Map>() {
+            @Override
+            public void onSucess(Map m) {
+                if (m == null) {
+                    ToastBar.showErrorMessage("That did not work; try again.");
+                    return;
+                }
+                Container c = BoxLayout.encloseY(
+                        stat("Conversations", SupportJson.num(m, "conversations") + " ("
+                                + SupportJson.num(m, "web") + " web, " + SupportJson.num(m, "app") + " app)"),
+                        stat("Reached a person", String.valueOf(SupportJson.num(m, "handedOff"))),
+                        stat("First answer", duration(SupportJson.num(m, "firstResponseMedianMs"))),
+                        stat("First answer by a person", duration(SupportJson.num(m, "firstHumanResponseMedianMs"))),
+                        stat("Time to resolve", duration(SupportJson.num(m, "resolutionMedianMs"))),
+                        stat("Satisfaction", SupportJson.num(m, "ratings") == 0 ? "No ratings yet"
+                                : SupportJson.num(m, "csat") + "% happy, " + SupportJson.num(m, "ratings")
+                                + " ratings"));
+                com.codename1.ui.Dialog.show("Last 30 days", c, new Command[] {new Command("Close")});
+            }
+        });
+    }
+
+    private static Component stat(String label, String value) {
+        Label l = new Label(label);
+        l.getAllStyles().setFgColor(MUTED);
+        Label v = new Label(value);
+        return BorderLayout.centerEastWest(l, v, null);
+    }
+
+    /// A median as people say it: "4 min", "2 h", "under a minute".
+    static String duration(long ms) {
+        if (ms < 0) {
+            return "-";
+        }
+        long min = ms / 60000;
+        if (min < 1) {
+            return "under a minute";
+        }
+        if (min < 120) {
+            return min + " min";
+        }
+        long h = min / 60;
+        return h < 48 ? h + " h" : h / 24 + " days";
+    }
+
     /// Asks for a campaign: the text, who gets it and whether to mail it.
     private void campaign() {
         final com.codename1.ui.TextArea text = new com.codename1.ui.TextArea(4, 30);
@@ -365,6 +412,13 @@ final class SupportInboxScreen {
 
     private void buildList() {
         SupportChat.ensureToolbar(listForm);
+        listForm.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_INSIGHTS,
+                new ActionListener() {
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+                        insights();
+                    }
+                });
         listForm.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_CAMPAIGN,
                 new ActionListener() {
                     @Override
