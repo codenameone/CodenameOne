@@ -72,6 +72,8 @@ public class DrawingCommandSweepTest {
     @AfterEach
     public void reset() {
         Ask.setAnswers(null);
+        // view.format remembers the open pane, which the next editor would restore
+        com.codename1.io.Preferences.set("office.draw.inspector", "");
     }
 
     private static final class Fixture {
@@ -160,6 +162,8 @@ public class DrawingCommandSweepTest {
             shown |= c == x.art;
         }
         l.add(shown);
+        // the Format pane takes the place of the editor's own Properties list while it shows
+        l.add(x.art.getInspector().isHidden());
         return l;
     }
 

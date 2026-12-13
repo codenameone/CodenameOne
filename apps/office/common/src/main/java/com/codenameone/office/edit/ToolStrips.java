@@ -583,11 +583,15 @@ public final class ToolStrips {
         final CommandSet set = new CommandSet();
         List<OfficeCommand> lead = undoRedo(set, undo, redo, model::canUndo, model::canRedo);
         new DrawingCommands(art).register(set);
+        DrawInspector inspector = DrawInspector.register(set, art);
         commands = set;
         CommandBar bar = new CommandBar(set, phoneOnly(lead), DRAW_LEADING, DRAWING_ESSENTIALS,
-                new String[] {"art.panels"}, java.util.Arrays.asList(DrawingCommands.DRAW),
+                new String[] {"art.panels", "view.format"}, java.util.Arrays.asList(DrawingCommands.DRAW),
                 java.util.Arrays.asList(DrawingCommands.HOME, DrawingCommands.FORMAT, DrawingCommands.ARRANGE,
                         DrawingCommands.LAYERS, DrawingCommands.VIEW));
+        // Keynote's Format sidebar, docked at the right of the canvas
+        bar.dock(inspector.getDock());
+        inspector.restore();
         refreshers.add(bar::refresh);
         model.addArtListener((m, contentChanged) -> refresh());
         return bar;

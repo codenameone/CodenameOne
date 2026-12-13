@@ -111,7 +111,8 @@ public final class InspectorSection {
         Preferences.set(key, open);
         content.setHidden(!open);
         content.setVisible(open);
-        FontImage.setMaterialIcon(head, open ? FontImage.MATERIAL_ARROW_DROP_DOWN : FontImage.MATERIAL_ARROW_RIGHT,
-                3.6f);
+        // the button keeps the icon's character, so a switch to dark mode redraws it in the
+        // dark style's colour; a FontImage made once stayed the light colour, invisible on dark
+        head.setMaterialIcon(open ? FontImage.MATERIAL_ARROW_DROP_DOWN : FontImage.MATERIAL_ARROW_RIGHT, 3.6f);
     }
 }
