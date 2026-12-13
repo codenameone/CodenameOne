@@ -28,6 +28,7 @@ import com.codename1.wordprocessing.NoteNumbering;
 import com.codename1.wordprocessing.PageSpec;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.Picture;
+import com.codename1.wordprocessing.SubDocuments;
 import com.codename1.wordprocessing.TextStyle;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
@@ -160,7 +161,8 @@ final class DocInspector extends InspectorPane {
     @Override
     protected String contentKey() {
         // the rows never depend on the caret, only on whether a picture is selected
-        return picture() != null ? "picture" : "text";
+        // and on the master document's sub-documents, one row each
+        return (picture() != null ? "picture" : "text") + SubDocuments.list(view.getModel().getDocument()).size();
     }
 
     @Override
@@ -396,6 +398,35 @@ final class DocInspector extends InspectorPane {
             check("document.hyphenation", "Hyphenate automatically", () -> page().has(PageSpec.HYPHENATE),
                     () -> run("layout.hyphenation", page().has(PageSpec.HYPHENATE) ? "none" : "automatic"));
         }
+        subDocumentRows();
+    }
+
+    // ---------------------------------------------------------------- Document > Sub-documents
+
+    // one row per linked sub-document, named by its file, with its own update, open and
+    // unlink; each finds its link again when clicked, since an edit moves the blocks
+    private void subDocumentRows() {
+        java.util.List<SubDocuments.Link> links = SubDocuments.list(view.getModel().getDocument());
+        if (links.isEmpty()) {
+            return;
+        }
+        section("Sub-documents");
+        final DocSubDocuments sd = new DocSubDocuments(view);
+        for (int i = 0; i < links.size(); i++) {
+            final int at = i;
+            tools(links.get(i).fileName(),
+                    action("document.subDocument.update." + i, "Update", FontImage.MATERIAL_UPDATE,
+                            () -> DocSubDocuments.report(sd.update(link(at)))),
+                    action("document.subDocument.open." + i, "Open", FontImage.MATERIAL_OPEN_IN_NEW,
+                            () -> DocSubDocuments.report(sd.open(link(at)))),
+                    action("document.subDocument.unlink." + i, "Unlink", FontImage.MATERIAL_LINK_OFF,
+                            () -> DocSubDocuments.report(sd.unlink(link(at)))));
+        }
+    }
+
+    private SubDocuments.Link link(int index) {
+        java.util.List<SubDocuments.Link> links = SubDocuments.list(view.getModel().getDocument());
+        return index < links.size() ? links.get(index) : null;
     }
 
     // ---------------------------------------------------------------- Document > Notes

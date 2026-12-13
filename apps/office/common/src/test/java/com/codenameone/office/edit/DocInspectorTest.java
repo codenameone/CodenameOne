@@ -179,6 +179,29 @@ public class DocInspectorTest {
     }
 
     @Test
+    public void theDocumentPaneListsSubDocumentsWithTheirOwnActions() throws Exception {
+        open();
+        java.util.List<com.codename1.wordprocessing.Block> b = new java.util.ArrayList<com.codename1.wordprocessing.Block>();
+        b.add(new Paragraph("ch", com.codename1.wordprocessing.RichText.of("Chapter text")));
+        com.codename1.wordprocessing.Document chapter = new com.codename1.wordprocessing.Document(b,
+                com.codename1.wordprocessing.PageSpec.A4, "Chapter", 10);
+        model().setDocument(com.codename1.wordprocessing.SubDocuments.insert(model().getDocument(), 0,
+                "parts/ch1.odt", chapter));
+        set.run("view.document", null);
+        settle();
+        assertNotNull(named("document.subDocument.update.0"), "a row per sub-document");
+        assertNotNull(named("document.subDocument.open.0"));
+        com.codename1.ui.Button unlink = (com.codename1.ui.Button) named("document.subDocument.unlink.0");
+        assertNotNull(unlink);
+        unlink.pressed();
+        unlink.released();
+        settle();
+        assertEquals(0, com.codename1.wordprocessing.SubDocuments.list(model().getDocument()).size(),
+                "the row's unlink ends that link");
+        assertTrue(model().getDocument().plainText().indexOf("Chapter text") >= 0, "and keeps its content");
+    }
+
+    @Test
     public void theDocumentPaneEditsMarginsAndNoteNumbering() throws Exception {
         open();
         set.run("view.document", null);
