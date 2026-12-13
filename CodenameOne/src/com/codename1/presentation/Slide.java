@@ -126,6 +126,36 @@ public final class Slide {
         this.hidden = hidden;
     }
 
+    private List<SlideComment> comments = new ArrayList<SlideComment>();
+    // the comments are as the source package had them, so a save over it keeps its own parts
+    boolean commentsRead;
+
+    private Slide carry(Slide s) {
+        s.comments = comments;
+        s.commentsRead = commentsRead;
+        return s;
+    }
+
+    /// The comments on this slide, replies included (a reply names its thread root in
+    /// `SlideComment.parentId`).
+    ///
+    /// #### Returns
+    ///
+    /// an unmodifiable list, never null
+    public List<SlideComment> getComments() {
+        return java.util.Collections.unmodifiableList(comments);
+    }
+
+    /// Replaces the comments on this slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `comments`: the comments, or null for none
+    public void setComments(List<SlideComment> comments) {
+        this.comments = list(comments);
+        this.commentsRead = false;
+    }
+
     private static <T> List<T> list(List<T> in) {
         List<T> out = new ArrayList<T>();
         if (in != null) {
@@ -234,8 +264,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withElements(List<SlideElement> value) {
-        Slide s = new Slide(id, layout, background, value, notes, transition, builds, hidden,
-                source, readBuilds, readNotes, colorMap);
+        Slide s = carry(new Slide(id, layout, background, value, notes, transition, builds, hidden,
+                source, readBuilds, readNotes, colorMap));
         // the forms go on with the page; a writer leaves out each control whose shape is gone
         s.formParts = formParts;
         s.formIds = formIds;
@@ -295,8 +325,8 @@ public final class Slide {
                 b.add(x);
             }
         }
-        return new Slide(id, layout, background, l, notes, transition, b, hidden,
-                source, readBuilds, readNotes, colorMap);
+        return carry(new Slide(id, layout, background, l, notes, transition, b, hidden,
+                source, readBuilds, readNotes, colorMap));
     }
 
     /// This slide with another background.
@@ -309,8 +339,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withBackground(Fill value) {
-        return new Slide(id, layout, value, elements, notes, transition, builds, hidden,
-                source, readBuilds, readNotes, colorMap);
+        return carry(new Slide(id, layout, value, elements, notes, transition, builds, hidden,
+                source, readBuilds, readNotes, colorMap));
     }
 
     /// This slide with other notes.
@@ -323,8 +353,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withNotes(List<Block> value) {
-        return new Slide(id, layout, background, elements, value, transition, builds, hidden,
-                source, readBuilds, readNotes, colorMap);
+        return carry(new Slide(id, layout, background, elements, value, transition, builds, hidden,
+                source, readBuilds, readNotes, colorMap));
     }
 
     /// This slide with another transition.
@@ -337,8 +367,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withTransition(Transition value) {
-        return new Slide(id, layout, background, elements, notes, value, builds, hidden,
-                source, readBuilds, readNotes, colorMap);
+        return carry(new Slide(id, layout, background, elements, notes, value, builds, hidden,
+                source, readBuilds, readNotes, colorMap));
     }
 
     /// This slide with other builds.
@@ -351,8 +381,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withBuilds(List<Build> value) {
-        return new Slide(id, layout, background, elements, notes, transition, value, hidden,
-                source, readBuilds, readNotes, colorMap);
+        return carry(new Slide(id, layout, background, elements, notes, transition, value, hidden,
+                source, readBuilds, readNotes, colorMap));
     }
 
     /// This slide hidden or shown.
@@ -365,8 +395,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withHidden(boolean value) {
-        return new Slide(id, layout, background, elements, notes, transition, builds, value,
-                source, readBuilds, readNotes, colorMap);
+        return carry(new Slide(id, layout, background, elements, notes, transition, builds, value,
+                source, readBuilds, readNotes, colorMap));
     }
 
     /// This slide with another id, for copies.
@@ -379,6 +409,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withId(String value) {
+        // a duplicate has no source, so it takes no comments with it: a reviewer's note is never
+        // doubled onto a slide it was not written on
         return new Slide(value, layout, background, elements, notes, transition, builds, hidden, null, null, null, colorMap);
     }
 
@@ -392,8 +424,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withLayout(String value) {
-        return new Slide(id, value, background, elements, notes, transition, builds, hidden, source,
-                readBuilds, readNotes, colorMap);
+        return carry(new Slide(id, value, background, elements, notes, transition, builds, hidden, source,
+                readBuilds, readNotes, colorMap));
     }
 
     @Override
@@ -451,8 +483,8 @@ public final class Slide {
     ///
     /// the copy
     public Slide withColorMapOverride(String[] value) {
-        return new Slide(id, layout, background, elements, notes, transition, builds, hidden,
-                source, readBuilds, readNotes, value);
+        return carry(new Slide(id, layout, background, elements, notes, transition, builds, hidden,
+                source, readBuilds, readNotes, value));
     }
 
     /// The part of the opened package this slide was read from (`ppt/slides/slide3.xml`),
@@ -477,8 +509,8 @@ public final class Slide {
     ///
     /// the copy
     public Slide withSource(String value) {
-        return new Slide(id, layout, background, elements, notes, transition, builds, hidden, value,
-                value == null ? null : builds, value == null ? null : notes, colorMap);
+        return carry(new Slide(id, layout, background, elements, notes, transition, builds, hidden, value,
+                value == null ? null : builds, value == null ? null : notes, colorMap));
     }
 
     /// Whether the slide still has the source part's animation exactly as it was read: true

@@ -102,6 +102,11 @@ final class PptxWriter {
     private final Map<Picture, String> media = new HashMap<Picture, String>();
     private final ZipArchiveOutputStream zip;
     private int charts;
+    private final Map<String, String> commentAuthors = new java.util.LinkedHashMap<String, String>();
+    private static final String NS_P188 = "http://schemas.microsoft.com/office/powerpoint/2018/8/main";
+    static final String COMMENT_EXT = "urn:codenameone:comment";
+    static final String NS_CN1C = "https://www.codenameone.com/ns/comment";
+    private static final String COMMENTS_MODERN_URI = "{6950BFC3-D8DA-4A85-94F7-54DA5524770B}";
 
     // per-slide state
     private Rels rels;
@@ -244,6 +249,11 @@ final class PptxWriter {
             notesMasterRel = presRels.add(rel("notesMaster"), "notesMasters/notesMaster1.xml",
                     false);
             notesMaster();
+        }
+        if (!commentAuthors.isEmpty()) {
+            presRels.add("http://schemas.microsoft.com/office/2018/10/relationships/authors",
+                    "authors.xml", false);
+            commentAuthors();
         }
         presRels.add(rel("presProps"), "presProps.xml", false);
         presRels.add(rel("viewProps"), "viewProps.xml", false);
@@ -396,6 +406,148 @@ final class PptxWriter {
     private static void fonts(XmlOut x, String tag, String face) throws IOException {
         x.raw("<").raw(tag).raw("><a:latin").attr("typeface", face == null ? "Arial" : face)
                 .raw("/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></").raw(tag).raw(">");
+    }
+
+    /// A GUID derived from text: PowerPoint wants GUIDs, and the same text must give the same one.
+    private static String guid(String s) {
+        int h1 = s.hashCode();
+        int h2 = (s + "#2").hashCode();
+        int h3 = (s + "#3").hashCode();
+        int h4 = (s + "#4").hashCode();
+        String a = hex8(h1);
+        String b = hex8(h2);
+        String c = hex8(h3);
+        String d = hex8(h4);
+        return "{" + a + "-" + b.substring(0, 4) + "-4" + b.substring(5) + "-8" + c.substring(1, 4) + "-"
+                + c.substring(4) + d + "}";
+    }
+
+    private static String hex8(int v) {
+        String h = Integer.toHexString(v).toUpperCase();
+        while (h.length() < 8) {
+            h = "0" + h;
+        }
+        return h;
+    }
+
+    private static boolean isGuid(String s) {
+        if (s == null || s.length() != 38 || s.charAt(0) != '{' || s.charAt(37) != '}') {
+            return false;
+        }
+        for (int i = 1; i < 37; i++) {
+            char c = s.charAt(i);
+            boolean dash = i == 9 || i == 14 || i == 19 || i == 24;
+            if (dash ? c != '-' : Character.digit(c, 16) < 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String commentGuid(String id) {
+        return isGuid(id) ? id : guid(id);
+    }
+
+    private String authorGuid(String name) {
+        String g = commentAuthors.get(name);
+        if (g == null) {
+            g = guid("author:" + name);
+            commentAuthors.put(name, g);
+        }
+        return g;
+    }
+
+    private static String commentDate(String d) {
+        return d == null || d.length() == 0 ? "1970-01-01T00:00:00.000" : d;
+    }
+
+    private void commentBody(XmlOut x, String text) throws IOException {
+        x.raw("<p188:txBody><a:bodyPr/><a:lstStyle/>");
+        int from = 0;
+        while (true) {
+            int nl = text.indexOf('\n', from);
+            String line = nl < 0 ? text.substring(from) : text.substring(from, nl);
+            if (line.endsWith("\r")) {
+                line = line.substring(0, line.length() - 1);
+            }
+            x.raw("<a:p><a:r><a:rPr lang=\"en-US\"/><a:t>").text(line, false).raw("</a:t></a:r></a:p>");
+            if (nl < 0) {
+                break;
+            }
+            from = nl + 1;
+        }
+        x.raw("</p188:txBody>");
+    }
+
+    private void commentExt(XmlOut x, SlideComment c) throws IOException {
+        x.raw("<p188:extLst><p:ext").attr("uri", COMMENT_EXT).raw("><cn1c:m xmlns:cn1c=\"" + NS_CN1C + "\"")
+                .attr("id", c.id).attr("date", c.date).attr("element", c.elementId)
+                .attr("parent", c.parentId).raw("/></p:ext></p188:extLst>");
+    }
+
+    private void comments(Slide s, int n) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        XmlOut x = new XmlOut(b);
+        x.raw(XML).raw("<p188:cmLst").raw(NAMESPACES).raw(" xmlns:p188=\"" + NS_P188 + "\">");
+        List<SlideComment> all = s.getComments();
+        for (SlideComment c : all) {
+            if (c.parentId != null) {
+                continue;
+            }
+            x.raw("<p188:cm").attr("id", commentGuid(c.id)).attr("authorId", authorGuid(c.author))
+                    .attr("created", commentDate(c.date)).attr("status", c.resolved ? "resolved" : "active")
+                    .raw(">");
+            String sldMk = "<pc:docMk/><pc:sldMk cId=\"0\" sldId=\"" + (255 + n) + "\"/>";
+            Integer shape = c.elementId == null ? null : shapeIds.get(c.elementId);
+            if (shape == null) {
+                x.raw("<pc:sldMkLst xmlns:pc=\"http://schemas.microsoft.com/office/powerpoint/2013/main/command\">"
+                        + sldMk + "</pc:sldMkLst>");
+            } else {
+                x.raw("<ac:deMkLst xmlns:ac=\"http://schemas.microsoft.com/office/drawing/2013/main/command\""
+                        + " xmlns:pc=\"http://schemas.microsoft.com/office/powerpoint/2013/main/command\">"
+                        + sldMk + "<ac:spMk").attr("id", shape.intValue()).raw(" creationId=\"" + guid("sp" + shape)
+                        + "\"/></ac:deMkLst>");
+            }
+            x.raw("<p188:pos").attr("x", emu((float) c.x)).attr("y", emu((float) c.y)).raw("/>");
+            boolean replies = false;
+            for (SlideComment r : all) {
+                if (c.id.equals(r.parentId)) {
+                    if (!replies) {
+                        x.raw("<p188:replyLst>");
+                        replies = true;
+                    }
+                    x.raw("<p188:reply").attr("id", commentGuid(r.id)).attr("authorId", authorGuid(r.author))
+                            .attr("created", commentDate(r.date)).raw(">");
+                    commentBody(x, r.text);
+                    commentExt(x, r);
+                    x.raw("</p188:reply>");
+                }
+            }
+            if (replies) {
+                x.raw("</p188:replyLst>");
+            }
+            commentBody(x, c.text);
+            commentExt(x, c);
+            x.raw("</p188:cm>");
+        }
+        x.raw("</p188:cmLst>");
+        part("ppt/comments/modernComment_" + n + ".xml", "application/vnd.ms-powerpoint.comments+xml", b, x);
+    }
+
+    private void commentAuthors() throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        XmlOut x = new XmlOut(b);
+        x.raw(XML).raw("<p188:authorLst").raw(NAMESPACES).raw(" xmlns:p188=\"" + NS_P188 + "\">");
+        for (Map.Entry<String, String> e : commentAuthors.entrySet()) {
+            String name = e.getKey();
+            char first = name.length() == 0 ? ' ' : name.charAt(0);
+            String initials = first >= 'a' && first <= 'z' ? String.valueOf((char) (first - 32))
+                    : name.length() == 0 ? "" : name.substring(0, 1);
+            x.raw("<p188:author").attr("id", e.getValue()).attr("name", name).attr("initials", initials)
+                    .attr("userId", name).attr("providerId", "None").raw("/>");
+        }
+        x.raw("</p188:authorLst>");
+        part("ppt/authors.xml", "application/vnd.ms-powerpoint.authors+xml", b, x);
     }
 
     private void simpleParts() throws IOException {
@@ -813,6 +965,11 @@ final class PptxWriter {
             }
             x.raw("/></p:clrMapOvr>");
         }
+        String commentRel = null;
+        if (!s.getComments().isEmpty() && !(marks && s.commentsRead)) {
+            commentRel = rels.add("http://schemas.microsoft.com/office/2018/10/relationships/comments",
+                    "../comments/modernComment_" + n + ".xml", false);
+        }
         transition(x, narrationAdvance(s, n));
         // builds unedited since the read: a save over the source package (PackagePassthrough)
         // puts the source's own timing here, which holds what the builds do not
@@ -821,8 +978,15 @@ final class PptxWriter {
         }
         PptxTiming.write(x, s.builds, shapeIds, textShapes, narrationNodes, pres.width,
                 pres.height);
+        if (commentRel != null) {
+            x.raw("<p:extLst><p:ext").attr("uri", COMMENTS_MODERN_URI).raw("><p188:commentRel xmlns:p188=\""
+                    + NS_P188 + "\"").attr("r:id", commentRel).raw("/></p:ext></p:extLst>");
+        }
         x.raw("</p:sld>");
         String name = "ppt/slides/slide" + n + ".xml";
+        if (commentRel != null) {
+            comments(s, n);
+        }
         if (s.notes != null && !s.notes.isEmpty()) {
             rels.add(rel("notesSlide"), "../notesSlides/notesSlide" + n + ".xml", false);
         }

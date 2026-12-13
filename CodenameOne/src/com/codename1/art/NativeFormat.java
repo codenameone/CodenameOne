@@ -78,6 +78,27 @@ public final class NativeFormat {
             notes.add(nm);
         }
         m.put("notes", notes);
+        if (!doc.getComments().isEmpty()) {
+            List<Object> cs = new ArrayList<Object>();
+            for (ArtComment c : doc.getComments()) {
+                Map<String, Object> cm = new LinkedHashMap<String, Object>();
+                cm.put("id", c.id);
+                if (c.parentId != null) {
+                    cm.put("parentId", c.parentId);
+                }
+                cm.put("author", c.author);
+                cm.put("date", c.date);
+                cm.put("text", c.text);
+                if (c.nodeId != null) {
+                    cm.put("nodeId", c.nodeId);
+                }
+                cm.put("x", Double.valueOf(c.x));
+                cm.put("y", Double.valueOf(c.y));
+                cm.put("resolved", Boolean.valueOf(c.resolved));
+                cs.add(cm);
+            }
+            m.put("comments", cs);
+        }
         ZipArchiveOutputStream zip = new ZipArchiveOutputStream(out);
         zip.putNextEntry(new ZipEntry(ENTRY));
         zip.write(JSONParser.mapToJson(m).getBytes("UTF-8"));
@@ -130,6 +151,20 @@ public final class NativeFormat {
                     doc.getNotes().add(new ImportNote(w, msg));
                 }
             }
+        }
+        List<Object> cs = Json.list(m, "comments");
+        if (cs != null) {
+            List<ArtComment> out = new ArrayList<ArtComment>();
+            for (int i = 0; i < cs.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
+                Object c = cs.get(i);
+                String id = Json.str(c, "id");
+                if (id != null) {
+                    out.add(new ArtComment(id, Json.str(c, "parentId"), Json.str(c, "author"),
+                            Json.str(c, "date"), Json.str(c, "text"), Json.str(c, "nodeId"),
+                            Json.num(c, "x", 0), Json.num(c, "y", 0), Json.bool(c, "resolved", false)));
+                }
+            }
+            doc.setComments(out);
         }
         return doc;
     }

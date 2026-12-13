@@ -473,9 +473,150 @@ final class PptxReader {
         Slide made = new Slide("s" + n, layoutName, bg, elements, notes(sp), transition(sp.root),
                 builds(sp.root, c), "0".equals(sp.root.attr("show"))).withColorMapOverride(colorMap)
                 .withSource(path);
+        made.setComments(comments(sp));
+        made.commentsRead = true;
         // the override is this slide's alone: parts read later resolve through their own map
         colorMapOverride = null;
         return made;
+    }
+
+    /// Name by author id, from the modern authors part or the legacy commentAuthors part.
+    private Map<String, String> commentAuthorNames() {
+        Map<String, String> out = new HashMap<String, String>();
+        Part a = part("ppt/authors.xml");
+        if (a != null) {
+            for (PptxNode n : a.root.all("author")) {
+                if (n.attr("id") != null) {
+                    out.put(n.attr("id"), n.attr("name") == null ? "" : n.attr("name"));
+                }
+            }
+        }
+        Part l = part("ppt/commentAuthors.xml");
+        if (l != null) {
+            for (PptxNode n : l.root.all("cmAuthor")) {
+                if (n.attr("id") != null) {
+                    out.put(n.attr("id"), n.attr("name") == null ? "" : n.attr("name"));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String commentText(PptxNode body) {
+        if (body == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        boolean first = true;
+        for (PptxNode p : body.all("p")) {
+            if (!first) {
+                sb.append('\n');
+            }
+            first = false;
+            sb.append(p.allText());
+        }
+        return sb.toString();
+    }
+
+    private List<SlideComment> comments(Part sp) {
+        List<SlideComment> out = new ArrayList<SlideComment>();
+        Map<String, String> names = null;
+        for (String id : sp.order) {
+            String type = sp.types.get(id);
+            String target = sp.targets.get(id);
+            if (type == null || target == null || !type.endsWith("/relationships/comments")) {
+                continue;
+            }
+            boolean modern = type.indexOf("2018/10") > 0;
+            Part cp = part(target);
+            if (cp == null) {
+                continue;
+            }
+            if (names == null) {
+                names = commentAuthorNames();
+            }
+            if (modern) {
+                readModern(cp, names, out);
+            } else {
+                readLegacy(cp, names, out);
+            }
+        }
+        return out;
+    }
+
+    private static String authorOf(Map<String, String> names, String id) {
+        String a = id == null ? null : names.get(id);
+        return a == null ? "" : a;
+    }
+
+    private static PptxNode commentMeta(PptxNode n) {
+        PptxNode ext = n.child("extLst");
+        if (ext == null) {
+            return null;
+        }
+        for (PptxNode e : ext.all("ext")) {
+            if (PptxWriter.COMMENT_EXT.equals(e.attr("uri"))) {
+                return e.child("m");
+            }
+        }
+        return null;
+    }
+
+    private static String metaOr(PptxNode meta, String key, String fallback) {
+        return meta != null && meta.attr(key) != null ? meta.attr(key) : fallback;
+    }
+
+    private static void modernOne(PptxNode n, String parent, double x, double y, boolean resolved,
+            Map<String, String> names, List<SlideComment> out) {
+        PptxNode meta = commentMeta(n);
+        String id = metaOr(meta, "id", n.attr("id"));
+        if (id == null) {
+            id = "c" + (out.size() + 1);
+        }
+        out.add(new SlideComment(id, parent, authorOf(names, n.attr("authorId")),
+                metaOr(meta, "date", n.attr("created")), commentText(n.child("txBody")),
+                meta == null ? null : meta.attr("element"), x, y, resolved));
+    }
+
+    private void readModern(Part cp, Map<String, String> names, List<SlideComment> out) {
+        for (PptxNode cm : cp.root.all("cm")) {
+            PptxNode pos = cm.child("pos");
+            double x = pos == null ? 0 : pos.num("x", 0) * EMU;
+            double y = pos == null ? 0 : pos.num("y", 0) * EMU;
+            boolean resolved = "resolved".equals(cm.attr("status")) || cm.flag("complete", false);
+            int rootAt = out.size();
+            modernOne(cm, null, x, y, resolved, names, out);
+            String rootId = out.get(rootAt).id;
+            String el = out.get(rootAt).elementId;
+            PptxNode replies = cm.child("replyLst");
+            if (replies != null) {
+                for (PptxNode r : replies.all("reply")) {
+                    modernOne(r, rootId, x, y, resolved, names, out);
+                }
+            }
+            if (el != null) {
+                // replies share the thread's element
+                for (int i = rootAt + 1; i < out.size(); i++) {
+                    SlideComment r = out.get(i);
+                    if (r.elementId == null) {
+                        out.set(i, new SlideComment(r.id, r.parentId, r.author, r.date, r.text, el,
+                                r.x, r.y, r.resolved));
+                    }
+                }
+            }
+        }
+    }
+
+    private void readLegacy(Part cp, Map<String, String> names, List<SlideComment> out) {
+        for (PptxNode cm : cp.root.all("cm")) {
+            PptxNode pos = cm.child("pos");
+            // legacy positions are in master units (1/576 inch); a point is 1/72
+            double x = pos == null ? 0 : pos.num("x", 0) / 8;
+            double y = pos == null ? 0 : pos.num("y", 0) / 8;
+            PptxNode t = cm.child("text");
+            out.add(new SlideComment("c" + (out.size() + 1), null, authorOf(names, cm.attr("authorId")),
+                    cm.attr("dt"), t == null ? "" : t.text(), null, x, y, false));
+        }
     }
 
     private static double[] identity() {

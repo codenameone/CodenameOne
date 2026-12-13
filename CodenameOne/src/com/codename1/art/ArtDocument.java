@@ -35,6 +35,7 @@ public final class ArtDocument {
     private GroupNode root = new GroupNode();
     private String title;
     private final List<ImportNote> notes = new ArrayList<ImportNote>();
+    private final List<ArtComment> comments = new ArrayList<ArtComment>();
 
     /// Creates an empty document.
     ///
@@ -101,12 +102,39 @@ public final class ArtDocument {
         return notes;
     }
 
+    /// The comments on this artwork, replies included (a reply names its thread root in
+    /// `ArtComment.parentId`).
+    ///
+    /// #### Returns
+    ///
+    /// an unmodifiable list, never null
+    public List<ArtComment> getComments() {
+        return java.util.Collections.unmodifiableList(new ArrayList<ArtComment>(comments));
+    }
+
+    /// Replaces the comments on this artwork.
+    ///
+    /// #### Parameters
+    ///
+    /// - `comments`: the comments, or null for none
+    public void setComments(List<ArtComment> comments) {
+        this.comments.clear();
+        if (comments != null) {
+            for (ArtComment c : comments) {
+                if (c != null) {
+                    this.comments.add(c);
+                }
+            }
+        }
+    }
+
     /// A deep copy.
     public ArtDocument copy() {
         ArtDocument d = new ArtDocument(width, height);
         d.root = (GroupNode) root.copy();
         d.title = title;
         d.notes.addAll(notes);
+        d.comments.addAll(comments);
         return d;
     }
 
