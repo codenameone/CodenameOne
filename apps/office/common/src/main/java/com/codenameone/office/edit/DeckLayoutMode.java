@@ -162,7 +162,7 @@ final class DeckLayoutMode extends Container {
     private static Button tool(String name, String tip, char icon, Runnable r) {
         Button b = new Button();
         b.setName(name);
-        b.setUIID("FlatButton");
+        b.setUIID("Tool");
         FontImage.setMaterialIcon(b, icon);
         b.setTooltip(tip);
         b.setAccessibilityText(tip);

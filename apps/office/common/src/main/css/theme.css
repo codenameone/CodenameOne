@@ -2065,19 +2065,30 @@ ScrollThumb {
         color: #737b88;
     }
 
+    /* The native theme defines $DarkButton and its states with a pill border of its own. A
+       dark style resolves alone, so every state restates the light rule's border and box. */
     Button {
         color: #e8eaef;
         background-color: #171a20;
+        font-family: "native:MainRegular";
+        font-size: 8.0pt;
         border: 1px solid #2a2f38;
         border-radius: 1.2mm;
+        padding: 1.4mm 3mm;
+        margin: 0.5mm;
+        text-align: center;
     }
 
     Button.hover {
         background-color: #22262e;
+        border: 1px solid #2a2f38;
+        border-radius: 1.2mm;
     }
 
     Button.pressed {
         background-color: #2a2f38;
+        border: 1px solid #2a2f38;
+        border-radius: 1.2mm;
     }
 
     /* The native theme defines a $DarkRaisedButton of its own, with a tonal image border
@@ -2097,6 +2108,8 @@ ScrollThumb {
 
     RaisedButton.pressed {
         background-color: #b4b9ff;
+        border: none;
+        border-radius: 1.2mm;
     }
 
     Dialog {
