@@ -1,0 +1,107 @@
+# Porting a template's server to Python
+
+Ledge is the first full-stack template whose server also exists in Python.
+This is the recipe for the others. Ledge's port (`scripts/ledge/python-backend`)
+is the worked example: open the Java file and its Python twin side by side.
+
+## Layout
+
+```
+python-backend/
+  pyproject.toml          [tool.codenameone] kind="server", package, main="main"
+  src/main.py             builds the app, app.run(port)
+  src/<template>/         one Python package per Java package
+    app.py                create_app(): blueprints, chores, demo data
+    config.py db.py web.py security.py clock.py ids.py text.py domain.py
+    <feature>/<service>.py  <feature>/<feature>_endpoint.py
+  tests/conftest.py api.py test_*.py
+```
+
+Keep the Java package tree and file names (snake_case), so a reviewer can
+diff them file by file.
+
+## What stays Java
+
+The `shared` module (REST contract, DTOs, game or business rules) is **not**
+ported. Python imports it as `from java.<package> import Class`:
+
+- natively, `scripts/python-backend/build.sh` links the jar in; pass it as
+  `CN1_PY_EXTRA_JARS=<shared jar>[:<more>]`;
+- under CPython, `scripts/python-backend/javabridge.py` (JPype) starts a JVM
+  with the same jars, so the tests run the real rules.
+
+Put every Java call behind one facade module (Ledge's `levels.py`) that turns
+Java results into plain Python values. Nothing else imports `java.*`.
+
+## Mapping
+
+| Java backend | Python |
+|---|---|
+| `@Entity` / repository | SQLAlchemy 2 declarative class in `domain.py`; queries with `select()` in the service |
+| `boolean` column | `SmallInteger` 0/1 (the native SQLite driver has no BOOLEAN) |
+| `Instant` column | epoch milliseconds (`BigInteger`) |
+| `@Service` bean | module of functions taking the `Session` first |
+| `@RestController` + `@GetMapping` | Flask `Blueprint` + `@bp.route`, wrapped in `web.endpoint` |
+| `@PreAuthorize`/roles | `@endpoint(auth="player"|"admin"|None)` |
+| `@RateLimit` | `@endpoint(limit=(n, seconds, "ip"|"principal"))` |
+| `@Transactional` | `endpoint` opens a session per request, commits or rolls back |
+| `ResponseStatusException(code, msg)` | `raise Status(code, msg)` -> text/plain body, like Spring |
+| record DTO | `dict` built in the Java field order; `web.json_response` writes it with `json.dumps` (`jsonify` sorts keys) |
+| `@Scheduled(fixedDelay)` | `web.every(millis, chore)`, run lazily before a request when due |
+| `application.properties` / profiles | `config.get(key)`: env var (`a.b-c` -> `A_B_C`), then profile defaults (`CN1_PROFILE`) |
+| Spring Authorization Server | `security.py`: `/login`, `/oauth2/authorize` (PKCE S256), `/oauth2/token`, `/oauth2/revoke`, `/oauth2/jwks`; HS256 access tokens signed with `<template>.jwt.secret` |
+| `PasswordEncoder` | PBKDF2-SHA256 (`hashlib.pbkdf2_hmac`) |
+| `String.hashCode` in seeds | `ids.java_hash` (must match, demo data depends on it) |
+
+Status codes and plain-text error bodies matter: the app's client reads them.
+Probe the running Java server (`server.sh run`) with curl when the Java
+source leaves a shape unclear.
+
+## Tests
+
+Port every `*Test.java` to `tests/test_*.py`, one function per `@Test`, the
+same names in snake_case and the same asserts. `Api.java` becomes `api.py`:
+
+- `player(name)` registers through the service; `admin(name)` adds the role;
+- `headers(user)` mints a real access token (`security.access_token`)
+  instead of Spring's test `jwt()`;
+- `pinned_ticket` / `submit` / `stored` write rows directly, and
+  `clock.shift_for_tests` replaces the Java tests' clock tricks.
+
+Also assert the JSON key order once per DTO (`list(body) == [...]`), since
+the app's Java DTOs parse by name but order drift hides missing fields.
+
+```
+mvn -f scripts/<t>/pom.xml -Dcodename1.platform=backend -pl shared install -DskipTests
+pip install flask sqlalchemy pytest JPype1
+JAVA_HOME=<jdk17> M2_REPO=<repo> python -m pytest -q scripts/<t>/python-backend/tests
+```
+
+## Build and end to end
+
+```
+CN1_PY_EXTRA_JARS=scripts/<t>/shared/target/<t>-shared-1.0-SNAPSHOT.jar \
+  JAVA17_HOME=<jdk17> JAVA_HOME=<jdk8> \
+  scripts/python-backend/build.sh scripts/<t>/python-backend out/server <repo>
+CN1_PROFILE=test out/server 18093
+scripts/<t>/run-python-e2e.sh --python-server     # Ledge's; copy it
+```
+
+`scripts/python-template.py` copies `python-backend/` into the edition when
+the template has one. In `.github/workflows/samples.yml` add the two steps
+Ledge has: "Run the Python server tests under CPython" and "Run the Python
+edition against the Python server".
+
+## Gaps (fix in the runtime, never in the template)
+
+- `build.sh --jvm`: `create_engine("sqlite://")` (in-memory) fails with
+  `OperationalError: unable to open database file`; the native binary and
+  CPython work. Use a file URL with `--jvm` until it is fixed.
+- Store receipt verification against Apple/Google and cloud push delivery
+  are not ported: the simulated store (dev/test profiles) works, a real
+  store answers 503, and broadcasts are counted and logged, not delivered.
+- Access tokens are HS256 and `/oauth2/jwks` is empty; nothing in the app
+  verifies them itself. No `id_token` is issued.
+- `sqlalchemy.pool` was missing from the runtime's site packages and was
+  added with this port; expect similar small module gaps per template and
+  add each to `maven/python-transpiler` with a conformance test.

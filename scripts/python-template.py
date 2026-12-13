@@ -13,6 +13,12 @@ Python main module. `shared` and `backend` are the Java template's own,
 copied unchanged -- the contract has to stay Java for RestClients to
 generate the client half of it.
 
+A template may also carry `python-backend/`: the same server written in
+Python (Flask and SQLAlchemy, with the game or business rules still the
+Java `shared` module's), built by scripts/python-backend/build.sh. The
+edition gets it as `python-backend/`, beside the Java `backend`, which
+stays the default the app is built and tested against.
+
 The common pom gets the Python profile and the transpile-python goal, the
 same text cn1:import-python-project adds (PythonPomUpdater), and the
 settings file names the main module.
@@ -67,7 +73,7 @@ EXECUTION = """                    <execution>
 # What the Java project carries that the edition does not: build output,
 # the Python sources themselves (they move into common), and the Java
 # client's own tests, which drive Java classes the edition does not have.
-SKIP = {"target", "python", "python-test", ".idea", "node_modules"}
+SKIP = {"target", "python", "python-test", "python-backend", ".idea", "node_modules"}
 
 
 def setting(props, key):
@@ -136,6 +142,10 @@ def assemble(name, out):
                      "    }\n"
                      "}\n" % (pkg, main), encoding="utf-8")
     shutil.copytree(python, common / "src" / "main" / "python")
+    server = src / "python-backend"
+    if server.is_dir():
+        shutil.copytree(server, out / "python-backend",
+                        ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "*.pyc"))
     if "codename1.python.mainModule" not in props:
         props = props.rstrip("\n") + "\ncodename1.python.mainModule=main\n"
         settings.write_text(props, encoding="iso-8859-1")

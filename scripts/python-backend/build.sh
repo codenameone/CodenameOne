@@ -75,6 +75,10 @@ package com.pybackend;
 
 public class PyBackendMain {
     public static void main(String[] args) {
+        // Module code runs before app.run() reaches the server, and a module
+        // that draws a secret or a digest at import (secrets, hashlib) needs
+        // the class library's host already installed.
+        com.codename1.backend.Backend.prepareRuntime();
         com.codename1.python.runtime.Py.setArgv("main", args);
         System.exit(com.codename1.generated.python.PythonModules.runMain());
     }
