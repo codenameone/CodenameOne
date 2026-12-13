@@ -9166,7 +9166,6 @@ public final class HttpServer {
         int readFd = -1;
         Reactor poller;
         boolean pollerFailed;
-        boolean watchingPeer;
         long napMillis = 1;
 
         H2Wake(VtHost host, long handle) {
@@ -9215,10 +9214,8 @@ public final class HttpServer {
                 try {
                     Reactor made = Reactor.create();
                     made.add(pipe[0], Reactor.READ);
-                    made.add(fd, Reactor.READ);
                     wake.poller = made;
                     wake.readFd = pipe[0];
-                    wake.watchingPeer = true;
                     wake.writeFd.set(pipe[1]);
                     // Back to the caller, which checks for finished exchanges
                     // again: one that finished before writeFd was set wrote no
@@ -9246,11 +9243,19 @@ public final class HttpServer {
             }
             return;
         }
-        if (peerGone && wake.watchingPeer) {
-            // A socket at EOF reports readable on every wait; only handlers are
-            // waited for now.
-            wake.poller.remove(fd);
-            wake.watchingPeer = false;
+        // The connection is on the poller only for the length of this wait. Left
+        // there, it would still be registered when the turn hands it back to the
+        // reactor and the next turn begins -- and the JavaSE arm's selector makes
+        // a registered channel non-blocking, which a plaintext pool turn's writes
+        // and a gRPC call's reads must not see. A socket at EOF is not added at
+        // all: it reports readable on every wait, so only handlers are waited for.
+        boolean watchPeer = !peerGone;
+        if (watchPeer) {
+            try {
+                wake.poller.add(fd, Reactor.READ);
+            } catch (IOException failed) {
+                watchPeer = false;
+            }
         }
         int[] ready = new int[2];
         int n;
@@ -9258,6 +9263,18 @@ public final class HttpServer {
             n = wake.poller.await(ready, (int) Math.max(1, Math.min(limit, 1000)));
         } catch (IOException failed) {
             n = 0;
+        }
+        if (watchPeer) {
+            wake.poller.remove(fd);
+            if (sessionOf(fd) == 0) {
+                // Back to the mode a plaintext pool turn runs in (see serve); a
+                // no-op on the translated arms, whose pollers never change it.
+                try {
+                    ServerSocket.setBlocking(fd, true);
+                } catch (IOException failed) {
+                    // The next read or write sees the same failure and says so.
+                }
+            }
         }
         for (int each = 0 ; each < n ; each++) {
             if (ready[each] == wake.readFd) {
@@ -9327,6 +9344,8 @@ public final class HttpServer {
             }
             exchange.request.release();
             inFlightRequests.decrementAndGet();
+            // Answered, as the 400s and 413s are, if by a reset.
+            requestsServed.incrementAndGet();
         }
     }
 
