@@ -310,6 +310,37 @@ final class SupportInboxScreen {
     }
 
     /// Reports the outcome of a desk action with a toast.
+    /// Asks for a campaign: the text, who gets it and whether to mail it.
+    private void campaign() {
+        final com.codename1.ui.TextArea text = new com.codename1.ui.TextArea(4, 30);
+        text.setHint("What everyone should hear");
+        final com.codename1.ui.TextField subject = new com.codename1.ui.TextField();
+        subject.setHint("Email subject (verified addresses only)");
+        final com.codename1.ui.CheckBox recent = new com.codename1.ui.CheckBox("Active in the last 90 days");
+        recent.setSelected(true);
+        final com.codename1.ui.CheckBox signed = new com.codename1.ui.CheckBox("Signed-in visitors only");
+        Container body = BoxLayout.encloseY(text, subject, recent, signed);
+        Command send = new Command("Send");
+        Command pick = com.codename1.ui.Dialog.show("Send to many", body,
+                new Command[] {new Command("Cancel"), send});
+        if (pick != send || text.getText().trim().length() == 0) { // NOPMD CompareObjectsWithEquals - the same command
+            return;
+        }
+        String subj = subject.getText().trim();
+        inbox.sendCampaign(text.getText().trim(), subj.length() == 0 ? null : subj,
+                recent.isSelected() ? 90 : 0, signed.isSelected()).ready(new SuccessCallback<Map>() {
+                    @Override
+                    public void onSucess(Map r) {
+                        if (r == null) {
+                            ToastBar.showErrorMessage("That did not work; try again.");
+                            return;
+                        }
+                        ToastBar.showInfoMessage("Sent to " + SupportJson.num(r, "chats")
+                                + " conversations and " + SupportJson.num(r, "emails") + " addresses");
+                    }
+                });
+    }
+
     static void report(com.codename1.util.AsyncResource<Boolean> r, final String done) {
         r.ready(new SuccessCallback<Boolean>() {
             @Override
@@ -334,6 +365,13 @@ final class SupportInboxScreen {
 
     private void buildList() {
         SupportChat.ensureToolbar(listForm);
+        listForm.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_CAMPAIGN,
+                new ActionListener() {
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+                        campaign();
+                    }
+                });
         listForm.getContentPane().getAllStyles().setBgColor(0xffffff);
         listForm.getContentPane().getAllStyles().setBgTransparency(255);
         Container north = new Container(BoxLayout.y());

@@ -990,6 +990,97 @@ public final class SupportService {
                 + " (" + h.getTimeZone().getID() + ")";
     }
 
+    /// Makes a campaign mail's unsubscribe link; [SupportHandler] installs
+    /// one when it is given its public address.
+    interface UnsubscribeLinks {
+        String link(String email);
+    }
+
+    private UnsubscribeLinks unsubscribeLinks;
+
+    void setUnsubscribeLinks(UnsubscribeLinks links) {
+        unsubscribeLinks = links;
+    }
+
+    /// The conversation context key that records an address unsubscribed.
+    static final String UNSUBSCRIBED = "unsubscribed";
+
+    /// Sends a campaign; see [SupportCampaign]. The largest 5000 most recent
+    /// conversations are considered.
+    public SupportCampaign.Result sendCampaign(SupportCampaign campaign) {
+        long now = System.currentTimeMillis();
+        List<SupportConversation> all = store.list(null, 5000);
+        java.util.Set<String> optedOut = new java.util.HashSet<String>();
+        for (SupportConversation c : all) {
+            if (c.getEmail() != null && "true".equals(c.getContext().get(UNSUBSCRIBED))) {
+                optedOut.add(asciiLower(c.getEmail().trim()));
+            }
+        }
+        java.util.Set<String> mailed = new java.util.HashSet<String>();
+        int chats = 0;
+        int unverified = 0;
+        int unsubscribed = 0;
+        boolean mail = campaign.getSubject() != null && mailer != null && unsubscribeLinks != null;
+        for (SupportConversation c : all) {
+            if (!campaign.matches(c, now)) {
+                continue;
+            }
+            post(c, SupportMessage.Author.AGENT, teamName, campaign.getText(),
+                    "{\"type\":\"campaign\"}");
+            chats++;
+            String to = c.getEmail() == null ? null : c.getEmail().trim();
+            if (!mail || to == null || mailed.contains(to)) {
+                continue;
+            }
+            if (!c.isEmailVerified()) {
+                unverified++;
+            } else if (optedOut.contains(asciiLower(to))) {
+                unsubscribed++;
+            } else {
+                mailed.add(to);
+                String link = unsubscribeLinks.link(to);
+                try {
+                    Mail.Builder b = Mail.to(to).subject(campaign.getSubject())
+                            .text(campaign.getText() + "\n\n--\nYou get this because you talked to "
+                                    + teamName + ". Unsubscribe: " + link)
+                            .header("List-Unsubscribe", "<" + link + ">");
+                    if (transcriptFrom != null) {
+                        b.from(transcriptFrom);
+                    }
+                    mailer.send(b.build());
+                } catch (Exception e) {
+                    LOG.warn("support campaign mail failed: {}", e.getMessage());
+                    mailed.remove(to);
+                }
+            }
+        }
+        return new SupportCampaign.Result(chats, mailed.size(), unverified, unsubscribed);
+    }
+
+    /// Addresses compare without case; folded by hand, since
+    /// `toLowerCase` follows the server's locale.
+    private static String asciiLower(String value) {
+        StringBuilder b = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            b.append(c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c);
+        }
+        return b.toString();
+    }
+
+    /// Stops campaign mail to an address, on every conversation it has.
+    public void unsubscribe(String email) {
+        if (email == null) {
+            return;
+        }
+        for (SupportConversation c : store.list(null, 5000)) {
+            if (c.getEmail() != null && email.equalsIgnoreCase(c.getEmail().trim())) {
+                c.putContext(UNSUBSCRIBED, "true");
+                store.save(c);
+            }
+        }
+    }
+
     private final java.util.List<SupportProactive> proactive =
             new java.util.concurrent.CopyOnWriteArrayList<SupportProactive>();
 

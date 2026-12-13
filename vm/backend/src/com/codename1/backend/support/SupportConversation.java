@@ -230,7 +230,9 @@ public final class SupportConversation {
             context.remove(k);
             return;
         }
-        if (!context.containsKey(k) && context.size() >= MAX_CONTEXT) {
+        // an unsubscribe must always stick, however full the visitor's context
+        if (!context.containsKey(k) && context.size() >= MAX_CONTEXT
+                && !SupportService.UNSUBSCRIBED.equals(k)) {
             return;
         }
         context.put(k, SupportService.cleanLine(value, 512));

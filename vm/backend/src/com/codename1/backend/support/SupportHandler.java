@@ -290,6 +290,32 @@ public class SupportHandler implements HttpServer.Handler {
         return this;
     }
 
+    /// The address this handler is reached at from outside, as
+    /// `https://acme.example/support`; campaign mail is sent only once it is
+    /// set, since every mail needs an unsubscribe link. The links are signed
+    /// with the [#setTokenSecret(byte[])] key, so they outlive a restart only
+    /// when that key is set.
+    public SupportHandler setPublicUrl(final String url) {
+        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
+            throw new IllegalArgumentException("the public address must be an http(s) URL");
+        }
+        final String base = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+        service.setUnsubscribeLinks(new SupportService.UnsubscribeLinks() {
+            @Override
+            public String link(String email) {
+                Map<String, Object> claims = new HashMap<String, Object>();
+                claims.put("use", "unsubscribe");
+                claims.put("email", email);
+                try {
+                    return base + "/api/unsubscribe?t=" + Jwt.issue(claims, secret(), 5L * 365 * 86400);
+                } catch (IOException e) {
+                    throw new IllegalStateException(e.getMessage());
+                }
+            }
+        });
+        return this;
+    }
+
     private synchronized byte[] secret() {
         if (tokenSecret == null) {
             tokenSecret = new byte[32];
@@ -393,6 +419,32 @@ public class SupportHandler implements HttpServer.Handler {
             if (no != null) {
                 return no;
             }
+        }
+        if ("unsubscribe".equals(rest)) {
+            // GET from the mail's link, POST from a mail client's one-click
+            // List-Unsubscribe; either way the signed token names the address.
+            String t = request.queryParam("t");
+            String email = null;
+            if (t != null) {
+                try {
+                    Map claims = Jwt.verify(t, secret());
+                    if ("unsubscribe".equals(claims.get("use"))) {
+                        email = str(claims, "email");
+                    }
+                } catch (IOException bad) {
+                    email = null;
+                }
+            }
+            if (email == null) {
+                return new HttpServer.Response(400, "text/html; charset=utf-8",
+                        "<!doctype html><p>This unsubscribe link is not valid.</p>".getBytes("UTF-8"));
+            }
+            service.unsubscribe(email);
+            return new HttpServer.Response(200, "text/html; charset=utf-8",
+                    ("<!doctype html><meta name=\"viewport\" content=\"width=device-width\"><p style=\""
+                            + "font:16px system-ui;margin:40px;text-align:center\">You won't get more mail like"
+                            + " this from " + SupportWebPages.esc(service.getTeamName()) + ".</p>")
+                            .getBytes("UTF-8"));
         }
         if ("proactive".equals(rest) && "GET".equals(method)) {
             Map<String, Object> out = ok();
@@ -549,6 +601,44 @@ public class SupportHandler implements HttpServer.Handler {
             Map<String, Object> out = ok();
             out.put("assistant", Boolean.valueOf(service.isAssistantEnabled()));
             out.put("quiet", Boolean.valueOf(service.isQuietMode()));
+            return request.respondJson(200, out);
+        }
+        if ("campaigns".equals(rest) && "POST".equals(method)) {
+            Map cb = body(request);
+            String text = str(cb, "text");
+            if (text == null || text.trim().length() == 0 || text.length() > 4000) {
+                return request.respondJson(400, error("a campaign needs text of at most 4000 characters"));
+            }
+            SupportCampaign camp = new SupportCampaign(text);
+            String st = str(cb, "status");
+            if (st != null) {
+                for (SupportConversation.Status s : SupportConversation.Status.values()) {
+                    if (s.name().equalsIgnoreCase(st)) {
+                        camp.status(s);
+                    }
+                }
+            }
+            if (str(cb, "channel") != null) {
+                camp.channel(str(cb, "channel"));
+            }
+            if (Boolean.TRUE.equals(cb.get("signedIn"))) {
+                camp.signedInOnly();
+            }
+            if (str(cb, "tag") != null) {
+                camp.tag(str(cb, "tag"));
+            }
+            if (cb.get("activeDays") instanceof Number) {
+                camp.activeWithinDays(((Number) cb.get("activeDays")).intValue());
+            }
+            if (str(cb, "subject") != null) {
+                camp.email(str(cb, "subject"));
+            }
+            SupportCampaign.Result r = service.sendCampaign(camp);
+            Map<String, Object> out = ok();
+            out.put("chats", Integer.valueOf(r.getChats()));
+            out.put("emails", Integer.valueOf(r.getEmails()));
+            out.put("unverified", Integer.valueOf(r.getUnverified()));
+            out.put("unsubscribed", Integer.valueOf(r.getUnsubscribed()));
             return request.respondJson(200, out);
         }
         if ("events".equals(rest) && "GET".equals(method)) {

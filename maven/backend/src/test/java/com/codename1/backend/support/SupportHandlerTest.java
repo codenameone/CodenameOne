@@ -277,6 +277,48 @@ class SupportHandlerTest {
     }
 
     @Test
+    void campaignsMailOnlyVerifiedAddressesAndHonourUnsubscribe() throws Exception {
+        start();
+        desk.setAssistantEnabled(false);
+        handler.setPublicUrl("http://127.0.0.1:" + port + "/support");
+        SupportConversation signed = desk.start("v1", "Ada", null, "app");
+        desk.signIn(signed, new SupportUser("u1", "Ada", "ada@example.com"));
+        SupportConversation typed = desk.start("v2", "Bob", "bob@example.com", "web");
+        desk.start("v3", "Cy", null, "web");
+        mail.clearSent();
+        Map r = Json.parseObject(call("POST", "/support/agent/campaigns",
+                "{\"text\":\"Version 3 is out.\",\"subject\":\"What's new\"}", TOKEN)[1]);
+        assertEquals(3, ((Number) r.get("chats")).intValue(), r.toString());
+        assertEquals(1, ((Number) r.get("emails")).intValue(), r.toString());
+        // a typed address is anyone's and is never mailed
+        assertEquals(1, ((Number) r.get("unverified")).intValue(), r.toString());
+        List<Mail> sent = mail.sent();
+        assertEquals(1, sent.size());
+        assertEquals("ada@example.com", sent.get(0).getTo().get(0));
+        String link = sent.get(0).getHeader("List-Unsubscribe");
+        assertTrue(link != null && link.contains("/support/api/unsubscribe?t="), String.valueOf(link));
+        assertTrue(desk.visitorMessages(typed, 0).toString().contains("Version 3 is out.")
+                || Json.parseObject(call("GET", "/support/api/conversations/" + typed.getId(), null, null)[1])
+                        .toString().contains("Version 3 is out."));
+        // the segment narrows it
+        r = Json.parseObject(call("POST", "/support/agent/campaigns",
+                "{\"text\":\"App news\",\"channel\":\"app\"}", TOKEN)[1]);
+        assertEquals(1, ((Number) r.get("chats")).intValue(), r.toString());
+        // unsubscribing stops the mail; a forged token does nothing
+        String path = link.substring(link.indexOf("/support/"), link.length() - 1);
+        assertEquals("400", call("GET", "/support/api/unsubscribe?t=forged", null, null)[0]);
+        assertEquals("200", call("GET", path, null, null)[0]);
+        mail.clearSent();
+        r = Json.parseObject(call("POST", "/support/agent/campaigns",
+                "{\"text\":\"Again\",\"subject\":\"Again\"}", TOKEN)[1]);
+        assertEquals(0, ((Number) r.get("emails")).intValue(), r.toString());
+        assertEquals(1, ((Number) r.get("unsubscribed")).intValue(), r.toString());
+        assertEquals(0, mail.sent().size());
+        // visitors can't send campaigns
+        assertEquals("401", call("POST", "/support/agent/campaigns", "{\"text\":\"x\"}", null)[0]);
+    }
+
+    @Test
     void resolvingAsksForOneRating() throws Exception {
         start();
         desk.setAssistantEnabled(false);

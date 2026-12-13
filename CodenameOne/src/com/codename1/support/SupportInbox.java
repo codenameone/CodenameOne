@@ -728,6 +728,24 @@ public class SupportInbox extends MessagingAccount {
         });
     }
 
+    /// Sends a message to many conversations at once (the backend's
+    /// `SupportCampaign`): those active in the last `activeDays` days (0 for
+    /// all), optionally only signed-in visitors, and mailed with `subject`
+    /// to verified addresses when it isn't null. The result counts `chats`,
+    /// `emails`, `unverified` and `unsubscribed`; null when it failed.
+    public AsyncResource<Map> sendCampaign(final String text, final String subject, final int activeDays,
+            final boolean signedInOnly) {
+        return run(new Task<Map>() {
+            @Override
+            public Map run() {
+                String body = "{\"text\":" + com.codename1.ai.ToolLoop.quoteJson(text)
+                        + (subject == null ? "" : ",\"subject\":" + com.codename1.ai.ToolLoop.quoteJson(subject))
+                        + ",\"activeDays\":" + activeDays + ",\"signedIn\":" + signedInOnly + "}";
+                return SupportJson.call("POST", api("campaigns"), body, token);
+            }
+        });
+    }
+
     /// Quiet mode, the team's do-not-disturb: visitors are told the team is
     /// away and agents get no alerts.
     public AsyncResource<Boolean> setQuietMode(final boolean on) {
