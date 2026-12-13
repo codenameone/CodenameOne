@@ -1122,7 +1122,7 @@ public class SlideRenderer {
     /// extractable like the document's own text instead of losing its characters.
     static void chartPdf(ChartElement c, com.codename1.pdf.PdfCanvas canvas, float x, float y,
             float widthPoints, float heightPoints, float opacity,
-            java.util.List<com.codename1.pdf.PdfFont> fallbacks) {
+            List<com.codename1.pdf.PdfFont> fallbacks) {
         float k = chartPixelsPerPoint();
         float big = Math.max(widthPoints, heightPoints) * k;
         if (big > MAX_CHART_PIXELS) {
