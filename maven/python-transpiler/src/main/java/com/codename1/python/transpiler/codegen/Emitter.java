@@ -5305,16 +5305,21 @@ public final class Emitter {
             if (hk == null && mine == null) {
                 return site + ".get(" + recv + ")";
             }
+            // The local may be declared as one compiled class (a captured
+            // `final` narrowed at its store); javac rejects an instanceof or
+            // a cast between it and an unrelated class, so every arm tests
+            // and casts it as an Object. The upcast costs nothing.
+            String obj = "((Object) " + raw + ")";
             for (Layouts.Cls k : mine != null ? mine : java.util.Collections.<Layouts.Cls>emptyList()) {
-                String cast = "((" + k.ref + ") " + raw + ")";
+                String cast = "((" + k.ref + ") " + obj + ")";
                 String typedF = k.typed != null ? k.typed.foreignGet(k, name, cast) : null;
                 if (typedF != null) {
                     // A typed field is set on every instance of its class.
-                    sb.append(raw).append(" instanceof ").append(k.ref).append(" ? ").append(typedF).append(" : ");
+                    sb.append(obj).append(" instanceof ").append(k.ref).append(" ? ").append(typedF).append(" : ");
                     continue;
                 }
                 String f = cast + ".f_" + mangle(name);
-                sb.append(raw).append(" instanceof ").append(k.ref).append(" && ").append(f)
+                sb.append(obj).append(" instanceof ").append(k.ref).append(" && ").append(f)
                         .append(" != null ? ").append(f).append(" : ");
             }
             return sb.append(site).append(".get(").append(recv).append("))").toString();
@@ -5383,15 +5388,17 @@ public final class Emitter {
             return "g_" + mangle(name) + "(" + recv + ")";
         }
         StringBuilder sb = new StringBuilder("(");
+        // As in fieldGet: the receiver may be declared as one compiled class.
+        String obj = "((Object) " + recv + ")";
         for (Layouts.Cls k : owners) {
-            String cast = "((" + k.ref + ") " + recv + ")";
+            String cast = "((" + k.ref + ") " + obj + ")";
             String typedF = k.typed != null ? k.typed.foreignGet(k, name, cast) : null;
             if (typedF != null) {
-                sb.append(recv).append(" instanceof ").append(k.ref).append(" ? ").append(typedF).append(" : ");
+                sb.append(obj).append(" instanceof ").append(k.ref).append(" ? ").append(typedF).append(" : ");
                 continue;
             }
             String f = cast + ".f_" + mangle(name);
-            sb.append(recv).append(" instanceof ").append(k.ref).append(" && ").append(f).append(" != null ? ")
+            sb.append(obj).append(" instanceof ").append(k.ref).append(" && ").append(f).append(" != null ? ")
                     .append(f).append(" : ");
         }
         return sb.append(site).append(".get(").append(recv).append("))").toString();
@@ -6320,6 +6327,12 @@ public final class Emitter {
         }
         List<Expr> leaves = new ArrayList<Expr>();
         numLeaves(ret, leaves);
+        // A body of constants only (`return -0.05`) reads no parameter, so
+        // the guard would be empty -- `if ()`, which does not compile. It has
+        // nothing to unbox either, so it gets no twin.
+        if (leaves.isEmpty()) {
+            return null;
+        }
         StringBuilder m = new StringBuilder();
         m.append("(PyFunction.PureD").append(params.size()).append(") (");
         for (int i = 0; i < params.size(); i++) {
