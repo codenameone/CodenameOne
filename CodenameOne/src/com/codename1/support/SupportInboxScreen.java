@@ -281,7 +281,24 @@ final class SupportInboxScreen {
         if (d < 86400) {
             return (d / 3600) + "h";
         }
-        return (d / 86400) + "d";
+        if (d < 7 * 86400) {
+            return (d / 86400) + "d";
+        }
+        // past a week a date says more than "41d", as the chat's day labels do
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        int year = c.get(java.util.Calendar.YEAR);
+        c.setTime(new java.util.Date(t));
+        return new com.codename1.l10n.SimpleDateFormat(c.get(java.util.Calendar.YEAR) == year ? "MMM d"
+                : "MMM d, yyyy").format(new java.util.Date(t));
+    }
+
+    /// "Last seen 5m ago", "Last seen now", "Last seen Mar 4".
+    static String lastSeen(long t) {
+        String r = rel(t);
+        char last = r.length() == 0 ? ' ' : r.charAt(r.length() - 1);
+        boolean ago = r.length() > 1 && r.charAt(0) >= '0' && r.charAt(0) <= '9'
+                && (last == 'm' || last == 'h' || last == 'd');
+        return "Last seen " + r + (ago ? " ago" : "");
     }
 
     static String status(Map c) {
@@ -1514,8 +1531,7 @@ final class SupportInboxScreen {
         String email = SupportJson.str(d, "email");
         Container head = BoxLayout.encloseY(text(name, INK, Font.STYLE_BOLD, Font.SIZE_LARGE),
                 text(email == null ? "No email yet" : email, MUTED, Font.STYLE_PLAIN, Font.SIZE_SMALL),
-                text(online ? "Online now" : seen > 0 ? "Last seen " + rel(seen)
-                        + ("now".equals(rel(seen)) ? "" : " ago") : "", online ? 0x16a34a : MUTED,
+                text(online ? "Online now" : seen > 0 ? lastSeen(seen) : "", online ? 0x16a34a : MUTED,
                         Font.STYLE_PLAIN, Font.SIZE_SMALL));
         Container top = BorderLayout.centerEastWest(head, null, av);
         margin(av, 0, 0, 0, 2);

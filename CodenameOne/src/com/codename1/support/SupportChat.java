@@ -278,7 +278,12 @@ public final class SupportChat extends Container {
     /// one, so the back and header commands have somewhere to go.
     static void ensureToolbar(Form f) {
         if (f.getToolbar() == null) {
+            // a toolbar installed after the title would show none
+            String title = f.getTitle();
             f.setToolbar(new com.codename1.ui.Toolbar());
+            if (title != null && title.length() > 0) {
+                f.getToolbar().setTitle(title);
+            }
         }
     }
 

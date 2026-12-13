@@ -111,6 +111,26 @@ public final class InMemorySupportStore implements SupportStore {
     }
 
     @Override
+    public synchronized List<String> searchMessages(String query, int limit) {
+        List<String> out = new ArrayList<String>();
+        int n = query.length();
+        for (int i = messages.size() - 1; i >= 0 && out.size() < limit; i--) {
+            SupportMessage m = messages.get(i);
+            String t = m.getText();
+            if (t == null || out.contains(m.getConversationId())) {
+                continue;
+            }
+            for (int j = 0; j + n <= t.length(); j++) {
+                if (t.regionMatches(true, j, query, 0, n)) {
+                    out.add(m.getConversationId());
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    @Override
     public synchronized long lastMessageId() {
         return messages.isEmpty() ? 0 : messages.get(messages.size() - 1).getId();
     }

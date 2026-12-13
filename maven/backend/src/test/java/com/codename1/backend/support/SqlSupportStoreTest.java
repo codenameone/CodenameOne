@@ -78,6 +78,19 @@ class SqlSupportStoreTest {
         long first = store.messagesAfter(0, 1).get(0).getId();
         assertEquals(store.count(c.getId()) - 1, store.messagesAfter(first, 100).size());
         assertNull(store.get("missing"));
+
+        // search reads every message, ignoring case, and takes LIKE's
+        // wildcards literally
+        SupportConversation other = d.start("visitor-2", "Bo", null, "app");
+        d.visitorMessage(other, "My invoice shows 100% twice");
+        assertEquals(java.util.Arrays.asList(other.getId()), store.searchMessages("INVOICE", 10));
+        assertEquals(java.util.Arrays.asList(other.getId()), store.searchMessages("100%", 10));
+        assertTrue(store.searchMessages("10_%", 10).isEmpty());
+        assertEquals(java.util.Arrays.asList(c.getId()), store.searchMessages("hi ada", 10));
+        assertEquals(1, d.inbox(SupportService.View.ALL, null, "invoice", 10).size());
+        InMemorySupportStore mem = new InMemorySupportStore();
+        mem.append("x", SupportMessage.Author.VISITOR, null, "My Invoice", null, 1);
+        assertEquals(java.util.Arrays.asList("x"), mem.searchMessages("invoice", 10));
     }
 
     @Test

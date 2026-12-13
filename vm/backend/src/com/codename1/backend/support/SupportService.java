@@ -803,7 +803,8 @@ public final class SupportService {
     }
 
     /// The agents' inbox: one view, filtered by a search over the visitor's
-    /// name, email, tags and the last message, most recent first.
+    /// name, email, tags, the assigned agent and every message's text, most
+    /// recent first.
     ///
     /// #### Parameters
     ///
@@ -818,6 +819,8 @@ public final class SupportService {
         long now = System.currentTimeMillis();
         List<SupportConversation> out = new ArrayList<SupportConversation>();
         String q = query == null ? "" : query.trim();
+        java.util.Set<String> inMessages = q.length() == 0 ? java.util.Collections.<String>emptySet()
+                : new java.util.HashSet<String>(store.searchMessages(q, 500));
         for (SupportConversation c : store.list(view == View.RESOLVED
                 ? SupportConversation.Status.CLOSED : null, Math.max(limit * 4, 200))) {
             boolean closed = c.getStatus() == SupportConversation.Status.CLOSED;
@@ -846,7 +849,7 @@ public final class SupportService {
             if (keep && q.length() > 0) {
                 keep = contains(c.getVisitorName(), q) || contains(c.getEmail(), q)
                         || contains(c.getLastPreview(), q) || contains(c.getTags().toString(), q)
-                        || contains(c.getAssignedAgent(), q);
+                        || contains(c.getAssignedAgent(), q) || inMessages.contains(c.getId());
             }
             if (keep) {
                 out.add(c);

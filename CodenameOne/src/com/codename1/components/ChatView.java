@@ -625,16 +625,28 @@ public class ChatView extends Container {
             row.day = new Label();
             row.day.setUIID("ChatDaySeparator");
             row.day.getAllStyles().setAlignment(CENTER);
-            if (message.getDirection() == Direction.INCOMING) {
-                row.avatar = createAvatar(message.getSender());
-                line.add(row.avatar);
-            }
             Container column = new Container(new BoxLayout(BoxLayout.Y_AXIS));
             row.sender = new Label(senderLabel(message));
             row.sender.setUIID("ChatSenderName");
             column.add(row.sender);
-            column.add(b);
-            line.add(column);
+            if (message.getDirection() == Direction.INCOMING) {
+                // The avatar beside a column that takes the rest of the row. In
+                // one flow the column wrapped below the avatar whenever the
+                // text was wider than what was left, and the row kept a band
+                // of empty space under the bubble.
+                row.avatar = createAvatar(message.getSender());
+                line.setLayout(new BorderLayout());
+                Container avatarCell = new Container(new BoxLayout(BoxLayout.Y_AXIS));
+                avatarCell.add(row.avatar);
+                line.add(BorderLayout.WEST, avatarCell);
+                Container bubbleLine = new Container(new FlowLayout(alignmentFor(message)));
+                bubbleLine.add(b);
+                column.add(bubbleLine);
+                line.add(BorderLayout.CENTER, column);
+            } else {
+                column.add(b);
+                line.add(column);
+            }
             Container stack = new Container(new BoxLayout(BoxLayout.Y_AXIS));
             stack.setUIID("Container");
             stack.add(row.day);

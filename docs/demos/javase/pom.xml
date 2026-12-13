@@ -263,6 +263,13 @@
                   <artifactId>codenameone-javase</artifactId>
                   <scope>compile</scope>
               </dependency>
+              <!-- The Support Chat figures run against a real, seeded support
+                   desk (SupportFigureServer) in this JVM. -->
+              <dependency>
+                  <groupId>com.codenameone</groupId>
+                  <artifactId>codenameone-backend</artifactId>
+                  <version>${cn1.version}</version>
+              </dependency>
           </dependencies>
           <build>
               <resources>

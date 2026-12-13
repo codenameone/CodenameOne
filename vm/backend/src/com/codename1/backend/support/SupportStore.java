@@ -80,6 +80,11 @@ public interface SupportStore {
     /// deletes the message; nothing happens for an unknown id.
     void deleteFile(String id);
 
+    /// The ids of conversations with a message whose text contains `query`,
+    /// ignoring ASCII case, most recent message first; what the inbox search
+    /// reads beyond names, addresses and tags.
+    List<String> searchMessages(String query, int limit);
+
     /// Messages in any conversation with an id above `afterId`, oldest first;
     /// what the agents' live stream reads.
     List<SupportMessage> messagesAfter(long afterId, int limit);

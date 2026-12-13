@@ -238,6 +238,36 @@ public final class SqlSupportStore implements SupportStore {
     }
 
     @Override
+    public List<String> searchMessages(String query, int limit) {
+        ensure();
+        // LIKE's wildcards in the text are matched literally
+        StringBuilder p = new StringBuilder("%");
+        for (int i = 0; i < query.length(); i++) {
+            char c = query.charAt(i);
+            if (c == '%' || c == '_' || c == '!') {
+                p.append('!');
+            }
+            p.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        p.append('%');
+        String sql = "SELECT conversation_id, MAX(id) AS newest FROM " + MESSAGES
+                + " WHERE LOWER(text) LIKE ? ESCAPE '!' GROUP BY conversation_id ORDER BY newest DESC"
+                + db.dialect().limit(Math.max(1, limit), 0, true);
+        try {
+            List<String> out = new ArrayList<String>();
+            for (Object r : db.query(sql, new Object[] {p.toString()})) {
+                String id = r instanceof Map ? str(value((Map) r, "conversation_id")) : null;
+                if (id != null) {
+                    out.add(id);
+                }
+            }
+            return out;
+        } catch (IOException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+    }
+
+    @Override
     public long lastMessageId() {
         ensure();
         try {

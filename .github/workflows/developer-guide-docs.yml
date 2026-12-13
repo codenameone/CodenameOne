@@ -167,6 +167,19 @@ jobs:
             install \
             -DskipTests
 
+      # The Support Chat chapter's website-widget figure is the real widget in
+      # Chromium, taken by the generator below with the Playwright pinned in
+      # scripts/package.json (SupportFigureServer.captureWidget).
+      - name: Install Chromium for the support widget figure
+        if: github.event_name != 'pull_request' || steps.changes.outputs.docs == 'true' || steps.changes.outputs.demos == 'true' || steps.changes.outputs.workflow == 'true'
+        run: |
+          set -euo pipefail
+          cd scripts
+          npm ci
+          bash "$GITHUB_WORKSPACE/scripts/ci/apt-get-update.sh"
+          npx playwright install-deps chromium
+          npx playwright install chromium
+
       - name: Verify generated developer guide figures are current
         if: github.event_name != 'pull_request' || steps.changes.outputs.docs == 'true' || steps.changes.outputs.demos == 'true' || steps.changes.outputs.workflow == 'true'
         run: |
