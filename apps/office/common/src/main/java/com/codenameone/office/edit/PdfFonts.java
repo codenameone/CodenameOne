@@ -26,6 +26,7 @@ import com.codename1.io.FileSystemStorage;
 import com.codename1.io.Log;
 import com.codename1.io.Util;
 import com.codename1.pdf.PdfFont;
+import com.codename1.ui.Font;
 import com.codename1.wordprocessing.PdfMeasurer;
 import java.io.IOException;
 import java.io.InputStream;
@@ -45,7 +46,9 @@ import java.util.Map;
 /// A font whose outlines are CFF (most `.otf`, Noto CJK) is embedded whole rather than as a
 /// subset, so the narrower TrueType candidates come first.
 public final class PdfFonts {
-    // one group per script, tried in order, the first that loads wins; narrow fonts first so
+    // one group per script, tried in order, the first that loads wins; a "ps:" entry is a
+    // PostScript name the platform rebuilds the file of (iOS, whose fonts are not files an
+    // application can read; Font.getSystemFontData answers null elsewhere); narrow fonts first so
     // a Hebrew word is not set in a 20 MB pan-Unicode face when a small Hebrew one exists
     private static final String[][] SYSTEM = {
         { // Latin beyond WinAnsi, Cyrillic, Greek
@@ -56,6 +59,7 @@ public final class PdfFonts {
             "/Library/Fonts/Arial.ttf",
             "C:/Windows/Fonts/arial.ttf",
             "/system/fonts/Roboto-Regular.ttf",
+            "ps:ArialMT",
         },
         { // Hebrew
             "/usr/share/fonts/truetype/noto/NotoSansHebrew-Regular.ttf",
@@ -64,6 +68,7 @@ public final class PdfFonts {
             "/System/Library/Fonts/Supplemental/Arial.ttf",
             "C:/Windows/Fonts/arial.ttf",
             "/system/fonts/NotoSansHebrew-Regular.ttf",
+            "ps:ArialHebrew",
         },
         { // Arabic
             "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
@@ -73,6 +78,7 @@ public final class PdfFonts {
             "/System/Library/Fonts/Supplemental/Arial.ttf",
             "C:/Windows/Fonts/arial.ttf",
             "/system/fonts/NotoNaskhArabic-Regular.ttf",
+            "ps:GeezaPro",
         },
         { // CJK
             "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
@@ -90,6 +96,9 @@ public final class PdfFonts {
             "/system/fonts/DroidSansFallback.ttf",
             "/system/fonts/NotoSansCJK-Regular.ttc",
             "/system/fonts/NotoSansSC-Regular.otf",
+            // PingFang is not listed: its outlines are Apple's hvgl, which a PDF cannot embed
+            "ps:HiraginoSans-W3",
+            "ps:STHeitiSC-Light",
         },
     };
 
@@ -174,6 +183,25 @@ public final class PdfFonts {
             "/system/fonts/Roboto-Regular.ttf", "/system/fonts/Roboto-Bold.ttf", "/system/fonts/Roboto-Italic.ttf", "/system/fonts/Roboto-BoldItalic.ttf"},
         {"DejaVu Sans",
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf"},
+        // iOS: no font files to read, the platform rebuilds each face from its PostScript name
+        {"Arial",
+            "ps:ArialMT", "ps:Arial-BoldMT", "ps:Arial-ItalicMT", "ps:Arial-BoldItalicMT"},
+        {"Times New Roman",
+            "ps:TimesNewRomanPSMT", "ps:TimesNewRomanPS-BoldMT", "ps:TimesNewRomanPS-ItalicMT", "ps:TimesNewRomanPS-BoldItalicMT"},
+        {"Courier New",
+            "ps:CourierNewPSMT", "ps:CourierNewPS-BoldMT", "ps:CourierNewPS-ItalicMT", "ps:CourierNewPS-BoldItalicMT"},
+        {"Georgia",
+            "ps:Georgia", "ps:Georgia-Bold", "ps:Georgia-Italic", "ps:Georgia-BoldItalic"},
+        {"Verdana",
+            "ps:Verdana", "ps:Verdana-Bold", "ps:Verdana-Italic", "ps:Verdana-BoldItalic"},
+        {"Trebuchet MS",
+            "ps:TrebuchetMS", "ps:TrebuchetMS-Bold", "ps:TrebuchetMS-Italic", "ps:Trebuchet-BoldItalic"},
+        {"Helvetica",
+            "ps:Helvetica", "ps:Helvetica-Bold", "ps:Helvetica-Oblique", "ps:Helvetica-BoldOblique"},
+        {"Helvetica Neue",
+            "ps:HelveticaNeue", "ps:HelveticaNeue-Bold", "ps:HelveticaNeue-Italic", "ps:HelveticaNeue-BoldItalic"},
+        {"Courier",
+            "ps:Courier", "ps:Courier-Bold", "ps:Courier-Oblique", "ps:Courier-BoldOblique"},
     };
 
     private static String[][] candidates = SYSTEM;
@@ -279,7 +307,21 @@ public final class PdfFonts {
         installed = false;
     }
 
+    // a font the platform rebuilds from its tables (iOS), null where it cannot
+    private static PdfFont loadSystem(String postScriptName, boolean bold, boolean italic) {
+        try {
+            byte[] data = Font.getSystemFontData(postScriptName);
+            return data == null ? null : PdfFont.loadTrueType(data, bold, italic);
+        } catch (IOException e) {
+            Log.p("PDF system font skipped " + postScriptName + ": " + e.getMessage());
+            return null;
+        }
+    }
+
     private static PdfFont load(String path, boolean bold, boolean italic) {
+        if (path.startsWith("ps:")) {
+            return loadSystem(path.substring(3), bold, italic);
+        }
         FileSystemStorage fs = FileSystemStorage.getInstance();
         String url = path.startsWith("/") ? "file://" + path : "file:///" + path;
         try {

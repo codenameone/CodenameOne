@@ -4807,6 +4807,21 @@ public abstract class CodenameOneImplementation {
         return null;
     }
 
+    /// The file bytes of an installed system font, for a document that embeds it (a PDF
+    /// export), where the platform keeps its fonts out of the file system. iOS rebuilds the
+    /// file from the font's tables; every other port answers null and is read from its files.
+    ///
+    /// #### Parameters
+    ///
+    /// - `postScriptName`: the font's PostScript name, `Helvetica-Bold` for instance
+    ///
+    /// #### Returns
+    ///
+    /// a TrueType or OpenType file, or null
+    public byte[] getSystemFontData(String postScriptName) {
+        return null;
+    }
+
     /// Returns true if `#loadTrueTypeFontFromData(String, byte[])` is implemented by this port.
     ///
     /// #### Returns

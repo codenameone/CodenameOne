@@ -91,6 +91,7 @@ static id<NSObject> cn1MacIdleActivity = nil;
 #import "NetworkConnectionImpl.h"
 #include "com_codename1_impl_ios_IOSImplementation.h"
 #include "com_codename1_impl_ios_IOSBiometrics.h"
+#include "com_codename1_impl_ios_IOSFontData.h"
 #include "com_codename1_impl_ios_IOSDeviceIntegrity.h"
 #include "com_codename1_impl_ios_IOSSecureStorage.h"
 #include "com_codename1_impl_ios_IOSNfc.h"
@@ -1507,6 +1508,128 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_getClipboardRepresentation___java_l
 #endif
     }
     JAVA_OBJECT result = data == nil ? JAVA_NULL : nsDataToByteArr(data);
+    POOL_END();
+    return result;
+}
+
+// The sfnt file of a system font, rebuilt from its tables: iOS keeps system fonts where an
+// application cannot read them, and a PDF export has to embed the file. The table directory
+// is sorted by tag, every table padded to four bytes, and the checksums and head's
+// checkSumAdjustment recomputed as the OpenType specification defines them.
+static uint32_t cn1SfntChecksum(const uint8_t* p, size_t len) {
+    uint32_t sum = 0;
+    for (size_t i = 0; i < len; i += 4) {
+        uint32_t v = 0;
+        for (size_t k = 0; k < 4; k++) {
+            v = (v << 8) | (i + k < len ? p[i + k] : 0);
+        }
+        sum += v;
+    }
+    return sum;
+}
+
+static void cn1PutU32(uint8_t* p, uint32_t v) {
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);
+    p[3] = (uint8_t)v;
+}
+
+static int cn1CompareTags(const void* a, const void* b) {
+    uint32_t x = *(const uint32_t*)a;
+    uint32_t y = *(const uint32_t*)b;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
+
+JAVA_OBJECT com_codename1_impl_ios_IOSFontData_systemFontData___java_lang_String_R_byte_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT postScriptName) {
+    if (postScriptName == JAVA_NULL) {
+        return JAVA_NULL;
+    }
+    POOL_BEGIN();
+    JAVA_OBJECT result = JAVA_NULL;
+    NSString* name = toNSString(CN1_THREAD_STATE_PASS_ARG postScriptName);
+    CGFontRef font = name == nil ? NULL : CGFontCreateWithFontName((__bridge CFStringRef)name);
+    CFArrayRef tagArray = font == NULL ? NULL : CGFontCopyTableTags(font);
+    CFIndex count = tagArray == NULL ? 0 : CFArrayGetCount(tagArray);
+    if (count > 0 && count < 0x1000) {
+        uint32_t* tags = (uint32_t*)malloc(sizeof(uint32_t) * count);
+        CFDataRef* tables = (CFDataRef*)calloc(count, sizeof(CFDataRef));
+        for (CFIndex i = 0; i < count; i++) {
+            tags[i] = (uint32_t)(uintptr_t)CFArrayGetValueAtIndex(tagArray, i);
+        }
+        qsort(tags, count, sizeof(uint32_t), cn1CompareTags);
+        BOOL cff = NO;
+        size_t total = 12 + 16 * (size_t)count;
+        for (CFIndex i = 0; i < count; i++) {
+            tables[i] = CGFontCopyTableForTag(font, tags[i]);
+            if (tags[i] == 0x43464620) {
+                cff = YES;
+            }
+            if (tables[i] != NULL) {
+                total += ((size_t)CFDataGetLength(tables[i]) + 3) & ~(size_t)3;
+            }
+        }
+        NSMutableData* out = [NSMutableData dataWithLength:total];
+        uint8_t* b = (uint8_t*)[out mutableBytes];
+        uint16_t n = 0;
+        for (CFIndex i = 0; i < count; i++) {
+            if (tables[i] != NULL) {
+                n++;
+            }
+        }
+        uint16_t selector = 0;
+        while ((1 << (selector + 1)) <= n) {
+            selector++;
+        }
+        uint16_t range = (uint16_t)((1 << selector) * 16);
+        cn1PutU32(b, cff ? 0x4F54544F : 0x00010000);
+        b[4] = (uint8_t)(n >> 8);
+        b[5] = (uint8_t)n;
+        b[6] = (uint8_t)(range >> 8);
+        b[7] = (uint8_t)range;
+        b[8] = (uint8_t)(selector >> 8);
+        b[9] = (uint8_t)selector;
+        uint16_t shift = (uint16_t)(n * 16 - range);
+        b[10] = (uint8_t)(shift >> 8);
+        b[11] = (uint8_t)shift;
+        size_t offset = 12 + 16 * (size_t)n;
+        size_t rec = 12;
+        size_t headOffset = 0;
+        BOOL hasHead = NO;
+        for (CFIndex i = 0; i < count; i++) {
+            if (tables[i] == NULL) {
+                continue;
+            }
+            size_t len = (size_t)CFDataGetLength(tables[i]);
+            memcpy(b + offset, CFDataGetBytePtr(tables[i]), len);
+            if (tags[i] == 0x68656164 && len >= 12) {
+                // head: checkSumAdjustment counts as zero in its own table's checksum
+                cn1PutU32(b + offset + 8, 0);
+                headOffset = offset;
+                hasHead = YES;
+            }
+            cn1PutU32(b + rec, tags[i]);
+            cn1PutU32(b + rec + 4, cn1SfntChecksum(b + offset, len));
+            cn1PutU32(b + rec + 8, (uint32_t)offset);
+            cn1PutU32(b + rec + 12, (uint32_t)len);
+            rec += 16;
+            offset += (len + 3) & ~(size_t)3;
+            CFRelease(tables[i]);
+        }
+        if (hasHead) {
+            cn1PutU32(b + headOffset + 8, 0xB1B0AFBA - cn1SfntChecksum(b, offset));
+        }
+        [out setLength:offset];
+        free(tables);
+        free(tags);
+        result = n == 0 ? JAVA_NULL : nsDataToByteArr(out);
+    }
+    if (tagArray != NULL) {
+        CFRelease(tagArray);
+    }
+    if (font != NULL) {
+        CGFontRelease(font);
+    }
     POOL_END();
     return result;
 }

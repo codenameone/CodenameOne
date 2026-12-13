@@ -12311,6 +12311,11 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
 
     @Override
+    public byte[] getSystemFontData(String postScriptName) {
+        return postScriptName == null ? null : IOSFontData.systemFontData(postScriptName);
+    }
+
+    @Override
     public Object loadTrueTypeFontFromData(String fontName, byte[] data) {
         String postScriptName = nativeInstance.registerFontData(data);
         if (postScriptName == null) {

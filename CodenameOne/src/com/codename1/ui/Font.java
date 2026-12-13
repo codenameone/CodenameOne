@@ -502,6 +502,25 @@ public class Font extends CN {
         }
     }
 
+    /// The file bytes of an installed system font, so a document can embed it (a PDF export
+    /// does). Most platforms keep their fonts in files an application reads directly and
+    /// answer null here; iOS keeps them out of reach and rebuilds the file from the font's
+    /// tables.
+    ///
+    /// #### Parameters
+    ///
+    /// - `postScriptName`: the font's PostScript name, `Helvetica-Bold` for instance
+    ///
+    /// #### Returns
+    ///
+    /// a TrueType or OpenType file, or null when the platform cannot give one
+    public static byte[] getSystemFontData(String postScriptName) {
+        if (postScriptName == null || Display.impl == null) {
+            return null;
+        }
+        return Display.impl.getSystemFontData(postScriptName);
+    }
+
     /// Creates a TrueType or OpenType font from the bytes of a font file, see
     /// `#createTrueTypeFontFromData(String, InputStream)`.
     ///

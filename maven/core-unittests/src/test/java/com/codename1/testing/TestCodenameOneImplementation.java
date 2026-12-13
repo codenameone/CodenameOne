@@ -101,6 +101,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  */
 public class TestCodenameOneImplementation extends CodenameOneImplementation {
     private final Map<String, byte[]> storageEntries = new ConcurrentHashMap<>();
+    private final Map<String, byte[]> systemFonts = new ConcurrentHashMap<>();
     private final List<StorageOutput> openStorageWrites = new CopyOnWriteArrayList<>();
     private boolean storageWriteFailsOnClose;
     private final Map<String, TestFile> fileSystem = new ConcurrentHashMap<>();
@@ -6744,5 +6745,19 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         public void completePlatformPayment(boolean success) {
             platformPayCompletions.add(Boolean.valueOf(success));
         }
+    }
+
+    /// Registers the bytes [#getSystemFontData(String)] answers for `postScriptName`; null removes it.
+    public void putSystemFontData(String postScriptName, byte[] data) {
+        if (data == null) {
+            systemFonts.remove(postScriptName);
+        } else {
+            systemFonts.put(postScriptName, data);
+        }
+    }
+
+    @Override
+    public byte[] getSystemFontData(String postScriptName) {
+        return systemFonts.get(postScriptName);
     }
 }
