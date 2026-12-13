@@ -536,7 +536,7 @@ class SupportHandlerTest {
         assertTrue(conv.contains("\"id\":\"" + id + "\""), conv);
 
         String[] w = call("GET", "/support/widget", null, null);
-        assertEquals("frame-ancestors *", w[2]);
+        assertEquals("frame-ancestors 'self'", w[2]);
     }
 
     @Test

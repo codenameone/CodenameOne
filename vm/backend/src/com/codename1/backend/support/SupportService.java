@@ -1011,13 +1011,14 @@ public final class SupportService {
     /// The conversation context key that records an address unsubscribed.
     static final String UNSUBSCRIBED = "unsubscribed";
 
-    /// Sends a campaign; see [SupportCampaign]. The largest 5000 most recent
-    /// conversations are considered.
+    /// Sends a campaign; see [SupportCampaign]. The 5000 most recently active
+    /// conversations get the message; opt-outs are read from every
+    /// conversation, so an old unsubscribe still holds.
     public SupportCampaign.Result sendCampaign(SupportCampaign campaign) {
         long now = System.currentTimeMillis();
         List<SupportConversation> all = store.list(null, 5000);
         java.util.Set<String> optedOut = new java.util.HashSet<String>();
-        for (SupportConversation c : all) {
+        for (SupportConversation c : store.list(null, Integer.MAX_VALUE)) {
             if (c.getEmail() != null && "true".equals(c.getContext().get(UNSUBSCRIBED))) {
                 optedOut.add(asciiLower(c.getEmail().trim()));
             }
@@ -1038,7 +1039,7 @@ public final class SupportService {
                     CAMPAIGN_PAYLOAD, now);
             chats++;
             String to = c.getEmail() == null ? null : c.getEmail().trim();
-            if (!mail || to == null || mailed.contains(to)) {
+            if (!mail || to == null || mailed.contains(asciiLower(to))) {
                 continue;
             }
             if (!c.isEmailVerified()) {
@@ -1046,7 +1047,7 @@ public final class SupportService {
             } else if (optedOut.contains(asciiLower(to))) {
                 unsubscribed++;
             } else {
-                mailed.add(to);
+                mailed.add(asciiLower(to));
                 String link = unsubscribeLinks.link(to);
                 try {
                     Mail.Builder b = Mail.to(to).subject(campaign.getSubject())
@@ -1196,7 +1197,9 @@ public final class SupportService {
         if (email == null) {
             return;
         }
-        for (SupportConversation c : store.list(null, 5000)) {
+        // every conversation, not a recent window: the opt-out lives on the
+        // conversations, and a campaign reads it from all of them
+        for (SupportConversation c : store.list(null, Integer.MAX_VALUE)) {
             if (c.getEmail() != null && email.equalsIgnoreCase(c.getEmail().trim())) {
                 c.putContext(UNSUBSCRIBED, "true");
                 store.save(c);

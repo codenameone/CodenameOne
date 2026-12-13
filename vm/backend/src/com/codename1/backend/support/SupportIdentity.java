@@ -48,7 +48,7 @@ public interface SupportIdentity {
             @Override
             public SupportUser resolve(HttpServer.Request request) {
                 SecurityContext ctx = SecurityContextHolder.getContext();
-                Authentication a = ctx == null ? null : ctx.getAuthentication();
+                Authentication a = ctx.getAuthentication();
                 if (a == null || !a.isAuthenticated() || a.getName() == null
                         || a instanceof AnonymousAuthenticationToken) {
                     return null;

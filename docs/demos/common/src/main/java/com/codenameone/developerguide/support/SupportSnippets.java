@@ -66,16 +66,22 @@ final class SupportSnippets {
         // end::support-chat-context[]
     }
 
-    static void signedIn(final String sessionToken, final SupportLauncher support) {
+    static void signedIn() {
         // tag::support-sign-in[]
-        SupportChat.show(new SupportConfig("Acme Notes")
+        // the session token your server gave the app, or null when signed out
+        String sessionToken = null;
+        SupportChat[] chat = new SupportChat[1];
+        chat[0] = SupportChat.createComponent(new SupportConfig("Acme Notes")
                 .server("https://api.example.com/support")
                 .authToken(sessionToken)
                 .signIn(() -> {
                     // show your sign-in form; once it has a token:
                     String token = "the-new-session-token";
-                    support.getChat().getAccount().signIn(token);
+                    chat[0].getAccount().signIn(token);
                 }));
+        Form help = new Form("Help", new BorderLayout());
+        help.add(BorderLayout.CENTER, chat[0]);
+        help.show();
         // end::support-sign-in[]
     }
 

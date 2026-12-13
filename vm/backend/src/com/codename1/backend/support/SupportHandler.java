@@ -96,7 +96,7 @@ public class SupportHandler implements HttpServer.Handler {
     private long pollMillis = 400;
     private RateLimiter startLimit = new InMemoryRateLimiter(20, 3600);
     private RateLimiter postLimit = new InMemoryRateLimiter(30, 60);
-    private String frameAncestors = "*";
+    private String frameAncestors = "'self'";
     private final Map<String, String> widgetText = new LinkedHashMap<String, String>();
     private SupportIdentity identity;
     private String loginUrl;
@@ -172,8 +172,9 @@ public class SupportHandler implements HttpServer.Handler {
     }
 
     /// The pages allowed to frame the web widget, as a CSP `frame-ancestors`
-    /// source list: `*` by default, or for instance
-    /// `https://www.acme.example`.
+    /// source list, for instance `https://www.acme.example`. The default is
+    /// `'self'`: the widget hands each reply to the page that frames it, so
+    /// only the sites you list may frame it.
     public SupportHandler setFrameAncestors(String sources) {
         frameAncestors = sources == null || sources.trim().length() == 0 ? "'none'" : sources.trim();
         return this;
@@ -282,7 +283,7 @@ public class SupportHandler implements HttpServer.Handler {
     /// The key that signs the widget's sign-in tokens. By default a random
     /// one is made at start, so a restart signs widget visitors out; give
     /// every server behind one address the same key of at least 32 bytes.
-    public SupportHandler setTokenSecret(byte[] secret) {
+    public synchronized SupportHandler setTokenSecret(byte[] secret) {
         if (secret == null || secret.length < 32) {
             throw new IllegalArgumentException("the token secret must be at least 32 bytes");
         }
@@ -316,10 +317,12 @@ public class SupportHandler implements HttpServer.Handler {
         return this;
     }
 
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     private synchronized byte[] secret() {
         if (tokenSecret == null) {
             tokenSecret = new byte[32];
-            new SecureRandom().nextBytes(tokenSecret);
+            RANDOM.nextBytes(tokenSecret);
         }
         return tokenSecret;
     }
@@ -331,6 +334,10 @@ public class SupportHandler implements HttpServer.Handler {
     SupportUser user(HttpServer.Request request) {
         String t = Jwt.bearer(request.getHeader("Authorization"));
         if (t == null) {
+            // EventSource and <img> cannot send a header, so the widget's
+            // token rides in the URL there. It is scoped to this handler, and
+            // the widget's same-origin referrer policy keeps it out of
+            // requests to other sites. Keep access logs off these routes.
             t = request.queryParam("auth");
         }
         if (t != null && t.startsWith(TOKEN_PREFIX)) {
