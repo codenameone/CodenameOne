@@ -179,6 +179,37 @@ public class PresenterDisplayTest {
         }
     }
 
+    // a real click at the middle of `c`, through the window the presenter display is in, so
+    // the hit test picks the component the way a pointer would
+    static void tap(Presenting p, Component c) {
+        int[] at = UserInput.centre(c);
+        pointer(p, at[0], at[1], at[0], at[1]);
+    }
+
+    // a real press, drag and release from one point to another on the presenter display
+    static void pointer(Presenting p, int x0, int y0, int x1, int y1) {
+        Window w = p.getPresenterWindow() != null ? p.getPresenterWindow() : p.getAudienceWindow();
+        if (w == null) {
+            if (x0 == x1 && y0 == y1) {
+                UserInput.click(x0, y0);
+            } else {
+                UserInput.drag(x0, y0, x1, y1);
+            }
+            return;
+        }
+        final int id = w.getWindowId();
+        UserInput.onEdt(() -> Desktop.getInstance().windowPointerPressed(id, new int[] {x0}, new int[] {y0}));
+        UserInput.sleep(30);
+        for (int i = 1; i <= 8 && (x0 != x1 || y0 != y1); i++) {
+            final int x = x0 + (x1 - x0) * i / 8;
+            final int y = y0 + (y1 - y0) * i / 8;
+            UserInput.onEdt(() -> Desktop.getInstance().windowPointerDragged(id, new int[] {x}, new int[] {y}));
+            UserInput.sleep(16);
+        }
+        UserInput.onEdt(() -> Desktop.getInstance().windowPointerReleased(id, new int[] {x1}, new int[] {y1}));
+        UserInput.settle();
+    }
+
     private static Presenting rehearse(SlideView v) {
         UserInput.onEdt(() -> Presenting.start(v.getModel(), 0, true));
         UserInput.settle();
@@ -284,6 +315,41 @@ public class PresenterDisplayTest {
         UserInput.onEdt(() -> pv.resetTimer());
         UserInput.onEdt(() -> PresentingClock.set(pv, t0 + 65000));
         assertEquals("1:05", pv.getHeaderTexts()[1], "elapsed time");
+    }
+
+    // The Customize panel lies over the current slide. Its controls are not focusable, so the
+    // keys stay with the show, and the hit test used to pass them by for the show under them:
+    // a click on "Next slide larger than current" advanced the slide and left the box as it was.
+    @Test
+    public void customizeOptionsTakeTheirOwnClicks() throws Exception {
+        SlideView v = newDeck("Customize clicks", 3);
+        Presenting p = rehearse(v);
+        final PresenterView pv = p.getPresenterView();
+        // the current slide wide, so the centred panel lies over it as on a laptop's display
+        final Component body = named(pv, "presenterDivider").getParent();
+        UserInput.onEdt(() -> PresentingClock.dragDivider(pv, body.getAbsoluteX() + body.getWidth()));
+        UserInput.settle();
+        press((Button) named(pv, "presenterCustomize"));
+        assertTrue(pv.isOptionsShown());
+        UserInput.settle();
+        Component front = named(pv, "presenterOption.nextProminent");
+        int[] at = UserInput.centre(front);
+        assertTrue(p.getShow().contains(at[0], at[1]), "the option lies over the current slide");
+        int slide = p.getShow().getSlideIndex();
+        int step = p.getShow().getBuildStep();
+        tap(p, front);
+        assertTrue(PresenterSettings.isNextProminent(), "the click turned the option on");
+        assertTrue(((com.codename1.ui.CheckBox) front).isSelected(), "and the box shows it");
+        assertEquals(slide, p.getShow().getSlideIndex(), "the click did not advance the slide");
+        assertEquals(step, p.getShow().getBuildStep(), "nor play a build");
+        // a click on the panel between its options is the panel's too
+        Component panel = named(pv, "presenterOptions");
+        pointer(p, panel.getAbsoluteX() + 4, panel.getAbsoluteY() + 4,
+                panel.getAbsoluteX() + 4, panel.getAbsoluteY() + 4);
+        assertEquals(slide, p.getShow().getSlideIndex(), "nor does a click on the panel itself");
+        tap(p, named(pv, "presenterOptionsDone"));
+        assertFalse(pv.isOptionsShown(), "Done closes the panel by a click too");
+        assertEquals(slide, p.getShow().getSlideIndex());
     }
 
     @Test

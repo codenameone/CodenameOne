@@ -176,9 +176,11 @@ public final class PresenterView extends Container {
         // every click meant for the slides under it
         options = FlowLayout.encloseCenterMiddle(optionsPanel());
         options.setVisible(false);
+        modal(options);
         add(options);
         help = FlowLayout.encloseCenterMiddle(helpSheet());
         help.setVisible(false);
+        modal(help);
         add(help);
         show(jump, false);
         slideListener = e -> slideChanged();
@@ -186,6 +188,14 @@ public final class PresenterView extends Container {
         applySettings();
         refreshSlide();
         tick();
+    }
+
+    // An open overlay owns every click over it. Its controls are not focusable, so that the
+    // keys stay with the show, and a component that is neither focusable nor grabbing is no
+    // pointer target: the hit test went past the checkbox to the show in the layer under it,
+    // and a click on "Next slide larger than current" advanced the slide instead.
+    private static void modal(Container layer) {
+        layer.setGrabsPointerEvents(true);
     }
 
     private static Label label(String name, float mm) {
@@ -204,6 +214,7 @@ public final class PresenterView extends Container {
         b.setName(name);
         b.setUIID("PresentControl");
         b.setFocusable(false);
+        b.setGrabsPointerEvents(true);
         // a dark rounded push button, like the controls along Keynote's presenter header
         for (Style s : new Style[] {b.getUnselectedStyle(), b.getSelectedStyle(), b.getPressedStyle()}) {
             s.setFgColor(TEXT);
@@ -295,6 +306,7 @@ public final class PresenterView extends Container {
         c.setName(name);
         c.setSelected(on);
         c.setFocusable(false);
+        c.setGrabsPointerEvents(true);
         c.getAllStyles().setFgColor(TEXT);
         c.getAllStyles().setBgTransparency(0);
         c.getAllStyles().setFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, 3.5f));

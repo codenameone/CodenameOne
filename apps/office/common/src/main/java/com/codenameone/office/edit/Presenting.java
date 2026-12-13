@@ -637,6 +637,16 @@ public final class Presenting {
         return audienceWindow;
     }
 
+    /// The presenter's own window on a second display, or null when there is none (a
+    /// rehearsal shows the presenter display in the audience's window).
+    ///
+    /// #### Returns
+    ///
+    /// the presenter's window
+    public Window getPresenterWindow() {
+        return presenterWindow;
+    }
+
     /// The form the audience sees where there are no desktop windows, or null.
     ///
     /// #### Returns
