@@ -1,0 +1,55 @@
+"""An analog clock: a Python class that extends Component.
+
+paint() and calcPreferredSize() override the Java methods, so Codename One
+lays the clock out and paints it like any of its own components. A UITimer
+repaints it once a second.
+"""
+import math
+import time
+
+from java.com.codename1.ui import CN, Component, Form
+from java.com.codename1.ui.geom import Dimension
+from java.com.codename1.ui.layouts import BorderLayout
+from java.com.codename1.ui.util import UITimer
+
+
+class Clock(Component):
+    def calcPreferredSize(self):
+        side = CN.convertToPixels(40.0)
+        return Dimension(side, side)
+
+    def paint(self, g):
+        w = self.getWidth()
+        h = self.getHeight()
+        cx = self.getX() + w // 2
+        cy = self.getY() + h // 2
+        r = min(w, h) // 2 - 4
+        g.setAntiAliased(True)
+        g.setColor(0xffffff)
+        g.fillArc(cx - r, cy - r, r * 2, r * 2, 0, 360)
+        g.setColor(0x333333)
+        g.drawArc(cx - r, cy - r, r * 2, r * 2, 0, 360)
+        for mark in range(12):
+            a = mark * math.pi / 6
+            g.drawLine(int(cx + math.sin(a) * r * 0.85), int(cy - math.cos(a) * r * 0.85),
+                       int(cx + math.sin(a) * r), int(cy - math.cos(a) * r))
+        now = time.localtime()
+        self.hand(g, cx, cy, r * 0.5, (now.tm_hour % 12 + now.tm_min / 60.0) / 12.0, 0x333333)
+        self.hand(g, cx, cy, r * 0.75, now.tm_min / 60.0, 0x333333)
+        self.hand(g, cx, cy, r * 0.9, now.tm_sec / 60.0, 0xd03030)
+
+    def hand(self, g, cx, cy, length, fraction, color):
+        a = fraction * 2 * math.pi
+        g.setColor(color)
+        g.drawLine(cx, cy, int(cx + math.sin(a) * length), int(cy - math.cos(a) * length))
+
+
+def main():
+    form = Form("Clock", BorderLayout())
+    clock = Clock()
+    form.add(BorderLayout.CENTER, clock)
+    UITimer.timer(1000, True, form, lambda: clock.repaint())
+    form.show()
+
+
+main()

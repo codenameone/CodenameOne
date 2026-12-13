@@ -126,7 +126,39 @@ def cmd_new(args):
         "__PACKAGE__": package,
         "__DISPLAY_NAME__": project.class_name(os.path.basename(name)),
     }
-    source = os.path.join(project.TEMPLATES, {"app": "new"}.get(args.kind, args.kind))
+    sources = [os.path.join(project.TEMPLATES, {"app": "new"}.get(args.kind, args.kind))]
+    if args.template:
+        if args.kind != "app":
+            raise project.ProjectError("--template creates an app; it cannot be combined with --kind %s" % args.kind)
+        # A demo is the app template with its own files laid over it.
+        sources.append(os.path.join(project.TEMPLATES, "demos", args.template))
+    for source in sources:
+        _copy_template(source, target, values)
+    if args.kind == "app":
+        shutil.copyfile(os.path.join(project.TEMPLATES, "icon.png"), os.path.join(target, "icon.png"))
+    print("Created %s" % target)
+    print("")
+    shown = os.path.relpath(target)
+    print("  cd %s" % (target if shown.startswith("..") else shown))
+    if args.kind == "app":
+        print("  cn1 run              # run it in the simulator")
+        print("  cn1 build android    # build it for a device")
+    elif args.kind == "server":
+        print("  cn1 run              # serve it on http://localhost:8080 from this JVM")
+        print("  cn1 build            # build the native server executable")
+    else:
+        print("  cn1 run -- World     # run it on this JVM")
+        print("  cn1 build            # build the native executable")
+    return 0
+
+
+def demo_templates():
+    """The names ``cn1 new --template`` accepts."""
+    return sorted(d for d in os.listdir(os.path.join(project.TEMPLATES, "demos"))
+                  if not d.startswith((".", "_")))
+
+
+def _copy_template(source, target, values):
     for dirpath, dirnames, files in os.walk(source):
         dirnames[:] = [d for d in dirnames if d != "__pycache__"]
         rel = os.path.relpath(dirpath, source)
@@ -144,22 +176,6 @@ def cmd_new(args):
                 data = text.encode("utf-8")
             with open(dest, "wb") as fh:
                 fh.write(data)
-    if args.kind == "app":
-        shutil.copyfile(os.path.join(project.TEMPLATES, "icon.png"), os.path.join(target, "icon.png"))
-    print("Created %s" % target)
-    print("")
-    shown = os.path.relpath(target)
-    print("  cd %s" % (target if shown.startswith("..") else shown))
-    if args.kind == "app":
-        print("  cn1 run              # run it in the simulator")
-        print("  cn1 build android    # build it for a device")
-    elif args.kind == "server":
-        print("  cn1 run              # serve it on http://localhost:8080 from this JVM")
-        print("  cn1 build            # build the native server executable")
-    else:
-        print("  cn1 run -- World     # run it on this JVM")
-        print("  cn1 build            # build the native executable")
-    return 0
 
 
 def _shell_quote(argv):
@@ -310,6 +326,8 @@ def build_parser():
     s.add_argument("--directory", help="where to create it, ./<name> by default")
     s.add_argument("--kind", choices=project.KINDS, default="app",
                    help="app (mobile, desktop, web, embedded), server (Flask or FastAPI) or cli (a command)")
+    s.add_argument("--template", choices=demo_templates(),
+                   help="start the app from a demo: " + ", ".join(demo_templates()))
     s.set_defaults(func=cmd_new)
 
     s = sub.add_parser("run", parents=[common], help="run the app in the simulator")
