@@ -661,6 +661,7 @@ final class KeynoteReader {
                 }
             }
             Set<Long> done = new HashSet<Long>();
+            drawn = new HashMap<Long, String>();
             if (master != null) {
                 // the master's own artwork paints under the slide; its placeholders are only
                 // templates for the slide's, which the slide lists itself when they show
@@ -684,6 +685,7 @@ final class KeynoteReader {
                     SlideElement e = drawable(r.longValue(), role);
                     if (e != null) {
                         elements.add(e);
+                        drawn.put(r, e.id);
                     }
                 }
             }
@@ -697,6 +699,12 @@ final class KeynoteReader {
             }
         }
         Slide slide = new Slide(sid, null, background, elements, notes, null, null, hidden);
+        if (s != null && !elements.isEmpty()) {
+            List<Build> builds = builds(object(slideId, T_SLIDE));
+            if (!builds.isEmpty()) {
+                slide = slide.withBuilds(builds);
+            }
+        }
         if (elements.isEmpty()) {
             slide = fallback(slide, index, width, height, thumbs);
         }
@@ -843,6 +851,212 @@ final class KeynoteReader {
         return Transition.FROM_RIGHT;
     }
 
+    // the slide's own drawables by archive id, as their elements are named
+    private Map<Long, String> drawn = new HashMap<Long, String>();
+
+    /// The builds of a `KN.SlideArchive`, in the order the show plays them.
+    ///
+    /// What the format shows: field 2 of the slide references its builds and field 3 lists
+    /// its build chunks inline; each build references the drawable it builds, and nested in
+    /// it is the same `KN.AnimationAttributesArchive` shape a transition carries -- the
+    /// effect name in field 2 (`apple:dissolve`...), the length in seconds in 3 and the
+    /// direction in 4. Those are read as `leaving` reads them.
+    ///
+    /// Guesses, from no deck seen with builds: a chunk's field 1 references its build, 3 is
+    /// its delay and 4 its length in seconds, and a non zero 5 starts it automatically,
+    /// read as after the previous build (Keynote's "with" start is not told apart); the
+    /// build's kind is the string in its field 1 ("In", "Out", "Action"); a build of a
+    /// bulleted text box delivered by bullet, word or letter names that in a string the
+    /// reader matches by word; the typewriter effect is named `typewriter`. Action builds
+    /// are left out with a warning. Without chunks every build is on a click, in field 2's
+    /// order.
+    private List<Build> builds(Protobuf slide) throws IOException {
+        List<Build> out = new ArrayList<Build>();
+        if (slide == null) {
+            return out;
+        }
+        SlideParts p = slideParts(slide);
+        if (p.chunks.isEmpty()) {
+            for (Long b : p.builds) {
+                addBuild(out, b.longValue(), Build.ON_CLICK, 0, -1);
+            }
+            return out;
+        }
+        for (Protobuf c : p.chunks) {
+            long build = -1;
+            double delay = 0;
+            double seconds = -1;
+            boolean automatic = false;
+            while (c.next()) {
+                int f = c.field();
+                if (f == 1 && c.wireType() == Protobuf.BYTES) {
+                    build = ref(c);
+                } else if (f == 3 && c.wireType() == Protobuf.FIXED64) {
+                    delay = c.float64();
+                } else if (f == 4 && c.wireType() == Protobuf.FIXED64) {
+                    seconds = c.float64();
+                } else if (f == 5 && c.wireType() == Protobuf.VARINT) {
+                    automatic = c.varint() != 0;
+                }
+            }
+            addBuild(out, build, automatic ? Build.AFTER_PREVIOUS : Build.ON_CLICK,
+                    (int) Math.min(60000, seconds(delay)),
+                    seconds < 0 ? -1 : (int) Math.min(60000, seconds(seconds)));
+        }
+        return out;
+    }
+
+    // one build archive: its drawable, kind, effect, length and text delivery
+    private void addBuild(List<Build> out, long id, String trigger, int delay, int duration)
+            throws IOException {
+        Protobuf b = id < 0 ? null : msg(payloads.get(Long.valueOf(id)));
+        if (b == null || out.size() >= 1000) {
+            return;
+        }
+        String element = null;
+        String kind = Build.ENTRANCE;
+        String[] anim = new String[1];
+        double[] num = {-1, 0};
+        String delivery = Build.ALL_AT_ONCE;
+        while (b.next()) {
+            int f = b.field();
+            if (b.wireType() != Protobuf.BYTES) {
+                continue;
+            }
+            if (f == 2 && element == null) {
+                long r = ref(b);
+                element = r < 0 ? null : drawn.get(Long.valueOf(r));
+            } else if (f == 1) {
+                String k = b.string();
+                if (has(k, "out")) {
+                    kind = Build.EXIT;
+                } else if (has(k, "action") || has(k, "emphasis")) {
+                    kind = Build.EMPHASIS;
+                }
+            } else {
+                delivery = scan(b.message(), anim, num, delivery, 0);
+            }
+        }
+        if (element == null) {
+            warn("A Keynote build of an object that is not on its slide was left out");
+            return;
+        }
+        if (Build.EMPHASIS.equals(kind)) {
+            warn("A Keynote action build was left out");
+            return;
+        }
+        String effect = buildEffect(anim[0]);
+        if (anim[0] != null && has(anim[0], "typewriter")) {
+            delivery = Build.TYPEWRITER;
+        }
+        int ms = duration >= 0 ? duration
+                : num[0] >= 0 ? (int) Math.min(60000, seconds(num[0])) : 500;
+        out.add(new Build(element, kind, effect, trigger, ms, delay,
+                transitionDirection((long) num[1]), 0, 0, 0, delivery));
+    }
+
+    // looks through a build's nested messages for the animation attributes (an effect name
+    // in field 2) and for a string naming the text delivery
+    private static String scan(Protobuf m, String[] anim, double[] num, String delivery,
+            int depth) throws IOException {
+        String d = delivery;
+        if (depth > 6) {
+            return d;
+        }
+        boolean isAnim = false;
+        while (m.next()) {
+            int f = m.field();
+            int w = m.wireType();
+            if (w == Protobuf.BYTES) {
+                int[] range = m.bytesRange();
+                String str = printable(m.data(), range[0], range[1]) ? m.string() : null;
+                if (f == 2 && str != null && anim[0] == null
+                        && (str.startsWith("apple:") || "none".equals(str))) {
+                    anim[0] = str;
+                    isAnim = true;
+                } else if (str != null && !Build.ALL_AT_ONCE.equals(textDelivery(str))) {
+                    d = textDelivery(str);
+                } else if (str == null) {
+                    d = scan(m.message(), anim, num, d, depth + 1);
+                }
+            } else if (isAnim && f == 3 && w == Protobuf.FIXED64) {
+                num[0] = m.float64();
+            } else if (isAnim && f == 4 && w == Protobuf.VARINT) {
+                num[1] = m.varint();
+            }
+        }
+        return d;
+    }
+
+    private static boolean printable(byte[] b, int off, int len) {
+        if (b == null || len <= 0 || len > 200 || off < 0 || off + len > b.length) {
+            return false;
+        }
+        for (int i = off; i < off + len; i++) {
+            int c = b[i] & 0xff;
+            if (c < 0x20 || c > 0x7e) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // a delivery a string names, by word: bullet or paragraph, word, letter or character
+    static String textDelivery(String s) {
+        if (has(s, "bullet") || has(s, "paragraph")) {
+            return Build.BY_PARAGRAPH;
+        }
+        if (has(s, "word")) {
+            return Build.BY_WORD;
+        }
+        if (has(s, "letter") || has(s, "character")) {
+            return Build.BY_LETTER;
+        }
+        return Build.ALL_AT_ONCE;
+    }
+
+    // whether a word appears in a string, ignoring case
+    private static boolean has(String s, String word) {
+        int n = word.length();
+        for (int i = 0; i + n <= s.length(); i++) {
+            if (s.regionMatches(true, i, word, 0, n)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The model's build effect for a Keynote effect name. Keynote's Dissolve is a fade; the
+    /// rest follow its menu names, and an unknown one is read as a fade.
+    static String buildEffect(String effect) {
+        if (effect == null || "none".equals(effect)) {
+            return Build.APPEAR;
+        }
+        String n = effect.startsWith("apple:") ? effect.substring(6) : effect;
+        if ("appear".equals(n) || has(n, "typewriter")) {
+            return Build.APPEAR;
+        }
+        if ("pixel-dissolve".equals(n)) {
+            return Build.DISSOLVE;
+        }
+        if (has(n, "wipe")) {
+            return Build.WIPE;
+        }
+        if (has(n, "move-in") || has(n, "fly")) {
+            return Build.FLY;
+        }
+        if ("scale".equals(n) || has(n, "scale-")) {
+            return Build.SCALE;
+        }
+        if ("pop".equals(n)) {
+            return Build.POP;
+        }
+        if ("zoom".equals(n) || has(n, "zoom")) {
+            return Build.ZOOM;
+        }
+        return Build.FADE;
+    }
+
     /// The references of a `KN.SlideArchive` this reader uses.
     private static final class SlideParts {
         long style = -1;
@@ -852,6 +1066,8 @@ final class KeynoteReader {
         long note = -1;
         Protobuf transitionArchive;
         final List<Long> drawables = new ArrayList<Long>();
+        final List<Long> builds = new ArrayList<Long>();
+        final List<Protobuf> chunks = new ArrayList<Protobuf>();
     }
 
     /// Field 1 the slide style, 5 and 6 the title and body placeholders, 7 the drawables
@@ -882,6 +1098,13 @@ final class KeynoteReader {
                 p.note = ref(s);
             } else if (f == 4) {
                 p.transitionArchive = s.message();
+            } else if (f == 2) {
+                long r = ref(s);
+                if (r >= 0) {
+                    p.builds.add(Long.valueOf(r));
+                }
+            } else if (f == 3) {
+                p.chunks.add(s.message());
             }
         }
         if (p.drawables.isEmpty()) {
