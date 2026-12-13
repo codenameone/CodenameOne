@@ -1,4 +1,4 @@
-# Python twin of platformer-game-level (scripts/developer-guide/python_twins.rb).
+# Python twin of platformer-game-level (scripts/developer-guide/guide_languages.rb).
 from java.java.lang import Character
 from java.java.util import HashMap
 from java.com.codename1.gaming.platformer.view import GameLevelImport

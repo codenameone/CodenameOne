@@ -1,4 +1,4 @@
-# Python twin of notifications-and-background-execution-java-005 (scripts/developer-guide/python_twins.rb).
+# Python twin of notifications-and-background-execution-java-005 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.background import ForegroundService
 
 

@@ -227,7 +227,7 @@ if selected developer-guide-docs; then
   DOC_STEPS=(--step "Render the build hint table"
              --step "Verify developer guide images are referenced"
              --step "Validate developer guide snippets"
-             --step "Check Python twins of the guide snippets"
+             --step "Check the guide's snippet twins in every language"
              --step "Determine publication metadata"
              --step "Run Asciidoctor lint"
              --step "Check developer guide structure, cross-references, code blocks and links"

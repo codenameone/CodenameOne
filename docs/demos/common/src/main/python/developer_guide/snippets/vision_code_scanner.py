@@ -1,4 +1,4 @@
-# Python twin of vision-code-scanner (scripts/developer-guide/python_twins.rb).
+# Python twin of vision-code-scanner (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ai.vision import CodeScanner
 from java.com.codename1.components import ToastBar
 from java.com.codename1.io import Log

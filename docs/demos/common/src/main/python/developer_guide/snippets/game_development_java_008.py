@@ -1,4 +1,4 @@
-# Python twin of game-development-java-008 (scripts/developer-guide/python_twins.rb).
+# Python twin of game-development-java-008 (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(tileH, r, c, cx, cy, piece, shadow, addDynamic):

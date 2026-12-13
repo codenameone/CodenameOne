@@ -1,4 +1,4 @@
-# Python twin of game-development-java-006 (scripts/developer-guide/python_twins.rb).
+# Python twin of game-development-java-006 (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(originX, originY, tileW, tileH):

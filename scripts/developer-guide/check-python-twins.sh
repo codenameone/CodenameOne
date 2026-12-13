@@ -45,5 +45,5 @@ fi
 JAVA_RUNTIME="${REPO}/com/codenameone/java-runtime/${V}/java-runtime-${V}.jar"
 [ -f "$JAVA_RUNTIME" ] || { echo "Missing $JAVA_RUNTIME -- install it into ${REPO} first." >&2; exit 2; }
 python3 "${ROOT}/scripts/developer-guide/lint-python-twins.py" "${CP}:${JAVA_RUNTIME}" "$WORK"/src/developer_guide/snippets/*.py
-python3 "${ROOT}/scripts/developer-guide/python-twin-coverage.py" --summary
+python3 "${ROOT}/scripts/developer-guide/snippet-twin-coverage.py" --language python --summary
 echo "Python twins OK: $(grep -c . "$WORK/sources.txt") generated sources compiled."

@@ -373,7 +373,9 @@ build_developer_guide_for_site() {
 
   (
     cd "${REPO_ROOT}"
-    asciidoctor \
+    # The source edition: the single-page HTML the stylesheet is taken from.
+    scripts/developer-guide/render-guide.sh \
+      "$(python3 scripts/developer-guide/guide_languages.py ids | head -1)" asciidoctor \
       --require rouge \
       -a linkcss \
       -a copycss \
@@ -569,10 +571,13 @@ PY
     echo "Scoped Asciidoctor stylesheet could not be generated for Developer Guide." >&2
     exit 1
   fi
-  ruby "${SCRIPT_DIR}/generate_developer_guide.rb"
-  # The Python guide: the same source with lang-python set, under /python/.
-  ruby "${SCRIPT_DIR}/generate_developer_guide.rb" \
-    "${source_dir}/developer-guide.asciidoc" "${WEBSITE_DIR}" python
+  # One guide per language edition (docs/developer-guide/languages.json),
+  # each at its own site base.
+  local guide_lang
+  for guide_lang in $(python3 "${REPO_ROOT}/scripts/developer-guide/guide_languages.py" ids); do
+    ruby "${SCRIPT_DIR}/generate_developer_guide.rb" \
+      "${source_dir}/developer-guide.asciidoc" "${WEBSITE_DIR}" "${guide_lang}"
+  done
 
   # Keep guide assets under /developer-guide/ so relative image links (e.g. img/foo.png) resolve.
   rsync -a \

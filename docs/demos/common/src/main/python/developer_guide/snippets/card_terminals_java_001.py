@@ -1,4 +1,4 @@
-# Python twin of card-terminals-java-001 (scripts/developer-guide/python_twins.rb).
+# Python twin of card-terminals-java-001 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.payment.terminal import TerminalPaymentRequest
 from java.com.codename1.payment.terminal.tap import TapToPay
 from java.com.codename1.ui import Dialog

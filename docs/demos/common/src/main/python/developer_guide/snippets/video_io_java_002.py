@@ -1,4 +1,4 @@
-# Python twin of video-io-java-002 (scripts/developer-guide/python_twins.rb).
+# Python twin of video-io-java-002 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.media import VideoIO, VideoWriterBuilder
 from java.com.codename1.io import FileSystemStorage
 from java.com.codename1.ui import Image

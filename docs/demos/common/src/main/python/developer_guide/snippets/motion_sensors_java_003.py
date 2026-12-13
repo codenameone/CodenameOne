@@ -1,4 +1,4 @@
-# Python twin of motion-sensors-java-003 (scripts/developer-guide/python_twins.rb).
+# Python twin of motion-sensors-java-003 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.sensors import GestureEvent, MotionSensorManager
 from java.com.codename1.ui import Dialog
 

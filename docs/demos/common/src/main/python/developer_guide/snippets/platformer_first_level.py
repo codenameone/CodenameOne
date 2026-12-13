@@ -1,4 +1,4 @@
-# Python twin of platformer-first-level (scripts/developer-guide/python_twins.rb).
+# Python twin of platformer-first-level (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.gaming.platformer import LevelData
 from java.com.codename1.gaming.platformer.view import PlatformView, ProceduralArt
 from java.com.codename1.ui import Form

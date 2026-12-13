@@ -1,4 +1,4 @@
-# Python twin of crypto-evm-send (scripts/developer-guide/python_twins.rb).
+# Python twin of crypto-evm-send (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.crypto import UInt256
 from java.com.codename1.crypto.evm import EvmAddress, EvmTransaction
 from java.com.codename1.crypto.hd import Mnemonic

@@ -1,4 +1,4 @@
-# Python twin of pdf-verify (scripts/developer-guide/python_twins.rb).
+# Python twin of pdf-verify (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import Log, Util
 from java.com.codename1.pdf import PdfSignatureInfo, PdfSigner
 from java.com.codename1.ui import CN

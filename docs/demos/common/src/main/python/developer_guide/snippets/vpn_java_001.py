@@ -1,4 +1,4 @@
-# Python twin of vpn-java-001 (scripts/developer-guide/python_twins.rb).
+# Python twin of vpn-java-001 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.vpn import VpnError, VpnException, VpnProtocol
 from java.com.codename1.vpn.profile import Vpn, VpnProfile
 

@@ -1,4 +1,4 @@
-# Python twin of desktop-windows-java-014 (scripts/developer-guide/python_twins.rb).
+# Python twin of desktop-windows-java-014 (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(dialog, buttonInsideTheWindow):

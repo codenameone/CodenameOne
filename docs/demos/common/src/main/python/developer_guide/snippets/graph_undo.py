@@ -1,4 +1,4 @@
-# Python twin of graph-undo (scripts/developer-guide/python_twins.rb).
+# Python twin of graph-undo (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import Button
 from java.com.codename1.ui.graph import NodeGraph
 from java.com.codename1.util import UndoHistory

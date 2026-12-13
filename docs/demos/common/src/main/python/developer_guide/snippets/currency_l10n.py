@@ -1,4 +1,4 @@
-# Python twin of currency-l10n (scripts/developer-guide/python_twins.rb).
+# Python twin of currency-l10n (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.l10n import L10NManager
 
 

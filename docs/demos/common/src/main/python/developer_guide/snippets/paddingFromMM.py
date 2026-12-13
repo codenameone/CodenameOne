@@ -1,4 +1,4 @@
-# Python twin of paddingFromMM (scripts/developer-guide/python_twins.rb).
+# Python twin of paddingFromMM (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui.plaf import Style
 
 

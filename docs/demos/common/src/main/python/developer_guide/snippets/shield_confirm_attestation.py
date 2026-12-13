@@ -1,4 +1,4 @@
-# Python twin of shield-confirm-attestation (scripts/developer-guide/python_twins.rb).
+# Python twin of shield-confirm-attestation (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.security import DeviceIntegrity
 
 

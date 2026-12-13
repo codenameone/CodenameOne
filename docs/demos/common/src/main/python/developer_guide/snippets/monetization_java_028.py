@@ -1,4 +1,4 @@
-# Python twin of monetization-java-028 (scripts/developer-guide/python_twins.rb).
+# Python twin of monetization-java-028 (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet():

@@ -1,4 +1,4 @@
-# Python twin of maps-java-009 (scripts/developer-guide/python_twins.rb).
+# Python twin of maps-java-009 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.maps import MapView
 from java.com.codename1.maps.vector import MapStyle, MvtTileSource, RasterTileSource
 

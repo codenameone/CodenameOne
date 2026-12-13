@@ -1,4 +1,4 @@
-# Python twin of miscellaneous-features-java-032 (scripts/developer-guide/python_twins.rb).
+# Python twin of miscellaneous-features-java-032 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.l10n import L10NManager
 from java.com.codename1.ui import Form
 from java.com.codename1.ui.layouts import BoxLayout

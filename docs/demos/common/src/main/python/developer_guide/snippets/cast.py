@@ -1,4 +1,4 @@
-# Python twin of cast (scripts/developer-guide/python_twins.rb).
+# Python twin of cast (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.media import Cast, GoogleCast
 
 

@@ -1,5 +1,5 @@
 from java.com.codename1.charts.util import ColorUtil
-# Python twin of svg-transcoder-java-006 (scripts/developer-guide/python_twins.rb).
+# Python twin of svg-transcoder-java-006 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui.util import Resources
 
 

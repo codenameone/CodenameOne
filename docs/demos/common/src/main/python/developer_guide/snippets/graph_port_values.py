@@ -1,4 +1,4 @@
-# Python twin of graph-port-values (scripts/developer-guide/python_twins.rb).
+# Python twin of graph-port-values (scripts/developer-guide/guide_languages.rb).
 from java.java.lang import Double, String
 from java.com.codename1.ui import TextField
 from java.com.codename1.ui.graph import NodeGraph

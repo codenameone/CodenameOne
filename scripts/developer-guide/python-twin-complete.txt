@@ -1,5 +1,5 @@
 # Chapters whose every Java snippet has a Python twin. A chapter here that
-# loses one fails python-twin-coverage.py.
+# loses one fails snippet-twin-coverage.py --language python.
 Accessibility-Semantics.asciidoc
 Advanced-Theming.asciidoc
 Advanced-Topics-Under-The-Hood.asciidoc

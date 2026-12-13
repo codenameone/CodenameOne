@@ -1,4 +1,4 @@
-# Python twin of rich-text-and-code-editing-java-lightweight-fields (scripts/developer-guide/python_twins.rb).
+# Python twin of rich-text-and-code-editing-java-lightweight-fields (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import EditField, TextArea
 
 

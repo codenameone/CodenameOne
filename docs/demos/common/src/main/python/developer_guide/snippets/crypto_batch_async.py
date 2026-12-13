@@ -1,4 +1,4 @@
-# Python twin of crypto-batch-async (scripts/developer-guide/python_twins.rb).
+# Python twin of crypto-batch-async (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.security import CryptoBatch
 from java.com.codename1.ui import Label
 

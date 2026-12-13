@@ -1,4 +1,4 @@
-# Python twin of crypto-vault (scripts/developer-guide/python_twins.rb).
+# Python twin of crypto-vault (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.crypto.hd import Mnemonic
 from java.com.codename1.crypto.wallet import VaultSigner, Wallet
 from java.com.codename1.security.vault import Vault

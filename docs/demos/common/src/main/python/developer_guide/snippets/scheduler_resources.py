@@ -1,4 +1,4 @@
-# Python twin of scheduler-resources (scripts/developer-guide/python_twins.rb).
+# Python twin of scheduler-resources (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.scheduling import DefaultScheduleModel, ScheduleItem, ScheduleResource, TimeMath
 from java.com.codename1.ui import Form
 from java.com.codename1.ui.layouts import BorderLayout

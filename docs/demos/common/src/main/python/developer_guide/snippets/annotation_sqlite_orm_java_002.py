@@ -1,4 +1,4 @@
-# Python twin of annotation-sqlite-orm-java-002 (scripts/developer-guide/python_twins.rb).
+# Python twin of annotation-sqlite-orm-java-002 (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(em, users, u1, u2):

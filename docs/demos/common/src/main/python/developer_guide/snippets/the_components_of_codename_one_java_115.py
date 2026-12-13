@@ -1,4 +1,4 @@
-# Python twin of the-components-of-codename-one-java-115 (scripts/developer-guide/python_twins.rb).
+# Python twin of the-components-of-codename-one-java-115 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import Log
 from java.com.codename1.ui import Form, RichTextArea
 from java.com.codename1.ui.layouts import BorderLayout

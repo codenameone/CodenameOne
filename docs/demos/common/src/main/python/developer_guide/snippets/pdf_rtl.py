@@ -1,4 +1,4 @@
-# Python twin of pdf-rtl (scripts/developer-guide/python_twins.rb).
+# Python twin of pdf-rtl (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import Util
 from java.com.codename1.pdf import PdfDocument, PdfFont, PdfLayout, PdfPageSize, PdfParagraph
 from java.com.codename1.ui import CN

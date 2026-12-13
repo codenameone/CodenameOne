@@ -1,4 +1,4 @@
-# Python twin of card-terminals-java-004 (scripts/developer-guide/python_twins.rb).
+# Python twin of card-terminals-java-004 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import Log
 from java.com.codename1.payment.terminal import TerminalOperation, TerminalOutcomeUnknownException, TerminalPaymentRequest, TerminalRefundRequest
 from java.com.codename1.payment.terminal.square import SquareTerminal

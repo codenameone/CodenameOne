@@ -28,6 +28,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guide_languages  # noqa: E402
+
 ASCIIDOC_EXTENSIONS = {".adoc", ".asciidoc"}
 INCLUDE_RE = re.compile(r"^include::([^\[]+)\[([^\]]*)\]\s*$")
 INLINE_CONDITIONAL_INCLUDE_RE = re.compile(r"^(ifdef|ifndef|ifeval)::[^\[]*\[.*include::")
@@ -200,6 +203,15 @@ class Walker:
             if not match:
                 continue
             target_raw, attrs = match.group(1), match.group(2)
+            only = guide_languages.only_attribute(attrs)
+            if only is not None:
+                # Which language editions render the chapter
+                # (docs/developer-guide/languages.json); a misspelt id or trait
+                # would drop it from every edition without a word.
+                try:
+                    guide_languages.selected(only, guide_languages.ids()[0])
+                except ValueError as err:
+                    self.errors.append(f"{path.name}:{index + 1}: {err}")
             if "{" in target_raw:
                 # An attribute-built target resolves to a literal "{name}" here, which
                 # has no .adoc suffix and was therefore filed as a snippet and ignored.

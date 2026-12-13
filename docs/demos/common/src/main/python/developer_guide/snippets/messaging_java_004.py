@@ -1,4 +1,4 @@
-# Python twin of messaging-java-004 (scripts/developer-guide/python_twins.rb).
+# Python twin of messaging-java-004 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.components import ChatView
 from java.com.codename1.messaging import Conversation, ConversationKind, Draft, MessageStore
 from java.com.codename1.messaging.providers.mail import MailAccount

@@ -1,4 +1,4 @@
-# Python twin of font-from-data (scripts/developer-guide/python_twins.rb).
+# Python twin of font-from-data (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import Log, Storage
 from java.com.codename1.ui import CN, Font, Label
 

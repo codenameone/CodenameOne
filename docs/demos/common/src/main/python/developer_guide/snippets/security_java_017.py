@@ -1,4 +1,4 @@
-# Python twin of security-java-017 (scripts/developer-guide/python_twins.rb).
+# Python twin of security-java-017 (scripts/developer-guide/guide_languages.rb).
 from java.java.lang import Boolean
 from java.com.codename1.security import DeviceIntegrity, TapjackingPolicy
 from java.com.codename1.ui import Dialog

@@ -1,4 +1,4 @@
-# Python twin of dynamic-colors (scripts/developer-guide/python_twins.rb).
+# Python twin of dynamic-colors (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import Label
 from java.com.codename1.ui.plaf import DynamicColors
 

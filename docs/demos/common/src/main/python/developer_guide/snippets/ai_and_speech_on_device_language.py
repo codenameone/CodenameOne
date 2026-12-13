@@ -1,4 +1,4 @@
-# Python twin of ai-and-speech-on-device-language (scripts/developer-guide/python_twins.rb).
+# Python twin of ai-and-speech-on-device-language (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ai.language import LanguageBackends, LanguageOptions, Translator
 from java.com.codename1.io import Log
 

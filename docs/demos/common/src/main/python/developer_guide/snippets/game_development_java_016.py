@@ -1,4 +1,4 @@
-# Python twin of game-development-java-016 (scripts/developer-guide/python_twins.rb).
+# Python twin of game-development-java-016 (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(world, bodyA, bodyB, ground, body, ax, ay, bx, by, px, py, pivotXpx, pivotYpx, getInput):

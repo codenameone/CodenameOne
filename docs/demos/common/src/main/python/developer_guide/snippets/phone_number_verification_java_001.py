@@ -1,4 +1,4 @@
-# Python twin of phone-number-verification-java-001 (scripts/developer-guide/python_twins.rb).
+# Python twin of phone-number-verification-java-001 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.components import PhoneVerification
 
 

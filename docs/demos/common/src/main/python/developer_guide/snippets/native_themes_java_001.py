@@ -1,4 +1,4 @@
-# Python twin of native-themes-java-001 (scripts/developer-guide/python_twins.rb).
+# Python twin of native-themes-java-001 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import CN
 from java.com.codename1.ui.plaf import UIManager
 from java.java.util import Hashtable

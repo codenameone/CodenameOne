@@ -1,4 +1,4 @@
-# Python twin of pdf-print (scripts/developer-guide/python_twins.rb).
+# Python twin of pdf-print (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import FileSystemStorage
 from java.com.codename1.printing import Printer
 

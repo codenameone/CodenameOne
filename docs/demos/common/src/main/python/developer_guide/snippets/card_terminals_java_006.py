@@ -1,4 +1,4 @@
-# Python twin of card-terminals-java-006 (scripts/developer-guide/python_twins.rb).
+# Python twin of card-terminals-java-006 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.hardware import SerialPort
 from java.com.codename1.io import Log
 from java.com.codename1.io.link import SerialLink, TcpLink

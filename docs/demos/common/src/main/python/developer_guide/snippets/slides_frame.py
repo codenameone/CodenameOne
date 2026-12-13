@@ -1,4 +1,4 @@
-# Python twin of slides-frame (scripts/developer-guide/python_twins.rb).
+# Python twin of slides-frame (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.presentation import SlideAnimation, SlideRenderer
 
 

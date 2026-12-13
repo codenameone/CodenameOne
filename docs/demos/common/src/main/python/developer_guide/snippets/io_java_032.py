@@ -1,4 +1,4 @@
-# Python twin of io-java-032 (scripts/developer-guide/python_twins.rb).
+# Python twin of io-java-032 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.components import MultiButton
 from java.com.codename1.io import JSONParser, Log
 from java.com.codename1.ui import CN, Display, Form

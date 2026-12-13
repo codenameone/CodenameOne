@@ -1,4 +1,4 @@
-# Python twin of shield-bound-token (scripts/developer-guide/python_twins.rb).
+# Python twin of shield-bound-token (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.security.shield import AppShield
 
 

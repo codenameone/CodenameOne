@@ -1,4 +1,4 @@
-# Python twin of nearby-devices-java-004 (scripts/developer-guide/python_twins.rb).
+# Python twin of nearby-devices-java-004 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import Preferences
 from java.com.codename1.nearby.companion import AssociationRequest, CompanionDevices, DeviceFilter
 

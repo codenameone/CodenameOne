@@ -1,4 +1,4 @@
-# Python twin of security-java-046 (scripts/developer-guide/python_twins.rb).
+# Python twin of security-java-046 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.security import DeviceIntegrity, SecureKeyboard
 from java.com.codename1.ui import TextArea, TextField
 

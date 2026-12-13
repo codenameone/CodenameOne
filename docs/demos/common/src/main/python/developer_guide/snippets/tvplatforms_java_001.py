@@ -1,4 +1,4 @@
-# Python twin of tvplatforms-java-001 (scripts/developer-guide/python_twins.rb).
+# Python twin of tvplatforms-java-001 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import CN, Form, Label
 from java.com.codename1.ui.layouts import BoxLayout
 

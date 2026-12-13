@@ -1,4 +1,4 @@
-# Python twin of security-java-037 (scripts/developer-guide/python_twins.rb).
+# Python twin of security-java-037 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.security import Hash, Hmac
 
 

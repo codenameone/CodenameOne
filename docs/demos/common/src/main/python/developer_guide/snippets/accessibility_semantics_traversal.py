@@ -1,4 +1,4 @@
-# Python twin of accessibility-semantics-traversal (scripts/developer-guide/python_twins.rb).
+# Python twin of accessibility-semantics-traversal (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(cancel, continueButton, help):

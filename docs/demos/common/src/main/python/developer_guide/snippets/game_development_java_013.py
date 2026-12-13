@@ -1,4 +1,4 @@
-# Python twin of game-development-java-013 (scripts/developer-guide/python_twins.rb).
+# Python twin of game-development-java-013 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.gaming.physics import BodyType, PhysicsWorld
 
 

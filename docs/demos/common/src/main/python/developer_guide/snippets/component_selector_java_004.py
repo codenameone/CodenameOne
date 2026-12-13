@@ -1,4 +1,4 @@
-# Python twin of component-selector-java-004 (scripts/developer-guide/python_twins.rb).
+# Python twin of component-selector-java-004 (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(evenComponents):

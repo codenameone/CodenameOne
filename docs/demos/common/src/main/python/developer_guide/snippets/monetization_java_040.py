@@ -1,4 +1,4 @@
-# Python twin of monetization-java-040 (scripts/developer-guide/python_twins.rb).
+# Python twin of monetization-java-040 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.payment import Purchase
 from java.com.codename1.ui import Button, Dialog
 

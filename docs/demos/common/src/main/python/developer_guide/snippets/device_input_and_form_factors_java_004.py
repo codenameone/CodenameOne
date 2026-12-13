@@ -1,4 +1,4 @@
-# Python twin of device-input-and-form-factors-java-004 (scripts/developer-guide/python_twins.rb).
+# Python twin of device-input-and-form-factors-java-004 (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(drawingArea, erase, drawPoint):

@@ -1,4 +1,4 @@
-# Python twin of vault-unlock (scripts/developer-guide/python_twins.rb).
+# Python twin of vault-unlock (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import Log
 from java.com.codename1.security.vault import Vault
 

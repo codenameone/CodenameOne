@@ -1,4 +1,4 @@
-# Python twin of performance-java-018 (scripts/developer-guide/python_twins.rb).
+# Python twin of performance-java-018 (scripts/developer-guide/guide_languages.rb).
 from java.java.lang import System
 
 

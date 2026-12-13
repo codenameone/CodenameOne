@@ -1,4 +1,4 @@
-# Python twin of ai-and-speech-on-device-inference (scripts/developer-guide/python_twins.rb).
+# Python twin of ai-and-speech-on-device-inference (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ai.inference import InferenceOptions, InferenceSession, ModelSource, Tensor
 from java.com.codename1.io import Log
 

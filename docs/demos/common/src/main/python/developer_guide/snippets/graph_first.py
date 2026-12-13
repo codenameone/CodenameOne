@@ -1,4 +1,4 @@
-# Python twin of graph-first (scripts/developer-guide/python_twins.rb).
+# Python twin of graph-first (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.graph import DefaultGraphModel, GraphNode
 from java.com.codename1.graph.arrange import LayeredArrangement
 from java.com.codename1.ui import Form

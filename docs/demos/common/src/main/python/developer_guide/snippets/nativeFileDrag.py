@@ -1,4 +1,4 @@
-# Python twin of nativeFileDrag (scripts/developer-guide/python_twins.rb).
+# Python twin of nativeFileDrag (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import FileSystemStorage
 from java.com.codename1.ui import ClipboardContent, Form, Label, NativeDragOperation
 from java.com.codename1.ui.layouts import BoxLayout

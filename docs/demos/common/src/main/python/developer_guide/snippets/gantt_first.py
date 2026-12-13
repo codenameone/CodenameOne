@@ -1,4 +1,4 @@
-# Python twin of gantt-first (scripts/developer-guide/python_twins.rb).
+# Python twin of gantt-first (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.scheduling import GanttTask, ProjectModel, ScheduleResource, TaskDependency, TimeMath, WorkCalendar
 from java.com.codename1.ui import Form
 from java.com.codename1.ui.layouts import BorderLayout

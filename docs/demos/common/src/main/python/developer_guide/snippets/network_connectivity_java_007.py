@@ -1,4 +1,4 @@
-# Python twin of network-connectivity-java-007 (scripts/developer-guide/python_twins.rb).
+# Python twin of network-connectivity-java-007 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import NetworkManager
 
 

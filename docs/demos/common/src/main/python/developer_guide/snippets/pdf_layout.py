@@ -1,4 +1,4 @@
-# Python twin of pdf-layout (scripts/developer-guide/python_twins.rb).
+# Python twin of pdf-layout (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import FileSystemStorage, Util
 from java.com.codename1.pdf import PdfDocument, PdfFont, PdfImage, PdfLayout, PdfPageSize, PdfParagraph, PdfTable
 from java.com.codename1.ui import CN

@@ -1,4 +1,4 @@
-# Python twin of ai-and-speech-java-025 (scripts/developer-guide/python_twins.rb).
+# Python twin of ai-and-speech-java-025 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ai import LlmClient
 from java.com.codename1.security import SecureStorage
 

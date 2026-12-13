@@ -1,4 +1,4 @@
-# Python twin of wearables-java-002 (scripts/developer-guide/python_twins.rb).
+# Python twin of wearables-java-002 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.wearable import WearableConnection, WearableMessage
 
 

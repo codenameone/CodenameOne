@@ -1,4 +1,4 @@
-# Python twin of near-field-communication-java-001 (scripts/developer-guide/python_twins.rb).
+# Python twin of near-field-communication-java-001 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.nfc import Nfc, NfcReadOptions
 from java.com.codename1.ui import Display
 

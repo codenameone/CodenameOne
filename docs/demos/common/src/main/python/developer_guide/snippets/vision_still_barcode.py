@@ -1,4 +1,4 @@
-# Python twin of vision-still-barcode (scripts/developer-guide/python_twins.rb).
+# Python twin of vision-still-barcode (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ai.vision import BarcodeFormat, BarcodeScanner, VisionImage
 from java.com.codename1.io import Log
 

@@ -1,4 +1,4 @@
-# Python twin of crypto-price (scripts/developer-guide/python_twins.rb).
+# Python twin of crypto-price (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.crypto import UInt256
 from java.com.codename1.crypto.market import CachingPriceFeed, CoinGeckoFeed
 from java.com.codename1.crypto.rpc import NetworkTransport

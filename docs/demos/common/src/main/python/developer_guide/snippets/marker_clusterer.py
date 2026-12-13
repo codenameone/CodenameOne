@@ -1,4 +1,4 @@
-# Python twin of marker-clusterer (scripts/developer-guide/python_twins.rb).
+# Python twin of marker-clusterer (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.maps import LatLng, MapView, MarkerClusterer, MarkerOptions
 from java.java.util import ArrayList
 

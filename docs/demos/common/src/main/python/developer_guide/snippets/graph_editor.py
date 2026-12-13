@@ -1,4 +1,4 @@
-# Python twin of graph-editor (scripts/developer-guide/python_twins.rb).
+# Python twin of graph-editor (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.graph import DefaultGraphModel, GraphNode
 from java.com.codename1.ui.graph import NodeGraph
 

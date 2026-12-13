@@ -1,4 +1,4 @@
-# Python twin of messaging-java-001 (scripts/developer-guide/python_twins.rb).
+# Python twin of messaging-java-001 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import Log
 from java.com.codename1.components import ConversationList
 from java.com.codename1.messaging.providers.mail import MailAccount

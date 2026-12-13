@@ -1,4 +1,4 @@
-# Python twin of schedule-print (scripts/developer-guide/python_twins.rb).
+# Python twin of schedule-print (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import Dialog
 from java.com.codename1.ui.scheduler import Scheduler, SchedulePrinter
 

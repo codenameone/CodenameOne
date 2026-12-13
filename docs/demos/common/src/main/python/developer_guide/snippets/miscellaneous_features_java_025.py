@@ -1,4 +1,4 @@
-# Python twin of miscellaneous-features-java-025 (scripts/developer-guide/python_twins.rb).
+# Python twin of miscellaneous-features-java-025 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.capture import Capture
 from java.com.codename1.components import MultiButton
 from java.com.codename1.io import FileSystemStorage, Log, Util

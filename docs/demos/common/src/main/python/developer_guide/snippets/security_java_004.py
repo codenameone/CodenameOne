@@ -1,4 +1,4 @@
-# Python twin of security-java-004 (scripts/developer-guide/python_twins.rb).
+# Python twin of security-java-004 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.components import SpanLabel
 from java.com.codename1.io import Util
 from java.com.codename1.ui import Form, TextArea, TextField

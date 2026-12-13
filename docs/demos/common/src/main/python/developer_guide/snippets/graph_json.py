@@ -1,4 +1,4 @@
-# Python twin of graph-json (scripts/developer-guide/python_twins.rb).
+# Python twin of graph-json (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.graph import GraphJson
 from java.com.codename1.io import Log, Preferences
 from java.com.codename1.ui.graph import NodeGraph

@@ -1,4 +1,4 @@
-# Python twin of desktop-windows-java-004 (scripts/developer-guide/python_twins.rb).
+# Python twin of desktop-windows-java-004 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import Label, Window
 from java.com.codename1.ui.layouts import BorderLayout
 

@@ -1,4 +1,4 @@
-# Python twin of pdf-sign (scripts/developer-guide/python_twins.rb).
+# Python twin of pdf-sign (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import Util
 from java.com.codename1.pdf import PdfDocument, PdfPageSize, PdfSignature, PdfSigner
 from java.com.codename1.security import PrivateKey

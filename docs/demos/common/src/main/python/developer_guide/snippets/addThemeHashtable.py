@@ -1,4 +1,4 @@
-# Python twin of addThemeHashtable (scripts/developer-guide/python_twins.rb).
+# Python twin of addThemeHashtable (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import Display
 from java.com.codename1.ui.plaf import UIManager
 from java.java.util import Hashtable

@@ -1,4 +1,4 @@
-# Python twin of scheduler-calendar-source (scripts/developer-guide/python_twins.rb).
+# Python twin of scheduler-calendar-source (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.calendar import CalendarInfo, LocalCalendarSource
 from java.com.codename1.scheduling import CalendarScheduleModel
 from java.com.codename1.ui import Form

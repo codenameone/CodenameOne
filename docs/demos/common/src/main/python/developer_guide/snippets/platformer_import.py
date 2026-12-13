@@ -1,4 +1,4 @@
-# Python twin of platformer-import (scripts/developer-guide/python_twins.rb).
+# Python twin of platformer-import (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.gaming.platformer import LevelData, TiledImport
 from java.com.codename1.gaming.platformer.view import SheetImport
 from java.com.codename1.io import Util

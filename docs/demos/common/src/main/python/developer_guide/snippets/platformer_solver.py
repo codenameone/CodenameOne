@@ -1,4 +1,4 @@
-# Python twin of platformer-solver (scripts/developer-guide/python_twins.rb).
+# Python twin of platformer-solver (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.gaming.platformer import Solver
 from java.com.codename1.ui import Display
 

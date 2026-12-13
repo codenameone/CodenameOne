@@ -1,4 +1,4 @@
-# Python twin of accessibility-semantics-virtual (scripts/developer-guide/python_twins.rb).
+# Python twin of accessibility-semantics-virtual (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui.accessibility import AccessibilityNode, AccessibilityRole
 from java.java.util import ArrayList
 

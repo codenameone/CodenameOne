@@ -1,4 +1,4 @@
-# Python twin of ai-and-speech-java-016 (scripts/developer-guide/python_twins.rb).
+# Python twin of ai-and-speech-java-016 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ai import ChatMessage, ChatRequest
 from java.com.codename1.io import Log
 from java.com.codename1.ui import Dialog

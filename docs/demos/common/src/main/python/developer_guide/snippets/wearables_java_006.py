@@ -1,4 +1,4 @@
-# Python twin of wearables-java-006 (scripts/developer-guide/python_twins.rb).
+# Python twin of wearables-java-006 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.surfaces import WidgetKind, WidgetSize
 
 

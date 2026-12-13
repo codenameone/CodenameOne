@@ -1,4 +1,4 @@
-# Python twin of rearrangeableItems (scripts/developer-guide/python_twins.rb).
+# Python twin of rearrangeableItems (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.components import MultiButton
 from java.com.codename1.ui import Container, Form
 from java.com.codename1.ui.layouts import BorderLayout, BoxLayout

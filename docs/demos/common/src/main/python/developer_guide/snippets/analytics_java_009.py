@@ -1,4 +1,4 @@
-# Python twin of analytics-java-009 (scripts/developer-guide/python_twins.rb).
+# Python twin of analytics-java-009 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.analytics import Analytics, FirebaseAnalyticsProvider
 
 

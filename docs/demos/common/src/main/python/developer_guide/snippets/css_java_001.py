@@ -1,4 +1,4 @@
-# Python twin of css-java-001 (scripts/developer-guide/python_twins.rb).
+# Python twin of css-java-001 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import Label
 from java.com.codename1.ui.util import Resources
 

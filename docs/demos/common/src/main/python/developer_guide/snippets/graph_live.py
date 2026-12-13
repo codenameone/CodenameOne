@@ -1,4 +1,4 @@
-# Python twin of graph-live (scripts/developer-guide/python_twins.rb).
+# Python twin of graph-live (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.graph.arrange import ForceArrangement
 from java.com.codename1.ui.graph import NodeGraph
 

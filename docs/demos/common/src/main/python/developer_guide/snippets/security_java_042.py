@@ -1,4 +1,4 @@
-# Python twin of security-java-042 (scripts/developer-guide/python_twins.rb).
+# Python twin of security-java-042 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.security import Base32, Otp
 
 

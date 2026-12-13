@@ -1,4 +1,4 @@
-# Python twin of rich-text-and-code-editing-java-read-only (scripts/developer-guide/python_twins.rb).
+# Python twin of rich-text-and-code-editing-java-read-only (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import RichTextComponent
 from java.com.codename1.ui.editor import TextStyle
 

@@ -1,4 +1,4 @@
-# Python twin of contactsPermission (scripts/developer-guide/python_twins.rb).
+# Python twin of contactsPermission (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.components import InfiniteProgress, MultiButton
 from java.com.codename1.ui import Display, Form
 from java.com.codename1.ui.layouts import BoxLayout

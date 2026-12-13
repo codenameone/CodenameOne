@@ -1,4 +1,4 @@
-# Python twin of ai-and-speech-java-022 (scripts/developer-guide/python_twins.rb).
+# Python twin of ai-and-speech-java-022 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ai import GenerateImageRequest, ImageGenerator
 from java.com.codename1.ui import Display, Label
 

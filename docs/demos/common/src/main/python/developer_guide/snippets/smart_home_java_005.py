@@ -1,4 +1,4 @@
-# Python twin of smart-home-java-005 (scripts/developer-guide/python_twins.rb).
+# Python twin of smart-home-java-005 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.home import SmartHome
 from java.com.codename1.home.commissioning import CommissioningRequest, SetupPayload
 

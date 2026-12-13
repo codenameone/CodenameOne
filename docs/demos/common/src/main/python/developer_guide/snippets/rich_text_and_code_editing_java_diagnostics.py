@@ -1,4 +1,4 @@
-# Python twin of rich-text-and-code-editing-java-diagnostics (scripts/developer-guide/python_twins.rb).
+# Python twin of rich-text-and-code-editing-java-diagnostics (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import CodeDiagnostic
 from java.java.util import Arrays
 

@@ -1,4 +1,4 @@
-# Python twin of vault-database (scripts/developer-guide/python_twins.rb).
+# Python twin of vault-database (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.db import Database, DatabaseConfig
 
 

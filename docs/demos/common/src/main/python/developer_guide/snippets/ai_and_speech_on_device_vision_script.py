@@ -1,4 +1,4 @@
-# Python twin of ai-and-speech-on-device-vision-script (scripts/developer-guide/python_twins.rb).
+# Python twin of ai-and-speech-on-device-vision-script (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ai.vision import TextRecognizer, TextScript, VisionImage, VisionOptions
 from java.com.codename1.io import Log
 

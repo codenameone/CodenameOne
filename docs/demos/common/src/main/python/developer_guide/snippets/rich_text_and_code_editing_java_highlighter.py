@@ -1,4 +1,4 @@
-# Python twin of rich-text-and-code-editing-java-highlighter (scripts/developer-guide/python_twins.rb).
+# Python twin of rich-text-and-code-editing-java-highlighter (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import CodeEditor
 from java.com.codename1.ui.editor import SyntaxHighlightResult, SyntaxToken
 from java.java.util import ArrayList

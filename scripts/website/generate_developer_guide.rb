@@ -6,7 +6,7 @@ require 'cgi'
 require 'json'
 require 'fileutils'
 require_relative 'guide_html_converter'
-require_relative '../developer-guide/python_twins'
+require_relative '../developer-guide/guide_languages'
 
 ROOT = File.expand_path('../..', __dir__)
 SITE = File.join(ROOT, 'docs/website')
@@ -14,25 +14,21 @@ SITE = File.join(ROOT, 'docs/website')
 class GuidePages
   attr_reader :chapters, :anchors, :groups
 
-  # Two guides come out of one source. The Java guide (the default, no
-  # attribute) lives at /developer-guide/, where it always has. The Python guide
-  # is rendered with the lang-python attribute set, so ifdef::lang-python[] and
-  # ifndef::lang-python[] choose each track's text and snippets, and lives under
-  # /python/developer-guide/. It has no legacy URLs, so it adds no redirects.
-  TRACKS = {
-    'java' => { 'base' => '/developer-guide', 'data' => 'developer-guide', 'attributes' => {} },
-    'python' => { 'base' => '/python/developer-guide', 'data' => 'developer-guide-python',
-                  'attributes' => { 'lang-python' => '' } }
-  }.freeze
-
-  def initialize(source, track: 'java', legacy: JSON.parse(File.read(File.join(__dir__, 'guide-legacy-links.json'))))
-    @track = TRACKS.fetch(track)
-    @python = track == 'python'
-    @base = @track['base']
-    @legacy = @python ? { 'anchors' => {}, 'chapters' => {} } : legacy
+  # One edition per language of docs/developer-guide/languages.json, from the
+  # same source (scripts/developer-guide/guide_languages.rb). Each lives at its
+  # site base; only the edition marked legacy_links answers the old /manual/
+  # URLs, so no other edition adds a redirect.
+  def initialize(source, language: Cn1GuideLanguages.source,
+                 legacy: JSON.parse(File.read(File.join(__dir__, 'guide-legacy-links.json'))))
+    @language = language
+    @edition = Cn1GuideLanguages.language(language)
+    @site = @edition.fetch('site')
+    @base = @site.fetch('base')
+    @legacy_links = @site['legacy_links'] == true
+    @legacy = @legacy_links ? legacy : { 'anchors' => {}, 'chapters' => {} }
     logger = Asciidoctor::MemoryLogger.new
     @doc = Asciidoctor.load_file(source, safe: :unsafe, sourcemap: true, logger: logger, converter: GuideHtmlConverter,
-      attributes: { 'source-highlighter' => nil, 'sectnums!' => '', 'icons' => nil, 'tip-caption' => 'Tip' }.merge(@track['attributes']))
+      attributes: { 'source-highlighter' => nil, 'sectnums!' => '', 'icons' => nil, 'tip-caption' => 'Tip' }.merge(@edition.fetch('attributes')).merge('cn1-language' => language))
     @chapters, @anchors, @groups = [], {}, []
     @doc.sections.each do |part|
       group = { 'title' => plain(part.title), 'id' => part.id, 'chapters' => [] }
@@ -128,9 +124,9 @@ class GuidePages
       node = entry['node']
       meta = { 'title' => entry['title'], 'url' => entry['url'], 'layout' => 'guide-chapter',
         'weight' => index + 1, 'guide_id' => entry['id'], 'guide_group' => entry['group'],
-        'guide_base' => @base, 'guide_data' => @track['data'], 'track' => @python ? 'python' : 'java',
+        'guide_base' => @base, 'guide_data' => @site.fetch('data'), 'track' => @language,
         'guide_source' => node.source_location.file.delete_prefix(ROOT + '/'),
-        'description' => "#{entry['title']} in the Codename One #{@python ? 'Python ' : ''}Developer Guide." }
+        'description' => "#{entry['title']} in the Codename One #{@language == Cn1GuideLanguages.source ? '' : @edition.fetch('name') + ' '}Developer Guide." }
       body = entry['body']
       # Footnote numbers are global in the source book; include only definitions
       # referenced by this chapter, with the original IDs and return links.
@@ -141,10 +137,10 @@ class GuidePages
       body += raw('<div class="footnotes">' + notes.join("\n") + '</div>') unless notes.empty?
       File.write(File.join(content, entry['slug'] + '.md'), JSON.pretty_generate(meta) + "\n\n" + body.gsub(/(?<=\{\{< guide-block >\}\}\n).*?(?=\n\{\{< \/guide-block >\}\})/m) { |html| rewrite(html) })
     end
-    File.write(File.join(site, "data/#{@track['data']}.json"), JSON.pretty_generate(@groups) + "\n")
+    File.write(File.join(site, "data/#{@site.fetch('data')}.json"), JSON.pretty_generate(@groups) + "\n")
     File.write(File.join(site, 'static', @base.delete_prefix('/'), 'anchors.json'), JSON.generate(@anchors) + "\n")
-    if @python
-      puts "Generated #{@chapters.length} Python guide chapters and #{@anchors.length} anchor routes."
+    unless @legacy_links
+      puts "Generated #{@chapters.length} #{@edition.fetch('name')} guide chapters and #{@anchors.length} anchor routes."
       return
     end
     paths = %w[/manual /manual/ /developer-guide /developer-guide/ /developer-guide.html /developer-guide.html/].to_h { |path| [path, '/developer-guide/'] }
@@ -159,5 +155,5 @@ end
 
 if $PROGRAM_NAME == __FILE__
   GuidePages.new(ARGV[0] || File.join(ROOT, 'docs/developer-guide/developer-guide.asciidoc'),
-                 track: ARGV[2] || 'java').write(ARGV[1] || SITE)
+                 language: ARGV[2] || Cn1GuideLanguages.source).write(ARGV[1] || SITE)
 end

@@ -1,4 +1,4 @@
-# Python twin of currency-java (scripts/developer-guide/python_twins.rb).
+# Python twin of currency-java (scripts/developer-guide/guide_languages.rb).
 from java.java.text import NumberFormat
 from java.java.util import Currency, Locale
 

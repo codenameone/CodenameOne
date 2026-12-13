@@ -1,4 +1,4 @@
-# Python twin of platformer-brain (scripts/developer-guide/python_twins.rb).
+# Python twin of platformer-brain (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.gaming.platformer import Actor, AIBrain, Fx
 
 

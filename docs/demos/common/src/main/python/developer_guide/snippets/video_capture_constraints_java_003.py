@@ -1,4 +1,4 @@
-# Python twin of video-capture-constraints-java-003 (scripts/developer-guide/python_twins.rb).
+# Python twin of video-capture-constraints-java-003 (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(cnst):

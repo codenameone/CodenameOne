@@ -1,4 +1,4 @@
-# Python twin of sideMenu (scripts/developer-guide/python_twins.rb).
+# Python twin of sideMenu (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import FontImage, Form, Label
 from java.com.codename1.ui.layouts import BorderLayout
 

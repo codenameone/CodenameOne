@@ -1,4 +1,4 @@
-# Python twin of nearby-devices-java-003 (scripts/developer-guide/python_twins.rb).
+# Python twin of nearby-devices-java-003 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.nearby.ranging import RangingToken
 
 

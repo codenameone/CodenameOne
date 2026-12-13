@@ -1,4 +1,4 @@
-# Python twin of audio-graph-beep (scripts/developer-guide/python_twins.rb).
+# Python twin of audio-graph-beep (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.media.audio import AudioContext, BiquadFilterType
 
 

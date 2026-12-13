@@ -1,4 +1,4 @@
-# Python twin of vision-code-scanner-options (scripts/developer-guide/python_twins.rb).
+# Python twin of vision-code-scanner-options (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ai.vision import BarcodeFormat, CodeScanner, CodeScannerOptions
 from java.com.codename1.io import Log
 

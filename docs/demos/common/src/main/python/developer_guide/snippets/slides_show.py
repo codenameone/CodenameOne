@@ -1,4 +1,4 @@
-# Python twin of slides-show (scripts/developer-guide/python_twins.rb).
+# Python twin of slides-show (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.presentation import SlideShow
 from java.com.codename1.ui import Form
 from java.com.codename1.ui.layouts import BorderLayout

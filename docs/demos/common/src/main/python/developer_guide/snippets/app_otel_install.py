@@ -1,4 +1,4 @@
-# Python twin of app-otel-install (scripts/developer-guide/python_twins.rb).
+# Python twin of app-otel-install (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.telemetry import Telemetry, TelemetryConfig
 
 

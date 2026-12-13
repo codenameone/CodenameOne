@@ -1,4 +1,4 @@
-# Python twin of security-java-024 (scripts/developer-guide/python_twins.rb).
+# Python twin of security-java-024 (scripts/developer-guide/guide_languages.rb).
 from java.java.lang import SecurityException, System
 from java.java.util import LinkedHashMap
 from java.com.codename1.security import Jwt

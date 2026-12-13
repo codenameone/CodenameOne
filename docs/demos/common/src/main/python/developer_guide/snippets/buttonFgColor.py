@@ -1,4 +1,4 @@
-# Python twin of buttonFgColor (scripts/developer-guide/python_twins.rb).
+# Python twin of buttonFgColor (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet():

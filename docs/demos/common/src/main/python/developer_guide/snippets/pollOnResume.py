@@ -1,4 +1,4 @@
-# Python twin of pollOnResume (scripts/developer-guide/python_twins.rb).
+# Python twin of pollOnResume (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.continuity import Continuity
 
 

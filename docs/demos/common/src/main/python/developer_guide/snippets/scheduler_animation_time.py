@@ -1,4 +1,4 @@
-# Python twin of scheduler-animation-time (scripts/developer-guide/python_twins.rb).
+# Python twin of scheduler-animation-time (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import Form, Image
 from java.com.codename1.ui.layouts import BorderLayout
 from java.com.codename1.ui.scheduler import Scheduler

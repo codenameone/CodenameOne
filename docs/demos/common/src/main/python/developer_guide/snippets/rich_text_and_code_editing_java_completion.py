@@ -1,4 +1,4 @@
-# Python twin of rich-text-and-code-editing-java-completion (scripts/developer-guide/python_twins.rb).
+# Python twin of rich-text-and-code-editing-java-completion (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import CodeCompletion
 from java.java.util import ArrayList
 

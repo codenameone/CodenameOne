@@ -1,4 +1,4 @@
-# Python twin of vision-document (scripts/developer-guide/python_twins.rb).
+# Python twin of vision-document (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ai.vision import DocumentScanner, VisionImage
 from java.com.codename1.io import Log
 from java.com.codename1.ui import EncodedImage

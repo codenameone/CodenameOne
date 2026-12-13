@@ -1,4 +1,4 @@
-# Python twin of platformer-view (scripts/developer-guide/python_twins.rb).
+# Python twin of platformer-view (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(view, hills, clouds):

@@ -1,4 +1,4 @@
-# Python twin of gantt-leveling (scripts/developer-guide/python_twins.rb).
+# Python twin of gantt-leveling (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.scheduling import GanttTask, ProjectModel, ResourceLeveler, ScheduleResource, TimeMath, WorkCalendar
 from java.com.codename1.ui import Dialog
 from java.java.lang import System

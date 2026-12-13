@@ -1,4 +1,4 @@
-# Python twin of game-development-java-004 (scripts/developer-guide/python_twins.rb).
+# Python twin of game-development-java-004 (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(dt, flip, showingFace, sprite, face):

@@ -1,4 +1,4 @@
-# Python twin of webrtc-hangup (scripts/developer-guide/python_twins.rb).
+# Python twin of webrtc-hangup (scripts/developer-guide/guide_languages.rb).
 
 
 def hangup(pc, media, remoteView):

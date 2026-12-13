@@ -1,4 +1,4 @@
-# Python twin of platformer-headless (scripts/developer-guide/python_twins.rb).
+# Python twin of platformer-headless (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.gaming.platformer import Fx, Input
 
 

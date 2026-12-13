@@ -1,4 +1,4 @@
-# Python twin of scheduler-work-calendar (scripts/developer-guide/python_twins.rb).
+# Python twin of scheduler-work-calendar (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.scheduling import TimeMath, WorkCalendar
 from java.com.codename1.ui import Form
 from java.com.codename1.ui.layouts import BorderLayout

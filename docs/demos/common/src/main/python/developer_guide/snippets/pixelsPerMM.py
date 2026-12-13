@@ -1,4 +1,4 @@
-# Python twin of pixelsPerMM (scripts/developer-guide/python_twins.rb).
+# Python twin of pixelsPerMM (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.ui import Display
 
 

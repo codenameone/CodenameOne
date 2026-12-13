@@ -1,4 +1,4 @@
-# Python twin of maps-java-011 (scripts/developer-guide/python_twins.rb).
+# Python twin of maps-java-011 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.maps import LatLng, NativeMap, WebMapProvider
 from java.com.codename1.maps.spi import MapProviderRegistry
 

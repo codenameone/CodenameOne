@@ -22,10 +22,8 @@
 :revdate: 2025-10-20
 :revnumber: DEV-SNAPSHOT
 :doctitle: Codename One Developer Guide
-ifdef::lang-python[:doctitle: Codename One Developer Guide for Python]
 :author: Codename One Documentation Team; Shai Almog; Steve Hannah; Chen Fishbein
 :description: Build native mobile apps in Java
-ifdef::lang-python[:description: Build native apps, servers and tools in Python]
 :keywords: java, android, ios, iphone, mobile development
 :copyright: Codename One, all rights reserved
 :publication-type: book
@@ -49,13 +47,9 @@ include::About-This-Guide.asciidoc[]
 
 include::Introduction.asciidoc[]
 
-ifndef::lang-python[]
-include::Maven-Project-Workflow.asciidoc[]
-endif::[]
+include::Maven-Project-Workflow.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Gradle-Project-Workflow.asciidoc[]
-endif::[]
+include::Gradle-Project-Workflow.asciidoc[only=jvm]
 
 include::Python-Getting-Started.asciidoc[]
 
@@ -121,9 +115,7 @@ include::Game-Assets.asciidoc[]
 
 include::Platformer-Games.asciidoc[]
 
-ifndef::lang-python[]
-include::Flutter-Interop.asciidoc[]
-endif::[]
+include::Flutter-Interop.asciidoc[only=jvm]
 
 = Data, media and networking
 
@@ -151,206 +143,108 @@ include::Video-Capture-Constraints.asciidoc[]
 
 = Server side
 
-ifndef::lang-python[]
-include::Backend.asciidoc[]
-endif::[]
+include::Backend.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Web.asciidoc[]
-endif::[]
+include::Backend-Web.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Views.asciidoc[]
-endif::[]
+include::Backend-Views.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Beans.asciidoc[]
-endif::[]
+include::Backend-Beans.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Testing.asciidoc[]
-endif::[]
+include::Backend-Testing.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Data.asciidoc[]
-endif::[]
+include::Backend-Data.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Sessions.asciidoc[]
-endif::[]
+include::Backend-Sessions.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Security.asciidoc[]
-endif::[]
+include::Backend-Security.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Scheduling.asciidoc[]
-endif::[]
+include::Backend-Scheduling.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Messaging.asciidoc[]
-endif::[]
+include::Backend-Messaging.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Mail.asciidoc[]
-endif::[]
+include::Backend-Mail.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Storage.asciidoc[]
-endif::[]
+include::Backend-Storage.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Maps.asciidoc[]
-endif::[]
+include::Backend-Maps.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Observability.asciidoc[]
-endif::[]
+include::Backend-Observability.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-GraphQL.asciidoc[]
-endif::[]
+include::Backend-GraphQL.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-gRPC.asciidoc[]
-endif::[]
+include::Backend-gRPC.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-MCP.asciidoc[]
-endif::[]
+include::Backend-MCP.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Backend-Operations.asciidoc[]
-endif::[]
+include::Backend-Operations.asciidoc[only=jvm]
 
 include::Deployment.asciidoc[]
 
 include::Command-Line-Applications.asciidoc[]
 
-ifndef::lang-python[]
-include::Wayline-Users-Guide.asciidoc[]
-endif::[]
+include::Wayline-Users-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Wayline-Implementors-Guide.asciidoc[]
-endif::[]
+include::Wayline-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Savor-Users-Guide.asciidoc[]
-endif::[]
+include::Savor-Users-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Savor-Implementors-Guide.asciidoc[]
-endif::[]
+include::Savor-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Plaza-Users-Guide.asciidoc[]
-endif::[]
+include::Plaza-Users-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Plaza-Implementors-Guide.asciidoc[]
-endif::[]
+include::Plaza-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Bazaar-Users-Guide.asciidoc[]
-endif::[]
+include::Bazaar-Users-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Bazaar-Implementors-Guide.asciidoc[]
-endif::[]
+include::Bazaar-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Extending-Bazaar.asciidoc[]
-endif::[]
+include::Extending-Bazaar.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Bazaar-Feature-Comparison.asciidoc[]
-endif::[]
+include::Bazaar-Feature-Comparison.asciidoc[only=jvm]
 
 
-ifndef::lang-python[]
-include::Skirmish-Implementors-Guide.asciidoc[]
-endif::[]
+include::Skirmish-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Dash-Implementors-Guide.asciidoc[]
-endif::[]
+include::Dash-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Splat-Implementors-Guide.asciidoc[]
-endif::[]
+include::Splat-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Papercut-Implementors-Guide.asciidoc[]
-endif::[]
+include::Papercut-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Ledge-Implementors-Guide.asciidoc[]
-endif::[]
+include::Ledge-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Tells-Implementors-Guide.asciidoc[]
-endif::[]
+include::Tells-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Brickyard-Implementors-Guide.asciidoc[]
-endif::[]
+include::Brickyard-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Parley-Users-Guide.asciidoc[]
-endif::[]
+include::Parley-Users-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Parley-Implementors-Guide.asciidoc[]
-endif::[]
+include::Parley-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Reel-Users-Guide.asciidoc[]
-endif::[]
+include::Reel-Users-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Reel-Implementors-Guide.asciidoc[]
-endif::[]
+include::Reel-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Bastion-Users-Guide.asciidoc[]
-endif::[]
+include::Bastion-Users-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Bastion-Implementors-Guide.asciidoc[]
-endif::[]
+include::Bastion-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Pulse-Users-Guide.asciidoc[]
-endif::[]
+include::Pulse-Users-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Pulse-Implementors-Guide.asciidoc[]
-endif::[]
+include::Pulse-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Slate-Users-Guide.asciidoc[]
-endif::[]
+include::Slate-Users-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Slate-Implementors-Guide.asciidoc[]
-endif::[]
+include::Slate-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Fieldline-Users-Guide.asciidoc[]
-endif::[]
+include::Fieldline-Users-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Fieldline-Implementors-Guide.asciidoc[]
-endif::[]
+include::Fieldline-Implementors-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Lingo-Users-Guide.asciidoc[]
-endif::[]
+include::Lingo-Users-Guide.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Lingo-Implementors-Guide.asciidoc[]
-endif::[]
+include::Lingo-Implementors-Guide.asciidoc[only=jvm]
 
 = Device and platform services
 
@@ -446,9 +340,7 @@ include::Crash-Protection.asciidoc[]
 
 = Testing, performance and debugging
 
-ifndef::lang-python[]
-include::Testing-with-JUnit.adoc[]
-endif::[]
+include::Testing-with-JUnit.adoc[only=jvm]
 
 include::performance.asciidoc[]
 
@@ -476,24 +368,16 @@ include::Device-Runtime.asciidoc[]
 
 include::Working-With-Javascript.asciidoc[]
 
-ifndef::lang-python[]
-include::Android-Interop.asciidoc[]
-endif::[]
+include::Android-Interop.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Unity-Interop.asciidoc[]
-endif::[]
+include::Unity-Interop.asciidoc[only=jvm]
 
 include::Python-Interop.asciidoc[]
 
 
-ifndef::lang-python[]
-include::Desktop-Interop.asciidoc[]
-endif::[]
+include::Desktop-Interop.asciidoc[only=jvm]
 
-ifndef::lang-python[]
-include::Kotlin-Multiplatform-Interop.asciidoc[]
-endif::[]
+include::Kotlin-Multiplatform-Interop.asciidoc[only=jvm]
 
 include::Working-with-Mac-OS-X.asciidoc[]
 
@@ -535,25 +419,15 @@ include::Promises.asciidoc[]
 
 include::Plugins.asciidoc[]
 
-ifndef::lang-python[]
-include::Maven-Appendix-Archetypes.adoc[]
-endif::[]
+include::Maven-Appendix-Archetypes.adoc[only=jvm]
 
-ifndef::lang-python[]
-include::Maven-Appendix-Goals.adoc[]
-endif::[]
+include::Maven-Appendix-Goals.adoc[only=jvm]
 
-ifndef::lang-python[]
-include::Maven-Appendix-API.adoc[]
-endif::[]
+include::Maven-Appendix-API.adoc[only=jvm]
 
-ifndef::lang-python[]
-include::Maven-Appendix-Control-Center.adoc[]
-endif::[]
+include::Maven-Appendix-Control-Center.adoc[only=jvm]
 
-ifndef::lang-python[]
-include::Maven-Appendix-Rich-Properties.adoc[]
-endif::[]
+include::Maven-Appendix-Rich-Properties.adoc[only=jvm]
 
 include::Gaming-Consoles.asciidoc[]
 

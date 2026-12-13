@@ -1,4 +1,4 @@
-# Python twin of media-library (scripts/developer-guide/python_twins.rb).
+# Python twin of media-library (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.io import FileSystemStorage, Log
 from java.com.codename1.media import MediaLibrary
 

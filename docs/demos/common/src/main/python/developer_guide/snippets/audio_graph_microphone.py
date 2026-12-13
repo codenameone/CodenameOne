@@ -1,4 +1,4 @@
-# Python twin of audio-graph-microphone (scripts/developer-guide/python_twins.rb).
+# Python twin of audio-graph-microphone (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.media import MediaManager
 from java.com.codename1.media.audio import AudioContext
 

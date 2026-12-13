@@ -1,4 +1,4 @@
-# Python twin of crypto-sol-send (scripts/developer-guide/python_twins.rb).
+# Python twin of crypto-sol-send (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.crypto.hd import Mnemonic
 from java.com.codename1.crypto.rpc import NetworkTransport, SolanaRpc
 from java.com.codename1.crypto.solana import SolanaAddress, SolanaMessage, SolanaTransaction, SystemProgram

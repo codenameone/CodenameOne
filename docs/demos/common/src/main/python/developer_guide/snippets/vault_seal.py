@@ -1,4 +1,4 @@
-# Python twin of vault-seal (scripts/developer-guide/python_twins.rb).
+# Python twin of vault-seal (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(vault, note, upload):

@@ -1,4 +1,4 @@
-# Python twin of smart-home-java-001 (scripts/developer-guide/python_twins.rb).
+# Python twin of smart-home-java-001 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.home import HomeAvailability, SmartHome, Trait
 from java.com.codename1.io import Log
 from java.com.codename1.ui import Label

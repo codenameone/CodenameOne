@@ -1,4 +1,4 @@
-# Python twin of graph-palette (scripts/developer-guide/python_twins.rb).
+# Python twin of graph-palette (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.graph import GraphNodeTemplate, GraphShapes
 from java.com.codename1.ui import Container
 from java.com.codename1.ui.graph import GraphPalette, NodeGraph

@@ -1,4 +1,4 @@
-# Python twin of webrtc-answer (scripts/developer-guide/python_twins.rb).
+# Python twin of webrtc-answer (scripts/developer-guide/guide_languages.rb).
 
 
 def snippet(pc, media, signalling, offer):

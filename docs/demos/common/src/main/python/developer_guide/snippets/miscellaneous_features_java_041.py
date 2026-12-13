@@ -1,4 +1,4 @@
-# Python twin of miscellaneous-features-java-041 (scripts/developer-guide/python_twins.rb).
+# Python twin of miscellaneous-features-java-041 (scripts/developer-guide/guide_languages.rb).
 from java.com.codename1.messaging import Message
 from java.com.codename1.ui import Display
 

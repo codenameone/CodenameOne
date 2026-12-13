@@ -1,4 +1,4 @@
-# Python twin of vault-secret (scripts/developer-guide/python_twins.rb).
+# Python twin of vault-secret (scripts/developer-guide/guide_languages.rb).
 from java.java.util import Arrays
 
 
