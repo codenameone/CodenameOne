@@ -158,7 +158,20 @@ final class CorsProxyRoute implements HttpServer.Handler {
         if (client != null) {
             proxy.setClient(client);
         }
-        return proxy.forward(request, url);
+        // The answer is served from THIS server's origin, so it must never run
+        // as this server's page: a proxied text/html with script, navigated to
+        // directly, would otherwise execute with the backend origin's
+        // privileges. `sandbox` gives the document an opaque origin and no
+        // scripts; the JavaScript port reads the body through XHR, which a CSP
+        // on the response does not affect. `no-store` keeps the browser from
+        // answering one X-CN1-Cookie identity with another's cached body: its
+        // cache keys on the Cookie it sends, which is this server's, not the
+        // upstream identity. Lower case, the key the relayed upstream headers
+        // are stored under, so these replace theirs instead of doubling them.
+        return proxy.forward(request, url)
+                .header("content-security-policy", "sandbox")
+                .header("x-content-type-options", "nosniff")
+                .header("cache-control", "no-store");
     }
 
     /// `target` with its scheme folded to lower case, or null when it is not an
@@ -167,6 +180,10 @@ final class CorsProxyRoute implements HttpServer.Handler {
         if (target == null) {
             return null;
         }
+        // Plain http targets stay allowed, credentials included: the client named
+        // the scheme, and on every other port the same request goes out in the
+        // clear directly from the device. The proxy adds no exposure the app's
+        // own URL choice did not; an app that needs encryption uses https.
         if (target.regionMatches(true, 0, "http://", 0, 7)) {
             return "http://" + target.substring(7);
         }
@@ -179,6 +196,11 @@ final class CorsProxyRoute implements HttpServer.Handler {
     boolean isAllowed(String url, String hostAndPort) {
         String host = stripPort(hostAndPort);
         if (allowed.isEmpty()) {
+            // Not pinned to the checked address: the connection resolves again
+            // (see resolvesInternal). Pinning would mean dialling an address while
+            // keeping Host and the TLS server name, which WebClient does not do;
+            // the open mode is a convenience for development, and the allow list
+            // is the production answer, as the class comment says.
             return !isInternal(host) && !resolvesInternal(host);
         }
         String origin = url.substring(0, url.indexOf("://") + 3) + hostAndPort;

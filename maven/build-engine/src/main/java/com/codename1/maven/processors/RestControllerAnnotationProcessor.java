@@ -2012,6 +2012,12 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 ? controllers.values().iterator().next().packageName
                 : !webSockets.isEmpty() ? webSockets.values().iterator().next().packageName
                 : beans.entryPackage;
+        if (entryPackage == null) {
+            // A server built from settings alone (cn1.corsProxy.enabled,
+            // cn1.static.root) with no bean to borrow a package from: the
+            // entry point goes in the default package rather than failing.
+            entryPackage = "";
+        }
         String bootstrap = qualify(entryPackage, "BackendApplication");
         // A class of this name already in that package would be OVERWRITTEN in the
         // output directory by the one compiled below -- silently, because the

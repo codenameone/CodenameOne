@@ -98,7 +98,10 @@ class CorsProxyRouteTest {
             assertEquals("cookie=a=b origin=null referer=null", body(c));
             assertEquals("s=1", c.getHeaderField("X-CN1-Set-Cookie"));
             assertNull(c.getHeaderField("Set-Cookie"));
-            assertNull(c.getHeaderField("Content-Security-Policy"));
+            // The upstream CSP is replaced by the proxy's own sandbox.
+            assertEquals("sandbox", c.getHeaderField("Content-Security-Policy"));
+            assertEquals("no-store", c.getHeaderField("Cache-Control"));
+            assertEquals("nosniff", c.getHeaderField("X-Content-Type-Options"));
             assertNull(c.getHeaderField("X-CN1-Status"));
 
             // The server's own cookie never travels, with or without X-CN1-Cookie.

@@ -1284,6 +1284,17 @@ public class BackendBeansTest {
     }
 
     @Test
+    public void aServerThatOnlyProxiesNeedsNoBean() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Plain", "package com.example;\npublic class Plain { }\n");
+        File classes = compile(s);
+        writeProperties(classes, "application.properties", "cn1.corsProxy.enabled=true\n");
+        assertNoErrors(process(classes));
+        assertTrue("cn1.corsProxy.enabled alone produced nothing runnable",
+                new File(classes, "BackendApplication.class").isFile());
+    }
+
+    @Test
     public void aClassNoCodecCanBeWrittenForIsABuildError() throws Exception {
         Map<String, String> s = new LinkedHashMap<String, String>();
         s.put("com.example.Page", PKG + "public class Page<T> { public List<T> items; }\n");

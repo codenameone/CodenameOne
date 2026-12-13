@@ -317,8 +317,14 @@ rjb_log "Copied $(ls "$ARTIFACTS_DIR/delivered"/*.png 2>/dev/null | wc -l | tr -
 # CorsProxyRoutingTest fails in the app when it cannot read the cross-origin
 # body; this is the other half: the request must also have reached the page's
 # own proxy, not been answered some other way.
+# A run that selects other tests (CN1_JS_URL_QUERY=cn1ssTest=FillRect) never
+# runs CorsProxyRoutingTest, so it is held to this only when that test ran.
 cp -f "$PROXY_HITS_FILE" "$ARTIFACTS_DIR/cors-proxy-hits.txt" 2>/dev/null || true
-if ! grep -qF " 200 $CROSS_ORIGIN_URL" "$PROXY_HITS_FILE" 2>/dev/null; then
+CORS_TEST_SELECTED=1
+case "${CN1_JS_URL_QUERY:-}" in
+  *cn1ssTest=*) case "$CN1_JS_URL_QUERY" in *CorsProxyRoutingTest*) ;; *) CORS_TEST_SELECTED=0 ;; esac ;;
+esac
+if [ "$CORS_TEST_SELECTED" = 1 ] && ! grep -qF " 200 $CROSS_ORIGIN_URL" "$PROXY_HITS_FILE" 2>/dev/null; then
   rjb_log "ERROR: no request for $CROSS_ORIGIN_URL reached ${BASE_PATH}cn1-cors-proxy" >&2
   rjb_log "The app's cross-origin ConnectionRequest was not routed through the CORS proxy." >&2
   exit 7

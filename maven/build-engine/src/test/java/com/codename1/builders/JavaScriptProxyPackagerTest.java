@@ -134,8 +134,9 @@ public class JavaScriptProxyPackagerTest {
         String index = readIndex();
         // The inline block is hashed into the CSP before this runs; it must not change.
         assertTrue(index.contains("<script>//INJECT-DEFAULT-PROXY\n//window.cn1CORSProxyURL='/example?_target=';</script>"));
-        assertTrue(index.indexOf("<script src=\"cn1-cors-proxy-config.js\"></script>")
-                < index.indexOf("<script>//INJECT-DEFAULT-PROXY"));
+        int tag = index.indexOf("<script src=\"cn1-cors-proxy-config.js\"></script>");
+        assertTrue("the config script tag is missing", tag >= 0);
+        assertTrue(tag < index.indexOf("<script>//INJECT-DEFAULT-PROXY"));
         assertTrue(readProxyConfig().contains(JavaScriptProxyPackager.DEFAULT_PROXY_ASSIGNMENT));
     }
 
