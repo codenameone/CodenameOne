@@ -162,6 +162,12 @@ public class SharedCommentsAndPrintTest {
                     }
                 }
             }
+            if (ed instanceof PartEditors.DrawingEditor) {
+                // a print preview of an empty drawing is a blank page: give it a shape
+                com.codename1.art.ShapeNode r = com.codename1.art.ShapeNode.rect(100, 100, 300, 180, 0);
+                r.fill(new com.codename1.art.SolidPaint(0xff4472c4));
+                ((PartEditors.DrawingEditor) ed).getModel().add(r);
+            }
             ToolStrips strips = new ToolStrips(ed);
             List<Component> bar = strips.build(ed::undo, ed::redo, x -> { });
             final Form form = new Form(KINDS[k].name(), new BorderLayout());
@@ -218,7 +224,42 @@ public class SharedCommentsAndPrintTest {
             byte[] pdf = PrintDialog.finish(PrintJobs.of(ed, "").pdf(s), s);
             assertTrue(pdf.length > 100, NAMES[k]);
             shot(pf, "prt-" + NAMES[k]);
+            previewPageFitsAndShows(pf, NAMES[k]);
         }
+    }
+
+    // the first page card of a print preview: wholly inside the preview, as tall as the
+    // settings at most, and showing something of the document
+    private static void previewPageFitsAndShows(Form pf, String name) {
+        com.codename1.ui.Label page = null;
+        java.util.ArrayList<Component> todo = new java.util.ArrayList<Component>();
+        todo.add(pf.getContentPane());
+        while (!todo.isEmpty() && page == null) {
+            Component c = todo.remove(0);
+            if (c instanceof com.codename1.ui.Label && "CommentCard".equals(c.getUIID())
+                    && ((com.codename1.ui.Label) c).getIcon() != null) {
+                page = (com.codename1.ui.Label) c;
+            } else if (c instanceof com.codename1.ui.Container) {
+                for (int i = 0; i < ((com.codename1.ui.Container) c).getComponentCount(); i++) {
+                    todo.add(((com.codename1.ui.Container) c).getComponentAt(i));
+                }
+            }
+        }
+        assertNotNull(page, name + " shows a page");
+        com.codename1.ui.Container preview = page.getParent().getParent();
+        assertTrue(page.getAbsoluteY() + page.getHeight() <= preview.getAbsoluteY() + preview.getHeight(),
+                name + ": the page card ends inside the preview");
+        com.codename1.ui.Container settings = (com.codename1.ui.Container) preview.getParent().getComponentAt(1);
+        assertTrue(page.getIcon().getHeight() <= settings.getPreferredH(),
+                name + ": the page is no taller than the settings beside it");
+        int[] rgb = page.getIcon().getRGB();
+        int ink = 0;
+        for (int p : rgb) {
+            if ((p & 0xffffff) != 0xffffff) {
+                ink++;
+            }
+        }
+        assertTrue(ink > 50, name + ": the preview page shows the document, " + ink + " pixels of ink");
     }
 
     @Test

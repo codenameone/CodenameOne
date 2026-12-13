@@ -58,6 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class DocInspectorTest {
     private PartEditors.DocEditor ed;
     private CommandSet set;
+    private ToolStrips strips;
     private Form form;
 
     private void open() throws Exception {
@@ -65,6 +66,7 @@ public class DocInspectorTest {
         Preferences.set("office.doc.inspector", "");
         ed = (PartEditors.DocEditor) PartEditors.open(PartKind.DOCUMENT, PartKind.DOCUMENT.empty());
         ToolStrips s = new ToolStrips(ed);
+        strips = s;
         List<Component> bar = s.build(ed::undo, ed::redo, k -> { });
         set = s.getCommands();
         form = new Form("doc", new BorderLayout());
@@ -223,6 +225,7 @@ public class DocInspectorTest {
         settle();
         openTab(DocInspector.STYLE);
         assertNotNull(named("chart.type"), "the chart section shows");
+        selectedChartLooksLikeAnObject();
         for (final boolean dark : new boolean[] {false, true}) {
             Display.getInstance().callSeriallyAndWait(() -> {
                 Appearance.setMode(dark ? Appearance.DARK : Appearance.LIGHT);
@@ -232,6 +235,43 @@ public class DocInspectorTest {
             shot("insp-chart-docs-" + (dark ? "dark" : "light"));
         }
         Display.getInstance().callSeriallyAndWait(() -> Appearance.setMode(Appearance.LIGHT));
+    }
+
+    // a selected chart is framed like a Slides object: wholly in view, its own white
+    // background untinted by the character of text selected with it, and no text bar over it
+    private void selectedChartLooksLikeAnObject() {
+        com.codename1.wordprocessing.DocumentView v = ed.getView();
+        com.codename1.wordprocessing.DocumentLayout l = v.getLayout();
+        int[] box = null;
+        for (int p = 0; p < l.getPageCount() && box == null; p++) {
+            for (com.codename1.wordprocessing.LayoutItem it : l.getPage(p).getItems()) {
+                if (it.kind == com.codename1.wordprocessing.LayoutItem.PICTURE) {
+                    box = v.itemBounds(p, it);
+                    break;
+                }
+            }
+        }
+        assertNotNull(box, "the chart is laid out");
+        assertTrue(box[1] >= 0 && box[1] + box[3] <= v.getHeight(),
+                "the whole chart is in view: " + box[1] + "+" + box[3] + " in " + v.getHeight());
+        assertFalse(strips.getQuickBars().isSelectionBarShowing(), "the text bar is for text, not objects");
+        int fw = form.getWidth();
+        Image img = Image.createImage(fw, form.getHeight(), 0xff000000);
+        form.paintComponent(img.getGraphics(), true);
+        int[] px = img.getRGB();
+        int white = 0;
+        int all = 0;
+        int ax = v.getAbsoluteX();
+        int ay = v.getAbsoluteY();
+        for (int y = Math.max(0, box[1] + 4); y < Math.min(v.getHeight(), box[1] + box[3] - 4); y += 2) {
+            for (int x = Math.max(0, box[0] + 4); x < Math.min(v.getWidth(), box[0] + box[2] - 4); x += 2) {
+                all++;
+                if ((px[(ay + y) * fw + ax + x] & 0xffffff) == 0xffffff) {
+                    white++;
+                }
+            }
+        }
+        assertTrue(white * 2 > all, "the chart is not tinted by a text selection: " + white + "/" + all);
     }
 
     private InspectorPane openTab(String tab) {

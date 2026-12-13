@@ -159,7 +159,9 @@ public final class DocQuickBars {
     void place() {
         Form f = view.getComponentForm();
         TextPosition[] sel = view.getSelection();
-        boolean show = f != null && sel != null && !sel[0].equals(sel[1]) && floating.getComponentCount() > 0;
+        // a selected object is formatted from the inspector: the text bar belongs to text only
+        boolean show = f != null && sel != null && !sel[0].equals(sel[1]) && floating.getComponentCount() > 0
+                && view.getSelectedObjects().isEmpty();
         if (!show) {
             if (floating.getParent() != null) {
                 Container p = floating.getParent();

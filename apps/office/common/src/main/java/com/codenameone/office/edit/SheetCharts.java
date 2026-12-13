@@ -249,14 +249,30 @@ public final class SheetCharts {
             }
         }
         SheetChart chart = new SheetChart(type, block[0], block[1], block[2], block[3]);
-        // beside the data when it fits on the screen, as on a desktop; under it on a phone,
-        // where beside it would start off the right edge
-        int fit = grid.getFittingColumns();
-        if (chart.getColumn() + chart.getColumns() > fit) {
-            chart = chart.withPlace(block[2] + 2, block[1], 10, Math.max(2, fit - block[1]));
+        // placed as Numbers places one: beside the data when a useful chart fits there on the
+        // screen, under it otherwise, sized to what shows and scrolled into view
+        int fitColumns = grid.getFittingColumns();
+        int fitRows = grid.getFittingRows();
+        int row = block[0];
+        int column = block[3] + 2;
+        int columns = Math.min(chart.getColumns(), fitColumns - column);
+        if (columns < 4) {
+            row = block[2] + 2;
+            column = block[1];
+            columns = Math.min(chart.getColumns(), Math.max(2, fitColumns - column));
         }
+        int rows = Math.min(chart.getRows(), Math.max(6, fitRows - row - 1));
+        chart = chart.withPlace(row, column, rows, columns);
         sheet().addChart(chart);
         grid.selectChart(sheet().getCharts().size() - 1);
+        int top = SheetData.viewRow(grid, row);
+        int bottom = SheetData.viewRow(grid, row + rows - 1);
+        if (bottom >= 0) {
+            grid.scrollToCell(bottom, column + columns - 1);
+        }
+        if (top >= 0) {
+            grid.scrollToCell(top, column);
+        }
     }
 
     private void edit() {

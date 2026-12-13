@@ -190,6 +190,13 @@ public class SheetInspectorTest {
         settle();
         assertNull(set.run("chart.column", null));
         settle();
+        // placed as Numbers places one: wholly in the grid's view, never running past its edge
+        final int[] r = new int[4];
+        final ChartGrid g = (ChartGrid) ed.getGrid();
+        assertTrue(g.getChartBounds(sheet.getCharts().get(0), r), "the chart is placed");
+        assertTrue(r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= g.getWidth() && r[1] + r[3] <= g.getHeight(),
+                "the new chart is in view: " + java.util.Arrays.toString(r) + " in " + g.getWidth() + "x"
+                + g.getHeight());
         set.run("view.format", null);
         settle();
         Component tab = named("inspector.tab:Chart");

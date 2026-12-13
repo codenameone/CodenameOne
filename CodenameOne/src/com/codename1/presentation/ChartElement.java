@@ -546,6 +546,11 @@ public final class ChartElement extends SlideElement {
         c.setXAxis(new CategoryAxis(Axis.BOTTOM, labels(maxLength())));
         c.setYAxis(valueAxis(Axis.LEFT, style.primaryAxis));
         axes(c);
+        if (style.min == null && drawsBarsOrAreas()) {
+            // a bar's length is its value, so the value axis starts at zero unless the user
+            // set a minimum: from 12.5 a 14 reads as twice a 13
+            c.getYAxis().setIncludeZero(true);
+        }
         if (BAR.equals(kind)) {
             c.setRotated(true);
         }
@@ -656,6 +661,17 @@ public final class ChartElement extends SlideElement {
             return BarSeries.LABELS_INSIDE;
         }
         return "outEnd".equals(p) ? BarSeries.LABELS_OUTSIDE : -1;
+    }
+
+    // whether any series is drawn as bars, columns or an area, whose size is its value
+    private boolean drawsBarsOrAreas() {
+        for (int i = 0; i < Math.max(1, values.length); i++) {
+            String k = kindOf(i);
+            if (COLUMN.equals(k) || BAR.equals(k) || AREA.equals(k)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // the kind series `i` is drawn as: its own in a combo chart, else the chart's

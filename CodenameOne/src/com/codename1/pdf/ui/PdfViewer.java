@@ -160,6 +160,19 @@ public class PdfViewer extends Component {
         return widths[index];
     }
 
+    /// The height of a page as it is displayed, in points.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the page, from 0
+    ///
+    /// #### Returns
+    ///
+    /// the height in points, rotation applied
+    public double getPageHeight(int index) {
+        return heights[index];
+    }
+
     /// The zoom factor, 1 when a page fits the width.
     public float getZoom() {
         return zoom;

@@ -923,6 +923,28 @@ public class ChartGrid extends DataGrid {
         return Math.max(1, n);
     }
 
+    /// How many rows from the first fit down the grid's body as it is laid out now, at
+    /// least 1.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int getFittingRows() {
+        int[] b = new int[4];
+        int h = 0;
+        int n = 0;
+        int rows = getRowCount();
+        for (int r = 0; r < rows; r++) {
+            getCellBounds(r, 0, b);
+            h += b[3];
+            if (h > getBodyHeight()) {
+                break;
+            }
+            n++;
+        }
+        return Math.max(1, n);
+    }
+
     /// The topmost chart under a point in this component's coordinates, or -1.
     ///
     /// #### Parameters

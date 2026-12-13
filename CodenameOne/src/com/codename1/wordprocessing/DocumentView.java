@@ -1269,7 +1269,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                 }
             }
             paintFindMatches(g, l, p, left, top, scale);
-            if (sel != null) {
+            // a selected object shows its frame and handles; the one character of text selected
+            // with it would otherwise tint the whole drawing
+            if (sel != null && objectSelection.isEmpty()) {
                 paintSelection(g, l, p, sel, left, top, scale, model.getDocument().blocks);
             }
             if (p == 0 && hint != null && isEmptyDocument()) {
@@ -1343,9 +1345,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             case LayoutItem.PICTURE:
                 paintPicture(g, it.picture, x, y, w, h);
                 if (objectSelection.contains(it.picture.id)) {
-                    g.setColor(0x2b579a);
-                    g.drawRect(x - 2, y - 2, w + 3, h + 3);
-                    g.drawRect(x - 1, y - 1, w + 1, h + 1);
+                    paintObjectFrame(g, x, y, w, h);
                 }
                 break;
             case LayoutItem.COMPONENT:
@@ -1886,6 +1886,68 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     // ------------------------------------------------------------------ object selection
 
+    // the frame and eight round handles a selected object shows, as Slides and Draw draw them
+    private static void paintObjectFrame(Graphics g, int x, int y, int w, int h) {
+        g.setColor(INSERT_COLOR);
+        g.drawRect(x, y, w - 1, h - 1);
+        int r = Math.max(3, Display.getInstance().convertToPixels(1.6f));
+        for (int i = 0; i < 9; i++) {
+            if (i == 4) {
+                continue;
+            }
+            int px = x + (i % 3) * (w - 1) / 2;
+            int py = y + (i / 3) * (h - 1) / 2;
+            g.setColor(0xffffff);
+            g.fillArc(px - r, py - r, r * 2, r * 2, 0, 360);
+            g.setColor(INSERT_COLOR);
+            g.drawArc(px - r, py - r, r * 2, r * 2, 0, 360);
+        }
+    }
+
+    // the size the view had when a selected object was last revealed
+    private int revealedW = -1;
+    private int revealedH = -1;
+
+    /// Keeps a selected object in view when the view changes size, as it does when a panel
+    /// beside it opens for that object.
+    @Override
+    protected void laidOut() {
+        super.laidOut();
+        if (objectSelection.isEmpty() || (getWidth() == revealedW && getHeight() == revealedH)) {
+            return;
+        }
+        revealedW = getWidth();
+        revealedH = getHeight();
+        String id = objectSelection.get(0);
+        DocumentLayout l = getLayout();
+        for (int p = 0; p < l.getPageCount(); p++) {
+            for (LayoutItem it : l.getPage(p).getItems()) {
+                if (it.kind == LayoutItem.PICTURE && it.picture != null && id.equals(it.picture.id)) {
+                    revealItem(p, it);
+                    return;
+                }
+            }
+        }
+    }
+
+    // scrolls the least distance that shows the whole of an object with a margin, or its top
+    // when it is taller than the view
+    private void revealItem(int page, LayoutItem it) {
+        if (getHeight() <= 0) {
+            return;
+        }
+        float scale = getScale();
+        int margin = Display.getInstance().convertToPixels(4);
+        int top = pageTop(page) + Math.round(it.y * scale) - margin;
+        int bottom = pageTop(page) + Math.round((it.y + it.height) * scale) + margin;
+        int y = getOffsetY();
+        if (top < y || bottom - top > getHeight()) {
+            scrollTo(getOffsetX(), Math.max(0, Math.min(getMaxOffsetY(), top)));
+        } else if (bottom > y + getHeight()) {
+            scrollTo(getOffsetX(), Math.max(0, Math.min(getMaxOffsetY(), bottom - getHeight())));
+        }
+    }
+
     // ids of the floating drawings selected as objects, in the order they were picked
     private final List<String> objectSelection = new ArrayList<String>();
 
@@ -1982,6 +2044,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         syncLayout();
         DocumentLayout l = getLayout();
         LayoutItem first = null;
+        int firstPage = 0;
         for (int p = 0; p < l.getPageCount(); p++) {
             if (!l.mayHoldFloat(p)) {
                 continue;
@@ -1992,6 +2055,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                     objectSelection.add(it.picture.id);
                     if (first == null) {
                         first = it;
+                        firstPage = p;
                     }
                 }
             }
@@ -2001,6 +2065,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             // the first object is the text selection too, as a click selects an object
             setSelection(new TextPosition(first.paragraphId, first.start),
                     new TextPosition(first.paragraphId, first.start + 1));
+            // the selection reveals its text, which can leave the top of the object off screen
+            revealItem(firstPage, first);
+            revealedW = getWidth();
+            revealedH = getHeight();
         }
         repaint();
         return objectSelection.size();

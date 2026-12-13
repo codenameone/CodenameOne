@@ -212,12 +212,29 @@ public final class PrintDialog {
     /// the body
     public static Container content(final Job job, final Settings s, final Consumer<byte[]> print,
             final Runnable close) {
-        final Container preview = new Container(BoxLayout.y());
+        // the first preview is drawn before the dialog has a size: a layout at a new size
+        // draws it again, fitted to that
+        final Runnable[] again = new Runnable[1];
+        final Container preview = new Container(BoxLayout.y()) {
+            private int drawnW = -1;
+            private int drawnH = -1;
+
+            @Override
+            protected void laidOut() {
+                super.laidOut();
+                if (again[0] != null && (getWidth() != drawnW || getHeight() != drawnH)) {
+                    drawnW = getWidth();
+                    drawnH = getHeight();
+                    com.codename1.ui.CN.callSerially(again[0]);
+                }
+            }
+        };
         preview.setScrollableY(true);
         // no scroll thumb, as in the app's side panels: it drew a thick black bar
         preview.setScrollVisible(false);
         final Label count = new Label();
         count.setUIID("CardMeta");
+        final Container form = new Container(BoxLayout.y());
         final Runnable refresh = () -> {
             preview.removeAll();
             try {
@@ -228,21 +245,28 @@ public final class PrintDialog {
                 for (int i = 0; i < Math.min(n, PREVIEW_PAGES); i++) {
                     Label page = new Label();
                     page.setUIID("CommentCard");
-                    // drawn at the card's own pixel width, so it is sharp at any density
+                    // fitted to the width and to the height of the settings beside it, keeping
+                    // its aspect; drawn at the card's own pixels, so it is sharp at any density
                     int avail = preview.getWidth() - preview.getStyle().getHorizontalPadding()
                             - page.getStyle().getHorizontalPadding() - page.getStyle().getHorizontalMargins();
                     if (avail <= 0) {
                         avail = com.codename1.ui.CN.convertToPixels(60);
                     }
-                    page.setIcon(v.renderPage(i, avail / v.getPageWidth(i)));
-                    preview.add(page);
+                    int tall = form.getPreferredH()
+                            - preview.getStyle().getVerticalPadding()
+                            - page.getStyle().getVerticalPadding() - page.getStyle().getVerticalMargins();
+                    double k = avail / v.getPageWidth(i);
+                    if (tall > 0) {
+                        k = Math.min(k, tall / v.getPageHeight(i));
+                    }
+                    page.setIcon(v.renderPage(i, k));
+                    preview.add(FlowLayout.encloseCenter(page));
                 }
             } catch (IOException ex) {
                 preview.add(new SpanLabel("Cannot preview: " + ex.getMessage()));
             }
             preview.revalidateLater();
         };
-        Container form = new Container(BoxLayout.y());
         final TextField range = new TextField("", "All pages, or 1-3, 5", 12, TextField.ANY);
         range.setUIID("InspectorField");
         range.addDataChangedListener((t, i) -> {
@@ -302,6 +326,7 @@ public final class PrintDialog {
         Container body = new Container(new GridLayout(1, 2));
         body.add(preview).add(form);
         refresh.run();
+        again[0] = refresh;
         return body;
     }
 
