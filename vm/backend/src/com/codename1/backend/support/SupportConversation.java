@@ -312,6 +312,18 @@ public final class SupportConversation {
     private String account;
     private boolean emailVerified;
     private int rating;
+    private long closedAt;
+
+    /// When it was last resolved, or 0; what the resolution time is
+    /// measured to, since later notes and campaigns move the update time.
+    public long getClosedAt() {
+        return closedAt;
+    }
+
+    /// Records when it was resolved.
+    public void setClosedAt(long t) {
+        closedAt = t;
+    }
     private String ratingComment;
 
     /// Moves the conversation to another visitor id; the desk does this when
@@ -381,6 +393,9 @@ public final class SupportConversation {
         if (emailVerified) {
             m.put("emailVerified", Boolean.TRUE);
         }
+        if (closedAt > 0) {
+            m.put("closedAt", Long.valueOf(closedAt));
+        }
         if (rating > 0) {
             m.put("rating", Integer.valueOf(rating));
             if (ratingComment != null) {
@@ -427,6 +442,7 @@ public final class SupportConversation {
         account = m.get("account") instanceof String ? (String) m.get("account") : null;
         emailVerified = Boolean.TRUE.equals(m.get("emailVerified")) && email != null;
         rating = m.get("rating") instanceof Number ? ((Number) m.get("rating")).intValue() : 0;
+        closedAt = m.get("closedAt") instanceof Number ? ((Number) m.get("closedAt")).longValue() : 0;
         ratingComment = m.get("ratingComment") instanceof String
                 ? (String) m.get("ratingComment") : null;
     }

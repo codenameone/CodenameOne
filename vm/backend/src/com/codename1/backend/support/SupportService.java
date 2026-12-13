@@ -294,12 +294,12 @@ public final class SupportService {
         }
         store.save(c);
         // A conversation that answers a proactive message opens with it, as
-        // the team's; only a configured rule's text is taken, so a client
-        // can't put words in the team's mouth.
+        // the team's. The client names the rule by id and the text comes from
+        // here, so a client can't put words in the team's mouth.
         String invited = null;
         String asked = context == null ? null : context.get("proactive");
         for (SupportProactive p : proactive) {
-            if (p.getText().equals(asked)) {
+            if (p.getId().equals(asked)) {
                 invited = p.getText();
             }
         }
@@ -926,6 +926,7 @@ public final class SupportService {
     public void close(SupportConversation c, boolean emailTranscript) {
         c.setStatus(SupportConversation.Status.CLOSED);
         c.setUnreadForAgents(0);
+        c.setClosedAt(System.currentTimeMillis());
         event(c, SupportMessage.Author.SYSTEM, "resolved", "This conversation was marked resolved.");
         if (askForRating.get() && c.getRating() == 0) {
             event(c, SupportMessage.Author.SYSTEM, "rate", "How did we do?");
@@ -1002,6 +1003,8 @@ public final class SupportService {
         unsubscribeLinks = links;
     }
 
+    static final String CAMPAIGN_PAYLOAD = "{\"type\":\"campaign\"}";
+
     /// The conversation context key that records an address unsubscribed.
     static final String UNSUBSCRIBED = "unsubscribed";
 
@@ -1025,8 +1028,11 @@ public final class SupportService {
             if (!campaign.matches(c, now)) {
                 continue;
             }
-            post(c, SupportMessage.Author.AGENT, teamName, campaign.getText(),
-                    "{\"type\":\"campaign\"}");
+            // appended without touching the update time or the preview: a
+            // broadcast must not reorder the inbox, show as every row's last
+            // message, or make everyone "active" for the next campaign
+            store.append(c.getId(), SupportMessage.Author.AGENT, teamName, campaign.getText(),
+                    CAMPAIGN_PAYLOAD, now);
             chats++;
             String to = c.getEmail() == null ? null : c.getEmail().trim();
             if (!mail || to == null || mailed.contains(to)) {
@@ -1043,7 +1049,8 @@ public final class SupportService {
                     Mail.Builder b = Mail.to(to).subject(campaign.getSubject())
                             .text(campaign.getText() + "\n\n--\nYou get this because you talked to "
                                     + teamName + ". Unsubscribe: " + link)
-                            .header("List-Unsubscribe", "<" + link + ">");
+                            .header("List-Unsubscribe", "<" + link + ">")
+                            .header("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
                     if (transcriptFrom != null) {
                         b.from(transcriptFrom);
                     }
@@ -1113,7 +1120,9 @@ public final class SupportService {
             switch (c.getStatus()) {
                 case CLOSED:
                     resolved++;
-                    resolution.add(Long.valueOf(c.getUpdatedAt() - c.getCreatedAt()));
+                    if (c.getClosedAt() > 0) {
+                        resolution.add(Long.valueOf(c.getClosedAt() - c.getCreatedAt()));
+                    }
                     break;
                 case PENDING:
                     pending++;
@@ -1131,6 +1140,9 @@ public final class SupportService {
             long asked = -1;
             boolean answered = false;
             for (SupportMessage m : store.messages(c.getId(), 0)) {
+                if (m.getPayload() != null && m.getPayload().startsWith(CAMPAIGN_PAYLOAD)) {
+                    continue; // a broadcast is no answer
+                }
                 SupportMessage.Author a = m.getAuthor();
                 if (a == SupportMessage.Author.VISITOR && asked < 0) {
                     asked = m.getTimestamp();

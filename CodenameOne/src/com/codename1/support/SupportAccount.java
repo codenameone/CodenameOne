@@ -379,10 +379,10 @@ public class SupportAccount extends MessagingAccount {
         return lastRatePrompt;
     }
 
-    /// The proactive message the user answered, which the team sees with
-    /// the conversation's context.
-    synchronized void setProactive(String text) {
-        proactive = text;
+    /// The id of the proactive message the user answered; the server opens
+    /// the conversation with that message and the team sees it in the context.
+    synchronized void setProactive(String ruleId) {
+        proactive = ruleId;
     }
 
     /// The proactive rules the server offers: maps with `id`, `text`,

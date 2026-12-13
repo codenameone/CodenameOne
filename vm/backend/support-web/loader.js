@@ -86,7 +86,7 @@ api.onRating=function(fn){if(typeof fn==='function')rateL.push(fn);};
 function proactive(){var rs=window.cn1SupportProactive;if(!Array.isArray(rs)||id)return;rs.slice(0,20).forEach(function(r){
  if(!r||typeof r.id!=='string'||typeof r.text!=='string')return;if(typeof r.page==='string'&&location.pathname.indexOf(r.page)<0)return;
  var k='cn1support.proactive.'+r.id;if(lsGet(k))return;setTimeout(function(){if(open||unread>0||id||lsGet(k)||card.style.display==='block')return;
- lsSet(k,'1');pro=cap(r.text,300);cardName.textContent=label;cardText.textContent=pro;card.style.display='block';},Math.min(3600,Math.max(0,+r.after||0))*1000);});}
+ lsSet(k,'1');pro={id:r.id,text:cap(r.text,300)};cardName.textContent=label;cardText.textContent=pro.text;card.style.display='block';},Math.min(3600,Math.max(0,+r.after||0))*1000);});}
 function boot(){document.body.appendChild(b);b.appendChild(badge);document.body.appendChild(card);
  if(ssGet(okey)==='1'){toggle(true);}else if(id){frame();}
  var q=api.q;function run(a){if(a&&typeof api[a[0]]==='function')api[a[0]].apply(null,a.slice(1));}

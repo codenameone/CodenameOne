@@ -439,6 +439,18 @@ public class SupportHandler implements HttpServer.Handler {
                 return new HttpServer.Response(400, "text/html; charset=utf-8",
                         "<!doctype html><p>This unsubscribe link is not valid.</p>".getBytes("UTF-8"));
             }
+            if (!"POST".equals(method)) {
+                // Mail scanners and link previews open every link in a
+                // message; only the button (or a mail client's RFC 8058
+                // one-click POST) unsubscribes.
+                return new HttpServer.Response(200, "text/html; charset=utf-8",
+                        ("<!doctype html><meta name=\"viewport\" content=\"width=device-width\">"
+                                + "<form method=\"post\" style=\"font:16px system-ui;margin:40px;text-align:center\">"
+                                + "<p>Stop mail like this from " + SupportWebPages.esc(service.getTeamName())
+                                + "?</p><button type=\"submit\" style=\"font:inherit;padding:8px 18px\">"
+                                + "Unsubscribe</button></form>").getBytes("UTF-8"))
+                        .header("Cache-Control", "no-store");
+            }
             service.unsubscribe(email);
             return new HttpServer.Response(200, "text/html; charset=utf-8",
                     ("<!doctype html><meta name=\"viewport\" content=\"width=device-width\"><p style=\""

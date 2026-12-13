@@ -258,7 +258,7 @@ class SupportHandlerTest {
                 "window.cn1SupportProactive=[{\"id\":\"pricing\""));
         // answering it opens with the team's message, not the greeting
         String id = (String) Json.parseObject(call("POST", "/support/api/conversations",
-                "{\"context\":{\"proactive\":\"Questions about plans? We're here.\"}}", null)[1]).get("id");
+                "{\"context\":{\"proactive\":\"pricing\"}}", null)[1]).get("id");
         Map c = Json.parseObject(call("GET", "/support/api/conversations/" + id, null, null)[1]);
         assertTrue(c.toString().contains("Questions about plans"), c.toString());
         // text that is no rule's is not put in the team's mouth
@@ -307,13 +307,25 @@ class SupportHandlerTest {
         // unsubscribing stops the mail; a forged token does nothing
         String path = link.substring(link.indexOf("/support/"), link.length() - 1);
         assertEquals("400", call("GET", "/support/api/unsubscribe?t=forged", null, null)[0]);
+        // opening the link (as a mail scanner does) only asks
         assertEquals("200", call("GET", path, null, null)[0]);
+        assertFalse(desk.get(signed.getId()).getContext().containsKey("unsubscribed"));
+        assertEquals("200", call("POST", path, "List-Unsubscribe=One-Click", null)[0]);
+        assertEquals("One-Click", sent.get(0).getHeader("List-Unsubscribe-Post").substring(17));
         mail.clearSent();
         r = Json.parseObject(call("POST", "/support/agent/campaigns",
                 "{\"text\":\"Again\",\"subject\":\"Again\"}", TOKEN)[1]);
         assertEquals(0, ((Number) r.get("emails")).intValue(), r.toString());
         assertEquals(1, ((Number) r.get("unsubscribed")).intValue(), r.toString());
         assertEquals(0, mail.sent().size());
+        // a campaign is no answer and moves nobody up the inbox
+        assertEquals(-1L, ((Number) Json.parseObject(call("GET", "/support/agent/metrics?days=7", null,
+                TOKEN)[1]).get("firstHumanResponseMedianMs")).longValue());
+        r = Json.parseObject(call("POST", "/support/agent/campaigns",
+                "{\"text\":\"Recent only\",\"activeDays\":0}", TOKEN)[1]);
+        long before = desk.get(typed.getId()).getUpdatedAt();
+        call("POST", "/support/agent/campaigns", "{\"text\":\"Once more\"}", TOKEN);
+        assertEquals(before, desk.get(typed.getId()).getUpdatedAt());
         // the team's numbers
         desk.rate(signed, 5, null);
         Map m = Json.parseObject(call("GET", "/support/agent/metrics?days=7", null, TOKEN)[1]);

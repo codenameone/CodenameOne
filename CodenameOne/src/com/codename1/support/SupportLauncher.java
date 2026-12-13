@@ -163,7 +163,7 @@ public final class SupportLauncher {
     }
 
     private String proactiveId;
-    private String proactiveText;
+    private String proactiveAnswered;
     private List proactiveRules;
 
     /// Shows the server's proactive messages (`SupportProactive` on the
@@ -223,9 +223,9 @@ public final class SupportLauncher {
                     proactiveId = id;
                     // the chat isn't created for it: that would start a
                     // conversation for every user the message is shown to
-                    proactiveText = text;
+                    proactiveAnswered = id;
                     if (chat != null) {
-                        chat.getAccount().setProactive(text);
+                        chat.getAccount().setProactive(id);
                     }
                     SupportAnalytics.proactive(id, "shown");
                     showPreview(config.getAppName(), text);
@@ -358,8 +358,8 @@ public final class SupportLauncher {
     private SupportChat chat() {
         if (chat == null) {
             chat = SupportChat.createComponent(config);
-            if (proactiveText != null) {
-                chat.getAccount().setProactive(proactiveText);
+            if (proactiveAnswered != null) {
+                chat.getAccount().setProactive(proactiveAnswered);
             }
             chat.addHeaderAction(FontImage.MATERIAL_EXPAND_MORE, "Minimize", new ActionListener() {
                 @Override
