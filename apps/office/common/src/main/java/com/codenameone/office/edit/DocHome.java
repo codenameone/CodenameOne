@@ -60,7 +60,6 @@ final class DocHome {
     private TextStyle copiedStyle;
     private Paragraph copiedParagraph;
     private boolean painting;
-    private String findText = "";
 
     DocHome(DocumentView view, MarkupProfile profile) {
         this.view = view;
@@ -780,7 +779,6 @@ final class DocHome {
 
     /// Finds the next (or previous) match from the caret and selects it, wrapping around.
     boolean find(String text, boolean forward) {
-        findText = text;
         List<Paragraph> all = DocWalk.paragraphs(view.getModel().getDocument());
         if (all.isEmpty() || text.length() == 0) {
             return false;
@@ -820,7 +818,6 @@ final class DocHome {
 
     /// Replaces every match, as one step of undo.
     int replaceAll(String what, String with) {
-        findText = what;
         DocumentModel m = view.getModel();
         int count = 0;
         m.beginGroup();

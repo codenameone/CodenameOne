@@ -53,7 +53,6 @@ public final class SheetClipboard {
     static boolean useSystem = true;
 
     private final DataGrid grid;
-    private String findText = "";
 
     // the sheet the grid shows now: a sheet tab changes it under the commands
     private Sheet sheet() {
@@ -292,52 +291,6 @@ public final class SheetClipboard {
     // The interactive find: the text, then a dialog that stays on the matches, every one of
     // them highlighted in the grid, moving to the next or previous and toggling match case and
     // whole cell, until Done. The highlight goes when the dialog does.
-    private void findDialog() {
-        String v = Ask.value("Find", "Text to find", findText);
-        if (v == null || v.length() == 0) {
-            return;
-        }
-        findText = v;
-        boolean forward = true;
-        try {
-            while (true) {
-                int[] all = matches(v);
-                highlight(all);
-                if (all.length == 0) {
-                    Ask.tell("Find", "\"" + v + "\" is not in this sheet" + options() + ".");
-                    return;
-                }
-                int at = step(all, forward);
-                String where = "Match " + (at / 2 + 1) + " of " + all.length / 2 + ", cell "
-                        + columnName(all[at + 1]) + (all[at] + 1) + options() + ".";
-                String[] labels = {"Next", "Previous", matchCase ? "Ignore case" : "Match case",
-                    wholeCell ? "Match part of a cell" : "Match whole cell", "Done"};
-                int pick = Ask.pick("Find \"" + v + "\"", where, labels);
-                if (pick == 0) {
-                    forward = true;
-                } else if (pick == 1) {
-                    forward = false;
-                } else if (pick == 2) {
-                    matchCase = !matchCase;
-                } else if (pick == 3) {
-                    wholeCell = !wholeCell;
-                } else {
-                    return;
-                }
-            }
-        } finally {
-            highlight(new int[0]);
-        }
-    }
-
-    private String options() {
-        if (!matchCase && !wholeCell) {
-            return "";
-        }
-        return " (" + (matchCase ? "matching case" : "") + (matchCase && wholeCell ? ", " : "")
-                + (wholeCell ? "whole cells" : "") + ")";
-    }
-
     // "case:", "whole:" and "prev:" in front of the text, in any order, as a command line says them
     String findArg(String v) {
         if (v == null) {
@@ -366,7 +319,6 @@ public final class SheetClipboard {
         }
         matchCase = mc;
         wholeCell = wc;
-        findText = t;
         int[] all = matches(t);
         highlight(all);
         if (all.length == 0) {
@@ -450,17 +402,6 @@ public final class SheetClipboard {
         }
     }
 
-    private static String columnName(int c) {
-        StringBuilder b = new StringBuilder();
-        int n = c + 1;
-        while (n > 0) {
-            int m = (n - 1) % 26;
-            b.insert(0, (char) ('A' + m));
-            n = (n - 1) / 26;
-        }
-        return b.toString();
-    }
-
     static boolean contains(String text, String what) {
         int n = what.length();
         for (int i = 0; i + n <= text.length(); i++) {
@@ -473,32 +414,6 @@ public final class SheetClipboard {
 
     // every occurrence in the text cells; numbers and formulas are left alone, as replacing
     // inside them would silently change what they compute
-    private int replaceAll(String what, String with) {
-        if (what.length() == 0) {
-            return 0;
-        }
-        findText = what;
-        int n = 0;
-        int rows = sheet().getUsedRowCount();
-        int cols = sheet().getUsedColumnCount();
-        sheet().getWorkbook().getHistory().beginGroup();
-        try {
-            for (int r = 0; r < rows; r++) {
-                for (int c = 0; c < cols; c++) {
-                    Object v = sheet().getCellValue(r, c);
-                    if (v instanceof String && sheet().getCellFormula(r, c) == null && contains((String) v, what)) {
-                        sheet().setCellValue(r, c, replaced((String) v, what, with));
-                        n++;
-                    }
-                }
-            }
-        } finally {
-            sheet().getWorkbook().getHistory().endGroup();
-        }
-        grid.repaint();
-        return n;
-    }
-
     static String replaced(String text, String what, String with) {
         StringBuilder b = new StringBuilder();
         int n = what.length();

@@ -295,4 +295,14 @@
         <Method name="useStorage"/>
         <Bug pattern="EI_EXPOSE_STATIC_REP2"/>
     </Match>
+    <!-- the find bar keeps the editor it searches and is the one bar showing; the matcher's
+         null means "no match", which callers test for -->
+    <Match>
+        <Class name="com.codenameone.office.ui.FindBar"/>
+        <Bug pattern="EI_EXPOSE_REP2,MS_EXPOSE_REP,ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD"/>
+    </Match>
+    <Match>
+        <Class name="com.codenameone.office.ui.FindQuery"/>
+        <Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
+    </Match>
 </FindBugsFilter>
