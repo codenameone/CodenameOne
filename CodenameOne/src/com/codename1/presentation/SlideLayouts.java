@@ -22,6 +22,11 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.TextStyle;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -102,6 +107,9 @@ final class SlideLayouts {
                     e = e.withTransform(to.x, to.y, to.width, to.height, e.rotation, e.flipH,
                             e.flipV);
                 }
+                if (to != null) {
+                    e = carryText(e, from, to);
+                }
             }
             out.add(e);
         }
@@ -115,5 +123,89 @@ final class SlideLayouts {
             }
         }
         return slide.withLayout(now.layout).withBackground(bg).withElements(out);
+    }
+
+    // the first paragraph of a placeholder, whose alignment and first run set the text style
+    // the layout gives that role
+    private static Paragraph firstParagraph(SlideElement e) {
+        TextFrame f = e instanceof ShapeElement ? ((ShapeElement) e).text : null;
+        if (f == null) {
+            return null;
+        }
+        for (Block b : f.blocks) {
+            if (b instanceof Paragraph) {
+                return (Paragraph) b;
+            }
+        }
+        return null;
+    }
+
+    private static TextStyle firstStyle(Paragraph p) {
+        if (p == null) {
+            return null;
+        }
+        for (int i = 0; i < p.text.runCount(); i++) {
+            if (p.text.runObject(i) == null) {
+                return p.text.runStyle(i);
+            }
+        }
+        return null;
+    }
+
+    private static boolean same(Object a, Object b) {
+        return a == null ? b == null : a.equals(b);
+    }
+
+    /// The slide's placeholder with the text style of the layout's `to` -- font, size, colour
+    /// and alignment -- in every place the slide did not override the style of `from`, the
+    /// layout's placeholder before the change (null when the slide is newly given the
+    /// layout: then only text still in the default style takes the layout's).
+    static SlideElement carryText(SlideElement e, SlideElement from, SlideElement to) {
+        Paragraph toP = firstParagraph(to);
+        final TextStyle now = firstStyle(toP);
+        if (!(e instanceof ShapeElement) || ((ShapeElement) e).text == null || toP == null) {
+            return e;
+        }
+        Paragraph fromP = from == null ? null : firstParagraph(from);
+        TextStyle was = from == null ? TextStyle.DEFAULT : firstStyle(fromP);
+        final TextStyle old = was == null ? TextStyle.DEFAULT : was;
+        String oldAlign = fromP == null ? null : fromP.align;
+        ShapeElement sh = (ShapeElement) e;
+        List<Block> out = new ArrayList<Block>();
+        boolean changed = false;
+        for (Block b : sh.text.blocks) {
+            if (b instanceof Paragraph) {
+                Paragraph p = (Paragraph) b;
+                Paragraph q = p;
+                if (same(p.align, oldAlign) && !same(p.align, toP.align)) {
+                    q = q.withAlign(toP.align);
+                }
+                if (now != null && q.text.length() > 0) {
+                    RichText t = q.text.restyle(0, q.text.length(), new RichText.StyleMapper() {
+                        @Override
+                        public TextStyle map(TextStyle s) {
+                            TextStyle r = s;
+                            if (same(s.font, old.font)) {
+                                r = r.withFont(now.font);
+                            }
+                            if (Float.floatToIntBits(s.size) == Float.floatToIntBits(old.size)) {
+                                r = r.withSize(now.size);
+                            }
+                            if (s.color == old.color) {
+                                r = r.withColor(now.color);
+                            }
+                            return r;
+                        }
+                    });
+                    if (!t.equals(q.text)) {
+                        q = q.withText(t);
+                    }
+                }
+                changed |= q != p;
+                b = q;
+            }
+            out.add(b);
+        }
+        return changed ? sh.withText(sh.text.withBlocks(out)) : e;
     }
 }

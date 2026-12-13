@@ -133,4 +133,69 @@ public class DeckLayoutModeTest {
             assertNull(DeckLayoutMode.current(ed.getView()));
         });
     }
+
+    private static ShapeElement title(String id, String text, com.codename1.wordprocessing.TextStyle st, String align) {
+        java.util.List<com.codename1.wordprocessing.Block> b = new java.util.ArrayList<com.codename1.wordprocessing.Block>();
+        b.add(new com.codename1.wordprocessing.Paragraph("p" + id, com.codename1.wordprocessing.RichText.of(text, st))
+                .withAlign(align));
+        return new ShapeElement(id, "Title", "rect", 40, 30, 880, 80, 0, false, false, Fill.NO_FILL,
+                LineStyle.NONE, new com.codename1.presentation.TextFrame(b), ShapeElement.TITLE, null);
+    }
+
+    private static com.codename1.wordprocessing.TextStyle titleStyle(Slide s) {
+        for (SlideElement e : s.elements) {
+            if (e instanceof ShapeElement && ShapeElement.TITLE.equals(((ShapeElement) e).placeholder)) {
+                com.codename1.wordprocessing.Paragraph p = (com.codename1.wordprocessing.Paragraph)
+                        ((ShapeElement) e).text.blocks.get(0);
+                return p.text.runStyle(0);
+            }
+        }
+        return null;
+    }
+
+    @Test
+    public void layoutTextStyleReachesSlidesThatKeptIt() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK,
+                    PartKind.DECK.empty());
+            ToolStrips strips = new ToolStrips(ed);
+            strips.build(ed::undo, ed::redo, o -> { });
+            CommandSet set = strips.getCommands();
+            PresentationModel model = ed.getModel();
+            while (model.getSlideCount() < 2) {
+                set.run("slide.new", null);
+            }
+            com.codename1.wordprocessing.TextStyle base = com.codename1.wordprocessing.TextStyle.DEFAULT;
+            Slide s0 = model.getPresentation().getSlides().get(0);
+            model.setSlide(0, s0.withElements(java.util.Collections.<SlideElement>singletonList(
+                    title("t1", "Kept", base, null))));
+            ed.getView().setSlideIndex(0);
+            assertNull(set.run("layout.newFromSlide", "Section"));
+            Slide s1 = model.getPresentation().getSlides().get(1);
+            // the second slide overrides the colour of its title
+            model.setSlide(1, s1.withElements(java.util.Collections.<SlideElement>singletonList(
+                    title("t2", "Own", base.withColor(0x00ff00), null))));
+            ed.getView().setSlideIndex(1);
+            assertNull(set.run("layout.apply", "Section"));
+
+            DeckLayoutMode mode = DeckLayoutMode.open(ed.getView(), model, null);
+            PresentationModel st = mode.getStaging();
+            Slide l = st.getPresentation().getSlides().get(0);
+            SlideElement lt = l.elements.get(0);
+            st.replaceElement(0, title(lt.id, "Title", base.withSize(40).withColor(0xff0000).withFont("Sans"),
+                    "center").withTransform(lt.x, lt.y, lt.width, lt.height, 0, false, false));
+            mode.done();
+
+            Presentation p = model.getPresentation();
+            com.codename1.wordprocessing.TextStyle a = titleStyle(p.getSlides().get(0));
+            assertEquals(40f, a.size, 0.01f);
+            assertEquals(0xff0000, a.color);
+            assertEquals("Sans", a.font);
+            assertEquals("Kept", ((com.codename1.wordprocessing.Paragraph) ((ShapeElement) p.getSlides().get(0)
+                    .elements.get(p.getSlides().get(0).elements.size() - 1)).text.blocks.get(0)).text.toString());
+            com.codename1.wordprocessing.TextStyle b = titleStyle(p.getSlides().get(1));
+            assertEquals(40f, b.size, 0.01f);
+            assertEquals(0x00ff00, b.color);
+        });
+    }
 }
