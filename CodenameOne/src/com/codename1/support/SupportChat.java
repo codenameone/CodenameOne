@@ -92,6 +92,8 @@ public final class SupportChat extends Container {
     private final Label headerSubtitle = new Label();
     private final Button human = new Button("Talk to a person");
     private final Container banner = new Container(BoxLayout.y());
+    private final Container trust = new Container(new BorderLayout());
+    private boolean trustShown;
     private final Button emailChip = new Button("Get replies by email");
     private MessagingBinding binding;
     private boolean ready;
@@ -121,7 +123,7 @@ public final class SupportChat extends Container {
         account = new SupportAccount(config);
         view = new SupportView(account, this);
         buildHeader();
-        Container north = BoxLayout.encloseY(header, banner);
+        Container north = BoxLayout.encloseY(header, trust, banner);
         add(BorderLayout.NORTH, north);
         add(BorderLayout.CENTER, view);
         account.addListener(listener);
@@ -420,7 +422,54 @@ public final class SupportChat extends Container {
         header.revalidateLater();
     }
 
+    /// The line under the header that tells a signed-out user the team can't
+    /// tell who they are, so the chat is no place for passwords or account
+    /// details. Shown once a person is involved or an address was typed.
+    void refreshTrust() {
+        SupportConfig cfg = account.getConfig();
+        boolean show = cfg.getServer() != null && !account.isSignedIn()
+                && (account.isHandedOff() || account.getEmail() != null);
+        if (show == trustShown) {
+            return;
+        }
+        trustShown = show;
+        trust.removeAll();
+        if (show) {
+            Style ts = trust.getAllStyles();
+            ts.setBgColor(0xfffbeb);
+            ts.setBgTransparency(255);
+            ts.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+            ts.setPadding(1, 1, 3, 3);
+            Label icon = new Label();
+            FontImage.setMaterialIcon(icon, FontImage.MATERIAL_LOCK_OPEN, 3);
+            icon.getAllStyles().setFgColor(0xb45309);
+            SpanLabel text = new SpanLabel("You're not signed in, so we can't confirm who you are."
+                    + " Don't share passwords or payment details here.");
+            text.getTextAllStyles().setFgColor(0x92400e);
+            text.getTextAllStyles().setFont(com.codename1.ui.Font.createSystemFont(
+                    com.codename1.ui.Font.FACE_SYSTEM, com.codename1.ui.Font.STYLE_PLAIN,
+                    com.codename1.ui.Font.SIZE_SMALL));
+            trust.add(BorderLayout.WEST, icon).add(BorderLayout.CENTER, text);
+            final Runnable signIn = cfg.getSignInAction();
+            if (signIn != null) {
+                Button b = new Button("Sign in");
+                pill(b, 0xb45309, 0xffffff);
+                b.addActionListener(new ActionListener() {
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+                        signIn.run();
+                    }
+                });
+                trust.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(b));
+            }
+        } else {
+            trust.getAllStyles().setPadding(0, 0, 0, 0);
+        }
+        revalidateLater();
+    }
+
     void refreshBanner() {
+        refreshTrust();
         SupportConfig cfg = account.getConfig();
         if (cfg.getServer() == null) {
             if (account.isHandedOff() && cfg.getSupportEmail() != null && banner.getComponentCount() == 0) {
@@ -514,8 +563,26 @@ public final class SupportChat extends Container {
                 });
             }
         });
-        card.add(BorderLayout.CENTER, BoxLayout.encloseY(text,
-                BorderLayout.centerEastWest(field, save, null)));
+        Container body = BoxLayout.encloseY(text);
+        final Runnable signIn = account.getConfig().getSignInAction();
+        if (signIn != null && !account.isSignedIn()) {
+            Button in = new Button("Sign in");
+            pill(in, 0x2563eb, 0xffffff);
+            in.addActionListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+                    signIn.run();
+                }
+            });
+            body.add(FlowLayout.encloseIn(in));
+            SpanLabel or = new SpanLabel("Or leave an email address. Anyone can type one, so we"
+                    + " won't discuss your account by email alone.");
+            or.getTextAllStyles().setFgColor(MUTED);
+            or.getTextAllStyles().setFont(text.getTextAllStyles().getFont());
+            body.add(or);
+        }
+        body.add(BorderLayout.centerEastWest(field, save, null));
+        card.add(BorderLayout.CENTER, body);
         card.add(BorderLayout.EAST, close);
         banner.add(card);
         revalidateLater();

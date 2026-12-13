@@ -41,7 +41,7 @@ public final class SupportConversation {
     }
 
     private final String id;
-    private final String visitorId;
+    private String visitorId;
     private final String channel;
     private final long createdAt;
     private String visitorName;
@@ -112,6 +112,7 @@ public final class SupportConversation {
     /// Sets the email address.
     public void setEmail(String email) {
         this.email = email;
+        this.emailVerified = false;
     }
 
     /// Where it stands.
@@ -306,6 +307,56 @@ public final class SupportConversation {
         agentSeenAt = t;
     }
 
+    private String account;
+    private boolean emailVerified;
+    private int rating;
+    private String ratingComment;
+
+    /// Moves the conversation to another visitor id; the desk does this when
+    /// the visitor signs in, so their history follows the account.
+    public void setVisitorId(String id) {
+        visitorId = id;
+    }
+
+    /// The signed-in account this conversation belongs to, or null for an
+    /// anonymous visitor. Once set, only that account can open it.
+    public String getAccount() {
+        return account;
+    }
+
+    /// Ties the conversation to a signed-in account.
+    public void setAccount(String accountId) {
+        account = accountId;
+    }
+
+    /// Whether [#getEmail] came from a signed-in account. An address the
+    /// visitor typed is a claim anyone could make.
+    public boolean isEmailVerified() {
+        return emailVerified;
+    }
+
+    /// Records an address that came from a signed-in account.
+    public void setVerifiedEmail(String address) {
+        email = address;
+        emailVerified = address != null;
+    }
+
+    /// The visitor's rating, 1 to 5, or 0 when they haven't rated.
+    public int getRating() {
+        return rating;
+    }
+
+    /// The visitor's comment with their rating, or null.
+    public String getRatingComment() {
+        return ratingComment;
+    }
+
+    /// Records the visitor's rating.
+    public void setRating(int stars, String comment) {
+        rating = stars;
+        ratingComment = comment;
+    }
+
     /// The persisted extras (context, tags, priority, snooze,
     /// agent seen time) as one JSON object, for a store with one column for
     /// them.
@@ -321,6 +372,18 @@ public final class SupportConversation {
         }
         if (agentSeenAt > 0) {
             m.put("agentSeenAt", Long.valueOf(agentSeenAt));
+        }
+        if (account != null) {
+            m.put("account", account);
+        }
+        if (emailVerified) {
+            m.put("emailVerified", Boolean.TRUE);
+        }
+        if (rating > 0) {
+            m.put("rating", Integer.valueOf(rating));
+            if (ratingComment != null) {
+                m.put("ratingComment", ratingComment);
+            }
         }
         return com.codename1.backend.Json.write(m);
     }
@@ -359,5 +422,10 @@ public final class SupportConversation {
                 ? ((Number) m.get("snoozedUntil")).longValue() : 0;
         agentSeenAt = m.get("agentSeenAt") instanceof Number
                 ? ((Number) m.get("agentSeenAt")).longValue() : 0;
+        account = m.get("account") instanceof String ? (String) m.get("account") : null;
+        emailVerified = Boolean.TRUE.equals(m.get("emailVerified")) && email != null;
+        rating = m.get("rating") instanceof Number ? ((Number) m.get("rating")).intValue() : 0;
+        ratingComment = m.get("ratingComment") instanceof String
+                ? (String) m.get("ratingComment") : null;
     }
 }

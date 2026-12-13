@@ -74,3 +74,7 @@ body.w{display:flex;flex-direction:column;height:100vh;overflow:hidden;backgroun
 .foot{flex:none;text-align:center;font-size:11px;color:var(--muted);padding:0 0 6px;background:#fff}
 .foot button{color:var(--muted);text-decoration:underline}
 .werr{flex:none;color:var(--bad);font-size:12px;padding:4px 14px;background:#fff}
+.trust{flex:none;display:flex;gap:8px;align-items:center;background:#fffbeb;color:#92400e;font-size:12px;padding:7px 12px;border-bottom:1px solid #fde68a}
+.trust span{flex:1}.trust svg{flex:none;color:#b45309}
+button.si{border:0;border-radius:999px;background:#b45309;color:#fff;font:600 12px/1 inherit;padding:6px 10px;cursor:pointer}
+.emailbar button.si.big{background:var(--brand);font-size:13px;padding:8px 14px;margin:0 0 8px}

@@ -355,7 +355,7 @@ public class SupportInbox extends MessagingAccount {
 
     private static boolean same(Map a, Map b) {
         String[] keys = {"draft", "visitorSeenAt", "status", "assigned", "priority", "tags",
-            "snoozedUntil", "aiActive", "human", "assistant", "name", "email"};
+            "snoozedUntil", "aiActive", "human", "assistant", "name", "email", "signedIn", "emailVerified", "rating"};
         for (String k : keys) {
             Object x = a.get(k);
             Object y = b.get(k);

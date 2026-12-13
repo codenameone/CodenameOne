@@ -83,6 +83,9 @@ public class SupportAccount extends MessagingAccount {
     private boolean handedOff;
     private boolean needsEmail;
     private String email;
+    private boolean signedIn;
+    private boolean emailVerified;
+    private String authToken;
     private int localIds;
     private boolean aiActive;
     private String assistantName;
@@ -173,7 +176,7 @@ public class SupportAccount extends MessagingAccount {
         String key = PREF + "conversation." + config.getServer();
         String id = Preferences.get(key, null);
         Map c = id == null ? null : SupportJson.call("GET", base() + "/" + SupportJson.encode(id)
-                + "?after=0", null, null);
+                + "?after=0", null, bearer());
         if (c == null) {
             String visitor = Preferences.get(PREF + "visitor", null);
             if (visitor == null) {
@@ -184,7 +187,7 @@ public class SupportAccount extends MessagingAccount {
                     "email", getEmail(), "channel", "app");
             start = start.substring(0, start.length() - 1) + (start.length() > 2 ? "," : "")
                     + "\"context\":" + SupportJson.map(context()) + "}";
-            c = SupportJson.call("POST", base(), start, null);
+            c = SupportJson.call("POST", base(), start, bearer());
             if (c == null) {
                 throw new java.io.IOException("the support server could not be reached");
             }
@@ -298,7 +301,7 @@ public class SupportAccount extends MessagingAccount {
             synchronized (this) {
                 after = lastServerId;
             }
-            Map c = SupportJson.call("GET", url(null) + "?after=" + after, null, null);
+            Map c = SupportJson.call("GET", url(null) + "?after=" + after, null, bearer());
             if (c == null) {
                 wait = Math.min(30000, wait * 2);
                 continue;
@@ -313,6 +316,11 @@ public class SupportAccount extends MessagingAccount {
     boolean ingest(Map c, boolean notify) {
         synchronized (this) {
             needsEmail = SupportJson.bool(c, "needsEmail");
+            signedIn = SupportJson.bool(c, "signedIn");
+            emailVerified = SupportJson.bool(c, "emailVerified");
+            if (SupportJson.str(c, "email") != null) {
+                email = SupportJson.str(c, "email");
+            }
             if (SupportJson.bool(c, "human")) {
                 handedOff = true;
             }
@@ -429,7 +437,7 @@ public class SupportAccount extends MessagingAccount {
         }
         String name = SupportJson.str(p, "name");
         String mime = SupportJson.str(p, "mime");
-        byte[] data = SupportJson.download(u, null);
+        byte[] data = SupportJson.download(u, bearer());
         m.addAttachment(data != null ? new Attachment(name, mime, data)
                 : new Attachment(name, mime, SupportJson.num(p, "size"), u));
     }
@@ -525,7 +533,7 @@ public class SupportAccount extends MessagingAccount {
             @Override
             public Boolean run() {
                 return Boolean.valueOf(SupportJson.call("POST", url("typing"),
-                        SupportJson.obj("draft", d), null) != null);
+                        SupportJson.obj("draft", d), bearer()) != null);
             }
         });
     }
@@ -539,7 +547,7 @@ public class SupportAccount extends MessagingAccount {
                 if (config.getServer() == null || data == null || data.length == 0) {
                     return Boolean.FALSE;
                 }
-                Map m = SupportJson.upload(url("files"), name, data, null);
+                Map m = SupportJson.upload(url("files"), name, data, bearer());
                 if (m == null) {
                     return Boolean.FALSE;
                 }
@@ -596,7 +604,7 @@ public class SupportAccount extends MessagingAccount {
             throw new IllegalArgumentException("empty message");
         }
         if (config.getServer() != null) {
-            Map m = SupportJson.call("POST", url("messages"), SupportJson.obj("text", text), null);
+            Map m = SupportJson.call("POST", url("messages"), SupportJson.obj("text", text), bearer());
             if (m == null) {
                 throw new java.io.IOException("the message could not be sent");
             }
@@ -694,12 +702,61 @@ public class SupportAccount extends MessagingAccount {
                     handOffLocally();
                     return Boolean.TRUE;
                 }
-                boolean ok = SupportJson.call("POST", url("human"), "{}", null) != null;
+                boolean ok = SupportJson.call("POST", url("human"), "{}", bearer()) != null;
                 synchronized (pollLock) {
                     pollSoon = true;
                     pollLock.notifyAll();
                 }
                 return Boolean.valueOf(ok);
+            }
+        });
+    }
+
+    /// The token sent with every request, the app's own session with your
+    /// server, or null.
+    synchronized String bearer() {
+        return authToken != null ? authToken : config.getAuthToken();
+    }
+
+    /// Whether the user is signed in to your server, so the team knows who
+    /// they are. A user who only typed an email address is not.
+    public synchronized boolean isSignedIn() {
+        return signedIn;
+    }
+
+    /// Whether [#getEmail] came from the user's account rather than from what
+    /// they typed.
+    public synchronized boolean isEmailVerified() {
+        return emailVerified;
+    }
+
+    /// Signs the chat in after the user signed in to your app: the token is
+    /// sent with every request from now on, and the conversation moves to
+    /// their account. False when the server didn't accept the token.
+    ///
+    /// #### Parameters
+    ///
+    /// - `token`: the session token your server issued, sent as a bearer
+    ///   token like your app's other requests
+    public AsyncResource<Boolean> signIn(final String token) {
+        return run(new Task<Boolean>() {
+            @Override
+            public Boolean run() {
+                synchronized (SupportAccount.this) {
+                    authToken = token;
+                }
+                if (config.getServer() == null || getServerId() == null) {
+                    return Boolean.TRUE;
+                }
+                Map r = SupportJson.call("POST", url("account"), "{}", bearer());
+                if (r == null) {
+                    return Boolean.FALSE;
+                }
+                synchronized (pollLock) {
+                    pollSoon = true;
+                    pollLock.notifyAll();
+                }
+                return Boolean.TRUE;
             }
         });
     }
@@ -715,7 +772,7 @@ public class SupportAccount extends MessagingAccount {
                     return Boolean.FALSE;
                 }
                 if (config.getServer() != null
-                        && SupportJson.call("POST", url("email"), SupportJson.obj("email", a), null) == null) {
+                        && SupportJson.call("POST", url("email"), SupportJson.obj("email", a), bearer()) == null) {
                     return Boolean.FALSE;
                 }
                 synchronized (SupportAccount.this) {
@@ -733,7 +790,7 @@ public class SupportAccount extends MessagingAccount {
             @Override
             public Boolean run() {
                 return Boolean.valueOf(config.getServer() != null
-                        && SupportJson.call("POST", url("transcript"), "{}", null) != null);
+                        && SupportJson.call("POST", url("transcript"), "{}", bearer()) != null);
             }
         });
     }
@@ -745,7 +802,7 @@ public class SupportAccount extends MessagingAccount {
             @Override
             public Boolean run() {
                 return Boolean.valueOf(config.getServer() != null && deviceKey != null
-                        && SupportJson.call("POST", url("push"), SupportJson.obj("deviceKey", deviceKey), null) != null);
+                        && SupportJson.call("POST", url("push"), SupportJson.obj("deviceKey", deviceKey), bearer()) != null);
             }
         });
     }

@@ -189,6 +189,40 @@ final class SupportInboxScreen {
         return Font.createSystemFont(Font.FACE_SYSTEM, style, size);
     }
 
+    /// Whether the visitor proved who they are. A signed-in visitor's name
+    /// and address come from your server; anything else is what the visitor
+    /// typed, which anyone can type, so the agent must not discuss an
+    /// account on its strength.
+    static Container identityBadge(Map d) {
+        boolean signedIn = SupportJson.bool(d, "signedIn");
+        boolean verified = SupportJson.bool(d, "emailVerified");
+        Label icon = new Label();
+        FontImage.setMaterialIcon(icon, signedIn ? FontImage.MATERIAL_VERIFIED_USER
+                : FontImage.MATERIAL_GPP_MAYBE, 3);
+        int fg = signedIn ? 0x166534 : 0x92400e;
+        icon.getAllStyles().setFgColor(fg);
+        String account = SupportJson.str(d, "account");
+        String t = signedIn ? "Signed in" + (account == null ? "" : " as account " + account)
+                + (verified ? ". The email is the account's." : ".")
+                : SupportJson.str(d, "email") == null ? "Not signed in. We don't know who this is."
+                : "Not signed in. The email was typed by the visitor and isn't verified;"
+                + " don't discuss their account on its strength.";
+        SpanLabel l = new SpanLabel(t);
+        l.getTextAllStyles().setFgColor(fg);
+        l.getTextAllStyles().setFont(Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN,
+                Font.SIZE_SMALL));
+        Container row = BorderLayout.centerEastWest(l, null, icon);
+        Style st = row.getAllStyles();
+        st.setBgColor(signedIn ? 0xf0fdf4 : 0xfffbeb);
+        st.setBgTransparency(255);
+        st.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+        st.setPadding(1, 1, 2, 2);
+        st.setMarginUnit(Style.UNIT_TYPE_DIPS);
+        st.setMargin(0, 1, 3, 3);
+        row.setName("identity");
+        return row;
+    }
+
     static Label text(String t, int color, int style, int size) {
         Label l = new Label(t == null ? "" : t);
         l.getAllStyles().setFgColor(color);
@@ -1379,6 +1413,7 @@ final class SupportInboxScreen {
         margin(av, 0, 0, 0, 2);
         pad(top, 2, 2, 3, 3);
         p.add(top);
+        p.add(identityBadge(d));
 
         p.add(sectionHead("Conversation"));
         kv(p, "Status", status(d));

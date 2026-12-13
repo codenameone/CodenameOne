@@ -55,10 +55,41 @@ public final class SupportConfig {
     private String supportEmail;
     private int pollMillis = 3000;
     private boolean notifyInBackground = true;
+    private String authToken;
+    private Runnable signInAction;
 
     /// A configuration for an app.
     public SupportConfig(String appName) {
         this.appName = appName == null ? "Support" : appName;
+    }
+
+    /// The session token your server gave the signed-in user, sent with the
+    /// chat's requests as a bearer token. The server's `SupportIdentity`
+    /// turns it into the account, so the team knows who they're talking to
+    /// and nobody else can open the conversation. Without a token the user
+    /// is anonymous, and an email address they type is only a claim.
+    public SupportConfig authToken(String token) {
+        this.authToken = token;
+        return this;
+    }
+
+    /// The token set by [#authToken(String)], or null.
+    public String getAuthToken() {
+        return authToken;
+    }
+
+    /// What the chat's "Sign in" button does: typically show your app's
+    /// sign-in form, then call `SupportAccount.signIn` with the new token.
+    /// With an action the chat asks a signed-out user to sign in before it
+    /// offers to take an email address.
+    public SupportConfig signIn(Runnable action) {
+        this.signInAction = action;
+        return this;
+    }
+
+    /// The sign-in action, or null.
+    public Runnable getSignInAction() {
+        return signInAction;
     }
 
     /// The URL the backend's `SupportHandler` is mounted at, for example

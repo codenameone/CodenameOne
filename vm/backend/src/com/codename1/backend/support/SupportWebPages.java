@@ -68,6 +68,9 @@ final class SupportWebPages {
             return new HttpServer.Response(200, "text/javascript; charset=utf-8",
                     utf8(LOADER_JS)).header("Cache-Control", "public, max-age=300");
         }
+        if ("widget/signed-in".equals(rest) && "GET".equals(method)) {
+            return html(200, signedInPage());
+        }
         if ("widget".equals(rest) && "GET".equals(method)) {
             return framable(html(200, widgetPage(service().get(request.param("c")))));
         }
@@ -87,7 +90,13 @@ final class SupportWebPages {
         cfg.put("ai", Boolean.valueOf(service().getAssistant() != null && service().isAssistantEnabled()));
         cfg.put("greeting", service().getGreeting());
         cfg.put("text", handler.getWidgetText());
-        if (c != null) {
+        if (handler.getLoginUrl() != null) {
+            cfg.put("login", handler.getLoginUrl());
+        }
+        // A signed-in visitor's conversation is never put in the page: the
+        // frame's address carries no proof of the account, and the script
+        // loads it with the visitor's token instead.
+        if (c != null && c.getAccount() == null) {
             cfg.put("conv", handler.conversationJson(c, service().visitorMessages(c, 0), false));
         }
         StringBuilder b = new StringBuilder(40000);
@@ -95,6 +104,7 @@ final class SupportWebPages {
         b.append("<body class=\"w\">");
         config(b, cfg);
         b.append("<header class=\"wh\" id=\"wh\"></header>")
+                .append("<div class=\"trust\" id=\"trust\" role=\"note\" hidden></div>")
                 .append("<div class=\"human\" id=\"human\" hidden></div>")
                 .append("<main id=\"log\" aria-live=\"polite\"></main>")
                 .append("<div class=\"emailbar\" id=\"emailbar\" hidden></div>")
@@ -114,6 +124,23 @@ final class SupportWebPages {
                         + " aria-hidden=\"true\"><path d=\"M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z\"/>"
                         + "</svg></button></div><div class=\"foot\" id=\"foot\"></div>");
         script(b, SHARED_JS + WIDGET_JS);
+        b.append("</body></html>");
+        return b.toString();
+    }
+
+    /// Where the login page returns to, in the sign-in popup. It is a page of
+    /// this server, so the visitor's session with it is first-party here even
+    /// where the widget's frame gets no cookies; it trades that session for a
+    /// widget token and hands it to the frame, on this same origin only.
+    String signedInPage() {
+        StringBuilder b = new StringBuilder(2000);
+        head(b, service().getTeamName(), COMMON_CSS);
+        b.append("<body><p id=\"m\" style=\"font:15px system-ui;margin:32px;text-align:center\">"
+                + "Signing you in\u2026</p>");
+        Map<String, Object> cfg = new LinkedHashMap<String, Object>();
+        cfg.put("prefix", p());
+        config(b, cfg);
+        script(b, SIGNED_IN_JS);
         b.append("</body></html>");
         return b.toString();
     }
@@ -320,7 +347,11 @@ final class SupportWebPages {
             + ".wc .sb:disabled{background:#c9d3e3;opacity:1}\n"
             + ".foot{flex:none;text-align:center;font-size:11px;color:var(--muted);padding:0 0 6px;background:#fff}\n"
             + ".foot button{color:var(--muted);text-decoration:underline}\n"
-            + ".werr{flex:none;color:var(--bad);font-size:12px;padding:4px 14px;background:#fff}\n";
+            + ".werr{flex:none;color:var(--bad);font-size:12px;padding:4px 14px;background:#fff}\n"
+            + ".trust{flex:none;display:flex;gap:8px;align-items:center;background:#fffbeb;color:#92400e;font-size:12px;padding:7px 12px;border-bottom:1px solid #fde68a}\n"
+            + ".trust span{flex:1}.trust svg{flex:none;color:#b45309}\n"
+            + "button.si{border:0;border-radius:999px;background:#b45309;color:#fff;font:600 12px/1 inherit;padding:6px 10px;cursor:pointer}\n"
+            + ".emailbar button.si.big{background:var(--brand);font-size:13px;padding:8px 14px;margin:0 0 8px}\n";
     static final String WIDGET_CSS = WIDGET_CSS_0;
     private static final String SHARED_JS_0 = "function T(k,d){var t=window.cn1Text&&window.cn1Text[k];return typeof t==='string'&&t?t:d;}\n"
             + "function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=String(text);return e;}\n"
@@ -349,7 +380,7 @@ final class SupportWebPages {
             + "out:'M10 17v-3H3v-4h7V7l5 5zm9-14H11v2h8v14h-8v2h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z',\n"
             + "chat:'M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z',\n"
             + "spark:'M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z',\n"
-            + "mail:'M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5z'};\n"
+            + "unlock:'M12 17a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm6-9h-1V6a5 5 0 0 0-9.9-1l1.9.5A3 3 0 0 1 15 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm0 12H6V10h12z',star:'M12 17.3 18.2 21l-1.6-7 5.4-4.7-7.2-.6L12 2 9.2 8.7l-7.2.6 5.4 4.7-1.6 7z',smile:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm-3.5-9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm7 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12 17.5a5.5 5.5 0 0 0 5.1-3.5H6.9a5.5 5.5 0 0 0 5.1 3.5z',mail:'M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5z'};\n"
             + "function icon(n,s){var ns='http://www.w3.org/2000/svg',v=document.createElementNS(ns,'svg');s=s||16;v.setAttribute('width',s);v.setAttribute('height',s);v.setAttribute('viewBox','0 0 24 24');v.setAttribute('fill','currentColor');v.setAttribute('aria-hidden','true');var p=document.createElementNS(ns,'path');p.setAttribute('d',ICONS[n]);v.appendChild(p);return v;}\n"
             + "var PALETTE=['#1d6cf2','#0f9d8a','#e0592a','#c2338a','#5b5bd6','#2f8f3a','#b7791f','#0e7490','#9333ea','#d03a52'];\n"
             + "function colorFor(s){var h=0;s=String(s||'?');for(var i=0;i<s.length;i++){h=(h*31+s.charCodeAt(i))|0;}return PALETTE[Math.abs(h)%PALETTE.length];}\n"
@@ -365,7 +396,7 @@ final class SupportWebPages {
             + "function safeUrl(u){u=String(u||'');return /^https?:\\/\\//i.test(u)?u:null;}\n"
             + "function asciiName(n){return String(n||'file').replace(/[^\\x20-\\x7e]/g,'_').slice(0,120);}\n"
             + "function payloadNodes(m,base,onChoice){var p=m.payload,out=[];if(!p||!p.type)return out;\n"
-            + " if(p.type==='file'&&p.id){var url=base+'/files/'+encodeURIComponent(p.id);if(/^image\\/(png|jpe?g|gif|webp)$/i.test(p.mime||'')){var a=el('a','thumb');a.href=url;a.target='_blank';a.rel='noopener';var im=el('img');im.src=url;im.alt=p.name||'image';im.loading='lazy';a.appendChild(im);out.push(a);}\n"
+            + " if(p.type==='file'&&p.id){var url=base+'/files/'+encodeURIComponent(p.id)+(window.cn1Auth?'?auth='+encodeURIComponent(window.cn1Auth):'');if(/^image\\/(png|jpe?g|gif|webp)$/i.test(p.mime||'')){var a=el('a','thumb');a.href=url;a.target='_blank';a.rel='noopener';var im=el('img');im.src=url;im.alt=p.name||'image';im.loading='lazy';a.appendChild(im);out.push(a);}\n"
             + "  else{var f=el('a','file');f.href=url;f.target='_blank';f.rel='noopener';var fi=el('span','fi');fi.appendChild(icon('doc',18));var t=el('span');t.style.minWidth='0';add(t,el('b',null,p.name||'file'),el('small',null,size(p.size)));add(f,fi,t);out.push(f);}}\n"
             + " else if(p.type==='choices'&&p.options&&p.options.length){var c=el('div','chips');p.options.forEach(function(o){var b=el('button','chip',o);b.type='button';if(onChoice){b.onclick=function(){onChoice(o,c,b);};}else{b.disabled=true;}c.appendChild(b);});out.push(c);}\n"
             + " else if(p.type==='card'){var k=el('div','card');if(p.title)k.appendChild(el('div','ct',p.title));if(p.body)k.appendChild(el('div','cb',p.body));var u=safeUrl(p.url);if(u){var l=el('a',null,p.button||T('open','Open'));l.href=u;l.target='_blank';l.rel='noopener noreferrer';k.appendChild(l);}out.push(k);}\n"
@@ -376,6 +407,7 @@ final class SupportWebPages {
             + "if(cn1Text.lang&&/^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/.test(cn1Text.lang))document.documentElement.lang=cn1Text.lang;\n"
             + "(function(){var t=document.getElementById('text');t.placeholder=T('placeholder',t.placeholder);t.setAttribute('aria-label',T('placeholder','Message'));var a=document.getElementById('attach');a.setAttribute('aria-label',T('attach','Attach a file'));a.title=T('attach','Attach a file');document.getElementById('send').setAttribute('aria-label',T('send','Send'));document.getElementById('mailchip').textContent=T('mailChip','Get replies by email');})();\n"
             + "var VAPI=cfg.prefix+'/api/conversations';\n"
+            + "var TK='cn1support.token';function tok(){try{return localStorage.getItem(TK);}catch(e){return W&&W.tokMem||null;}}function setTok(v){if(W)W.tokMem=v;try{if(v)localStorage.setItem(TK,v);else localStorage.removeItem(TK);}catch(e){}window.cn1Auth=v||null;}window.cn1Auth=null;\n"
             + "var qs={};location.search.slice(1).split('&').forEach(function(p){var i=p.indexOf('=');if(i>0){try{qs[decodeURIComponent(p.slice(0,i))]=decodeURIComponent(p.slice(i+1).replace(/\\+/g,' '));}catch(e){}}});\n"
             + "if(/^#[0-9a-fA-F]{3,8}$/.test(qs.color||'')){document.documentElement.style.setProperty('--brand',qs.color);document.documentElement.style.setProperty('--brand-l',qs.color+'1a');}\n"
             + "var PO=/^https?:\\/\\/[^\\/?#]+$/.test(qs.o||'')?qs.o:null;\n"
@@ -385,8 +417,8 @@ final class SupportWebPages {
             + "var W={visible:false,ident:{},conv:cfg.conv||null,msgs:[],last:0,es:null,agentTyping:null,emailOpen:true,picked:{},sending:false,draftT:0,draftSent:''};\n"
             + "if(W.conv){W.msgs=W.conv.messages||[];W.msgs.forEach(function(m){W.last=Math.max(W.last,m.id);});W.conv.messages=null;W.agentTyping=W.conv.agentTyping||null;}\n"
             + "var $=function(id){return document.getElementById(id);};\n"
-            + "function vapi(method,path,body,file){var o={method:method,headers:{}};if(file){o.body=file;o.headers['X-File-Name']=asciiName(file.name);o.headers['Content-Type']='application/octet-stream';}else if(body!==undefined){o.body=JSON.stringify(body);o.headers['Content-Type']='application/json';}\n"
-            + " return fetch(VAPI+path,o).then(function(r){return r.text().then(function(t){var j={};try{j=t?JSON.parse(t):{};}catch(e){j={error:t};}if(!r.ok)throw new Error(r.status===429?T('tooFast','You are sending messages too quickly. Try again in a moment.'):(j.error||T('error','Something went wrong.')));return j;});});}\n"
+            + "function vapi(method,path,body,file){var o={method:method,headers:{}};var t=tok();if(t)o.headers.Authorization='Bearer '+t;if(file){o.body=file;o.headers['X-File-Name']=asciiName(file.name);o.headers['Content-Type']='application/octet-stream';}else if(body!==undefined){o.body=JSON.stringify(body);o.headers['Content-Type']='application/json';}\n"
+            + " return fetch(VAPI+path,o).then(function(r){return r.text().then(function(t){var j={};try{j=t?JSON.parse(t):{};}catch(e){j={error:t};}if(r.status===401&&t&&path!=='/token'){setTok(null);}if(!r.ok)throw new Error(r.status===429?T('tooFast','You are sending messages too quickly. Try again in a moment.'):(j.error||T('error','Something went wrong.')));return j;});});}\n"
             + "function cid(){return '/'+encodeURIComponent(W.conv.id);}\n"
             + "function lastAgent(){for(var i=W.msgs.length-1;i>=0;i--){if(W.msgs[i].author==='agent')return W.msgs[i].name;}return null;}\n"
             + "function renderHead(){var h=$('wh');h.textContent='';var c=W.conv;var ai=c?c.aiActive:cfg.ai;var agent=W.agentTyping||lastAgent();var tx=el('div','tx');tx.appendChild(el('b',null,cfg.team));var sub=el('small');\n"
@@ -415,12 +447,17 @@ final class SupportWebPages {
             + "function choose(m,o,box,b){if(W.sending)return;W.picked[m.id]=o;[].forEach.call(box.children,function(x){x.disabled=true;});b.classList.add('picked');post(o);}\n"
             + "function renderEmail(){var bar=$('emailbar');bar.textContent='';var need=W.conv&&W.conv.needsEmail;bar.hidden=true;$('mailchip').hidden=true;if(!need)return;\n"
             + " if(!W.emailOpen){$('mailchip').hidden=false;return;}\n"
-            + " bar.hidden=false;var p=el('p');var x=el('button');x.type='button';x.setAttribute('aria-label',T('notNow','Not now'));x.appendChild(icon('x',14));x.onclick=function(){W.emailOpen=false;renderEmail();};add(p,icon('mail',16),el('span',null,T('notifyPrompt','Get notified by email when we reply, even after you leave.')),x);\n"
+            + " bar.hidden=false;var p=el('p');var si=cfg.login&&!W.conv.signedIn;var x=el('button');x.type='button';x.setAttribute('aria-label',T('notNow','Not now'));x.appendChild(icon('x',14));x.onclick=function(){W.emailOpen=false;renderEmail();};add(p,icon('mail',16),el('span',null,si?T('signInPrompt','Sign in so we know it\\'s you, or get notified by email when we reply.'):T('notifyPrompt','Get notified by email when we reply, even after you leave.')),x);\n"
             + " var f=el('form');var i=el('input');i.type='email';i.required=true;i.placeholder='you@example.com';i.setAttribute('aria-label',T('emailAddress','Email address'));var s=el('button',null,T('notify','Notify me'));var er=el('div','err');er.hidden=true;\n"
-            + " f.onsubmit=function(e){e.preventDefault();s.disabled=true;vapi('POST',cid()+'/email',{email:i.value.trim()}).then(function(){W.conv.needsEmail=false;W.conv.email=i.value.trim();renderEmail();renderFoot();}).catch(function(){er.hidden=false;er.textContent=T('badEmail','That does not look like an email address.');s.disabled=false;});};add(f,i,s);add(bar,p,f,er);}\n"
+            + " f.onsubmit=function(e){e.preventDefault();s.disabled=true;vapi('POST',cid()+'/email',{email:i.value.trim()}).then(function(){W.conv.needsEmail=false;W.conv.email=i.value.trim();renderEmail();renderFoot();}).catch(function(){er.hidden=false;er.textContent=T('badEmail','That does not look like an email address.');s.disabled=false;});};add(f,i,s);add(bar,p);if(si)bar.appendChild(signInButton('si big'));add(bar,f,er);}\n"
             + "$('mailchip').onclick=function(){W.emailOpen=true;renderEmail();var i=document.querySelector('#emailbar input');if(i)i.focus();};\n"
             + "function renderFoot(){var f=$('foot');f.textContent='';if(W.conv&&W.conv.email){var b=el('button',null,T('transcript','Email me this conversation'));b.type='button';b.onclick=function(){vapi('POST',cid()+'/transcript',{}).then(function(){f.textContent=T('transcriptSent','Transcript sent to {email}').replace('{email}',W.conv.email);}).catch(function(){f.textContent=T('transcriptRecent','The transcript was sent recently.');});};f.appendChild(b);}}\n"
-            + "function renderAll(){renderHead();renderLog();renderEmail();renderFoot();}\n"
+            + "function loginUrl(){var ret=location.origin+cfg.prefix+'/widget/signed-in';var u=cfg.login;return u.indexOf('{return}')>=0?u.replace('{return}',encodeURIComponent(ret)):u+(u.indexOf('?')>=0?'&':'?')+'return='+encodeURIComponent(ret);}\n"
+            + "function signIn(){W.popup=window.open(loginUrl(),'cn1signin','width=480,height=640');}\n"
+            + "function signInButton(cls){var b=el('button',cls,T('signIn','Sign in'));b.type='button';b.onclick=signIn;return b;}\n"
+            + "function renderTrust(){var t=$('trust');t.textContent='';var c=W.conv;t.hidden=!(c&&!c.signedIn&&(c.human||c.email));if(t.hidden)return;add(t,icon('unlock',15),el('span',null,T('notSecure',\"You're not signed in, so we can't confirm who you are. Don't share passwords or payment details here.\")));if(cfg.login)t.appendChild(signInButton('si'));}\n"
+            + "function signedIn(){if(!W.conv){renderAll();return;}vapi('POST',cid()+'/account',{}).then(function(){refresh();}).catch(function(e){showErr(e.message);});}\n"
+            + "function renderAll(){renderHead();renderTrust();renderLog();renderEmail();renderFoot();}\n"
             + "function showErr(m){var e=$('werr');e.hidden=!m;e.textContent=m||'';}\n"
             + "function merge(list){var added=false;list.forEach(function(m){if(W.msgs.some(function(x){return x.id===m.id;}))return;W.msgs.push(m);W.last=Math.max(W.last,m.id);added=true;});if(added){W.msgs.sort(function(a,b){return a.id-b.id;});renderLog();renderHead();list.forEach(function(m){if(m.author!=='visitor'&&!isEvent(m))up({cn1message:{author:m.author,name:m.name||'',text:m.text||''}});});unread();}}\n"
             + "function rkey(){return 'cn1support.read.'+W.conv.id;}\n"
@@ -430,8 +467,8 @@ final class SupportWebPages {
             + " var n=0,lastM=null;W.msgs.forEach(function(m){if(m.id>r&&m.author!=='visitor'&&!isEvent(m)){n++;lastM=m;}});if(n===W.sentUnread)return;W.sentUnread=n;\n"
             + " var msg={cn1unread:n};if(lastM){var p=lastM.payload||{};msg.preview={name:lastM.name||(lastM.author==='bot'?(cfg.assistantName||T('assistant','AI assistant')):cfg.team),text:lastM.text||(p.type==='file'?T('sentFile','Sent a file'):T('newMessage','New message'))};ping();}up(msg);}\n"
             + "function ping(){try{var C=window.AudioContext||window.webkitAudioContext;if(!C)return;var a=W.audio||(W.audio=new C());var o=a.createOscillator(),g=a.createGain();o.frequency.value=880;g.gain.setValueAtTime(0.0001,a.currentTime);g.gain.exponentialRampToValueAtTime(0.08,a.currentTime+0.02);g.gain.exponentialRampToValueAtTime(0.0001,a.currentTime+0.25);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+0.26);}catch(e){}}\n"
-            + "function refresh(){if(!W.conv)return;vapi('GET',cid()+'?after='+W.last).then(function(c){var msgs=c.messages||[];c.messages=null;var em=W.conv.email;W.conv=c;if(em&&!c.email)c.email=em;W.agentTyping=c.agentTyping||null;merge(msgs);renderHead();renderEmail();renderFoot();renderLog();}).catch(function(){});}\n"
-            + "function stream(){if(!W.conv||W.es)return;var es=new EventSource(VAPI+cid()+'/events?after='+W.last);W.es=es;\n"
+            + "function refresh(){if(!W.conv)return;vapi('GET',cid()+'?after='+W.last).then(function(c){var msgs=c.messages||[];c.messages=null;var em=W.conv.email;W.conv=c;if(em&&!c.email)c.email=em;W.agentTyping=c.agentTyping||null;merge(msgs);renderHead();renderTrust();renderEmail();renderFoot();renderLog();}).catch(function(){});}\n"
+            + "function stream(){if(!W.conv||W.es)return;var t=tok();var es=new EventSource(VAPI+cid()+'/events?after='+W.last+(t?'&auth='+encodeURIComponent(t):''));W.es=es;\n"
             + " es.addEventListener('message',function(e){try{var m=JSON.parse(e.data);}catch(x){return;}merge([m]);if(m.author!=='visitor'){W.agentTyping=null;}if(isEvent(m)||m.author!=='visitor')refreshSoon();});\n"
             + " es.addEventListener('typing',function(e){try{var d=JSON.parse(e.data);}catch(x){return;}W.agentTyping=d.agent||null;renderLog();renderHead();});}\n"
             + "var rt=0;function refreshSoon(){clearTimeout(rt);rt=setTimeout(refresh,400);}\n"
@@ -451,7 +488,7 @@ final class SupportWebPages {
             + "$('file').onchange=function(){var f=this.files[0];this.value='';upload(f);};\n"
             + "function upload(f){if(!f)return;if(f.size>10*1024*1024){showErr(T('tooLarge','That file is larger than 10 MB.'));return;}W.sending=true;sync();showErr(null);ensure().then(function(){return vapi('POST',cid()+'/files',undefined,f);}).then(function(m){merge([m]);}).catch(function(e){showErr(e.message);}).then(function(){W.sending=false;sync();});}\n"
             + "$('log').addEventListener('scroll',function(){if(W.emailOpen&&W.conv&&W.conv.needsEmail&&this.scrollTop+this.clientHeight<this.scrollHeight-80){W.emailOpen=false;renderEmail();}},{passive:true});\n"
-            + "window.addEventListener('message',function(e){if(e.source!==parent||!PO||e.origin!==PO)return;var d=e.data||{};\n"
+            + "window.addEventListener('message',function(e){if(W.popup&&e.source===W.popup&&e.origin===location.origin){var tk=e.data&&e.data.cn1token;if(typeof tk==='string'&&tk.indexOf('cn1s.')===0){setTok(tk);W.popup=null;signedIn();}return;}if(e.source!==parent||!PO||e.origin!==PO)return;var d=e.data||{};\n"
             + " if(typeof d.cn1visible==='boolean'){W.visible=d.cn1visible;unread();if(W.visible){var lg=$('log');lg.scrollTop=lg.scrollHeight;setTimeout(function(){lg.scrollTop=lg.scrollHeight;ta.focus();},50);}}\n"
             + " if(d.cn1identify&&typeof d.cn1identify==='object')identify(d.cn1identify);});\n"
             + "document.addEventListener('visibilitychange',unread);\n"
@@ -461,7 +498,7 @@ final class SupportWebPages {
             + "document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!e.defaultPrevented)up({cn1supportClose:true});});\n"
             + "ta.addEventListener('paste',function(e){var it=e.clipboardData&&e.clipboardData.files;if(it&&it.length){e.preventDefault();upload(it[0]);}});\n"
             + "document.body.addEventListener('dragover',function(e){e.preventDefault();});document.body.addEventListener('drop',function(e){e.preventDefault();var fl=e.dataTransfer&&e.dataTransfer.files;if(fl&&fl.length)upload(fl[0]);});\n"
-            + "renderAll();sync();if(W.conv&&readMark()<0)setRead(W.last);unread();up({cn1ready:true});if(W.conv){up({cn1support:W.conv.id});stream();setInterval(refresh,10000);}else{setInterval(refresh,10000);}\n";
+            + "window.cn1Auth=tok();renderAll();sync();if(W.conv&&readMark()<0)setRead(W.last);unread();up({cn1ready:true});if(W.conv){up({cn1support:W.conv.id});stream();setInterval(refresh,10000);}else{setInterval(refresh,10000);}\n";
     static final String WIDGET_JS = WIDGET_JS_0;
     private static final String LOADER_JS_0 = "(function(){var s=document.currentScript;if(!s||window.__cn1SupportLoaded)return;window.__cn1SupportLoaded=true;\n"
             + "var base=s.src.replace(/\\/widget\\.js(\\?.*)?$/,'');var origin=new URL(base,location.href).origin;\n"
@@ -530,5 +567,12 @@ final class SupportWebPages {
             + "if(document.body){boot();}else{document.addEventListener('DOMContentLoaded',boot);}\n"
             + "})();\n";
     static final String LOADER_JS = LOADER_JS_0;
+    private static final String SIGNED_IN_JS_0 = "(function(){var cfg=JSON.parse(document.getElementById('cn1cfg').textContent),m=document.getElementById('m');\n"
+            + "fetch(cfg.prefix+'/api/token',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(j){\n"
+            + " if(!j||!j.token){m.textContent=\"You're not signed in yet. Close this window and try again.\";return;}\n"
+            + " if(window.opener){window.opener.postMessage({cn1token:j.token},location.origin);}\n"
+            + " m.textContent='Signed in. You can close this window.';setTimeout(function(){window.close();},300);\n"
+            + "}).catch(function(){m.textContent='Sign-in failed. Close this window and try again.';});})();\n";
+    static final String SIGNED_IN_JS = SIGNED_IN_JS_0;
 
 }

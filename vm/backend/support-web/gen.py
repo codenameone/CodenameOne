@@ -40,7 +40,7 @@ def const(name,fn,chunk=24000):
         s.append('    static final String %s = join(%s);\n'%(name,', '.join(names)))
     return ''.join(s)
 out=[const('COMMON_CSS','common.css'),const('WIDGET_CSS','widget.css'),
-     const('SHARED_JS','shared.js'),const('WIDGET_JS','widget.js'),const('LOADER_JS','loader.js')]
+     const('SHARED_JS','shared.js'),const('WIDGET_JS','widget.js'),const('LOADER_JS','loader.js'),const('SIGNED_IN_JS','signedin.js')]
 if any('join(' in o for o in out):
   out.append('''
     /// Joins at run time, so the parts stay separate constants.

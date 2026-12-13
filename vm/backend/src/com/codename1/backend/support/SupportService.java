@@ -258,14 +258,32 @@ public final class SupportService {
     /// - `context`: key to value, or null
     public SupportConversation start(String visitorId, String name, String email, String channel,
             Map<String, String> context) {
+        return start(visitorId, name, email, channel, context, null);
+    }
+
+    /// The prefix of the visitor id of a signed-in visitor's conversations.
+    /// A client can't send one: its own id is replaced.
+    static final String ACCOUNT_VISITOR = "account:";
+
+    /// Starts a conversation, for a signed-in visitor when `user` is set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `user`: the account, or null for an anonymous visitor
+    public SupportConversation start(String visitorId, String name, String email, String channel,
+            Map<String, String> context, SupportUser user) {
         long now = System.currentTimeMillis();
-        SupportConversation c = new SupportConversation(randomId(), visitorId == null ? randomId()
-                : visitorId, channel, now);
+        String vid = visitorId == null || visitorId.startsWith(ACCOUNT_VISITOR) ? randomId()
+                : clean(visitorId, 120);
+        SupportConversation c = new SupportConversation(randomId(), vid, channel, now);
         c.setVisitorName(cleanLine(name, 80));
         if (email != null && Mail.isAddress(email.trim())) {
             c.setEmail(email.trim());
         }
         c.setVisitorSeenAt(now);
+        if (user != null) {
+            bindAccount(c, user);
+        }
         if (context != null) {
             for (Map.Entry<String, String> e : context.entrySet()) {
                 c.putContext(e.getKey(), e.getValue());
@@ -893,6 +911,37 @@ public final class SupportService {
         }
     }
 
+    /// Ties a conversation to the account the visitor signed in with: the
+    /// account's name and address replace what the visitor typed, and their
+    /// earlier conversations are found by the account from then on.
+    ///
+    /// #### Returns
+    ///
+    /// false when the conversation already belongs to another account
+    public boolean signIn(SupportConversation c, SupportUser user) {
+        if (c.getAccount() != null) {
+            return c.getAccount().equals(user.getId());
+        }
+        bindAccount(c, user);
+        c.setUpdatedAt(System.currentTimeMillis());
+        store.save(c);
+        event(c, SupportMessage.Author.SYSTEM, "account", "Signed in"
+                + (user.getName() == null ? "" : " as " + cleanLine(user.getName(), 80)) + ".");
+        return true;
+    }
+
+    private void bindAccount(SupportConversation c, SupportUser user) {
+        c.setAccount(user.getId());
+        c.setVisitorId(ACCOUNT_VISITOR + user.getId());
+        if (user.getName() != null) {
+            c.setVisitorName(cleanLine(user.getName(), 80));
+        }
+        String e = user.getEmail() == null ? null : user.getEmail().trim();
+        if (e != null && Mail.isAddress(e)) {
+            c.setVerifiedEmail(e);
+        }
+    }
+
     /// Records the visitor's email address.
     ///
     /// #### Returns
@@ -904,7 +953,7 @@ public final class SupportService {
             return false;
         }
         if (c.getEmail() != null) {
-            // The address is the visitor's own claim, never verified, and every
+            // An account's address came from the sign-in and stays. The address is the visitor's own claim, never verified, and every
             // mail the desk sends goes there. Changing it would let one
             // conversation reach any number of strangers under the desk's
             // sender, one transcript each. A visitor with a new address starts

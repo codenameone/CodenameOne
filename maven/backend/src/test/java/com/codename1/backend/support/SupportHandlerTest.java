@@ -24,6 +24,7 @@ package com.codename1.backend.support;
 
 import com.codename1.backend.Backend;
 import com.codename1.backend.Config;
+import com.codename1.backend.HttpServer;
 import com.codename1.backend.Json;
 import com.codename1.backend.mail.Mail;
 import com.codename1.backend.mail.MailSender;
@@ -168,6 +169,53 @@ class SupportHandlerTest {
         assertEquals("ada@example.com", sent.get(0).getTo().get(0));
         assertTrue(sent.get(0).getText().contains("Hi Ada"));
         assertFalse(sent.get(0).getText().contains("secret note"));
+    }
+
+    @Test
+    void aSignedInVisitorsConversationOpensOnlyForTheirAccount() throws Exception {
+        start();
+        handler.setIdentity(new SupportIdentity() {
+            @Override
+            public SupportUser resolve(HttpServer.Request request) {
+                String u = request.getHeader("X-Test-User");
+                return u == null ? null : new SupportUser(u, "Ada Lovelace", u + "@example.com");
+            }
+        });
+        String[] r = call("POST", "/support/api/conversations",
+                "{\"email\":\"typed@example.org\",\"visitorId\":\"account:ada\"}", null, "X-Test-User", "ada");
+        Map c = Json.parseObject(r[1]);
+        String id = (String) c.get("id");
+        assertEquals(Boolean.TRUE, c.get("signedIn"));
+        assertEquals(Boolean.TRUE, c.get("emailVerified"));
+        assertEquals("ada@example.com", c.get("email"));
+        assertEquals("account:ada", c.get("visitorId"));
+        String path = "/support/api/conversations/" + id;
+        assertEquals("401", call("GET", path, null, null)[0]);
+        assertEquals("403", call("GET", path, null, null, "X-Test-User", "eve")[0]);
+        assertEquals("200", call("GET", path, null, null, "X-Test-User", "ada")[0]);
+        // A typed address never replaces the account's.
+        assertEquals("400", call("POST", path + "/email", "{\"email\":\"eve@example.org\"}", null,
+                "X-Test-User", "ada")[0]);
+
+        // The widget's token stands for the account where cookies can't go.
+        String token = (String) Json.parseObject(call("GET", "/support/api/token", null, null,
+                "X-Test-User", "ada")[1]).get("token");
+        assertEquals("200", call("GET", path, null, token)[0]);
+        assertEquals("200", call("GET", path + "?auth=" + token, null, null)[0]);
+        assertEquals("401", call("GET", "/support/api/token", null, null)[0]);
+        assertEquals("401", call("GET", path, null, "cn1s.forged.token.value")[0]);
+
+        // An anonymous conversation can be claimed once, by signing in.
+        String anon = (String) Json.parseObject(call("POST", "/support/api/conversations",
+                "{\"email\":\"typed@example.org\"}", null)[1]).get("id");
+        Map before = Json.parseObject(call("GET", "/support/api/conversations/" + anon, null, null)[1]);
+        assertEquals(Boolean.FALSE, before.get("emailVerified"));
+        assertEquals("200", call("POST", "/support/api/conversations/" + anon + "/account", "{}", token)[0]);
+        Map after = Json.parseObject(call("GET", "/support/api/conversations/" + anon, null, token)[1]);
+        assertEquals("ada@example.com", after.get("email"));
+        assertEquals(Boolean.TRUE, after.get("emailVerified"));
+        assertEquals("403", call("POST", "/support/api/conversations/" + anon + "/account", "{}", null,
+                "X-Test-User", "eve")[0]);
     }
 
     @Test

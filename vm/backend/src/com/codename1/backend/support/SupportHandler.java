@@ -24,11 +24,13 @@ package com.codename1.backend.support;
 
 import com.codename1.backend.HttpServer;
 import com.codename1.backend.Json;
+import com.codename1.backend.Jwt;
 import com.codename1.backend.Sse;
 import com.codename1.backend.security.ratelimit.InMemoryRateLimiter;
 import com.codename1.backend.security.ratelimit.RateLimiter;
 
 import java.io.IOException;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -96,6 +98,13 @@ public class SupportHandler implements HttpServer.Handler {
     private RateLimiter postLimit = new InMemoryRateLimiter(30, 60);
     private String frameAncestors = "*";
     private final Map<String, String> widgetText = new LinkedHashMap<String, String>();
+    private SupportIdentity identity;
+    private String loginUrl;
+    private byte[] tokenSecret;
+    /// How long a widget sign-in lasts.
+    static final long TOKEN_SECONDS = 7 * 24 * 3600L;
+    /// What marks the handler's own widget tokens apart from your app's.
+    static final String TOKEN_PREFIX = "cn1s.";
 
     /// A handler.
     ///
@@ -243,6 +252,89 @@ public class SupportHandler implements HttpServer.Handler {
         return service;
     }
 
+    /// Tells the handler who is signed in, so signed-in visitors chat as
+    /// their account. Without one every visitor is anonymous.
+    ///
+    /// #### Parameters
+    ///
+    /// - `identity`: reads the account from a request, such as
+    ///   `SupportIdentity.securityContext()`
+    public SupportHandler setIdentity(SupportIdentity identity) {
+        this.identity = identity;
+        return this;
+    }
+
+    /// Where the web widget sends a visitor to sign in, on your own site.
+    /// The page opens in a popup; once the visitor is signed in it must
+    /// redirect to the address in its `return` parameter, which the handler
+    /// serves. `{return}` in the URL is replaced with that address instead
+    /// of appending the parameter.
+    public SupportHandler setLoginUrl(String url) {
+        this.loginUrl = url;
+        return this;
+    }
+
+    /// The login page for the widget, or null.
+    String getLoginUrl() {
+        return loginUrl;
+    }
+
+    /// The key that signs the widget's sign-in tokens. By default a random
+    /// one is made at start, so a restart signs widget visitors out; give
+    /// every server behind one address the same key of at least 32 bytes.
+    public SupportHandler setTokenSecret(byte[] secret) {
+        if (secret == null || secret.length < 32) {
+            throw new IllegalArgumentException("the token secret must be at least 32 bytes");
+        }
+        this.tokenSecret = secret.clone();
+        return this;
+    }
+
+    private synchronized byte[] secret() {
+        if (tokenSecret == null) {
+            tokenSecret = new byte[32];
+            new SecureRandom().nextBytes(tokenSecret);
+        }
+        return tokenSecret;
+    }
+
+    /// The signed-in visitor behind a request: the widget's own token, in
+    /// the `Authorization` header or, where a browser can't send headers
+    /// (live updates, images), the `auth` parameter; otherwise whatever
+    /// the identity says.
+    SupportUser user(HttpServer.Request request) {
+        String t = Jwt.bearer(request.getHeader("Authorization"));
+        if (t == null) {
+            t = request.queryParam("auth");
+        }
+        if (t != null && t.startsWith(TOKEN_PREFIX)) {
+            try {
+                Map c = Jwt.verify(t.substring(TOKEN_PREFIX.length()), secret());
+                Object sub = c.get("sub");
+                if (sub instanceof String) {
+                    return new SupportUser((String) sub, str(c, "name"), str(c, "email"));
+                }
+            } catch (IOException bad) {
+                return null;
+            }
+            return null;
+        }
+        return identity == null ? null : identity.resolve(request);
+    }
+
+    /// A widget token for a signed-in visitor.
+    String token(SupportUser u) throws IOException {
+        Map<String, Object> claims = new HashMap<String, Object>();
+        claims.put("sub", u.getId());
+        if (u.getName() != null) {
+            claims.put("name", u.getName());
+        }
+        if (u.getEmail() != null) {
+            claims.put("email", u.getEmail());
+        }
+        return TOKEN_PREFIX + Jwt.issue(claims, secret(), TOKEN_SECONDS);
+    }
+
     /// The mount prefix.
     public String getPrefix() {
         return prefix;
@@ -302,11 +394,23 @@ public class SupportHandler implements HttpServer.Handler {
                 return no;
             }
         }
+        if ("token".equals(rest) && "GET".equals(method)) {
+            // Asked from the sign-in popup, a top-level page on this origin
+            // where the site's own session reaches the identity.
+            SupportUser u = identity == null ? null : identity.resolve(request);
+            if (u == null) {
+                return request.respondJson(401, error("not signed in"));
+            }
+            Map<String, Object> out = ok();
+            out.put("token", token(u));
+            out.put("name", u.getName());
+            return request.respondJson(200, out);
+        }
         if ("conversations".equals(rest) && "POST".equals(method)) {
             Map body = body(request);
             SupportConversation c = service.start(str(body, "visitorId"), str(body, "name"),
                     str(body, "email"), "web".equals(str(body, "channel")) ? "web" : "app",
-                    context(body.get("context")));
+                    context(body.get("context")), user(request));
             return request.respondJson(200, conversationJson(c, service.visitorMessages(c, 0), false));
         }
         if (!rest.startsWith("conversations/")) {
@@ -318,6 +422,20 @@ public class SupportHandler implements HttpServer.Handler {
             return request.respondJson(404, error("no such conversation"));
         }
         String action = parts.length > 1 ? parts[1] : "";
+        SupportUser user = c.getAccount() == null && !"account".equals(action) ? null
+                : user(request);
+        if (c.getAccount() != null && (user == null || !c.getAccount().equals(user.getId()))) {
+            // Knowing a signed-in visitor's conversation id is not enough:
+            // the request must come from the same account.
+            return request.respondJson(user == null ? 401 : 403, error("sign in to open this conversation"));
+        }
+        if ("account".equals(action) && "POST".equals(method)) {
+            if (user == null) {
+                return request.respondJson(401, error("not signed in"));
+            }
+            return service.signIn(c, user) ? request.respondJson(200, ok())
+                    : request.respondJson(403, error("this conversation belongs to another account"));
+        }
         if (action.length() == 0 && "GET".equals(method)) {
             return request.respondJson(200, conversationJson(c,
                     service.visitorMessages(c, after(request)), false));
@@ -901,6 +1019,11 @@ public class SupportHandler implements HttpServer.Handler {
         o.put("visitorId", c.getVisitorId());
         o.put("name", c.getVisitorName());
         o.put("email", c.getEmail());
+        o.put("signedIn", Boolean.valueOf(c.getAccount() != null));
+        o.put("emailVerified", Boolean.valueOf(c.isEmailVerified()));
+        if (c.getRating() > 0) {
+            o.put("rating", Integer.valueOf(c.getRating()));
+        }
         o.put("channel", c.getChannel());
         o.put("status", "OPEN".equals(c.getStatus().name()) ? "open"
                 : "PENDING".equals(c.getStatus().name()) ? "pending" : "closed");
@@ -937,6 +1060,15 @@ public class SupportHandler implements HttpServer.Handler {
         o.put("aiActive", Boolean.valueOf(service.assistantAnswers(c)));
         o.put("assistantName", service.getAssistantName());
         o.put("team", service.getTeamName());
+        if (c.getAccount() != null) {
+            o.put("account", c.getAccount());
+        }
+        if (c.getRatingComment() != null) {
+            o.put("ratingComment", c.getRatingComment());
+        }
+        if (!agentView && loginUrl != null && c.getAccount() == null) {
+            o.put("canSignIn", Boolean.TRUE);
+        }
         if (c.getAgentSeenAt() > 0) {
             o.put("seenAt", Long.valueOf(c.getAgentSeenAt()));
         }

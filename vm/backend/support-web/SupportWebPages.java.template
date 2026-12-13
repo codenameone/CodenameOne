@@ -68,6 +68,9 @@ final class SupportWebPages {
             return new HttpServer.Response(200, "text/javascript; charset=utf-8",
                     utf8(LOADER_JS)).header("Cache-Control", "public, max-age=300");
         }
+        if ("widget/signed-in".equals(rest) && "GET".equals(method)) {
+            return html(200, signedInPage());
+        }
         if ("widget".equals(rest) && "GET".equals(method)) {
             return framable(html(200, widgetPage(service().get(request.param("c")))));
         }
@@ -87,7 +90,13 @@ final class SupportWebPages {
         cfg.put("ai", Boolean.valueOf(service().getAssistant() != null && service().isAssistantEnabled()));
         cfg.put("greeting", service().getGreeting());
         cfg.put("text", handler.getWidgetText());
-        if (c != null) {
+        if (handler.getLoginUrl() != null) {
+            cfg.put("login", handler.getLoginUrl());
+        }
+        // A signed-in visitor's conversation is never put in the page: the
+        // frame's address carries no proof of the account, and the script
+        // loads it with the visitor's token instead.
+        if (c != null && c.getAccount() == null) {
             cfg.put("conv", handler.conversationJson(c, service().visitorMessages(c, 0), false));
         }
         StringBuilder b = new StringBuilder(40000);
@@ -95,6 +104,7 @@ final class SupportWebPages {
         b.append("<body class=\"w\">");
         config(b, cfg);
         b.append("<header class=\"wh\" id=\"wh\"></header>")
+                .append("<div class=\"trust\" id=\"trust\" role=\"note\" hidden></div>")
                 .append("<div class=\"human\" id=\"human\" hidden></div>")
                 .append("<main id=\"log\" aria-live=\"polite\"></main>")
                 .append("<div class=\"emailbar\" id=\"emailbar\" hidden></div>")
@@ -114,6 +124,23 @@ final class SupportWebPages {
                         + " aria-hidden=\"true\"><path d=\"M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z\"/>"
                         + "</svg></button></div><div class=\"foot\" id=\"foot\"></div>");
         script(b, SHARED_JS + WIDGET_JS);
+        b.append("</body></html>");
+        return b.toString();
+    }
+
+    /// Where the login page returns to, in the sign-in popup. It is a page of
+    /// this server, so the visitor's session with it is first-party here even
+    /// where the widget's frame gets no cookies; it trades that session for a
+    /// widget token and hands it to the frame, on this same origin only.
+    String signedInPage() {
+        StringBuilder b = new StringBuilder(2000);
+        head(b, service().getTeamName(), COMMON_CSS);
+        b.append("<body><p id=\"m\" style=\"font:15px system-ui;margin:32px;text-align:center\">"
+                + "Signing you in\u2026</p>");
+        Map<String, Object> cfg = new LinkedHashMap<String, Object>();
+        cfg.put("prefix", p());
+        config(b, cfg);
+        script(b, SIGNED_IN_JS);
         b.append("</body></html>");
         return b.toString();
     }
