@@ -88,6 +88,12 @@ public class SlideRenderer {
 
         /// What a text unit is while `textReveal` is below 1: a `Build` delivery constant.
         public String textDelivery = Build.ALL_AT_ONCE;
+
+        /// The effect each unit of delivered text arrives or leaves with: a `Build` effect.
+        public String textEffect = Build.APPEAR;
+
+        /// The side a moving unit of delivered text comes from: a `Transition.FROM_` constant.
+        public String textDirection = Transition.FROM_BOTTOM;
     }
 
     private final ScreenMeasurer measurer = new ScreenMeasurer();
@@ -470,17 +476,25 @@ public class SlideRenderer {
             TextBoxLayout tl = textLayout(s, p.measurer(), cache);
             if (tl.layout.getPageCount() > 0) {
                 List<LayoutItem> items = tl.layout.getPage(0).getItems();
+                float tx = s.x + tl.offsetX;
+                float ty = s.y + tl.offsetY;
                 if (st != null && st.textReveal < 1) {
-                    items = revealed(items, st.textDelivery, st.textReveal);
+                    float[] c = cuts(items, st.textDelivery, st.textReveal);
+                    p.text(range(items, 0, (int) c[0]), tl.layout.getMeasurer(), tx, ty,
+                            tl.shrink);
+                    if (c[1] > c[0] && c[2] > 0) {
+                        unit(p, range(items, (int) c[0], (int) c[1]), tl, tx, ty, st, c[2]);
+                    }
+                } else {
+                    p.text(items, tl.layout.getMeasurer(), tx, ty, tl.shrink);
                 }
-                p.text(items, tl.layout.getMeasurer(), s.x + tl.offsetX,
-                        s.y + tl.offsetY, tl.shrink);
             }
         }
     }
 
     /// The part of laid out text a build delivering it a unit at a time has shown: whole
-    /// paragraphs, words or letters in reading order, `fraction` of them rounded down.
+    /// paragraphs, words or letters in reading order, `fraction` of them rounded down, with
+    /// the shading and underlines under them.
     ///
     /// #### Parameters
     ///
@@ -494,6 +508,13 @@ public class SlideRenderer {
     ///
     /// the items to paint
     static List<LayoutItem> revealed(List<LayoutItem> items, String delivery, float fraction) {
+        float[] c = cuts(items, delivery, fraction);
+        return c[0] >= c[3] ? items : range(items, 0, (int) c[0]);
+    }
+
+    // where delivered text is cut: {characters shown, end of the unit arriving, how far
+    // that unit has come from 0 to 1, all characters}
+    static float[] cuts(List<LayoutItem> items, String delivery, float fraction) {
         // the end of every unit, counted in characters over the text items in order
         int[] ends = new int[16];
         int units = 0;
@@ -506,8 +527,12 @@ public class SlideRenderer {
             if (it.kind != LayoutItem.TEXT || it.text == null) {
                 continue;
             }
-            if (byPara && para != null && !para.equals(it.paragraphId) && index > 0) {
-                ends = add(ends, units++, index);
+            if (para != null && !para.equals(it.paragraphId) && index > 0) {
+                // a paragraph ends its last word as well as itself
+                if (byPara || byWord && inWord) {
+                    ends = add(ends, units++, index);
+                }
+                inWord = false;
             }
             para = it.paragraphId;
             for (int k = 0; k < it.text.length(); k++) {
@@ -526,24 +551,119 @@ public class SlideRenderer {
         if ((byPara || byWord) && index > 0 && (units == 0 || ends[units - 1] < index)) {
             ends = add(ends, units++, index);
         }
-        int shown = (int) Math.floor(Math.max(0, fraction) * units + 0.0001f);
+        float exact = Math.max(0, fraction) * units;
+        int shown = (int) Math.floor(exact + 0.0001f);
         if (shown >= units) {
-            return items;
+            return new float[] {index, index, 0, index};
         }
         int cut = shown == 0 ? 0 : ends[shown - 1];
-        List<LayoutItem> out = new ArrayList<LayoutItem>();
+        return new float[] {cut, ends[shown], Math.max(0, exact - shown), index};
+    }
+
+    // the characters from `from` to `to` of laid out text, with every fill and line that
+    // lies under them cut to their span; other items go with the text before them
+    static List<LayoutItem> range(List<LayoutItem> items, int from, int to) {
+        List<LayoutItem> text = new ArrayList<LayoutItem>();
         int at = 0;
         for (LayoutItem it : items) {
             if (it.kind != LayoutItem.TEXT || it.text == null) {
                 continue;
             }
-            if (at >= cut) {
-                break;
+            int n = it.text.length();
+            if (at + n > from && at < to) {
+                text.add(it.slice(Math.max(0, from - at), Math.min(n, to - at)));
             }
-            out.add(it.prefix(cut - at));
-            at += it.text.length();
+            at += n;
+        }
+        List<LayoutItem> out = new ArrayList<LayoutItem>();
+        int ti = 0;
+        at = 0;
+        for (LayoutItem it : items) {
+            if (it.kind == LayoutItem.TEXT && it.text != null) {
+                int n = it.text.length();
+                if (at + n > from && at < to && ti < text.size()) {
+                    out.add(text.get(ti++));
+                }
+                at += n;
+            } else if (it.kind == LayoutItem.FILL || it.kind == LayoutItem.LINE) {
+                // a fill or line is cut to the delivered text on the lines it crosses
+                float left = Float.MAX_VALUE;
+                float right = -Float.MAX_VALUE;
+                for (LayoutItem t : text) {
+                    if (t.y < it.y + it.height && t.y + t.height > it.y) {
+                        left = Math.min(left, t.x);
+                        right = Math.max(right, t.x + t.width);
+                    }
+                }
+                LayoutItem cut = right > left ? it.within(left, right) : null;
+                if (cut != null) {
+                    out.add(cut);
+                }
+            } else if (at < to && at >= from) {
+                out.add(it);
+            }
         }
         return out;
+    }
+
+    // paints the unit of delivered text that is arriving, `u` of the way in, with the
+    // build's effect: it fades, moves, grows or is wiped in rather than popping
+    private static void unit(SlidePainter p, List<LayoutItem> unit, TextBoxLayout tl, float tx,
+            float ty, ElementState st, float u) {
+        if (unit.isEmpty()) {
+            return;
+        }
+        float l = Float.MAX_VALUE;
+        float t = Float.MAX_VALUE;
+        float r = -Float.MAX_VALUE;
+        float b = -Float.MAX_VALUE;
+        for (LayoutItem it : unit) {
+            l = Math.min(l, it.x);
+            t = Math.min(t, it.y);
+            r = Math.max(r, it.x + it.width);
+            b = Math.max(b, it.y + it.height);
+        }
+        float k = tl.shrink;
+        float cx = tx + (l + r) / 2 * k;
+        float cy = ty + (t + b) / 2 * k;
+        String e = st.textEffect;
+        float alpha = 1;
+        float scale = 1;
+        float dx = 0;
+        float dy = 0;
+        float[] clip = null;
+        if (Build.APPEAR.equals(e)) {
+            if (u < 1) {
+                return;
+            }
+        } else if (Build.FLY.equals(e) || Build.MOVE_IN.equals(e)) {
+            float d = (1 - u) * Math.max(12, (b - t) * k * 1.5f);
+            String dir = st.textDirection;
+            if (Transition.FROM_LEFT.equals(dir)) {
+                dx = -d;
+            } else if (Transition.FROM_RIGHT.equals(dir)) {
+                dx = d;
+            } else if (Transition.FROM_TOP.equals(dir)) {
+                dy = -d;
+            } else {
+                dy = d;
+            }
+            alpha = Build.FLY.equals(e) ? u : 1;
+        } else if (Build.ZOOM.equals(e) || Build.SCALE.equals(e) || Build.POP.equals(e)) {
+            scale = Build.POP.equals(e) ? u * (1 + 0.25f * (1 - u)) : u;
+            alpha = u;
+        } else if (Build.WIPE.equals(e)) {
+            clip = new float[] {tx + l * k - 1, ty + t * k - 1, (r - l) * k * u + 2,
+                (b - t) * k + 2};
+        } else {
+            alpha = u;
+        }
+        p.push(cx, cy, 0, dx, dy, scale, alpha, clip);
+        try {
+            p.text(unit, tl.layout.getMeasurer(), tx, ty, k);
+        } finally {
+            p.pop();
+        }
     }
 
     private static int[] add(int[] a, int i, int v) {

@@ -170,6 +170,63 @@ public final class LayoutItem {
                 paragraphId, start, picture, component, color, field, turn);
     }
 
+    /// The characters `from` up to `to` of a text item, as a build delivering text a word or a
+    /// letter at a time paints the unit that is arriving. Its left edge and width move in
+    /// proportion.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: the first character to keep
+    ///
+    /// - `to`: the character after the last one to keep
+    ///
+    /// #### Returns
+    ///
+    /// the slice, or this item when it is not text or the slice is all of it
+    public LayoutItem slice(int from, int to) {
+        if (kind != TEXT || text == null) {
+            return this;
+        }
+        int a = Math.max(0, Math.min(from, text.length()));
+        int b = Math.max(a, Math.min(to, text.length()));
+        if (a == 0 && b == text.length()) {
+            return this;
+        }
+        float per = text.length() == 0 ? 0 : width / text.length();
+        return new LayoutItem(kind, x + per * a, y, per * (b - a), height, baseline,
+                text.substring(a, b), style, paragraphId, start + a, picture, component, color,
+                field, turn);
+    }
+
+    /// A fill or a line cut to the horizontal span from `left` to `right`, as the shading
+    /// and underlines of text a build has partly delivered are painted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `left`: the span's left edge
+    ///
+    /// - `right`: the span's right edge
+    ///
+    /// #### Returns
+    ///
+    /// the cut item, this item when it is neither a fill nor a line or lies inside the span,
+    /// or null when it lies outside it
+    public LayoutItem within(float left, float right) {
+        if (kind != FILL && kind != LINE) {
+            return this;
+        }
+        float l = Math.max(x, left);
+        float r = Math.min(x + width, right);
+        if (r <= l) {
+            return null;
+        }
+        if (l == x && r == x + width) { // NOPMD CompareFloatingPointValues - unchanged bounds
+            return this;
+        }
+        return new LayoutItem(kind, l, y, r - l, height, baseline, text, style, paragraphId,
+                start, picture, component, color, field, turn);
+    }
+
     LayoutItem moved(float dx, float dy) {
         return new LayoutItem(kind, x + dx, y + dy, width, height, baseline + dy, text, style,
                 paragraphId, start, picture, component, color, field, turn);

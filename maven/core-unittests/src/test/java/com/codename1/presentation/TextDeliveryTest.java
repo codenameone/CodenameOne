@@ -150,4 +150,84 @@ class TextDeliveryTest extends UITestBase {
             assertEquals(b.effect, read.get(0).effect, d);
         }
     }
+
+    @Test
+    void shadingUnderDeliveredTextStays() {
+        ShapeElement s = new ShapeElement("t", "rect", 60, 60, 600, 300, Fill.NO_FILL,
+                LineStyle.NONE, TextFrame.of("tp", TEXT,
+                        TextStyle.DEFAULT.withBackground(0xffff00).withUnderline(true),
+                        Paragraph.LEFT));
+        SlideRenderer r = new SlideRenderer();
+        List<LayoutItem> items = SlideRenderer.textLayout(s, r.getMeasurer(),
+                new java.util.HashMap<Object, Object>()).layout.getPage(0).getItems();
+        int all = 0;
+        for (LayoutItem it : items) {
+            if (it.kind == LayoutItem.FILL || it.kind == LayoutItem.LINE) {
+                all++;
+            }
+        }
+        assertTrue(all > 0, "the layout shades and underlines the text");
+        int kept = 0;
+        float right = 0;
+        float fillRight = 0;
+        for (LayoutItem it : SlideRenderer.revealed(items, Build.BY_WORD, 0.3f)) {
+            if (it.kind == LayoutItem.FILL || it.kind == LayoutItem.LINE) {
+                kept++;
+                fillRight = Math.max(fillRight, it.x + it.width);
+            } else if (it.kind == LayoutItem.TEXT) {
+                right = Math.max(right, it.x + it.width);
+            }
+        }
+        assertTrue(kept > 0, "revealed words keep their shading and underline");
+        assertTrue(fillRight <= right + 0.5f, "and only under what has arrived");
+    }
+
+    @Test
+    void eachWordArrivesWithTheEffect() {
+        final List<Float> alphas = new ArrayList<Float>();
+        final List<String> texts = new ArrayList<String>();
+        final float[] alpha = {1};
+        final SlideRenderer r = new SlideRenderer();
+        SlidePainter p = (SlidePainter) java.lang.reflect.Proxy.newProxyInstance(
+                SlidePainter.class.getClassLoader(), new Class<?>[] {SlidePainter.class},
+                new java.lang.reflect.InvocationHandler() {
+                    public Object invoke(Object o, java.lang.reflect.Method m, Object[] a) {
+                        String n = m.getName();
+                        if ("measurer".equals(n)) {
+                            return r.getMeasurer();
+                        }
+                        if ("push".equals(n)) {
+                            alpha[0] = ((Float) a[6]).floatValue();
+                        } else if ("pop".equals(n)) {
+                            alpha[0] = 1;
+                        } else if ("text".equals(n)) {
+                            StringBuilder sb = new StringBuilder();
+                            for (Object it : (List<?>) a[0]) {
+                                LayoutItem li = (LayoutItem) it;
+                                if (li.kind == LayoutItem.TEXT && li.text != null) {
+                                    sb.append(li.text);
+                                }
+                            }
+                            alphas.add(Float.valueOf(alpha[0]));
+                            texts.add(sb.toString().trim());
+                        }
+                        return null;
+                    }
+                });
+        // five words, half way through the third one's arrival
+        Build b = in(Build.BY_WORD);
+        java.util.Map<String, SlideRenderer.ElementState> states =
+                new java.util.HashMap<String, SlideRenderer.ElementState>();
+        SlideRenderer.ElementState st = new SlideRenderer.ElementState();
+        st.textReveal = 2.5f / 5;
+        st.textDelivery = b.delivery;
+        st.textEffect = Build.FADE;
+        states.put("t", st);
+        SlideRenderer.element(p, box(), states, new java.util.HashMap<Object, Object>());
+        assertEquals(2, texts.size(), texts.toString());
+        assertEquals("Alpha beta", texts.get(0));
+        assertEquals("gamma", texts.get(1));
+        assertEquals(0.5f, alphas.get(1).floatValue(), 0.01f, "the arriving word is half in");
+        assertEquals(Build.FADE, at(b, 0.5f).textEffect, "the build's effect reaches the text");
+    }
 }

@@ -184,6 +184,8 @@ public final class SlideAnimation {
         float shown = exit ? 1 - t : t;
         s.textReveal = 1;
         s.textDelivery = b.delivery;
+        s.textEffect = b.effect;
+        s.textDirection = b.direction == null ? Transition.FROM_BOTTOM : b.direction;
         if (b.isTextDelivery()) {
             // the shape stands in place while its text arrives (or leaves, last unit first);
             // a typewriter keeps an even pace where the other deliveries ease
