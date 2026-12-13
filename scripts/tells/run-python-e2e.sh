@@ -103,9 +103,17 @@ fi
 
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Xmx1536m -Dtells.server.url=http://localhost:$PORT -Dtells.shots.dir=$SHOTS"
 set +e
-${RUNNER[@]+"${RUNNER[@]}"} "$MVN" -B -f "$EDITION/pom.xml" -pl common -am -Dcodename1.platform=javase -Ptest verify
-STATUS=$?
+# Surefire reports "Tests run: 0" for PythonJourneyTest: it is a Codename
+# One test, run by the cn1 test runner, which prints "Total N tests passed".
+# Hold the run to that line, so a journey that never ran cannot pass.
+MVNLOG="$HERE/target/python-e2e-mvn.log"
+${RUNNER[@]+"${RUNNER[@]}"} "$MVN" -B -f "$EDITION/pom.xml" -pl common -am -Dcodename1.platform=javase -Ptest verify 2>&1 | tee "$MVNLOG"
+STATUS=${PIPESTATUS[0]}
 set -e
+if ! grep -Eq "All tests passed\. Total [1-9][0-9]* tests passed" "$MVNLOG"; then
+  echo "[tells-python-e2e] the journey test did not run and pass" >&2
+  STATUS=1
+fi
 echo "[tells-python-e2e] screenshots: $(find "$SHOTS" -name '*.png' | wc -l | tr -d ' ') in $SHOTS"
 for shot in home signed-in solo result trainer online-room online-table boards shop; do
   if [ ! -f "$SHOTS/python-$shot.png" ]; then
