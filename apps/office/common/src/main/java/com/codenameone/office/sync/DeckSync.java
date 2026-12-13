@@ -79,16 +79,43 @@ public final class DeckSync implements PartSync {
         comments = new CommentSync(doc, prefix, CommentSides.slides(model));
     }
 
+    // Three spaces share the slide machinery: the slides (SLIDES), the layouts (LAYOUTS)
+    // and the master (MASTER, a list of at most one). Each one is a list of ids, a shell
+    // per id and a list of elements per id, so two replicas editing different layouts, or
+    // different placeholders of one layout, both keep their edits. The slides' names are
+    // the ones documents were first shared with.
+    private static final int SLIDES = 0;
+    private static final int LAYOUTS = 1;
+    private static final int MASTER = 2;
+    private static final String[] LIST_NAMES = {"slides", "layouts", "masters"};
+    private static final String[] SHELL_NAMES = {"slide", "layout", "mshell"};
+    private static final String[] ELEMENT_LISTS = {"e/", "le/", "me/"};
+    private static final String[] DATA_NAMES = {"el", "lel", "mel"};
+
     private SharedList slides() {
-        return doc.getList(prefix + "slides");
+        return list(SLIDES);
     }
 
-    private SharedMap shells() {
-        return doc.getMap(prefix + "slide");
+    private SharedList list(int space) {
+        return doc.getList(prefix + LIST_NAMES[space]);
     }
 
-    private SharedList elements(String slideId) {
-        return doc.getList(prefix + "e/" + slideId);
+    private SharedMap shells(int space) {
+        return doc.getMap(prefix + SHELL_NAMES[space]);
+    }
+
+    private SharedList elements(int space, String ownerId) {
+        return doc.getList(prefix + ELEMENT_LISTS[space] + ownerId);
+    }
+
+    private SharedMap elementData(int space) {
+        return doc.getMap(prefix + DATA_NAMES[space]);
+    }
+
+    // a slide's elements are keyed by their own id, as first shared; a layout's and the
+    // master's by owner too, since every layout has a placeholder with the same id
+    private static String dataKey(int space, String ownerId, String elementId) {
+        return space == SLIDES ? elementId : ownerId + "/" + elementId;
     }
 
     // the deck's own settings: "size" is "width height" in points
@@ -113,10 +140,6 @@ public final class DeckSync implements PartSync {
         } catch (NumberFormatException bad) {
             return p;
         }
-    }
-
-    private SharedMap elementData() {
-        return doc.getMap(prefix + "el");
     }
 
     private ClipBlobs blobs;
@@ -147,7 +170,7 @@ public final class DeckSync implements PartSync {
             for (Slide s : model.getPresentation().slides) {
                 for (SlideElement e : s.elements) {
                     if (holdsStreamedClip(e)) {
-                        elementData().put(e.id, elementOf(s, e));
+                        elementData(SLIDES).put(e.id, elementOf(s, e));
                     }
                 }
             }
@@ -261,13 +284,13 @@ public final class DeckSync implements PartSync {
         return s == null || s.elements.isEmpty() ? null : s.elements.get(0);
     }
 
-    private void writeSlide(int index, Slide s) {
-        slides().insert(index, s.id);
-        shells().put(s.id, shellOf(s));
-        SharedList els = elements(s.id);
+    private void writeSlide(int space, int index, Slide s) {
+        list(space).insert(index, s.id);
+        shells(space).put(s.id, shellOf(s));
+        SharedList els = elements(space, s.id);
         for (SlideElement e : s.elements) {
             els.add(e.id);
-            elementData().put(e.id, elementOf(s, e));
+            elementData(space).put(dataKey(space, s.id, e.id), elementOf(s, e));
         }
     }
 
@@ -279,8 +302,9 @@ public final class DeckSync implements PartSync {
             deck().put("size", sizeOf(model.getPresentation()));
             List<Slide> all = model.getPresentation().slides;
             for (int i = 0; i < all.size(); i++) {
-                writeSlide(i, all.get(i));
+                writeSlide(SLIDES, i, all.get(i));
             }
+            shareLayouts(model.getPresentation());
         } finally {
             doc.endGroup();
             issuing = false;
@@ -290,34 +314,65 @@ public final class DeckSync implements PartSync {
     }
 
     private Slide sharedSlide(String id) {
-        Slide shell = decodeSlide(shells().get(id));
+        Slide out = sharedOf(SLIDES, id);
+        if (out == null) {
+            return null;
+        }
+        Slide here = find(model.getPresentation().slides, id);
+        return here == null || here.getComments().isEmpty() ? out : out.withComments(here.getComments());
+    }
+
+    // the slide (or layout, or master) of a space as the shared objects hold it, without comments
+    private Slide sharedOf(int space, String id) {
+        Slide shell = decodeSlide(shells(space).get(id));
         if (shell == null) {
             return null;
         }
         List<SlideElement> els = new ArrayList<SlideElement>();
-        for (String eid : elements(id).toList()) {
-            SlideElement e = decodeElement(elementData().get(eid));
-            if (e != null) {
+        List<String> seen = new ArrayList<String>();
+        for (String eid : elements(space, id).toList()) {
+            SlideElement e = decodeElement(elementData(space).get(dataKey(space, id, eid)));
+            // a layout two replicas first shared at once lists its placeholders twice
+            if (e != null && (space == SLIDES || !seen.contains(eid))) {
+                seen.add(eid);
                 els.add(e);
             }
         }
-        Slide here = find(model.getPresentation().slides, id);
-        Slide out = shell.withElements(els);
-        return here == null || here.getComments().isEmpty() ? out : out.withComments(here.getComments());
+        return shell.withElements(els);
     }
 
-    // the layouts and master as one shared value: a deck with no slides holding them
-    private static String layoutsOf(Presentation p) {
-        try {
-            return Base64.encodeNoNewline(p.withSlides(new ArrayList<Slide>()).withoutRecording()
-                    .toBytes(Presentation.Format.NATIVE));
-        } catch (IOException e) {
-            throw new IllegalStateException("Cannot encode the layouts", e);
+    // writes every layout and the master, marking the lists as the ones that hold them
+    private void shareLayouts(Presentation p) {
+        List<Slide> ls = p.getLayouts();
+        for (int i = 0; i < ls.size(); i++) {
+            writeSlide(LAYOUTS, i, ls.get(i));
         }
+        if (p.getMaster() != null) {
+            writeSlide(MASTER, 0, p.getMaster());
+        }
+        deck().put("layoutsShared", "1");
     }
 
-    // the presentation with the shared layouts and master, as it is when none are shared
-    private static Presentation withSharedLayouts(Presentation p, String v) {
+    // the presentation with the shared layouts and master; one whose lists were never
+    // written keeps its own, or the single value an older replica shared
+    private Presentation withSharedLayouts(Presentation p) {
+        if (!"1".equals(deck().get("layoutsShared"))) {
+            return withLegacyLayouts(p, deck().get("layouts"));
+        }
+        List<Slide> ls = new ArrayList<Slide>();
+        for (String id : list(LAYOUTS).toList()) {
+            Slide l = sharedOf(LAYOUTS, id);
+            // two replicas sharing the same layouts at once both list them; one copy each
+            if (l != null && find(ls, id) == null) {
+                ls.add(l);
+            }
+        }
+        SharedList m = list(MASTER);
+        Slide master = m.size() == 0 ? null : sharedOf(MASTER, m.get(m.size() - 1));
+        return p.withLayouts(ls).withMaster(master);
+    }
+
+    private static Presentation withLegacyLayouts(Presentation p, String v) {
         if (v == null) {
             return p;
         }
@@ -344,8 +399,8 @@ public final class DeckSync implements PartSync {
         }
         applying = true;
         try {
-            model.setPresentation(withSharedLayouts(sized(model.getPresentation(), deck().get("size")),
-                    deck().get("layouts")).withSlides(out));
+            model.setPresentation(withSharedLayouts(sized(model.getPresentation(), deck().get("size")))
+                    .withSlides(out));
         } finally {
             applying = false;
         }
@@ -386,47 +441,64 @@ public final class DeckSync implements PartSync {
                 if (Float.compare(before.width, after.width) != 0 || Float.compare(before.height, after.height) != 0) {
                     deck().put("size", sizeOf(after));
                 }
-                // the layouts and master are one value: concurrent layout edits settle on one
-                // replica's set, the same on every replica
-                if (!before.getLayouts().equals(after.getLayouts())
-                        || !same(before.getMaster(), after.getMaster())) {
-                    deck().put("layouts", layoutsOf(after));
-                }
-                SharedList order = slides();
-                for (int i = order.size() - 1; i >= 0; i--) {
-                    if (find(after.slides, order.get(i)) == null) {
-                        order.remove(i, 1);
+                // each layout, and the master, is shared like a slide: element by element
+                if (!"1".equals(deck().get("layoutsShared"))) {
+                    if (!before.getLayouts().equals(after.getLayouts())
+                            || !same(before.getMaster(), after.getMaster())) {
+                        shareLayouts(after);
                     }
+                } else {
+                    mirrorList(LAYOUTS, before.getLayouts(), after.getLayouts());
+                    mirrorList(MASTER, one(before.getMaster()), one(after.getMaster()));
                 }
-                List<String> ids = order.toList();
-                for (int i = 0; i < after.slides.size(); i++) {
-                    Slide s = after.slides.get(i);
-                    int at = ids.indexOf(s.id);
-                    if (at < 0) {
-                        writeSlide(Math.min(i, order.size()), s);
-                    } else {
-                        if (at != i) {
-                            order.move(at, i);
-                        }
-                        Slide was = find(before.slides, s.id);
-                        if (was != s) { //NOPMD CompareObjectsWithEquals - slides are immutable, a new object is a change
-                            slideChanged(was, s);
-                        }
-                    }
-                    ids = order.toList();
-                }
+                mirrorList(SLIDES, before.slides, after.slides);
             } finally {
                 doc.endGroup();
                 issuing = false;
             }
         }
 
-        private void slideChanged(Slide was, Slide s) {
-            String shell = shellOf(s);
-            if (!shell.equals(shells().get(s.id))) {
-                shells().put(s.id, shell);
+        private List<Slide> one(Slide s) {
+            List<Slide> out = new ArrayList<Slide>();
+            if (s != null) {
+                out.add(s);
             }
-            SharedList els = elements(s.id);
+            return out;
+        }
+
+        // the ids, order and contents of one space from the model's before and after
+        private void mirrorList(int space, List<Slide> before, List<Slide> after) {
+            SharedList order = list(space);
+            for (int i = order.size() - 1; i >= 0; i--) {
+                if (find(after, order.get(i)) == null) {
+                    order.remove(i, 1);
+                }
+            }
+            List<String> ids = order.toList();
+            for (int i = 0; i < after.size(); i++) {
+                Slide s = after.get(i);
+                int at = ids.indexOf(s.id);
+                if (at < 0) {
+                    writeSlide(space, Math.min(i, order.size()), s);
+                } else {
+                    if (at != i) {
+                        order.move(at, i);
+                    }
+                    Slide was = find(before, s.id);
+                    if (was != s) { //NOPMD CompareObjectsWithEquals - slides are immutable, a new object is a change
+                        slideChanged(space, was, s);
+                    }
+                }
+                ids = order.toList();
+            }
+        }
+
+        private void slideChanged(int space, Slide was, Slide s) {
+            String shell = shellOf(s);
+            if (!shell.equals(shells(space).get(s.id))) {
+                shells(space).put(s.id, shell);
+            }
+            SharedList els = elements(space, s.id);
             for (int i = els.size() - 1; i >= 0; i--) {
                 boolean kept = false;
                 for (SlideElement e : s.elements) {
@@ -445,7 +517,7 @@ public final class DeckSync implements PartSync {
                 int at = ids.indexOf(e.id);
                 if (at < 0) {
                     els.insert(Math.min(i, els.size()), e.id);
-                    elementData().put(e.id, elementOf(s, e));
+                    elementData(space).put(dataKey(space, s.id, e.id), elementOf(s, e));
                 } else {
                     if (at != i) {
                         els.move(at, i);
@@ -460,7 +532,7 @@ public final class DeckSync implements PartSync {
                         }
                     }
                     if (old != e) { //NOPMD CompareObjectsWithEquals - elements are immutable, a new object is a change
-                        elementData().put(e.id, elementOf(s, e));
+                        elementData(space).put(dataKey(space, s.id, e.id), elementOf(s, e));
                     }
                 }
                 ids = els.toList();

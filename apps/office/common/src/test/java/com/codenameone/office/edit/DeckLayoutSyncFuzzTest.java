@@ -120,4 +120,87 @@ public class DeckLayoutSyncFuzzTest {
                     model(rs[1]).getPresentation().getLayouts(), "seed " + seed);
         }
     }
+
+    private static Slide layout(String id, int bg) {
+        return new Slide(id, "N" + id, Fill.solid(bg), Arrays.<SlideElement>asList(
+                new ShapeElement(id + "t", "Title", "rect", 40, 40, 880, 80, 0, false, false,
+                        Fill.NO_FILL, LineStyle.NONE, null, ShapeElement.TITLE, null),
+                new ShapeElement(id + "b", "Body", "rect", 40, 140, 880, 300, 0, false, false,
+                        Fill.NO_FILL, LineStyle.NONE, null, ShapeElement.BODY, null)),
+                null, null, null, false);
+    }
+
+    private static CollaborationTest.Replica[] sharedDeck(int layouts) throws Exception {
+        byte[] bytes = new OfficeFile(PartKind.DECK, "D").toBytes();
+        CollaborationTest.Replica[] rs = {
+            new CollaborationTest.Replica(OfficeFile.read(bytes), "a"),
+            new CollaborationTest.Replica(OfficeFile.read(bytes), "b")};
+        PresentationModel m = model(rs[0]);
+        Presentation p = m.getPresentation();
+        for (int i = 0; i < layouts; i++) {
+            p = p.withLayoutChanged(i, layout("x" + i, 0xff000000 | i));
+        }
+        m.setPresentation(p.withMasterChanged(master(0xff101010, 20)));
+        round(rs);
+        assertEquals(dump(model(rs[0])), dump(model(rs[1])));
+        return rs;
+    }
+
+    private static Slide moved(Slide l, int element, float y) {
+        List<SlideElement> els = new ArrayList<SlideElement>(l.elements);
+        SlideElement e = els.get(element);
+        els.set(element, e.withBounds(e.x, y, e.width, e.height));
+        return l.withElements(els);
+    }
+
+    /// Replicas each editing their own layouts, and the master, between rounds: nobody's
+    /// edit is lost, where a single shared value kept only one replica's set.
+    @Test
+    public void disjointLayoutEditsAreAllKept() throws Exception {
+        for (long seed = 1; seed <= 40; seed++) {
+            CollaborationTest.Replica[] rs = sharedDeck(6);
+            Random rnd = new Random(seed);
+            float[] expect = new float[6];
+            for (int step = 0; step < 24; step++) {
+                int who = rnd.nextInt(2);
+                PresentationModel m = model(rs[who]);
+                Presentation p = m.getPresentation();
+                // replica a owns the even layouts, b the odd ones
+                int i = who + 2 * rnd.nextInt(3);
+                float y = 100 + step;
+                m.setPresentation(p.withLayoutChanged(i, moved(p.getLayouts().get(i), 0, y)));
+                expect[i] = y;
+                if (who == 1 && rnd.nextInt(4) == 0) {
+                    m.setPresentation(m.getPresentation().withMaster(master(0xff202020, y)));
+                }
+                if (rnd.nextInt(5) == 0) {
+                    round(rs);
+                }
+            }
+            round(rs);
+            assertEquals(dump(model(rs[0])), dump(model(rs[1])), "seed " + seed);
+            for (int i = 0; i < 6; i++) {
+                if (expect[i] != 0) {
+                    assertEquals(expect[i], model(rs[0]).getPresentation().getLayouts().get(i).elements.get(0).y,
+                            0.001f, "seed " + seed + " layout " + i);
+                }
+            }
+        }
+    }
+
+    /// Two replicas moving different placeholders of one layout at once both keep their move.
+    @Test
+    public void samePlaceholderLayoutEditsMergePerPlaceholder() throws Exception {
+        CollaborationTest.Replica[] rs = sharedDeck(2);
+        PresentationModel a = model(rs[0]);
+        PresentationModel b = model(rs[1]);
+        a.setPresentation(a.getPresentation().withLayoutChanged(1, moved(a.getPresentation().getLayouts().get(1), 0, 77)));
+        b.setPresentation(b.getPresentation().withLayoutChanged(1, moved(b.getPresentation().getLayouts().get(1), 1, 222)));
+        round(rs);
+        for (CollaborationTest.Replica r : rs) {
+            Slide l = model(r).getPresentation().getLayouts().get(1);
+            assertEquals(77f, l.elements.get(0).y, 0.001f);
+            assertEquals(222f, l.elements.get(1).y, 0.001f);
+        }
+    }
 }
