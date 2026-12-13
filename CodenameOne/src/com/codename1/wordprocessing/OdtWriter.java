@@ -212,11 +212,25 @@ final class OdtWriter {
                 pendingMaster = name;
             } else {
                 String name = "Sect" + (sectionStyles.size() + 1);
+                // the section's own name; a section with none still needs one, which
+                // OpenDocument requires unique, so it gets LibreOffice's "SectionN"
+                String sectionName = br.getName() != null ? br.getName()
+                        : "Section" + (sectionStyles.size() + 1);
                 sectionStyles.add("<style:style style:name=\"" + name + "\" style:family=\"section\">"
                         + "<style:section-properties text:dont-balance-text-columns=\"false\">"
                         + columns(br.page) + "</style:section-properties></style:style>");
-                body.append("<text:section text:style-name=\"").append(name)
-                        .append("\" text:name=\"").append(name).append("\">");
+                body.append("<text:section text:style-name=\"").append(name).append('"');
+                attribute(body, "text:name", sectionName);
+                if (br.isProtected()) {
+                    body.append(" text:protected=\"true\"");
+                }
+                attribute(body, "text:protection-key", nonNull(br.getProtectionKey()));
+                attribute(body, "text:protection-key-digest-algorithm",
+                        nonNull(br.getProtectionAlgorithm()));
+                if (br.isHidden()) {
+                    body.append(" text:display=\"none\"");
+                }
+                body.append('>');
                 inSection = true;
             }
         }
@@ -1747,6 +1761,10 @@ final class OdtWriter {
         }
         int q = attrs.indexOf('"', at + key.length());
         return q < 0 ? null : attrs.substring(at + key.length(), q);
+    }
+
+    private static String nonNull(String s) {
+        return s == null ? "" : s;
     }
 
     private static void attribute(StringBuilder b, String name, String value) {

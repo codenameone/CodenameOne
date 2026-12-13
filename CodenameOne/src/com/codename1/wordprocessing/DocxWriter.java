@@ -179,12 +179,14 @@ final class DocxWriter {
                 sectionParagraph(body, br.sectionMark, page, continuous, sectionIndex++);
                 page = br.page;
                 continuous = !br.newPage;
+                sectionProtection = br.isProtected() ? 1 : 0;
             } else {
                 section.add(block);
             }
         }
         blocks(body, section);
         sectPr(body, page, continuous, sectionIndex);
+        sectionProtection = -1;
         body.append("</w:body></w:document>");
         dropUnclosedPermissions(body);
 
@@ -313,6 +315,9 @@ final class DocxWriter {
         return b.toString();
     }
 
+    // the protection of the section sectPr writes: -1 as its page keeps it, 0 off, 1 on
+    private int sectionProtection = -1;
+
     private void sectPr(StringBuilder b, PageSpec p, boolean continuous, int index) {
         b.append("<w:sectPr>").append(sectionRefs.get(index));
         notePr(b, "footnotePr", p.footnoteNumbering(), "");
@@ -374,8 +379,16 @@ final class DocxWriter {
         } else {
             b.append("<w:cols w:space=\"").append(tw(p.columnGap)).append("\"/>");
         }
-        if (p.formProtXml != null) {
-            b.append(p.formProtXml);
+        // the protection of a section a break opened is the break's (the first section has
+        // none, so its kept w:formProt stands); a kept element that disagrees is replaced
+        if (sectionProtection < 0 || DocxReader.formProtected(p.formProtXml) == (sectionProtection > 0)) {
+            if (p.formProtXml != null) {
+                b.append(p.formProtXml);
+            } else if (sectionProtection > 0) {
+                b.append("<w:formProt/>");
+            }
+        } else if (sectionProtection > 0) {
+            b.append("<w:formProt/>");
         }
         if (p.verticalAlign != PageSpec.VALIGN_TOP) {
             b.append("<w:vAlign w:val=\"").append(p.verticalAlign == PageSpec.VALIGN_CENTER ? "center" : "bottom")

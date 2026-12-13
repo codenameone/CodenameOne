@@ -1397,6 +1397,12 @@ final class OdtReader {
             } else if ("section".equals(n) && inBody && list == null) {
                 Style st = styles.get(x.attr("style-name"));
                 int cols = st == null ? 0 : st.columns;
+                String secName = x.attr("name");
+                boolean secProtected = "true".equals(x.attr("protected"));
+                boolean secHidden = "none".equals(x.attr("display"));
+                String secKey = x.attr("protection-key");
+                String secAlgorithm = x.attr("protection-key-digest-algorithm");
+                boolean named = secName != null || secProtected || secHidden || secKey != null;
                 OdfFrames.Kept head = sectionDepth == 0 || inKeptSection ? keptSection(x) : null;
                 if (sectionDepth > 0 && head == null) {
                     nestedSections++;
@@ -1407,7 +1413,8 @@ final class OdtReader {
                     PageSpec around = pageNow();
                     SectionBreak nestedOpen = new SectionBreak(ids.next('p'), cols > 1
                             ? around.withColumns(cols, st.columnGap) : around, false);
-                    out.add(nestedOpen.withOdfSection(new OdfFrames.Kept(NESTED + head.xml,
+                    out.add(nestedOpen.withSection(secName, secProtected, secHidden, secKey,
+                            secAlgorithm).withOdfSection(new OdfFrames.Kept(NESTED + head.xml,
                             head.styles, head.parts, head.types)));
                     sectionDepth++;
                     content(x, out, null);
@@ -1431,7 +1438,8 @@ final class OdtReader {
                     sectionDepth--;
                     SectionBreak close = new SectionBreak(ids.next('p'), around, false);
                     if (nestedSections == nestedBefore) {
-                        out.add(open.withOdfSection(head));
+                        out.add(open.withSection(secName, secProtected, secHidden, secKey,
+                                secAlgorithm).withOdfSection(head));
                         out.addAll(inner);
                         out.add(close.withOdfSection(
                                 new OdfFrames.Kept("", head.styles, head.parts, head.types)));
@@ -1444,10 +1452,11 @@ final class OdtReader {
                             out.add(close);
                         }
                     }
-                } else if (cols > 1) {
+                } else if (cols > 1 || named) {
                     PageSpec around = pageNow();
-                    out.add(new SectionBreak(ids.next('p'), around.withColumns(cols,
-                            st.columnGap), false));
+                    out.add(new SectionBreak(ids.next('p'), cols > 1 ? around.withColumns(cols,
+                            st.columnGap) : around, false).withSection(secName, secProtected,
+                            secHidden, secKey, secAlgorithm));
                     content(x, out, null);
                     out.add(new SectionBreak(ids.next('p'), around, false));
                 } else {

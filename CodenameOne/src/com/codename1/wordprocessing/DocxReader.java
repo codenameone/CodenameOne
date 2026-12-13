@@ -114,6 +114,15 @@ final class DocxReader {
     private final List<String[]> sectionParts = new ArrayList<String[]>();
     private final List<Boolean> sectionTitle = new ArrayList<Boolean>();
     private boolean evenAndOdd;
+
+    // whether a kept w:formProt protects: present and not w:val="0"/"false"/"off"
+    static boolean formProtected(String xml) {
+        if (xml == null) {
+            return false;
+        }
+        return xml.indexOf("w:val=\"0\"") < 0 && xml.indexOf("w:val=\"false\"") < 0
+                && xml.indexOf("w:val=\"off\"") < 0;
+    }
     private boolean evenAndOddOff;
 
     /// The `PageSpec` text flags the settings part turns on.
@@ -370,6 +379,11 @@ final class DocxReader {
                     breaks.add(Integer.valueOf(body.size()));
                     SectionBreak nb = new SectionBreak(b.id(), sectionPages.get(k),
                             sectionNewPage.get(k).booleanValue());
+                    // Word's only section property of the named-section kind is w:formProt,
+                    // the protection of the section's form fields; it reads as protection
+                    if (formProtected(sectionPages.get(k).formProtXml)) {
+                        nb = nb.withSection(null, true, false, null, null);
+                    }
                     Paragraph mark = ((SectionBreak) b).sectionMark;
                     body.add(mark == null ? nb : nb.withSectionMark(mark));
                 }

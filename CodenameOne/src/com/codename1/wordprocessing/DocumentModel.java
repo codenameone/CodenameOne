@@ -505,6 +505,51 @@ public class DocumentModel {
         return null;
     }
 
+    /// Whether a paragraph lies in a protected section ([SectionBreak#isProtected()]). The
+    /// text edits of this model leave such a paragraph unchanged.
+    ///
+    /// #### Parameters
+    ///
+    /// - `paragraphId`: the paragraph, at the top level or in a top-level table
+    ///
+    /// #### Returns
+    ///
+    /// true when protected
+    public boolean isProtected(String paragraphId) {
+        String table = tableOf(paragraphId);
+        String target = table != null ? table : paragraphId;
+        boolean on = false;
+        for (Block b : document.blocks) {
+            if (b instanceof SectionBreak) {
+                on = ((SectionBreak) b).isProtected();
+            } else if (b.id().equals(target)) {
+                return on;
+            }
+        }
+        return false;
+    }
+
+    /// The section break that opened the section a top-level block is in.
+    ///
+    /// #### Parameters
+    ///
+    /// - `blockId`: the block
+    ///
+    /// #### Returns
+    ///
+    /// the break, or null for the first section or an unknown block
+    public SectionBreak sectionOf(String blockId) {
+        SectionBreak on = null;
+        for (Block b : document.blocks) {
+            if (b instanceof SectionBreak) {
+                on = (SectionBreak) b;
+            } else if (b.id().equals(blockId)) {
+                return on;
+            }
+        }
+        return null;
+    }
+
     /// The id of the top-level table a paragraph is in, for opening a `TableBinding` on the
     /// table under the caret.
     ///
@@ -595,6 +640,9 @@ public class DocumentModel {
     ///
     /// - `p`: the new paragraph
     public void replaceParagraph(final Paragraph p) {
+        if (isProtected(p.id)) {
+            return;
+        }
         setDocument(withList(p.id, new SetAt(p)));
     }
 
@@ -614,6 +662,9 @@ public class DocumentModel {
     ///
     /// the position after the inserted text
     public TextPosition insertText(TextPosition at, String text, TextStyle style) {
+        if (isProtected(at.paragraphId)) {
+            return at;
+        }
         Paragraph p = paragraph(at);
         int offset = clamp(at.offset, p);
         TextStyle s = style != null ? style : typingStyle(p, offset);
@@ -645,6 +696,9 @@ public class DocumentModel {
     ///
     /// the position after it
     public TextPosition insertObject(TextPosition at, Inline object) {
+        if (isProtected(at.paragraphId)) {
+            return at;
+        }
         Paragraph p = paragraph(at);
         int offset = clamp(at.offset, p);
         TextStyle s = typingStyle(p, offset);
@@ -692,6 +746,9 @@ public class DocumentModel {
     ///
     /// the position where the deleted text was
     public TextPosition delete(TextPosition from, TextPosition to) {
+        if (isProtected(from.paragraphId) || isProtected(to.paragraphId)) {
+            return order(from, to)[0];
+        }
         final TextPosition[] ends = order(from, to);
         final Paragraph a = paragraph(ends[0]);
         final int start = clamp(ends[0].offset, a);
@@ -726,6 +783,9 @@ public class DocumentModel {
     ///
     /// the position at the start of the new paragraph
     public TextPosition splitParagraph(TextPosition at) {
+        if (isProtected(at.paragraphId)) {
+            return at;
+        }
         final Paragraph p = paragraph(at);
         final int offset = clamp(at.offset, p);
         final String id = nextId();
@@ -746,6 +806,9 @@ public class DocumentModel {
     ///
     /// the position at the join, or null when there is no paragraph before it to join
     public TextPosition joinWithPrevious(final String paragraphId) {
+        if (isProtected(paragraphId)) {
+            return null;
+        }
         JoinPrevious join = new JoinPrevious();
         List<Block> out = editList(document.blocks, paragraphId, join);
         if (out == null || join.result == null) {
@@ -768,6 +831,9 @@ public class DocumentModel {
     ///
     /// - `mapper`: computes each run's new style
     public void restyle(TextPosition from, TextPosition to, RichText.StyleMapper mapper) {
+        if (isProtected(from.paragraphId)) {
+            return;
+        }
         TextPosition[] ends = order(from, to);
         if (!ends[0].paragraphId.equals(ends[1].paragraphId)) {
             throw new IllegalArgumentException("Both ends must be in one paragraph");

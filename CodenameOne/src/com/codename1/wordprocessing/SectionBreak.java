@@ -41,9 +41,10 @@ public final class SectionBreak implements Block {
     /// the copy
     @Override
     public SectionBreak withId(String value) {
-        SectionBreak b = new SectionBreak(value, page, newPage, headers);
+        SectionBreak b = carry(new SectionBreak(value, page, newPage, headers));
         b.sectionMark = sectionMark;
-        return odfSection == null ? b : b.withOdfSection(odfSection);
+        b.odfSection = odfSection;
+        return b;
     }
 
     /// The OpenDocument `text:section` this break opened when it was read, as its start tag and
@@ -54,7 +55,7 @@ public final class SectionBreak implements Block {
 
     /// A copy carrying the OpenDocument section it was read from; see `odfSection`.
     SectionBreak withOdfSection(OdfFrames.Kept value) {
-        SectionBreak b = new SectionBreak(id, page, newPage, headers);
+        SectionBreak b = carry(new SectionBreak(id, page, newPage, headers));
         b.odfSection = value;
         b.sectionMark = sectionMark;
         return b;
@@ -68,10 +69,118 @@ public final class SectionBreak implements Block {
 
     /// A copy carrying `mark` as the paragraph that holds the section's properties.
     SectionBreak withSectionMark(Paragraph mark) {
-        SectionBreak b = new SectionBreak(id, page, newPage, headers);
+        SectionBreak b = carry(new SectionBreak(id, page, newPage, headers));
         b.odfSection = odfSection;
         b.sectionMark = mark;
         return b;
+    }
+
+    // the named section that starts here: see getName()
+    private String name;
+    private boolean protectedSection;
+    private boolean hidden;
+    private String protectionKey;
+    private String protectionAlgorithm;
+
+    private SectionBreak carry(SectionBreak b) {
+        b.name = name;
+        b.protectedSection = protectedSection;
+        b.hidden = hidden;
+        b.protectionKey = protectionKey;
+        b.protectionAlgorithm = protectionAlgorithm;
+        return b;
+    }
+
+    /// The name of the section that starts here, as OpenDocument's `text:section` carries it,
+    /// or null for a section with none. Word has no section names: a DOCX save drops the
+    /// name, and a DOCX read gives null.
+    ///
+    /// #### Returns
+    ///
+    /// the name or null
+    public String getName() {
+        return name;
+    }
+
+    /// Whether the section that starts here is protected: an editor refuses changes inside
+    /// it. OpenDocument stores this as `text:protected`, Word as the section's `w:formProt`.
+    ///
+    /// #### Returns
+    ///
+    /// true when protected
+    public boolean isProtected() {
+        return protectedSection;
+    }
+
+    /// Whether the section that starts here is hidden (`text:display="none"`): its blocks
+    /// stay in the document but are not laid out. Word has no hidden sections; a DOCX save
+    /// writes the section shown.
+    ///
+    /// #### Returns
+    ///
+    /// true when hidden
+    public boolean isHidden() {
+        return hidden;
+    }
+
+    /// The hash of the password that lifts the protection, base64, as OpenDocument's
+    /// `text:protection-key` stores it, or null when protection has no password.
+    ///
+    /// #### Returns
+    ///
+    /// the key or null
+    public String getProtectionKey() {
+        return protectionKey;
+    }
+
+    /// The digest `getProtectionKey()` was made with, as
+    /// `text:protection-key-digest-algorithm` names it (a URI), or null for the ODF default,
+    /// SHA-1.
+    ///
+    /// #### Returns
+    ///
+    /// the algorithm or null
+    public String getProtectionAlgorithm() {
+        return protectionAlgorithm;
+    }
+
+    /// A copy whose section has these properties. A copy that changes them is written from
+    /// the model, not as the section's start tag was read.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sectionName`: the name, or null for none
+    ///
+    /// - `isProtected`: whether edits inside the section are refused
+    ///
+    /// - `isHidden`: whether the section is not laid out
+    ///
+    /// - `key`: the base64 password hash, or null for protection without a password
+    ///
+    /// - `algorithm`: the digest URI of `key`, or null for SHA-1
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public SectionBreak withSection(String sectionName, boolean isProtected, boolean isHidden,
+            String key, String algorithm) {
+        SectionBreak b = new SectionBreak(id, page, newPage, headers);
+        b.sectionMark = sectionMark;
+        b.name = sectionName;
+        b.protectedSection = isProtected;
+        b.hidden = isHidden;
+        b.protectionKey = key;
+        b.protectionAlgorithm = algorithm;
+        if (odfSection != null && odfSection.xml.length() == 0) {
+            // a close carries no start tag, so nothing it keeps can go stale
+            b.odfSection = odfSection;
+        }
+        return b;
+    }
+
+    /// Whether the section has any of the named-section properties.
+    boolean isNamedSection() {
+        return name != null || protectedSection || hidden || protectionKey != null;
     }
 
     /// The block id.
@@ -131,7 +240,7 @@ public final class SectionBreak implements Block {
     ///
     /// the copy
     public SectionBreak withHeaders(HeaderFooters value) {
-        SectionBreak b = new SectionBreak(id, page, newPage, value);
+        SectionBreak b = carry(new SectionBreak(id, page, newPage, value));
         b.sectionMark = sectionMark;
         return b;
     }
@@ -162,7 +271,14 @@ public final class SectionBreak implements Block {
         }
         SectionBreak b = (SectionBreak) o;
         return id.equals(b.id) && page.equals(b.page) && newPage == b.newPage
-                && (headers == null ? b.headers == null : headers.equals(b.headers));
+                && (headers == null ? b.headers == null : headers.equals(b.headers))
+                && same(name, b.name) && protectedSection == b.protectedSection
+                && hidden == b.hidden && same(protectionKey, b.protectionKey)
+                && same(protectionAlgorithm, b.protectionAlgorithm);
+    }
+
+    private static boolean same(String a, String b) {
+        return a == null ? b == null : a.equals(b);
     }
 
     /// A hash consistent with `equals`.

@@ -490,6 +490,12 @@ public final class DocumentLayout {
                     cur = mark.section;
                     noteRules(cur, false);
                     flow = new Flow(bodyWidth());
+                    if (br.isHidden()) {
+                        // a hidden section keeps its blocks in the document, off the page
+                        while (next < blocks.size() && !(blocks.get(next) instanceof SectionBreak)) {
+                            next++;
+                        }
+                    }
                 } else {
                     List<Block> one = new ArrayList<Block>(1);
                     one.add(b);
