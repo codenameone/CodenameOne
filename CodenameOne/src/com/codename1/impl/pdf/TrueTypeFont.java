@@ -34,7 +34,7 @@ import java.util.Map;
 /// A TrueType font embedded as a subset: Type0 with Identity-H encoding over
 /// a CIDFontType2 whose CIDs are the original glyph ids, plus a ToUnicode
 /// map so text can be searched and copied. An OpenType font with CFF outlines
-/// is embedded whole instead, as a CIDFontType0 over a FontFile3 /OpenType
+/// is embedded as a CIDFontType0 over a FontFile3 /OpenType
 /// program, its CIDs those of the CFF charset.
 ///
 /// The subset keeps every glyph id where it was and empties the outlines of
@@ -108,8 +108,8 @@ public final class TrueTypeFont extends PdfFont {
             }
         }
         if (otf) {
-            // CFF outlines are embedded whole (FontFile3 /OpenType): the charstrings and their
-            // subroutines are not cut down, which is larger but always draws what was set
+            // CFF outlines are embedded as a subset too (FontFile3 /OpenType): CffFont.subset
+            // keeps the used charstrings and the subroutines they call, every id in place
             int[] r = tables.get("CFF ");
             byte[] table = new byte[r[1]];
             System.arraycopy(data, r[0], table, 0, r[1]);
@@ -764,6 +764,8 @@ public final class TrueTypeFont extends PdfFont {
             }
             if ("glyf".equals(t)) {
                 bodies[i] = glyf.toByteArray();
+            } else if ("CFF ".equals(t) && cff != null) {
+                bodies[i] = cff.subset(used);
             } else if ("loca".equals(t)) {
                 bodies[i] = locaBytes;
             } else {
