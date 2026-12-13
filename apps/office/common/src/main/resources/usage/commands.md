@@ -299,6 +299,9 @@ Switches between a character and its hexadecimal Unicode code at the caret. Use 
 ## edit.goBack
 Moves the caret back to where you last edited, and cycles through earlier editing positions each time you run it. Use it to return after scrolling away to look something up.
 
+## view.editLayouts
+Switches the deck to editing its slide layouts, as Keynote's View > Edit Slide Layouts does: the navigator lists the master and the deck's layouts, and the canvas edits the selected one with each placeholder labelled by its role. Changes stay apart from the deck until you finish; choosing the command again (or Done) applies them all to every slide that uses those layouts as one step you can undo, and Cancel leaves the deck as it was.
+
 ## view.gridlines
 Shows or hides the light grid lines around table cells so borderless tables are easier to work in. It affects only the view, not the printed page.
 
