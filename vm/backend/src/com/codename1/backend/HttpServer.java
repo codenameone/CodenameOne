@@ -8899,6 +8899,192 @@ public final class HttpServer {
         }
     }
 
+    /// How many handlers of ONE HTTP/2 connection may run at the same time
+    /// (issue 6456). The connection's turn takes up to this many ready streams,
+    /// runs their handlers concurrently and submits the responses; further
+    /// streams wait for the next batch. nghttp2 already caps the streams a peer
+    /// may open at SETTINGS_MAX_CONCURRENT_STREAMS -- this caps the share of the
+    /// server one connection's streams take; see [#http2StreamParallelism].
+    private static final int HTTP2_STREAM_PARALLELISM =
+            envInt("CN1_HTTP2_STREAM_PARALLELISM", 32);
+
+    /// [#HTTP2_STREAM_PARALLELISM], and in pool mode never more than half the
+    /// pool: a proxy multiplexing hundreds of clients onto a few connections
+    /// must not let one connection take every worker from the others. At least
+    /// one, which is the old serial behaviour.
+    private int http2StreamParallelism() {
+        int limit = Math.max(1, HTTP2_STREAM_PARALLELISM);
+        if (!virtualThreads) {
+            limit = Math.min(limit, Math.max(1, workerCount / 2));
+        }
+        return limit;
+    }
+
+    /// One HTTP/2 stream's handler, run away from its connection's turn so the
+    /// streams of one connection are served concurrently (issue 6456).
+    ///
+    /// It touches the Request and the application ONLY. Everything that calls
+    /// into nghttp2 or the TLS session -- validating the stream before, and
+    /// submitting the response after -- stays on the turn, which owns both and
+    /// is the only thread that may call into them.
+    private final class H2Exchange implements Runnable {
+        final Http2.Stream stream;
+        final Request request;
+        private final int fd;
+        /// Written by whichever thread ran the handler, read by the turn only after
+        /// it has seen `state` reach FINISHED (an atomic, so the writes are visible).
+        Response response;
+        Span span;
+        Throwable handlerError;
+        /// A fatal error the handler let out (see rethrowIfFatal); rethrown on the
+        /// turn, which is where it escaped before handlers moved off it.
+        Throwable escaped;
+        /// 0 unclaimed, 1 running, 2 finished. Claimed by CAS: the turn runs an
+        /// exchange no worker has started rather than waiting behind a busy pool,
+        /// so a saturated pool degrades to the old serial order, never a deadlock.
+        private final java.util.concurrent.atomic.AtomicInteger state =
+                new java.util.concurrent.atomic.AtomicInteger();
+
+        H2Exchange(Http2.Stream stream, Request request, int fd) {
+            this.stream = stream;
+            this.request = request;
+            this.fd = fd;
+        }
+
+        @Override
+        public void run() {
+            if (!state.compareAndSet(0, 1)) {
+                return;                 // the turn or another runner has it
+            }
+            try {
+                execute();
+            } catch (Throwable fatal) {
+                // Carried to the turn and rethrown there.
+                escaped = fatal;
+            } finally {
+                synchronized (this) {
+                    state.set(2);
+                    notifyAll();
+                }
+            }
+        }
+
+        private void execute() {
+            SERVING_FD.set(Integer.valueOf(fd));
+            SERVING_H2.set(Boolean.TRUE);
+            // The HTTP/1 path's span, for the same reasons. Started on the thread
+            // that runs the handler, so the handler sees it as current; it stops
+            // being current when the handler is done, and ENDS when its stream
+            // closes (see http2Spans). server.address is set here as for HTTP/1:
+            // :authority was copied into these headers as "host", which is what
+            // startServer reads.
+            span = Tracing.startServer(request, tls != null, serverTracer);
+            try {
+                // A handler that threw past its MDC.remove left its context on
+                // this thread; the next request must not log under it.
+                com.codename1.backend.log.MDC.clear();
+                try {
+                    response = handler.handle(request);
+                    if (response == null) {
+                        response = fallback(request, 404, "not found");
+                    }
+                } catch (ResponseStatusException chosen) {
+                    // The handler chose this answer. Below 500 it is not a
+                    // failure of the handler: nothing is logged and the span
+                    // is not marked as an error.
+                    if (chosen.getStatus() >= 500) {
+                        handlerFailed(chosen);
+                        handlerError = chosen;
+                    }
+                    response = fallback(request, chosen.getStatus(), chosen.getReason());
+                } catch (Throwable err) {
+                    rethrowIfFatal(err);
+                    handlerFailed(err);
+                    handlerError = err;
+                    response = fallback(request, 500, "internal error");
+                }
+                // Rendered now for the same reason as on HTTP/1: a deferred JSON
+                // body runs the application's code, and a throw there is a 500.
+                if (response.hasDeferredJson) {
+                    try {
+                        response.serializeDeferredJson();
+                    } catch (Throwable err) {
+                        rethrowIfFatal(err);
+                        handlerFailed(err);
+                        handlerError = err;
+                        response = fallback(request, 500, "internal error");
+                    }
+                }
+            } finally {
+                Tracing.leave(span);
+                SERVING_FD.set(null);
+                SERVING_H2.set(null);
+            }
+        }
+
+        /// Blocks the turn until this exchange has finished. A virtual thread naps
+        /// rather than waiting on the monitor: a monitor wait would hold its host
+        /// thread, and with it every other connection on that host.
+        void await() {
+            while (state.get() != 2) {
+                if (virtualThreads && VirtualThread.current() != 0) {
+                    napUntil(System.currentTimeMillis() + 1);
+                    continue;
+                }
+                synchronized (this) {
+                    if (state.get() != 2) {
+                        try {
+                            wait(50);
+                        } catch (InterruptedException err) {
+                            // The handler is still running and its answer is
+                            // owed; keep waiting, and keep the interrupt.
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Runs the handlers of one batch of HTTP/2 streams concurrently, and returns
+    /// once every one of them has finished. The first runs on the turn itself; the
+    /// rest go to the pool (or to virtual tasks), and any of those nobody has
+    /// started by the time the turn is free again it runs as well.
+    private void runHttp2Exchanges(List batch) {
+        int size = batch.size();
+        for (int each = 0 ; each < size ; each++) {
+            // Released in the finally that follows each submission, as before.
+            inFlightRequests.incrementAndGet();
+        }
+        for (int each = 1 ; each < size ; each++) {
+            H2Exchange exchange = (H2Exchange) batch.get(each);
+            if (virtualThreads) {
+                submitVirtualTask(exchange, this);   // false: the turn runs it below
+            } else {
+                try {
+                    workers.execute(exchange);
+                } catch (java.util.concurrent.RejectedExecutionException stopping) {
+                    // Shutting down: the turn runs it below.
+                }
+            }
+        }
+        for (int each = 0 ; each < size ; each++) {
+            ((H2Exchange) batch.get(each)).run();     // a no-op once claimed
+        }
+        for (int each = 0 ; each < size ; each++) {
+            ((H2Exchange) batch.get(each)).await();
+        }
+        for (int each = 0 ; each < size ; each++) {
+            Throwable escaped = ((H2Exchange) batch.get(each)).escaped;
+            if (escaped instanceof Error) {
+                throw (Error) escaped;
+            }
+            if (escaped instanceof RuntimeException) {
+                throw (RuntimeException) escaped;
+            }
+        }
+    }
+
     /// One turn of an HTTP/2 connection: read what is available, answer every
     /// request that completed, flush, and hand the descriptor back to the reactor.
     ///
@@ -8979,87 +9165,123 @@ public final class HttpServer {
             // paying a syscall per response.
             long queuedBodyBytes = 0;
             Http2.Stream stream;
-            while ((stream = h2.nextRequest()) != null) {
-                // :authority is what Host is in HTTP/1.1, so the handler sees a
-                // request shaped exactly like an HTTP/1.1 one. Which means it has
-                // to be held to the same rules: a handler reading getHeader("host")
-                // cannot tell which protocol carried the request, so an authority
-                // refused on one side and served on the other is one server giving
-                // two answers. RFC 9113 8.3.1 also requires :authority and a Host
-                // field to agree when both are sent.
-                Map headers = new LinkedHashMap(stream.getHeaders());
-                Object carriedHost = headers.get("host");
-                String authority = stream.getAuthority();
-                if (authority != null) {
-                    if (carriedHost != null
-                            && !String.valueOf(carriedHost).equalsIgnoreCase(authority)) {
+            // Handlers run CONCURRENTLY, a batch at a time (issue 6456). Each stream
+            // that passed the checks below becomes an H2Exchange; the batch's
+            // handlers run on the pool or on virtual tasks while this turn keeps
+            // every call into nghttp2 and the TLS session to itself, and only then
+            // are the responses submitted, in order. Serving them one after the
+            // other made multiplexing pointless: thirty streams on one connection
+            // each waited for every handler ahead of it, which is what a proxy
+            // that multiplexes to the origin (Cloudflare) turned into a latency
+            // tail of seconds. The batch is bounded -- see http2StreamParallelism.
+            int parallelism = http2StreamParallelism();
+            boolean overBudget = false;
+            while (!overBudget) {
+                List batch = new ArrayList();
+                while (batch.size() < parallelism && (stream = h2.nextRequest()) != null) {
+                    // :authority is what Host is in HTTP/1.1, so the handler sees a
+                    // request shaped exactly like an HTTP/1.1 one. Which means it has
+                    // to be held to the same rules: a handler reading getHeader("host")
+                    // cannot tell which protocol carried the request, so an authority
+                    // refused on one side and served on the other is one server giving
+                    // two answers. RFC 9113 8.3.1 also requires :authority and a Host
+                    // field to agree when both are sent.
+                    Map headers = new LinkedHashMap(stream.getHeaders());
+                    Object carriedHost = headers.get("host");
+                    String authority = stream.getAuthority();
+                    if (authority != null) {
+                        if (carriedHost != null
+                                && !String.valueOf(carriedHost).equalsIgnoreCase(authority)) {
+                            if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
+                                    asciiBytes("the authority and the Host header disagree"))) {
+                                h2.respond(stream.getId(), 400, "text/plain",
+                                           new ArrayList(), null);
+                            }
+                            requestsServed.incrementAndGet();
+                            continue;
+                        }
+                        headers.put("host", authority);
+                    }
+                    Object effectiveHost = headers.get("host");
+                    // AT LEAST ONE OF THEM, which is what the HTTP/1.1 parser requires
+                    // of Host. A stream carrying neither :authority nor Host used to
+                    // skip this check entirely and reach the handler with no authority
+                    // at all, so anything routing or authorising on the host saw a null
+                    // over h2 and a 400 over h1 for the same request. RFC 9113 calls
+                    // that stream malformed.
+                    if (effectiveHost == null) {
                         if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
-                                asciiBytes("the authority and the Host header disagree"))) {
-                            h2.respond(stream.getId(), 400, "text/plain",
-                                       new ArrayList(), null);
+                                asciiBytes("the request carries neither :authority nor Host"))) {
+                            h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
                         }
                         requestsServed.incrementAndGet();
                         continue;
                     }
-                    headers.put("host", authority);
-                }
-                Object effectiveHost = headers.get("host");
-                // AT LEAST ONE OF THEM, which is what the HTTP/1.1 parser requires
-                // of Host. A stream carrying neither :authority nor Host used to
-                // skip this check entirely and reach the handler with no authority
-                // at all, so anything routing or authorising on the host saw a null
-                // over h2 and a 400 over h1 for the same request. RFC 9113 calls
-                // that stream malformed.
-                if (effectiveHost == null) {
-                    if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
-                            asciiBytes("the request carries neither :authority nor Host"))) {
-                        h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
-                    }
-                    requestsServed.incrementAndGet();
-                    continue;
-                }
-                if (!isAuthority(String.valueOf(effectiveHost))) {
-                    if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
-                            asciiBytes("the authority is not a valid authority"))) {
-                        h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
-                    }
-                    requestsServed.incrementAndGet();
-                    continue;
-                }
-                if (stream.isStreaming()) {
-                    // A gRPC call: its request messages arrive while it runs, so
-                    // it is served here, on this connection's turn, before any of
-                    // the body handling below, which waits for a whole body.
-                    serveGrpc(fd, session, h2, stream, headers);
-                    requestsServed.incrementAndGet();
-                    continue;
-                }
-                byte[] h2RequestBody = stream.getBody();
-                // A body past the spool threshold arrived in a file (the native
-                // receiver spools under the same limits as HTTP/1). Binary and
-                // unencoded, it stays there for getBodyStream, exactly as HTTP/1
-                // keeps it; otherwise it is text or compressed, which HTTP/1 holds
-                // in memory under MAX_BODY_BYTES, so it is read back under that
-                // same rule and decoded the ordinary way below.
-                Spool h2Spool = null;
-                int h2BodyFd = stream.takeBodyFd();
-                if (h2BodyFd >= 0) {
-                    h2Spool = Spool.adopt(h2BodyFd, stream.getBodyLength());
-                    Object h2Type = headers.get("content-type");
-                    Object h2Coding = headers.get("content-encoding");
-                    if (!isSpoolable(h2Type == null ? null : h2Type.toString(),
-                            h2Coding == null ? null : h2Coding.toString())) {
-                        byte[] loaded = null;
-                        if (h2Spool.length() <= MAX_BODY_BYTES) {
-                            try {
-                                loaded = h2Spool.toBytes();
-                            } catch (IOException unreadable) {
-                                loaded = null;
-                            }
+                    if (!isAuthority(String.valueOf(effectiveHost))) {
+                        if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
+                                asciiBytes("the authority is not a valid authority"))) {
+                            h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
                         }
-                        h2Spool.close();
-                        h2Spool = null;
-                        if (loaded == null) {
+                        requestsServed.incrementAndGet();
+                        continue;
+                    }
+                    if (stream.isStreaming()) {
+                        // A gRPC call: its request messages arrive while it runs, so
+                        // it is served here, on this connection's turn, before any of
+                        // the body handling below, which waits for a whole body.
+                        serveGrpc(fd, session, h2, stream, headers);
+                        requestsServed.incrementAndGet();
+                        continue;
+                    }
+                    byte[] h2RequestBody = stream.getBody();
+                    // A body past the spool threshold arrived in a file (the native
+                    // receiver spools under the same limits as HTTP/1). Binary and
+                    // unencoded, it stays there for getBodyStream, exactly as HTTP/1
+                    // keeps it; otherwise it is text or compressed, which HTTP/1 holds
+                    // in memory under MAX_BODY_BYTES, so it is read back under that
+                    // same rule and decoded the ordinary way below.
+                    Spool h2Spool = null;
+                    int h2BodyFd = stream.takeBodyFd();
+                    if (h2BodyFd >= 0) {
+                        h2Spool = Spool.adopt(h2BodyFd, stream.getBodyLength());
+                        Object h2Type = headers.get("content-type");
+                        Object h2Coding = headers.get("content-encoding");
+                        if (!isSpoolable(h2Type == null ? null : h2Type.toString(),
+                                h2Coding == null ? null : h2Coding.toString())) {
+                            byte[] loaded = null;
+                            if (h2Spool.length() <= MAX_BODY_BYTES) {
+                                try {
+                                    loaded = h2Spool.toBytes();
+                                } catch (IOException unreadable) {
+                                    loaded = null;
+                                }
+                            }
+                            h2Spool.close();
+                            h2Spool = null;
+                            if (loaded == null) {
+                                if (!h2.respond(stream.getId(), 413, "text/plain", new ArrayList(),
+                                        asciiBytes("request body too large"))) {
+                                    h2.respond(stream.getId(), 413, "text/plain", new ArrayList(), null);
+                                }
+                                requestsServed.incrementAndGet();
+                                continue;
+                            }
+                            h2RequestBody = loaded;
+                        }
+                    }
+                    // The route's @RequestBodyLimit. The native receiver has already
+                    // taken the body under the server's own limits -- so memory is
+                    // bounded by those, not by the route's -- and this refuses what
+                    // the route would not accept, as HTTP/1 refuses it before reading.
+                    long h2Length = h2Spool != null ? h2Spool.length()
+                            : h2RequestBody == null ? 0 : h2RequestBody.length;
+                    if (h2Length > 0 && handler instanceof BodyLimits) {
+                        long routeLimit = ((BodyLimits) handler).bodyLimit(new Request(
+                                stream.getMethod(), stream.getPath(), "HTTP/2", headers, null));
+                        if (routeLimit >= 0 && h2Length > routeLimit) {
+                            if (h2Spool != null) {
+                                h2Spool.close();
+                            }
                             if (!h2.respond(stream.getId(), 413, "text/plain", new ArrayList(),
                                     asciiBytes("request body too large"))) {
                                 h2.respond(stream.getId(), 413, "text/plain", new ArrayList(), null);
@@ -9067,474 +9289,422 @@ public final class HttpServer {
                             requestsServed.incrementAndGet();
                             continue;
                         }
-                        h2RequestBody = loaded;
                     }
-                }
-                // The route's @RequestBodyLimit. The native receiver has already
-                // taken the body under the server's own limits -- so memory is
-                // bounded by those, not by the route's -- and this refuses what
-                // the route would not accept, as HTTP/1 refuses it before reading.
-                long h2Length = h2Spool != null ? h2Spool.length()
-                        : h2RequestBody == null ? 0 : h2RequestBody.length;
-                if (h2Length > 0 && handler instanceof BodyLimits) {
-                    long routeLimit = ((BodyLimits) handler).bodyLimit(new Request(
-                            stream.getMethod(), stream.getPath(), "HTTP/2", headers, null));
-                    if (routeLimit >= 0 && h2Length > routeLimit) {
+                    // The body read through the same decision HTTP/1 makes -- gzip,
+                    // then text or bytes by Content-Type -- so a handler cannot tell
+                    // which protocol carried it. Decided here rather than in
+                    // getBodyAsString, because this is where a status code can be
+                    // produced: the decoder has no way to answer 400, and returning
+                    // null there would have made a malformed body indistinguishable
+                    // from an absent one.
+                    String h2Text = null;
+                    byte[] h2Binary = null;
+                    if (h2RequestBody != null && h2RequestBody.length > 0) {
+                        Object[] content;
+                        try {
+                            content = bodyContent(new Request(stream.getMethod(), stream.getPath(),
+                                    "HTTP/2", headers, null), h2RequestBody, 0, h2RequestBody.length);
+                        } catch (ProtocolException refused) {
+                            if (!h2.respond(stream.getId(), refused.status, "text/plain",
+                                    new ArrayList(), asciiBytes(refused.getMessage()))) {
+                                // The explanation is itself a body, and under a full
+                                // process budget respond() takes nothing and says so.
+                                // Ignoring that left the stream unanswered until the
+                                // connection timed out -- a client that sent bad bytes
+                                // under load simply hung. The status still has to
+                                // arrive; only the sentence is optional.
+                                h2.respond(stream.getId(), refused.status, "text/plain",
+                                        new ArrayList(), null);
+                            }
+                            requestsServed.incrementAndGet();
+                            continue;
+                        }
+                        h2Text = (String) content[0];
+                        h2Binary = (byte[]) content[1];
+                    }
+                    if (!targetDecodesToUtf8(stream.getPath())) {
+                        // The same rule the HTTP/1 request line takes, because the
+                        // handler cannot tell which protocol carried it. Fixing this in
+                        // the parser alone left "?name=%C3%28" refused over HTTP/1 and
+                        // served over h2 -- one server, two answers, which is the shape
+                        // of defect this whole file keeps closing. The control-byte
+                        // rule rides in the same call on both, which is why this says
+                        // what the HTTP/1 side says.
+                        if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
+                                asciiBytes("the request target holds a control character "
+                                        + "or is not valid UTF-8"))) {
+                            h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
+                        }
+                        requestsServed.incrementAndGet();
                         if (h2Spool != null) {
                             h2Spool.close();
                         }
-                        if (!h2.respond(stream.getId(), 413, "text/plain", new ArrayList(),
-                                asciiBytes("request body too large"))) {
-                            h2.respond(stream.getId(), 413, "text/plain", new ArrayList(), null);
-                        }
-                        requestsServed.incrementAndGet();
                         continue;
                     }
-                }
-                // The body read through the same decision HTTP/1 makes -- gzip,
-                // then text or bytes by Content-Type -- so a handler cannot tell
-                // which protocol carried it. Decided here rather than in
-                // getBodyAsString, because this is where a status code can be
-                // produced: the decoder has no way to answer 400, and returning
-                // null there would have made a malformed body indistinguishable
-                // from an absent one.
-                String h2Text = null;
-                byte[] h2Binary = null;
-                if (h2RequestBody != null && h2RequestBody.length > 0) {
-                    Object[] content;
-                    try {
-                        content = bodyContent(new Request(stream.getMethod(), stream.getPath(),
-                                "HTTP/2", headers, null), h2RequestBody, 0, h2RequestBody.length);
-                    } catch (ProtocolException refused) {
-                        if (!h2.respond(stream.getId(), refused.status, "text/plain",
-                                new ArrayList(), asciiBytes(refused.getMessage()))) {
-                            // The explanation is itself a body, and under a full
-                            // process budget respond() takes nothing and says so.
-                            // Ignoring that left the stream unanswered until the
-                            // connection timed out -- a client that sent bad bytes
-                            // under load simply hung. The status still has to
-                            // arrive; only the sentence is optional.
-                            h2.respond(stream.getId(), refused.status, "text/plain",
-                                    new ArrayList(), null);
+                    if (targetHasFragment(stream.getPath())) {
+                        // The same rule the HTTP/1 request line takes, beside it for
+                        // the same reason the UTF-8 one is: the handler cannot tell
+                        // which protocol carried the request, so a target refused on
+                        // one and served on the other is one server with two answers.
+                        if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
+                                asciiBytes("the request target carries a fragment"))) {
+                            h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
                         }
                         requestsServed.incrementAndGet();
+                        if (h2Spool != null) {
+                            h2Spool.close();
+                        }
                         continue;
                     }
-                    h2Text = (String) content[0];
-                    h2Binary = (byte[]) content[1];
-                }
-                if (!targetDecodesToUtf8(stream.getPath())) {
-                    // The same rule the HTTP/1 request line takes, because the
-                    // handler cannot tell which protocol carried it. Fixing this in
-                    // the parser alone left "?name=%C3%28" refused over HTTP/1 and
-                    // served over h2 -- one server, two answers, which is the shape
-                    // of defect this whole file keeps closing. The control-byte
-                    // rule rides in the same call on both, which is why this says
-                    // what the HTTP/1 side says.
-                    if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
-                            asciiBytes("the request target holds a control character "
-                                    + "or is not valid UTF-8"))) {
-                        h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
+                    if (!isKnownMethod(stream.getMethod())) {
+                        // 501 before the handler, for the same reason the HTTP/1
+                        // request line answers 501: the path may well exist, the verb
+                        // is what is unknown. Without this the two protocols
+                        // DISAGREED on the same server -- "BREW", or a lowercase
+                        // "get", was refused over HTTP/1 and handed to application
+                        // code over h2, where a generated router turns it into a 404
+                        // and a hand-written handler may treat anything that is not a
+                        // GET as a write.
+                        if (!h2.respond(stream.getId(), 501, "text/plain", new ArrayList(),
+                                asciiBytes("unsupported method"))) {
+                            h2.respond(stream.getId(), 501, "text/plain", new ArrayList(), null);
+                        }
+                        requestsServed.incrementAndGet();
+                        if (h2Spool != null) {
+                            h2Spool.close();
+                        }
+                        continue;
                     }
-                    requestsServed.incrementAndGet();
+                    Request request = new Request(stream.getMethod(), stream.getPath(),
+                            "HTTP/2", headers, h2Text, h2Binary);
                     if (h2Spool != null) {
-                        h2Spool.close();
+                        request.setBody(h2Spool);
                     }
-                    continue;
+                    request.peerFd = fd;
+                    request.overTls = tls != null;
+                    request.tlsSession = session;
+                    request.forwarded = forwardedHeaders;
+                    batch.add(new H2Exchange(stream, request, fd));
                 }
-                if (targetHasFragment(stream.getPath())) {
-                    // The same rule the HTTP/1 request line takes, beside it for
-                    // the same reason the UTF-8 one is: the handler cannot tell
-                    // which protocol carried the request, so a target refused on
-                    // one and served on the other is one server with two answers.
-                    if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
-                            asciiBytes("the request target carries a fragment"))) {
-                        h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
-                    }
-                    requestsServed.incrementAndGet();
-                    if (h2Spool != null) {
-                        h2Spool.close();
-                    }
-                    continue;
+                if (batch.isEmpty()) {
+                    break;
                 }
-                if (!isKnownMethod(stream.getMethod())) {
-                    // 501 before the handler, for the same reason the HTTP/1
-                    // request line answers 501: the path may well exist, the verb
-                    // is what is unknown. Without this the two protocols
-                    // DISAGREED on the same server -- "BREW", or a lowercase
-                    // "get", was refused over HTTP/1 and handed to application
-                    // code over h2, where a generated router turns it into a 404
-                    // and a hand-written handler may treat anything that is not a
-                    // GET as a write.
-                    if (!h2.respond(stream.getId(), 501, "text/plain", new ArrayList(),
-                            asciiBytes("unsupported method"))) {
-                        h2.respond(stream.getId(), 501, "text/plain", new ArrayList(), null);
-                    }
-                    requestsServed.incrementAndGet();
-                    if (h2Spool != null) {
-                        h2Spool.close();
-                    }
-                    continue;
-                }
-                Request request = new Request(stream.getMethod(), stream.getPath(),
-                        "HTTP/2", headers, h2Text, h2Binary);
-                if (h2Spool != null) {
-                    request.setBody(h2Spool);
-                }
-                request.peerFd = fd;
-                request.overTls = tls != null;
-                request.tlsSession = session;
-                request.forwarded = forwardedHeaders;
-                Response response;
-                inFlightRequests.incrementAndGet();
-                SERVING_FD.set(Integer.valueOf(fd));
-                SERVING_H2.set(Boolean.TRUE);
-                // The HTTP/1 path's span, for the same reasons. It stops being this
-                // thread's current span in the finally that closes this stream's
-                // request, and ENDS when its stream closes (see http2Spans).
-                // server.address is set here as for HTTP/1: :authority was copied
-                // into these headers as "host" above, which is what startServer reads.
-                Span span = Tracing.startServer(request, tls != null, serverTracer);
-                Throwable handlerError = null;
-                // -1 until the response has been SUBMITTED to the session, as on the
-                // HTTP/1 path: a respond() that throws is a response the peer never
-                // got, and must not be reported as the status the handler chose.
-                int submittedStatus = -1;
-                // The status the peer is actually sent when the session refuses the
-                // handler's response and a 503 goes in its place; -1 when it did not.
-                int fallbackStatus = -1;
-                // Whether the span has been handed to tracedStreams, which then
-                // owns ending it.
-                boolean spanRegistered = false;
-                try {
-                    // A handler that threw past its MDC.remove left its context on
-                    // this thread; the next request must not log under it.
-                    com.codename1.backend.log.MDC.clear();
-                    response = handler.handle(request);
-                    if (response == null) {
-                        response = fallback(request, 404, "not found");
-                    }
-                } catch (ResponseStatusException chosen) {
-                    // The handler chose this answer. Below 500 it is not a
-                    // failure of the handler: nothing is logged and the span
-                    // is not marked as an error.
-                    if (chosen.getStatus() >= 500) {
-                        handlerFailed(chosen);
-                        handlerError = chosen;
-                    }
-                    response = fallback(request, chosen.getStatus(), chosen.getReason());
-                } catch (Throwable err) {
-                    rethrowIfFatal(err);
-                    handlerFailed(err);
-                    handlerError = err;
-                    response = fallback(request, 500, "internal error");
-                }
-                // Rendered now for the same reason as on HTTP/1: a deferred JSON
-                // body runs the application's code, and a throw there is a 500.
-                if (response.hasDeferredJson) {
+                runHttp2Exchanges(batch);
+                for (int next = 0 ; next < batch.size() ; next++) {
+                    H2Exchange exchange = (H2Exchange) batch.get(next);
+                    stream = exchange.stream;
+                    Request request = exchange.request;
+                    Response response = exchange.response;
+                    Span span = exchange.span;
+                    Throwable handlerError = exchange.handlerError;
+                    // -1 until the response has been SUBMITTED to the session, as on the
+                    // HTTP/1 path: a respond() that throws is a response the peer never
+                    // got, and must not be reported as the status the handler chose.
+                    int submittedStatus = -1;
+                    // The status the peer is actually sent when the session refuses the
+                    // handler's response and a 503 goes in its place; -1 when it did not.
+                    int fallbackStatus = -1;
+                    // Whether the span has been handed to tracedStreams, which then
+                    // owns ending it.
+                    boolean spanRegistered = false;
                     try {
-                        response.serializeDeferredJson();
-                    } catch (Throwable err) {
-                        rethrowIfFatal(err);
-                        handlerFailed(err);
-                        handlerError = err;
-                        response = fallback(request, 500, "internal error");
-                    }
-                }
-                try {
-                    boolean headOnly = "HEAD".equals(stream.getMethod());
-                    List extra = new ArrayList();
-                    // RFC 9110 6.6.1: an origin server with a clock MUST send Date, and
-                    // the HTTP/1 writer does. This path sent only the content type and
-                    // whatever the handler added -- and a handler cannot make up for it,
-                    // because "date" is refused as server-owned. Caches were left without
-                    // the timestamp they compute freshness and age from.
-                    // ONE entry, and a complete line: Http2.headerLines() treats every
-                    // element as "name: value" and the native parser drops anything
-                    // without a colon. Added as two elements this produced two lines it
-                    // ignored, so the header was still absent and nothing failed -- no
-                    // test asserted it, which is why the first attempt looked right.
-                    extra.add("date: " + currentHttpDate());
-                    if (response.extraHeaders != null) {
-                        java.util.Iterator it = response.extraHeaders.keySet().iterator();
-                        while (it.hasNext()) {
-                            Object key = it.next();
-                            // A List is several fields of one name -- Set-Cookie is the
-                            // header that needs it, since a cookie cannot share a line.
-                            Object raw = response.extraHeaders.get(key);
-                            List several = raw instanceof List ? (List) raw : null;
-                            int count = several == null ? 1 : several.size();
-                            for (int each = 0 ; each < count ; each++) {
-                                Object value = several == null ? raw : several.get(each);
-                                if (key != null && value != null) {
-                                    String name = String.valueOf(key);
-                                    String text = String.valueOf(value);
-                                    // The native side splits this block on '\n', so a newline
-                                    // here is another field exactly as it is over HTTP/1.1.
-                                    if (isServerOwnedHeader(name)) {
-                                        System.err.println("dropped a response header the "
-                                                + "server owns: " + sanitizeForLog(name));
-                                    } else if (isHeaderName(name) && isHeaderSafe(text)) {
-                                        extra.add(name + ": " + text);
-                                    } else {
-                                        System.err.println("dropped a response header whose name "
-                                                + "is not a token or whose value carries a control "
-                                                + "character: " + sanitizeForLog(name));
+                        boolean headOnly = "HEAD".equals(stream.getMethod());
+                        List extra = new ArrayList();
+                        // RFC 9110 6.6.1: an origin server with a clock MUST send Date, and
+                        // the HTTP/1 writer does. This path sent only the content type and
+                        // whatever the handler added -- and a handler cannot make up for it,
+                        // because "date" is refused as server-owned. Caches were left without
+                        // the timestamp they compute freshness and age from.
+                        // ONE entry, and a complete line: Http2.headerLines() treats every
+                        // element as "name: value" and the native parser drops anything
+                        // without a colon. Added as two elements this produced two lines it
+                        // ignored, so the header was still absent and nothing failed -- no
+                        // test asserted it, which is why the first attempt looked right.
+                        extra.add("date: " + currentHttpDate());
+                        if (response.extraHeaders != null) {
+                            java.util.Iterator it = response.extraHeaders.keySet().iterator();
+                            while (it.hasNext()) {
+                                Object key = it.next();
+                                // A List is several fields of one name -- Set-Cookie is the
+                                // header that needs it, since a cookie cannot share a line.
+                                Object raw = response.extraHeaders.get(key);
+                                List several = raw instanceof List ? (List) raw : null;
+                                int count = several == null ? 1 : several.size();
+                                for (int each = 0 ; each < count ; each++) {
+                                    Object value = several == null ? raw : several.get(each);
+                                    if (key != null && value != null) {
+                                        String name = String.valueOf(key);
+                                        String text = String.valueOf(value);
+                                        // The native side splits this block on '\n', so a newline
+                                        // here is another field exactly as it is over HTTP/1.1.
+                                        if (isServerOwnedHeader(name)) {
+                                            System.err.println("dropped a response header the "
+                                                    + "server owns: " + sanitizeForLog(name));
+                                        } else if (isHeaderName(name) && isHeaderSafe(text)) {
+                                            extra.add(name + ": " + text);
+                                        } else {
+                                            System.err.println("dropped a response header whose name "
+                                                    + "is not a token or whose value carries a control "
+                                                    + "character: " + sanitizeForLog(name));
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    String contentType = safeContentType(response.contentType);
-                    // The same rule as HTTP/1: a 204, 304 or 1xx carries no body, so
-                    // a DATA frame must not follow the headers here either.
-                    boolean noBody = headOnly || statusForbidsBody(response.status);
-                    boolean streamAnswered = false;
-                    if (!virtualThreads && response.bodyWriter != null && !noBody) {
-                        // Pool mode: spooled, then answered as a body or file the
-                        // session sends as the peer's window allows -- never a
-                        // worker waiting on WINDOW_UPDATE (see StreamSink).
-                        // A per-exchange copy: run() turns the writer into a body
-                        // or file IN the Response it is given, and the one a
-                        // handler returns may be shared by every request (see
-                        // withHeaders) -- the next request would get these bytes.
-                        response = response.withHeaders(response.extraHeaders);
-                        final Http2 session2 = h2;
-                        final int streamId2 = stream.getId();
-                        final Response owned2 = response;
-                        final String type2 = contentType;
-                        final List extra2 = extra;
-                        StreamSink sink = new StreamSink() {
-                            @Override
-                            OutputStream takeover() throws IOException {
-                                if (!session2.respondStream(streamId2, owned2.status, type2, extra2)) {
-                                    throw new IOException("stream refused");
+                        String contentType = safeContentType(response.contentType);
+                        // The same rule as HTTP/1: a 204, 304 or 1xx carries no body, so
+                        // a DATA frame must not follow the headers here either.
+                        boolean noBody = headOnly || statusForbidsBody(response.status);
+                        boolean streamAnswered = false;
+                        if (!virtualThreads && response.bodyWriter != null && !noBody) {
+                            // Pool mode: spooled, then answered as a body or file the
+                            // session sends as the peer's window allows -- never a
+                            // worker waiting on WINDOW_UPDATE (see StreamSink).
+                            // A per-exchange copy: run() turns the writer into a body
+                            // or file IN the Response it is given, and the one a
+                            // handler returns may be shared by every request (see
+                            // withHeaders) -- the next request would get these bytes.
+                            response = response.withHeaders(response.extraHeaders);
+                            final Http2 session2 = h2;
+                            final int streamId2 = stream.getId();
+                            final Response owned2 = response;
+                            final String type2 = contentType;
+                            final List extra2 = extra;
+                            StreamSink sink = new StreamSink() {
+                                @Override
+                                OutputStream takeover() throws IOException {
+                                    if (!session2.respondStream(streamId2, owned2.status, type2, extra2)) {
+                                        throw new IOException("stream refused");
+                                    }
+                                    flushHttp2Turn(fd, session, session2);
+                                    return new ResponseOutput(fd, session, false, session2, streamId2);
                                 }
-                                flushHttp2Turn(fd, session, session2);
-                                return new ResponseOutput(fd, session, false, session2, streamId2);
-                            }
-                        };
-                        try {
-                            streamAnswered = !sink.run(response);
-                        } catch (StreamCancelledException cancelled) {
-                            handlerError = cancelled;
-                            streamAnswered = true;
-                        } catch (IOException error) {
-                            handlerError = error;
-                            h2.resetStream(stream.getId());
-                            streamAnswered = true;
-                        } catch (RuntimeException error) {
-                            handlerError = error;
-                            h2.resetStream(stream.getId());
-                            streamAnswered = true;
-                        } finally {
-                            sink.close();
-                        }
-                    }
-                    if (streamAnswered) { // NOPMD EmptyControlStatement: ends the chain below
-                        // answered (or reset) above
-                    } else if (response.bodyWriter != null && !noBody) {
-                        if (!h2.respondStream(stream.getId(), response.status, contentType, extra)) {
-                            response.discard();
-                            h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(), null);
-                            fallbackStatus = 503;
-                        } else {
-                            flushHttp2Turn(fd, session, h2);
-                            ResponseOutput output = new ResponseOutput(fd, session, false, h2, stream.getId()); //NOPMD CloseResource - complete flushes on success; failure must abort and the connection owns the socket.
+                            };
                             try {
-                                response.bodyWriter.writeTo(output);
-                                output.complete();
+                                streamAnswered = !sink.run(response);
                             } catch (StreamCancelledException cancelled) {
-                                // RST_STREAM cancels this producer, not other streams on the connection.
                                 handlerError = cancelled;
+                                streamAnswered = true;
                             } catch (IOException error) {
                                 handlerError = error;
                                 h2.resetStream(stream.getId());
+                                streamAnswered = true;
                             } catch (RuntimeException error) {
                                 handlerError = error;
                                 h2.resetStream(stream.getId());
+                                streamAnswered = true;
+                            } finally {
+                                sink.close();
                             }
                         }
-                    } else if (response.fileFd >= 0 && !noBody
-                            && Http2.pendingBodyFiles() >= MAX_OPEN_H2_FILES) {
-                        // BEFORE submitting, not after. The turn check below stops
-                        // this session, but every other session wakes on a control
-                        // frame and submits one more first, so the cap was really
-                        // "the cap plus one per connection" -- and a peer holding its
-                        // window shut can keep waking them. Descriptors are a process
-                        // resource and running out stops the server accepting sockets
-                        // at all, which is a failure for every client rather than the
-                        // one that caused it.
-                        //
-                        // Answered rather than deferred: the handler has ALREADY
-                        // opened the descriptor, so holding the response holds the
-                        // very thing being rationed. Closing it and saying so is the
-                        // honest answer, and 503 is what it is.
-                        StaticFiles.closeFile(response.fileFd);
-                        // Even this small explanation is a body, and a body is what
-                        // the ceiling refuses. If there is no room for it, the status
-                        // alone still has to reach the client -- dropping the whole
-                        // response would leave the stream hanging.
-                        if (!h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(),
-                                asciiBytes("too many files in flight"))) {
-                            h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(), null);
-                        }
-                        fallbackStatus = 503;
-                    } else if (response.fileFd >= 0 && !noBody) {
-                        // Streamed frame by frame out of the descriptor. Reading the file
-                        // in first cost its whole size in the heap plus the same again in
-                        // the native copy, so a large enough public file turned one request
-                        // into an OutOfMemoryError -- which the catch above does not catch,
-                        // because it is an Error. The descriptor belongs to the session
-                        // from here, so nothing on this side closes it.
-                        if (h2.respondFile(stream.getId(), response.status, contentType,
-                                extra, response.fileFd, response.fileOffset, response.fileLength)) {
-                            // The session owns it from here and frees it natively.
-                            StaticFiles.handOverFile(response.fileFd);
-                        } else {
-                            // Refused by the descriptor ceiling, which means the
-                            // session took NOTHING -- the fd is still ours to close.
-                            // The Java-side check above is now an early-out rather
-                            // than the enforcement; this is the enforcement, and it
-                            // happens in the same step that takes the descriptor.
-                            StaticFiles.closeFile(response.fileFd);
-                            h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(), null);
-                            fallbackStatus = 503;
-                        }
-                    } else {
-                        // A HEAD describes the representation it is not sending, and
-                        // that is the whole point of asking: over HTTP/1 this server
-                        // reports the real length, so over HTTP/2 it has to as well,
-                        // or the same static file answers a size on one protocol and
-                        // nothing on the other from one handler. Only for a HEAD --
-                        // a bodiless STATUS has no representation to describe, which
-                        // is the distinction the HTTP/1 writer already makes.
-                        // ... and only where the status permits a length at all. A
-                        // HEAD of a 204 must not carry one, which statusForbidsLength
-                        // already knows and the HTTP/1 writer already honours -- so
-                        // adding it here unconditionally made the SAME response valid
-                        // over one protocol and invalid over the other, which is the
-                        // exact divergence this fix existed to remove.
-                        // The descriptor is NOT closed here, and a review that says
-                        // it leaks is reading one branch short: responseBodyFor()
-                        // below closes it in a finally, which is the entire reason it
-                        // is called on a path that wants no body. Closing it here as
-                        // well was measured at exactly one extra close per request --
-                        // openStaticFiles ran to -10 over ten HEADs -- and a double
-                        // close is worse than the leak it was meant to fix, because
-                        // the number is reusable the instant the first close returns
-                        // and the second one then lands on whatever took it.
-                        if (headOnly && response.bodyWriter == null && !statusForbidsLength(response.status)) {
-                            long described;
-                            if (response.describedLength >= 0) {
-                                described = response.describedLength;
-                            } else if (response.fileFd >= 0) {
-                                described = response.fileLength;
-                            } else if (response.hasDeferredJson) {
-                                // respondJson leaves the value UNSERIALISED so the
-                                // HTTP/1 writer can render it straight into the
-                                // connection's buffer, which means response.body is
-                                // empty and measuring it reports zero for a
-                                // representation that is not. Rendering it is the only
-                                // way to know the length, and describing the
-                                // representation is the entire purpose of a HEAD.
-                                described = responseBodyFor(response, false).length;
+                        if (streamAnswered) { // NOPMD EmptyControlStatement: ends the chain below
+                            // answered (or reset) above
+                        } else if (response.bodyWriter != null && !noBody) {
+                            if (!h2.respondStream(stream.getId(), response.status, contentType, extra)) {
+                                response.discard();
+                                h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(), null);
+                                fallbackStatus = 503;
                             } else {
-                                described = response.body == null ? 0 : response.body.length;
+                                flushHttp2Turn(fd, session, h2);
+                                ResponseOutput output = new ResponseOutput(fd, session, false, h2, stream.getId()); //NOPMD CloseResource - complete flushes on success; failure must abort and the connection owns the socket.
+                                try {
+                                    response.bodyWriter.writeTo(output);
+                                    output.complete();
+                                } catch (StreamCancelledException cancelled) {
+                                    // RST_STREAM cancels this producer, not other streams on the connection.
+                                    handlerError = cancelled;
+                                } catch (IOException error) {
+                                    handlerError = error;
+                                    h2.resetStream(stream.getId());
+                                } catch (RuntimeException error) {
+                                    handlerError = error;
+                                    h2.resetStream(stream.getId());
+                                }
                             }
-                            extra.add("content-length: " + described);
-                        }
-                        // After the length above, which reads whether there was a
-                        // writer: a bodiless answer never runs it, so it is closed.
-                        // Only the writer -- responseBodyFor closes a file itself.
-                        response.releaseWriter();
-                        byte[] h2Body = responseBodyFor(response, noBody);
-                        int bodyBytes = h2Body == null ? 0 : h2Body.length;
-                        // The RESERVATION is the check. Testing the counter here and
-                        // allocating inside respond() is two steps with a gap: two
-                        // sessions being processed at once both read the total below
-                        // the ceiling and then both allocate, so the real peak was the
-                        // limit plus a body for every concurrent responder. respond()
-                        // reserves and allocates in the same step natively, and
-                        // answers false having taken nothing when the body would
-                        // cross the ceiling.
-                        if (!h2.respond(stream.getId(), response.status, contentType, extra,
-                                h2Body)) {
-                            // Bodiless, because the reason for refusing is that there
-                            // is no room for bodies. An explanatory body here is the
-                            // one allocation that must not be attempted.
-                            h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(), null);
+                        } else if (response.fileFd >= 0 && !noBody
+                                && Http2.pendingBodyFiles() >= MAX_OPEN_H2_FILES) {
+                            // BEFORE submitting, not after. The turn check below stops
+                            // this session, but every other session wakes on a control
+                            // frame and submits one more first, so the cap was really
+                            // "the cap plus one per connection" -- and a peer holding its
+                            // window shut can keep waking them. Descriptors are a process
+                            // resource and running out stops the server accepting sockets
+                            // at all, which is a failure for every client rather than the
+                            // one that caused it.
+                            //
+                            // Answered rather than deferred: the handler has ALREADY
+                            // opened the descriptor, so holding the response holds the
+                            // very thing being rationed. Closing it and saying so is the
+                            // honest answer, and 503 is what it is.
+                            StaticFiles.closeFile(response.fileFd);
+                            // Even this small explanation is a body, and a body is what
+                            // the ceiling refuses. If there is no room for it, the status
+                            // alone still has to reach the client -- dropping the whole
+                            // response would leave the stream hanging.
+                            if (!h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(),
+                                    asciiBytes("too many files in flight"))) {
+                                h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(), null);
+                            }
                             fallbackStatus = 503;
+                        } else if (response.fileFd >= 0 && !noBody) {
+                            // Streamed frame by frame out of the descriptor. Reading the file
+                            // in first cost its whole size in the heap plus the same again in
+                            // the native copy, so a large enough public file turned one request
+                            // into an OutOfMemoryError -- which the catch above does not catch,
+                            // because it is an Error. The descriptor belongs to the session
+                            // from here, so nothing on this side closes it.
+                            if (h2.respondFile(stream.getId(), response.status, contentType,
+                                    extra, response.fileFd, response.fileOffset, response.fileLength)) {
+                                // The session owns it from here and frees it natively.
+                                StaticFiles.handOverFile(response.fileFd);
+                            } else {
+                                // Refused by the descriptor ceiling, which means the
+                                // session took NOTHING -- the fd is still ours to close.
+                                // The Java-side check above is now an early-out rather
+                                // than the enforcement; this is the enforcement, and it
+                                // happens in the same step that takes the descriptor.
+                                StaticFiles.closeFile(response.fileFd);
+                                h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(), null);
+                                fallbackStatus = 503;
+                            }
                         } else {
-                            queuedBodyBytes += bodyBytes;
+                            // A HEAD describes the representation it is not sending, and
+                            // that is the whole point of asking: over HTTP/1 this server
+                            // reports the real length, so over HTTP/2 it has to as well,
+                            // or the same static file answers a size on one protocol and
+                            // nothing on the other from one handler. Only for a HEAD --
+                            // a bodiless STATUS has no representation to describe, which
+                            // is the distinction the HTTP/1 writer already makes.
+                            // ... and only where the status permits a length at all. A
+                            // HEAD of a 204 must not carry one, which statusForbidsLength
+                            // already knows and the HTTP/1 writer already honours -- so
+                            // adding it here unconditionally made the SAME response valid
+                            // over one protocol and invalid over the other, which is the
+                            // exact divergence this fix existed to remove.
+                            // The descriptor is NOT closed here, and a review that says
+                            // it leaks is reading one branch short: responseBodyFor()
+                            // below closes it in a finally, which is the entire reason it
+                            // is called on a path that wants no body. Closing it here as
+                            // well was measured at exactly one extra close per request --
+                            // openStaticFiles ran to -10 over ten HEADs -- and a double
+                            // close is worse than the leak it was meant to fix, because
+                            // the number is reusable the instant the first close returns
+                            // and the second one then lands on whatever took it.
+                            if (headOnly && response.bodyWriter == null && !statusForbidsLength(response.status)) {
+                                long described;
+                                if (response.describedLength >= 0) {
+                                    described = response.describedLength;
+                                } else if (response.fileFd >= 0) {
+                                    described = response.fileLength;
+                                } else if (response.hasDeferredJson) {
+                                    // respondJson leaves the value UNSERIALISED so the
+                                    // HTTP/1 writer can render it straight into the
+                                    // connection's buffer, which means response.body is
+                                    // empty and measuring it reports zero for a
+                                    // representation that is not. Rendering it is the only
+                                    // way to know the length, and describing the
+                                    // representation is the entire purpose of a HEAD.
+                                    described = responseBodyFor(response, false).length;
+                                } else {
+                                    described = response.body == null ? 0 : response.body.length;
+                                }
+                                extra.add("content-length: " + described);
+                            }
+                            // After the length above, which reads whether there was a
+                            // writer: a bodiless answer never runs it, so it is closed.
+                            // Only the writer -- responseBodyFor closes a file itself.
+                            response.releaseWriter();
+                            byte[] h2Body = responseBodyFor(response, noBody);
+                            int bodyBytes = h2Body == null ? 0 : h2Body.length;
+                            // The RESERVATION is the check. Testing the counter here and
+                            // allocating inside respond() is two steps with a gap: two
+                            // sessions being processed at once both read the total below
+                            // the ceiling and then both allocate, so the real peak was the
+                            // limit plus a body for every concurrent responder. respond()
+                            // reserves and allocates in the same step natively, and
+                            // answers false having taken nothing when the body would
+                            // cross the ceiling.
+                            if (!h2.respond(stream.getId(), response.status, contentType, extra,
+                                    h2Body)) {
+                                // Bodiless, because the reason for refusing is that there
+                                // is no room for bodies. An explanatory body here is the
+                                // one allocation that must not be attempted.
+                                h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(), null);
+                                fallbackStatus = 503;
+                            } else {
+                                queuedBodyBytes += bodyBytes;
+                            }
                         }
-                    }
-                    // What the peer received: the 503 that replaced a refused response
-                    // is what the client saw, and the span must say so -- recording the
-                    // handler's 200 hid exactly the overload a trace is read to find.
-                    submittedStatus = fallbackStatus > 0 ? fallbackStatus : response.status;
-                    requestsServed.incrementAndGet();
-                    if (span != null) {
-                        // Registered NOW, before the flush just below can run: that
-                        // flush may close this very stream, and settling consumes its
-                        // one close notification. Registered after it -- in the finally
-                        // -- the span missed that notification and stayed open until
-                        // the whole connection went.
-                        Tracing.leave(span);
-                        tracedStreams(fd).put(Integer.valueOf(stream.getId()),
-                                new Object[] {span, Integer.valueOf(submittedStatus), handlerError});
-                        spanRegistered = true;
-                    }
-                    if (queuedBodyBytes > MAX_QUEUED_H2_BODY_BYTES
-                            || Http2.pendingBodyFiles() > MAX_OPEN_H2_FILES
-                            || Http2.pendingBodyBytesAll() > MAX_OPEN_H2_BODY_BYTES) {
-                        flushHttp2Turn(fd, session, h2);
-                        settleHttp2Spans(fd, h2);
-                        // What the flush could NOT write, not zero. nghttp2 pulls
-                        // from a submitted body only as the peer's flow-control
-                        // window allows, so a client that simply stops sending
-                        // WINDOW_UPDATE makes every flush a no-op while the bodies
-                        // stay retained. Zeroing a turn-local counter against that
-                        // bounds nothing: the advertised stream concurrency times a
-                        // large endpoint is hundreds of megabytes of native buffers
-                        // held for a client that is reading none of it.
-                        queuedBodyBytes = h2.pendingBodyBytes();
+                        // What the peer received: the 503 that replaced a refused response
+                        // is what the client saw, and the span must say so -- recording the
+                        // handler's 200 hid exactly the overload a trace is read to find.
+                        submittedStatus = fallbackStatus > 0 ? fallbackStatus : response.status;
+                        requestsServed.incrementAndGet();
+                        if (span != null) {
+                            // Registered NOW, before the flush just below can run: that
+                            // flush may close this very stream, and settling consumes its
+                            // one close notification. Registered after it -- in the finally
+                            // -- the span missed that notification and stayed open until
+                            // the whole connection went.
+                            Tracing.leave(span);
+                            tracedStreams(fd).put(Integer.valueOf(stream.getId()),
+                                    new Object[] {span, Integer.valueOf(submittedStatus), handlerError});
+                            spanRegistered = true;
+                        }
                         if (queuedBodyBytes > MAX_QUEUED_H2_BODY_BYTES
                                 || Http2.pendingBodyFiles() > MAX_OPEN_H2_FILES
                                 || Http2.pendingBodyBytesAll() > MAX_OPEN_H2_BODY_BYTES) {
-                            // Still over after a real attempt to write, so the peer
-                            // is not draining. Leave the rest of the ready requests
-                            // where they are -- their inbound bodies are already
-                            // capped by the session limit -- and end the turn. The
-                            // WINDOW_UPDATE that unblocks this connection wakes it
-                            // again, and a peer that sends nothing at all is closed
-                            // by the idle deadline rather than held forever.
-                            break;
+                            flushHttp2Turn(fd, session, h2);
+                            settleHttp2Spans(fd, h2);
+                            // What the flush could NOT write, not zero. nghttp2 pulls
+                            // from a submitted body only as the peer's flow-control
+                            // window allows, so a client that simply stops sending
+                            // WINDOW_UPDATE makes every flush a no-op while the bodies
+                            // stay retained. Zeroing a turn-local counter against that
+                            // bounds nothing: the advertised stream concurrency times a
+                            // large endpoint is hundreds of megabytes of native buffers
+                            // held for a client that is reading none of it.
+                            queuedBodyBytes = h2.pendingBodyBytes();
+                            if (queuedBodyBytes > MAX_QUEUED_H2_BODY_BYTES
+                                    || Http2.pendingBodyFiles() > MAX_OPEN_H2_FILES
+                                    || Http2.pendingBodyBytesAll() > MAX_OPEN_H2_BODY_BYTES) {
+                                // Still over after a real attempt to write, so the peer
+                                // is not draining. Leave the rest of the ready requests
+                                // where they are -- their inbound bodies are already
+                                // capped by the session limit -- and end the turn. The
+                                // WINDOW_UPDATE that unblocks this connection wakes it
+                                // again, and a peer that sends nothing at all is closed
+                                // by the idle deadline rather than held forever.
+                                // Every handler of this batch has already run, so the rest of it is
+                                // still submitted (a refused body becomes a bodiless 503); only the
+                                // streams not yet taken wait for the next turn.
+                                overBudget = true;
+                            }
                         }
-                    }
-                } finally {
-                    // Held until the response has been SUBMITTED, not merely produced.
-                    // Releasing it after the handler let stop() see no work in flight
-                    // while this thread was still about to call into nghttp2 -- so the
-                    // deadline sweep could close the descriptor and free the session
-                    // underneath it, which truncates the response at best.
-                    request.release();
-                    inFlightRequests.decrementAndGet();
-                    SERVING_FD.set(null);
-                    SERVING_H2.set(null);
-                    if (span != null && !spanRegistered) {
-                        // Submitting threw before the span was registered above. Not
-                        // current any more, so the next stream's span is not its
-                        // child.
-                        Tracing.leave(span);
-                        if (submittedStatus < 0) {
-                            // Nothing was submitted, so no stream close will ever
-                            // report on it: it failed here.
-                            Tracing.endServer(span, -1, handlerError);
-                        } else {
-                            tracedStreams(fd).put(Integer.valueOf(stream.getId()),
-                                    new Object[] {span, Integer.valueOf(submittedStatus),
-                                            handlerError});
+                    } finally {
+                        // Held until the response has been SUBMITTED, not merely produced.
+                        // Releasing it after the handler let stop() see no work in flight
+                        // while this thread was still about to call into nghttp2 -- so the
+                        // deadline sweep could close the descriptor and free the session
+                        // underneath it, which truncates the response at best.
+                        request.release();
+                        inFlightRequests.decrementAndGet();
+                        SERVING_FD.set(null);
+                        SERVING_H2.set(null);
+                        if (span != null && !spanRegistered) {
+                            // Submitting threw before the span was registered above. Not
+                            // current any more, so the next stream's span is not its
+                            // child.
+                            Tracing.leave(span);
+                            if (submittedStatus < 0) {
+                                // Nothing was submitted, so no stream close will ever
+                                // report on it: it failed here.
+                                Tracing.endServer(span, -1, handlerError);
+                            } else {
+                                tracedStreams(fd).put(Integer.valueOf(stream.getId()),
+                                        new Object[] {span, Integer.valueOf(submittedStatus),
+                                                handlerError});
+                            }
                         }
                     }
                 }
