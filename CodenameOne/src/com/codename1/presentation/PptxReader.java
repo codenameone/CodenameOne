@@ -637,6 +637,12 @@ final class PptxReader {
             }
             if ("AlternateContent".equals(s.name)) {
                 PptxNode pick = s.child("Fallback");
+                PptxNode ch = s.child("Choice");
+                if (ch != null && PptxChart.CX_NS.equals(ch.path("graphicFrame", "graphic", "graphicData") == null
+                        ? null : ch.path("graphicFrame", "graphic", "graphicData").attr("uri"))) {
+                    // a chartex chart (a histogram): its fallback is only a picture or columns
+                    pick = ch;
+                }
                 if (pick == null) {
                     pick = s.child("Choice");
                 }
@@ -1378,6 +1384,10 @@ final class PptxReader {
             if (cp == null) {
                 warn("A chart whose data is missing was left out");
                 return null;
+            }
+            if (PptxChart.CX_NS.equals(data.attr("uri"))) {
+                return PptxChartReader.histogram(cp.root, id(cNvPr, c), name(cNvPr), at[0], at[1],
+                        at[2], at[3], this);
             }
             return PptxChartReader.chart(cp.root, id(cNvPr, c), name(cNvPr), at[0], at[1], at[2],
                     at[3], this);

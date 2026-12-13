@@ -1759,7 +1759,11 @@ final class PptxWriter {
 
     private void frameStart(XmlOut x, SlideElement e, String kind, String uri)
             throws IOException {
-        int id = register(e, false);
+        frameStart(x, e, kind, uri, register(e, false));
+    }
+
+    private void frameStart(XmlOut x, SlideElement e, String kind, String uri, int id)
+            throws IOException {
         x.raw("<p:graphicFrame><p:nvGraphicFramePr>");
         nv(x, id, e, kind);
         x.raw("<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr>"
@@ -1772,9 +1776,32 @@ final class PptxWriter {
         charts++;
         String name = "charts/chart" + charts + ".xml";
         String r = rels.add(rel("chart"), "../" + name, false);
-        frameStart(x, c, "Chart", "http://schemas.openxmlformats.org/drawingml/2006/chart");
-        x.raw("<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"")
+        String c1 = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+        if (ChartElement.HISTOGRAM.equals(c.kind)) {
+            // PowerPoint draws a histogram from a chartex part; anything older takes the
+            // c:chart columns of the fallback, which carries the same samples
+            String exName = "charts/chartEx" + charts + ".xml";
+            String rx = rels.add(PptxChart.CHARTEX_REL, "../" + exName, false);
+            int id = register(c, false);
+            x.raw("<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/"
+                    + "markup-compatibility/2006\"><mc:Choice xmlns:cx1=\"").raw(PptxChart.CX1_NS)
+                    .raw("\" Requires=\"cx1\">");
+            frameStart(x, c, "Chart", PptxChart.CX_NS, id);
+            x.raw("<cx:chart xmlns:cx=\"").raw(PptxChart.CX_NS).raw("\"").attr("r:id", rx)
+                    .raw("/></a:graphicData></a:graphic></p:graphicFrame></mc:Choice><mc:Fallback>");
+            frameStart(x, c, "Chart", c1, id);
+            x.raw("<c:chart xmlns:c=\"").raw(c1).raw("\"").attr("r:id", r)
+                    .raw("/></a:graphicData></a:graphic></p:graphicFrame></mc:Fallback>"
+                    + "</mc:AlternateContent>");
+            ByteArrayOutputStream bx = new ByteArrayOutputStream();
+            XmlOut xx = new XmlOut(bx);
+            PptxChart.writeHistogram(xx, c);
+            part("ppt/" + exName, PptxChart.CHARTEX_TYPE, bx, xx);
+        } else {
+            frameStart(x, c, "Chart", c1);
+            x.raw("<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"")
                 .attr("r:id", r).raw("/></a:graphicData></a:graphic></p:graphicFrame>");
+        }
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         XmlOut cx = new XmlOut(b);
         PptxChart.write(cx, c);

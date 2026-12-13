@@ -39,6 +39,71 @@ final class PptxChartReader {
     private PptxChartReader() {
     }
 
+    /// A histogram from a chartex part's root (`cx:chartSpace`): each `cx:series` takes the
+    /// literal samples of the `cx:data` its `cx:dataId` names. A series that is not binned,
+    /// or data held only as a formula, leaves the chart out with a warning.
+    static ChartElement histogram(PptxNode space, String id, String name, float x, float y,
+            float w, float h, PptxReader r) {
+        PptxNode chart = space.child("chart");
+        PptxNode region = chart == null ? null : chart.path("plotArea", "plotAreaRegion");
+        PptxNode data = space.child("chartData");
+        if (region == null || data == null) {
+            r.warn("A chartex chart with no plot area was left out");
+            return null;
+        }
+        List<PptxNode> sers = region.all("series");
+        List<String> names = new ArrayList<String>();
+        List<double[]> values = new ArrayList<double[]>();
+        for (PptxNode s : sers) {
+            if (s.path("layoutPr", "binning") == null || names.size() >= MAX_SERIES) {
+                continue;
+            }
+            String did = val(s, "dataId");
+            PptxNode lvl = null;
+            for (PptxNode d : data.all("data")) {
+                if (did != null && did.equals(d.attr("id"))) {
+                    lvl = d.path("numDim", "lvl");
+                }
+            }
+            if (lvl == null) {
+                continue;
+            }
+            // the points' own indexes size the samples; a missing point stays a gap
+            int count = 0;
+            for (PptxNode pt : lvl.all("pt")) {
+                count = Math.max(count, Math.min(number(pt.attr("idx"), -1) + 1, MAX_POINTS));
+            }
+            double[] v = new double[count];
+            for (int j = 0; j < count; j++) {
+                v[j] = Double.NaN;
+            }
+            for (PptxNode pt : lvl.all("pt")) {
+                int i = number(pt.attr("idx"), -1);
+                Double d = decimal(pt.text());
+                if (i >= 0 && i < count && d != null) {
+                    v[i] = d.doubleValue();
+                }
+            }
+            PptxNode tx = s.child("tx");
+            String nm = tx == null ? null : tx.allText();
+            names.add(nm == null || nm.length() == 0 ? null : nm);
+            values.add(v);
+        }
+        if (values.isEmpty()) {
+            r.warn("A chartex chart that is not a histogram with literal data was left out");
+            return null;
+        }
+        String title = null;
+        PptxNode t = chart.child("title");
+        if (t != null) {
+            String s = t.allText();
+            title = s.length() == 0 ? null : s;
+        }
+        return new ChartElement(id, name, ChartElement.HISTOGRAM, x, y, w, h, 0, title, false,
+                chart.child("legend") != null, new String[0], names.toArray(new String[names.size()]),
+                values.toArray(new double[values.size()][]), null, null, false);
+    }
+
     /// A chart from a chart part's root.
     static ChartElement chart(PptxNode space, String id, String name, float x, float y, float w,
             float h, PptxReader r) {

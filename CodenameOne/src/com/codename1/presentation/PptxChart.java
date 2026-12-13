@@ -33,6 +33,58 @@ final class PptxChart {
     private PptxChart() {
     }
 
+    /// The chartex namespace of `cx:chartSpace` ([MS-ODRAWXML] 2.24).
+    static final String CX_NS = "http://schemas.microsoft.com/office/drawing/2014/chartex";
+    /// The namespace an `mc:Choice` requires for a histogram, as Office writes it.
+    static final String CX1_NS = "http://schemas.microsoft.com/office/drawing/2015/9/8/chartex";
+    static final String CHARTEX_REL = "http://schemas.microsoft.com/office/2014/relationships/chartEx";
+    static final String CHARTEX_TYPE = "application/vnd.ms-office.chartex+xml";
+
+    /// A histogram as a chartex part: one `cx:data` of literal samples per series, each
+    /// series laid out as `clusteredColumn` and binned by `cx:binning`.
+    static void writeHistogram(XmlOut x, ChartElement c) throws IOException {
+        x.raw("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<cx:chartSpace xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+                + " xmlns:r=\"" + PptxWriter.NS_R + "\" xmlns:cx=\"" + CX_NS + "\"><cx:chartData>");
+        int n = c.seriesCount();
+        for (int i = 0; i < n; i++) {
+            double[] v = c.values(i);
+            x.raw("<cx:data").attr("id", i).raw("><cx:numDim type=\"val\"><cx:lvl")
+                    .attr("ptCount", v.length).raw(" formatCode=\"General\">");
+            for (int j = 0; j < v.length; j++) {
+                if (!Double.isNaN(v[j]) && !Double.isInfinite(v[j])) {
+                    x.raw("<cx:pt").attr("idx", j).raw(">").raw(String.valueOf(v[j])).raw("</cx:pt>");
+                }
+            }
+            x.raw("</cx:lvl></cx:numDim></cx:data>");
+        }
+        x.raw("</cx:chartData><cx:chart>");
+        if (c.title != null && c.title.length() > 0) {
+            x.raw("<cx:title pos=\"t\" align=\"ctr\" overlay=\"0\"><cx:tx><cx:rich><a:bodyPr/><a:p><a:r><a:t>")
+                    .text(c.title, false).raw("</a:t></a:r></a:p></cx:rich></cx:tx></cx:title>");
+        }
+        x.raw("<cx:plotArea><cx:plotAreaRegion>");
+        for (int i = 0; i < n; i++) {
+            x.raw("<cx:series layoutId=\"clusteredColumn\"").attr("uniqueId",
+                    "{00000000-0001-0000-0000-00000000000" + Integer.toHexString(i % 16) + "}")
+                    .raw("><cx:tx><cx:txData><cx:v>").text(name(c.seriesName(i), i), false)
+                    .raw("</cx:v></cx:txData></cx:tx>");
+            int col = c.seriesColor(i);
+            if (col >= 0) {
+                x.raw("<cx:spPr><a:solidFill><a:srgbClr val=\"").raw(PptxWriter.hex(col))
+                        .raw("\"/></a:solidFill></cx:spPr>");
+            }
+            x.raw("<cx:dataId").attr("val", i)
+                    .raw("/><cx:layoutPr><cx:binning intervalClosed=\"r\"/></cx:layoutPr></cx:series>");
+        }
+        x.raw("</cx:plotAreaRegion><cx:axis id=\"0\"><cx:catScaling gapWidth=\"0\"/><cx:tickLabels/></cx:axis>"
+                + "<cx:axis id=\"1\"><cx:valScaling/><cx:majorGridlines/><cx:tickLabels/></cx:axis></cx:plotArea>");
+        if (c.legend) {
+            x.raw("<cx:legend pos=\"t\" align=\"ctr\" overlay=\"0\"/>");
+        }
+        x.raw("</cx:chart></cx:chartSpace>");
+    }
+
     static void write(XmlOut x, ChartElement c) throws IOException {
         x.raw("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                 + "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\""
