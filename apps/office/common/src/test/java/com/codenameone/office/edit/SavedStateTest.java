@@ -102,6 +102,32 @@ public class SavedStateTest {
     }
 
     @Test
+    public void sheetFormulasAndLayoutMoveTheState() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+            Sheet s = ed.getWorkbook().getSheet(0);
+            s.setCellValue(0, 0, Double.valueOf(1));
+            s.setCellFormula(0, 1, "A1*2");
+            int saved = ed.getEditState();
+            // the dependent formula recalculates; undo still lands on the saved state
+            s.setCellValue(0, 0, Double.valueOf(5));
+            cycle(ed, saved);
+            assertTrue(ed.undo());
+            assertEquals(saved, ed.getEditState());
+            // changes no undo step records still leave the saved state, or the file would
+            // look saved with a change in it
+            s.setColumnWidth(0, 30);
+            assertNotEquals(saved, ed.getEditState(), "a column width");
+            int w = ed.getEditState();
+            s.setColumnHidden(2, true);
+            assertNotEquals(w, ed.getEditState(), "a hidden column");
+            int h = ed.getEditState();
+            ed.getWorkbook().addSheet("Second");
+            assertNotEquals(h, ed.getEditState(), "a new sheet");
+        });
+    }
+
+    @Test
     public void deckUndoReturnsToTheSavedState() throws Throwable {
         DocCommandsTest.onEdt(() -> {
             PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());

@@ -822,6 +822,9 @@ public final class Workbook {
     }
 
     void columnWidthChanged(Sheet sheet, int column) {
+        if (!silent) {
+            noteChange();
+        }
         if (layoutListeners != null && !silent) {
             for (SheetLayoutListener l : new ArrayList<SheetLayoutListener>(layoutListeners)) {
                 l.columnWidthChanged(sheet, column);
@@ -830,6 +833,9 @@ public final class Workbook {
     }
 
     void visibilityChanged(Sheet sheet) {
+        if (!silent) {
+            noteChange();
+        }
         if (layoutListeners != null && !silent) {
             for (SheetLayoutListener l : new ArrayList<SheetLayoutListener>(layoutListeners)) {
                 l.visibilityChanged(sheet);
@@ -838,6 +844,9 @@ public final class Workbook {
     }
 
     void mergesChanged(Sheet sheet) {
+        if (!silent) {
+            noteChange();
+        }
         if (layoutListeners != null && !silent) {
             for (SheetLayoutListener l : new ArrayList<SheetLayoutListener>(layoutListeners)) {
                 l.mergesChanged(sheet);
@@ -845,7 +854,17 @@ public final class Workbook {
         }
     }
 
+    // a change listeners hear of moves the history's edit state, also one no undo step records
+    private void noteChange() {
+        if (history != null) {
+            history.changed();
+        }
+    }
+
     void chartsChanged(Sheet sheet) {
+        if (!silent) {
+            noteChange();
+        }
         if (chartListeners != null && !silent) {
             for (SheetChartListener l : new ArrayList<SheetChartListener>(chartListeners)) {
                 l.chartsChanged(sheet);
@@ -1078,6 +1097,9 @@ public final class Workbook {
 
     // the sheet list changed: a sheet added, removed, renamed or moved
     void sheetsChanged() {
+        if (!silent) {
+            noteChange();
+        }
         if (layoutListeners != null && !silent) {
             for (SheetLayoutListener l : new ArrayList<SheetLayoutListener>(layoutListeners)) {
                 l.sheetsChanged(this);
@@ -1533,6 +1555,7 @@ public final class Workbook {
         if (silent || listeners == null) {
             return;
         }
+        noteChange();
         for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
             l.cellEdited(sheet, row, col);
         }
@@ -1557,6 +1580,9 @@ public final class Workbook {
         edited.shiftCharts(rows, at, delta);
         edited.shiftConditionalFormats(rows, at, delta);
         edited.shiftDataValidations(rows, at, delta);
+        if (!silent) {
+            noteChange();
+        }
         if (listeners != null && !silent) {
             for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
                 l.structureChanged(edited, rows, at, delta);
@@ -2025,6 +2051,7 @@ public final class Workbook {
         if (silent) {
             return;
         }
+        noteChange();
         if (listeners != null) {
             for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
                 l.cellEdited(sheet, row, col);

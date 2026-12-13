@@ -239,6 +239,15 @@ public final class WorkbookHistory {
         }
     }
 
+    // a change the listeners are told of: inside a step the state already moved when the step
+    // opened; outside one (a column width, a chart) nothing records it, but the content is no
+    // longer what it was, so the state moves all the same
+    void changed() {
+        if (step == null && !undoing && !redoing) {
+            editState = ++editStateCounter;
+        }
+    }
+
     // ---- hooks, called by Sheet before it changes anything
 
     /// Opens a step for one public call; nested calls join it. Answers whether
