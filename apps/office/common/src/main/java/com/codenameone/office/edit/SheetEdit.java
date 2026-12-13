@@ -23,6 +23,7 @@
 package com.codenameone.office.edit;
 
 import com.codename1.spreadsheet.CellStyle;
+import com.codename1.spreadsheet.GoalSeek;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.SheetTable;
 import com.codename1.ui.FontImage;
@@ -145,6 +146,70 @@ public final class SheetEdit {
                 FontImage.MATERIAL_LABEL, a -> told("Name the selected cells", name(Ask.value("Name the selected cells", "A name such as Totals",
                 null))))
                 .arg("A name such as Totals", this::name).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("data.goalSeek", "Data", "What-if", "Goal seek",
+                FontImage.MATERIAL_TRACK_CHANGES, a -> told("Goal seek", goalSeekDialog()))
+                .arg("Formula cell, target value, cell to change: B3, 40, A1", this::goalSeek)
+                .enabledWhen(cell, noCell).keywords("what if solve target"));
+    }
+
+    // asks for the three parts of a goal seek, the formula cell defaulting to the selected one
+    private String goalSeekDialog() {
+        int[] r = SheetData.selection(grid);
+        String here = r.length < 4 ? null : Sheet.formatAddress(r[0], r[1], false);
+        String set = Ask.value("Goal seek: set cell", "The cell with the formula, such as B3", here);
+        if (set == null) {
+            return null;
+        }
+        String to = Ask.value("Goal seek: to value", "The value the formula should reach", null);
+        if (to == null) {
+            return null;
+        }
+        String change = Ask.value("Goal seek: by changing cell", "The cell to change, such as A1", null);
+        if (change == null) {
+            return null;
+        }
+        return goalSeek(set + "," + to + "," + change);
+    }
+
+    /// Goal seek from "formula cell, target, cell to change"; null when the target was
+    /// reached, otherwise why not.
+    String goalSeek(String spec) {
+        if (spec == null) {
+            return null;
+        }
+        int a = spec.indexOf(',');
+        int b = a < 0 ? -1 : spec.indexOf(',', a + 1);
+        if (b < 0) {
+            return "Type the formula cell, the target and the cell to change, such as B3, 40, A1.";
+        }
+        int[] set = Sheet.parseAddress(spec.substring(0, a).trim());
+        int[] change = Sheet.parseAddress(spec.substring(b + 1).trim());
+        double target;
+        try {
+            target = Double.parseDouble(spec.substring(a + 1, b).trim());
+        } catch (NumberFormatException e) {
+            return spec.substring(a + 1, b).trim() + " is not a number.";
+        }
+        if (set.length != 2 || change.length != 2) {
+            return "Name both cells by address, such as B3 and A1.";
+        }
+        Sheet s = sheet();
+        if (s.getCellFormula(set[0], set[1]) == null) {
+            return "The cell to set must hold a formula.";
+        }
+        if (s.getCellFormula(change[0], change[1]) != null
+                || s.getCellValue(change[0], change[1]) != null && !(s.getCellValue(change[0], change[1]) instanceof Double)) {
+            return "The cell to change must hold a number, not a formula.";
+        }
+        s.getWorkbook().getHistory().beginGroup();
+        Double found;
+        try {
+            found = GoalSeek.seek(s, set[0], set[1], target, change[0], change[1]);
+        } finally {
+            s.getWorkbook().getHistory().endGroup();
+        }
+        return found == null ? "No value of the cell to change makes the formula reach " + spec.substring(a + 1, b).trim()
+                + "." : null;
     }
 
     // a view setting of the sheet shown, saved with it as spreadsheet files do

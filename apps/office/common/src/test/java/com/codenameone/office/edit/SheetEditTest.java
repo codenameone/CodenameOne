@@ -243,4 +243,26 @@ public class SheetEditTest {
         assertEquals(2, w.getSheetCount());
         assertEquals(1, ed.getSheetIndex(), "the neighbour is shown");
     }
+
+    @Test
+    public void goalSeekFindsTheInputAndUndoesAsOneStep() throws Exception {
+        PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        ToolStrips s = new ToolStrips(ed);
+        s.build(ed::undo, ed::redo, k -> { });
+        CommandSet set = s.getCommands();
+        Sheet sheet = ed.getWorkbook().getSheet(0);
+        Form f = new Form("sheet", new BorderLayout());
+        f.add(BorderLayout.CENTER, ed.getComponent());
+        f.show();
+        Display.getInstance().callSeriallyAndWait(() -> { });
+        sheet.setCellValue(0, 0, 5.0);
+        sheet.setCellFormula(2, 1, "A1*3+4");
+        ed.getGrid().setSelectedCell(SheetData.viewRow(ed.getGrid(), 2), 1);
+        assertNull(set.run("data.goalSeek", "B3, 40, A1"));
+        assertEquals(12.0, ((Number) sheet.getCellValue(0, 0)).doubleValue(), 1e-6);
+        assertEquals(40.0, ((Number) sheet.getCellValue(2, 1)).doubleValue(), 1e-6);
+        assertNotNull(set.run("data.goalSeek", "A1, 40, B3"), "the cell to set must hold the formula");
+        assertNull(set.run("edit.undo", null));
+        assertEquals(5.0, ((Number) sheet.getCellValue(0, 0)).doubleValue(), 0, "a goal seek undoes as one step");
+    }
 }
