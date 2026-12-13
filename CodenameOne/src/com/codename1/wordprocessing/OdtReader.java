@@ -1585,7 +1585,10 @@ final class OdtReader {
         RichText text = readingDeletion ? p.text.build() : trimEnd(p.text.build(), p.explicitEnd);
         // a heading holding only a picture stays a heading: the outline and the table of
         // contents count it, and a picture block would write it back as a plain paragraph
+        // A floating object's paragraph is its anchor, as in Word and Writer: it keeps its style
+        // and spacing and stays a paragraph, so only a picture in the line becomes a block
         if (text.length() == 1 && text.objectAt(0) instanceof Picture
+                && !((Picture) text.objectAt(0)).isFloating()
                 && Paragraph.NO_LIST.equals(kind) && !heading && p.bookmarks.isEmpty()) {
             // a bookmark on the paragraph (tdf143269's _GoBack around a lone object) keeps it
             // a paragraph: a picture block has nowhere to hold one
