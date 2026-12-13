@@ -37,12 +37,16 @@ esac
 STAGE="$OUT.stage"
 rm -rf "$STAGE" "$OUT"
 mkdir -p "$STAGE/jmods"
+# Absolute: the jar extraction below runs from inside the module's directory.
+STAGE="$(cd "$STAGE" && pwd)"
 for MODULE in base graphics controls fxml media swing; do
   JAR="$STAGE/javafx-$MODULE.jar"
   curl -fsSL --retry 3 -o "$JAR" \
     "https://repo1.maven.org/maven2/org/openjfx/javafx-$MODULE/$VERSION/javafx-$MODULE-$VERSION-$CLASSIFIER.jar"
   mkdir -p "$STAGE/$MODULE/classes" "$STAGE/$MODULE/libs"
-  unzip -q "$JAR" -d "$STAGE/$MODULE/classes"
+  # jar, not unzip: the hosted Windows image's Git Bash no longer ships unzip, and
+  # the JDK is already here on every platform.
+  (cd "$STAGE/$MODULE/classes" && "$JDK_HOME/bin/jar" xf "$JAR")
   find "$STAGE/$MODULE/classes" -maxdepth 1 -name "$LIB_GLOB" -exec mv {} "$STAGE/$MODULE/libs/" \;
   rm -rf "$STAGE/$MODULE/classes/META-INF"
   "$JDK_HOME/bin/jmod" create --class-path "$STAGE/$MODULE/classes" "$SECTION" "$STAGE/$MODULE/libs" \

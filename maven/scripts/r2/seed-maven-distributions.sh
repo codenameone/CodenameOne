@@ -34,7 +34,14 @@ derive_paths() {
             grep -E '^(distributionUrl|wrapperUrl)=' "$ROOT/$f" | cut -d= -f2-
         done
         grep -oE 'https://[^ "]*/maven2/org/apache/maven/apache-maven/[^ "]*' "$ROOT/scripts/setup-workspace.sh"
-    } | sed -E 's#^.*/maven2/##' | tr -d '\r' | sort -u
+    } | sed -E 's#^.*/maven2/##' | tr -d '\r' | while read -r p; do
+        echo "$p"
+        # mvnw downloads the .tar.gz instead of the .zip when unzip is missing, which
+        # is the case in Git Bash on the hosted Windows image: seed both.
+        case "$p" in
+            org/apache/maven/apache-maven/*-bin.zip) echo "${p%.zip}.tar.gz" ;;
+        esac
+    done | sort -u
 }
 
 paths=$(derive_paths)
