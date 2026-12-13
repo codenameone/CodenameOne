@@ -23,6 +23,7 @@
 package com.codename1.backend.support;
 
 import com.codename1.backend.DataSource;
+import com.codename1.backend.Database;
 import com.codename1.db.sql.Dialect;
 
 import java.io.IOException;
@@ -135,41 +136,75 @@ public final class SqlSupportStore implements SupportStore {
     }
 
     @Override
-    public synchronized void save(SupportConversation c) {
+    public synchronized void save(final SupportConversation c) {
         ensure();
         // Each request loads its own copy of the row. Merge what this copy
         // changed onto the row as it is now, or an agent's close and a
-        // visitor's read receipt saved together would undo each other.
-        SupportConversation current = get(c.getId());
-        if (current != null) {
-            c.applyChangesTo(current);
-            write(current);
-        } else {
-            write(c);
-        }
+        // visitor's read receipt saved together would undo each other. The
+        // read, merge and write are one transaction holding the row, so
+        // instances sharing the database merge one after the other too.
+        final String sql = "SELECT " + CONVERSATION_COLUMNS + " FROM " + CONVERSATIONS + lockHint()
+                + " WHERE id = ?" + lockClause();
+        atomically(new DataSource.Work() {
+            @Override
+            public Object run(Database t) throws Exception {
+                Map row = t.queryOne(sql, new Object[] {c.getId()});
+                if (row != null) {
+                    SupportConversation current = conversation(row);
+                    c.applyChangesTo(current);
+                    write(t, current);
+                } else {
+                    write(t, c);
+                }
+                return null;
+            }
+        });
         c.clearDirty();
     }
 
-    private void write(SupportConversation c) {
+    /// Runs `work` in one transaction, again if a concurrent first insert of
+    /// the same key made it fail.
+    private Object atomically(DataSource.Work work) {
+        Exception last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                return db.inTransaction(work);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                last = e;
+            }
+        }
+        throw new IllegalStateException("the support store could not be reached: " + last.getMessage(), last);
+    }
+
+    /// Row locks where the engine has them: SQLite's transactions take the
+    /// write lock up front instead, and SQL Server takes a table hint.
+    private String lockClause() {
+        String e = db.dialect().getName();
+        return "sqlite".equals(e) || "sqlserver".equals(e) ? "" : " FOR UPDATE";
+    }
+
+    private String lockHint() {
+        return "sqlserver".equals(db.dialect().getName()) ? " WITH (UPDLOCK, ROWLOCK)" : "";
+    }
+
+    private static void write(Database t, SupportConversation c) throws IOException {
         Object[] values = {c.getVisitorId(), c.getChannel(), Long.valueOf(c.getCreatedAt()),
             c.getVisitorName(), c.getEmail(), c.getStatus().name(),
             Integer.valueOf(c.isHumanMode() ? 1 : 0), c.getAssignedAgent(),
             Long.valueOf(c.getUpdatedAt()), c.getPushTarget(), Integer.valueOf(c.getUnreadForAgents()),
             Long.valueOf(c.getVisitorSeenAt()), c.getLastPreview(), c.extrasJson(), c.getId()};
-        try {
-            int n = db.execute("UPDATE " + CONVERSATIONS + " SET visitor_id = ?, channel = ?,"
-                    + " created_at = ?, visitor_name = ?, email = ?, status = ?, human_mode = ?,"
-                    + " assigned_agent = ?, updated_at = ?, push_target = ?, unread = ?,"
-                    + " visitor_seen_at = ?, last_preview = ?, extras = ? WHERE id = ?", values);
-            if (n == 0) {
-                Object[] insert = new Object[values.length];
-                insert[0] = c.getId();
-                System.arraycopy(values, 0, insert, 1, values.length - 1);
-                db.execute("INSERT INTO " + CONVERSATIONS + " (" + CONVERSATION_COLUMNS
-                        + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", insert);
-            }
-        } catch (IOException e) {
-            throw failure(e);
+        int n = t.execute("UPDATE " + CONVERSATIONS + " SET visitor_id = ?, channel = ?,"
+                + " created_at = ?, visitor_name = ?, email = ?, status = ?, human_mode = ?,"
+                + " assigned_agent = ?, updated_at = ?, push_target = ?, unread = ?,"
+                + " visitor_seen_at = ?, last_preview = ?, extras = ? WHERE id = ?", values);
+        if (n == 0) {
+            Object[] insert = new Object[values.length];
+            insert[0] = c.getId();
+            System.arraycopy(values, 0, insert, 1, values.length - 1);
+            t.execute("INSERT INTO " + CONVERSATIONS + " (" + CONVERSATION_COLUMNS
+                    + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", insert);
         }
     }
 
@@ -518,6 +553,30 @@ public final class SqlSupportStore implements SupportStore {
         } catch (IOException e) {
             throw failure(e);
         }
+    }
+
+    @Override
+    public synchronized String updateSetting(final String key, final SupportStore.SettingUpdate update) {
+        if (key == null || key.length() > 200) {
+            return null;
+        }
+        ensure();
+        final String sql = "SELECT v FROM " + SETTINGS + lockHint() + " WHERE k = ?" + lockClause();
+        return (String) atomically(new DataSource.Work() {
+            @Override
+            public Object run(Database t) throws Exception {
+                Map row = t.queryOne(sql, new Object[] {key});
+                String v = update.apply(row == null ? null : str(value(row, "v")));
+                if (v == null) {
+                    t.execute("DELETE FROM " + SETTINGS + " WHERE k = ?", new Object[] {key});
+                } else if (row != null) {
+                    t.execute("UPDATE " + SETTINGS + " SET v = ? WHERE k = ?", new Object[] {v, key});
+                } else {
+                    t.execute("INSERT INTO " + SETTINGS + " (k, v) VALUES (?, ?)", new Object[] {key, v});
+                }
+                return v;
+            }
+        });
     }
 
     @Override

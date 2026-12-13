@@ -107,4 +107,15 @@ public interface SupportStore {
     /// Stores a setting; null removes it. Every instance behind a load
     /// balancer reads the same value, and it survives a restart.
     void setSetting(String key, String value);
+
+    /// Changes a setting from what it is now to what `update` answers for it
+    /// (null removes it), as one step: two instances updating the same
+    /// setting at once each see the other's change. Answers the new value.
+    String updateSetting(String key, SettingUpdate update);
+
+    /// A change to one setting, given its current value (null when unset).
+    interface SettingUpdate {
+        /// The new value, or null to remove the setting.
+        String apply(String current);
+    }
 }

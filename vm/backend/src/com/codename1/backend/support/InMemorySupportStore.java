@@ -27,9 +27,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/// A [SupportStore] in memory: conversations are lost on restart. Fine for a
-/// single instance and for tests; implement [SupportStore] over a database to
-/// keep them.
+/// A [SupportStore] in memory, for tests, demos and development:
+/// conversations are lost on restart, and every request works on the same
+/// conversation object, so two requests changing one conversation at the
+/// same moment can lose a change (an unread count, say). In production use
+/// [SqlSupportStore] -- a SQLite file is enough for one instance -- which
+/// gives each request its own copy and merges the changes in a transaction.
 public final class InMemorySupportStore implements SupportStore {
     private final Map<String, SupportConversation> conversations =
             new HashMap<String, SupportConversation>();
@@ -43,6 +46,7 @@ public final class InMemorySupportStore implements SupportStore {
     @Override
     public synchronized void save(SupportConversation conversation) {
         conversations.put(conversation.getId(), conversation);
+        conversation.clearDirty();
     }
 
     @Override
@@ -58,19 +62,23 @@ public final class InMemorySupportStore implements SupportStore {
                 out.add(c);
             }
         }
-        // Insertion sort by updatedAt descending: lists are short and this
-        // avoids depending on Collections.sort with a comparator class.
-        for (int i = 1; i < out.size(); i++) {
-            SupportConversation c = out.get(i);
-            int j = i - 1;
-            while (j >= 0 && out.get(j).getUpdatedAt() < c.getUpdatedAt()) {
-                out.set(j + 1, out.get(j));
-                j--;
-            }
-            out.set(j + 1, c);
+        java.util.Collections.sort(out, NEWEST_FIRST);
+        int n = Math.min(out.size(), Math.max(0, limit));
+        List<SupportConversation> page = new ArrayList<SupportConversation>(n);
+        for (int i = 0; i < n; i++) {
+            page.add(out.get(i));
         }
-        return out.size() > limit ? new ArrayList<SupportConversation>(out.subList(0, limit)) : out;
+        return page;
     }
+
+    private static final java.util.Comparator<SupportConversation> NEWEST_FIRST =
+            new java.util.Comparator<SupportConversation>() {
+                @Override
+                public int compare(SupportConversation a, SupportConversation b) {
+                    return a.getUpdatedAt() < b.getUpdatedAt() ? 1
+                            : a.getUpdatedAt() > b.getUpdatedAt() ? -1 : 0;
+                }
+            };
 
     @Override
     public synchronized SupportMessage append(String conversationId, SupportMessage.Author author,
@@ -208,6 +216,13 @@ public final class InMemorySupportStore implements SupportStore {
     @Override
     public synchronized String setting(String key) {
         return key == null ? null : settings.get(key);
+    }
+
+    @Override
+    public synchronized String updateSetting(String key, SupportStore.SettingUpdate update) {
+        String v = update.apply(setting(key));
+        setSetting(key, v);
+        return v;
     }
 
     @Override

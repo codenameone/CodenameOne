@@ -590,7 +590,7 @@ class SupportHandlerTest {
         assertEquals("400", call("POST", "/support/agent/replies", "{\"add\":\"nospace\"}", plain)[0]);
         List replies = (List) Json.parseObject(call("GET", "/support/agent/replies", null, TOKEN)[1])
                 .get("replies");
-        assertEquals("[hi Hello!, thanks Cheers!]", replies.toString());
+        assertEquals("[thanks Cheers!, hi Hello!]", replies.toString());
         handler.removeAgent(plain);
         assertEquals("401", call("GET", "/support/agent/me", null, plain)[0]);
     }

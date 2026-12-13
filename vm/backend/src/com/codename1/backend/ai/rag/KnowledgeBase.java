@@ -162,7 +162,7 @@ public final class KnowledgeBase {
                 List<String> q = new ArrayList<String>();
                 q.add(query);
                 List<float[]> v = embedder.embed(q);
-                if (!v.isEmpty()) {
+                if (v != null && !v.isEmpty() && v.get(0) != null) {
                     List<ScoredChunk> hits = store.nearest(v.get(0), k);
                     // A query vector that resembles nothing (all zeros, or a
                     // question the documents do not cover) would otherwise
@@ -174,6 +174,8 @@ public final class KnowledgeBase {
             } catch (IOException e) {
                 // Fall through to lexical ranking: an unreachable embedding
                 // service must not take retrieval down with it.
+            } catch (RuntimeException e) {
+                // nor may one that answers something unparseable
             }
         }
         return lexical(query, k);

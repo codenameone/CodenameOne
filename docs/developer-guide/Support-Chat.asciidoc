@@ -245,7 +245,9 @@ include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/s
   visitor asks for one, or when an agent closes a conversation.
 * `InMemorySupportStore` is for development. `SqlSupportStore` keeps
   conversations, messages and files in the server's database and creates
-  its tables the first time it's used.
+  its tables the first time it's used. Each save runs in a transaction
+  that locks the conversation's row, so several server instances can share
+  one database without overwriting each other's changes.
 
 ==== In production
 

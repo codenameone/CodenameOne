@@ -57,8 +57,16 @@ public final class Chunker {
                         flush(current, out);
                     }
                     if (piece.length() > maxChars) {
-                        for (int i = 0; i < piece.length(); i += maxChars) {
-                            out.add(piece.substring(i, Math.min(piece.length(), i + maxChars)));
+                        int i = 0;
+                        while (i < piece.length()) {
+                            int end = Math.min(piece.length(), i + maxChars);
+                            // never between the halves of a surrogate pair
+                            if (end < piece.length() && end - i > 1
+                                    && Character.isHighSurrogate(piece.charAt(end - 1))) {
+                                end--;
+                            }
+                            out.add(piece.substring(i, end));
+                            i = end;
                         }
                     } else {
                         append(current, piece, " ");

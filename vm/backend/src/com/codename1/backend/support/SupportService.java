@@ -1032,8 +1032,11 @@ public final class SupportService {
 
     /// The team's saved replies, shared by every agent and every device.
     public List<String> getSavedReplies() {
+        return parseReplies(store.setting(SETTING_REPLIES));
+    }
+
+    private static List<String> parseReplies(String v) {
         List<String> out = new ArrayList<String>();
-        String v = store.setting(SETTING_REPLIES);
         if (v == null) {
             return out;
         }
@@ -1052,48 +1055,70 @@ public final class SupportService {
         return out;
     }
 
+    /// The most saved replies the team keeps.
+    public static final int MAX_SAVED_REPLIES = 200;
+
     /// Adds one of the team's saved replies, `"name text"`, replacing the one
-    /// with the same name.
-    public synchronized void addSavedReply(String reply) {
-        String r = reply == null ? "" : clean(reply, 2000).trim();
+    /// with the same name. Throws IllegalArgumentException when the team
+    /// already has [#MAX_SAVED_REPLIES] and this is a new name.
+    public void addSavedReply(String reply) {
+        final String r = reply == null ? "" : clean(reply, 2000).trim();
         int sp = r.indexOf(' ');
         if (sp <= 0) {
             throw new IllegalArgumentException("a saved reply is a name, a space and its text");
         }
-        List<String> all = getSavedReplies();
-        String name = r.substring(0, sp + 1);
-        for (int i = all.size() - 1; i >= 0; i--) {
-            if (all.get(i).startsWith(name)) {
-                all.remove(i);
+        final String name = r.substring(0, sp + 1);
+        store.updateSetting(SETTING_REPLIES, new SupportStore.SettingUpdate() {
+            @Override
+            public String apply(String current) {
+                List<String> all = parseReplies(current);
+                boolean replaced = false;
+                for (int i = 0; i < all.size(); i++) {
+                    if (all.get(i).startsWith(name)) {
+                        all.set(i, r);
+                        replaced = true;
+                    }
+                }
+                if (!replaced) {
+                    if (all.size() >= MAX_SAVED_REPLIES) {
+                        throw new IllegalArgumentException("the team already has "
+                                + MAX_SAVED_REPLIES + " saved replies; delete one first");
+                    }
+                    all.add(r);
+                }
+                return com.codename1.backend.Json.write(all);
             }
-        }
-        all.add(r);
-        setSavedReplies(all);
+        });
     }
 
     /// Removes the team's saved reply with this name.
-    public synchronized void removeSavedReply(String name) {
+    public void removeSavedReply(String name) {
         if (name == null || name.trim().length() == 0) {
             return;
         }
-        String prefix = name.trim() + " ";
-        List<String> all = getSavedReplies();
-        for (int i = all.size() - 1; i >= 0; i--) {
-            if (all.get(i).startsWith(prefix)) {
-                all.remove(i);
+        final String prefix = name.trim() + " ";
+        store.updateSetting(SETTING_REPLIES, new SupportStore.SettingUpdate() {
+            @Override
+            public String apply(String current) {
+                List<String> all = parseReplies(current);
+                for (int i = all.size() - 1; i >= 0; i--) {
+                    if (all.get(i).startsWith(prefix)) {
+                        all.remove(i);
+                    }
+                }
+                return com.codename1.backend.Json.write(all);
             }
-        }
-        setSavedReplies(all);
+        });
     }
 
-    /// Replaces the team's saved replies; at most 200, each at most 2000
-    /// characters, blanks dropped.
-    public synchronized void setSavedReplies(List<String> replies) {
+    /// Replaces the team's saved replies; at most [#MAX_SAVED_REPLIES], each
+    /// at most 2000 characters, blanks dropped.
+    public void setSavedReplies(List<String> replies) {
         List<String> clean = new ArrayList<String>();
         if (replies != null) {
             for (String r : replies) {
                 String t = r == null ? "" : clean(r, 2000).trim();
-                if (t.length() > 0 && clean.size() < 200) {
+                if (t.length() > 0 && clean.size() < MAX_SAVED_REPLIES) {
                     clean.add(t);
                 }
             }

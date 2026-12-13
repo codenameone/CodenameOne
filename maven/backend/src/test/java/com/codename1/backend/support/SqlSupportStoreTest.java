@@ -135,6 +135,23 @@ class SqlSupportStoreTest {
     }
 
     @Test
+    void savedRepliesStopAtTheCapWithAnError() throws Exception {
+        SqlSupportStore store = new SqlSupportStore(DataSource.open(":memory:", 1));
+        SupportService d = new SupportService(store);
+        for (int i = 0; i < SupportService.MAX_SAVED_REPLIES; i++) {
+            d.addSavedReply("r" + i + " text " + i);
+        }
+        d.addSavedReply("r5 changed");
+        assertEquals("r5 changed", d.getSavedReplies().get(5));
+        try {
+            d.addSavedReply("extra one too many");
+            org.junit.jupiter.api.Assertions.fail("expected the cap");
+        } catch (IllegalArgumentException expected) {
+            assertEquals(SupportService.MAX_SAVED_REPLIES, d.getSavedReplies().size());
+        }
+    }
+
+    @Test
     void unreadCountsFromConcurrentCopiesAdd() throws Exception {
         SqlSupportStore store = new SqlSupportStore(DataSource.open(":memory:", 1));
         store.save(new SupportConversation("conv-2", "v", "web", 1L));

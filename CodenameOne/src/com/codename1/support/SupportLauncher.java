@@ -184,7 +184,8 @@ public final class SupportLauncher {
     ///
     /// Codename One has no event for "a form was shown", so the launcher
     /// looks at the current form twice a second; the look is a field
-    /// comparison on the EDT.
+    /// comparison on the EDT, skipped while the app is in the background.
+    /// Call [#stopInstallingGlobally()] or [#dispose()] to end it.
     public SupportLauncher installGlobally(FormFilter accept) {
         filter = accept;
         followCurrentForm();
@@ -193,6 +194,10 @@ public final class SupportLauncher {
             follower.schedule(new java.util.TimerTask() {
                 @Override
                 public void run() {
+                    // no EDT wake-ups while the app is in the background
+                    if (CN.isMinimized()) {
+                        return;
+                    }
                     CN.callSerially(new Runnable() {
                         @Override
                         public void run() {
