@@ -29,6 +29,7 @@ import com.codename1.ui.Font;
 import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
+import com.codename1.ui.VectorGraphicsTarget;
 import com.codename1.ui.animations.AnimationTime;
 import com.codename1.ui.chart.axis.Axis;
 import com.codename1.ui.chart.axis.CategoryAxis;
@@ -658,7 +659,29 @@ public class Chart extends Component {
     /// Renders the chart into an image, for sharing or export.
     public Image toImage(int width, int height) {
         Image img = Image.createImage(width, height, 0xff000000 | getStyle().getBgColor());
-        Graphics g = img.getGraphics();
+        paintSettled(img.getGraphics(), width, height);
+        return img;
+    }
+
+    /// Renders the chart as vectors into `target`, as [#toImage(int, int)] renders it into
+    /// an image of `width` by `height` pixels -- the same layout, background included -- so
+    /// an export (a PDF page) keeps text as text and lines sharp.
+    ///
+    /// #### Parameters
+    ///
+    /// - `target`: receives the shapes and the text
+    ///
+    /// - `width`: the width of the surface the chart is laid out on, in pixels
+    ///
+    /// - `height`: the height
+    public void toVector(VectorGraphicsTarget target, int width, int height) {
+        Graphics g = target.createGraphics(width, height);
+        g.setColor(getStyle().getBgColor());
+        g.fillRect(0, 0, width, height);
+        paintSettled(g, width, height);
+    }
+
+    private void paintSettled(Graphics g, int width, int height) {
         ChartContext keepContext = lastContext;
         List<int[]> keepHits = new ArrayList<int[]>(legendHits);
         int ox = getX();
@@ -708,7 +731,6 @@ public class Chart extends Component {
             restoreExactly(axes, keepViewport);
             repaint();
         }
-        return img;
     }
 
     // ------------------------------------------------------------------ transitions

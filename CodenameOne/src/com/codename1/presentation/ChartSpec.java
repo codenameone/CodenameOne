@@ -350,6 +350,26 @@ public final class ChartSpec {
                 widthPoints, heightPoints);
     }
 
+    /// Draws the chart onto a PDF page as vectors -- the layout [#toImage(float, float)]
+    /// draws, with its text as text and its lines as paths.
+    ///
+    /// #### Parameters
+    ///
+    /// - `canvas`: the page canvas
+    ///
+    /// - `x`: left, points
+    ///
+    /// - `y`: top, points
+    ///
+    /// - `widthPoints`: width, points
+    ///
+    /// - `heightPoints`: height, points
+    public void drawPdf(com.codename1.pdf.PdfCanvas canvas, float x, float y, float widthPoints,
+            float heightPoints) {
+        SlideRenderer.chartPdf(toElement("chart", 0, 0, widthPoints, heightPoints), canvas, x, y,
+                widthPoints, heightPoints, 1);
+    }
+
     /// The options and data of a chart element, so an editor can change one option and build
     /// the element again with `toElement`. Styling `ChartSpec` has no word for (3D views, axis
     /// scales, per-point colors) is not carried.

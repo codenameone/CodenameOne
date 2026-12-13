@@ -522,11 +522,10 @@ public final class SlidePdfExport {
 
         @Override
         public void chart(ChartElement chart, float x, float y, float w, float h) {
-            Image img = SlideRenderer.chartImage(chart, w, h);
-            int[] argb = img.getRGB();
+            // vectors, so the chart's title and labels stay text; the group's fade
+            // multiplies the alpha each drawing operation sets
             c.save();
-            c.setFillAlpha(alpha);
-            c.drawImage(PdfImage.create(argb, img.getWidth(), img.getHeight()), x, y, w, h);
+            SlideRenderer.chartPdf(chart, c, x, y, w, h, alpha);
             c.restore();
         }
 

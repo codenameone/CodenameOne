@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
 import com.codename1.ui.Stroke;
@@ -1082,10 +1083,60 @@ public class SlideRenderer {
             return c.to3DImage(Math.max(1, Math.round(widthPoints * k)),
                     Math.max(1, Math.round(heightPoints * k)));
         }
-        com.codename1.ui.chart.Chart chart = c.toChart();
-        chart.setAnimationDuration(0);
+        com.codename1.ui.chart.Chart chart = slideChart(c, k);
         return chart.toImage(Math.max(1, Math.round(widthPoints * k)),
                 Math.max(1, Math.round(heightPoints * k)));
+    }
+
+    /// The size of a chart's text, in slide points: what a presentation program gives a
+    /// chart's axis labels and legend. The title is drawn larger by the chart itself.
+    static final float CHART_TEXT_POINTS = 12;
+
+    /// The chart of `c`, settled, with its text sized in slide points for a drawing at `k`
+    /// pixels a point. Left at the device's own size the text is a few points high on a
+    /// slide and vanishes when the slide is shown smaller than its real size (the canvas,
+    /// a thumbnail): an inserted chart showed bars and nothing else.
+    static com.codename1.ui.chart.Chart slideChart(ChartElement c, float k) {
+        com.codename1.ui.chart.Chart chart = c.toChart();
+        chart.setAnimationDuration(0);
+        Font f = chart.getStyle().getFont();
+        if ((f == null || !f.isTTFNativeFont()) && Font.isNativeFontSchemeSupported()) {
+            f = Font.createTrueTypeFont("native:MainRegular", "native:MainRegular");
+        }
+        if (f != null && f.isTTFNativeFont()) {
+            chart.getAllStyles().setFont(f.derive(Math.max(1f, CHART_TEXT_POINTS * k),
+                    Font.STYLE_PLAIN));
+        }
+        return chart;
+    }
+
+    /// Draws a chart onto a PDF page as vectors, laid out exactly as `chartImage` lays it
+    /// out, so text stays text. A 3D chart has no vector form and is drawn as its image.
+    static void chartPdf(ChartElement c, com.codename1.pdf.PdfCanvas canvas, float x, float y,
+            float widthPoints, float heightPoints, float opacity) {
+        float k = chartPixelsPerPoint();
+        float big = Math.max(widthPoints, heightPoints) * k;
+        if (big > MAX_CHART_PIXELS) {
+            k *= MAX_CHART_PIXELS / big;
+        }
+        int pw = Math.max(1, Math.round(widthPoints * k));
+        int ph = Math.max(1, Math.round(heightPoints * k));
+        if (c.is3D()) {
+            Image img = c.to3DImage(pw, ph);
+            canvas.setFillAlpha(opacity);
+            canvas.drawImage(com.codename1.pdf.PdfImage.create(img.getRGB(), img.getWidth(),
+                    img.getHeight()), x, y, widthPoints, heightPoints);
+            return;
+        }
+        com.codename1.ui.chart.Chart chart = slideChart(c, k);
+        com.codename1.pdf.ui.PdfGraphicsTarget t = new com.codename1.pdf.ui.PdfGraphicsTarget(
+                canvas, x, y, widthPoints, heightPoints, pw, ph);
+        t.setOpacity(opacity);
+        try {
+            chart.toVector(t, pw, ph);
+        } finally {
+            t.finish();
+        }
     }
 
     /// The device pixels a slide point covers when a chart is drawn at its real size: what
