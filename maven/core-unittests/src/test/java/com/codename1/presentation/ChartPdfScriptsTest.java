@@ -49,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Chart text in scripts the standard PDF fonts cannot encode is set in the document's
 /// registered TrueType font, so it is embedded and extracts as the characters typed.
-class ChartPdfScriptsTest extends UITestBase {
+public class ChartPdfScriptsTest extends UITestBase {
     private static final String HEBREW = "\u05e9\u05dc\u05d5\u05dd";
     private static final String CJK = "\u4e2d\u6587";
 
@@ -73,7 +73,7 @@ class ChartPdfScriptsTest extends UITestBase {
 
     // a TrueType font with blank glyphs for ASCII, Hebrew and the CJK unified ideographs:
     // enough for the PDF to embed it and map every glyph back to its character
-    static byte[] font() {
+    public static byte[] font() {
         int[][] ranges = {{0x20, 0x7e}, {0x5d0, 0x5ea}, {0x4e00, 0x9fff}};
         int glyphs = 1;
         for (int[] r : ranges) {

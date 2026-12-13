@@ -199,7 +199,7 @@ public final class PdfMeasurer implements Measurer {
 
     // font, text, font, text...: the string cut at spaces, each word set in its own font,
     // neighbours in one font joined; a word keeps the spaces after it
-    private static List<Object> runs(PdfFont face, String text) {
+    static List<Object> runs(PdfFont face, String text) {
         List<Object> out = new ArrayList<Object>();
         if (text == null || text.length() == 0) {
             return out;

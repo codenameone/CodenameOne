@@ -24,6 +24,7 @@ package com.codename1.wordprocessing;
 
 import com.codename1.pdf.PdfCanvas;
 import com.codename1.pdf.PdfDocument;
+import com.codename1.pdf.PdfFont;
 import com.codename1.pdf.PdfImage;
 import com.codename1.pdf.PdfPage;
 import com.codename1.presentation.ShapeGeometry;
@@ -553,13 +554,20 @@ public final class PdfExport {
             if (DrawingShape.NO_WARP.equals(s.warp)) {
                 PdfMeasurer.drawText(c, fonts.font(st), s.textSize, line, tx, ty + ascent);
             } else {
-                // WordArt: each glyph moved by the warp for where it sits on the line
-                float lw = Math.max(1, fonts.width(line, st));
+                // WordArt: each glyph moved by the warp for where it sits on the line, set and
+                // measured in the font its word is set in on a plain line
+                float[] adv = new float[line.length()];
+                PdfFont[] gf = glyphFonts(fonts.font(st), s.textSize, line, adv);
+                float lw = 0;
+                for (int i = 0; i < adv.length; i++) { // NOPMD ForLoopCanBeForeach - parallel to gf
+                    lw += adv[i];
+                }
+                lw = Math.max(1, lw);
                 float gx = tx;
                 for (int i = 0; i < line.length(); i++) {
                     String ch = line.substring(i, i + 1);
-                    float cw = fonts.width(ch, st);
-                    c.setFont(fonts.font(st, ch), s.textSize)
+                    float cw = adv[i];
+                    c.setFont(gf[i], s.textSize)
                             .drawText(ch, gx, ty + ascent + s.warpOffset((gx - tx + cw / 2) / lw, bh));
                     gx += cw;
                 }
@@ -569,6 +577,26 @@ public final class PdfExport {
         if (s.verticalText) {
             c.restore();
         }
+    }
+
+    // the font of every character of a line, the one its word is set in (as PdfMeasurer sets
+    // a plain line, a word a face cannot encode in a fallback), with its advance in that font
+    // in `advances`: a WordArt line's glyphs then add up to the width the line measured at,
+    // where a font chosen per character set a Latin letter of a Hebrew word in the face
+    static PdfFont[] glyphFonts(PdfFont face, float size, String line, float[] advances) {
+        PdfFont[] out = new PdfFont[line.length()];
+        List<Object> runs = PdfMeasurer.runs(face, line);
+        int k = 0;
+        for (int i = 0; i < runs.size(); i += 2) {
+            PdfFont f = (PdfFont) runs.get(i);
+            String t = (String) runs.get(i + 1);
+            for (int j = 0; j < t.length() && k < out.length; j++) {
+                out[k] = f;
+                advances[k] = f.getStringWidth(t.substring(j, j + 1), size);
+                k++;
+            }
+        }
+        return out;
     }
 
     private static void walk(PdfCanvas c, GeneralPath path) {
