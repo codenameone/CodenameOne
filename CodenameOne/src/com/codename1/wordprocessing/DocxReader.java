@@ -45,8 +45,9 @@ import java.util.Set;
 /// last section. Everything else -- headers, footers, text boxes, charts, equations -- is
 /// skipped.
 final class DocxReader {
-    /// Word's grid has at most 63 columns; anything past this is damage.
-    private static final int MAX_COLUMNS = 64;
+    /// Word's own grid stops at 63 columns, but a table another application wrote (an
+    /// OpenDocument table of 94 columns saved as Word) can be wider; past this is damage.
+    private static final int MAX_COLUMNS = 1024;
 
     private static final int MAX_ROWS = 32767;
 

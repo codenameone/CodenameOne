@@ -2271,12 +2271,18 @@ final class OdtWriter {
             DocxWriter.esc(b, extra);
             b.append(p.isFloating() ? "\" text:anchor-type=\"paragraph\">" : "\" text:anchor-type=\"as-char\">");
         }
+        // a custom shape takes no table in ODF: a shape whose text holds one is written as a
+        // text box frame, as LibreOffice keeps a shape's text box, its outline beside it
+        boolean tableBox = !s.textBox && s.graphic == null && s.content() != null
+                && paragraphsOnly(s.content()).size() != s.content().size();
+        boolean box = s.textBox || tableBox;
         if (s.textBox && s.chain() != null) {
             b.append("<draw:frame draw:name=\"").append(chainName(s.chain(), s.chainSequence()));
         } else {
-            b.append(s.textBox ? "<draw:frame draw:name=\"Text" : "<draw:custom-shape draw:name=\"Shape")
+            b.append(box ? "<draw:frame draw:name=\"Text" : "<draw:custom-shape draw:name=\"Shape")
                     .append(n);
         }
+        int attrs = b.length();
         b.append("\" draw:style-name=\"").append(graphicStyleName(k.toString()));
         if (extra != null) {
             // the editable source of SmartArt, a chart or ink, and the rotation
@@ -2293,7 +2299,8 @@ final class OdtWriter {
         }
         b.append("\" svg:width=\"").append(pt(p.width)).append("\" svg:height=\"").append(pt(p.height))
                 .append("\" draw:z-index=\"0\">");
-        if (s.textBox) {
+        String frameAttributes = b.substring(attrs);
+        if (box) {
             b.append("<draw:text-box");
             if (s.chain() != null && chainHas(s.chain(), s.chainSequence() + 1)) {
                 // the box the text continues in when it overflows this one
@@ -2311,7 +2318,7 @@ final class OdtWriter {
         if (s.content() != null) {
             // a shape's text is the same flow as a text box's; a custom shape takes no table
             // in ODF, so a table there is written as its paragraphs
-            blocks(b, s.textBox ? s.content() : paragraphsOnly(s.content()));
+            blocks(b, box ? s.content() : paragraphsOnly(s.content()));
         }
         while (plain && s.text.length() > 0) {
             int nl = s.text.indexOf('\n', start);
@@ -2323,10 +2330,17 @@ final class OdtWriter {
             }
             start = nl + 1;
         }
-        if (s.textBox) {
+        if (box) {
             b.append("</draw:text-box>");
             desc(b, p);
             b.append("</draw:frame>");
+            String type = odfType(s.geometry, true);
+            if (tableBox && !"rectangle".equals(type)) {
+                // the outline, without text, where the box is
+                b.append("<draw:custom-shape draw:name=\"Shape").append(n).append(frameAttributes)
+                        .append("<draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:type=\"")
+                        .append(type).append("\"/></draw:custom-shape>");
+            }
         } else {
             b.append("<draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:type=\"")
                     .append(odfType(s.geometry, true)).append("\"/></draw:custom-shape>");

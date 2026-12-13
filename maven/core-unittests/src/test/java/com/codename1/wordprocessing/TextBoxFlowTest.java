@@ -143,4 +143,15 @@ class TextBoxFlowTest extends UITestBase {
         assertEquals("Bold plain\nChanged\nNew line", e.withFill(0xff0000).text);
         assertEquals(e.content(), e.withFill(0xff0000).content(), "other copies carry the blocks");
     }
+
+    /// A shape that is not a text box takes no table in ODF: one whose text holds a table is
+    /// written as a text box frame with its outline beside it, so the table survives.
+    @Test
+    void tableInsideAShapeSurvivesOdt() throws IOException {
+        String shape = box(RICH, "1").replace("<wps:cNvSpPr txBox=\"1\"/>", "<wps:cNvSpPr/>")
+                .replace("prst=\"rect\"", "prst=\"triangle\"");
+        Document d = read(shape);
+        assertRich(pictures(d).get(0).shape, "read");
+        assertRich(pictures(again(d, Document.Format.ODT)).get(0).shape, "odt");
+    }
 }
