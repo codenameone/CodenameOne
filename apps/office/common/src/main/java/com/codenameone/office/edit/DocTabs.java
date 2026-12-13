@@ -752,7 +752,7 @@ final class DocTabs {
             int at = p == null || p.inTable() ? 0 : p.block;
             out = com.codename1.wordprocessing.TableOfContents.insert(d, at, instruction, pages);
         }
-        if (out != d) {
+        if (out != d) { //NOPMD CompareObjectsWithEquals - insert answers the same document when it changed nothing
             model().setDocument(out);
         }
     }

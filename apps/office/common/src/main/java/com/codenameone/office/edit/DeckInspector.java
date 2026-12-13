@@ -22,7 +22,6 @@
  */
 package com.codenameone.office.edit;
 
-import com.codename1.io.Preferences;
 import com.codename1.presentation.Build;
 import com.codename1.presentation.Fill;
 import com.codename1.presentation.LineStyle;
@@ -34,17 +33,13 @@ import com.codename1.presentation.SlideElement;
 import com.codename1.presentation.SlideView;
 import com.codename1.presentation.TextFrame;
 import com.codename1.presentation.Transition;
-import com.codename1.ui.Button;
-import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
-import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Image;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
-import com.codename1.ui.events.FocusListener;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.GridLayout;
@@ -55,11 +50,9 @@ import com.codename1.wordprocessing.RichText;
 import com.codename1.wordprocessing.TextStyle;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
-import com.codenameone.office.commands.OfficeCommand;
 import com.codenameone.office.ui.ChoiceButton;
 import com.codenameone.office.ui.InspectorPane;
 import com.codenameone.office.ui.ReorderList;
-import com.codenameone.office.ui.Shell;
 
 import java.util.ArrayList;
 import java.util.List;
