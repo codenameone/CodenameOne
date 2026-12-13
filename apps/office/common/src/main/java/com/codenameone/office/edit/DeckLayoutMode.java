@@ -60,6 +60,9 @@ final class DeckLayoutMode extends Container {
     private final PresentationModel staging;
     private final SlideView canvas;
     private final ReorderList navigator;
+    private final DeckInspector inspector;
+    // a navigator thumbnail's width
+    private static final int THUMB_MM = 24;
     // the id of the master's row, the first, or null for a deck with no master
     private final String masterId;
 
@@ -107,7 +110,8 @@ final class DeckLayoutMode extends Container {
         Container side = new Container(new BorderLayout());
         side.setUIID("DeckLayoutNavigator");
         side.add(BorderLayout.CENTER, navigator);
-        Container tools = new Container(new BoxLayout(BoxLayout.X_AXIS));
+        // four equal cells, so every tool fits the navigator's width
+        Container tools = new Container(new com.codename1.ui.layouts.GridLayout(1, 4));
         tools.add(tool("deck.layouts.add", "Add layout", FontImage.MATERIAL_ADD, this::add));
         tools.add(tool("deck.layouts.duplicate", "Duplicate layout", FontImage.MATERIAL_CONTENT_COPY,
                 this::duplicate));
@@ -122,6 +126,9 @@ final class DeckLayoutMode extends Container {
                 }));
         tools.add(tool("deck.layouts.delete", "Delete layout", FontImage.MATERIAL_DELETE, this::delete));
         side.add(BorderLayout.SOUTH, tools);
+        // as wide as a thumbnail with its grip, like the deck's slide strip, never so wide that
+        // the canvas loses the middle of a small window
+        side.setPreferredW(sideWidth());
         Container bar = new Container(new BorderLayout());
         bar.setUIID("DeckLayoutBar");
         bar.add(BorderLayout.CENTER, new Label("Editing slide layouts", "DeckLayoutBarTitle"));
@@ -138,7 +145,16 @@ final class DeckLayoutMode extends Container {
         add(BorderLayout.NORTH, bar);
         add(BorderLayout.WEST, side);
         add(BorderLayout.CENTER, canvas);
+        // a placeholder's position, size and text style, in the same Format pane a slide uses
+        inspector = DeckInspector.forLayouts(canvas, staging);
+        add(BorderLayout.EAST, inspector.getDock());
+        inspector.show(DeckInspector.FORMAT, null);
         rows();
+    }
+
+    private static int sideWidth() {
+        com.codename1.ui.Display d = com.codename1.ui.Display.getInstance();
+        return Math.min(d.convertToPixels(THUMB_MM + 12), Math.max(1, d.getDisplayWidth() / 4));
     }
 
     private static Button tool(String name, String tip, char icon, Runnable r) {
@@ -191,6 +207,16 @@ final class DeckLayoutMode extends Container {
         return staging;
     }
 
+    /// The navigator listing the master and the layouts.
+    ReorderList getNavigator() {
+        return navigator;
+    }
+
+    /// The inspector docked beside the canvas.
+    DeckInspector getInspector() {
+        return inspector;
+    }
+
     /// The canvas over the staging model.
     SlideView getCanvas() {
         return canvas;
@@ -227,9 +253,9 @@ final class DeckLayoutMode extends Container {
     private void rows() {
         Presentation p = staging.getPresentation();
         List<Component> rows = new ArrayList<Component>();
-        int w = Math.max(40, com.codename1.ui.Display.getInstance().convertToPixels(24));
+        int w = Math.max(40, sideWidth() - com.codename1.ui.Display.getInstance().convertToPixels(12));
         for (Slide s : p.getSlides()) {
-            Container row = new Container(new BoxLayout(BoxLayout.Y_AXIS));
+            Container row = new Container(BoxLayout.yCenter());
             Image thumb = null;
             try {
                 thumb = canvas.getRenderer().toImage(p, s, w);
@@ -247,6 +273,8 @@ final class DeckLayoutMode extends Container {
         }
         navigator.setRows(rows);
         navigator.setSelected(canvas.getSlideIndex());
+        // the rows are new components: without a layout pass an edit left the navigator blank
+        navigator.revalidate();
     }
 
     private String unique(String base) {

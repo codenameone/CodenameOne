@@ -235,4 +235,84 @@ public class DeckLayoutModeTest {
             assertEquals(130f, titleY(q.getSlides().get(0)));
         });
     }
+
+    // writes the component as painted, when the run names a directory for journey shots
+    private static void shot(com.codename1.ui.Component c, String name) throws Exception {
+        String dir = System.getProperty("journey.out");
+        if (dir == null) {
+            return;
+        }
+        new java.io.File(dir).mkdirs();
+        int w = Math.max(1, c.getWidth());
+        int h = Math.max(1, c.getHeight());
+        com.codename1.ui.Image img = com.codename1.ui.Image.createImage(w, h, 0xff000000);
+        c.paintComponent(img.getGraphics(), true);
+        java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(w, h,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        b.setRGB(0, 0, w, h, img.getRGB(), 0, w);
+        javax.imageio.ImageIO.write(b, "png", new java.io.File(dir, name + ".png"));
+    }
+
+    @Test
+    public void theModeIsThemedAndEditsAPlaceholderInTheInspector() throws Throwable {
+        final int savedMode = com.codenameone.office.ui.Appearance.getMode();
+        // the app's theme over the native one, as OfficeScreensTest installs it
+        DocCommandsTest.onEdt(() -> {
+            com.codename1.ui.util.Resources nat = com.codename1.ui.util.Resources.open("/AndroidMaterialTheme.res");
+            com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(nat.getTheme(nat.getThemeResourceNames()[0]));
+            com.codename1.ui.util.Resources app = com.codename1.ui.util.Resources.open("/theme.res");
+            com.codename1.ui.plaf.UIManager.getInstance().addThemeProps(app.getTheme(app.getThemeResourceNames()[0]));
+        });
+        for (String uiid : new String[] {"DeckLayoutNavigator", "DeckLayoutBar", "DeckLayoutBarTitle",
+            "DeckLayoutThumb", "DeckLayoutName"}) {
+            assertTrue(com.codename1.ui.plaf.UIManager.getInstance().isThemeStyleDefined(uiid), uiid);
+        }
+        for (final boolean dark : new boolean[] {false, true}) {
+            DocCommandsTest.onEdt(() -> {
+                com.codenameone.office.ui.Appearance.setMode(dark ? com.codenameone.office.ui.Appearance.DARK
+                        : com.codenameone.office.ui.Appearance.LIGHT);
+                PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK,
+                        PartKind.DECK.empty());
+                PresentationModel model = ed.getModel();
+                ShapeElement mt = new ShapeElement("mt", "Title", "rect", 40, 30, 880, 80, 0, false, false,
+                        Fill.NO_FILL, LineStyle.NONE, null, ShapeElement.TITLE, null);
+                Slide master = new Slide("m1", "Master", Fill.solid(0xffffffff),
+                        java.util.Arrays.<SlideElement>asList(mt), null, null, null, false);
+                Slide layout = new Slide("l1", "Title Slide", Fill.solid(0xffffffff),
+                        java.util.Arrays.<SlideElement>asList(mt.withId("lt")), null, null, null, false);
+                model.setPresentation(model.getPresentation().withLayouts(java.util.Arrays.asList(layout))
+                        .withLayoutApplied(0, "Title Slide").withMasterChanged(master));
+                Form f = new Form("deck", new BorderLayout());
+                f.add(BorderLayout.CENTER, ed.getComponent());
+                f.show();
+                ed.getView().setSlideIndex(0);
+                DeckLayoutMode mode = DeckLayoutMode.open(ed.getView(), model, null);
+                mode.select(1);
+                mode.getCanvas().setSelection("lt");
+                f.revalidate();
+                com.codename1.ui.Container nav = mode.getNavigator();
+                assertEquals(2, nav.getComponentCount(), "the master and the layout are listed");
+                com.codename1.ui.Component row = nav.getComponentAt(0);
+                assertTrue(row.getHeight() > 0 && row.getWidth() > 0 && nav.getParent().getWidth() > 0,
+                        "row " + row.getWidth() + "x" + row.getHeight() + " nav " + nav.getWidth() + "x" + nav.getHeight()
+                        + " side " + nav.getParent().getWidth()
+                        + " visible " + nav.isVisible() + " hidden " + nav.isHidden());
+                DeckInspector in = mode.getInspector();
+                assertNotNull(in.getDock().getParent(), "the inspector is docked beside the canvas");
+                assertEquals(DeckInspector.FORMAT, in.getPane());
+                assertTrue(DeckInspector.STYLE.equals(in.getTab()) || DeckInspector.TEXT.equals(in.getTab())
+                        || DeckInspector.ARRANGE.equals(in.getTab()), String.valueOf(in.getTab()));
+                // moving the placeholder through the inspector's model lands in staging only
+                mode.getStaging().replaceElement(1, mt.withId("lt").withBounds(40, 200, 880, 80));
+                assertEquals(200f, mode.getStaging().getPresentation().getSlides().get(1).find("lt").y);
+                assertEquals(30f, model.getPresentation().getLayout("Title Slide").find("lt").y);
+                // the navigator's rows, rebuilt by that edit, are laid out again
+                com.codename1.ui.Component again = nav.getComponentAt(0);
+                assertTrue(again.getHeight() > 0 && again.getWidth() > 0, "rows after an edit are laid out");
+                shot(f, dark ? "deck-layout-mode-dark" : "deck-layout-mode-light");
+                mode.cancel();
+            });
+        }
+        DocCommandsTest.onEdt(() -> com.codenameone.office.ui.Appearance.setMode(savedMode));
+    }
 }

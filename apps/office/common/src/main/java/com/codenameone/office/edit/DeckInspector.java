@@ -88,8 +88,8 @@ final class DeckInspector extends InspectorPane {
     private final PresentationModel model;
     private CommandSet set;
 
-    private DeckInspector(SlideView view, PresentationModel model) {
-        super("deck", PANES, PANE_ICONS, PANE_IDS);
+    private DeckInspector(String prefix, SlideView view, PresentationModel model) {
+        super(prefix, PANES, PANE_ICONS, PANE_IDS);
         this.view = view;
         this.model = model;
         setPalette(DeckCommands.colorNames(), DocHome.COLORS);
@@ -110,10 +110,27 @@ final class DeckInspector extends InspectorPane {
     ///
     /// the inspector, not yet docked
     static DeckInspector register(CommandSet set, SlideView view, PresentationModel model) {
-        final DeckInspector in = new DeckInspector(view, model);
+        final DeckInspector in = new DeckInspector("deck", view, model);
         in.set = set;
         in.register(set);
         return in;
+    }
+
+    /// Makes the inspector the slide layouts mode docks beside its canvas: the same panes over
+    /// the mode's staging model, so a placeholder's position, size and text style are edited
+    /// exactly as an element of a slide is. It keeps its own preferences ("decklayout"), so
+    /// opening or closing it never changes what the deck's own inspector restores.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the mode's canvas
+    /// - `model`: the mode's staging model
+    ///
+    /// #### Returns
+    ///
+    /// the inspector, not yet docked
+    static DeckInspector forLayouts(SlideView view, PresentationModel model) {
+        return new DeckInspector("decklayout", view, model);
     }
 
     static String paneCommand(String p) {

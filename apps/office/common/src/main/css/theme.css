@@ -1245,6 +1245,48 @@ SlideViewThumbnails {
     margin: 0;
 }
 
+/* View > Edit Slide Layouts: the navigator matches the slide strip, the bar is Keynote's
+   "Edit Master Slides" banner across the top */
+DeckLayoutNavigator {
+    background-color: #ffffff;
+    border-right: 1px solid #e2e5ea;
+    padding: 2mm 1.5mm;
+    margin: 0;
+}
+
+DeckLayoutBar {
+    background-color: #f5f6f8;
+    border-bottom: 1px solid #e2e5ea;
+    padding: 1mm 2mm;
+    margin: 0;
+}
+
+DeckLayoutBarTitle {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 7.6pt;
+    padding: 1mm;
+    margin: 0;
+}
+
+DeckLayoutThumb {
+    background-color: transparent;
+    border: 1px solid #d5d9e0;
+    padding: 0;
+    margin: 0.5mm 0 0 0;
+}
+
+DeckLayoutName {
+    color: #4a505c;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.4pt;
+    text-align: center;
+    padding: 0.4mm 0 0.8mm 0;
+    margin: 0;
+}
+
 ArtEditorToolbar {
     background-color: #ffffff;
     border-bottom: 1px solid #e2e5ea;
@@ -2611,6 +2653,28 @@ ScrollThumb {
     SlideViewThumbnails {
         background-color: #171a20;
         border-right: 1px solid #2a2f38;
+    }
+
+    DeckLayoutNavigator {
+        background-color: #171a20;
+        border-right: 1px solid #2a2f38;
+    }
+
+    DeckLayoutBar {
+        background-color: #1e222a;
+        border-bottom: 1px solid #2a2f38;
+    }
+
+    DeckLayoutBarTitle {
+        color: #e8eaef;
+    }
+
+    DeckLayoutThumb {
+        border: 1px solid #3a404b;
+    }
+
+    DeckLayoutName {
+        color: #b4bac5;
     }
 
     ArtEditorToolbar {
