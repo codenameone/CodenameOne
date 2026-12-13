@@ -42,7 +42,39 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 /// Odd and even headers, linking a section to the previous one and the watermark run from
 /// their commands.
+@com.codename1.testing.junit.CodenameOneTest
 public class DocSectionsTest {
+    @Test
+    public void namedSectionsInsertGoToRenameProtectHideRemove() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            DocCommandsTest.Doc d = new DocCommandsTest.Doc();
+            DocumentModel m = d.view.getModel();
+            List<Block> blocks = new ArrayList<Block>();
+            blocks.add(new Paragraph("p1", RichText.of("One")));
+            blocks.add(new Paragraph("p2", RichText.of("Two")));
+            m.setDocument(new Document(blocks, PageSpec.A4, null, 10));
+            d.view.setCaret(new com.codename1.wordprocessing.TextPosition("p2", 0));
+            assertNull(d.set.run("section.insert", "Terms"));
+            SectionBreak br = (SectionBreak) m.getDocument().blocks.get(1);
+            assertEquals("Terms", br.getName());
+            assertNotNull(d.set.run("section.insert", "Terms"), "names are unique");
+            d.view.setCaret(new com.codename1.wordprocessing.TextPosition("p1", 0));
+            assertNull(d.set.run("section.goTo", "Terms"));
+            assertEquals("p2", d.view.getCaret().paragraphId);
+            assertNull(d.set.run("section.rename", "Clauses"));
+            assertNull(d.set.run("section.protect", null));
+            assertEquals(true, m.isProtected("p2"));
+            m.insertText(new com.codename1.wordprocessing.TextPosition("p2", 0), "X", null);
+            assertEquals("Two", m.findParagraph("p2").text.toString());
+            assertNull(d.set.run("section.hide", null));
+            br = (SectionBreak) m.getDocument().blocks.get(1);
+            assertEquals("Clauses", br.getName());
+            assertEquals(true, br.isHidden());
+            assertNull(d.set.run("section.remove", null));
+            assertEquals(false, m.isProtected("p2"));
+        });
+    }
+
     @Test
     public void oddEvenLinkAndWatermark() throws Throwable {
         DocCommandsTest.onEdt(() -> {

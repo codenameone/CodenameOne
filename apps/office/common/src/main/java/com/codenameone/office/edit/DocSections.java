@@ -26,8 +26,10 @@ import com.codename1.ui.FontImage;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentLayout;
+import com.codename1.wordprocessing.DocumentModel;
 import com.codename1.wordprocessing.DocumentView;
 import com.codename1.wordprocessing.HeaderFooters;
+import com.codename1.wordprocessing.PageSpec;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.SectionBreak;
 import com.codename1.wordprocessing.TextPosition;
@@ -70,6 +72,168 @@ final class DocSections {
         set.add(new OfficeCommand("hf.next", "Insert", HF, "Next section's header", (char) 0,
                 a -> step(true)).enabledWhen(() -> sectionStart(true) != null, "This is the last section")
                 .hide());
+
+        set.add(new OfficeCommand("section.insert", "Insert", SECTIONS, "Insert section", (char) 0,
+                a -> {
+                    String v = Ask.value("Insert section", NAME_HINT, "Section " + (names().size() + 1));
+                    if (v != null) {
+                        insertSection(v);
+                    }
+                }).arg(NAME_HINT, this::insertSection));
+        set.add(new OfficeCommand("section.goTo", "Insert", SECTIONS, "Go to section", (char) 0,
+                a -> {
+                    String v = Ask.value("Go to section", listHint(), "");
+                    if (v != null) {
+                        goTo(v);
+                    }
+                }).arg(LIST_HINT, this::goTo).enabledWhen(() -> !names().isEmpty(), "The document has no named sections"));
+        set.add(new OfficeCommand("section.rename", "Insert", SECTIONS, "Rename section", (char) 0,
+                a -> {
+                    SectionBreak br = current();
+                    String v = Ask.value("Rename section", NAME_HINT, br == null || br.getName() == null ? "" : br.getName());
+                    if (v != null) {
+                        rename(v);
+                    }
+                }).arg(NAME_HINT, this::rename).enabledWhen(() -> current() != null, IN_SECTION).hide());
+        set.add(new OfficeCommand("section.remove", "Insert", SECTIONS, "Remove section", (char) 0,
+                a -> removeSection()).enabledWhen(() -> current() != null, IN_SECTION).hide());
+        set.add(new OfficeCommand("section.protect", "Insert", SECTIONS, "Protect section", (char) 0,
+                a -> flags(true)).on(() -> current() != null && current().isProtected())
+                .enabledWhen(() -> current() != null, IN_SECTION).hide());
+        set.add(new OfficeCommand("section.hide", "Insert", SECTIONS, "Hide section", (char) 0,
+                a -> flags(false)).on(() -> current() != null && current().isHidden())
+                .enabledWhen(() -> current() != null, IN_SECTION).hide());
+    }
+
+    private static final String SECTIONS = "Sections";
+    private static final String NAME_HINT = "the section's name";
+    private static final String LIST_HINT = "the name of the section to go to";
+    private static final String IN_SECTION = "The caret is not in a section";
+
+    /// The names of the document's named sections, in order.
+    List<String> names() {
+        List<String> out = new ArrayList<String>();
+        for (Block b : doc().blocks) {
+            if (b instanceof SectionBreak && ((SectionBreak) b).getName() != null) {
+                out.add(((SectionBreak) b).getName());
+            }
+        }
+        return out;
+    }
+
+    private String listHint() {
+        StringBuilder b = new StringBuilder("one of: ");
+        List<String> n = names();
+        for (int i = 0; i < n.size(); i++) {
+            b.append(i == 0 ? "" : ", ").append(n.get(i));
+        }
+        return b.toString();
+    }
+
+    /// The continuous break that opened the caret's section, or null outside one.
+    SectionBreak current() {
+        int at = sectionBreak();
+        Block b = at < 0 ? null : doc().blocks.get(at);
+        return b instanceof SectionBreak && !((SectionBreak) b).newPage ? (SectionBreak) b : null;
+    }
+
+    private int caretBlock() {
+        TextPosition c = view.getCaret();
+        List<Block> blocks = doc().blocks;
+        for (int i = 0; c != null && i < blocks.size(); i++) {
+            if (blocks.get(i).id().equals(c.paragraphId)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /// Puts the caret's paragraph in a new named section of its own, continuing on the page.
+    String insertSection(String name) {
+        String n = name == null ? "" : name.trim();
+        if (n.length() == 0) {
+            return "Give the section a name";
+        }
+        if (names().contains(n)) {
+            return "A section named " + n + " already exists";
+        }
+        int at = caretBlock();
+        if (at < 0) {
+            return "Place the caret in a body paragraph";
+        }
+        DocumentModel m = view.getModel();
+        PageSpec page = pageAt(at);
+        m.beginGroup();
+        try {
+            m.insertBlock(at + 1, new SectionBreak(m.newId('s'), page, false));
+            m.insertBlock(at, new SectionBreak(m.newId('s'), page, false).withSection(n, false, false, null, null));
+        } finally {
+            m.endGroup();
+        }
+        return null;
+    }
+
+    private PageSpec pageAt(int at) {
+        PageSpec page = doc().page;
+        List<Block> blocks = doc().blocks;
+        for (int i = 0; i < at; i++) {
+            if (blocks.get(i) instanceof SectionBreak) {
+                page = ((SectionBreak) blocks.get(i)).page;
+            }
+        }
+        return page;
+    }
+
+    /// Moves the caret to the start of the named section.
+    String goTo(String name) {
+        List<Block> blocks = doc().blocks;
+        for (int i = 0; i < blocks.size(); i++) {
+            Block b = blocks.get(i);
+            if (b instanceof SectionBreak && name != null && name.trim().equals(((SectionBreak) b).getName())) {
+                for (int j = i + 1; j < blocks.size() && !(blocks.get(j) instanceof SectionBreak); j++) {
+                    if (blocks.get(j) instanceof Paragraph) {
+                        view.setCaret(new TextPosition(blocks.get(j).id(), 0));
+                        return null;
+                    }
+                }
+                return "The section " + name + " is empty";
+            }
+        }
+        return "No section is named " + name;
+    }
+
+    String rename(String name) {
+        SectionBreak br = current();
+        if (br == null) {
+            return IN_SECTION;
+        }
+        String n = name == null ? "" : name.trim();
+        if (n.length() > 0 && !n.equals(br.getName()) && names().contains(n)) {
+            return "A section named " + n + " already exists";
+        }
+        view.getModel().setBlock(sectionBreak(), br.withSection(n.length() == 0 ? null : n,
+                br.isProtected(), br.isHidden(), br.getProtectionKey(), br.getProtectionAlgorithm()));
+        return null;
+    }
+
+    /// Ends the caret's section: its text joins the section before it.
+    void removeSection() {
+        if (current() != null) {
+            view.getModel().removeBlock(sectionBreak());
+        }
+    }
+
+    /// Toggles protection (`protect`) or hiding of the caret's section. Lifting protection
+    /// drops its password hash: the editor has no password prompt to check it against.
+    void flags(boolean protect) {
+        SectionBreak br = current();
+        if (br == null) {
+            return;
+        }
+        boolean p = protect ? !br.isProtected() : br.isProtected();
+        boolean h = protect ? br.isHidden() : !br.isHidden();
+        view.getModel().setBlock(sectionBreak(), br.withSection(br.getName(), p, h,
+                p ? br.getProtectionKey() : null, p ? br.getProtectionAlgorithm() : null));
     }
 
     /// The page index the caret is on, 0 when it is not laid out.
