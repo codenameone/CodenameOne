@@ -26,7 +26,9 @@ import com.codename1.pdf.PdfCanvas;
 import com.codename1.pdf.PdfDocument;
 import com.codename1.pdf.PdfImage;
 import com.codename1.pdf.PdfPage;
+import com.codename1.pdf.PdfFont;
 import com.codename1.ui.Image;
+import com.codename1.ui.util.ImageIO;
 import com.codename1.ui.geom.GeneralPath;
 import com.codename1.ui.geom.PathIterator;
 import com.codename1.wordprocessing.LayoutItem;
@@ -34,8 +36,11 @@ import com.codename1.wordprocessing.Measurer;
 import com.codename1.wordprocessing.PdfExport;
 import com.codename1.wordprocessing.PdfMeasurer;
 import com.codename1.wordprocessing.Picture;
+import com.codename1.wordprocessing.TextStyle;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,38 +69,235 @@ public final class SlidePdfExport {
     ///
     /// the document
     public static PdfDocument toPdf(Presentation p) {
+        return toPdf(p, new Options());
+    }
+
+    /// Writes a presentation as a PDF with Keynote's export choices: presenter notes under
+    /// each slide, a page for every stage of its builds, skipped slides, slide numbers and
+    /// the date, and the quality pictures are kept at.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the presentation
+    ///
+    /// - `o`: the choices
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    public static PdfDocument toPdf(Presentation p, Options o) {
         PdfDocument pdf = new PdfDocument();
         PdfMeasurer fonts = new PdfMeasurer();
         Map<String, PdfImage> images = new HashMap<String, PdfImage>();
+        float notesH = o.notes ? p.height * 0.6f : 0;
+        int number = 0;
         for (Slide s : p.slides) {
-            if (s.hidden) {
+            number++;
+            if (s.hidden && !o.skipped) {
                 continue;
             }
-            PdfPage page = pdf.addPage(p.width, p.height);
-            PdfCanvas c = page.getCanvas();
-            SlideRenderer.paintSlide(new Painter(page, c, fonts, images), p, s, null);
+            int stages = o.buildStages ? SlideAnimation.clickSteps(s) : 0;
+            for (int step = 0; step <= stages; step++) {
+                PdfPage page = pdf.addPage(p.width, p.height + notesH);
+                PdfCanvas c = page.getCanvas();
+                Map<String, SlideRenderer.ElementState> states = o.buildStages
+                        ? SlideAnimation.states(s, step, Long.MAX_VALUE / 4) : null;
+                SlideRenderer.paintSlide(new Painter(page, c, fonts, images, o.imageQuality), p, s, states);
+                footer(c, p, o, number);
+                if (o.notes) {
+                    notes(c, p, s, notesH);
+                }
+            }
         }
         if (pdf.getPageCount() == 0) {
-            pdf.addPage(p.width, p.height);
+            pdf.addPage(p.width, p.height + notesH);
         }
         return pdf;
     }
 
-    /// Paints on a PDF page, in points.
+    // the slide number at the bottom right and the date at the bottom left, over the slide
+    private static void footer(PdfCanvas c, Presentation p, Options o, int number) {
+        float size = Math.max(8, p.height / 40);
+        float y = p.height - size * 0.8f;
+        c.setFillColor(0x808080);
+        c.setFont(PdfFont.HELVETICA, size);
+        if (o.slideNumbers) {
+            String n = Integer.toString(number);
+            c.drawText(n, p.width - size * 1.2f - size * 0.55f * n.length(), y);
+        }
+        if (o.date != null && o.date.length() > 0) {
+            c.drawText(o.date, size * 1.2f, y);
+        }
+    }
+
+    // the presenter notes in the band under the slide, wrapped to its width
+    private static void notes(PdfCanvas c, Presentation p, Slide s, float bandH) {
+        c.setStrokeColor(0xc0c0c0);
+        c.moveTo(0, p.height).lineTo(p.width, p.height).stroke();
+        if (s.notes.isEmpty()) {
+            return;
+        }
+        String text = new TextFrame(s.notes).plainText();
+        float size = Math.max(9, p.height / 36);
+        float margin = size * 2;
+        TextStyle st = TextStyle.DEFAULT.withFont("Helvetica").withSize(size);
+        PdfMeasurer m = new PdfMeasurer();
+        c.setFillColor(0x202020);
+        c.setFont(m.font(st), size);
+        float y = p.height + margin + size;
+        float limit = p.height + bandH - margin;
+        List<String> lines = wrap(text, m, st, p.width - 2 * margin);
+        for (String line : lines) {
+            if (y > limit) {
+                break;
+            }
+            c.drawText(line, margin, y);
+            y += size * 1.3f;
+        }
+    }
+
+    // lines no wider than `width`, broken at spaces and at the text's own line breaks
+    static List<String> wrap(String text, Measurer m, TextStyle st, float width) {
+        List<String> out = new ArrayList<String>();
+        int start = 0;
+        int n = text.length();
+        while (start <= n) {
+            int nl = text.indexOf('\n', start);
+            int end = nl < 0 ? n : nl;
+            String para = text.substring(start, end);
+            StringBuilder line = new StringBuilder();
+            int i = 0;
+            while (i < para.length()) {
+                int sp = para.indexOf(' ', i);
+                String word = sp < 0 ? para.substring(i) : para.substring(i, sp + 1);
+                if (line.length() > 0 && m.width(line.toString() + word.trim(), st) > width) {
+                    out.add(line.toString().trim());
+                    line.setLength(0);
+                }
+                line.append(word);
+                i += word.length();
+            }
+            out.add(line.toString().trim());
+            if (nl < 0) {
+                break;
+            }
+            start = nl + 1;
+        }
+        return out;
+    }
+
+    /// Keynote's PDF export choices. The defaults are the plain export: each slide shown once
+    /// as it ends, skipped slides left out, no notes, numbers or date, pictures as they are.
+    public static final class Options {
+        boolean notes;
+        boolean buildStages;
+        boolean skipped;
+        boolean slideNumbers;
+        String date;
+        float imageQuality = 1;
+
+        /// Puts each slide's presenter notes on its page, under the slide.
+        ///
+        /// #### Parameters
+        ///
+        /// - `value`: true to include the notes
+        ///
+        /// #### Returns
+        ///
+        /// these options
+        public Options includeNotes(boolean value) {
+            notes = value;
+            return this;
+        }
+
+        /// Gives every stage of a slide's builds its own page, from nothing built to all of it.
+        ///
+        /// #### Parameters
+        ///
+        /// - `value`: true for a page per build stage
+        ///
+        /// #### Returns
+        ///
+        /// these options
+        public Options eachBuildStage(boolean value) {
+            buildStages = value;
+            return this;
+        }
+
+        /// Includes the slides marked to be skipped in the show.
+        ///
+        /// #### Parameters
+        ///
+        /// - `value`: true to include them
+        ///
+        /// #### Returns
+        ///
+        /// these options
+        public Options includeSkipped(boolean value) {
+            skipped = value;
+            return this;
+        }
+
+        /// Numbers each page with its slide's place in the deck.
+        ///
+        /// #### Parameters
+        ///
+        /// - `value`: true to number the slides
+        ///
+        /// #### Returns
+        ///
+        /// these options
+        public Options slideNumbers(boolean value) {
+            slideNumbers = value;
+            return this;
+        }
+
+        /// Writes a date at the foot of every slide.
+        ///
+        /// #### Parameters
+        ///
+        /// - `value`: the date as it should read, or null for none
+        ///
+        /// #### Returns
+        ///
+        /// these options
+        public Options date(String value) {
+            date = value;
+            return this;
+        }
+
+        /// The quality pictures are kept at: 1 keeps them as they are; less re-encodes every
+        /// picture as a JPEG of that quality, for a smaller file.
+        ///
+        /// #### Parameters
+        ///
+        /// - `value`: from 0.1 to 1
+        ///
+        /// #### Returns
+        ///
+        /// these options
+        public Options imageQuality(float value) {
+            imageQuality = Math.max(0.1f, Math.min(1, value));
+            return this;
+        }
+    }
+
     private static final class Painter implements SlidePainter {
         private final PdfPage page;
         private final PdfCanvas c;
         private final PdfMeasurer fonts;
         private final Map<String, PdfImage> images;
+        private final float quality;
         private final float[] alphas = new float[64];
         private int depth;
         private float alpha = 1;
 
-        Painter(PdfPage page, PdfCanvas c, PdfMeasurer fonts, Map<String, PdfImage> images) {
+        Painter(PdfPage page, PdfCanvas c, PdfMeasurer fonts, Map<String, PdfImage> images, float quality) {
             this.page = page;
             this.c = c;
             this.fonts = fonts;
             this.images = images;
+            this.quality = quality;
         }
 
         @Override
@@ -227,6 +429,23 @@ public final class SlidePdfExport {
             c.setDash(null, 0);
         }
 
+        // the picture re-encoded as a JPEG of that quality; as it was when it cannot be
+        private static byte[] jpeg(byte[] data, float quality) {
+            ImageIO io = ImageIO.getImageIO();
+            if (io == null || !io.isFormatSupported(ImageIO.FORMAT_JPEG)) {
+                return data;
+            }
+            try {
+                Image img = Image.createImage(data, 0, data.length);
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                io.save(img, out, ImageIO.FORMAT_JPEG, quality);
+                byte[] b = out.toByteArray();
+                return b.length > 0 && b.length < data.length ? b : data;
+            } catch (IOException e) {
+                return data;
+            }
+        }
+
         private PdfImage image(Picture p) {
             String key = p.id + ":" + p.dataLength() + ":" + p.hashCode();
             PdfImage img = images.get(key);
@@ -234,7 +453,7 @@ public final class SlidePdfExport {
                 if (!p.isLinked() && ("image/png".equals(p.mimeType)
                         || "image/jpeg".equals(p.mimeType))) {
                     try {
-                        img = PdfImage.create(p.data());
+                        img = PdfImage.create(quality < 1 ? jpeg(p.data(), quality) : p.data());
                     } catch (IOException e) {
                         img = null;
                     }
