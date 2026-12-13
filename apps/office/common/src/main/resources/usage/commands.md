@@ -1825,6 +1825,24 @@ Moves the current slide one position later in the deck.
 ## slide.moveTo
 Asks for a slide number and the position to put it at, such as 4 3, or 4 end to send slide 4 to the end of the deck. Both are counted from 1; a number outside the deck is refused with a message. The moved slide becomes the current one.
 
+## layout.newFromSlide
+Asks for a name and makes a slide layout (Keynote's master slide) from the current slide: its background, its placeholders (title, body, slide number, object and media) and its other elements, which become artwork shown behind every slide that uses the layout. The current slide then uses the new layout. Layouts are saved in the deck and in PowerPoint files.
+
+## layout.apply
+Asks for a layout's name and gives it to the current slide: the slide takes the layout's background and artwork, and its title, body and other placeholders move to where the layout puts them. Your text stays.
+
+## layout.updateFromSlide
+Makes the current slide's layout look like the slide: its background and the place of each placeholder. Every other slide on that layout follows, except for a placeholder you moved on that slide yourself.
+
+## layout.rename
+Asks for a new name for the current slide's layout; the slides that use it keep using it.
+
+## layout.duplicate
+Copies the current slide's layout under a new name, to change the copy without touching the slides on the original.
+
+## layout.delete
+Deletes the current slide's layout. The slides that used it keep everything they have and no longer follow any layout.
+
 ## slide.hide
 Toggles hiding the current slide; the button stays pressed while it is hidden. A hidden slide stays in the deck but is skipped during the slide show.
 

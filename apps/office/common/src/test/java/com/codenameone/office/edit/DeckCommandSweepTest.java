@@ -94,6 +94,8 @@ public class DeckCommandSweepTest {
         x.set.run("insert.rect", null);
         x.top = x.view.getSelection();
         x.set.run("shape.fill", "Green");
+        // the slide on a layout, so the layout commands have one to act on
+        x.set.run("layout.newFromSlide", "Sweep");
         java.util.List<com.codename1.wordprocessing.Block> text = new java.util.ArrayList<com.codename1.wordprocessing.Block>();
         text.add(new com.codename1.wordprocessing.Paragraph("p", com.codename1.wordprocessing.RichText.of("Hello")));
         x.model.setText(1, x.top, text);

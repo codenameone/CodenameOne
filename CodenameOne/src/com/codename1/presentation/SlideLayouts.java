@@ -105,6 +105,15 @@ final class SlideLayouts {
             }
             out.add(e);
         }
+        if (before == null) {
+            // a slide given a layout gets the placeholders it lacks, as Keynote does
+            for (SlideElement a : now.elements) {
+                String r = roleOf(a);
+                if (r != null && role(slide, r) == null) {
+                    out.add(a.withId("e" + next[0]++));
+                }
+            }
+        }
         return slide.withLayout(now.layout).withBackground(bg).withElements(out);
     }
 }

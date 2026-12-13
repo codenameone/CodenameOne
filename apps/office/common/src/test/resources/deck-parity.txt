@@ -28,6 +28,12 @@ slide.hide	yes
 slide.moveUp	yes
 slide.moveDown	yes
 slide.moveTo	yes
+layout.newFromSlide	yes
+layout.apply	yes
+layout.updateFromSlide	yes
+layout.rename	yes
+layout.duplicate	yes
+layout.delete	yes
 slide.layout	yes
 slide.background	yes
 slide.notes	yes

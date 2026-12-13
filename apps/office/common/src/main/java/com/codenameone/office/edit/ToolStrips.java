@@ -412,6 +412,7 @@ public final class ToolStrips {
                 a -> present(model, view.getSlideIndex())));
         DeckInspector inspector = DeckInspector.register(set, view, model);
         DeckCommands.register(set, view, model, inspector);
+        DeckLayouts.register(set, view, model);
         DeckInserts.register(set, view, model);
         DeckSlides.register(set, view, model);
         comments(set);
