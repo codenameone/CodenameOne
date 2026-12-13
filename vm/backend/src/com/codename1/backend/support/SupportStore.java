@@ -76,6 +76,10 @@ public interface SupportStore {
     /// An attached file by id, or null.
     SupportFile file(String id);
 
+    /// Removes an attached file, when the visitor or agent who sent it
+    /// deletes the message; nothing happens for an unknown id.
+    void deleteFile(String id);
+
     /// Messages in any conversation with an id above `afterId`, oldest first;
     /// what the agents' live stream reads.
     List<SupportMessage> messagesAfter(long afterId, int limit);

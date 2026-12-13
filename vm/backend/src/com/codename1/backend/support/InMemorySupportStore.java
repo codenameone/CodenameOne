@@ -146,6 +146,14 @@ public final class InMemorySupportStore implements SupportStore {
     }
 
     @Override
+    public synchronized void deleteFile(String id) {
+        SupportFile f = files.remove(id);
+        if (f != null) {
+            fileBytes -= f.getData().length;
+        }
+    }
+
+    @Override
     public synchronized int fileCount(String conversationId) {
         int n = 0;
         for (SupportFile f : files.values()) {

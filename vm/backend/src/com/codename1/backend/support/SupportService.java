@@ -1291,6 +1291,13 @@ public final class SupportService {
         }
         m.setText(t);
         m.setPayload(withKey(m.getPayload(), "edited", Long.valueOf(System.currentTimeMillis())));
+        if (agent == null) {
+            // The assistant re-checks every past visitor message each turn, so
+            // an edit can't smuggle text past the guard; this keeps what the
+            // agents see about the message current.
+            GuardResult g = inputGuard.check(t, GuardSource.USER);
+            m.setGuardNote(g.getFindings().isEmpty() ? null : g.describe());
+        }
         store.update(m);
         revised(m);
         return m;
@@ -1306,6 +1313,17 @@ public final class SupportService {
         SupportMessage m = message(c, id);
         if (!mayChange(m, agent)) {
             return null;
+        }
+        if (isAttachment(m)) {
+            Object fid = null;
+            try {
+                fid = com.codename1.backend.Json.parseObject(m.getPayload()).get("id");
+            } catch (java.io.IOException e) {
+                // a damaged payload names no file
+            }
+            if (fid instanceof String) {
+                store.deleteFile((String) fid);
+            }
         }
         m.setText("");
         m.setPayload("{\"type\":\"deleted\",\"deleted\":true}");

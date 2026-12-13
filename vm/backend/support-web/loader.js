@@ -50,7 +50,7 @@ var cardX=document.createElement('button');cardX.type='button';cardX.setAttribut
 card.appendChild(cardName);card.appendChild(cardText);card.appendChild(cardX);
 cardX.onclick=function(e){e.stopPropagation();card.style.display='none';};
 card.onclick=function(){toggle(true);};card.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(true);}};
-var f=null,open=false,ready=false,queue=[],unread=0,baseTitle=document.title,flashT=0,flashOn=false,listeners=[],locked=false,prevOverflow='';
+var f=null,open=false,ready=false,queue=[],unread=0,baseTitle=document.title,flashT=0,flashOn=false,listeners=[],rateL=[],locked=false,prevOverflow='';
 function mobile(){return window.innerWidth<=480;}
 function place(){if(!f)return;if(mobile()){f.style.cssText=f.dataset.base+'inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:0;';}
  else{f.style.cssText=f.dataset.base+side+':20px;bottom:90px;width:380px;height:620px;max-width:calc(100vw - 40px);max-height:calc(100vh - 110px);border-radius:16px;box-shadow:0 12px 40px rgba(16,24,40,.22);';}
@@ -75,10 +75,12 @@ window.addEventListener('message',function(e){if(e.origin!==origin||!f||e.source
   if(!open&&d.cn1unread>0&&d.preview&&typeof d.preview.text==='string'){cardName.textContent=cap(d.preview.name||label,60);cardText.textContent=cap(d.preview.text,300);card.style.display='block';}
   if(d.cn1unread===0)card.style.display='none';}
  if(d.cn1message&&typeof d.cn1message==='object'){var m={author:cap(d.cn1message.author,20),name:cap(d.cn1message.name,80),text:cap(d.cn1message.text,2000)};listeners.slice().forEach(function(fn){try{fn(m);}catch(x){}});}
+ if(typeof d.cn1rating==='number'&&d.cn1rating>=1&&d.cn1rating<=5){var r=d.cn1rating|0;rateL.slice().forEach(function(fn){try{fn(r);}catch(x){}});}
  if(d.cn1supportClose)toggle(false);});
 api.open=function(){toggle(true);};api.close=function(){toggle(false);};api.toggle=function(){toggle(!open);};api.isOpen=function(){return open;};
 api.identify=function(o){if(!o||typeof o!=='object')return;var m={};if(typeof o.email==='string')m.email=cap(o.email,254);if(typeof o.name==='string')m.name=cap(o.name,80);frame();send({cn1identify:m});};
 api.onMessage=function(fn){if(typeof fn==='function')listeners.push(fn);};
+api.onRating=function(fn){if(typeof fn==='function')rateL.push(fn);};
 function boot(){document.body.appendChild(b);b.appendChild(badge);document.body.appendChild(card);
  if(ssGet(okey)==='1'){toggle(true);}else if(id){frame();}
  var q=api.q;function run(a){if(a&&typeof api[a[0]]==='function')api[a[0]].apply(null,a.slice(1));}

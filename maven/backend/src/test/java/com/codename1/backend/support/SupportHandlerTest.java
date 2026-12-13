@@ -291,13 +291,21 @@ class SupportHandlerTest {
         for (SupportMessage m : desk.getStore().messages(id, 0)) {
             assertFalse(m.getText().contains("password"), m.getText());
         }
+        // deleting an attachment deletes the file, not just the message
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 0};
+        SupportMessage pic = desk.attach(desk.get(id), SupportMessage.Author.VISITOR, "Ada", "shot.png", png);
+        String fid = (String) Json.parseObject(pic.getPayload()).get("id");
+        assertTrue(desk.getStore().file(fid) != null);
+        call("POST", v + "/messages/" + pic.getId() + "/delete", "{}", null);
+        assertEquals(null, desk.getStore().file(fid));
+        assertEquals(0, desk.getStore().fileCount(id));
         Map edited = Json.parseObject(call("POST", a + "/messages/" + reply + "/edit", "{\"text\":\"Hello there\"}",
                 TOKEN)[1]);
         assertEquals("Hello there", edited.get("text"));
         // a polling client learns what changed since its revision
         java.util.List up = (java.util.List) Json.parseObject(call("GET", v + "?after=999999&rev=" + rev, null,
                 null)[1]).get("updated");
-        assertEquals(2, up.size());
+        assertEquals(3, up.size());
     }
 
     @Test
