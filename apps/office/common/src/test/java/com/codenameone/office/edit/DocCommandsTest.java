@@ -475,6 +475,10 @@ public class DocCommandsTest {
         assertEquals(4, doc(d).page.endnoteNumbering().format);
         assertEquals(2, doc(d).page.endnoteNumbering().restart);
         assertTrue(d.run("references.endnoteNumbering", "q") != null);
+        assertEquals(null, d.run("references.footnoteNumbering", "1 page beneath"));
+        assertEquals(1, doc(d).page.footnoteNumbering().position);
+        assertEquals(null, d.run("references.endnoteNumbering", "A section-end"));
+        assertEquals(2, doc(d).page.endnoteNumbering().position);
     }
 
     @Test

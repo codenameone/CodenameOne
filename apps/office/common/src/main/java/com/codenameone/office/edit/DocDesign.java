@@ -334,10 +334,12 @@ final class DocDesign {
         return null;
     }
 
-    static final String NOTE_RULES = "format (1, i, I, a, A or *), optional start, and continuous, section"
-            + " or page, as \"i 1 section\"";
+    static final String NOTE_RULES = "format (1, i, I, a, A or *), optional start, continuous, section"
+            + " or page, and bottom, beneath, section-end or document-end, as \"i 1 section beneath\"";
     private static final String[] NOTE_FORMATS = {"1", "i", "I", "a", "A", "*"};
     private static final String[] NOTE_RESTARTS = {"continuous", "section", "page"};
+    // indexed by NoteNumbering's POSITION_ constants
+    private static final String[] NOTE_POSITIONS = {"bottom", "beneath", "section-end", "document-end"};
 
     private NoteNumbering noteRulesOf(boolean end) {
         NoteNumbering n = end ? page().endnoteNumbering() : page().footnoteNumbering();
@@ -346,7 +348,8 @@ final class DocDesign {
 
     String noteRulesText(boolean end) {
         NoteNumbering n = noteRulesOf(end);
-        return NOTE_FORMATS[n.format] + " " + n.start + " " + NOTE_RESTARTS[n.restart];
+        return NOTE_FORMATS[n.format] + " " + n.start + " " + NOTE_RESTARTS[n.restart] + " "
+                + NOTE_POSITIONS[n.position];
     }
 
     /// Sets the document's footnote or endnote numbering from "format [start] [restart]".
@@ -363,10 +366,13 @@ final class DocDesign {
             rest = sp < 0 ? "" : rest.substring(sp + 1).trim();
             int f = indexOf(NOTE_FORMATS, w);
             int r = indexOf(NOTE_RESTARTS, w);
+            int at = indexOf(NOTE_POSITIONS, w);
             if (word == 0 && f >= 0) {
                 n = n.withFormat(f);
             } else if (r >= 0) {
                 n = n.withRestart(r);
+            } else if (at >= 0) {
+                n = n.withPosition(at);
             } else if (word > 0 && Ask.number(w, -1) >= 1) {
                 n = n.withStart((int) Ask.number(w, 1));
             } else {

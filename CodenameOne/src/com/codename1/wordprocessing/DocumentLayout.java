@@ -23,7 +23,9 @@
 package com.codename1.wordprocessing;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /// A document broken into pages: every line, table, picture and footnote placed, in points.
 ///
@@ -101,8 +103,18 @@ public final class DocumentLayout {
         if (Note.ENDNOTE.equals(n.kind)) {
             return endnoteRules.mark(endnoteCounter++);
         }
+        if (footnoteRules.restart == NoteNumbering.RESTART_PAGE) {
+            // numbered again where the paginator assigns the note to its page
+            pageNoteRules.put(n.id, footnoteRules);
+        }
         return footnoteRules.mark(noteCounter++);
     }
+
+    // footnotes counted per page: the rules each one was referenced under, by note id
+    private final Map<String, NoteNumbering> pageNoteRules = new HashMap<String, NoteNumbering>();
+
+    /// The field a note reference's item carries, naming its note.
+    static final String NOTE_REF = "NOTEREF:";
     private int fieldDigits = 1;
     private boolean hasFields;
 
@@ -464,6 +476,11 @@ public final class DocumentLayout {
                 List<Slice> made;
                 if (b instanceof SectionBreak) {
                     SectionBreak br = (SectionBreak) b;
+                    if (endnoteRules.position == NoteNumbering.POSITION_SECTION_END
+                            && !endnotes.isEmpty()) {
+                        // the ending section's endnotes close it, before the next one starts
+                        flushEndnotes(out);
+                    }
                     Slice mark = new Slice(0);
                     mark.section = override != null ? override : br.page;
                     mark.sectionNewPage = br.newPage && override == null;
@@ -491,14 +508,20 @@ public final class DocumentLayout {
             }
             done = true;
             if (!endnotes.isEmpty()) {
-                Slice rule = new Slice(12);
-                rule.items.add(LayoutItem.line(0, 6, bodyWidth() / 3, 0, BORDER));
-                out.add(rule);
-                for (Note n : endnotes) {
-                    out.addAll(noteSlices(n, bodyWidth()));
-                }
+                flushEndnotes(out);
             }
             return true;
+        }
+
+        // a rule and the endnotes collected so far; slices without a restart point pin their pages
+        private void flushEndnotes(List<Slice> out) {
+            Slice rule = new Slice(12);
+            rule.items.add(LayoutItem.line(0, 6, bodyWidth() / 3, 0, BORDER));
+            out.add(rule);
+            for (Note n : endnotes) {
+                out.addAll(noteSlices(n, bodyWidth()));
+            }
+            endnotes.clear();
         }
     }
 
@@ -1338,6 +1361,8 @@ public final class DocumentLayout {
             p.note = n;
             p.style = st.withScript(TextStyle.SUPERSCRIPT);
             p.text = n.mark != null && n.mark.length() > 0 ? n.mark : noteMark(n);
+            // one object character, and the paginator finds it to renumber per page
+            p.field = NOTE_REF + n.id;
         } else if (obj instanceof ContentControl) {
             ContentControl c = (ContentControl) obj;
             p.control = c;
@@ -1914,6 +1939,9 @@ public final class DocumentLayout {
             if (q.note != null) {
                 if (Note.ENDNOTE.equals(q.note.kind)) {
                     endnotes.add(markedNote(q.note, q.text));
+                } else if (pageNoteRules.containsKey(q.note.id)) {
+                    // marked when its page is known
+                    s.notes.add(q.note);
                 } else {
                     s.notes.add(markedNote(q.note, q.text));
                 }
@@ -2263,6 +2291,8 @@ public final class DocumentLayout {
     private static final class PageBuilder {
         final List<LayoutItem> items = new ArrayList<LayoutItem>();
         final List<LayoutItem> behind = new ArrayList<LayoutItem>();
+        /// Footnotes numbered on this page so far, for notes that restart per page.
+        int pageNotes;
         final PageSpec page;
         final int number;
         final float top;
@@ -2557,13 +2587,7 @@ public final class DocumentLayout {
             }
             float noteW = page.section.columnWidth();
             List<Slice> noteParts = new ArrayList<Slice>();
-            float noteH = 0;
-            for (Note n : s.notes) {
-                for (Slice ns : noteSlices(n, noteW)) {
-                    noteParts.add(ns);
-                    noteH += ns.height;
-                }
-            }
+            float noteH = noteParts(s, page.pageNotes, noteW, noteParts);
             float need = s.need();
             float chain = s.height;
             for (int k = i; have(k + 2) && buf.get(k).keepNext
@@ -2573,6 +2597,7 @@ public final class DocumentLayout {
             if (chain <= colH * 0.8f) {
                 need = Math.max(need, chain);
             }
+            int noteStart = page.pageNotes;
             int c = page.column;
             float separator = noteParts.isEmpty() || !page.notes.get(c).isEmpty() ? 0 : 10;
             float room = page.frame() - page.y[c] - page.notesHeight[c] - separator - noteH;
@@ -2599,6 +2624,12 @@ public final class DocumentLayout {
                     }
                 }
             }
+            if (pageNumbered(s) && page.pageNotes != noteStart) {
+                // the slice moved to a new page: its notes start that page's count
+                noteParts.clear();
+                noteH = noteParts(s, page.pageNotes, noteW, noteParts);
+            }
+            page.pageNotes += pageNumberedCount(s);
             place(page, s);
             if (s.gen == null) {
                 // endnotes: a run made again from a body page has not collected them
@@ -2618,6 +2649,49 @@ public final class DocumentLayout {
                 page.pin = true;
             }
         }
+    }
+
+    // a slice's note slices, footnotes restarting per page numbered from `first`; their height
+    private float noteParts(Slice s, int first, float width, List<Slice> out) {
+        float h = 0;
+        int k = first;
+        for (Note n : s.notes) {
+            Note marked = n;
+            NoteNumbering r = unmarked(n) ? pageNoteRules.get(n.id) : null;
+            if (r != null) {
+                String mark = r.mark(k++);
+                marked = markedNote(n, mark);
+                for (int i = 0; i < s.items.size(); i++) {
+                    LayoutItem it = s.items.get(i);
+                    if (it.field != null && it.field.equals(NOTE_REF + n.id)) {
+                        s.items.set(i, it.withText(mark));
+                    }
+                }
+            }
+            for (Slice ns : noteSlices(marked, width)) {
+                out.add(ns);
+                h += ns.height;
+            }
+        }
+        return h;
+    }
+
+    private static boolean unmarked(Note n) {
+        return n.mark == null || n.mark.length() == 0;
+    }
+
+    private boolean pageNumbered(Slice s) {
+        return pageNumberedCount(s) > 0;
+    }
+
+    private int pageNumberedCount(Slice s) {
+        int n = 0;
+        for (Note note : s.notes) {
+            if (unmarked(note) && pageNoteRules.containsKey(note.id)) {
+                n++;
+            }
+        }
+        return n;
     }
 
     private static boolean floating(List<LayoutItem> items) {
@@ -2792,6 +2866,11 @@ public final class DocumentLayout {
             }
             float x = page.columnX(c);
             float y = page.bottom - page.notesHeight[c];
+            NoteNumbering fr = page.section.footnoteNumbering();
+            if (fr != null && fr.position == NoteNumbering.POSITION_BENEATH_TEXT) {
+                // right under the column's last line instead of on the bottom margin
+                y = Math.min(y, page.top + page.y[c]);
+            }
             page.items.add(LayoutItem.line(x, y + 4, page.section.columnWidth() / 3, 0, BORDER));
             y += 10;
             String number = page.page.formatNumber(page.number - 1 + page.page.numberStart);

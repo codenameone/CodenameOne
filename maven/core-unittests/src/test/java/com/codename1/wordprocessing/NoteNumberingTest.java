@@ -32,6 +32,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Footnote and endnote numbering rules: the marks the layout draws, and the round trip of
 /// Word's `w:footnotePr`/`w:endnotePr` and ODF's `text:notes-configuration`.
@@ -69,6 +70,71 @@ class NoteNumberingTest extends UITestBase {
         b.add(new SectionBreak("s1", big, false));
         b.add(withNote("a4", Note.FOOTNOTE));
         return new Document(b, big.withNoteNumbering(ROMAN, LETTERS), null, 1000);
+    }
+
+    // the reference marks and the note bodies' own leading marks, in page order
+    private static List<String> bodyMarks(DocumentLayout l) {
+        List<String> out = new ArrayList<String>();
+        for (int p = 0; p < l.getPageCount(); p++) {
+            for (LayoutItem i : DocumentLayoutTest.texts(l.getPage(p))) {
+                if (i.paragraphId != null && i.paragraphId.endsWith("q")
+                        && TextStyle.SUPERSCRIPT.equals(i.style.script)) {
+                    out.add(i.text);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static float yOf(DocumentLayout l, String paragraph) {
+        for (LayoutItem i : DocumentLayoutTest.texts(l.getPage(0))) {
+            if (paragraph.equals(i.paragraphId)) {
+                return i.y;
+            }
+        }
+        return -1;
+    }
+
+    @FormTest
+    void footnotesRestartOnEveryPage() {
+        PageSpec big = new PageSpec(400, 400, 10, 10, 10, 10)
+                .withNoteNumbering(NoteNumbering.FOOTNOTES.withRestart(NoteNumbering.RESTART_PAGE), null);
+        List<Block> b = new ArrayList<Block>();
+        b.add(withNote("a1", Note.FOOTNOTE));
+        b.add(withNote("a2", Note.FOOTNOTE));
+        b.add(new SectionBreak("s1", big, true));
+        b.add(withNote("a3", Note.FOOTNOTE));
+        DocumentLayout l = new DocumentLayout(new Document(b, big, null, 1000), DocumentLayoutTest.FIXED);
+        assertEquals(2, l.getPageCount());
+        assertEquals("[1, 2, 1]", marks(l).toString());
+        assertEquals("[1, 2, 1]", bodyMarks(l).toString());
+    }
+
+    @FormTest
+    void footnotesBeneathTextFollowTheLastLine() {
+        PageSpec big = new PageSpec(400, 400, 10, 10, 10, 10);
+        List<Block> b = new ArrayList<Block>();
+        b.add(withNote("a1", Note.FOOTNOTE));
+        DocumentLayout bottom = new DocumentLayout(new Document(b, big, null, 1000), DocumentLayoutTest.FIXED);
+        DocumentLayout beneath = new DocumentLayout(new Document(b, big.withNoteNumbering(
+                NoteNumbering.FOOTNOTES.withPosition(NoteNumbering.POSITION_BENEATH_TEXT), null), null, 1000),
+                DocumentLayoutTest.FIXED);
+        assertTrue(yOf(bottom, "a1q") > 300, "bottom " + yOf(bottom, "a1q"));
+        assertTrue(yOf(beneath, "a1q") < 100, "beneath " + yOf(beneath, "a1q"));
+    }
+
+    @FormTest
+    void sectionEndEndnotesCloseTheirSection() {
+        PageSpec big = new PageSpec(400, 400, 10, 10, 10, 10);
+        List<Block> b = new ArrayList<Block>();
+        b.add(withNote("a1", Note.ENDNOTE));
+        b.add(new SectionBreak("s1", big, false));
+        b.add(DocumentLayoutTest.para("a2", "after"));
+        DocumentLayout atEnd = new DocumentLayout(new Document(b, big, null, 1000), DocumentLayoutTest.FIXED);
+        DocumentLayout atSection = new DocumentLayout(new Document(b, big.withNoteNumbering(null, LETTERS),
+                null, 1000), DocumentLayoutTest.FIXED);
+        assertTrue(yOf(atEnd, "a1q") > yOf(atEnd, "a2"));
+        assertTrue(yOf(atSection, "a1q") < yOf(atSection, "a2"));
     }
 
     @FormTest
