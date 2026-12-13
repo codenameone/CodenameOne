@@ -16,6 +16,8 @@ cn1 run
 
 ## To-do list
 
+![The to-do demo with three items, one ticked](/python/img/demo-todo.png)
+
 ```bash
 cn1 new my-todo --template todo
 ```
@@ -26,6 +28,8 @@ for small amounts of data.
 
 ## Clock
 
+![The clock demo drawing an analog clock face](/python/img/demo-clock.png)
+
 ```bash
 cn1 new my-clock --template clock
 ```
@@ -35,6 +39,8 @@ An analog clock drawn by a Python class that extends `Component`. Its
 lays it out and paints it like one of its own components.
 
 ## Sketch
+
+![The sketch demo with two strokes drawn](/python/img/demo-sketch.png)
 
 ```bash
 cn1 new my-sketch --template sketch

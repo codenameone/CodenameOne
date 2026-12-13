@@ -72,6 +72,10 @@ sections:
     event: python-home-clock
     label: Create the clock demo
     command: "cn1 new my-clock\n  --template clock"
+    img: /python/img/demo-clock.png
+    alt: The clock demo's analog clock face, drawn by its Python Component subclass
+    width: 419
+    height: 558
     eyebrow: Custom drawing
     title: Clock
     text: An analog clock drawn by a Python class that extends <code>Component</code>. Its <code>paint</code> overrides the Java method, so Codename One lays it out like one of its own.
@@ -79,6 +83,10 @@ sections:
     event: python-home-todo
     label: Create the to-do demo
     command: "cn1 new my-todo\n  --template todo"
+    img: /python/img/demo-todo.png
+    alt: The to-do demo with three items, one ticked
+    width: 419
+    height: 558
     eyebrow: Lists and storage
     title: To-do list
     text: Check boxes that remember their items between runs, with Python functions passed where the API takes a listener.
@@ -86,6 +94,10 @@ sections:
     event: python-home-sketch
     label: Create the sketch demo
     command: "cn1 new my-sketch\n  --template sketch"
+    img: /python/img/demo-sketch.png
+    alt: The sketch demo with two strokes drawn
+    width: 419
+    height: 558
     eyebrow: Touch and pointer input
     title: Sketch
     text: Draw with a finger or the mouse. The strokes are plain Python lists of tuples.
