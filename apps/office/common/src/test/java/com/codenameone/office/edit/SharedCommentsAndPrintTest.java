@@ -47,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /// Comments and printing are one component in every editor: the same commands, the same
 /// pane over each editor's own model, threads that survive saving, and one Print dialog.
@@ -418,16 +419,38 @@ public class SharedCommentsAndPrintTest {
             reply[0] = findButton(pane, "Reply");
             composer[0] = findButton(pane, "Comment");
         });
-        assertNotNull(reply[0], name);
-        assertNotNull(composer[0], name);
-        int bottom = reply[0].getAbsoluteY() + reply[0].getHeight();
-        Component list = reply[0].getParent();
-        while (list != null && !list.isScrollableY()) {
-            list = list.getParent();
+        if (reply[0] == null || composer[0] == null) {
+            final StringBuilder seen = new StringBuilder();
+            Display.getInstance().callSeriallyAndWait(() -> buttonTexts(pane, seen));
+            fail(name + ": Reply/Comment button not found; caps default " + com.codename1.ui.Button.isCapsTextDefault()
+                    + ", buttons:" + seen);
         }
+        int bottom = reply[0].getAbsoluteY() + reply[0].getHeight();
+        // the list is the thread card's parent. isScrollableY() is no way to find it: it answers
+        // false whenever the threads happen to fit, which depends on the display size an earlier
+        // test in the same JVM left behind
+        Component card = reply[0].getParent();
+        while (card != null && !card.getUIID().startsWith("CommentCard")) {
+            card = card.getParent();
+        }
+        assertNotNull(card, name);
+        Component list = card.getParent();
         assertNotNull(list, name);
         assertTrue(bottom <= list.getAbsoluteY() + list.getHeight(), name + ": Reply is cut off by the list's end");
         assertTrue(bottom <= composer[0].getAbsoluteY(), name + ": Reply is under the composer");
+    }
+
+    private static void buttonTexts(Component c, StringBuilder out) {
+        if (c instanceof com.codename1.ui.Label) {
+            out.append(" [").append(c.getClass().getSimpleName()).append(' ').append(((com.codename1.ui.Label) c).getText())
+                    .append(" uiid=").append(c.getUIID()).append(']');
+        }
+        if (c instanceof com.codename1.ui.Container) {
+            com.codename1.ui.Container k = (com.codename1.ui.Container) c;
+            for (int i = 0; i < k.getComponentCount(); i++) {
+                buttonTexts(k.getComponentAt(i), out);
+            }
+        }
     }
 
     private static Component findButton(Component c, String text) {

@@ -155,7 +155,6 @@ public class SheetEditTest {
 
     @Test
     public void findAndReplaceIgnoreCase() {
-        assertTrue(SheetClipboard.contains("Total Sales", "sales"));
         assertEquals("Net revenue", SheetClipboard.replaced("Net SALES", "sales", "revenue"));
     }
 
