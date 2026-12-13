@@ -122,6 +122,15 @@ public class PetServer {
                     }
                     return HttpServer.Response.text(200, sb.toString());
                 }
+                // Answers after ms milliseconds. BackendHttpIntegrationTest
+                // sends one long and several short ones as streams of ONE h2
+                // connection: the short ones must not wait for the long one
+                // (issue 6456, where they were served one after the other).
+                if("/sleep".equals(stripQuery(target))) {
+                    String ms = request.queryParam("ms");
+                    Thread.sleep(ms == null ? 0 : Long.parseLong(ms));
+                    return HttpServer.Response.text(200, "slept");
+                }
                 // A query that keeps SQLite busy for seconds, on a pooled
                 // connection. BackendHttpIntegrationTest holds it in flight and
                 // asks /healthz on the same single-host server: the step runs on

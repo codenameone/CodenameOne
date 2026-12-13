@@ -2611,6 +2611,72 @@ class BackendHttpIntegrationTest {
                 "HTTP/1 should answer 501 for BREW:\n" + brewed);
     }
 
+    @Test
+    @DisplayName("the streams of one h2 connection are served concurrently")
+    void http2StreamsOfOneConnectionRunConcurrently() throws Exception {
+        // Issue 6456: the handlers of one connection's streams ran one after the
+        // other on its turn, so a stream waited for every handler ahead of it --
+        // behind a proxy multiplexing to the origin, a latency tail of seconds.
+        // One slow stream and four quick ones, sent together: every quick one
+        // must be answered while the slow one is still running. Served serially
+        // the quick ones would end after it; served in batches they would wait
+        // for it as well.
+        Socket socket = new Socket();
+        socket.connect(new InetSocketAddress("127.0.0.1", port), 5000);
+        socket.setSoTimeout(20000);
+        try {
+            OutputStream out = socket.getOutputStream();
+            out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.write(frame(4, 0, 0, new byte[0]));
+            int quick = 4;
+            long start = System.currentTimeMillis();
+            for (int each = 0 ; each <= quick ; each++) {
+                ByteArrayOutputStream block = new ByteArrayOutputStream();
+                hpackLiteral(block, ":method", "GET");
+                hpackLiteral(block, ":path", each == 0 ? "/sleep?ms=3000" : "/sleep?ms=200");
+                hpackLiteral(block, ":scheme", "http");
+                hpackLiteral(block, ":authority", "127.0.0.1");
+                out.write(frame(1, 0x05, 1 + 2 * each, block.toByteArray()));
+            }
+            out.flush();
+
+            long slowDone = -1;
+            long quickDone = -1;
+            int quickAnswered = 0;
+            InputStream in = socket.getInputStream();
+            while (slowDone < 0 || quickAnswered < quick) {
+                byte[] header = readExactly(in, 9);
+                assertNotNull(header, "the connection closed before every stream was answered");
+                int length = ((header[0] & 0xff) << 16) | ((header[1] & 0xff) << 8)
+                        | (header[2] & 0xff);
+                int type = header[3] & 0xff;
+                int flags = header[4] & 0xff;
+                int streamId = ((header[5] & 0x7f) << 24) | ((header[6] & 0xff) << 16)
+                        | ((header[7] & 0xff) << 8) | (header[8] & 0xff);
+                byte[] payload = length == 0 ? new byte[0] : readExactly(in, length);
+                assertNotNull(payload, "the connection closed inside a frame");
+                if (type == 7) {
+                    fail("the server sent GOAWAY: " + new String(payload, StandardCharsets.UTF_8));
+                }
+                if ((type == 0 || type == 1) && (flags & 0x01) != 0 && streamId > 0) {
+                    long now = System.currentTimeMillis() - start;
+                    if (streamId == 1) {
+                        slowDone = now;
+                    } else {
+                        quickAnswered++;
+                        quickDone = now;
+                    }
+                }
+            }
+            assertTrue(quickDone < slowDone, "the quick streams ended at " + quickDone
+                    + "ms, after the slow one at " + slowDone + "ms: served one after the other");
+            assertTrue(quickDone < 2500, "the quick streams took " + quickDone
+                    + "ms; each handler sleeps 200ms and they run concurrently");
+        } finally {
+            socket.close();
+        }
+    }
+
     /** The :status of one h2c GET, decoded from the HEADERS block. */
     private int h2StatusFor(int onPort, String path) throws Exception {
         return h2StatusFor(onPort, path, "GET");
