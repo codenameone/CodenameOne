@@ -78,3 +78,8 @@ body.w{display:flex;flex-direction:column;height:100vh;overflow:hidden;backgroun
 .trust span{flex:1}.trust svg{flex:none;color:#b45309}
 button.si{border:0;border-radius:999px;background:#b45309;color:#fff;font:600 12px/1 inherit;padding:6px 10px;cursor:pointer}
 .emailbar button.si.big{background:var(--brand);font-size:13px;padding:8px 14px;margin:0 0 8px}
+.bub .edited{font-size:11px;opacity:.7}.bub.del{font-style:italic;opacity:.6;background:transparent;border:1px dashed currentColor}
+.bub .acts{display:none;gap:6px;margin-top:4px;font-size:11px}.bub:hover .acts,.bub:focus-within .acts{display:flex}
+.bub .acts button{border:0;background:none;color:inherit;opacity:.8;text-decoration:underline;cursor:pointer;padding:0;font:inherit}
+.editing{flex:none;display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:6px 12px;background:var(--soft,#f1f5f9)}
+.editing button{border:0;background:none;color:var(--brand);cursor:pointer;font:600 12px inherit}

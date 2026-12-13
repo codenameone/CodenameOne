@@ -437,8 +437,8 @@ public class SupportHandler implements HttpServer.Handler {
                     : request.respondJson(403, error("this conversation belongs to another account"));
         }
         if (action.length() == 0 && "GET".equals(method)) {
-            return request.respondJson(200, conversationJson(c,
-                    service.visitorMessages(c, after(request)), false));
+            return request.respondJson(200, revised(request, c, conversationJson(c,
+                    service.visitorMessages(c, after(request)), false), false));
         }
         if ("events".equals(action) && "GET".equals(method)) {
             return stream(request, c, false);
@@ -458,6 +458,9 @@ public class SupportHandler implements HttpServer.Handler {
         if ("typing".equals(action)) {
             service.visitorTyping(c, str(body, "draft"));
             return request.respondJson(200, ok());
+        }
+        if (action.startsWith("messages/")) {
+            return change(request, c, action.substring(9), body, null);
         }
         if ("messages".equals(action)) {
             String text = str(body, "text");
@@ -563,8 +566,8 @@ public class SupportHandler implements HttpServer.Handler {
         }
         String action = parts.length > 1 ? parts[1] : "";
         if (action.length() == 0 && "GET".equals(method)) {
-            return request.respondJson(200, agentConversationJson(c,
-                    service.agentMessages(c, after(request))));
+            return request.respondJson(200, revised(request, c, agentConversationJson(c,
+                    service.agentMessages(c, after(request))), true));
         }
         if ("events".equals(action) && "GET".equals(method)) {
             return stream(request, c, true);
@@ -581,6 +584,9 @@ public class SupportHandler implements HttpServer.Handler {
                     request.getBodyBytes()), true));
         }
         Map body = body(request);
+        if (action.startsWith("messages/")) {
+            return change(request, c, action.substring(9), body, agent);
+        }
         if ("typing".equals(action)) {
             service.agentTyping(c, agent, !Boolean.FALSE.equals(body.get("typing")));
             return request.respondJson(200, ok());
@@ -683,6 +689,7 @@ public class SupportHandler implements HttpServer.Handler {
                 }
                 events.retry(2000);
                 long idle = 0;
+                long rev = service.revision();
                 String typingSent = "";
                 Set<Long> sent = new HashSet<Long>();
                 // what a reconnect already had is not sent again
@@ -731,6 +738,16 @@ public class SupportHandler implements HttpServer.Handler {
                                 .json(messageJson(m, agentView));
                         last = Math.max(last, m.getId());
                     }
+                    if (c != null && service.revision() > rev) {
+                        long now = service.revision();
+                        for (Long id : service.revisedSince(c.getId(), rev)) {
+                            SupportMessage m = service.message(c, id.longValue());
+                            if (m != null && (agentView || m.isVisibleToVisitor())) {
+                                events.event("update").json(messageJson(m, agentView));
+                            }
+                        }
+                        rev = now;
+                    }
                     if (c == null && !fresh.isEmpty()) {
                         // the inbox also needs to know a message moved a
                         // conversation up the list
@@ -755,6 +772,55 @@ public class SupportHandler implements HttpServer.Handler {
                 }
             }
         });
+    }
+
+    /// Adds what was edited or deleted since the client's `rev`, so a client
+    /// that polls sees changes to messages it already has.
+    private Map<String, Object> revised(HttpServer.Request request, SupportConversation c,
+            Map<String, Object> o, boolean agentView) {
+        String since = request.queryParam("rev");
+        if (since != null) {
+            long r;
+            try {
+                r = Long.parseLong(since);
+            } catch (NumberFormatException e) {
+                r = Long.MAX_VALUE;
+            }
+            List<Object> list = new ArrayList<Object>();
+            for (Long id : service.revisedSince(c.getId(), r)) {
+                SupportMessage m = service.message(c, id.longValue());
+                if (m != null && (agentView || m.isVisibleToVisitor())) {
+                    list.add(messageJson(m, agentView));
+                }
+            }
+            o.put("updated", list);
+        }
+        return o;
+    }
+
+    /// `messages/<id>/edit` and `messages/<id>/delete`, for the author.
+    private HttpServer.Response change(HttpServer.Request request, SupportConversation c,
+            String rest, Map body, String agent) {
+        String[] p = segments(rest);
+        long id;
+        try {
+            id = Long.parseLong(p[0]);
+        } catch (NumberFormatException e) {
+            return request.respondJson(404, error("no such message"));
+        }
+        String op = p.length > 1 ? p[1] : "";
+        SupportMessage m;
+        if ("edit".equals(op)) {
+            m = service.editMessage(c, id, agent, str(body, "text"));
+        } else if ("delete".equals(op)) {
+            m = service.deleteMessage(c, id, agent);
+        } else {
+            return request.respondJson(404, error("not found"));
+        }
+        if (m == null) {
+            return request.respondJson(403, error("you can only change your own messages"));
+        }
+        return request.respondJson(200, messageJson(m, agent != null));
     }
 
     synchronized boolean openStream(String id) {
@@ -1000,6 +1066,12 @@ public class SupportHandler implements HttpServer.Handler {
         o.put("name", m.getAuthorName());
         o.put("text", m.getText());
         o.put("time", Long.valueOf(m.getTimestamp()));
+        if (m.getEditedAt() > 0) {
+            o.put("edited", Long.valueOf(m.getEditedAt()));
+        }
+        if (m.isDeleted()) {
+            o.put("deleted", Boolean.TRUE);
+        }
         if (m.getPayload() != null) {
             try {
                 o.put("payload", Json.parseObject(m.getPayload()));
@@ -1060,6 +1132,7 @@ public class SupportHandler implements HttpServer.Handler {
         o.put("aiActive", Boolean.valueOf(service.assistantAnswers(c)));
         o.put("assistantName", service.getAssistantName());
         o.put("team", service.getTeamName());
+        o.put("rev", Long.valueOf(service.revision()));
         if (c.getAccount() != null) {
             o.put("account", c.getAccount());
         }

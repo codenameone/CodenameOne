@@ -111,6 +111,7 @@ final class SupportWebPages {
                 .append("<button type=\"button\" class=\"mailchip\" id=\"mailchip\" hidden>"
                         + "Get replies by email</button>")
                 .append("<div class=\"werr\" id=\"werr\" role=\"alert\" hidden></div>")
+                .append("<div class=\"editing\" id=\"editing\" hidden></div>")
                 .append("<div class=\"wc\"><input type=\"file\" id=\"file\" hidden"
                         + " accept=\"image/*,application/pdf\">")
                 .append("<button type=\"button\" class=\"ib\" id=\"attach\" aria-label=\"Attach a file\""

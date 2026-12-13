@@ -219,6 +219,42 @@ class SupportHandlerTest {
     }
 
     @Test
+    void authorsEditAndDeleteOnlyTheirOwnMessages() throws Exception {
+        start();
+        desk.setAssistantEnabled(false);
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");
+        String v = "/support/api/conversations/" + id;
+        String a = "/support/agent/conversations/" + id;
+        long rev = ((Number) Json.parseObject(call("GET", v, null, null)[1]).get("rev")).longValue();
+        long mine = ((Number) Json.parseObject(call("POST", v + "/messages", "{\"text\":\"my pasword is x\"}",
+                null)[1]).get("id")).longValue();
+        long reply = ((Number) Json.parseObject(call("POST", a + "/messages", "{\"text\":\"Hi there\"}",
+                TOKEN)[1]).get("id")).longValue();
+        // the visitor can't touch the agent's reply, nor the agent the visitor's words
+        assertEquals("403", call("POST", v + "/messages/" + reply + "/edit", "{\"text\":\"x\"}", null)[0]);
+        assertEquals("403", call("POST", a + "/messages/" + mine + "/delete", "{}", TOKEN)[0]);
+        Map e = Json.parseObject(call("POST", v + "/messages/" + mine + "/edit", "{\"text\":\"my password is x\"}",
+                null)[1]);
+        assertEquals("my password is x", e.get("text"));
+        assertTrue(((Number) e.get("edited")).longValue() > 0);
+        Map d = Json.parseObject(call("POST", v + "/messages/" + mine + "/delete", "{}", null)[1]);
+        assertEquals(Boolean.TRUE, d.get("deleted"));
+        assertEquals("", d.get("text"));
+        assertEquals("403", call("POST", v + "/messages/" + mine + "/edit", "{\"text\":\"again\"}", null)[0]);
+        // the text is gone from storage, not hidden
+        for (SupportMessage m : desk.getStore().messages(id, 0)) {
+            assertFalse(m.getText().contains("password"), m.getText());
+        }
+        Map edited = Json.parseObject(call("POST", a + "/messages/" + reply + "/edit", "{\"text\":\"Hello there\"}",
+                TOKEN)[1]);
+        assertEquals("Hello there", edited.get("text"));
+        // a polling client learns what changed since its revision
+        java.util.List up = (java.util.List) Json.parseObject(call("GET", v + "?after=999999&rev=" + rev, null,
+                null)[1]).get("updated");
+        assertEquals(2, up.size());
+    }
+
+    @Test
     void transcriptGoesOnlyToTheConversationsOwnAddress() throws Exception {
         start();
         String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");

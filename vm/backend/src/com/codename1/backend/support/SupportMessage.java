@@ -45,7 +45,7 @@ public final class SupportMessage {
     private final String conversationId;
     private final Author author;
     private final String authorName;
-    private final String text;
+    private String text;
     private final long timestamp;
     private String guardNote;
 
@@ -138,5 +138,34 @@ public final class SupportMessage {
     /// Sets the structured content.
     public void setPayload(String json) {
         payload = json;
+    }
+
+    /// Replaces the text, for an edit or a delete; the desk records which
+    /// in the payload (`edited`, the time, or `deleted`).
+    public void setText(String text) {
+        this.text = text == null ? "" : text;
+    }
+
+    /// When the author last edited the text, or 0.
+    public long getEditedAt() {
+        Object e = payloadValue("edited");
+        return e instanceof Number ? ((Number) e).longValue() : 0;
+    }
+
+    /// Whether the author deleted the message. Its text and attachment are
+    /// gone; only the fact that something was said remains.
+    public boolean isDeleted() {
+        return Boolean.TRUE.equals(payloadValue("deleted"));
+    }
+
+    private Object payloadValue(String key) {
+        if (payload == null || payload.indexOf(key) < 0) {
+            return null;
+        }
+        try {
+            return com.codename1.backend.Json.parseObject(payload).get(key);
+        } catch (java.io.IOException e) {
+            return null;
+        }
     }
 }

@@ -74,6 +74,8 @@ public class SupportAccount extends MessagingAccount {
     private final Object pollLock = new Object();
     private String serverId;
     private long lastServerId;
+    private long revision = -1;
+    private final Map<String, ConversationMessage> byKey = new HashMap<String, ConversationMessage>();
     private boolean polling;
     // Each connect starts a poller of its own generation; a poller from an
     // earlier connect sees a newer generation and exits, even when connect
@@ -109,7 +111,7 @@ public class SupportAccount extends MessagingAccount {
 
     /// An account for a configuration. Connect it before showing it.
     public SupportAccount(SupportConfig config) {
-        super(config.getAppName(), Capability.HISTORY);
+        super(config.getAppName(), Capability.HISTORY, Capability.EDIT, Capability.DELETE);
         this.config = config;
         this.bot = config.getServer() == null ? new SupportBot(config) : null;
         this.conversation = new Conversation("support", ConversationKind.DIRECT, config.getAppName());
@@ -301,7 +303,8 @@ public class SupportAccount extends MessagingAccount {
             synchronized (this) {
                 after = lastServerId;
             }
-            Map c = SupportJson.call("GET", url(null) + "?after=" + after, null, bearer());
+            Map c = SupportJson.call("GET", url(null) + "?after=" + after
+                    + (revision >= 0 ? "&rev=" + revision : ""), null, bearer());
             if (c == null) {
                 wait = Math.min(30000, wait * 2);
                 continue;
@@ -333,6 +336,7 @@ public class SupportAccount extends MessagingAccount {
                 teamName = SupportJson.str(c, "team");
             }
         }
+        applyRevisions(c);
         typingFrom(SupportJson.str(c, "agentTyping"));
         seenUpTo(SupportJson.num(c, "seenAt"));
         List list = SupportJson.list(c, "messages");
@@ -354,6 +358,68 @@ public class SupportAccount extends MessagingAccount {
         }
         fireConversationUpdated(conversation);
         return any;
+    }
+
+    /// The line a deleted message leaves behind.
+    static final String DELETED_TEXT = "This message was deleted.";
+
+    /// Applies edits and deletes the server reports since the last poll.
+    void applyRevisions(Map c) {
+        List up = SupportJson.list(c, "updated");
+        ConversationMessage[] changed = new ConversationMessage[up == null ? 0 : up.size()];
+        boolean[] deleted = new boolean[changed.length];
+        synchronized (this) {
+            if (SupportJson.num(c, "rev") > 0 || c.containsKey("rev")) {
+                revision = Math.max(revision, SupportJson.num(c, "rev"));
+            }
+            for (int i = 0; i < changed.length; i++) {
+                Object o = up.get(i);
+                if (!(o instanceof Map)) {
+                    continue;
+                }
+                Map u = (Map) o;
+                ConversationMessage m = byKey.get("s" + SupportJson.num(u, "id"));
+                if (m == null) {
+                    continue;
+                }
+                deleted[i] = SupportJson.bool(u, "deleted");
+                String t = SupportJson.str(u, "text");
+                m.setText(deleted[i] ? DELETED_TEXT : t == null ? "" : t);
+                m.setEdited(!deleted[i]);
+                changed[i] = m;
+            }
+        }
+        for (int i = 0; i < changed.length; i++) {
+            if (changed[i] != null) {
+                fireMessageUpdated(conversation, changed[i]);
+            }
+        }
+    }
+
+    private String serverId(ConversationMessage m) throws java.io.IOException {
+        String id = m.getId();
+        if (id == null || !id.startsWith("s")) {
+            throw new java.io.IOException("not sent yet");
+        }
+        return id.substring(1);
+    }
+
+    @Override
+    protected void doEdit(ConversationMessage message, String newText) throws Exception {
+        if (SupportJson.call("POST", url("messages/" + serverId(message) + "/edit"),
+                SupportJson.obj("text", newText), bearer()) == null) {
+            throw new java.io.IOException("edit refused");
+        }
+    }
+
+    @Override
+    protected void doDelete(ConversationMessage message) throws Exception {
+        if (SupportJson.call("POST", url("messages/" + serverId(message) + "/delete"), "{}",
+                bearer()) == null) {
+            throw new java.io.IOException("delete refused");
+        }
+        message.setText(DELETED_TEXT);
+        fireMessageUpdated(conversation, message);
     }
 
     /// Records a server message once; null when it was already shown.
@@ -418,6 +484,11 @@ public class SupportAccount extends MessagingAccount {
         m.setTimestamp(time > 0 ? time : System.currentTimeMillis());
         m.setStatus(DeliveryStatus.SENT);
         seen.add(key);
+        byKey.put(key, m);
+        if (SupportJson.bool(o, "deleted")) {
+            m.setText(DELETED_TEXT);
+        }
+        m.setEdited(SupportJson.num(o, "edited") > 0);
         transcript.add(m);
         conversation.setLastMessage(m);
         return m;

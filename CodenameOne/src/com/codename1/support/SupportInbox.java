@@ -92,7 +92,8 @@ public class SupportInbox extends MessagingAccount {
     ///
     /// - `agentToken`: the agent's token
     public SupportInbox(String server, String agentToken) {
-        super("Support inbox", Capability.HISTORY, Capability.RECEIPTS);
+        super("Support inbox", Capability.HISTORY, Capability.RECEIPTS, Capability.EDIT,
+                Capability.DELETE);
         this.server = server.endsWith("/") ? server.substring(0, server.length() - 1) : server;
         this.token = agentToken;
     }
@@ -317,7 +318,15 @@ public class SupportInbox extends MessagingAccount {
             Long l = lastIds.get(c.getId());
             after = l == null ? 0 : l.longValue();
         }
-        Map r = SupportJson.call("GET", conv(c, null) + "?after=" + after, null, token);
+        Long rv;
+        synchronized (this) {
+            rv = revisions.get(c.getId());
+        }
+        Map r = SupportJson.call("GET", conv(c, null) + "?after=" + after
+                + (rv == null ? "" : "&rev=" + rv), null, token);
+        if (r != null) {
+            applyRevisions(c, r);
+        }
         List<ConversationMessage> fresh = new ArrayList<ConversationMessage>();
         List list = SupportJson.list(r, "messages");
         if (r != null) {
@@ -431,7 +440,11 @@ public class SupportInbox extends MessagingAccount {
         if (guard != null) {
             text = text + "\n[guard: " + guard + "]";
         }
+        if (SupportJson.bool(o, "deleted")) {
+            text = SupportAccount.DELETED_TEXT;
+        }
         ConversationMessage m = new ConversationMessage("s" + id, c.getId(), who, d, text == null ? "" : text);
+        m.setEdited(SupportJson.num(o, "edited") > 0);
         long time = SupportJson.num(o, "time");
         m.setTimestamp(time > 0 ? time : System.currentTimeMillis());
         m.setStatus(DeliveryStatus.SENT);
@@ -510,6 +523,70 @@ public class SupportInbox extends MessagingAccount {
             sent = find(c, "s" + SupportJson.num(m, "id"));
         }
         return sent;
+    }
+
+    private final Map<String, Long> revisions = new HashMap<String, Long>();
+
+    /// Applies the edits and deletes the server reports for `c`.
+    void applyRevisions(Conversation c, Map r) {
+        List up = SupportJson.list(r, "updated");
+        if (r.containsKey("rev")) {
+            synchronized (this) {
+                revisions.put(c.getId(), Long.valueOf(SupportJson.num(r, "rev")));
+            }
+        }
+        if (up == null) {
+            return;
+        }
+        for (Object o : up) {
+            if (!(o instanceof Map)) {
+                continue;
+            }
+            Map u = (Map) o;
+            ConversationMessage m = find(c, "s" + SupportJson.num(u, "id"));
+            if (m == null) {
+                continue;
+            }
+            boolean gone = SupportJson.bool(u, "deleted");
+            String t = SupportJson.str(u, "text");
+            m.setText(gone ? SupportAccount.DELETED_TEXT : t == null ? "" : t);
+            m.setEdited(!gone);
+            fireMessageUpdated(c, m);
+        }
+    }
+
+    private Conversation conversationOf(ConversationMessage m) {
+        synchronized (this) {
+            return conversations.get(m.getConversationId());
+        }
+    }
+
+    private String change(ConversationMessage m, String op, String body) throws java.io.IOException {
+        String id = m.getId();
+        Conversation c = conversationOf(m);
+        if (c == null || id == null || !id.startsWith("s")) {
+            throw new java.io.IOException("not sent yet");
+        }
+        if (SupportJson.call("POST", conv(c, "messages/" + id.substring(1) + "/" + op), body,
+                token) == null) {
+            throw new java.io.IOException(op + " refused");
+        }
+        return id;
+    }
+
+    @Override
+    protected void doEdit(ConversationMessage message, String newText) throws Exception {
+        change(message, "edit", SupportJson.obj("text", newText));
+    }
+
+    @Override
+    protected void doDelete(ConversationMessage message) throws Exception {
+        change(message, "delete", "{}");
+        message.setText(SupportAccount.DELETED_TEXT);
+        Conversation c = conversationOf(message);
+        if (c != null) {
+            fireMessageUpdated(c, message);
+        }
     }
 
     private synchronized ConversationMessage find(Conversation c, String id) {

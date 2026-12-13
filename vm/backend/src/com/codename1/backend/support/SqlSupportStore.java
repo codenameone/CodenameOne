@@ -210,8 +210,8 @@ public final class SqlSupportStore implements SupportStore {
     public void update(SupportMessage m) {
         ensure();
         try {
-            db.execute("UPDATE " + MESSAGES + " SET guard_note = ? WHERE id = ?",
-                    new Object[] {m.getGuardNote(), Long.valueOf(m.getId())});
+            db.execute("UPDATE " + MESSAGES + " SET guard_note = ?, text = ?, payload = ? WHERE id = ?",
+                    new Object[] {m.getGuardNote(), m.getText(), m.getPayload(), Long.valueOf(m.getId())});
         } catch (IOException e) {
             throw failure(e);
         }

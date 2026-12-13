@@ -1094,6 +1094,143 @@ public final class SupportService {
         return m;
     }
 
+    /// How long a visitor may edit or delete their own message.
+    public static final long VISITOR_EDIT_MILLIS = 15 * 60000L;
+
+    /// Revisions to messages already sent (edits and deletes), newest last,
+    /// so open clients can replace what they show. Kept in memory: a client
+    /// that missed one reloads the conversation.
+    private final List<long[]> revisions = new ArrayList<long[]>();
+    private final List<String> revisionConversations = new ArrayList<String>();
+    private long revisionSeq;
+    private static final int MAX_REVISIONS = 500;
+
+    /// The newest revision number; a client passes it back to learn what
+    /// changed since.
+    public synchronized long revision() {
+        return revisionSeq;
+    }
+
+    /// The ids of the messages of a conversation revised after `since`, or of
+    /// every conversation when `conversationId` is null.
+    public synchronized List<Long> revisedSince(String conversationId, long since) {
+        List<Long> out = new ArrayList<Long>();
+        for (int i = 0; i < revisions.size(); i++) {
+            long[] r = revisions.get(i);
+            if (r[0] > since && (conversationId == null
+                    || conversationId.equals(revisionConversations.get(i)))) {
+                Long id = Long.valueOf(r[1]);
+                if (!out.contains(id)) {
+                    out.add(id);
+                }
+            }
+        }
+        return out;
+    }
+
+    private synchronized void revised(SupportMessage m) {
+        revisions.add(new long[] {++revisionSeq, m.getId()});
+        revisionConversations.add(m.getConversationId());
+        if (revisions.size() > MAX_REVISIONS) {
+            revisions.remove(0);
+            revisionConversations.remove(0);
+        }
+    }
+
+    /// One message of a conversation, or null.
+    public SupportMessage message(SupportConversation c, long id) {
+        for (SupportMessage m : store.messages(c.getId(), id - 1)) {
+            if (m.getId() == id) {
+                return m;
+            }
+            if (m.getId() > id) {
+                break;
+            }
+        }
+        return null;
+    }
+
+    /// Whether `who` may change a message: a visitor their own messages for
+    /// [#VISITOR_EDIT_MILLIS], an agent their own replies and notes. Nobody
+    /// edits the assistant's answers, system lines or someone else's words.
+    ///
+    /// #### Parameters
+    ///
+    /// - `agent`: the agent asking, or null for the visitor
+    public boolean mayChange(SupportMessage m, String agent) {
+        if (m == null || m.isDeleted()) {
+            return false;
+        }
+        if (agent == null) {
+            return m.getAuthor() == SupportMessage.Author.VISITOR
+                    && System.currentTimeMillis() - m.getTimestamp() < VISITOR_EDIT_MILLIS;
+        }
+        return (m.getAuthor() == SupportMessage.Author.AGENT
+                || m.getAuthor() == SupportMessage.Author.NOTE)
+                && m.getAuthorName().equals(agentName(agent));
+    }
+
+    /// Replaces a message's text and marks it edited.
+    ///
+    /// #### Parameters
+    ///
+    /// - `agent`: the agent editing, or null for the visitor
+    ///
+    /// #### Returns
+    ///
+    /// the edited message, or null when it isn't theirs to change
+    public SupportMessage editMessage(SupportConversation c, long id, String agent, String text) {
+        SupportMessage m = message(c, id);
+        String t = clean(text, MAX_TEXT);
+        if (!mayChange(m, agent) || t == null || t.trim().length() == 0 || isAttachment(m)) {
+            return null;
+        }
+        m.setText(t);
+        m.setPayload(withKey(m.getPayload(), "edited", Long.valueOf(System.currentTimeMillis())));
+        store.update(m);
+        revised(m);
+        return m;
+    }
+
+    /// Deletes a message: its text and attachment reference are removed
+    /// from storage, and a "deleted" line stays in their place.
+    ///
+    /// #### Returns
+    ///
+    /// the deleted message, or null when it isn't theirs to delete
+    public SupportMessage deleteMessage(SupportConversation c, long id, String agent) {
+        SupportMessage m = message(c, id);
+        if (!mayChange(m, agent)) {
+            return null;
+        }
+        m.setText("");
+        m.setPayload("{\"type\":\"deleted\",\"deleted\":true}");
+        store.update(m);
+        revised(m);
+        return m;
+    }
+
+    private static boolean isAttachment(SupportMessage m) {
+        String p = m.getPayload();
+        return p != null && p.startsWith("{\"type\":\"file\"");
+    }
+
+    private static String withKey(String payload, String key, Object value) {
+        Map<String, Object> o = new java.util.LinkedHashMap<String, Object>();
+        if (payload != null) {
+            try {
+                for (Object e : com.codename1.backend.Json.parseObject(payload).entrySet()) {
+                    Map.Entry en = (Map.Entry) e;
+                    o.put(String.valueOf(en.getKey()), en.getValue());
+                }
+            } catch (java.io.IOException bad) {
+                // a damaged payload is replaced
+            }
+        }
+        o.put(key, value);
+        return com.codename1.backend.Json.write(o);
+    }
+
     private SupportMessage lastVisitorMessage(SupportConversation c, SupportMessage fallback) {
         SupportMessage last = fallback;
         for (SupportMessage m : store.messages(c.getId(), 0)) {
