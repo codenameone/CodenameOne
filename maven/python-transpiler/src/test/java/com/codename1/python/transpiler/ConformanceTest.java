@@ -337,6 +337,15 @@ class ConformanceTest {
                 // answers the status the interpreter would exit with.
                 if (!Integer.valueOf(0).equals(status)) {
                     failure = "exit status " + status + ":\n" + err.toString("UTF-8");
+                } else if (stem.startsWith("lifecycle_")) {
+                    // What an application's entry class does when the app is
+                    // put away and closed: the main module's stop() and
+                    // destroy(), and a hook the module does not define.
+                    java.lang.reflect.Method call = loader.loadClass(PythonTranspiler.PACKAGE + ".PythonModules")
+                            .getMethod("callMain", String.class);
+                    for (String hook : new String[] {"stop", "destroy", "pause"}) {
+                        System.out.println(hook + " defined: " + call.invoke(null, hook));
+                    }
                 }
             } catch (InvocationTargetException e) {
                 failure = String.valueOf(e.getCause());

@@ -37,7 +37,19 @@ def main():
     session.start(appconfig.serverUrl())
     account.start()
     nav.launch()
+
+
+def start():
+    """Each time the app comes to the foreground (the entry class calls it,
+    the first time just after main): asking for the push token again, which
+    the platform answers at once when nothing changed."""
     notifications.start()
+
+
+def stop():
+    """The app is put away: the last sure moment to send the usage reports
+    gathered since the last batch."""
+    telemetry.flush()
 
 
 main()

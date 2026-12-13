@@ -61,6 +61,12 @@ def main():
     ads.start()
     session.start(appconfig.serverUrl())
     nav.launch()
+
+
+def start():
+    """Each time the app comes to the foreground (the entry class calls it,
+    the first time just after main): asking for the push token again, which
+    the platform answers at once when nothing changed."""
     notifications.start()
 
 
