@@ -5,9 +5,9 @@
 # Assembles the edition (scripts/python-template.py: this project with the
 # app written in Python, from python/), builds the server, starts it with the
 # test profile and runs the edition's journey test (python-test/) in the
-# simulator: the technician's day and a job, the dispatcher's board in its
-# three views, intake, time off and staffing, and the admin's crew, rates and
-# rules. The screenshots land in target/python-e2e-shots.
+# simulator: every screen of the technician, the dispatcher and the admin, on
+# the phone or tablet the simulator shows (the console on a wide one).
+# The screenshots land in target/python-e2e-shots.
 #
 #   run-python-e2e.sh [--prebuilt]
 #
@@ -88,8 +88,13 @@ if [ -z "$passed" ] || [ "$passed" -lt 1 ]; then
 fi
 
 echo "[fieldline-python-e2e] screenshots: $(find "$SHOTS" -name '*.png' | wc -l | tr -d ' ') in $SHOTS"
-for shot in welcome today job settings board gantt map intake timeoff staffing jobs-detail crew crew-member \
-    rates rules; do
+# The board is the console's on a wide screen: one of the two.
+if [ ! -f "$SHOTS/python-board.png" ] && [ ! -f "$SHOTS/python-console.png" ]; then
+  echo "[fieldline-python-e2e] missing the board (or console) screenshot" >&2
+  STATUS=1
+fi
+for shot in welcome server register today job signoff assistant timeoff-request availability settings profile \
+    gantt map newjob intake runs run timeoff staffing jobs-detail crew crew-member rates rules; do
   if [ ! -f "$SHOTS/python-$shot.png" ]; then
     echo "[fieldline-python-e2e] missing the $shot screenshot" >&2
     STATUS=1

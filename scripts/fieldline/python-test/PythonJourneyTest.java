@@ -53,41 +53,98 @@ public class PythonJourneyTest extends AbstractTest {
         CN.callSeriallyAndWait(() -> com.codename1.generated.python.PythonModules.runMain());
         // A session the simulator's secure storage kept from an earlier run
         // opens straight on a home screen: sign that one out first.
-        until(() -> isForm("Welcome") || isForm("Today") || isForm("Board"), 30000, "the first screen");
+        until(() -> isForm("Welcome") || isForm("Today") || isForm("Board") || isForm("Console"), 30000, "the first screen");
         if (!isForm("Welcome")) {
             signOut();
         }
         waitFor(1000);
         shot("welcome");
+        click("server");
+        waitForForm("Server");
+        waitFor(500);
+        shot("server");
+        back();
+        waitForForm("Welcome");
+        click("register");
+        waitForForm("Register");
+        waitFor(500);
+        shot("register");
+        back();
+        waitForForm("Welcome");
 
+        technician();
+        dispatcher();
+        admin();
+        return true;
+    }
+
+    /// The technician's day: a job, the assistant, time off, working hours,
+    /// the customer's sign-off and the profile. On a phone a job is a screen
+    /// of its own; on a tablet the day shows it beside the route.
+    private void technician() {
         signIn("tech@fieldline.example", "Today");
-        until(() -> findByName("nextJob") != null || findByName("timeline") != null, 30000, "the day's jobs");
+        until(() -> findByName("timeline") != null, 30000, "the day's jobs");
+        until(() -> firstNamed("job-") != null, 30000, "a job on the day");
         waitFor(2500);
         shot("today");
-        Component job = firstNamed("job-");
-        if (job == null) {
-            throw new RuntimeException("The technician's day has no job on it");
-        }
-        click(job.getName());
-        waitForForm("Job");
+        click(firstNamed("job-").getName());
         until(() -> findByName("checklist") != null, 20000, "the job's checklist");
         waitFor(1000);
         shot("job");
+        // Drive there and arrive: the customer can sign once the job is on site.
+        for (int i = 0; i < 4 && !enabled("getSignature"); i++) {
+            click("jobAction");
+            waitFor(1500);
+        }
+        click("getSignature");
+        waitForForm("SignOff");
+        until(() -> findByName("signaturePad") != null, 20000, "the signature pad");
+        waitFor(800);
+        shot("signoff");
+        back();
+        until(() -> findByName("checklist") != null, 20000, "the job again");
+        if (isForm("Job")) {
+            back();
+            waitForForm("Today");
+        }
+        go("assistant", "Assistant");
+        until(() -> findByName("thread") != null, 20000, "the assistant's thread");
+        waitFor(1000);
+        shot("assistant");
         back();
         waitForForm("Today");
-        click("menu-open");
-        click("menu-settings");
-        waitForForm("Settings");
+        go("timeOff", "TimeOff");
+        waitFor(1500);
+        shot("timeoff-request");
+        back();
+        waitForForm("Today");
+        go("availability", "Availability");
+        waitFor(1500);
+        shot("availability");
+        back();
+        waitForForm("Today");
+        go("settings", "Settings");
         waitFor(500);
         shot("settings");
+        click("profile");
+        waitForForm("Profile");
+        waitFor(800);
+        shot("profile");
+        back();
+        waitForForm("Settings");
         click("signOut");
         waitForForm("Welcome");
+    }
 
-        signIn("dispatch@fieldline.example", "Board");
+    /// The dispatcher: the board in its three views, a new job, intake, the
+    /// planner's runs, time off and staffing. On a wide screen the board is
+    /// the console's, and the other places are pages of it.
+    private void dispatcher() {
+        String home = signIn("dispatch@fieldline.example", "Board", "Console");
         until(() -> findByName("kpiScheduled") != null, 30000, "the board's figures");
         until(() -> findByName("crewBoard") != null, 30000, "the crew timeline");
         waitFor(1500);
-        shot("board");
+        shot(isForm("Console") ? "console" : "board");
         click("boardView-gantt", "Gantt");
         until(() -> findByName("gantt") != null, 20000, "the Gantt chart");
         waitFor(1500);
@@ -96,103 +153,152 @@ public class PythonJourneyTest extends AbstractTest {
         waitFor(3000);
         shot("map");
         click("boardView-crew", "Crew");
-        click("menu-open");
-        click("menu-intake");
-        waitForForm("Intake");
+        if (findByName("newJob") != null) {
+            click("newJob");
+        } else {
+            go("newJob", "NewJob");
+        }
+        waitForForm("NewJob");
+        waitFor(800);
+        shot("newjob");
+        back();
+        waitForForm(home);
+        page("intake", "Intake", home);
         until(() -> findByName("intakeBoard") != null, 20000, "the intake board");
         waitFor(1500);
         shot("intake");
-        click("scheduleOnBoard");
-        waitForForm("Board");
-        click("menu-open");
-        click("menu-timeOffQueue");
-        waitForForm("TimeOffQueue");
+        leave(home);
+        page("runs", "Runs", home);
+        until(() -> firstNamed("run-") != null, 30000, "a planner run");
+        waitFor(800);
+        shot("runs");
+        click(firstNamed("run-").getName());
+        until(() -> findByName("runCard") != null || findByName("changes") != null, 20000, "the run");
+        waitFor(1000);
+        shot("run");
+        back();
+        waitFor(500);
+        leave(home);
+        page(isForm("Console") ? "timeoff" : "timeOffQueue", "TimeOffQueue", home);
         waitFor(2000);
         shot("timeoff");
-        back();
-        waitForForm("Board");
-        click("menu-open");
-        click("menu-reports");
-        waitForForm("Staffing");
+        leave(home);
+        page("reports", "Staffing", home);
         until(() -> findByName("dayChart") != null, 60000, "the staffing report");
         waitFor(1000);
         shot("staffing");
-        back();
-        waitForForm("Board");
-        click("menu-open");
-        click("menu-jobs");
-        waitForForm("Jobs");
-        Component row = null;
-        long deadline = System.currentTimeMillis() + 20000;
-        while (row == null && System.currentTimeMillis() < deadline) {
-            row = firstNamed("job-");
-            waitFor(200);
-        }
-        if (row == null) {
-            throw new RuntimeException("The jobs list is empty");
-        }
-        click(row.getName());
-        until(() -> isForm("Job"), 20000, "a job from the list");
+        leave(home);
+        page("jobs", "Jobs", home);
+        until(() -> firstNamed("job-") != null, 20000, "the jobs");
+        click(firstNamed("job-").getName());
+        until(() -> findByName("jobDetails") != null || isForm("Job"), 20000, "a job from the list");
         waitFor(800);
         shot("jobs-detail");
-        back();
-        waitForForm("Jobs");
-        back();
-        waitForForm("Board");
+        if (isForm("Job")) {
+            back();
+            waitForForm("Jobs");
+        }
+        leave(home);
         signOut();
+    }
 
-        signIn("admin@fieldline.example", "Board");
+    /// The admin's pages: the crew and a member, the rates and the rules.
+    private void admin() {
+        String home = signIn("admin@fieldline.example", "Board", "Console");
         until(() -> findByName("kpiScheduled") != null, 30000, "the board's figures");
-        click("menu-open");
-        click("menu-crew");
-        waitForForm("Crew");
+        page("crew", "Crew", home);
         until(() -> firstNamed("tech-") != null, 20000, "the crew");
         waitFor(800);
         shot("crew");
         click(firstNamed("tech-").getName());
-        waitForForm("CrewMember");
+        until(() -> findByName("saveTech") != null, 20000, "a crew member");
         waitFor(1500);
         shot("crew-member");
-        back();
-        waitForForm("Crew");
-        back();
-        waitForForm("Board");
-        click("menu-open");
-        click("menu-rates");
-        waitForForm("Labour rates");
+        if (!isForm("Console")) {
+            back();
+            waitForForm("Crew");
+        }
+        leave(home);
+        page("rates", "Labour rates", home);
         until(() -> firstNamed("rate-") != null, 20000, "the rates");
         waitFor(800);
         shot("rates");
-        back();
-        waitForForm("Board");
-        click("menu-open");
-        click("menu-rules");
-        waitForForm("Company settings");
+        leave(home);
+        page("rules", "Company settings", home);
         until(() -> findByName("breakMinutes") != null, 20000, "the rules");
         waitFor(800);
         shot("rules");
-        back();
-        waitForForm("Board");
+        leave(home);
         signOut();
-        return true;
     }
 
-    private void signIn(String email, String home) {
+    /// A place from the side menu: a screen of its own on a phone.
+    private void go(String place, String form) {
+        if (findByName("menu-open") != null) {
+            click("menu-open");
+        }
+        click("menu-" + place);
+        waitForForm(form);
+    }
+
+    /// A back-office place: a page of the console, or a screen from the
+    /// board's menu on a phone.
+    private void page(String place, String form, String home) {
+        if ("Console".equals(home)) {
+            click("nav-" + place);
+            waitFor(1000);
+        } else {
+            go(place, form);
+        }
+    }
+
+    /// Back to the board from a page reached with [#page].
+    private void leave(String home) {
+        if ("Console".equals(home)) {
+            click("nav-board");
+            return;
+        }
+        if (!isForm(home)) {
+            back();
+        }
+        waitForForm(home);
+    }
+
+    private boolean enabled(String name) {
+        Component c = findByName(name);
+        return c != null && c.isEnabled();
+    }
+
+    /// Signs in and answers the home screen it opened on: one of `homes`.
+    private String signIn(String email, String... homes) {
         click("signIn");
         waitForForm("SignIn");
         type("email", email);
         type("password", PASSWORD);
         click("submit");
         // The first sign-in on a device asks about usage statistics.
-        until(() -> isForm(home) || isForm("Consent"), 30000, "the " + home + " screen");
+        until(() -> home(homes) != null || isForm("Consent"), 30000, "the home screen");
         if (isForm("Consent")) {
             click("consentNo");
         }
-        waitForForm(home);
+        until(() -> home(homes) != null, 30000, "the home screen");
+        waitFor(300);
+        return home(homes);
+    }
+
+    private String home(String... homes) {
+        for (String h : homes) {
+            if (isForm(h)) {
+                return h;
+            }
+        }
+        return null;
     }
 
     private void signOut() {
-        click("menu-open");
+        if (findByName("menu-open") != null) {
+            click("menu-open");
+        }
         click("menu-signOut");
         waitForForm("Welcome");
     }
