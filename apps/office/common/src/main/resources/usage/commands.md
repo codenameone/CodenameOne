@@ -676,19 +676,25 @@ Recolors the diagram with a preset palette. It asks for Blue, Colorful, Green, O
 Discards your formatting changes to the diagram and returns it to the default look of its layout.
 
 ## chart.type
-Redraws the chart in the document as Column, Bar, Line or Pie, keeping its data. It offers the four kinds in a list. It works on the chart in the paragraph at the caret, or the first chart in the document, and is unavailable when there is none.
+Redraws a chart as another kind, keeping its data. In a document it offers Column, Bar, Line or Pie and works on the chart in the paragraph at the caret, or the first chart in the document. In a spreadsheet it offers every kind the sheet draws (Column, Bar, Line, Pie, Scatter, Area, Bubble, Radar, Histogram and Combo) and works on the selected chart. It is unavailable when there is no chart to change.
 
 ## chart.editData
 Replaces the data of the chart in the document (the one at the caret, else the first). It asks with the current data filled in, rows separated by semicolons and cells by commas, the first row naming the series. It needs the series row and at least one row of values.
 
 ## chart.title
-Sets the heading shown above the chart in the document (the one at the caret, else the first). It asks for the title, filled in with the current one; leave it empty for no title.
+Sets the heading shown above a chart: in a document the one at the caret, else the first; in a spreadsheet the selected chart. It asks for the title, filled in with the current one; leave it empty for no title.
 
 ## chart.legend
-Turns the key that names each series of the document's chart on when it is off and off when it is on. Given the argument on or off, it sets that instead.
+Turns the key that names each series of a chart (in a document the one at the caret, else the first; in a spreadsheet the selected chart) on when it is off and off when it is on. Given the argument on or off, it sets that instead. A spreadsheet saved as XLSX keeps the choice.
 
 ## chart.dataLabels
-Turns the value printed on each bar, point or slice of the document's chart on when it is off and off when it is on. Given the argument on or off, it sets that instead.
+Turns the value printed on each bar, point or slice of a chart (in a document the one at the caret, else the first; in a spreadsheet the selected chart) on when it is off and off when it is on. Given the argument on or off, it sets that instead.
+
+## chart.grouping
+Sets how the series of the selected spreadsheet chart sit together: Side by side, Stacked, or Stacked to 100%. Only column, bar, line and area charts stack; other kinds keep the choice and draw as before. Given one of those names as the argument, it sets it directly. Tap a chart first.
+
+## chart.trendline
+Draws a trendline through each series of the selected spreadsheet chart: None, Linear, Exponential or Moving average (a moving average keeps the chart's period, two values unless the file set another). Given one of those names as the argument, it sets it directly. Tap a chart first.
 
 ## draw.select
 Returns to normal pointer mode, so tapping selects and moves things rather than drawing ink.
@@ -1686,7 +1692,7 @@ Inserts a pie chart of the block of filled cells around the selected cell (or of
 Inserts a scatter chart of the block of filled cells around the selected cell (or of the selected rows), drawn as points and placed beside the data, or under it when there is no room. When a chart is already selected it turns that chart into this kind instead. Selecting empty cells shows a message and inserts nothing.
 
 ## chart.edit
-Opens a menu for the selected chart: Title (asks for the heading), Bigger, Smaller, Move right, Move down and Remove chart. Tap a chart first; it is unavailable otherwise. The chart's data range is the block it was made from and is not changed here.
+Opens a menu for the selected chart: Title (asks for the heading), Bigger, Smaller, Move right, Move down, Remove chart, the three groupings (Side by side, Stacked, Stacked to 100%), the four trendlines (none, linear, exponential, moving average), Show or Hide values, and Show or Hide legend. Tap a chart first; it is unavailable otherwise. The chart's data range is the block it was made from and is not changed here.
 
 ## sheet.new
 Adds an empty sheet after the last one, named Sheet followed by the first number the workbook does not use yet (Sheet2, Sheet3 and so on), and switches to it. Use separate sheets to keep related tables in one file.

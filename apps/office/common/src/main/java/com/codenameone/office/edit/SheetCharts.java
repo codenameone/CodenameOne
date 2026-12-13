@@ -86,6 +86,107 @@ public final class SheetCharts {
         }
         set.add(new OfficeCommand("chart.edit", "Insert", "Chart", "Edit chart", FontImage.MATERIAL_EDIT,
                 a -> edit()).enabledWhen(() -> grid.getSelectedChart() >= 0, "Tap a chart first"));
+        addOptions(set);
+    }
+
+    // the chart options under the ids every editor uses for them: chart.type, chart.grouping,
+    // chart.trendline, chart.dataLabels, chart.title and chart.legend
+    private void addOptions(CommandSet set) {
+        OfficeCommand.Check chosen = () -> selected() != null;
+        String none = "Tap a chart first";
+        set.add(new OfficeCommand("chart.type", "Insert", "Chart", "Change chart type",
+                FontImage.MATERIAL_INSERT_CHART, a -> chooseType()).hide().enabledWhen(chosen, none)
+                .arg("a type: " + join(TYPES), v -> {
+                    int i = pick(TYPES, v);
+                    return i < 0 ? "There is no such chart type" : change(c -> c.withType(i));
+                }));
+        final String[] groupings = {"Side by side", "Stacked", "Stacked to 100%"};
+        set.add(new OfficeCommand("chart.grouping", "Insert", "Chart", "Grouping", FontImage.MATERIAL_STACKED_BAR_CHART,
+                a -> choose(a, "Grouping", groupings, g -> change(c -> c.withGrouping(g)))).hide()
+                .enabledWhen(chosen, none).arg("one of: " + join(groupings), v -> {
+                    int i = pick(groupings, v);
+                    return i < 0 ? "There is no such grouping" : change(c -> c.withGrouping(i));
+                }));
+        final String[] trends = {"None", "Linear", "Exponential", "Moving average"};
+        set.add(new OfficeCommand("chart.trendline", "Insert", "Chart", "Trendline", FontImage.MATERIAL_TRENDING_UP,
+                a -> choose(a, "Trendline", trends, t -> change(c -> c.withTrendline(t, c.getTrendPeriod())))).hide()
+                .enabledWhen(chosen, none).arg("one of: " + join(trends), v -> {
+                    int i = pick(trends, v);
+                    return i < 0 ? "There is no such trendline" : change(c -> c.withTrendline(i, c.getTrendPeriod()));
+                }));
+        set.add(new OfficeCommand("chart.dataLabels", "Insert", "Chart", "Data labels", FontImage.MATERIAL_LABEL,
+                a -> change(c -> c.withDataLabels(!c.isDataLabels()))).hide().enabledWhen(chosen, none)
+                .arg("on or off", v -> onOff(v, true)));
+        set.add(new OfficeCommand("chart.legend", "Insert", "Chart", "Legend", FontImage.MATERIAL_LIST,
+                a -> change(c -> c.withLegend(!c.isLegend()))).hide().enabledWhen(chosen, none)
+                .arg("on or off", v -> onOff(v, false)));
+        set.add(new OfficeCommand("chart.title", "Insert", "Chart", "Chart title", FontImage.MATERIAL_TITLE, a -> {
+            SheetChart c = selected();
+            String t = c == null ? null : Ask.value("Chart title", "Title", c.getTitle() == null ? "" : c.getTitle());
+            if (t != null) {
+                change(x -> x.withTitle(t));
+            }
+        }).hide().enabledWhen(chosen, none).arg("the title", v -> change(c -> c.withTitle(v))));
+    }
+
+    private interface Change {
+        SheetChart apply(SheetChart c);
+    }
+
+    private interface Pick {
+        void run(int index);
+    }
+
+    private SheetChart selected() {
+        int i = grid.getSelectedChart();
+        List<SheetChart> all = sheet().getCharts();
+        return i < 0 || i >= all.size() ? null : all.get(i);
+    }
+
+    // applies `f` to the selected chart; null when it ran, otherwise why not
+    private String change(Change f) {
+        SheetChart c = selected();
+        if (c == null) {
+            return "Tap a chart first";
+        }
+        replace(grid.getSelectedChart(), f.apply(c));
+        return null;
+    }
+
+    private String onOff(String v, boolean labels) {
+        boolean on = "on".equalsIgnoreCase(v) || "yes".equalsIgnoreCase(v) || "true".equalsIgnoreCase(v);
+        if (!on && !"off".equalsIgnoreCase(v) && !"no".equalsIgnoreCase(v) && !"false".equalsIgnoreCase(v)) {
+            return "Say on or off";
+        }
+        return labels ? change(c -> c.withDataLabels(on)) : change(c -> c.withLegend(on));
+    }
+
+    private void choose(com.codename1.ui.Component anchor, String title, String[] labels, Pick p) {
+        Runnable[] picks = new Runnable[labels.length];
+        for (int i = 0; i < picks.length; i++) {
+            final int k = i;
+            picks[i] = () -> p.run(k);
+        }
+        Ask.choose(anchor == null ? grid : anchor, title, labels, -1, picks);
+    }
+
+    private static int pick(String[] labels, String v) {
+        String t = v == null ? "" : v.trim();
+        for (int i = 0; i < labels.length; i++) {
+            if (labels[i].equalsIgnoreCase(t)
+                    || (t.length() >= 3 && labels[i].regionMatches(true, 0, t, 0, t.length()))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static String join(String[] labels) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < labels.length; i++) {
+            b.append(i == 0 ? "" : ", ").append(labels[i]);
+        }
+        return b.toString();
     }
 
     private void chooseType() {

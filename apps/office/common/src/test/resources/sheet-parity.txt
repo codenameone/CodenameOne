@@ -104,6 +104,12 @@ chart.line	yes
 chart.pie	yes
 chart.scatter	yes
 chart.edit	yes
+chart.type	yes
+chart.grouping	yes
+chart.trendline	yes
+chart.dataLabels	yes
+chart.legend	yes
+chart.title	yes
 insert.image	yes
 insert.part.DOCUMENT	yes
 insert.part.DECK	yes

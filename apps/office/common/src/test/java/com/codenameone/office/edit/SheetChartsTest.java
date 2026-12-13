@@ -38,6 +38,9 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The chart commands: a chart of the data around the cell, drawn over the grid, selected by
@@ -48,7 +51,6 @@ public class SheetChartsTest {
 
     @AfterEach
     public void reset() {
-        Ask.setAnswers(null);
     }
 
     @Test
@@ -151,6 +153,21 @@ public class SheetChartsTest {
         set.run("chart.edit", "title...=Q1 sales");
         assertEquals("Q1 sales", sheet.getCharts().get(0).getTitle());
         assertEquals("", agent.getSaid(), "nothing was left unanswered");
+
+        // the option ids every editor shares, given their values in words
+        assertNull(set.run("chart.grouping", "stacked"));
+        assertEquals(SheetChart.STACKED, sheet.getCharts().get(0).getGrouping());
+        assertNull(set.run("chart.trendline", "linear"));
+        assertEquals(SheetChart.TREND_LINEAR, sheet.getCharts().get(0).getTrendline());
+        assertNull(set.run("chart.legend", "off"));
+        assertFalse(sheet.getCharts().get(0).isLegend());
+        assertNull(set.run("chart.dataLabels", "off"));
+        assertFalse(sheet.getCharts().get(0).isDataLabels());
+        assertNull(set.run("chart.title", "Q2"));
+        assertEquals("Q2", sheet.getCharts().get(0).getTitle());
+        assertNull(set.run("chart.type", "line"));
+        assertEquals(SheetChart.LINE, sheet.getCharts().get(0).getType());
+        assertNotNull(set.run("chart.type", "donut"));
 
         // a row inserted above moves the chart with its data
         sheet.insertRows(0, 1);
