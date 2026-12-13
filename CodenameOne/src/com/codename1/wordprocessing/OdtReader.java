@@ -1272,17 +1272,6 @@ final class OdtReader {
         }
     }
 
-    /// Whether every inline object of deleted text `t` is a field, a field mark or a note.
-    private static boolean fieldsAndNotes(RichText t) {
-        for (int i = 0; i < t.runCount(); i++) {
-            Inline o = t.runObject(i);
-            if (o != null && !(o instanceof Field) && !(o instanceof FieldMark) && !(o instanceof Note)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     /// Whether deleted text `t` holds an inline object (a field, a placeholder).
     private static boolean withObject(RichText t) {
         for (int i = 0; i < t.runCount(); i++) {
