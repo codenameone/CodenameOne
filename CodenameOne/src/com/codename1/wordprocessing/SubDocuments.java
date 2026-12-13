@@ -555,7 +555,7 @@ public final class SubDocuments {
             if (b instanceof Paragraph && include.paragraphId.equals(((Paragraph) b).id)) {
                 Paragraph p = (Paragraph) b;
                 RichText t = p.text;
-                if (include.offset >= t.length() || t.objectAt(include.offset) != include.field) {
+                if (include.offset >= t.length() || t.objectAt(include.offset) != include.field) { // NOPMD CompareObjectsWithEquals - this field
                     return d;
                 }
                 if (field != null) {
