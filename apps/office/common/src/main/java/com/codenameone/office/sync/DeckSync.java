@@ -215,8 +215,9 @@ public final class DeckSync implements PartSync {
         // whole and Base64 encoded here unless the session keeps clips as blobs
         // (setClipBlobs), when only a reference to it is
         try {
+            // the layouts and master travel once, under the deck's own key, not in every slide
             return Base64.encodeNoNewline(model.getPresentation().withSlides(one).withoutRecording()
-                    .toBytes(Presentation.Format.NATIVE));
+                    .withLayouts(null).withMaster(null).toBytes(Presentation.Format.NATIVE));
         } catch (IOException e) {
             throw new IllegalStateException("Cannot encode slide " + s.id, e);
         }
@@ -305,6 +306,33 @@ public final class DeckSync implements PartSync {
         return here == null || here.getComments().isEmpty() ? out : out.withComments(here.getComments());
     }
 
+    // the layouts and master as one shared value: a deck with no slides holding them
+    private static String layoutsOf(Presentation p) {
+        try {
+            return Base64.encodeNoNewline(p.withSlides(new ArrayList<Slide>()).withoutRecording()
+                    .toBytes(Presentation.Format.NATIVE));
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot encode the layouts", e);
+        }
+    }
+
+    // the presentation with the shared layouts and master, as it is when none are shared
+    private static Presentation withSharedLayouts(Presentation p, String v) {
+        if (v == null) {
+            return p;
+        }
+        try {
+            Presentation l = Presentation.read(Base64.decode(v.getBytes(StandardCharsets.UTF_8)));
+            return p.withLayouts(l.getLayouts()).withMaster(l.getMaster());
+        } catch (IOException e) {
+            return p;
+        }
+    }
+
+    private static boolean same(Object a, Object b) {
+        return a == null ? b == null : a.equals(b);
+    }
+
     /// Rebuilds the presentation's slides from the shared objects.
     private void rebuild() {
         List<Slide> out = new ArrayList<Slide>();
@@ -316,7 +344,8 @@ public final class DeckSync implements PartSync {
         }
         applying = true;
         try {
-            model.setPresentation(sized(model.getPresentation(), deck().get("size")).withSlides(out));
+            model.setPresentation(withSharedLayouts(sized(model.getPresentation(), deck().get("size")),
+                    deck().get("layouts")).withSlides(out));
         } finally {
             applying = false;
         }
@@ -356,6 +385,12 @@ public final class DeckSync implements PartSync {
             try {
                 if (Float.compare(before.width, after.width) != 0 || Float.compare(before.height, after.height) != 0) {
                     deck().put("size", sizeOf(after));
+                }
+                // the layouts and master are one value: concurrent layout edits settle on one
+                // replica's set, the same on every replica
+                if (!before.getLayouts().equals(after.getLayouts())
+                        || !same(before.getMaster(), after.getMaster())) {
+                    deck().put("layouts", layoutsOf(after));
                 }
                 SharedList order = slides();
                 for (int i = order.size() - 1; i >= 0; i--) {
