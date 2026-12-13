@@ -187,10 +187,14 @@ public final class ToolStrips {
                         icons[i], a -> pane.setMode(m)).on(() -> pane.getMode() == m)));
             }
         }
+        DocInspector inspector = DocInspector.register(set, view);
         commands = set;
-        CommandBar bar = new CommandBar(set, lead, VIEW_ENTRIES, DOC_ESSENTIALS, new String[0],
+        CommandBar bar = new CommandBar(set, lead, VIEW_ENTRIES, DOC_ESSENTIALS, inspector.getCommandIds(),
                 java.util.Arrays.asList("Insert"),
                 java.util.Arrays.asList("Layout", "References", "Mailings", "Review", "View", "Home"));
+        // Pages' Format and Document sidebars, docked at the right of the page as in every editor
+        bar.dock(inspector.getDock());
+        inspector.restore();
         new DocViewModes(view, bar).register(set);
         refreshers.add(bar::refresh);
         quickBars = DocQuickBars.install(view, set, bar);
