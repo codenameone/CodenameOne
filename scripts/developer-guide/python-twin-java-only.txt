@@ -1,80 +1,26 @@
 # <tag> <reason>: snippets the Python guide shows as Java on purpose.
-graphics-java-001 subclasses a Java class
-graphics-java-007 subclasses a Java class
-graphics-java-012 subclasses a Java class
-graphics-java-026 subclasses a Java class
-graphics-java-027 subclasses a Java class
-graphics-java-052 subclasses a Java class
-graphics-java-053 subclasses a Java class
-graphics-java-054 subclasses a Java class
-graphics-java-062 subclasses a Java class
-graphics-java-063 subclasses a Java class
-graphics-java-064 subclasses a Java class
-graphics-java-065 subclasses a Java class
-lowLevelAnimate subclasses a Java class
-events-java-007 subclasses a Java class
-events-java-009 subclasses a Java class
-events-java-014 subclasses a Java class
 graphics-java-060 java.util.Calendar is not on the twin class path
 graphics-java-061 java.util.Calendar is not on the twin class path
 graphics-java-070 declares a Java interface
 animations-java-002 declares a Java interface
 the-components-of-codename-one-java-164 passes Java arrays; a Python list reaches Java as a java.util.List
-the-components-of-codename-one-java-165 subclasses a Java class
-the-components-of-codename-one-java-068 subclasses a Java class
-the-components-of-codename-one-java-069 subclasses a Java class
-the-components-of-codename-one-java-070 subclasses a Java class
-the-components-of-codename-one-java-071 subclasses a Java class
-the-components-of-codename-one-java-173 subclasses a Java class
-the-components-of-codename-one-java-174 subclasses a Java class
-the-components-of-codename-one-java-183 subclasses a Java class
-the-components-of-codename-one-java-168 implements a multi-method Java interface
-the-components-of-codename-one-java-169 implements a multi-method Java interface
-the-components-of-codename-one-java-182 implements a multi-method Java interface
-the-components-of-codename-one-java-184 implements a multi-method Java interface
-the-components-of-codename-one-java-189 implements a multi-method Java interface
 the-components-of-codename-one-java-170 declares a Java interface
 the-components-of-codename-one-java-072 passes Java arrays; a Python list reaches Java as a java.util.List
 audio-waveform passes a Java short[]; a Python list reaches Java as a java.util.List
 paginator passes Java arrays; a Python list reaches Java as a java.util.List
-the-components-of-codename-one-java-208 subclasses a Java class
-the-components-of-codename-one-java-121 implements a multi-method Java interface
-io-java-037 subclasses a Java class
-io-java-098 subclasses a Java class
 io-java-106 subclasses a Java class
-io-java-108 subclasses a Java class
-io-java-095 implements a multi-method Java interface
 io-java-004 a path relative to the calling class's package has no Python form
-io-java-134 maps JSON or storage onto a Java class (fetchAsMapped, Util.register); a Python class is not one
-io-java-134-call maps JSON or storage onto a Java class (fetchAsMapped, Util.register); a Python class is not one
-io-java-135 maps JSON or storage onto a Java class (fetchAsMapped, Util.register); a Python class is not one
-io-java-142 maps JSON or storage onto a Java class (fetchAsMapped, Util.register); a Python class is not one
-io-java-144 implements Externalizable, a multi-method Java interface
-io-java-145 implements Externalizable, a multi-method Java interface
-io-java-146 implements Externalizable, a multi-method Java interface
+io-java-134 maps JSON onto a Java class by its Class (fetchAsMapped); a Python class has no Java Class
+io-java-134-call maps JSON onto a Java class by its Class (fetchAsMapped); a Python class has no Java Class
+io-java-135 maps JSON onto a Java class by its Class (fetchAsMappedList); a Python class has no Java Class
+io-java-142 registers a class by its Class (Util.register); a Python class has no Java Class
 io-java-143 declares a Java interface
-io-java-149 subclasses a Java class
-io-java-153 subclasses a Java class
-io-java-076 declares a PropertyBusinessObject; a Python class cannot implement a Java interface
-io-java-088 declares a PropertyBusinessObject; a Python class cannot implement a Java interface
-io-java-155 declares a PropertyBusinessObject; a Python class cannot implement a Java interface
-io-java-172 implements a multi-method Java interface
-miscellaneous-features-java-030 subclasses a Java class
-miscellaneous-features-java-039 subclasses a Java class
-security-java-030 subclasses a Java class
-smsListener subclasses a Java class
-walletBridgeActivity subclasses a Java class
-centerLayout subclasses a Java class
-vision-overlay subclasses a Java class
-ai-and-speech-java-017 subclasses a Java class
-ai-and-speech-java-026 subclasses a Java class
-ai-and-speech-java-028 subclasses a Java class
-miscellaneous-features-java-019 implements a multi-method Java interface
-miscellaneous-features-java-047 implements a multi-method Java interface
-androidPermissionPromptCallback implements a multi-method Java interface
-vision-camera-view implements a multi-method Java interface
-vision-text-live implements a multi-method Java interface
-vision-pose implements a multi-method Java interface
+io-java-149 Socket.listen instantiates a listener from its Class; a Python class has no Java Class
+io-java-088 declares Properties typed by Class literals of the snippet's own Java classes
+io-java-172 uses the Contact model of io-java-088, which stays Java
+smsListener is Android port code, written in Java
+walletBridgeActivity is Android port code, written in Java
+androidPermissionPromptCallback is Android port code, written in Java
 miscellaneous-features-java-046 needs the Class of a Java class the snippet defines
 nativeLookup needs the Class of a Java class the snippet defines
 myNativeInterface declares a Java interface (a native interface is declared in Java)
@@ -102,13 +48,7 @@ nativeCallbackString declares Java static methods native code calls back
 nativeCallbackReturn declares Java static methods native code calls back
 fireMapChangeEvent declares Java static methods native code calls back
 nativeCallbackUsage declares Java static methods native code calls back
-device-input-and-form-factors-java-006 subclasses a Java class
-device-input-and-form-factors-java-008 subclasses a Java class
 background-transfer implements a multi-method Java interface
-monetization-java-030 implements a multi-method Java interface
-monetization-java-032 implements a multi-method Java interface
-monetization-java-041 implements a multi-method Java interface
-monetization-java-034 implements a multi-method Java interface
 monetization-java-035 implements a multi-method Java interface
 monetization-java-036 implements a multi-method Java interface
 annotation-sqlite-orm-java-001 declares an annotated Java entity, record or repository
@@ -131,61 +71,18 @@ record-venue needs the Class of a Java class the snippet defines
 repository-unit-of-work needs the Class of a Java class the snippet defines
 desktop-windows-java-013 needs the Class of a Java class the snippet defines
 monetization-java-005 uses a Java synchronized block, which Python has no form of
-authentication-and-identity-java-003 implements a multi-method Java interface
-firestore-listen implements a multi-method Java interface
-grid-formatter implements a multi-method Java interface
-grid-renderer implements a multi-method Java interface
-grid-editor implements a multi-method Java interface
-commerce-paywall implements a multi-method Java interface
-grid-tree implements a multi-method Java interface
-grid-aggregate subclasses a Java class
-grid-million subclasses a Java class
-grid-renderer-use subclasses a Java class
 grid-sheet-resource needs the Class of a Java class the snippet defines
 grid-formatter-use uses Java classes declared in a Java-only snippet
 grid-group uses Java classes declared in a Java-only snippet
 grid-editing uses Java classes declared in a Java-only snippet
 grid-million-use uses Java classes declared in a Java-only snippet
 grid-tree-use uses Java classes declared in a Java-only snippet
-maps-geocode implements a multi-method Java interface
-maps-java-006 implements a multi-method Java interface
-shield-listener implements a multi-method Java interface
-shield-compose-guard implements a multi-method Java interface
-shield-reject-header subclasses a Java class
-graph-veto subclasses a Java class
-game-development-java-005 subclasses a Java class
-game-development-java-010 subclasses a Java class
-platformer-custom-ability subclasses a Java class
 platformer-add-ability uses Java classes declared in a Java-only snippet
-analytics-java-011 subclasses a Java class
-provider subclasses a Java class
-relay subclasses a Java class
-performance-java-009 implements a multi-method Java interface
-performance-java-010 implements a multi-method Java interface
-scheduler-events implements a multi-method Java interface
-gantt-events implements a multi-method Java interface
-scheduler-renderer implements a multi-method Java interface
 performance-java-011 declares an annotated Java class
 performance-java-fused is about a Java volatile field, which Python has no form of
 maven-creating-cn1libs-java-004 subclasses a Java class
-messaging-java-005 subclasses a Java class
-motion-sensors-java-001 subclasses a Java class
-nearby-devices-java-001 subclasses a Java class
-nearby-devices-java-005 subclasses a Java class
-near-field-communication-java-004 subclasses a Java class
-notifications-and-background-execution-java-006 subclasses a Java class
 app-otel-relay subclasses a Java class
 app-otel-direct subclasses a Java class
-realtime-motor-loop subclasses a Java class
-push-notifications-java-001 implements a multi-method Java interface
-push-notifications-java-003 implements a multi-method Java interface
-stereoScene implements a multi-method Java interface
-textureSource implements a multi-method Java interface
-webrtc-call implements a multi-method Java interface
-network-connectivity-java-004 implements a multi-method Java interface
-network-connectivity-java-009 implements a multi-method Java interface
-wearables-java-003 implements a multi-method Java interface
-wearables-java-004 implements a multi-method Java interface
 appendix-goal-generate-graphql-java-003 implements a multi-method Java interface
 push-feedback-backend is Java server code or a generated Java client interface
 push-notifications-java-spring is Java server code or a generated Java client interface
@@ -208,25 +105,9 @@ process-version fills a Java byte array in place
 python-interop-java-001 shows the Java side of Java-Python interop
 python-interop-java-002 shows the Java side of Java-Python interop
 python-interop-java-003 shows the Java side of Java-Python interop
-3d-graphics-java-007 subclasses a Java class
-advertising-java-004 subclasses a Java class
-advertising-java-006 subclasses a Java class
-bluetooth-java-004 subclasses a Java class
-call-management-java-001 subclasses a Java class
-crash-protection-java-001 subclasses a Java class
 deep-links-routing-java-001 subclasses a Java class
 deep-links-routing-java-002 subclasses a Java class
-game-builder-java-002 subclasses a Java class
 game-builder-java-003 subclasses a Java class
-in-car-experiences-java-001 subclasses a Java class
-in-car-experiences-java-004 subclasses a Java class
-index-java-001 subclasses a Java class
-index-java-002 subclasses a Java class
-lifecycle-on-ready subclasses a Java class
-kanban-veto subclasses a Java class
-app-review-java-003 implements a multi-method Java interface
-call-management-java-004 implements a multi-method Java interface
-health-java-008 implements a multi-method Java interface
 backend-discovery implements a multi-method Java interface
 annotation-component-binding-java-001 declares annotated Java classes
 annotation-component-binding-java-002 declares annotated Java classes

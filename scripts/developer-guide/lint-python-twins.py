@@ -6,7 +6,7 @@ compiles: the call is resolved at run time and raises AttributeError there.
 So the twins are also checked here, against the jars they run with:
 
 * every ``from java.<pkg> import <Name>`` names a public class that exists;
-* every ``<Name>.<member>`` on such an imported class names a public member of
+* every ``<Name>.<member>`` on such an imported class names a public or protected member of
   it or of a supertype;
 * every camelCase method call ``x.someName(...)`` names a member some API
   class has (an instance's type is unknown, so this catches invented names,
@@ -45,7 +45,7 @@ def classes_in(jars):
 
 
 def javap(classpath, classes):
-    out = subprocess.run(["javap", "-public", "-cp", classpath] + sorted(BINARY.get(c, c) for c in classes),
+    out = subprocess.run(["javap", "-protected", "-cp", classpath] + sorted(BINARY.get(c, c) for c in classes),
                          capture_output=True, text=True).stdout
     members, supers, current = {}, {}, None
     for line in out.splitlines():
