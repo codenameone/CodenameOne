@@ -190,6 +190,47 @@ class TextBoxFlowTest extends UITestBase {
     }
 
     @Test
+    void aStyleUsedOnlyInACarriedVmlTextBoxIsWrittenBack() throws IOException {
+        String body = "<w:p><w:r><mc:AlternateContent><mc:Choice Requires=\"wpg\"><w:drawing><wp:anchor>"
+                + "<wp:extent cx=\"1270000\" cy=\"635000\"/><a:graphic><a:graphicData uri=\"wpg\"/></a:graphic>"
+                + "</wp:anchor></w:drawing></mc:Choice><mc:Fallback><w:pict><v:shape style=\"width:100pt;height:50pt\">"
+                + "<v:textbox><w:txbxContent><w:p><w:pPr><w:pStyle w:val=\"BoxBullet\"/></w:pPr><w:r><w:t>Item</w:t>"
+                + "</w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent>"
+                + "</w:r></w:p><w:p><w:r><w:t>Body</w:t></w:r></w:p>";
+        String xml = "<w:document xmlns:w=\"w\" xmlns:wp=\"wp\" xmlns:a=\"a\" xmlns:wps=\"wps\" xmlns:mc=\"mc\" "
+                + "xmlns:v=\"v\"><w:body>" + body + "</w:body></w:document>";
+        String styles = "<w:styles xmlns:w=\"w\"><w:style w:type=\"paragraph\" w:customStyle=\"1\" "
+                + "w:styleId=\"BoxBase\"><w:name w:val=\"Box Base\"/></w:style><w:style w:type=\"paragraph\" "
+                + "w:customStyle=\"1\" w:styleId=\"BoxBullet\"><w:name w:val=\"Box Bullet\"/>"
+                + "<w:basedOn w:val=\"BoxBase\"/><w:pPr><w:numPr><w:numId w:val=\"1\"/></w:numPr></w:pPr></w:style>"
+                + "</w:styles>";
+        String numbering = "<w:numbering xmlns:w=\"w\"><w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\">"
+                + "<w:numFmt w:val=\"bullet\"/><w:lvlText w:val=\"o\"/></w:lvl></w:abstractNum>"
+                + "<w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num></w:numbering>";
+        Document d = DocxFormatTest.read(DocxFormatTest.zip(
+                new String[] {"word/document.xml", "word/styles.xml", "word/numbering.xml"},
+                new String[] {xml, styles, numbering}));
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        d.write(out, Document.Format.DOCX);
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(
+                new java.io.ByteArrayInputStream(out.toByteArray()));
+        String written = null;
+        for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            if ("word/styles.xml".equals(e.getName())) {
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                    bo.write(buf, 0, n);
+                }
+                written = new String(bo.toByteArray(), "UTF-8");
+            }
+        }
+        assertNotNull(written);
+        assertTrue(written.indexOf("w:styleId=\"BoxBullet\"") >= 0, "the text box's list style is kept: " + written);
+        assertTrue(written.indexOf("w:styleId=\"BoxBase\"") >= 0, "and the style it is based on");
+    }
+
+    @Test
     void editingTheTextKeepsUnchangedParagraphs() throws IOException {
         DrawingShape s = pictures(read(box(RICH, "1"))).get(0).shape;
         DrawingShape e = s.withText("Bold plain\nChanged\nNew line");

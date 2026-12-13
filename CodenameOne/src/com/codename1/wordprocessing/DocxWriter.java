@@ -217,7 +217,7 @@ final class DocxWriter {
             zip.write(d, 0, d.length);
             zip.closeEntry();
         }
-        entry(zip, "word/styles.xml", styles());
+        entry(zip, "word/styles.xml", styles(body));
         entry(zip, "word/numbering.xml", numbering());
         entry(zip, "word/theme/theme1.xml", keptTheme(doc.theme));
         String themeRels = doc.theme.sourceRels();
@@ -825,7 +825,7 @@ final class DocxWriter {
         return tag.indexOf("\"0\"") < 0 && tag.indexOf("\"false\"") < 0 && tag.indexOf("\"off\"") < 0;
     }
 
-    private String styles() {
+    private String styles(CharSequence body) {
         StringBuilder b = new StringBuilder(XML);
         b.append("<w:styles").append(NS).append('>');
         String lang = doc.getLanguage();
@@ -935,6 +935,7 @@ final class DocxWriter {
             }
             b.append("</w:style>");
         }
+        keepCarriedStyles(b, body, written);
         if (doc.sourceStyleIds != null && doc.sourceStyleDefs != null) {
             // a source definition of one of the writer's own ids that the model never edited
             // takes the place of the writer's, so its other properties are kept
@@ -952,6 +953,40 @@ final class DocxWriter {
         }
         tableStyles(b, doc.blocks, new ArrayList<String>(), doc.sourceStyleIds);
         return b.append("</w:styles>").toString();
+    }
+
+    /// Appends the source's own definition of every style the written markup names that no
+    /// paragraph the writer wrote did: one used only in carried markup, such as the text of a
+    /// VML text box kept as read, and the styles those are based on. Without it such a
+    /// paragraph names a style the file lacks and loses the list and look the style gave it.
+    private void keepCarriedStyles(StringBuilder b, CharSequence body, Set<String> written) {
+        if (doc.sourceStyleIds == null || doc.sourceStyleDefs == null) {
+            return;
+        }
+        String text = body.toString();
+        boolean added = true;
+        while (added) {
+            added = false;
+            for (Map.Entry<String, String[]> e : doc.sourceStyleIds.entrySet()) {
+                String[] src = e.getValue();
+                if (src[3] == null || written.contains(src[0])
+                        || WRITER_STYLE_IDS.indexOf("," + src[0] + ",") >= 0) {
+                    continue;
+                }
+                String ref = " w:val=\"" + src[0] + "\"";
+                if (text.indexOf("<w:pStyle" + ref) < 0 && text.indexOf("<w:rStyle" + ref) < 0
+                        && b.indexOf("<w:basedOn" + ref) < 0) {
+                    continue;
+                }
+                StyleDef d = doc.styleDef(e.getKey());
+                StyleDef read = doc.sourceStyleDefs.get(e.getKey());
+                if (d == null ? read == null : d.equals(read)) {
+                    written.add(src[0]);
+                    b.append(src[3]);
+                    added = true;
+                }
+            }
+        }
     }
 
     /// The source's table style of id `id` as written, when the fills its conditional parts
