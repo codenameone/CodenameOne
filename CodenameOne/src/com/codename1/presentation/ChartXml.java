@@ -97,10 +97,10 @@ public final class ChartXml {
     /// `ChartElement` kind for, its grouping, and every series with the kind of the plot it
     /// sits in, a bar, line or area plot after the first making it a combo chart.
     static final class Plot {
-        PptxNode chart;
-        PptxNode area;
+        final PptxNode chart;
+        final PptxNode area;
         PptxNode type;
-        String typeName;
+        String typeName = "";
         String kind;
         boolean stacked;
         boolean percent;
@@ -108,6 +108,11 @@ public final class ChartXml {
         final List<PptxNode> series = new ArrayList<PptxNode>();
         final List<String> seriesKinds = new ArrayList<String>();
         final List<PptxNode> seriesTypes = new ArrayList<PptxNode>();
+
+        Plot(PptxNode chart, PptxNode area) {
+            this.chart = chart;
+            this.area = area;
+        }
     }
 
     /// The plot of a chart part's root, null when it has no plot of a kind that converts.
@@ -117,9 +122,7 @@ public final class ChartXml {
         if (area == null) {
             return null;
         }
-        Plot p = new Plot();
-        p.chart = chart;
-        p.area = area;
+        Plot p = new Plot(chart, area);
         for (int i = 0; i < area.children.size() && p.type == null; i++) {
             PptxNode c = area.children.get(i);
             for (String item : KINDS) {
