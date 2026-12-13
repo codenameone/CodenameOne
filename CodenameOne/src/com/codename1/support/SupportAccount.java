@@ -77,6 +77,7 @@ public class SupportAccount extends MessagingAccount {
     private long revision = -1;
     private int rating;
     private boolean away;
+    private String proactive;
     private String lastRatePrompt;
     private long backAt;
     private final Map<String, ConversationMessage> byKey = new HashMap<String, ConversationMessage>();
@@ -248,6 +249,9 @@ public class SupportAccount extends MessagingAccount {
     private Map<String, String> collectContext() {
         Map<String, String> m = new java.util.LinkedHashMap<String, String>();
         m.put("app", config.getAppName());
+        if (proactive != null) {
+            m.put("proactive", proactive);
+        }
         if (Display.isInitialized()) {
             Display d = Display.getInstance();
             m.put("appVersion", d.getProperty("AppVersion", null));
@@ -373,6 +377,26 @@ public class SupportAccount extends MessagingAccount {
     /// twice asks twice, and only the newest offers the stars.
     synchronized String getLastRatePrompt() {
         return lastRatePrompt;
+    }
+
+    /// The proactive message the user answered, which the team sees with
+    /// the conversation's context.
+    synchronized void setProactive(String text) {
+        proactive = text;
+    }
+
+    /// The proactive rules the server offers: maps with `id`, `text`,
+    /// optionally `form` and `page`, and `after` in seconds. Blocks; empty
+    /// without a server, while the team is away, or when unreachable.
+    static List proactiveRules(String server) {
+        Map r = server == null ? null : SupportJson.call("GET", server + "/api/proactive", null, null);
+        List l = r == null ? null : SupportJson.list(r, "rules");
+        return l == null ? new java.util.ArrayList() : l;
+    }
+
+    /// Whether this device has a conversation with that server already.
+    static boolean hasConversation(String server) {
+        return Preferences.get(PREF + "conversation." + server, null) != null;
     }
 
     /// Whether the team said it is away (quiet mode or outside its hours).

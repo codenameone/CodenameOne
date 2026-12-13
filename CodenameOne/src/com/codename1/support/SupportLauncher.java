@@ -27,6 +27,9 @@ import com.codename1.messaging.MessagingEvent;
 import com.codename1.messaging.MessagingListener;
 import com.codename1.messaging.Participant;
 import com.codename1.ui.Button;
+import java.util.List;
+import java.util.Map;
+import com.codename1.io.Preferences;
 import com.codename1.ui.CN;
 import com.codename1.ui.Command;
 import com.codename1.ui.Container;
@@ -155,7 +158,81 @@ public final class SupportLauncher {
         ((LayeredLayout) layer.getLayout()).setInsets(bubble, "auto " + GAP_MM + "mm " + GAP_MM
                 + "mm auto");
         layer.revalidateLater();
+        offerProactive(f);
         return this;
+    }
+
+    private String proactiveId;
+    private String proactiveText;
+    private List proactiveRules;
+
+    /// Shows the server's proactive messages (`SupportProactive` on the
+    /// backend) for this form: to a user with no conversation yet, each rule
+    /// once, after its delay, in the reply preview.
+    private void offerProactive(final Form f) {
+        final String server = config.getServer();
+        if (server == null || SupportAccount.hasConversation(server)) {
+            return;
+        }
+        if (proactiveRules != null) {
+            scheduleProactive(f);
+            return;
+        }
+        Display.getInstance().scheduleBackgroundTask(new Runnable() {
+            @Override
+            public void run() {
+                final List rules = SupportAccount.proactiveRules(server);
+                CN.callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        proactiveRules = rules;
+                        if (form == f) { // NOPMD CompareObjectsWithEquals - the same form instance
+                            scheduleProactive(f);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private void scheduleProactive(final Form f) {
+        String title = f.getTitle() == null ? "" : f.getTitle();
+        for (Object o : proactiveRules) {
+            if (!(o instanceof Map)) {
+                continue;
+            }
+            final Map r = (Map) o;
+            final String id = SupportJson.str(r, "id");
+            final String text = SupportJson.str(r, "text");
+            String match = SupportJson.str(r, "form");
+            final String key = "cn1support.proactive." + id;
+            if (id == null || text == null || match != null && title.indexOf(match) < 0
+                    || Preferences.get(key, false)) {
+                continue;
+            }
+            long after = Math.min(3600, Math.max(0, SupportJson.num(r, "after")));
+            UITimer.timer((int) (after * 1000), false, f, new Runnable() {
+                @Override
+                public void run() {
+                    if (form != f || open || unread > 0 || preview != null // NOPMD CompareObjectsWithEquals
+                            || Preferences.get(key, false)
+                            || SupportAccount.hasConversation(config.getServer())) {
+                        return;
+                    }
+                    Preferences.set(key, true);
+                    proactiveId = id;
+                    // the chat isn't created for it: that would start a
+                    // conversation for every user the message is shown to
+                    proactiveText = text;
+                    if (chat != null) {
+                        chat.getAccount().setProactive(text);
+                    }
+                    SupportAnalytics.proactive(id, "shown");
+                    showPreview(config.getAppName(), text);
+                    layer.revalidateLater();
+                }
+            });
+        }
     }
 
     /// Takes the bubble off its form.
@@ -193,6 +270,10 @@ public final class SupportLauncher {
             return;
         }
         SupportAnalytics.opened("launcher");
+        if (proactiveId != null) {
+            SupportAnalytics.proactive(proactiveId, "opened");
+            proactiveId = null;
+        }
         open = true;
         hidePreview();
         unread = 0;
@@ -277,6 +358,9 @@ public final class SupportLauncher {
     private SupportChat chat() {
         if (chat == null) {
             chat = SupportChat.createComponent(config);
+            if (proactiveText != null) {
+                chat.getAccount().setProactive(proactiveText);
+            }
             chat.addHeaderAction(FontImage.MATERIAL_EXPAND_MORE, "Minimize", new ActionListener() {
                 @Override
                 public void actionPerformed(ActionEvent evt) {

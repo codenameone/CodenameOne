@@ -49,8 +49,8 @@ var cardText=document.createElement('div');cardText.style.cssText='display:-webk
 var cardX=document.createElement('button');cardX.type='button';cardX.setAttribute('aria-label','Dismiss');cardX.appendChild(svg(CLOSE,'14','#9ca3af'));cardX.style.cssText='position:absolute;top:6px;right:6px;width:24px;height:24px;border:0;background:transparent;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0';
 card.appendChild(cardName);card.appendChild(cardText);card.appendChild(cardX);
 cardX.onclick=function(e){e.stopPropagation();card.style.display='none';};
-card.onclick=function(){toggle(true);};card.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(true);}};
-var f=null,open=false,ready=false,queue=[],unread=0,baseTitle=document.title,flashT=0,flashOn=false,listeners=[],rateL=[],locked=false,prevOverflow='';
+card.onclick=function(){if(pro){send({cn1proactive:pro});pro=null;}toggle(true);};card.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(true);}};
+var f=null,open=false,ready=false,queue=[],unread=0,baseTitle=document.title,flashT=0,flashOn=false,listeners=[],rateL=[],pro=null,locked=false,prevOverflow='';
 function mobile(){return window.innerWidth<=480;}
 function place(){if(!f)return;if(mobile()){f.style.cssText=f.dataset.base+'inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:0;';}
  else{f.style.cssText=f.dataset.base+side+':20px;bottom:90px;width:380px;height:620px;max-width:calc(100vw - 40px);max-height:calc(100vh - 110px);border-radius:16px;box-shadow:0 12px 40px rgba(16,24,40,.22);';}
@@ -81,10 +81,16 @@ api.open=function(){toggle(true);};api.close=function(){toggle(false);};api.togg
 api.identify=function(o){if(!o||typeof o!=='object')return;var m={};if(typeof o.email==='string')m.email=cap(o.email,254);if(typeof o.name==='string')m.name=cap(o.name,80);frame();send({cn1identify:m});};
 api.onMessage=function(fn){if(typeof fn==='function')listeners.push(fn);};
 api.onRating=function(fn){if(typeof fn==='function')rateL.push(fn);};
+// Messages the team offers before the visitor writes, shown once each in
+// the preview card; only to a visitor with no conversation yet.
+function proactive(){var rs=window.cn1SupportProactive;if(!Array.isArray(rs)||id)return;rs.slice(0,20).forEach(function(r){
+ if(!r||typeof r.id!=='string'||typeof r.text!=='string')return;if(typeof r.page==='string'&&location.pathname.indexOf(r.page)<0)return;
+ var k='cn1support.proactive.'+r.id;if(lsGet(k))return;setTimeout(function(){if(open||unread>0||id||lsGet(k)||card.style.display==='block')return;
+ lsSet(k,'1');pro=cap(r.text,300);cardName.textContent=label;cardText.textContent=pro;card.style.display='block';},Math.min(3600,Math.max(0,+r.after||0))*1000);});}
 function boot(){document.body.appendChild(b);b.appendChild(badge);document.body.appendChild(card);
  if(ssGet(okey)==='1'){toggle(true);}else if(id){frame();}
  var q=api.q;function run(a){if(a&&typeof api[a[0]]==='function')api[a[0]].apply(null,a.slice(1));}
  // calls queued before the tag loaded run now; later pushes run at once
- api.q={push:run};if(q&&q.length){for(var i=0;i<q.length;i++)run(q[i]);}}
+ proactive();api.q={push:run};if(q&&q.length){for(var i=0;i<q.length;i++)run(q[i]);}}
 if(document.body){boot();}else{document.addEventListener('DOMContentLoaded',boot);}
 })();

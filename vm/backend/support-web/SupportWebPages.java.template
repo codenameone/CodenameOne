@@ -65,8 +65,12 @@ final class SupportWebPages {
     HttpServer.Response widget(HttpServer.Request request, String method, String rest)
             throws IOException {
         if ("widget.js".equals(rest) && "GET".equals(method)) {
+            // The proactive rules ride on the loader, so a page that never
+            // opens the chat makes no other request for them.
+            String rules = "window.cn1SupportProactive=" + scriptJson(Json.write(service().proactiveJson()))
+                    + ";";
             return new HttpServer.Response(200, "text/javascript; charset=utf-8",
-                    utf8(LOADER_JS)).header("Cache-Control", "public, max-age=300");
+                    utf8(rules + LOADER_JS)).header("Cache-Control", "public, max-age=300");
         }
         if ("widget/signed-in".equals(rest) && "GET".equals(method)) {
             return html(200, signedInPage());

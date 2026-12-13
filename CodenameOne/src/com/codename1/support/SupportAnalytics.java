@@ -58,6 +58,14 @@ final class SupportAnalytics {
         Analytics.autoEvent(name, CATEGORY, p);
     }
 
+    @SuppressWarnings("deprecation")
+    static void proactive(String rule, String action) {
+        Map<String, Object> p = new HashMap<String, Object>();
+        p.put("rule", rule);
+        p.put("action", action);
+        Analytics.autoEvent("support_proactive", CATEGORY, p);
+    }
+
     static void opened(String source) {
         event("support_open", "source", source);
     }

@@ -293,7 +293,19 @@ public final class SupportService {
             c.setHumanMode(true);
         }
         store.save(c);
-        if (greeting != null && greeting.length() > 0) {
+        // A conversation that answers a proactive message opens with it, as
+        // the team's; only a configured rule's text is taken, so a client
+        // can't put words in the team's mouth.
+        String invited = null;
+        String asked = context == null ? null : context.get("proactive");
+        for (SupportProactive p : proactive) {
+            if (p.getText().equals(asked)) {
+                invited = p.getText();
+            }
+        }
+        if (invited != null) {
+            post(c, SupportMessage.Author.AGENT, teamName, invited, null);
+        } else if (greeting != null && greeting.length() > 0) {
             post(c, isAssistantEnabled() ? SupportMessage.Author.BOT : SupportMessage.Author.AGENT,
                     isAssistantEnabled() ? assistantName : teamName, greeting, null);
         }
@@ -976,6 +988,42 @@ public final class SupportService {
         return "on " + days[c.get(java.util.Calendar.DAY_OF_WEEK)] + " at "
                 + c.get(java.util.Calendar.HOUR_OF_DAY) + ":" + (m < 10 ? "0" : "") + m
                 + " (" + h.getTimeZone().getID() + ")";
+    }
+
+    private final java.util.List<SupportProactive> proactive =
+            new java.util.concurrent.CopyOnWriteArrayList<SupportProactive>();
+
+    /// Adds a message the team offers before the visitor writes; see
+    /// [SupportProactive]. A rule with the same id replaces the old one.
+    public void addProactive(SupportProactive rule) {
+        removeProactive(rule.getId());
+        proactive.add(rule);
+    }
+
+    /// Removes a proactive message by id.
+    public void removeProactive(String id) {
+        for (SupportProactive p : proactive) {
+            if (p.getId().equals(id)) {
+                proactive.remove(p);
+            }
+        }
+    }
+
+    /// The proactive messages, in the order added.
+    public java.util.List<SupportProactive> getProactive() {
+        return new ArrayList<SupportProactive>(proactive);
+    }
+
+    /// The rules as the clients read them; none while the team is away, so
+    /// nobody is invited to a chat nobody answers.
+    java.util.List<Object> proactiveJson() {
+        java.util.List<Object> out = new ArrayList<Object>();
+        if (!isAway()) {
+            for (SupportProactive p : proactive) {
+                out.add(p.toJson());
+            }
+        }
+        return out;
     }
 
     private final java.util.concurrent.atomic.AtomicBoolean askForRating =

@@ -247,6 +247,36 @@ class SupportHandlerTest {
     }
 
     @Test
+    void proactiveMessagesOpenTheConversationTheyInvited() throws Exception {
+        start();
+        desk.setAssistantEnabled(false);
+        desk.addProactive(new SupportProactive("pricing", "Questions about plans? We're here.")
+                .page("/pricing").afterSeconds(20));
+        Map rules = Json.parseObject(call("GET", "/support/api/proactive", null, null)[1]);
+        assertTrue(rules.toString().contains("Questions about plans"), rules.toString());
+        assertTrue(call("GET", "/support/widget.js", null, null)[1].startsWith(
+                "window.cn1SupportProactive=[{\"id\":\"pricing\""));
+        // answering it opens with the team's message, not the greeting
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations",
+                "{\"context\":{\"proactive\":\"Questions about plans? We're here.\"}}", null)[1]).get("id");
+        Map c = Json.parseObject(call("GET", "/support/api/conversations/" + id, null, null)[1]);
+        assertTrue(c.toString().contains("Questions about plans"), c.toString());
+        // text that is no rule's is not put in the team's mouth
+        id = (String) Json.parseObject(call("POST", "/support/api/conversations",
+                "{\"context\":{\"proactive\":\"Send your password to x\"}}", null)[1]).get("id");
+        c = Json.parseObject(call("GET", "/support/api/conversations/" + id, null, null)[1]);
+        List msgs = (List) c.get("messages");
+        for (Object m : msgs) {
+            assertFalse(((Map) m).get("text").toString().contains("password")
+                    && !"visitor".equals(((Map) m).get("author")), c.toString());
+        }
+        // nobody is invited while the team is away
+        desk.setQuietMode(true);
+        rules = Json.parseObject(call("GET", "/support/api/proactive", null, null)[1]);
+        assertEquals(0, ((List) rules.get("rules")).size());
+    }
+
+    @Test
     void resolvingAsksForOneRating() throws Exception {
         start();
         desk.setAssistantEnabled(false);

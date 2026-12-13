@@ -394,6 +394,11 @@ public class SupportHandler implements HttpServer.Handler {
                 return no;
             }
         }
+        if ("proactive".equals(rest) && "GET".equals(method)) {
+            Map<String, Object> out = ok();
+            out.put("rules", service.proactiveJson());
+            return request.respondJson(200, out);
+        }
         if ("token".equals(rest) && "GET".equals(method)) {
             // Asked from the sign-in popup, a top-level page on this origin
             // where the site's own session reaches the identity.

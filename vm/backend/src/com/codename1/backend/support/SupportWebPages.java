@@ -65,8 +65,12 @@ final class SupportWebPages {
     HttpServer.Response widget(HttpServer.Request request, String method, String rest)
             throws IOException {
         if ("widget.js".equals(rest) && "GET".equals(method)) {
+            // The proactive rules ride on the loader, so a page that never
+            // opens the chat makes no other request for them.
+            String rules = "window.cn1SupportProactive=" + scriptJson(Json.write(service().proactiveJson()))
+                    + ";";
             return new HttpServer.Response(200, "text/javascript; charset=utf-8",
-                    utf8(LOADER_JS)).header("Cache-Control", "public, max-age=300");
+                    utf8(rules + LOADER_JS)).header("Cache-Control", "public, max-age=300");
         }
         if ("widget/signed-in".equals(rest) && "GET".equals(method)) {
             return html(200, signedInPage());
@@ -468,7 +472,7 @@ final class SupportWebPages {
             + "function emojiPanel(){var p=$('emoji');if(p.childNodes.length)return p;EMOJI.forEach(function(e){var b=el('button',null,e);b.type='button';b.setAttribute('aria-label',e);b.onclick=function(){var s=ta.selectionStart||ta.value.length,en=ta.selectionEnd||s;ta.value=ta.value.slice(0,s)+e+ta.value.slice(en);ta.selectionStart=ta.selectionEnd=s+e.length;grow();sync();ta.focus();};p.appendChild(b);});return p;}\n"
             + "function toggleEmoji(){var p=emojiPanel();p.hidden=!p.hidden;$('emojibtn').setAttribute('aria-expanded',String(!p.hidden));}\n"
             + "function renderLog(){var log=$('log');var near=log.scrollHeight-log.scrollTop-log.clientHeight<120;log.textContent='';var base=W.conv?VAPI+cid():'';\n"
-            + " if(!W.conv||!W.msgs.length){var g=el('div','grp bot');var ai=cfg.ai;g.className=ai?'grp bot':'grp';g.appendChild(ai?botAvatar(28):avatar(cfg.team,28));var st=el('div','stack');var nl=el('div','nmline');nl.appendChild(el('b',null,ai?(cfg.assistantName||T('assistant','AI assistant')):cfg.team));if(ai)nl.appendChild(el('span','ai-badge','AI'));add(st,nl,el('div','bub text',(cfg.greeting||T('greeting','Hi! How can we help you today?'))));g.appendChild(st);log.appendChild(g);}\n"
+            + " if(!W.conv||!W.msgs.length){var g=el('div','grp bot');var ai=cfg.ai&&!W.pro;g.className=ai?'grp bot':'grp';g.appendChild(ai?botAvatar(28):avatar(cfg.team,28));var st=el('div','stack');var nl=el('div','nmline');nl.appendChild(el('b',null,ai?(cfg.assistantName||T('assistant','AI assistant')):cfg.team));if(ai)nl.appendChild(el('span','ai-badge','AI'));add(st,nl,el('div','bub text',(W.pro||cfg.greeting||T('greeting','Hi! How can we help you today?'))));g.appendChild(st);log.appendChild(g);}\n"
             + " var lastDay='',prev=null,grp=null,lastMine=null;W.msgs.forEach(function(m){if(m.author==='visitor')lastMine=m;});\n"
             + " var answered=false;for(var i=W.msgs.length-1;i>=0;i--){if(W.msgs[i].author==='visitor'){answered=true;}W.msgs[i]._answered=answered;}\n"
             + " W.msgs.forEach(function(m){var day=dayLabel(m.time);if(day!==lastDay){log.appendChild(el('div','day',day));lastDay=day;prev=null;}\n"
@@ -513,7 +517,7 @@ final class SupportWebPages {
             + " es.addEventListener('update',function(e){try{applyUpd(JSON.parse(e.data));}catch(x){}});\n"
             + " es.addEventListener('typing',function(e){try{var d=JSON.parse(e.data);}catch(x){return;}W.agentTyping=d.agent||null;renderLog();renderHead();});}\n"
             + "var rt=0;function refreshSoon(){clearTimeout(rt);rt=setTimeout(refresh,400);}\n"
-            + "function ensure(){if(W.conv)return Promise.resolve(W.conv);var body={channel:'web',context:ctx||{}};if(qs.v)body.visitorId=qs.v.slice(0,64);if(W.ident.email)body.email=W.ident.email;if(W.ident.name)body.name=W.ident.name;\n"
+            + "function ensure(){if(W.conv)return Promise.resolve(W.conv);var body={channel:'web',context:ctx||{}};if(W.pro)body.context.proactive=W.pro;if(qs.v)body.visitorId=qs.v.slice(0,64);if(W.ident.email)body.email=W.ident.email;if(W.ident.name)body.name=W.ident.name;\n"
             + " return vapi('POST','',body).then(function(c){var msgs=c.messages||[];c.messages=null;W.conv=c;up({cn1support:c.id});setRead(0);merge(msgs);stream();renderAll();return c;});}\n"
             + "function post(text){W.sending=true;showErr(null);sendDraft('');return ensure().then(function(){return vapi('POST',cid()+'/messages',{text:text});}).then(function(m){merge([m]);refreshSoon();}).catch(function(e){showErr(e.message);throw e;}).then(function(){W.sending=false;sync();},function(){W.sending=false;sync();});}\n"
             + "var ta=$('text'),sb=$('send');\n"
@@ -531,7 +535,8 @@ final class SupportWebPages {
             + "$('log').addEventListener('scroll',function(){if(W.emailOpen&&W.conv&&W.conv.needsEmail&&this.scrollTop+this.clientHeight<this.scrollHeight-80){W.emailOpen=false;renderEmail();}},{passive:true});\n"
             + "window.addEventListener('message',function(e){if(W.popup&&e.source===W.popup&&e.origin===location.origin){var tk=e.data&&e.data.cn1token;if(typeof tk==='string'&&tk.indexOf('cn1s.')===0){setTok(tk);W.popup=null;signedIn();}return;}if(e.source!==parent||!PO||e.origin!==PO)return;var d=e.data||{};\n"
             + " if(typeof d.cn1visible==='boolean'){W.visible=d.cn1visible;unread();if(W.visible){var lg=$('log');lg.scrollTop=lg.scrollHeight;setTimeout(function(){lg.scrollTop=lg.scrollHeight;ta.focus();},50);}}\n"
-            + " if(d.cn1identify&&typeof d.cn1identify==='object')identify(d.cn1identify);});\n"
+            + " if(d.cn1identify&&typeof d.cn1identify==='object')identify(d.cn1identify);\n"
+            + " if(typeof d.cn1proactive==='string'&&!W.conv){W.pro=d.cn1proactive.slice(0,300);renderLog();}});\n"
             + "document.addEventListener('visibilitychange',unread);\n"
             + "function identify(o){var em=typeof o.email==='string'?o.email.trim().slice(0,254):'',nm=typeof o.name==='string'?o.name.trim().slice(0,80):'';if(em)W.ident.email=em;if(nm)W.ident.name=nm;if(!W.conv)return;\n"
             + " if(em&&em!==W.conv.email)vapi('POST',cid()+'/email',{email:em}).then(function(){W.conv.email=em;W.conv.needsEmail=false;renderEmail();renderFoot();}).catch(function(){});\n"
@@ -570,8 +575,8 @@ final class SupportWebPages {
             + "var cardX=document.createElement('button');cardX.type='button';cardX.setAttribute('aria-label','Dismiss');cardX.appendChild(svg(CLOSE,'14','#9ca3af'));cardX.style.cssText='position:absolute;top:6px;right:6px;width:24px;height:24px;border:0;background:transparent;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0';\n"
             + "card.appendChild(cardName);card.appendChild(cardText);card.appendChild(cardX);\n"
             + "cardX.onclick=function(e){e.stopPropagation();card.style.display='none';};\n"
-            + "card.onclick=function(){toggle(true);};card.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(true);}};\n"
-            + "var f=null,open=false,ready=false,queue=[],unread=0,baseTitle=document.title,flashT=0,flashOn=false,listeners=[],rateL=[],locked=false,prevOverflow='';\n"
+            + "card.onclick=function(){if(pro){send({cn1proactive:pro});pro=null;}toggle(true);};card.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle(true);}};\n"
+            + "var f=null,open=false,ready=false,queue=[],unread=0,baseTitle=document.title,flashT=0,flashOn=false,listeners=[],rateL=[],pro=null,locked=false,prevOverflow='';\n"
             + "function mobile(){return window.innerWidth<=480;}\n"
             + "function place(){if(!f)return;if(mobile()){f.style.cssText=f.dataset.base+'inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:0;';}\n"
             + " else{f.style.cssText=f.dataset.base+side+':20px;bottom:90px;width:380px;height:620px;max-width:calc(100vw - 40px);max-height:calc(100vh - 110px);border-radius:16px;box-shadow:0 12px 40px rgba(16,24,40,.22);';}\n"
@@ -602,11 +607,17 @@ final class SupportWebPages {
             + "api.identify=function(o){if(!o||typeof o!=='object')return;var m={};if(typeof o.email==='string')m.email=cap(o.email,254);if(typeof o.name==='string')m.name=cap(o.name,80);frame();send({cn1identify:m});};\n"
             + "api.onMessage=function(fn){if(typeof fn==='function')listeners.push(fn);};\n"
             + "api.onRating=function(fn){if(typeof fn==='function')rateL.push(fn);};\n"
+            + "// Messages the team offers before the visitor writes, shown once each in\n"
+            + "// the preview card; only to a visitor with no conversation yet.\n"
+            + "function proactive(){var rs=window.cn1SupportProactive;if(!Array.isArray(rs)||id)return;rs.slice(0,20).forEach(function(r){\n"
+            + " if(!r||typeof r.id!=='string'||typeof r.text!=='string')return;if(typeof r.page==='string'&&location.pathname.indexOf(r.page)<0)return;\n"
+            + " var k='cn1support.proactive.'+r.id;if(lsGet(k))return;setTimeout(function(){if(open||unread>0||id||lsGet(k)||card.style.display==='block')return;\n"
+            + " lsSet(k,'1');pro=cap(r.text,300);cardName.textContent=label;cardText.textContent=pro;card.style.display='block';},Math.min(3600,Math.max(0,+r.after||0))*1000);});}\n"
             + "function boot(){document.body.appendChild(b);b.appendChild(badge);document.body.appendChild(card);\n"
             + " if(ssGet(okey)==='1'){toggle(true);}else if(id){frame();}\n"
             + " var q=api.q;function run(a){if(a&&typeof api[a[0]]==='function')api[a[0]].apply(null,a.slice(1));}\n"
             + " // calls queued before the tag loaded run now; later pushes run at once\n"
-            + " api.q={push:run};if(q&&q.length){for(var i=0;i<q.length;i++)run(q[i]);}}\n"
+            + " proactive();api.q={push:run};if(q&&q.length){for(var i=0;i<q.length;i++)run(q[i]);}}\n"
             + "if(document.body){boot();}else{document.addEventListener('DOMContentLoaded',boot);}\n"
             + "})();\n";
     static final String LOADER_JS = LOADER_JS_0;
