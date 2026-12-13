@@ -162,6 +162,10 @@ class Walker:
         # and two rendered titles and passed, because it only asks whether a
         # title appears AT LEAST as often as it is declared.
         self.include_edges: collections.Counter = collections.Counter()
+        # Per edition ("java", "python") for includes under lang-python only.
+        self.track_edges: dict[str, collections.Counter] = {
+            "java": collections.Counter(), "python": collections.Counter()
+        }
         self.include_attrs: dict[Path, set[str]] = {}
         self.errors: list[str] = []
         self._visit(root, "")
@@ -240,7 +244,21 @@ class Walker:
             # is the honest answer while nothing uses it; an earlier version
             # refused it only under path == self.root and left exactly that hole
             # one level down.
-            if self._inside_conditional(lines, index):
+            tracks = self._track_condition(lines, index)
+            if tracks is not None:
+                # Only the guide's track attribute, lang-python: the Java and the
+                # Python edition are each one rendering, so the include is counted
+                # once in each edition whose branch holds it, and the duplicate
+                # check sees the larger of the two counts. Any other conditional
+                # is still refused below.
+                if tracks:
+                    self.conditional.add(target)
+                for track in tracks:
+                    self.track_edges[track][(path, target)] += 1
+                    self.include_edges[(path, target)] = max(
+                        self.include_edges[(path, target)], self.track_edges[track][(path, target)]
+                    )
+            elif self._inside_conditional(lines, index):
                 self.conditional.add(target)
                 self.errors.append(
                     f"{path.name}:{index + 1}: {target_raw} is included inside a "
@@ -260,6 +278,40 @@ class Walker:
                 " ".join(attrs.split())
             )
             self._visit(target, attrs)
+
+    @staticmethod
+    def _track_condition(lines: list[str], index: int) -> list[str] | None:
+        """The editions that render this line, when every conditional around it
+        is ifdef/ifndef::lang-python[] -- the guide's only edition switch;
+        None when it sits in no conditional or in any other kind.
+        """
+        stack: list[bool] = []  # True: ifdef (Python only), False: ifndef
+        other = 0
+        open_fence: str | None = None
+        for line in lines[:index]:
+            fence = COMMENT_FENCE_RE.match(line)
+            if fence:
+                token = fence.group(1)
+                if open_fence is None:
+                    open_fence = token
+                elif token == open_fence:
+                    open_fence = None
+                continue
+            if open_fence is not None:
+                continue
+            m = re.match(r"^(ifdef|ifndef)::([^\[]*)\[\s*\]\s*$", line)
+            if m and m.group(2) == "lang-python" and other == 0:
+                stack.append(m.group(1) == "ifdef")
+            elif m or re.match(r"^ifeval::\[", line):
+                other += 1
+            elif re.match(r"^endif::", line):
+                if other:
+                    other -= 1
+                elif stack:
+                    stack.pop()
+        if other or not stack:
+            return None
+        return [t for t in ("java", "python") if all(want == (t == "python") for want in stack)]
 
     @staticmethod
     def _inside_conditional(lines: list[str], index: int) -> bool:

@@ -172,7 +172,11 @@ public final class ClassPathReader implements AutoCloseable {
     private static List<Member> common(List<Member> device, List<Member> release) {
         java.util.Set<String> known = new java.util.HashSet<String>();
         for (Member m : release) {
-            known.add(m.name + m.desc);
+            // Accessible in Java 17 too: JavaAPI's Math has a public
+            // constructor where the JDK's is private.
+            if ((m.access & 0x5) != 0) {
+                known.add(m.name + m.desc);
+            }
         }
         List<Member> out = new ArrayList<Member>();
         for (Member m : device) {

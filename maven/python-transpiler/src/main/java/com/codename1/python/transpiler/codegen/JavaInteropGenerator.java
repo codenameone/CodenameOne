@@ -547,7 +547,12 @@ public final class JavaInteropGenerator {
                     java.util.regex.Matcher tm = java.util.regex.Pattern.compile("L([\\w/$]+)[;<]")
                             .matcher(m.signature);
                     while (tm.find()) {
-                        addType("L" + tm.group(1) + ";", work);
+                        // Not java.*: a signature names JDK types (Class<?>,
+                        // TemporalField...) the device class library lacks, and
+                        // the values Python gets this way are the app's DTOs.
+                        if (!tm.group(1).startsWith("java/")) {
+                            addType("L" + tm.group(1) + ";", work);
+                        }
                     }
                 }
                 for (String p : params(m.desc)) {
@@ -604,6 +609,14 @@ public final class JavaInteropGenerator {
     /// Public methods a reference of type `c` can call that `c` declares
     /// itself, or inherits from a non-public superclass (whose methods Java
     /// lets a caller reach only through `c`).
+    /// `Simd.allocaInt(n)` and its kin: a stack scratch array that must stay
+    /// in the calling method (the compliance check refuses one passed on or
+    /// returned), so the bridge can never hand one to Python.
+    private static boolean simdAlloca(String owner, String name) {
+        return "com/codename1/util/Simd".equals(owner) && name.startsWith("alloca")
+                && name.length() > "alloca".length() && Character.isUpperCase(name.charAt("alloca".length()));
+    }
+
     private List<Member> visibleMethods(String c) {
         List<Member> r = new ArrayList<Member>();
         Set<String> seen = new HashSet<String>();
@@ -616,7 +629,7 @@ public final class JavaInteropGenerator {
             for (Member m : i.methods) {
                 if (m.is(ClassPathReader.PUBLIC) && !m.is(ClassPathReader.BRIDGE) && !m.is(ClassPathReader.SYNTHETIC)
                         && !"<clinit>".equals(m.name) && (cur.equals(c) || !"<init>".equals(m.name))
-                        && seen.add(m.name + m.desc)) {
+                        && !simdAlloca(cur, m.name) && seen.add(m.name + m.desc)) {
                     r.add(m);
                 }
             }

@@ -6,14 +6,14 @@ from java.com.codename1.ui.layouts import BoxLayout
 
 def snippet():
     # tag::index-java-001[]
-    class HelloWorld(Lifecycle):
-        def runApp(self):
-            hi = Form("Hi World", BoxLayout.y())
+    class HelloWorld(Lifecycle):  # <1>
+        def runApp(self):  # <2>
+            hi = Form("Hi World", BoxLayout.y())  # <3>
             helloButton = Button("Hello World")
             hi.add(helloButton)
             helloButton.addActionListener(lambda e: self.hello())
             hi.getToolbar().addMaterialCommandToSideMenu("Hello Command",
-                    FontImage.MATERIAL_CHECK, 4, lambda e: self.hello())
+                    FontImage.MATERIAL_CHECK, 4, lambda e: self.hello())  # <4>
             hi.show()
 
         def hello(self):
