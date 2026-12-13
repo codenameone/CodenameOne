@@ -311,7 +311,9 @@ class DocxFormatTest extends UITestBase {
                 + "<w:p/></w:tc></w:tr></w:tbl></w:body></w:document>";
         Document d = read(zip(new String[] {"word/document.xml"}, new String[] {body}));
         Table t = (Table) d.get(0);
-        assertTrue(t.columns() <= 64);
+        // the reader's column cap is 1024 (real documents carry 94-column tables);
+        // a 99999 span must be clamped to it, never honoured
+        assertTrue(t.columns() >= 1 && t.columns() <= 1024, "columns " + t.columns());
     }
 
     @Test
