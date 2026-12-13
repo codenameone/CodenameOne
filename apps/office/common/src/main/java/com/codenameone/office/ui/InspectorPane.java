@@ -81,6 +81,9 @@ public abstract class InspectorPane extends Container {
     private String shownKey;
     private final List<Runnable> syncs = new ArrayList<Runnable>();
     private boolean syncing;
+    // true while a tab is being built: a listener fired by building it must not start a
+    // second build into the same body, which showed every section twice
+    private boolean building;
     private int width;
     private String[] colorNames = {"None"};
     private int[] colorValues = {0};
@@ -337,7 +340,7 @@ public abstract class InspectorPane extends Container {
     /// Shows what the selection and the model hold now: a new set of controls when the
     /// selection is another one, otherwise the same controls with their values read again.
     public void refresh() {
-        if (pane == null || syncing) {
+        if (pane == null || syncing || building) {
             return;
         }
         List<String> tabs = tabsFor(pane);
@@ -399,7 +402,12 @@ public abstract class InspectorPane extends Container {
         builtTab = tab;
         body.removeAll();
         group = null;
-        buildTab(tab);
+        building = true;
+        try {
+            buildTab(tab);
+        } finally {
+            building = false;
+        }
         revalidateAround();
         revalidate();
         if (keepScroll > 0) {

@@ -302,12 +302,18 @@ public final class ToolStrips {
         if (grid instanceof ChartGrid) {
             SheetPictures.register(set, (ChartGrid) grid);
         }
+        final SheetInspector inspector = SheetInspector.register(set, grid, se.getWorkbook());
         embedCommands(set, insert, PartKind.SHEET);
         commands = set;
-        CommandBar bar = new CommandBar(set, phoneOnly(lead), VIEW_ENTRIES, SHEET_ESSENTIALS, new String[0],
+        CommandBar bar = new CommandBar(set, phoneOnly(lead), VIEW_ENTRIES, SHEET_ESSENTIALS,
+                inspector.getCommandIds(),
                 java.util.Arrays.asList("Insert"),
                 java.util.Arrays.asList("Format", "Rows", "View"));
+        // Numbers' Format, Organize and Sheet sidebars, docked at the right of the grid
+        bar.dock(inspector.getDock());
+        inspector.restore();
         refreshers.add(bar::refresh);
+        refreshers.add(inspector::refresh);
         grid.addSelectionListener((was, now) -> refresh());
         return bar;
     }
