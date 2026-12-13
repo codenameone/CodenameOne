@@ -261,7 +261,11 @@ public final class JavaScriptSemanticOverlay {
                         com.codename1.ui.Form form = field.getComponentForm();
                         if (form != null && form == com.codename1.ui.Display.getInstance().getCurrent()
                                 && field.hasFocus() && !field.isEditing() && field.isEditable()
-                                && field.isEnabled()) {
+                                && field.isEnabled()
+                                // Not while another component edits: a form's initial focus
+                                // lands on its first field, and opening that field's editor
+                                // closed a Picker the application had just opened.
+                                && form.findCurrentlyEditingComponent() == null) {
                             // startEditing, not startEditingAsync: the async form queues
                             // the edit once more, and a callback queued ahead of it could
                             // move focus to another component first; the editor would then
