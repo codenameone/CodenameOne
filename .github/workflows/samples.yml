@@ -418,6 +418,17 @@ jobs:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
+    - name: 'papercut: Run the Python server tests under CPython'
+      working-directory: scripts/papercut
+      run: |
+        mvn -B -q -Dcodename1.platform=backend -pl shared install -DskipTests \
+          -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+        python3 -m venv "$RUNNER_TEMP/papercut-py"
+        "$RUNNER_TEMP/papercut-py/bin/pip" install -q flask sqlalchemy pytest JPype1
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/papercut-py/bin/python" -m pytest -q python-backend/tests
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
     - name: 'papercut: Check that both runners reported'
       working-directory: scripts/papercut/backend/target/surefire-reports
       run: |
@@ -1486,6 +1497,13 @@ jobs:
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/papercut/run-python-e2e.sh --prebuilt
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
+    - name: 'papercut: Run the Python edition against the Python server'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/papercut/run-python-e2e.sh --python-server
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
     - name: 'papercut: Upload the Python edition captures'
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
@@ -1494,6 +1512,8 @@ jobs:
         path: |
           scripts/papercut/target/python-e2e-shots/**
           scripts/papercut/target/python-e2e-server.log
+          scripts/papercut/target/python-e2e-pyserver-shots/**
+          scripts/papercut/target/python-e2e-pyserver.log
         if-no-files-found: warn
         retention-days: 14
     - name: 'tells: Build a project generated from the Initializr template'
