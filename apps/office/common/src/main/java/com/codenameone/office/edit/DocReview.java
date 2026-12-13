@@ -28,7 +28,6 @@ import com.codename1.spellcheck.Proofreader;
 import com.codename1.spellcheck.SpellChecker;
 import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
-import com.codename1.wordprocessing.Comment;
 import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentCompare;
 import com.codename1.wordprocessing.DocumentModel;

@@ -605,7 +605,7 @@ public final class CommentStores {
             for (Slide s : before) {
                 List<SlideComment> keep = new ArrayList<SlideComment>();
                 for (SlideComment c : list) {
-                    if (slideOf(c) == s) {
+                    if (slideOf(c) == s) { //NOPMD CompareObjectsWithEquals - the same slide object, not an equal one
                         keep.add(c);
                     }
                 }

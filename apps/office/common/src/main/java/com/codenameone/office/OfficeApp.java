@@ -69,6 +69,7 @@ import com.codenameone.office.sync.CollabSession;
 import com.codenameone.office.sync.OpLog;
 import com.codenameone.office.ui.AppMenus;
 import com.codenameone.office.ui.Appearance;
+import com.codenameone.office.ui.CommentCommands;
 import com.codenameone.office.ui.EditorShell;
 import com.codenameone.office.ui.HomeScreen;
 import com.codenameone.office.voice.VoiceControl;
@@ -844,7 +845,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 .radio("appearance", "Match System", () -> Appearance.getMode() == Appearance.SYSTEM,
                         () -> Appearance.setMode(Appearance.SYSTEM));
         if (doc != null) {
-            m.separator().command(doc.commands, com.codenameone.office.ui.CommentCommands.VIEW, "Comments",
+            m.separator().command(doc.commands, CommentCommands.VIEW, "Comments",
                     (char) 0, 0);
             m.separator()
                     .toggle("Dark Page While Dark", Appearance::isInvertEditing, () -> {
@@ -1956,9 +1957,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
         m.menu("Insert");
         // Alt-Cmd-A in every editor, as in Pages
-        m.command(cmds, com.codenameone.office.ui.CommentCommands.INSERT, "Comment",
-                com.codenameone.office.ui.CommentCommands.SHORTCUT_KEY,
-                com.codenameone.office.ui.CommentCommands.SHORTCUT_MODIFIERS).separator();
+        m.command(cmds, CommentCommands.INSERT, "Comment",
+                CommentCommands.SHORTCUT_KEY, CommentCommands.SHORTCUT_MODIFIERS).separator();
         if (view != null) {
             final DocumentView v = view;
             m.item("Image...", () -> com.codenameone.office.edit.DocInserts.image(v))

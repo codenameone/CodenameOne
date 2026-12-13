@@ -422,7 +422,7 @@ public final class PrintDialog {
             return doc;
         }
         List<Integer> picked = pages(s.range, n);
-        List<PdfPage> sources = new java.util.ArrayList<>();
+        List<PdfPage> sources = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             sources.add(doc.getPage(i));
         }
