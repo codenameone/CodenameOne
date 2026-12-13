@@ -3995,6 +3995,42 @@ public final class HttpServer {
         return true;
     }
 
+    /// Ends the nap of virtual thread `handle` on `host` early, from any thread.
+    /// A thread that is not napping there by the time the host looks is left
+    /// alone, so a nudge is never more than a nap cut short. Its user rechecks
+    /// what it waits for after every nap, which is what makes a nudge that
+    /// arrives before the nap starts harmless: the host takes nudges only at the
+    /// top of its loop, after the yielding thread has been moved to its naps.
+    static void nudgeVirtualThread(VtHost host, long handle) {
+        synchronized (host.inbox) {
+            // Under the lock that closes the pipe, for submitVirtualTask's reason.
+            if (host.inboxClosed) {
+                return;
+            }
+            host.nudges.add(Long.valueOf(handle));
+            if (host.wakeWrite >= 0) {
+                Reactor.wake(host.wakeWrite);
+            }
+        }
+    }
+
+    /// Moves the nudged virtual threads that are napping on `me` back to its ring.
+    private static void drainNudges(VtHost me) {
+        Long[] handles;
+        synchronized (me.inbox) {
+            if (me.nudges.isEmpty()) {
+                return;
+            }
+            handles = (Long[]) me.nudges.toArray(new Long[me.nudges.size()]);
+            me.nudges.clear();
+        }
+        for (Long handle : handles) {
+            if (me.napping.remove(handle) != null) {
+                me.ringAdd(handle.longValue());
+            }
+        }
+    }
+
     /// At shutdown: the tasks still queued on a host go to a platform thread
     /// rather than being lost with it, and its wake pipe is closed.
     private static void releaseTaskInbox(VtHost host) {
@@ -4415,6 +4451,10 @@ public final class HttpServer {
 
         /// Set, under the inbox lock, once a stopping host has finished its tasks.
         boolean tasksDrained;
+
+        /// Handles of napping virtual threads another thread asked to wake early;
+        /// under the inbox lock, like the inbox. See nudgeVirtualThread.
+        final ArrayList nudges = new ArrayList();
 
         /// Set, under the inbox lock, once shutdown has drained it for good.
         boolean inboxClosed;
@@ -4985,6 +5025,7 @@ public final class HttpServer {
         int listenFd = listener.getFd();
         boolean owner = (index == 0);       // only one host accepts
         while (running) {
+            drainNudges(me);
             drainTaskInbox(me);
             // Runnable virtual threads first: they wait for a turn, not for the
             // network, so polling before running them would delay them by the
@@ -8947,11 +8988,14 @@ public final class HttpServer {
 
         /// When it was handed to the pool; see runUnclaimedHttp2Exchange.
         final long dispatchedAt = System.currentTimeMillis();
+        /// What wakes the turn when the handler is done.
+        private final H2Wake wake;
 
-        H2Exchange(Http2.Stream stream, Request request, int fd) {
+        H2Exchange(Http2.Stream stream, Request request, int fd, H2Wake wake) {
             this.stream = stream;
             this.request = request;
             this.fd = fd;
+            this.wake = wake;
         }
 
         @Override
@@ -8966,6 +9010,14 @@ public final class HttpServer {
                 escaped = fatal;
             } finally {
                 state.set(2);
+                // After FINISHED, so a turn that wakes sees it; before SETTLED, so
+                // the turn never closes the wake pipe this write is about to use.
+                try {
+                    wake.signal();
+                } finally {
+                    wake.outstanding.decrementAndGet();
+                    state.set(3);
+                }
             }
         }
 
@@ -9022,13 +9074,20 @@ public final class HttpServer {
             }
         }
 
+        /// The handler's outcome can be read.
         boolean finished() {
-            return state.get() == 2;
+            return state.get() >= 2;
         }
 
-        /// Marks an exchange no thread has started as finished without running it.
-        void cancel() {
-            state.compareAndSet(0, 2);
+        /// Nothing will touch the turn's wake target on this exchange's behalf.
+        boolean settled() {
+            return state.get() == 3;
+        }
+
+        /// Marks an exchange no thread has started as settled without running it,
+        /// and answers whether it was such an exchange.
+        boolean cancel() {
+            return state.compareAndSet(0, 3);
         }
     }
 
@@ -9083,26 +9142,191 @@ public final class HttpServer {
         return false;
     }
 
-    /// Waits briefly for a handler to finish or for the peer to send. A virtual
-    /// thread naps, which frees its host for every other connection on it; a
-    /// pool worker waits on the socket, so new frames end the wait at once.
-    private void awaitHttp2Progress(int fd, boolean peerGone) {
+    /// How an HTTP/2 turn is woken when one of its handlers finishes, so it
+    /// submits the response at once rather than at its next poll.
+    ///
+    /// On a virtual thread the turn naps, and a finishing handler cuts the nap
+    /// short through its host (nudgeVirtualThread). Frames from the peer do not
+    /// end a nap, so the nap stays short while the peer is sending and backs off
+    /// while it is quiet. On a pool worker the turn waits on a poller holding the
+    /// connection and a wake pipe, created the first time it has to wait: a
+    /// frame or a finished handler ends that wait, with no polling at all.
+    private static final class H2Wake {
+        /// The host and handle of the turn's virtual thread, or null and 0.
+        final VtHost host;
+        final long handle;
+        /// The pipe's write end once it exists, else -1. Read by the handlers'
+        /// threads; written before the turn last checks for finished exchanges.
+        final java.util.concurrent.atomic.AtomicInteger writeFd =
+                new java.util.concurrent.atomic.AtomicInteger(-1);
+        /// Exchanges that may still signal; the pipe is closed only at zero.
+        final java.util.concurrent.atomic.AtomicInteger outstanding =
+                new java.util.concurrent.atomic.AtomicInteger();
+        // Touched by the turn only.
+        int readFd = -1;
+        Reactor poller;
+        boolean pollerFailed;
+        boolean watchingPeer;
+        long napMillis = 1;
+
+        H2Wake(VtHost host, long handle) {
+            this.host = host;
+            this.handle = handle;
+        }
+
+        void signal() {
+            if (host != null) {
+                nudgeVirtualThread(host, handle);
+                return;
+            }
+            int write = writeFd.get();
+            if (write >= 0) {
+                Reactor.wake(write);
+            }
+        }
+    }
+
+    /// The turn's wake target: its virtual thread's host where it runs on one.
+    private H2Wake newHttp2Wake(int fd) {
+        long self = virtualThreads ? VirtualThread.current() : 0;
+        if (self != 0 && vtHosts != null) {
+            return new H2Wake(ownerOf(fd), self);
+        }
+        return new H2Wake(null, 0);
+    }
+
+    /// Waits for a handler to finish or for the peer to send, at most `limit`
+    /// milliseconds. `quiet` says the last wait brought nothing from the peer.
+    private void awaitHttp2Progress(int fd, boolean peerGone, H2Wake wake, long limit,
+                                    boolean quiet) {
         if (virtualThreads && VirtualThread.current() != 0) {
-            napUntil(System.currentTimeMillis() + 1);
-        } else if (peerGone) {
-            // A socket at EOF polls readable at once, so waiting on it would spin
-            // a core for as long as the remaining handlers run.
+            // A nap frees the host for every other connection on it. Short while
+            // the peer is active, so new streams and WINDOW_UPDATEs are taken
+            // promptly; backing off to 16ms while it is quiet, so a connection
+            // waiting on one slow handler costs some sixty wakeups a second, not a
+            // thousand. A finished handler ends the nap whatever its length.
+            wake.napMillis = quiet ? Math.min(16, wake.napMillis * 2) : 1;
+            napUntil(System.currentTimeMillis() + Math.min(limit, wake.napMillis));
+            return;
+        }
+        if (wake.poller == null && !wake.pollerFailed) {
+            int[] pipe = Reactor.createWakePipe();
+            if (pipe != null) {
+                try {
+                    Reactor made = Reactor.create();
+                    made.add(pipe[0], Reactor.READ);
+                    made.add(fd, Reactor.READ);
+                    wake.poller = made;
+                    wake.readFd = pipe[0];
+                    wake.watchingPeer = true;
+                    wake.writeFd.set(pipe[1]);
+                    // Back to the caller, which checks for finished exchanges
+                    // again: one that finished before writeFd was set wrote no
+                    // byte, and waiting now would miss it.
+                    return;
+                } catch (IOException failed) {
+                    ServerSocket.closeFd(pipe[0]);
+                    ServerSocket.closeFd(pipe[1]);
+                }
+            }
+            wake.pollerFailed = true;
+        }
+        if (wake.poller == null) {
+            // No poller to be had: poll the socket briefly, as a last resort.
             try {
-                Thread.sleep(2);
+                if (peerGone) {
+                    Thread.sleep(2);
+                } else {
+                    ServerSocket.awaitReadable(fd, 2);
+                }
+            } catch (IOException failed) {
+                // The read that follows sees the same failure and says so.
             } catch (InterruptedException err) {
                 Thread.currentThread().interrupt();
             }
-        } else {
-            try {
-                ServerSocket.awaitReadable(fd, 2);
-            } catch (IOException failed) {
-                // The read that follows sees the same failure and says so.
+            return;
+        }
+        if (peerGone && wake.watchingPeer) {
+            // A socket at EOF reports readable on every wait; only handlers are
+            // waited for now.
+            wake.poller.remove(fd);
+            wake.watchingPeer = false;
+        }
+        int[] ready = new int[2];
+        int n;
+        try {
+            n = wake.poller.await(ready, (int) Math.max(1, Math.min(limit, 1000)));
+        } catch (IOException failed) {
+            n = 0;
+        }
+        for (int each = 0 ; each < n ; each++) {
+            if (ready[each] == wake.readFd) {
+                Reactor.drainWake(wake.readFd);
             }
+        }
+    }
+
+    /// Closes the turn's wake pipe and poller, once no handler can still write
+    /// to the pipe.
+    private void closeHttp2Wake(H2Wake wake) {
+        if (wake == null) {
+            return;
+        }
+        while (wake.outstanding.get() > 0) {
+            if (virtualThreads && VirtualThread.current() != 0) {
+                napUntil(System.currentTimeMillis() + 1);
+            } else {
+                try {
+                    Thread.sleep(1);
+                } catch (InterruptedException err) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+        if (wake.poller != null) {
+            wake.poller.close();
+            wake.poller = null;
+        }
+        int write = wake.writeFd.getAndSet(-1);
+        if (write >= 0) {
+            ServerSocket.closeFd(write);
+        }
+        if (wake.readFd >= 0) {
+            ServerSocket.closeFd(wake.readFd);
+            wake.readFd = -1;
+        }
+    }
+
+    /// How long the turn may wait before running an unclaimed exchange itself.
+    private static long untilUnclaimedDue(List window) {
+        long now = System.currentTimeMillis();
+        long due = 1000;
+        for (Object element : window) {
+            H2Exchange exchange = (H2Exchange) element;
+            if (exchange.state.get() == 0) {
+                due = Math.min(due, Math.max(1, HTTP2_UNCLAIMED_MILLIS - (now - exchange.dispatchedAt)));
+            }
+        }
+        return due;
+    }
+
+    /// When over budget: refuses the streams whose handlers have not started, so
+    /// the peer may send them again, and releases them. The running ones finish.
+    private void refuseUnclaimedHttp2Exchanges(List window, Http2 h2) {
+        for (int each = window.size() - 1 ; each >= 0 ; each--) {
+            H2Exchange exchange = (H2Exchange) window.get(each);
+            if (!exchange.cancel()) {
+                continue;
+            }
+            window.remove(each);
+            exchange.wake.outstanding.decrementAndGet();
+            try {
+                h2.refuseStream(exchange.stream.getId());
+            } catch (IOException ignored) {
+                // The stream is already gone; nothing is owed to it.
+            }
+            exchange.request.release();
+            inFlightRequests.decrementAndGet();
         }
     }
 
@@ -9144,8 +9368,10 @@ public final class HttpServer {
             // Never started: cancelled, not run. The connection has failed, and
             // running a handler -- a POST, say -- whose answer can no longer be
             // sent would only do its side effects for nobody.
-            exchange.cancel();
-            while (!exchange.finished()) {
+            if (exchange.cancel()) {
+                exchange.wake.outstanding.decrementAndGet();
+            }
+            while (!exchange.settled()) {
                 if (virtualThreads && VirtualThread.current() != 0) {
                     napUntil(System.currentTimeMillis() + 1);
                 } else {
@@ -9182,6 +9408,7 @@ public final class HttpServer {
         http2Turns.incrementAndGet();
         // The streams whose handlers are running or awaiting submission.
         List window = new ArrayList();
+        H2Wake wake = null;
         try {
             Object existing = http2Sessions.get(Integer.valueOf(fd));
             if (existing == null) {
@@ -9260,8 +9487,14 @@ public final class HttpServer {
             int parallelism = http2StreamParallelism();
             boolean overBudget = false;
             boolean peerGone = false;
+            boolean quiet = false;
+            // A gRPC call taken while handlers were running: served once they
+            // have all been answered (see below), never ahead of them.
+            Http2.Stream pendingGrpc = null;
+            Map pendingGrpcHeaders = null;
             while (true) {
-                while (!overBudget && !peerGone && window.size() < parallelism
+                while (!overBudget && !peerGone && pendingGrpc == null
+                        && window.size() < parallelism
                         && (stream = h2.nextRequest()) != null) {
                     // :authority is what Host is in HTTP/1.1, so the handler sees a
                     // request shaped exactly like an HTTP/1.1 one. Which means it has
@@ -9312,7 +9545,15 @@ public final class HttpServer {
                     if (stream.isStreaming()) {
                         // A gRPC call: its request messages arrive while it runs, so
                         // it is served here, on this connection's turn, before any of
-                        // the body handling below, which waits for a whole body.
+                        // the body handling below, which waits for a whole body. It
+                        // holds the turn for as long as it streams, so the handlers
+                        // already running are answered first rather than left
+                        // finished and unsent behind it.
+                        if (!window.isEmpty()) {
+                            pendingGrpc = stream;
+                            pendingGrpcHeaders = headers;
+                            break;
+                        }
                         serveGrpc(fd, session, h2, stream, headers);
                         requestsServed.incrementAndGet();
                         continue;
@@ -9474,7 +9715,11 @@ public final class HttpServer {
                         // writing the same session.
                         request.isPeerCertificateVerified();
                     }
-                    H2Exchange started = new H2Exchange(stream, request, fd);
+                    if (wake == null) {
+                        wake = newHttp2Wake(fd);
+                    }
+                    H2Exchange started = new H2Exchange(stream, request, fd, wake);
+                    wake.outstanding.incrementAndGet();
                     // Released when the response is submitted, or by
                     // releaseHttp2Window if it never is.
                     inFlightRequests.incrementAndGet();
@@ -9482,6 +9727,14 @@ public final class HttpServer {
                     dispatchHttp2Exchange(started);
                 }
                 if (window.isEmpty()) {
+                    if (pendingGrpc != null && !peerGone) {
+                        Http2.Stream grpc = pendingGrpc;
+                        pendingGrpc = null;
+                        serveGrpc(fd, session, h2, grpc, pendingGrpcHeaders);
+                        pendingGrpcHeaders = null;
+                        requestsServed.incrementAndGet();
+                        continue;
+                    }
                     break;
                 }
                 H2Exchange exchange = takeFinishedHttp2Exchange(window);
@@ -9489,10 +9742,12 @@ public final class HttpServer {
                     // Nothing finished yet. Run one nobody has started (a busy
                     // pool), or wait a moment and take whatever frames arrived.
                     if (virtualThreads || !runUnclaimedHttp2Exchange(window)) {
-                        awaitHttp2Progress(fd, peerGone);
+                        awaitHttp2Progress(fd, peerGone, wake,
+                                virtualThreads ? 1000 : untilUnclaimedDue(window), quiet);
                         if (!peerGone) {
                             int pumped = pumpHttp2(fd, session, h2);
                             peerGone = pumped < 0;
+                            quiet = pumped == 0;
                             if (pumped > 0) {
                                 // The ACKs and WINDOW_UPDATEs the session owes for
                                 // what just arrived, and response bodies the peer's
@@ -9805,11 +10060,15 @@ public final class HttpServer {
                             // again, and a peer that sends nothing at all is closed
                             // by the idle deadline rather than held forever.
                             // The handlers already running still get their answers
-                            // submitted (a refused body becomes a bodiless 503); only
-                            // streams not yet taken wait for the next turn. Those are
-                            // at most the window, which is the price of running them
-                            // concurrently: master had run none of them yet.
+                            // submitted (a refused body becomes a bodiless 503);
+                            // streams not yet taken wait for the next turn.
                             overBudget = true;
+                            // Those not started yet are refused rather than run:
+                            // REFUSED_STREAM tells the peer nothing was done, so
+                            // it may send them again later -- where a handler run
+                            // now could only answer with a bodiless 503 after its
+                            // side effects had happened.
+                            refuseUnclaimedHttp2Exchanges(window, h2);
                         }
                     }
                 } finally {
@@ -9872,6 +10131,7 @@ public final class HttpServer {
             drop(fd);
         } finally {
             releaseHttp2Window(window);
+            closeHttp2Wake(wake);
             http2Turns.decrementAndGet();
         }
     }
