@@ -50,23 +50,7 @@ final class PyJavaMethod extends PyObject {
         if (kwNames.length > 0) {
             throw Py.typeError(name + "() takes no keyword arguments");
         }
-        Object r;
-        if (owner == null && target instanceof PyPeer) {
-            // A method of a Python class's Java peer (Container.paint from a
-            // Python paint override) may take a lock a callback thread holds
-            // while it waits for this lock to call the peer's Python code --
-            // the simulator's GL surface paints a SpriteRenderer under the
-            // peer component's lock and calls frame() from there. So the
-            // lock is given up for the call, as for a blocking one.
-            int gil = Gil.release();
-            try {
-                r = bridge.invoke(target, name, args);
-            } finally {
-                Gil.restore(gil);
-            }
-        } else {
-            r = owner != null ? bridge.callStatic(owner.id, name, args) : bridge.invoke(target, name, args);
-        }
+        Object r = owner != null ? bridge.callStatic(owner.id, name, args) : bridge.invoke(target, name, args);
         if (r == null) {
             throw Py.attributeError("Java method '" + name + "' is not available");
         }

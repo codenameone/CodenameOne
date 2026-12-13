@@ -1060,7 +1060,7 @@ public final class JavaInteropGenerator {
             String all = call.length() == 0 ? peerSelf : peerSelf + ", " + call;
             sb.append(in).append("return new ").append(RT).append("PyJavaObject(new ").append(recv).append('(')
                     .append(all).append("));\n");
-        } else if (!ctor && blocking(name, recv)) {
+        } else if (!ctor && (releaseAll || blocking(name, recv))) {
             // The arguments are converted while this thread still holds the
             // GIL; only the Java call itself runs without it.
             StringBuilder hoisted = new StringBuilder();
@@ -1196,7 +1196,9 @@ public final class JavaInteropGenerator {
             body.append("            switch (name) {\n");
             for (Map.Entry<String, List<Member>> e : byName.entrySet()) {
                 body.append("                case ").append(q(e.getKey())).append(": {\n");
+                releaseAll = true;
                 overloads(body, e.getValue(), "this", e.getKey(), "                    ", false);
+                releaseAll = false;
                 body.append("                    break;\n                }\n");
             }
             body.append("                default:\n                    break;\n            }\n");
@@ -1263,6 +1265,23 @@ public final class JavaInteropGenerator {
     private static final Set<String> BLOCKING = new HashSet<String>(java.util.Arrays.asList(
             "join", "sleep", "wait", "await", "invokeAndBlock", "callSeriallyAndWait", "addToQueueAndWait",
             "take", "acquire", "lockInterruptibly", "invokeAll", "invokeAny", "awaitTermination"));
+
+    /// Set while emitting calls that give up the lock whatever their name:
+    /// those on a peer (the member dispatch's peer branch and `cn1Call`).
+    private boolean releaseAll;
+
+    /// The Java bases of Python classes and every class above them.
+    private Set<String> peerAncestors() {
+        Set<String> r = new HashSet<String>();
+        List<String> todo = new ArrayList<String>(peers.keySet());
+        while (!todo.isEmpty()) {
+            String c = todo.remove(todo.size() - 1);
+            if (r.add(c)) {
+                todo.addAll(supertypes(c));
+            }
+        }
+        return r;
+    }
 
     private static boolean blocking(String name, String recv) {
         return BLOCKING.contains(name) || "get".equals(name) && recv.contains("java.util.concurrent.");
@@ -1513,8 +1532,24 @@ public final class JavaInteropGenerator {
             invokers.append("    private static Object ").append(fn).append("(Object target, Object[] args) {\n");
             tryOpen(invokers);
             List<Member> all = new ArrayList<Member>();
+            Set<String> peerAncestors = peerAncestors();
             for (Map.Entry<String, List<Member>> ce : e.getValue().entrySet()) {
                 String t = javaType("L" + ce.getKey() + ";");
+                if (peerAncestors.contains(ce.getKey())) {
+                    // A Python class's Java peer: the lock is given up for the
+                    // Java call itself (arguments converted first, under it).
+                    // Container.paint from a Python paint override may wait on
+                    // a lock a callback thread holds while that thread waits
+                    // for this one to call the peer's Python code -- the
+                    // simulator's GL surface paints a SpriteRenderer under the
+                    // peer component's lock and calls frame() from there.
+                    invokers.append("            if (target instanceof ").append(RT).append("PyPeer && target instanceof ")
+                            .append(t).append(") {\n");
+                    releaseAll = true;
+                    overloads(invokers, ce.getValue(), "((" + t + ") target)", e.getKey(), "                ", false);
+                    releaseAll = false;
+                    invokers.append("            }\n");
+                }
                 invokers.append("            if (target instanceof ").append(t).append(") {\n");
                 overloads(invokers, ce.getValue(), "((" + t + ") target)", e.getKey(), "                ", false);
                 invokers.append("            }\n");
