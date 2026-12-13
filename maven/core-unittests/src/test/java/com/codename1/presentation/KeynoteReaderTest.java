@@ -394,6 +394,49 @@ class KeynoteReaderTest extends UITestBase {
         assertEquals(200f, s.elements.get(1).y);
     }
 
+    /// A Keynote master slide becomes the deck's layout: slides on it name it, hold its
+    /// artwork as the layout's (so they draw as before), and follow an edit to it.
+    @Test
+    void masterSlidesBecomeLayouts() throws IOException {
+        Archive a = new Archive();
+        a.add(1, 1, new Pb().ref(2, 2));
+        a.add(2, 2, new Pb().m(3, new Pb().ref(2, 11).ref(2, 12)).m(4, pair(1920, 1080)));
+        a.add(11, 4, new Pb().ref(2, 21));
+        a.add(12, 4, new Pb().ref(2, 22));
+        a.add(21, 5, new Pb().ref(7, 32).ref(17, 90));
+        a.add(22, 5, new Pb().ref(17, 90));
+        a.add(32, 3004, new Pb().m(1, drawable(100, 200, 50, 60)));
+        a.add(90, 5, new Pb().ref(1, 91).ref(5, 93).ref(7, 92).ref(7, 93));
+        a.add(91, 9, new Pb().m(11, new Pb().m(1, new Pb().m(1, color(0.2f, 0.2f, 0.2f)))));
+        a.add(92, 3004, new Pb().m(1, drawable(0, 900, 1920, 180)));
+        a.add(93, 7, placeholder(20, 51));
+        a.add(51, 2001, new Pb().s(3, "Master title"));
+        a.add(80, 11006, new Pb().m(3, new Pb().v(1, 900).s(3, "pic.png")));
+        Presentation p = read(pack(a, false));
+        assertEquals(1, p.getLayouts().size());
+        Slide l = p.getLayouts().get(0);
+        assertEquals(0x333333, l.background.color & 0xffffff);
+        assertEquals(2, l.elements.size());
+        assertEquals(900f, l.elements.get(0).y);
+        assertTrue(l.elements.get(0).id.startsWith(SlideLayouts.ART));
+        assertEquals(ShapeElement.TITLE, SlideLayouts.roleOf(l.elements.get(1)));
+        Slide s = p.getSlides().get(0);
+        assertEquals(l.layout, s.layout);
+        assertEquals(l.layout, p.getSlides().get(1).layout);
+        // drawn as before: the artwork under the slide's own shape, the same frames
+        assertEquals(2, s.elements.size());
+        assertEquals(900f, s.elements.get(0).y);
+        assertTrue(s.elements.get(0).id.startsWith(SlideLayouts.ART));
+        assertEquals(200f, s.elements.get(1).y);
+        assertEquals(0x333333, s.background.color & 0xffffff);
+        // an edit to the layout's artwork reaches the slides on it
+        List<SlideElement> moved = new ArrayList<SlideElement>(l.elements);
+        moved.set(0, moved.get(0).withBounds(0, 800, 1920, 180));
+        Presentation q = p.withLayoutChanged(0, l.withElements(moved));
+        assertEquals(800f, q.getSlides().get(0).elements.get(0).y);
+        assertEquals(800f, q.getSlides().get(1).elements.get(0).y);
+    }
+
     @Test
     void emptyStrokePatternMeansNoOutline() throws IOException {
         Archive a = oneSlide(new Pb().ref(7, 32));

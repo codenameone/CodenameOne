@@ -461,6 +461,9 @@ final class KeynoteReader {
         Recording rec = recordingId < 0 ? null : recording(recordingId, slideNodes, slides);
         Presentation out = new Presentation(width, height, slides, null, null, counter + 1L,
                 warnings.isEmpty() ? null : warnings);
+        if (!layouts.isEmpty()) {
+            out = out.withLayouts(new ArrayList<Slide>(layouts.values()));
+        }
         return rec == null ? out : out.withRecording(rec);
     }
 
@@ -634,6 +637,47 @@ final class KeynoteReader {
         }
     }
 
+    // the master slides, by object id, as the deck's layouts, in the order slides first use them
+    private final Map<Long, Slide> layouts = new LinkedHashMap<Long, Slide>();
+
+    // a Keynote master slide as a layout: its background, its artwork and its title and body
+    // placeholders at the frame it gives them
+    private Slide layoutFor(long template, SlideParts master) throws IOException {
+        Long key = Long.valueOf(template);
+        Slide had = layouts.get(key);
+        if (had != null) {
+            return had;
+        }
+        Map<Long, String> keep = drawn;
+        drawn = new HashMap<Long, String>();
+        List<SlideElement> els = new ArrayList<SlideElement>();
+        Set<Long> done = new HashSet<Long>();
+        for (Long r : master.drawables) {
+            if (typeOf(r.longValue()) != T_PLACEHOLDER && done.add(r)) {
+                SlideElement e = drawable(r.longValue(), null);
+                if (e != null) {
+                    els.add(e.withId(SlideLayouts.ART + nextId("a")));
+                }
+            }
+        }
+        long[] roles = {master.title, master.body};
+        String[] names = {ShapeElement.TITLE, ShapeElement.BODY};
+        for (int i = 0; i < roles.length; i++) {
+            if (roles[i] >= 0 && done.add(Long.valueOf(roles[i]))) {
+                SlideElement e = drawable(roles[i], names[i]);
+                if (e != null) {
+                    els.add(e);
+                }
+            }
+        }
+        drawn = keep;
+        Fill bg = slideFill(master.style, 0);
+        Slide l = new Slide(nextId("l"), "Master " + (layouts.size() + 1), bg == null ? Fill.NO_FILL : bg,
+                els, null, null, null, false);
+        layouts.put(key, l);
+        return l;
+    }
+
     private Slide readSlideNode(long nodeId, int index, float width, float height,
             List<String> thumbs) throws IOException {
         Protobuf n = object(nodeId, T_SLIDE_NODE);
@@ -650,6 +694,7 @@ final class KeynoteReader {
         List<SlideElement> elements = new ArrayList<SlideElement>();
         List<Block> notes = null;
         Fill background = null;
+        String layoutName = null;
         Protobuf s = object(slideId, T_SLIDE);
         if (s != null) {
             SlideParts own = slideParts(s);
@@ -664,12 +709,17 @@ final class KeynoteReader {
             drawn = new HashMap<Long, String>();
             if (master != null) {
                 // the master's own artwork paints under the slide; its placeholders are only
-                // templates for the slide's, which the slide lists itself when they show
+                // templates for the slide's, which the slide lists itself when they show. The
+                // master is the slide's layout, and its artwork the layout's (SlideLayouts), so
+                // an edit to the layout reaches every slide on it
+                layoutName = layoutFor(own.template, master).layout;
                 for (Long r : master.drawables) {
                     if (typeOf(r.longValue()) != T_PLACEHOLDER && done.add(r)) {
                         SlideElement e = drawable(r.longValue(), null);
                         if (e != null) {
-                            elements.add(e);
+                            SlideElement art = e.withId(SlideLayouts.ART + nextId("a"));
+                            art.inherited = true;
+                            elements.add(art);
                         }
                     }
                 }
@@ -698,7 +748,7 @@ final class KeynoteReader {
                 leaving = leaving(own.transitionArchive);
             }
         }
-        Slide slide = new Slide(sid, null, background, elements, notes, null, null, hidden);
+        Slide slide = new Slide(sid, layoutName, background, elements, notes, null, null, hidden);
         if (s != null && !elements.isEmpty()) {
             try {
                 List<Build> builds = builds(object(slideId, T_SLIDE));
