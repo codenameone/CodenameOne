@@ -102,8 +102,7 @@ public final class TrueTypeFont extends PdfFont {
             tables.put(tag, new int[] {off, len});
         }
         for (int i = 0; i < 7; i++) {
-            String t = new String[] {"head", "hhea", "maxp", "hmtx", "cmap",
-                otf ? "CFF " : "loca", otf ? "CFF " : "glyf"}[i];
+            String t = new String[] {"head", "hhea", "maxp", "hmtx", "cmap", otf ? "CFF " : "loca", otf ? "CFF " : "glyf"}[i];
             if (!tables.containsKey(t)) {
                 throw new IOException("TrueType font has no " + t + " table");
             }
