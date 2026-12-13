@@ -102,6 +102,33 @@ the template has one. In `.github/workflows/samples.yml` add the two steps
 Ledge has: "Run the Python server tests under CPython" and "Run the Python
 edition against the Python server".
 
+## WebSockets
+
+Flask has no sockets. A server with a `@ServerEndpoint` (Tells' `/ws/table`)
+serves a FastAPI application with the Flask one mounted under it, so every
+HTTP route stays the Flask code the tests drive and only the socket is new
+(`scripts/tells/python-backend/src/tells/server.py`):
+
+```python
+server = FastAPI()
+server.websocket("/ws/table")(table_socket)
+server.mount("/", WSGIMiddleware(create_app()))   # from a2wsgi
+uvicorn.run(server, host="0.0.0.0", port=port)
+```
+
+- The handler is `async` and owns the receive loop. Game code that sends
+  from other threads (a ticker, an HTTP route) must not await: give each
+  connection an `asyncio.Queue`, feed it with `loop.call_soon_threadsafe`,
+  and drain it in a writer task. Closing is a queued `(code, reason)`.
+- Close codes and reasons are part of the protocol (4401 for a bad ticket,
+  1003 for a binary frame): keep the Java server's.
+- A ticker the Java server runs as `@Scheduled` is a daemon thread started
+  by `create_server()`, never by `create_app()`, so the HTTP tests stay
+  single threaded.
+- Test the socket with FastAPI's `TestClient(create_server())`
+  (`websocket_connect`); pip install `fastapi uvicorn a2wsgi httpx` beside
+  the rest.
+
 ## Runtime fixes this port needed
 
 Fix a missing module or a runtime bug where it lives, never in the
@@ -119,3 +146,6 @@ template, and hold it with a test:
   `func.count(distinct(col))` passed under CPython and the native server
   died on import (conformance test `sqlalchemy_distinct`). CPython green
   says nothing about the site packages: run the native e2e.
+- `FastAPI.mount` and `a2wsgi.WSGIMiddleware` (also
+  `starlette.middleware.wsgi`) were missing, so a Flask server could not
+  gain a socket (conformance test `fastapi_mount_flask`).
