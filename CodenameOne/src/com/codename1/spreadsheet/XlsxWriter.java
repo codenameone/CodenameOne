@@ -2437,10 +2437,10 @@ final class XlsxWriter {
             axis(x, "valAx", 2, 1, "l");
             if (second) {
                 x.raw("<c:catAx><c:axId val=\"3\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>")
-                    .raw("<c:delete val=\"1\"/><c:axPos val=\"b\"/><c:crossAx val=\"4\"/></c:catAx>")
-                    .raw("<c:valAx><c:axId val=\"4\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>")
-                    .raw("<c:delete val=\"0\"/><c:axPos val=\"r\"/><c:crossAx val=\"3\"/>")
-                    .raw("<c:crosses val=\"max\"/></c:valAx>");
+                        .raw("<c:delete val=\"1\"/><c:axPos val=\"b\"/><c:crossAx val=\"4\"/></c:catAx>")
+                        .raw("<c:valAx><c:axId val=\"4\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>")
+                        .raw("<c:delete val=\"0\"/><c:axPos val=\"r\"/><c:crossAx val=\"3\"/>")
+                        .raw("<c:crosses val=\"max\"/></c:valAx>");
             }
         } else {
             int kind = type == SheetChart.COMBO || type == SheetChart.HISTOGRAM ? SheetChart.COLUMN : type;
