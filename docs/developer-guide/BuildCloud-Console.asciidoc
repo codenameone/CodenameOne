@@ -7,7 +7,7 @@ Every page has its own address. Adding `#page=` and the page name to the console
 
 === Choosing goals
 
-The *Goals* page turns what you want to get done into a short list of tasks. Pick one or more goals at the top: *Ship to the App Store*, *Ship to Google Play*, *Start charging*, *Understand my users* or *Reach users with push*. Each goal shows its steps in order, with the steps you already finished marked as done.
+The *Goals* page turns what you want to get done into a short list of tasks. Pick one or more goals at the top: *Ship to the App Store*, *Ship to Google Play*, *Start charging*, *Reach users with push*, or the goal of understanding your users through analytics. Each goal shows its steps in order, with the steps you already finished marked as done.
 
 image::img/console-goals.png["The Goals page with goal chips at the top and a step list and task board for each selected goal",scaledwidth=90%]
 
@@ -40,7 +40,7 @@ Once the credentials are saved, a finished iOS or Android build can be sent to i
 
 === Sending a push notification
 
-Push lives under *Push*. Start in *Settings*: *Create application* registers the app, and its APNs and FCM credentials are saved on the same page. *Overview* then shows how many devices are subscribed.
+Push lives under *Push*. Start in *Settings*: *Create application* registers the app, and its APNs and FCM credentials are saved there too. *Overview* then shows how many devices are subscribed.
 
 To send a message, open *Messages*, write the title and body, choose the audience (every subscriber, a saved segment or your test users) and select *Queue message*. Sending to test users first is the safest way to check how a message looks on a device. *Templates* keeps message text you reuse, *Audience* holds segments and test users, and *Analytics* shows delivery per provider.
 
@@ -48,7 +48,7 @@ image::img/console-push.png["The Push Messages page with a message being written
 
 === Reading analytics
 
-The *Analytics* pages report what your app sends through `CodenameOneAnalyticsProvider` (see <<analytics>>). Choose the app at the top. *Overview* gives the headline numbers, *Trends* compares the current period with the previous one, *Forms* and *Events* rank what users open and do, and *Segments* breaks the audience down by platform, country or version.
+The *Analytics* pages report what your app sends through `CodenameOneAnalyticsProvider` (see <<analytics>>). Choose the app at the top. *Overview* gives the headline numbers, *Trends* compares the current period with the previous one, *Forms* and *Events* rank what users open and do, and *Segments* breaks the audience down by platform, country, or version.
 
 image::img/console-analytics-trends.png["The Analytics Trends page comparing active users in the current and the previous period",scaledwidth=90%]
 
