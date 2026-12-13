@@ -764,37 +764,8 @@ final class DocHome {
     }
 
     private void editing(CommandSet set) {
-        set.add(new OfficeCommand("edit.find", HOME, "Editing", "Find", FontImage.MATERIAL_SEARCH, a -> {
-            String v = Ask.value("Find", "Text to find", findText);
-            if (v != null && !find(v, true)) {
-                Ask.tell("Find", "\"" + v + "\" is not in the document.");
-            }
-        }).arg("the text to find", v -> find(v, true) ? null : "Not found: " + v).keywords("search"));
-        set.add(new OfficeCommand("edit.findNext", HOME, "Editing", "Find next", (char) 0,
-                a -> findOrTell(true)).hide().enabledWhen(() -> findText.length() > 0, "Find something first"));
-        set.add(new OfficeCommand("edit.findPrevious", HOME, "Editing", "Find previous", (char) 0,
-                a -> findOrTell(false)).hide().enabledWhen(() -> findText.length() > 0, "Find something first"));
-        set.add(new OfficeCommand("edit.replace", HOME, "Editing", "Replace", FontImage.MATERIAL_FIND_REPLACE,
-                a -> {
-                    String what = Ask.value("Replace", "Text to find", findText);
-                    if (what == null) {
-                        return;
-                    }
-                    String with = Ask.value("Replace with", "Replacement", "");
-                    int n = replaceAll(what, with == null ? "" : with);
-                    Ask.tell("Replace", n == 0 ? "Nothing matched." : "Replaced " + n
-                            + (n == 1 ? " occurrence." : " occurrences."));
-                }).arg("find=>replacement", v -> {
-                    int at = v.indexOf("=>");
-                    if (at <= 0) {
-                        return "Give the text and its replacement as find=>replacement";
-                    }
-                    replaceAll(v.substring(0, at), v.substring(at + 2));
-                    return null;
-                }));
-        set.add(new OfficeCommand("edit.replaceAll", HOME, "Editing", "Replace all", (char) 0,
-                a -> set.get("edit.replace").run(a)).hide()
-                .arg("find=>replacement", v -> set.get("edit.replace").run(v)));
+        // the shared find bar, the same in every editor
+        com.codenameone.office.ui.FindBar.commands(set, HOME, "Editing", new DocFind(view));
         set.add(new OfficeCommand("select.all", HOME, "Editing", "Select all", FontImage.MATERIAL_SELECT_ALL,
                 a -> view.selectAll()));
         set.add(new OfficeCommand("select.objects", HOME, "Editing", "Select objects", FontImage.MATERIAL_HIGHLIGHT_ALT,
@@ -805,12 +776,6 @@ final class DocHome {
                 }).keywords("drawings shapes multiple"));
         set.add(new OfficeCommand("select.similar", HOME, "Editing", "Select text with similar formatting",
                 (char) 0, a -> selectSimilar()).hide());
-    }
-
-    private void findOrTell(boolean forward) {
-        if (!find(findText, forward)) {
-            Ask.tell("Find", "\"" + findText + "\" is not in the document.");
-        }
     }
 
     /// Finds the next (or previous) match from the caret and selects it, wrapping around.

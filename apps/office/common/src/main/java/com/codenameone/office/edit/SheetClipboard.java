@@ -91,25 +91,7 @@ public final class SheetClipboard {
                 .enabledWhen(() -> cell.test() && COPIED.sheet != null, "Copy cells first"));
         set.add(new OfficeCommand("edit.selectAll", "Edit", "Select", "Select all", FontImage.MATERIAL_SELECT_ALL,
                 a -> grid.selectAll()));
-        set.add(new OfficeCommand("edit.find", "Edit", "Find", "Find", FontImage.MATERIAL_SEARCH, a -> findDialog())
-                .arg("the text to find; start with case: to match case, whole: to match whole cells, "
-                        + "prev: to search backwards (in any order)", this::findArg)
-                .keywords("search next previous match case whole cell"));
-        set.add(new OfficeCommand("edit.replace", "Edit", "Find", "Replace", FontImage.MATERIAL_FIND_REPLACE, a -> {
-            String what = Ask.value("Replace", "Text to find", findText);
-            if (what == null) {
-                return;
-            }
-            String with = Ask.value("Replace with", "Replacement", "");
-            int n = replaceAll(what, with == null ? "" : with);
-            Ask.tell("Replace", n == 0 ? "Nothing matched." : "Replaced in " + n + (n == 1 ? " cell." : " cells."));
-        }).arg("find=>replacement", v -> {
-            int at = v.indexOf("=>");
-            if (at <= 0) {
-                return "Give the text and its replacement as find=>replacement";
-            }
-            return replaceAll(v.substring(0, at), v.substring(at + 2)) == 0 ? "Nothing matched." : null;
-        }));
+        com.codenameone.office.ui.FindBar.commands(set, "Edit", "Find", new SheetFind());
     }
 
     private static void told(String title, String problem) {
@@ -531,5 +513,116 @@ public final class SheetClipboard {
             }
         }
         return b.toString();
+    }
+
+    // the sheet's side of the shared find bar: a match is a showing cell, by its value or,
+    // with Formulas on, by its formula
+    private final class SheetFind implements com.codenameone.office.ui.FindTarget {
+        @Override
+        public String optionLabel() {
+            return "Formulas";
+        }
+
+        private String text(int r, int c, boolean formulas) {
+            String f = formulas ? sheet().getCellFormula(r, c) : null;
+            return f != null ? f : sheet().getCellText(r, c);
+        }
+
+        @Override
+        public java.util.List<Object> matches(com.codenameone.office.ui.FindQuery q, boolean formulas) {
+            java.util.List<Object> out = new java.util.ArrayList<Object>();
+            int rows = sheet().getUsedRowCount();
+            int cols = sheet().getUsedColumnCount();
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    if (q.next(text(r, c, formulas), 0) != null && SheetData.viewRow(grid, r) >= 0
+                            && SheetData.visibleColumn(grid, c) >= 0) {
+                        out.add(new int[] {r, c});
+                    }
+                }
+            }
+            return out;
+        }
+
+        @Override
+        public void highlight(java.util.List<Object> all) {
+            int[] flat = new int[all.size() * 2];
+            for (int i = 0; i < all.size(); i++) {
+                int[] m = (int[]) all.get(i);
+                flat[i * 2] = m[0];
+                flat[i * 2 + 1] = m[1];
+            }
+            SheetClipboard.this.highlight(flat);
+            grid.repaint();
+        }
+
+        @Override
+        public int start(java.util.List<Object> all) {
+            int[] sel = SheetData.selection(grid);
+            int row = sel.length == 4 ? sel[0] : 0;
+            int col = sel.length == 4 ? sel[1] : 0;
+            for (int i = 0; i < all.size(); i++) {
+                int[] m = (int[]) all.get(i);
+                if (m[0] > row || m[0] == row && m[1] >= col) {
+                    return i;
+                }
+            }
+            return 0;
+        }
+
+        @Override
+        public void select(Object o) {
+            int[] m = (int[]) o;
+            grid.setSelectedCell(SheetData.viewRow(grid, m[0]), SheetData.visibleColumn(grid, m[1]));
+        }
+
+        @Override
+        public void replace(Object o, com.codenameone.office.ui.FindQuery q, String with, boolean formulas) {
+            sheet().getWorkbook().getHistory().beginGroup();
+            try {
+                replaceCell((int[]) o, q, with, formulas);
+            } finally {
+                sheet().getWorkbook().getHistory().endGroup();
+            }
+            grid.repaint();
+        }
+
+        // a formula is replaced as its text, with its equals sign; a computed value is never
+        // overwritten when Formulas is off
+        private boolean replaceCell(int[] m, com.codenameone.office.ui.FindQuery q, String with, boolean formulas) {
+            String f = sheet().getCellFormula(m[0], m[1]);
+            if (f != null) {
+                if (!formulas) {
+                    return false;
+                }
+                String n = q.replaceAll(f, with);
+                sheet().setCellInput(m[0], m[1], n.startsWith("=") ? n : "=" + n);
+                return true;
+            }
+            Object v = sheet().getCellValue(m[0], m[1]);
+            if (!(v instanceof String)) {
+                return false;
+            }
+            sheet().setCellValue(m[0], m[1], q.replaceAll((String) v, with));
+            return true;
+        }
+
+        @Override
+        public int replaceAll(com.codenameone.office.ui.FindQuery q, String with, boolean formulas) {
+            int n = 0;
+            java.util.List<Object> all = matches(q, formulas);
+            sheet().getWorkbook().getHistory().beginGroup();
+            try {
+                for (Object o : all) {
+                    if (replaceCell((int[]) o, q, with, formulas)) {
+                        n++;
+                    }
+                }
+            } finally {
+                sheet().getWorkbook().getHistory().endGroup();
+            }
+            grid.repaint();
+            return n;
+        }
     }
 }

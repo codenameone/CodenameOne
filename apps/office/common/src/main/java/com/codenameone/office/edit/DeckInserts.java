@@ -59,12 +59,12 @@ final class DeckInserts {
 
     private final SlideView view;
     private final PresentationModel model;
-    private final DeckFind find;
+    private final DeckFindTarget find;
 
     private DeckInserts(SlideView view, PresentationModel model) {
         this.view = view;
         this.model = model;
-        this.find = new DeckFind(view, model);
+        this.find = new DeckFindTarget(view, model);
     }
 
     /// Adds the commands to a set.
@@ -79,30 +79,7 @@ final class DeckInserts {
     }
 
     private void add(CommandSet set) {
-        set.add(new OfficeCommand("edit.find", "Home", "Editing", "Find", FontImage.MATERIAL_SEARCH, a -> {
-            String v = Ask.value("Find", "Text to find", find.last());
-            if (v != null && !find.find(v)) {
-                Ask.tell("Find", "\"" + v + "\" is not on any slide.");
-            }
-        }).arg("the text to find", v -> find.find(v) ? null : "Not found: " + v).keywords("search"));
-        set.add(new OfficeCommand("edit.replace", "Home", "Editing", "Replace", FontImage.MATERIAL_FIND_REPLACE,
-                a -> {
-                    String what = Ask.value("Replace", "Text to find", find.last());
-                    if (what == null) {
-                        return;
-                    }
-                    String with = Ask.value("Replace with", "Replacement", "");
-                    int n = find.replaceAll(what, with == null ? "" : with);
-                    Ask.tell("Replace", n == 0 ? "Nothing matched." : "Replaced " + n
-                            + (n == 1 ? " occurrence." : " occurrences."));
-                }).arg("find=>replacement", v -> {
-                    int at = v.indexOf("=>");
-                    if (at <= 0) {
-                        return "Give the text and its replacement as find=>replacement";
-                    }
-                    return find.replaceAll(v.substring(0, at), v.substring(at + 2)) == 0
-                            ? "Nothing matched." : null;
-                }));
+        com.codenameone.office.ui.FindBar.commands(set, "Home", "Editing", find);
         set.add(new OfficeCommand("insert.image", INSERT, "Images", "Picture", FontImage.MATERIAL_IMAGE,
                 a -> pickImage()).arg("a file path or storage name", this::imageArg).keywords("photo picture"));
         set.add(new OfficeCommand("insert.video", INSERT, "Media", "Video", FontImage.MATERIAL_MOVIE,

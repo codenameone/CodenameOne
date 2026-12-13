@@ -1926,6 +1926,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         m.separator().submenu("Find")
                 .command(cmds, "edit.find", "Find...", 'f', AppMenus.CMD)
                 .command(cmds, "edit.replace", "Find and Replace...", 'f', AppMenus.CMD | AppMenus.ALT)
+                .command(cmds, "edit.findNext", "Find Next", 'g', AppMenus.CMD)
+                .command(cmds, "edit.findPrevious", "Find Previous", 'g', AppMenus.CMD | AppMenus.SHIFT)
                 .command(cmds, "edit.goTo", "Go to Cell...", 'g', AppMenus.CMD | AppMenus.ALT)
                 .end();
         if (cmds.get("review.spelling") != null) {

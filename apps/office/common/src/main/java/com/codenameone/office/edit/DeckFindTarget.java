@@ -34,67 +34,81 @@ import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.RichText;
 import com.codename1.wordprocessing.Table;
 
+import com.codenameone.office.ui.FindQuery;
+
 import java.util.ArrayList;
 import java.util.List;
 
-/// Find and replace over the text of every slide: shapes, tables and groups. A hit selects
-/// its element on its slide; replacing is one undo step however many slides it touches.
-/// Matching ignores ASCII case, as the document and sheet editors' find does.
-final class DeckFind {
+/// The presentation editor's side of the shared find bar: the text of every slide's shapes,
+/// tables and groups, a match being an element on a slide. Replacing is one undo step
+/// however many slides it touches.
+final class DeckFindTarget implements com.codenameone.office.ui.FindTarget {
     private final SlideView view;
     private final PresentationModel model;
-    private String findText = "";
 
-    DeckFind(SlideView view, PresentationModel model) {
+    DeckFindTarget(SlideView view, PresentationModel model) {
         this.view = view;
         this.model = model;
     }
 
-    String last() {
-        return findText;
+    @Override
+    public String optionLabel() {
+        return null;
     }
 
-    /// Selects the next element after the selection, across slides and wrapping, whose text
-    /// holds `what`.
-    boolean find(String what) {
-        if (what == null || what.length() == 0) {
-            return false;
-        }
-        findText = what;
-        int slides = model.getSlideCount();
-        int start = Math.max(0, view.getSlideIndex());
-        Slide cur = start < slides ? model.getSlide(start) : null;
-        String sel = view.getSelection();
-        int after = cur == null || sel == null ? -1 : cur.indexOf(sel);
-        if (slides == 0) {
-            return false;
-        }
-        for (int n = 0; n <= slides; n++) {
-            int si = (start + n) % slides;
-            Slide s = model.getSlide(si);
-            int from = n == 0 ? after + 1 : 0;
-            int to = n == slides ? Math.min(after + 1, s.elements.size()) : s.elements.size();
-            for (int i = from; i < to; i++) {
-                SlideElement e = s.elements.get(i);
-                if (indexOf(e.plainText(), what, 0) >= 0) {
-                    if (view.getTextEditor() != null) {
-                        view.endTextEdit();
-                    }
-                    view.setSlideIndex(si);
-                    view.setSelection(e.id);
-                    return true;
+    @Override
+    public List<Object> matches(FindQuery q, boolean option) {
+        List<Object> out = new ArrayList<Object>();
+        for (int si = 0; si < model.getSlideCount(); si++) {
+            for (SlideElement e : model.getSlide(si).elements) {
+                int n = q.count(e.plainText());
+                for (int k = 0; k < n; k++) {
+                    out.add(new Object[] {Integer.valueOf(si), e.id});
                 }
             }
         }
-        return false;
+        return out;
     }
 
-    /// Replaces every occurrence on every slide as one undo step and answers how many.
-    int replaceAll(String what, String with) {
-        if (what == null || what.length() == 0) {
-            return 0;
+    @Override
+    public void highlight(List<Object> all) {
+        // the slide view has no find highlight yet; the selected element is what shows
+    }
+
+    @Override
+    public int start(List<Object> all) {
+        int cur = view.getSlideIndex();
+        for (int k = 0; k < all.size(); k++) {
+            if (((Integer) ((Object[]) all.get(k))[0]).intValue() >= cur) {
+                return k;
+            }
         }
-        findText = what;
+        return 0;
+    }
+
+    @Override
+    public void select(Object o) {
+        Object[] m = (Object[]) o;
+        if (view.getTextEditor() != null) {
+            view.endTextEdit();
+        }
+        view.setSlideIndex(((Integer) m[0]).intValue());
+        view.setSelection((String) m[1]);
+    }
+
+    @Override
+    public void replace(Object o, FindQuery q, String with, boolean option) {
+        // an element is the unit a slide selects, so its matches are replaced together
+        Object[] m = (Object[]) o;
+        run(q, with, ((Integer) m[0]).intValue(), (String) m[1]);
+    }
+
+    @Override
+    public int replaceAll(FindQuery q, String with, boolean option) {
+        return run(q, with, -1, null);
+    }
+
+    private int run(FindQuery q, String with, int onlySlide, String onlyId) {
         if (view.getTextEditor() != null) {
             view.endTextEdit();
         }
@@ -102,8 +116,22 @@ final class DeckFind {
         model.beginGroup();
         try {
             for (int si = 0; si < model.getSlideCount(); si++) {
+                if (onlySlide >= 0 && si != onlySlide) {
+                    continue;
+                }
                 Slide s = model.getSlide(si);
-                List<SlideElement> els = elements(s.elements, what, with, count);
+                List<SlideElement> in = s.elements;
+                List<SlideElement> els = in;
+                if (onlyId == null) {
+                    els = elements(in, q, with, count);
+                } else {
+                    for (int i = 0; i < in.size(); i++) {
+                        if (in.get(i).id.equals(onlyId)) {
+                            els = new ArrayList<SlideElement>(in);
+                            els.set(i, element(in.get(i), q, with, count));
+                        }
+                    }
+                }
                 if (els != s.elements) { // NOPMD CompareObjectsWithEquals - identity means unchanged
                     model.setSlide(si, s.withElements(els));
                 }
@@ -114,11 +142,11 @@ final class DeckFind {
         return count[0];
     }
 
-    private static List<SlideElement> elements(List<SlideElement> in, String what, String with, int[] count) {
+    private static List<SlideElement> elements(List<SlideElement> in, FindQuery q, String with, int[] count) {
         List<SlideElement> out = null;
         for (int i = 0; i < in.size(); i++) {
             SlideElement e = in.get(i);
-            SlideElement r = element(e, what, with, count);
+            SlideElement r = element(e, q, with, count);
             if (r != e && out == null) { // NOPMD CompareObjectsWithEquals - identity means unchanged
                 out = new ArrayList<SlideElement>(in.subList(0, i));
             }
@@ -129,29 +157,29 @@ final class DeckFind {
         return out == null ? in : out;
     }
 
-    private static SlideElement element(SlideElement e, String what, String with, int[] count) {
+    private static SlideElement element(SlideElement e, FindQuery q, String with, int[] count) {
         if (e instanceof ShapeElement) {
             ShapeElement s = (ShapeElement) e;
             if (s.text == null) {
                 return e;
             }
-            List<Block> b = blocks(s.text.blocks, what, with, count);
+            List<Block> b = blocks(s.text.blocks, q, with, count);
             return b == s.text.blocks ? e : s.withText(s.text.withBlocks(b)); // NOPMD CompareObjectsWithEquals - identity
         }
         if (e instanceof TableElement) {
             TableElement t = (TableElement) e;
-            Table nt = table(t.table, what, with, count);
+            Table nt = table(t.table, q, with, count);
             return nt == t.table ? e : t.withTable(nt); // NOPMD CompareObjectsWithEquals - identity means unchanged
         }
         if (e instanceof GroupElement) {
             GroupElement g = (GroupElement) e;
-            List<SlideElement> c = elements(g.children, what, with, count);
+            List<SlideElement> c = elements(g.children, q, with, count);
             return c == g.children ? e : g.withChildren(c); // NOPMD CompareObjectsWithEquals - identity means unchanged
         }
         return e;
     }
 
-    private static Table table(Table t, String what, String with, int[] count) {
+    private static Table table(Table t, FindQuery q, String with, int[] count) {
         Table out = t;
         for (int r = 0; r < t.rows(); r++) {
             for (int c = 0; c < t.columns(); c++) {
@@ -159,7 +187,7 @@ final class DeckFind {
                 if (cell == null) {
                     continue;
                 }
-                List<Block> nb = blocks(cell, what, with, count);
+                List<Block> nb = blocks(cell, q, with, count);
                 if (nb != cell) { // NOPMD CompareObjectsWithEquals - identity means unchanged
                     out = out.withCell(r, c, nb);
                 }
@@ -168,17 +196,17 @@ final class DeckFind {
         return out;
     }
 
-    static List<Block> blocks(List<Block> in, String what, String with, int[] count) {
+    static List<Block> blocks(List<Block> in, FindQuery q, String with, int[] count) {
         List<Block> out = null;
         for (int i = 0; i < in.size(); i++) {
             Block b = in.get(i);
             Block r = b;
             if (b instanceof Paragraph) {
                 Paragraph p = (Paragraph) b;
-                RichText t = text(p.text, what, with, count);
+                RichText t = text(p.text, q, with, count);
                 r = t == p.text ? b : p.withText(t); // NOPMD CompareObjectsWithEquals - identity means unchanged
             } else if (b instanceof Table) {
-                r = table((Table) b, what, with, count);
+                r = table((Table) b, q, with, count);
             }
             if (r != b && out == null) { // NOPMD CompareObjectsWithEquals - identity means unchanged
                 out = new ArrayList<Block>(in.subList(0, i));
@@ -191,38 +219,25 @@ final class DeckFind {
     }
 
     // each match takes the style of its first character
-    private static RichText text(RichText t, String what, String with, int[] count) {
+    private static RichText text(RichText t, FindQuery q, String with, int[] count) {
         String plain = t.plainText();
-        int at = indexOf(plain, what, 0);
-        if (at < 0) {
+        int[] m = q.next(plain, 0);
+        if (m == null) {
             return t;
         }
         RichText out = t;
         int shift = 0;
-        while (at >= 0) {
-            int s = at + shift;
+        while (m != null) {
+            int s = m[0] + shift;
             RichText rep = RichText.of(with, out.styleAt(s));
-            out = out.delete(s, s + what.length());
+            out = out.delete(s, m[1] + shift);
             if (with.length() > 0) {
                 out = out.insert(s, rep);
             }
-            shift += with.length() - what.length();
+            shift += with.length() - (m[1] - m[0]);
             count[0]++;
-            at = indexOf(plain, what, at + what.length());
+            m = q.next(plain, m[1]);
         }
         return out;
-    }
-
-    static int indexOf(String text, String what, int from) {
-        if (text == null) {
-            return -1;
-        }
-        int last = text.length() - what.length();
-        for (int i = Math.max(0, from); i <= last; i++) {
-            if (text.regionMatches(true, i, what, 0, what.length())) {
-                return i;
-            }
-        }
-        return -1;
     }
 }
