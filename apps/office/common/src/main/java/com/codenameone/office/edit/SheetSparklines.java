@@ -102,7 +102,7 @@ final class SheetSparklines {
             }
         }
         int[] block = block(spec.trim());
-        if (block == null) {
+        if (block.length == 0) {
             return "Not a block of cells: " + spec;
         }
         SheetSparkline made = new SheetSparkline(type, row, column, block[0], block[1], block[2], block[3]);
@@ -147,13 +147,13 @@ final class SheetSparklines {
         return "";
     }
 
-    // "A1:D1" or "A1" as first row, first column, last row, last column; null for anything else
+    // "A1:D1" or "A1" as first row, first column, last row, last column; empty for anything else
     static int[] block(String spec) {
         int colon = spec.indexOf(':');
         int[] a = Sheet.parseAddress(colon < 0 ? spec : spec.substring(0, colon));
         int[] b = colon < 0 ? a : Sheet.parseAddress(spec.substring(colon + 1));
         if (a.length < 2 || b.length < 2) {
-            return null;
+            return new int[0];
         }
         return new int[] {Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])};
     }

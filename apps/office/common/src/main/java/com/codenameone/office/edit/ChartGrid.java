@@ -744,7 +744,7 @@ public class ChartGrid extends DataGrid {
 
     // each sparkline inside its cell, over what the cell holds, as a spreadsheet draws it
     private void paintSparklines(Graphics g, int x, int y, int[] b) {
-        java.util.List<com.codename1.spreadsheet.SheetSparkline> all = sheet.getSparklines();
+        List<com.codename1.spreadsheet.SheetSparkline> all = sheet.getSparklines();
         int columns = getVisibleColumns().length;
         for (com.codename1.spreadsheet.SheetSparkline p : all) {
             int view = SheetData.viewRow(this, p.getRow());

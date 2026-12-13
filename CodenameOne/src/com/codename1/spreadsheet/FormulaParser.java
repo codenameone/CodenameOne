@@ -978,7 +978,7 @@ final class FormulaParser {
     // `scope` holds the LET and LAMBDA parameter names around `n`, which an Excel file
     // writes with the `_xlpm.` prefix
     private static void print(StringBuilder sb, Node n, boolean ods, boolean prefixes,
-            java.util.ArrayList<String> scope) {
+            ArrayList<String> scope) {
         switch (n.kind) {
             case Node.NUM:
                 sb.append(numberText(((Double) n.value).doubleValue()));
@@ -1006,7 +1006,7 @@ final class FormulaParser {
                 sb.append(n.name());
                 break;
             case Node.FUNC: {
-                java.util.ArrayList<String> inner = withParams(scope, n);
+                ArrayList<String> inner = withParams(scope, n);
                 sb.append(!prefixes ? n.name() : ods ? Functions.toOds(n.name())
                         : Functions.filePrefix(n.name(), false) + n.name()).append('(');
                 for (int i = 0; i < n.args.length; i++) {
@@ -1087,7 +1087,7 @@ final class FormulaParser {
         }
     }
 
-    private static boolean inScope(java.util.ArrayList<String> scope, String name) {
+    private static boolean inScope(ArrayList<String> scope, String name) {
         if (scope == null) {
             return false;
         }
@@ -1100,13 +1100,13 @@ final class FormulaParser {
     }
 
     // the scope inside a call: a LET's names and a LAMBDA's parameters added
-    private static java.util.ArrayList<String> withParams(java.util.ArrayList<String> scope, Node n) {
+    private static ArrayList<String> withParams(ArrayList<String> scope, Node n) {
         boolean let = "LET".equalsIgnoreCase(n.name());
         if (!let && !"LAMBDA".equalsIgnoreCase(n.name())) {
             return scope;
         }
-        java.util.ArrayList<String> out = scope == null ? new java.util.ArrayList<String>()
-                : new java.util.ArrayList<String>(scope);
+        ArrayList<String> out = scope == null ? new ArrayList<String>()
+                : new ArrayList<String>(scope);
         for (int i = 0; i + 1 < n.args.length; i += let ? 2 : 1) {
             if (n.args[i].kind == Node.NAME) {
                 out.add(n.args[i].name());

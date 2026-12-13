@@ -384,7 +384,7 @@ public final class Workbook {
                 Object now = r < m.length && c < m[r].length ? m[r][c] : CellError.NA;
                 member.value = now == null ? Double.valueOf(0) : now;
                 member.state = Cell.CLEAN;
-                if (claim || was == null ? member.value != null : !was.equals(member.value)) {
+                if (claim || was == null || !was.equals(member.value)) {
                     spillChanged(anchor.sheet, member.row, member.col);
                 }
             }

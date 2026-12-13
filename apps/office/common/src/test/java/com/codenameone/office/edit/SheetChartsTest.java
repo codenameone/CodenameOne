@@ -175,7 +175,7 @@ public class SheetChartsTest {
         assertEquals(11, lin[3] + 2, 1e-9);
         double[] ex = SheetCharts.trend(x, new double[] {2, 4, 8, 16}, SheetChart.TREND_EXPONENTIAL, 2);
         assertEquals(16, ex[3], 1e-6);
-        assertEquals(null, SheetCharts.trend(x, new double[] {2, 0, 8, 16}, SheetChart.TREND_EXPONENTIAL, 2));
+        assertEquals(0, SheetCharts.trend(x, new double[] {2, 0, 8, 16}, SheetChart.TREND_EXPONENTIAL, 2).length);
         double[] ma = SheetCharts.trend(x, new double[] {2, 4, 6, 8}, SheetChart.TREND_MOVING_AVERAGE, 3);
         assertTrue(Double.isNaN(ma[1]));
         assertEquals(6, ma[3], 1e-9);

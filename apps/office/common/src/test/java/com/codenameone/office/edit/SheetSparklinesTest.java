@@ -132,7 +132,7 @@ public class SheetSparklinesTest {
             red += (i & 0xffffff) == 0xd00000 ? 1 : 0;
         }
         assertTrue(green > 0 && red > 0, green + " " + red);
-        assertTrue(SheetSparklines.block("B2:A1")[2] == 1 && SheetSparklines.block("nonsense") == null);
+        assertTrue(SheetSparklines.block("B2:A1")[2] == 1 && SheetSparklines.block("nonsense").length == 0);
     }
 
     private static boolean near(int a, int b) {

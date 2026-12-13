@@ -397,14 +397,14 @@ public final class SheetCharts {
         return out;
     }
 
-    /// The trendline of `kind` through the points `x`, `y`, at those x; null when the points
+    /// The trendline of `kind` through the points `x`, `y`, at those x; empty when the points
     /// do not have one (an exponential curve takes positive values, a moving average more
     /// points than its period).
     static double[] trend(double[] x, double[] y, int kind, int period) {
         int n = x.length;
         if (kind == SheetChart.TREND_MOVING_AVERAGE) {
             if (n < period) {
-                return null;
+                return new double[0];
             }
             double[] out = new double[n];
             for (int i = 0; i < n; i++) {
@@ -421,7 +421,7 @@ public final class SheetCharts {
             return out;
         }
         if (n < 2) {
-            return null;
+            return new double[0];
         }
         boolean exp = kind == SheetChart.TREND_EXPONENTIAL;
         double sx = 0;
@@ -430,7 +430,7 @@ public final class SheetCharts {
         double sxy = 0;
         for (int i = 0; i < n; i++) {
             if (exp && y[i] <= 0) {
-                return null;
+                return new double[0];
             }
             double yy = exp ? com.codename1.util.MathUtil.log(y[i]) : y[i];
             sx += x[i];
@@ -440,7 +440,7 @@ public final class SheetCharts {
         }
         double d = n * sxx - sx * sx;
         if (d == 0) {
-            return null;
+            return new double[0];
         }
         double slope = (n * sxy - sx * sy) / d;
         double intercept = (sy - slope * sx) / n;
@@ -595,7 +595,7 @@ public final class SheetCharts {
                 && type != SheetChart.HISTOGRAM) {
             for (int i = 0; i < count; i++) {
                 double[] t = trend(xs, values[i], trendKind, chart.getTrendPeriod());
-                if (t == null) {
+                if (t.length == 0) {
                     continue;
                 }
                 XYSeries s = new XYSeries("Trend " + names[i]);
