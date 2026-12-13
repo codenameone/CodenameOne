@@ -44,6 +44,22 @@ import java.util.zip.ZipEntry;
 /// element for are written as their result; embedded components as their snapshot.
 final class OdtWriter {
     private static final String MIME = "application/vnd.oasis.opendocument.text";
+    private static final String MASTER_MIME = "application/vnd.oasis.opendocument.text-master";
+
+    // a master document read as one stays one
+    private String mime() {
+        return doc.odtMaster ? MASTER_MIME : MIME;
+    }
+
+    /// Writes a linked section's `text:section-source` after its start tag.
+    private static void sectionSource(StringBuilder b, SectionBreak br) {
+        if (br.getSubDocument() != null) {
+            b.append("<text:section-source");
+            attribute(b, "xlink:href", br.getSubDocument());
+            b.append(" xlink:type=\"simple\"/>");
+        }
+    }
+
     private static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
     private static final String NS = " xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\""
             + " xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\""
@@ -189,6 +205,7 @@ final class OdtWriter {
                     inSection = true;
                 } else if (br.odfSection.xml.length() > 0) {
                     kept.write(body, br.odfSection);
+                    sectionSource(body, br);
                     sectionEnd = indexEnd(br.odfSection.xml);
                     inSection = true;
                 }
@@ -231,6 +248,7 @@ final class OdtWriter {
                     body.append(" text:display=\"none\"");
                 }
                 body.append('>');
+                sectionSource(body, br);
                 inSection = true;
             }
         }
@@ -301,7 +319,7 @@ final class OdtWriter {
         content.append(body).append("</office:text></office:body></office:document-content>");
 
         ZipArchiveOutputStream zip = new ZipArchiveOutputStream(out);
-        byte[] mime = StringUtil.getBytes(MIME);
+        byte[] mime = StringUtil.getBytes(mime());
         ZipEntry first = new ZipEntry("mimetype");
         first.setMethod(ZipArchiveOutputStream.STORED);
         first.setSize(mime.length);
@@ -355,7 +373,7 @@ final class OdtWriter {
         b.append("<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:")
                 .append("manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry ")
                 .append("manifest:full-path=\"/\" manifest:version=\"1.3\" manifest:media-type=\"")
-                .append(MIME).append("\"/>");
+                .append(mime()).append("\"/>");
         String[] xml = {"content.xml", "styles.xml", "meta.xml", "settings.xml"};
         for (String part : xml) {
             b.append("<manifest:file-entry manifest:full-path=\"").append(part)
@@ -1177,6 +1195,7 @@ final class OdtWriter {
                 inSection = true;
             } else if (k.xml.length() > 0) {
                 kept.write(b, k);
+                sectionSource(b, (SectionBreak) block);
                 end = indexEnd(k.xml);
                 inSection = true;
             }

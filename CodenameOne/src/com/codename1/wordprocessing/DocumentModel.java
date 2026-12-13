@@ -580,7 +580,9 @@ public class DocumentModel {
         boolean on = false;
         for (Block b : document.blocks) {
             if (b instanceof SectionBreak) {
-                on = ((SectionBreak) b).isProtected();
+                // a linked sub-document's content is the file's, so it is locked like a
+                // protected section until it is unlinked
+                on = ((SectionBreak) b).isProtected() || ((SectionBreak) b).getSubDocument() != null;
             } else if (b.id().equals(target)) {
                 return on;
             }

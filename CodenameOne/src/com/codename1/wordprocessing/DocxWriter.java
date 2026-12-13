@@ -88,8 +88,12 @@ final class DocxWriter {
     private final Map<String, Integer> currentNum = new HashMap<String, Integer>();
     private final List<String> formatKeys = new ArrayList<String>();
 
+    // the paragraphs standing for sub-documents, by id, each with its link target
+    private final Map<String, String> subDocs = new HashMap<String, String>();
+
     private DocxWriter(Document doc) {
-        this.doc = doc;
+        // a master document's sub-documents go back as Word's links, without their content
+        this.doc = SubDocuments.collapse(doc, subDocs);
         this.absOffset = maxId(doc.sourceNumbering, "w:abstractNum", "w:abstractNumId") + 1;
         this.numOffset = Math.max(0, maxId(doc.sourceNumbering, "w:num", "w:numId"));
     }
@@ -1827,6 +1831,13 @@ final class DocxWriter {
     }
 
     private void paragraph(StringBuilder b, Paragraph p) {
+        String subDoc = subDocs.get(p.id);
+        if (subDoc != null) {
+            String id = "rIdS" + rels.size();
+            rels.add(new String[] {id, "subDocument", subDoc, "1"});
+            b.append("<w:p><w:subDoc r:id=\"").append(id).append("\"/></w:p>");
+            return;
+        }
         dropCapFrame(b, p);
         b.append("<w:p><w:pPr>");
         int inner = b.length();

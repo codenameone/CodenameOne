@@ -200,6 +200,7 @@ final class OdtReader {
             if (!m.startsWith("application/vnd.oasis.opendocument.text")) {
                 throw new IOException("Not an OpenDocument text file: " + m);
             }
+            master = m.startsWith("application/vnd.oasis.opendocument.text-master");
         }
         if (!parts.containsKey("content.xml")) {
             throw new IOException("Not an OpenDocument text file: it has no content.xml");
@@ -244,6 +245,7 @@ final class OdtReader {
             page = page.withNoteNumbering(odtFootnotes, odtEndnotes);
         }
         Document d = new Document(blocks, page, title, ids.peek(), comments, trackChanges);
+        d.odtMaster = master;
         Style standard = styles.get("Standard");
         d.language = styleLanguage(styles.get("!default-paragraph"));
         Map<String, String> langs = new HashMap<String, String>();
@@ -1389,6 +1391,13 @@ final class OdtReader {
                         }
                     }
                 }
+            } else if ("section-source".equals(n)) {
+                // the file a linked section (a master document's sub-document) shows
+                String href = x.attr("href");
+                if (href != null && href.length() > 0) {
+                    sectionSource = href;
+                }
+                x.skipElement();
             } else if ("table".equals(n)) {
                 Table t = table(x);
                 if (t != null) {
@@ -1417,7 +1426,10 @@ final class OdtReader {
                             secAlgorithm).withOdfSection(new OdfFrames.Kept(NESTED + head.xml,
                             head.styles, head.parts, head.types)));
                     sectionDepth++;
+                    // a nested section's link is not kept: the model's linked sections are flat
+                    String outerSource = sectionSource;
                     content(x, out, null);
+                    sectionSource = outerSource;
                     sectionDepth--;
                     out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(
                             new OdfFrames.Kept(NESTED, head.styles, head.parts, head.types)));
@@ -1433,13 +1445,17 @@ final class OdtReader {
                     sectionDepth++;
                     boolean wasKept = inKeptSection;
                     inKeptSection = true;
+                    String outerSource = sectionSource;
+                    sectionSource = null;
                     content(x, inner, null);
+                    String linked = sectionSource;
+                    sectionSource = outerSource;
                     inKeptSection = wasKept;
                     sectionDepth--;
                     SectionBreak close = new SectionBreak(ids.next('p'), around, false);
                     if (nestedSections == nestedBefore) {
                         out.add(open.withSection(secName, secProtected, secHidden, secKey,
-                                secAlgorithm).withOdfSection(head));
+                                secAlgorithm).withOdfSection(head).withSubDocument(linked));
                         out.addAll(inner);
                         out.add(close.withOdfSection(
                                 new OdfFrames.Kept("", head.styles, head.parts, head.types)));
@@ -1454,10 +1470,17 @@ final class OdtReader {
                     }
                 } else if (cols > 1 || named) {
                     PageSpec around = pageNow();
+                    int openAt = out.size();
                     out.add(new SectionBreak(ids.next('p'), cols > 1 ? around.withColumns(cols,
                             st.columnGap) : around, false).withSection(secName, secProtected,
                             secHidden, secKey, secAlgorithm));
+                    String outerSource = sectionSource;
+                    sectionSource = null;
                     content(x, out, null);
+                    if (sectionSource != null) {
+                        out.set(openAt, ((SectionBreak) out.get(openAt)).withSubDocument(sectionSource));
+                    }
+                    sectionSource = outerSource;
                     out.add(new SectionBreak(ids.next('p'), around, false));
                 } else {
                     content(x, out, null);
@@ -1671,6 +1694,12 @@ final class OdtReader {
         }
         return frames.keep(b.toString());
     }
+
+    // the text:section-source of the section being read, see SectionBreak#getSubDocument()
+    private String sectionSource;
+
+    // whether the file is a master document (.odm), written back as one
+    private boolean master;
 
     private static final String[] INDEXES = {"table-of-content", "alphabetical-index",
         "illustration-index", "table-index", "object-index", "user-index", "bibliography"};

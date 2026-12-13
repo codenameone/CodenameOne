@@ -88,6 +88,41 @@ public final class SectionBreak implements Block {
         b.hidden = hidden;
         b.protectionKey = protectionKey;
         b.protectionAlgorithm = protectionAlgorithm;
+        b.subDocument = subDocument;
+        return b;
+    }
+
+    // the source file of the sub-document this break opens, see getSubDocument()
+    private String subDocument;
+
+    /// The file this section is linked to as a sub-document of a master document, or null for
+    /// a section with its own content. The blocks up to the next section break are the
+    /// sub-document's content as last read from that file: shown in place and kept read-only,
+    /// replaced by [SubDocuments#update(Document, SubDocuments.Link, Document)] and kept as
+    /// they are when the file cannot be read. OpenDocument writes it as the section's
+    /// `text:section-source`, Word as a `w:subDoc` in place of the content.
+    ///
+    /// #### Returns
+    ///
+    /// the link target, a path or URL relative to the master document, or null
+    public String getSubDocument() {
+        return subDocument;
+    }
+
+    /// A copy linked to another sub-document file, or unlinked.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the link target, or null to unlink
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public SectionBreak withSubDocument(String source) {
+        SectionBreak b = carry(new SectionBreak(id, page, newPage, headers));
+        b.odfSection = odfSection;
+        b.sectionMark = sectionMark;
+        b.subDocument = source == null || source.length() == 0 ? null : source;
         return b;
     }
 
@@ -171,6 +206,7 @@ public final class SectionBreak implements Block {
         b.hidden = isHidden;
         b.protectionKey = key;
         b.protectionAlgorithm = algorithm;
+        b.subDocument = subDocument;
         if (odfSection != null && odfSection.xml.length() == 0) {
             // a close carries no start tag, so nothing it keeps can go stale
             b.odfSection = odfSection;
@@ -274,7 +310,8 @@ public final class SectionBreak implements Block {
                 && (headers == null ? b.headers == null : headers.equals(b.headers))
                 && same(name, b.name) && protectedSection == b.protectedSection
                 && hidden == b.hidden && same(protectionKey, b.protectionKey)
-                && same(protectionAlgorithm, b.protectionAlgorithm);
+                && same(protectionAlgorithm, b.protectionAlgorithm)
+                && same(subDocument, b.subDocument);
     }
 
     private static boolean same(String a, String b) {

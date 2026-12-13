@@ -469,6 +469,9 @@ final class DocxReader {
             d = d.withThemeKept(docTheme);
         }
         d = d.withNextId(Math.max(d.nextId, ids.peek()));
+        if (!subDocs.isEmpty()) {
+            d = SubDocuments.wrapPlaceholders(d, subDocs);
+        }
         resolveEmptySdts();
         if (!sdtWraps.isEmpty()) {
             d.sourceSdt = sdtWraps;
@@ -3301,6 +3304,16 @@ final class DocxReader {
                 st.bookmarks.add(name);
             }
             x.skipElement();
+        } else if ("subDoc".equals(n)) {
+            // a master document's link to a sub-document: Word keeps no copy of its content,
+            // so the paragraph shows the file's name until the link is updated
+            String[] rel = rels.get(x.attr("id"));
+            if (rel != null && rel[1] != null && rel[1].length() > 0 && !subDocs.containsKey(st.id)) {
+                subDocs.put(st.id, rel[1]);
+                int slash = rel[1].lastIndexOf('/');
+                st.text.append("[Sub-document: " + rel[1].substring(slash + 1) + "]", TextStyle.DEFAULT);
+            }
+            x.skipElement();
         } else if ("r".equals(n)) {
             if (codeCarry != null && carryOwner != st) { //NOPMD CompareObjectsWithEquals - the same paragraph
                 carryRun(x.rawElement(), st);
@@ -3753,6 +3766,9 @@ final class DocxReader {
         }
         emptySdts.clear();
     }
+
+    // the paragraphs holding a w:subDoc, by id, each with the sub-document's link target
+    private final Map<String, String> subDocs = new HashMap<String, String>();
 
     // the placeholders of the main body's w:altChunk elements, see Document#sourceAltChunks
     private final Map<String, String> altChunks = new HashMap<String, String>();

@@ -159,7 +159,7 @@ public final class Document {
             if ("docm".equalsIgnoreCase(ext) || "dotx".equalsIgnoreCase(ext) || "dotm".equalsIgnoreCase(ext)) {
                 return DOCX;
             }
-            if ("ott".equalsIgnoreCase(ext)) {
+            if ("ott".equalsIgnoreCase(ext) || "odm".equalsIgnoreCase(ext) || "otm".equalsIgnoreCase(ext)) {
                 return ODT;
             }
             if ("markdown".equalsIgnoreCase(ext)) {
@@ -297,6 +297,10 @@ public final class Document {
     // innermost first. A writer puts the wrapper back around those blocks while both ends are
     // still there, in order. Carried by every copy.
     List<String[]> sourceSdt;
+
+    // true for a document read from an OpenDocument master document (.odm), which an
+    // OpenDocument save writes as one again. Carried by every copy.
+    boolean odtMaster;
 
     // The placeholder paragraphs standing for the source's w:altChunk elements (content another
     // file imported, kept as its own part), by paragraph id, each with the text it was read
@@ -460,6 +464,7 @@ public final class Document {
         d.sourceStyleDefs = sourceStyleDefs;
         d.sourceBookmarkIds = sourceBookmarkIds;
         d.sourceSdt = sourceSdt;
+        d.odtMaster = odtMaster;
         d.sourceAltChunks = sourceAltChunks;
         return d;
     }
