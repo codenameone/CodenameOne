@@ -22,7 +22,6 @@
  */
 package com.codenameone.office.edit;
 
-import com.codename1.charts.ChartComponent;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.spreadsheet.SheetChart;
@@ -34,6 +33,7 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Display;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
+import com.codename1.ui.chart.Chart;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.ui.table.GridColumn;
@@ -52,7 +52,7 @@ public class ChartGrid extends DataGrid {
     // {view row, sheet row, column} of each such cell shown, and the order it was found in
     private int[] noteViews;
     private int noteOrder = -1;
-    private final List<ChartComponent> pictures = new ArrayList<ChartComponent>();
+    private final List<Chart> pictures = new ArrayList<Chart>();
     private List<SheetChart> drawn = new ArrayList<SheetChart>();
     private boolean stale = true;
     private int selected = -1;
@@ -618,7 +618,7 @@ public class ChartGrid extends DataGrid {
             g.setColor(look.getBgColor());
             g.setAlpha(255);
             g.fillRect(px, py, b[2], b[3]);
-            ChartComponent p = pictures.get(i);
+            Chart p = pictures.get(i);
             p.setX(px);
             p.setY(py);
             p.setWidth(b[2]);

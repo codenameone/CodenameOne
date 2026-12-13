@@ -191,7 +191,7 @@ public class SheetChartsTest {
         if (dir == null) {
             return;
         }
-        com.codename1.charts.ChartComponent cc = SheetCharts.picture(sheet, chart, 0x202020, 0xffffff);
+        com.codename1.ui.chart.Chart cc = SheetCharts.picture(sheet, chart, 0x202020, 0xffffff);
         cc.setWidth(480);
         cc.setHeight(320);
         Image pic = Image.createImage(480, 320, 0xffffffff);
