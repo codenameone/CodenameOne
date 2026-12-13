@@ -53,6 +53,13 @@ jobs:
         shell: bash
         run: scripts/gen-capability-index.py --check
 
+      # The support chat widget's scripts and styles are edited in
+      # vm/backend/support-web and compiled into a Java file of constants.
+      - name: Support widget pages match their sources
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python3 vm/backend/support-web/gen.py vm/backend/src/com/codename1/backend/support/SupportWebPages.java --check
+
       # The Android port's optional-package excludes live in three files; PR CI
       # builds with Maven only, so an Ant copy left behind breaks the cloud
       # builder at release (7.0.286). See scripts/check-android-port-excludes.py.

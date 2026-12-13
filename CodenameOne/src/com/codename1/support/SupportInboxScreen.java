@@ -116,8 +116,24 @@ final class SupportInboxScreen {
     private UITimer typingStop;
     private long seenAt;
 
+    // tablets and desktops show the list and the open conversation side by side
+    private final boolean wide;
+    private final Container listPane = new Container(new BorderLayout()) {
+        @Override
+        protected Dimension calcPreferredSize() {
+            Dimension d = super.calcPreferredSize();
+            if (wide) {
+                d.setWidth(Display.getInstance().convertToPixels(95));
+            }
+            return d;
+        }
+    };
+    private final Container convPane = new Container(new BorderLayout());
+
     private SupportInboxScreen(SupportInbox inbox) {
         this.inbox = inbox;
+        Display d = Display.getInstance();
+        wide = d.getDisplayWidth() >= d.convertToPixels(160);
     }
 
     static Form show(SupportInbox inbox) {
@@ -313,9 +329,18 @@ final class SupportInboxScreen {
         });
         north.add(BorderLayout.centerEastWest(search, aiSwitch, null));
         north.add(tabs);
-        listForm.add(BorderLayout.NORTH, north);
+        listPane.add(BorderLayout.NORTH, north);
         rows.setScrollableY(true);
-        listForm.add(BorderLayout.CENTER, rows);
+        listPane.add(BorderLayout.CENTER, rows);
+        if (wide) {
+            listPane.getAllStyles().setBorder(Border.createCompoundBorder(null, null, null,
+                    Border.createLineBorder(1, LINE)));
+            listForm.add(BorderLayout.WEST, listPane);
+            listForm.add(BorderLayout.CENTER, convPane);
+            emptyConversation();
+        } else {
+            listForm.add(BorderLayout.CENTER, listPane);
+        }
         renderTabs();
     }
 
@@ -457,6 +482,7 @@ final class SupportInboxScreen {
         Button title = new Button(name);
         title.setUIID("Label");
         title.getAllStyles().setFgColor(INK);
+        title.setEndsWith3Points(true);
         title.getAllStyles().setFont(font(unread > 0 ? Font.STYLE_BOLD : Font.STYLE_PLAIN, Font.SIZE_MEDIUM));
         pad(title, 0, 0, 0, 0);
         title.addActionListener(new ActionListener() {
@@ -491,6 +517,7 @@ final class SupportInboxScreen {
                 ? text("typing\u2026", BRAND, Font.STYLE_ITALIC, Font.SIZE_SMALL)
                 : text(preview == null ? "No messages yet" : preview, unread > 0 ? INK : MUTED,
                         Font.STYLE_PLAIN, Font.SIZE_SMALL);
+        pv.setEndsWith3Points(true);
 
         Container l3 = new Container(new FlowLayout());
         String pr = SupportJson.str(s, "priority");
@@ -528,15 +555,14 @@ final class SupportInboxScreen {
     void openConversation(final Conversation c) {
         closeConversation();
         open = c;
-        final Form f = new Form(new BorderLayout());
-        chatForm = f;
-        SupportChat.ensureToolbar(f);
         Container tc = new Container(new BorderLayout());
         titleAvatar.setPersonName(c.getTitle());
         titleAvatar.setSize(7);
         margin(titleAvatar, 0, 0, 0, 1);
         titleName.setText(c.getTitle());
         titleName.getAllStyles().setFont(font(Font.STYLE_BOLD, Font.SIZE_MEDIUM));
+        titleName.setEndsWith3Points(true);
+        titleSub.setEndsWith3Points(true);
         titleSub.getAllStyles().setFont(font(Font.STYLE_PLAIN, Font.SIZE_SMALL));
         titleSub.getAllStyles().setFgColor(MUTED);
         pad(titleName, 0, 0, 0, 0);
@@ -549,31 +575,57 @@ final class SupportInboxScreen {
         }
         tc.add(BorderLayout.WEST, titleAvatar);
         tc.add(BorderLayout.CENTER, BoxLayout.encloseY(titleName, titleSub));
-        f.getToolbar().setTitleComponent(tc);
-        f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_TUNE, new ActionListener() {
+        ActionListener actions = new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 showActions();
             }
-        });
-        f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_INFO_OUTLINE, new ActionListener() {
+        };
+        ActionListener info = new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 showDetails();
             }
-        });
-        f.getToolbar().setBackCommand(new Command("Inbox") {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                closeConversation();
-                listForm.showBack();
-                reload();
-            }
-        });
+        };
+        final Form f;
+        Container host;
+        if (wide) {
+            // the conversation fills the pane beside the list, with its own header
+            f = listForm;
+            host = convPane;
+            convPane.removeAll();
+            Container header = new Container(new BorderLayout());
+            header.getAllStyles().setBorder(Border.createCompoundBorder(null, Border.createLineBorder(1, LINE),
+                    null, null));
+            header.getAllStyles().setBgColor(0xffffff);
+            header.getAllStyles().setBgTransparency(255);
+            pad(header, 1, 1, 2, 1);
+            header.add(BorderLayout.CENTER, tc);
+            header.add(BorderLayout.EAST, BoxLayout.encloseX(
+                    iconButton(FontImage.MATERIAL_TUNE, MUTED, "Actions", actions),
+                    iconButton(FontImage.MATERIAL_INFO_OUTLINE, MUTED, "Visitor details", info)));
+            convPane.add(BorderLayout.NORTH, header);
+        } else {
+            f = new Form(new BorderLayout());
+            SupportChat.ensureToolbar(f);
+            host = f.getContentPane();
+            f.getToolbar().setTitleComponent(tc);
+            f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_TUNE, actions);
+            f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_INFO_OUTLINE, info);
+            f.getToolbar().setBackCommand(new Command("Inbox") {
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+                    closeConversation();
+                    listForm.showBack();
+                    reload();
+                }
+            });
+        }
+        chatForm = f;
 
         chat = new InboxView(this);
         chat.setShowSenders(true);
-        f.add(BorderLayout.CENTER, chat);
+        host.add(BorderLayout.CENTER, chat);
         binding = MessagingBinding.bind(chat, inbox, c);
         chat.setOnSend(new ActionListener() {
             @Override
@@ -592,7 +644,22 @@ final class SupportInboxScreen {
         inbox.refresh(c);
         inbox.markRead(c, null);
         renderConversation();
-        f.show();
+        if (wide) {
+            // the selected row is highlighted on the next render of the list
+            listForm.revalidate();
+            reload();
+        } else {
+            f.show();
+        }
+    }
+
+    private void emptyConversation() {
+        convPane.removeAll();
+        Label l = text("Select a conversation", MUTED, Font.STYLE_PLAIN, Font.SIZE_MEDIUM);
+        l.getAllStyles().setAlignment(Component.CENTER);
+        convPane.add(BorderLayout.CENTER, l);
+        convPane.getAllStyles().setBgColor(0xf9fafb);
+        convPane.getAllStyles().setBgTransparency(255);
     }
 
     private void closeConversation() {

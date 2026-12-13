@@ -47,13 +47,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The support desk over real HTTP: the visitor API, the agent API, the event
-/// stream, the widget and the web inbox.
+/// stream and the widget.
 class SupportHandlerTest {
     private static final String TOKEN = "agent-token-0123456789abcdef";
     private Backend backend;
     private int port;
     private final MailSender mail = new MailSender();
     private SupportService desk;
+    private SupportHandler handler;
 
     @AfterEach
     void stop() {
@@ -79,6 +80,7 @@ class SupportHandlerTest {
                 }).setMailer(mail);
         SupportHandler h = new SupportHandler(desk, "/support").addAgent(TOKEN, "Dana")
                 .setStreamMillis(1500).setPollMillis(50);
+        handler = h;
         backend = Backend.builder(Config.of(settings, "test")).quiet().handler(h).start();
         mail.clearSent();
     }
@@ -306,6 +308,21 @@ class SupportHandlerTest {
 
         String[] w = call("GET", "/support/widget", null, null);
         assertEquals("frame-ancestors *", w[2]);
+    }
+
+    @Test
+    void widgetTextCanBeTranslated() throws Exception {
+        start();
+        desk.setGreeting("Hallo!");
+        handler.setWidgetText("lang", "de").setWidgetText("placeholder", "Nachricht schreiben")
+                .setWidgetText("replyTime", "</script><b>x</b>");
+        String page = call("GET", "/support/widget", null, null)[1];
+        assertTrue(page.contains("\"placeholder\":\"Nachricht schreiben\""), page);
+        assertTrue(page.contains("\"greeting\":\"Hallo!\""), page);
+        // a text is data in the embedded JSON and cannot end the script element
+        assertFalse(page.contains("</script><b>"), page);
+        handler.setWidgetText("placeholder", null);
+        assertFalse(call("GET", "/support/widget", null, null)[1].contains("Nachricht"));
     }
 
     @Test

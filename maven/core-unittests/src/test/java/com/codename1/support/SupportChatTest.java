@@ -165,7 +165,7 @@ class SupportChatTest extends UITestBase {
                     c.respond(401, "Unauthorized", "{}".getBytes(StandardCharsets.UTF_8));
                     return;
                 }
-                if (path.equals("/agent/conversations")) {
+                if (path.equals("/agent/conversations") || path.startsWith("/agent/conversations?")) {
                     reply = "{\"agent\":\"Dana\",\"conversations\":[{\"id\":\"c1\",\"name\":\"Ada\","
                             + "\"status\":\"pending\",\"human\":true,\"unread\":2,\"updated\":"
                             + (5000 + messages.size()) + ",\"channel\":\"app\",\"preview\":\"help\"}]}";
@@ -458,6 +458,77 @@ class SupportChatTest extends UITestBase {
         assertTrue(noteFlagged);
         assertTrue(inbox.close(c).get());
         inbox.disconnect().get();
+    }
+
+    @FormTest
+    void wideScreensShowTheListAndTheConversationSideBySide() {
+        implementation.setDipScale(10);
+        implementation.setDisplaySize(2048, 1536);
+        FakeDesk d = desk();
+        synchronized (d) {
+            d.add("visitor", null, "help");
+        }
+        final com.codename1.ui.Form f = SupportInbox.show(SERVER, "agent-token-0123456789abcdef");
+        until(() -> button(f.getContentPane(), "Ada") != null);
+        com.codename1.ui.layouts.BorderLayout bl =
+                (com.codename1.ui.layouts.BorderLayout) f.getContentPane().getLayout();
+        assertNotNull(bl.getWest(), "the list is a pane on the left");
+        assertNotNull(bl.getCenter(), "the conversation pane is beside it");
+        com.codename1.ui.Button row = button(f.getContentPane(), "Ada");
+        row.pressed();
+        row.released();
+        until(() -> findChat(bl.getCenter()) != null);
+        assertSame(f, com.codename1.ui.Display.getInstance().getCurrent(), "opening stays on the same form");
+        until(() -> has(findChat(bl.getCenter()), "help"));
+    }
+
+    @FormTest
+    void narrowScreensOpenTheConversationOnItsOwnForm() {
+        implementation.setDipScale(10);
+        implementation.setDisplaySize(1080, 1920);
+        FakeDesk d = desk();
+        synchronized (d) {
+            d.add("visitor", null, "help");
+        }
+        final com.codename1.ui.Form f = SupportInbox.show(SERVER, "agent-token-0123456789abcdef");
+        until(() -> button(f.getContentPane(), "Ada") != null);
+        assertNull(((com.codename1.ui.layouts.BorderLayout) f.getContentPane().getLayout()).getWest());
+        com.codename1.ui.Button row = button(f.getContentPane(), "Ada");
+        row.pressed();
+        row.released();
+        until(() -> com.codename1.ui.Display.getInstance().getCurrent() != f);
+    }
+
+    private static com.codename1.ui.Button button(com.codename1.ui.Component c, String text) {
+        if (c instanceof com.codename1.ui.Button && text.equals(((com.codename1.ui.Button) c).getText())) {
+            return (com.codename1.ui.Button) c;
+        }
+        if (c instanceof com.codename1.ui.Container) {
+            com.codename1.ui.Container k = (com.codename1.ui.Container) c;
+            for (int i = 0; i < k.getComponentCount(); i++) {
+                com.codename1.ui.Button b = button(k.getComponentAt(i), text);
+                if (b != null) {
+                    return b;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static ChatView findChat(com.codename1.ui.Component c) {
+        if (c instanceof ChatView) {
+            return (ChatView) c;
+        }
+        if (c instanceof com.codename1.ui.Container) {
+            com.codename1.ui.Container k = (com.codename1.ui.Container) c;
+            for (int i = 0; i < k.getComponentCount(); i++) {
+                ChatView v = findChat(k.getComponentAt(i));
+                if (v != null) {
+                    return v;
+                }
+            }
+        }
+        return null;
     }
 
     @FormTest

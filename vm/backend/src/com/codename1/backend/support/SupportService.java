@@ -224,6 +224,11 @@ public final class SupportService {
         return this;
     }
 
+    /// The first message of every conversation, or null for none.
+    public String getGreeting() {
+        return greeting;
+    }
+
     /// The shortest time between two transcripts a visitor asks for.
     public static final long TRANSCRIPT_INTERVAL_MS = 10L * 60L * 1000L;
 

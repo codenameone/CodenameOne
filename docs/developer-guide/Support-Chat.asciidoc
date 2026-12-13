@@ -213,6 +213,47 @@ passes those after the `#` in the frame's address, so they never reach a
 server log. List your site's origin in `setFrameAncestors`, or browsers
 refuse to show the widget inside the page.
 
+The tag reads three optional attributes: `data-color` for the bubble and
+header color, `data-label` for the bubble's accessible name, and
+`data-position="left"` to put the bubble in the bottom left corner.
+
+A returning visitor's conversation is loaded in the background when the page
+opens. While the chat is closed, a reply puts a count on the bubble, shows
+the start of the message in a card beside it, and flashes the count in the
+page title. The chat stays open as the visitor moves between pages of the
+site, and on a phone-sized window it covers the whole page. Escape closes it.
+Visitors can paste or drop a file into the chat to send it.
+
+Once the tag has loaded, `window.cn1Support` has methods for the page:
+
+[cols="1,3"]
+|===
+|Call |What it does
+
+|`open()`, `close()`, `toggle()`
+|Shows or hides the chat, for a "Contact us" link of your own.
+
+|`isOpen()`
+|Whether the chat is showing.
+
+|`identify({email: ..., name: ...})`
+|Tells the team who a signed-in visitor is, so the widget doesn't ask for
+an email address. An address already on the conversation is kept.
+
+|`onMessage(function (m) {...})`
+|Called with `author`, `name` and `text` for each reply from the team or
+the assistant.
+|===
+
+To call one before the tag has loaded, queue it instead:
+`window.cn1Support = {q: [["identify", {email: "ada@example.com"}]]}`.
+
+Every text the widget shows can be translated or reworded on the server with
+`SupportHandler.setWidgetText(key, text)`, for instance
+`setWidgetText("placeholder", "Nachricht schreiben")`. The key `lang` sets the
+page's language, which also decides how dates are written. The greeting is
+the one `SupportService.setGreeting` sets.
+
 === The team's inbox
 
 [source,java]
@@ -222,7 +263,9 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/support/Su
 
 The inbox lists every conversation, with the most recent activity first,
 under views: Open, assigned to the agent, Unassigned, Snoozed and Resolved,
-with search and unread counts. Tap one to answer it. Replying takes the
+with search and unread counts. Tap one to answer it. On a screen at least
+16 cm wide, such as a tablet in landscape or a desktop, the list and the
+open conversation sit side by side. Replying takes the
 conversation over from the assistant. Next to the conversation are the
 visitor's details: where they came from, their tags, their priority, their
 earlier conversations and what they're typing. Earlier conversations are

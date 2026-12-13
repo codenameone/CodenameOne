@@ -95,6 +95,7 @@ public class SupportHandler implements HttpServer.Handler {
     private RateLimiter startLimit = new InMemoryRateLimiter(20, 3600);
     private RateLimiter postLimit = new InMemoryRateLimiter(30, 60);
     private String frameAncestors = "*";
+    private final Map<String, String> widgetText = new LinkedHashMap<String, String>();
 
     /// A handler.
     ///
@@ -163,10 +164,52 @@ public class SupportHandler implements HttpServer.Handler {
 
     /// The pages allowed to frame the web widget, as a CSP `frame-ancestors`
     /// source list: `*` by default, or for instance
-    /// `https://www.acme.example`. The agents' inbox can never be framed.
+    /// `https://www.acme.example`.
     public SupportHandler setFrameAncestors(String sources) {
         frameAncestors = sources == null || sources.trim().length() == 0 ? "'none'" : sources.trim();
         return this;
+    }
+
+    /// Replaces one text of the web widget, to translate it or reword it; a
+    /// null or empty text restores the English default. `{name}` and `{email}`
+    /// in a text are filled in where the default has them.
+    ///
+    /// | Key | Default |
+    /// |---|---|
+    /// | `lang` | the page's language tag, such as `de`, which also picks how dates are written |
+    /// | `greeting` | the service's greeting, shown before the first message |
+    /// | `replyTime` | We usually reply in a few minutes |
+    /// | `personSoon` | A person will reply soon |
+    /// | `helping` | {name} is helping you |
+    /// | `typing` | {name} is typing... |
+    /// | `aiInstant` | {name} - answers instantly |
+    /// | `assistant` | AI assistant |
+    /// | `chattingWithAi` | Chatting with our AI assistant. |
+    /// | `talkToPerson` | Talk to a person |
+    /// | `placeholder` | Write a message... |
+    /// | `send`, `attach`, `close` | Send, Attach a file, Close chat |
+    /// | `notifyPrompt` | Get notified by email when we reply, even after you leave. |
+    /// | `notify`, `notNow`, `emailAddress`, `mailChip` | Notify me, Not now, Email address, Get replies by email |
+    /// | `badEmail` | That does not look like an email address. |
+    /// | `transcript` | Email me this conversation |
+    /// | `transcriptSent`, `transcriptRecent` | Transcript sent to {email}, The transcript was sent recently. |
+    /// | `seen`, `today`, `yesterday`, `open` | Seen, Today, Yesterday, Open |
+    /// | `newMessage`, `sentFile` | New message, Sent a file |
+    /// | `tooLarge`, `tooFast`, `error` | the upload, rate limit and generic error messages |
+    public SupportHandler setWidgetText(String key, String text) {
+        if (key == null) {
+            return this;
+        }
+        if (text == null || text.length() == 0) {
+            widgetText.remove(key);
+        } else {
+            widgetText.put(key, text);
+        }
+        return this;
+    }
+
+    Map<String, String> getWidgetText() {
+        return widgetText;
     }
 
     long getStreamMillis() {
