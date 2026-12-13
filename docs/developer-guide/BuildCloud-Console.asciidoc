@@ -1,0 +1,67 @@
+[[buildcloud-console]]
+== Working in the BuildCloud Console
+
+The BuildCloud Console at `https://cloud.codenameone.com/console/` is where you follow your cloud builds, store the credentials a store submission needs, send push notifications, and read the analytics and commerce reports of your apps. The console is itself a Codename One application, running as the JavaScript build, so it works the same in a desktop browser and on a phone. This chapter walks through the common tasks. Everything shown here is also available to a coding agent through the BuildCloud MCP server (see <<buildcloud-mcp>>).
+
+Every page has its own address. Adding `#page=` and the page name to the console URL opens that page directly, for example `#page=submissions` or `#page=analytics-trends`, so a bookmark or a link in a ticket lands where you expect.
+
+=== Choosing goals
+
+The *Goals* page turns what you want to get done into a short list of tasks. Pick one or more goals at the top: *Ship to the App Store*, *Ship to Google Play*, *Start charging*, *Understand my users* or *Reach users with push*. Each goal shows its steps in order, with the steps you already finished marked as done.
+
+image::img/console-goals.png["The Goals page with goal chips at the top and a step list and task board for each selected goal",scaledwidth=90%]
+
+Below the steps, the task board holds one card per step in *To do*, *Next up*, *Blocked* and *Done* columns. The console moves a card to *Done* by itself when it sees the step completed: a successful build for the platform, store credentials that are saved, a submission, an app reporting analytics or commerce, a push application. You can also drag a card between columns to keep track of your own progress. Opening a card takes you to the page where that step is done.
+
+=== Following builds
+
+The *Builds* page lists your recent cloud builds, newest first, with a count of builds in each state and a small chart of how long your recent builds took. A build that's still running shows its progress and updates by itself. A finished build has a *Download* button, or *Install on device* for a build you can install over the air from a phone. A failed build opens its log.
+
+image::img/console-builds.png["The Builds page listing recent cloud builds with platform and status chips",scaledwidth=90%]
+
+The page checks for changes every 15 seconds while it's open and stops when you move to another page. Updates change only the builds that changed, so the page can stay open all day.
+
+=== Storing store credentials
+
+A submission to a store needs that store's API credentials, which you save once on the *Submissions* page.
+
+* *App Store Connect* takes the issuer ID, the key ID and the `AuthKey_XXXXXXXXXX.p8` file App Store Connect lets you download once when you create the key.
+* *Google Play* takes the service-account key, the JSON file Google Cloud downloads when you create a key for the service account.
+
+Choose the file with *Choose file*, or drop it onto the field. The console shows the file in an editor with syntax highlighting, hides the private key itself, and checks the file before you save it: a JSON file that isn't a service-account key, or that misses one of its fields, is marked on the line that's wrong. A valid key shows which service account and project it belongs to. If your key lives in a password manager rather than a file, *Paste instead* opens the same editor for pasting.
+
+image::img/console-submissions.png["The Submissions page with the App Store Connect and Google Play credential cards",scaledwidth=90%]
+
+The *Secrets* page accepts the same files for the server-side keys your own backend uses.
+
+=== Submitting a build
+
+Once the credentials are saved, a finished iOS or Android build can be sent to its store from the build's details on the *Builds* page: *Submit to App Store*, *Submit to Google Play* and the other stores the build qualifies for. The *Submissions* page then follows the review: it lists every submission with its store, version and current review state. For what happens on Apple's and Google's side, see <<app-store-submission>>.
+
+=== Sending a push notification
+
+Push lives under *Push*. Start in *Settings*: *Create application* registers the app, and its APNs and FCM credentials are saved on the same page. *Overview* then shows how many devices are subscribed.
+
+To send a message, open *Messages*, write the title and body, choose the audience (every subscriber, a saved segment or your test users) and select *Queue message*. Sending to test users first is the safest way to check how a message looks on a device. *Templates* keeps message text you reuse, *Audience* holds segments and test users, and *Analytics* shows delivery per provider.
+
+image::img/console-push.png["The Push Messages page with a message being written",scaledwidth=90%]
+
+=== Reading analytics
+
+The *Analytics* pages report what your app sends through `CodenameOneAnalyticsProvider` (see <<analytics>>). Choose the app at the top. *Overview* gives the headline numbers, *Trends* compares the current period with the previous one, *Forms* and *Events* rank what users open and do, and *Segments* breaks the audience down by platform, country or version.
+
+image::img/console-analytics-trends.png["The Analytics Trends page comparing active users in the current and the previous period",scaledwidth=90%]
+
+*User flow* shows how users move between forms in two ways: a flow diagram of the busiest paths, and a navigation graph with the number of users along each edge. *Segments* also draws each dimension as a tree of audience classes, with each class's share of all users.
+
+image::img/console-analytics-flow.png["The User flow page with a flow diagram of form-to-form paths",scaledwidth=90%]
+
+=== Working with report data and formulas
+
+Every chart has a *Data* tab with the same numbers in a grid that sorts by column and filters as you type. *Formulas* turns the grid into a spreadsheet: two empty columns appear beside the data, and the formula bar takes Excel formulas such as `=B2/SUM(B:B)` for a row's share of the total. Selecting a cell while you type a formula inserts its reference. *Export* saves the grid, formulas included.
+
+=== Following revenue
+
+The *Commerce* pages cover the service described in <<commerce>>. *Setup* takes you through the store credentials, the store notifications and the secret key a step at a time. *Overview* shows active subscriptions, trials and the monthly meter. *Customers* and *Transactions* list who bought what, with the same filtering and export as the analytics grids. *Insights* shows cohorts as a retention heatmap, one row per signup month, along with lifetime value and forecasts.
+
+image::img/console-commerce-insights.png["The Commerce Insights page with a cohort retention heatmap",scaledwidth=90%]
