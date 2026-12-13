@@ -89,6 +89,22 @@ public final class Build {
     /// Starts when the previous build ends.
     public static final String AFTER_PREVIOUS = "afterPrevious";
 
+    /// Text delivery: the whole element at once.
+    public static final String ALL_AT_ONCE = "all";
+
+    /// Text delivery: one paragraph (bullet) after another.
+    public static final String BY_PARAGRAPH = "paragraph";
+
+    /// Text delivery: one word after another.
+    public static final String BY_WORD = "word";
+
+    /// Text delivery: one letter after another.
+    public static final String BY_LETTER = "letter";
+
+    /// Text delivery: letters typed at an even pace, each appearing at once whatever the
+    /// effect.
+    public static final String TYPEWRITER = "typewriter";
+
     /// An action's amount: degrees, a scale factor or an opacity; 0 otherwise.
     public final float amount;
 
@@ -118,6 +134,11 @@ public final class Build {
 
     /// For a fly: the edge, one of the `Transition.FROM_` constants.
     public final String direction;
+
+    /// How the element's text arrives: `ALL_AT_ONCE`, `BY_PARAGRAPH`, `BY_WORD`, `BY_LETTER`
+    /// or `TYPEWRITER`. Anything but all at once spreads the build's duration over the text's
+    /// units in reading order.
+    public final String delivery;
 
     /// A build.
     ///
@@ -167,6 +188,38 @@ public final class Build {
     /// - `toY`: how far a move goes down, in points
     public Build(String elementId, String kind, String effect, String trigger, int duration,
             int delay, String direction, float amount, float toX, float toY) {
+        this(elementId, kind, effect, trigger, duration, delay, direction, amount, toX, toY,
+                ALL_AT_ONCE);
+    }
+
+    /// A build whose text arrives a unit at a time.
+    ///
+    /// #### Parameters
+    ///
+    /// - `elementId`: the element
+    ///
+    /// - `kind`: `ENTRANCE`, `EXIT` or `EMPHASIS`
+    ///
+    /// - `effect`: the effect
+    ///
+    /// - `trigger`: `ON_CLICK`, `WITH_PREVIOUS` or `AFTER_PREVIOUS`
+    ///
+    /// - `duration`: milliseconds
+    ///
+    /// - `delay`: milliseconds
+    ///
+    /// - `direction`: a `Transition.FROM_` constant for a fly
+    ///
+    /// - `amount`: the action amount
+    ///
+    /// - `toX`: how far a move goes right, in points
+    ///
+    /// - `toY`: how far a move goes down, in points
+    ///
+    /// - `delivery`: `ALL_AT_ONCE`, `BY_PARAGRAPH`, `BY_WORD`, `BY_LETTER` or `TYPEWRITER`
+    @SuppressWarnings("PMD.ExcessiveParameterList")
+    public Build(String elementId, String kind, String effect, String trigger, int duration,
+            int delay, String direction, float amount, float toX, float toY, String delivery) {
         if (elementId == null || elementId.length() == 0) {
             throw new IllegalArgumentException("A build needs an element");
         }
@@ -184,6 +237,9 @@ public final class Build {
         this.direction = Transition.FROM_LEFT.equals(direction)
                 || Transition.FROM_TOP.equals(direction)
                 || Transition.FROM_BOTTOM.equals(direction) ? direction : Transition.FROM_BOTTOM;
+        this.delivery = BY_PARAGRAPH.equals(delivery) || BY_WORD.equals(delivery)
+                || BY_LETTER.equals(delivery) || TYPEWRITER.equals(delivery) ? delivery
+                : ALL_AT_ONCE;
     }
 
     private static String appearance(String e) {
@@ -232,7 +288,7 @@ public final class Build {
     /// the build
     public Build withTrigger(String value) {
         return new Build(elementId, kind, effect, value, duration, delay, direction, amount,
-                toX, toY);
+                toX, toY, delivery);
     }
 
     /// This build of another element, for copies.
@@ -246,7 +302,7 @@ public final class Build {
     /// the build
     public Build withElement(String value) {
         return new Build(value, kind, effect, trigger, duration, delay, direction, amount, toX,
-                toY);
+                toY, delivery);
     }
 
     /// This build after another delay.
@@ -260,7 +316,58 @@ public final class Build {
     /// the build
     public Build withDelay(int value) {
         return new Build(elementId, kind, effect, trigger, duration, value, direction, amount,
-                toX, toY);
+                toX, toY, delivery);
+    }
+
+    /// This build taking another time.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: milliseconds
+    ///
+    /// #### Returns
+    ///
+    /// the build
+    public Build withDuration(int value) {
+        return new Build(elementId, kind, effect, trigger, value, delay, direction, amount,
+                toX, toY, delivery);
+    }
+
+    /// This build with another effect of the same kind.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the effect
+    ///
+    /// #### Returns
+    ///
+    /// the build
+    public Build withEffect(String value) {
+        return new Build(elementId, kind, value, trigger, duration, delay, direction, amount,
+                toX, toY, delivery);
+    }
+
+    /// This build delivering its text another way.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: `ALL_AT_ONCE`, `BY_PARAGRAPH`, `BY_WORD`, `BY_LETTER` or `TYPEWRITER`
+    ///
+    /// #### Returns
+    ///
+    /// the build
+    public Build withDelivery(String value) {
+        return new Build(elementId, kind, effect, trigger, duration, delay, direction, amount,
+                toX, toY, value);
+    }
+
+    /// True when the text arrives a unit at a time.
+    ///
+    /// #### Returns
+    ///
+    /// whether the delivery is anything but all at once
+    public boolean isTextDelivery() {
+        return !ALL_AT_ONCE.equals(delivery);
     }
 
     @Override
@@ -272,7 +379,7 @@ public final class Build {
         return elementId.equals(b.elementId) && kind.equals(b.kind) && effect.equals(b.effect)
                 && trigger.equals(b.trigger) && duration == b.duration && delay == b.delay
                 && direction.equals(b.direction) && same(amount, b.amount) && same(toX, b.toX)
-                && same(toY, b.toY);
+                && same(toY, b.toY) && delivery.equals(b.delivery);
     }
 
     private static boolean same(float a, float b) {

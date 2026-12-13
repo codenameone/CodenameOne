@@ -1555,6 +1555,7 @@ final class PptxReader {
         List<Build> out = new ArrayList<Build>();
         if (timing != null) {
             collect(timing, c, out, 0);
+            return byParagraph(timing, c, out);
         }
         return out;
     }
@@ -1724,6 +1725,52 @@ final class PptxReader {
         int sub = (int) ctn.num("presetSubtype", 0);
         String dir = sub == 8 ? Transition.FROM_LEFT : sub == 2 ? Transition.FROM_RIGHT
                 : sub == 1 ? Transition.FROM_TOP : Transition.FROM_BOTTOM;
-        return new Build(elementId, kind, effect, trigger, duration, delay, dir);
+        String delivery = Build.ALL_AT_ONCE;
+        PptxNode it = ctn.path("iterate");
+        if (it != null) {
+            String type = it.attr("type");
+            if ("wd".equals(type)) {
+                delivery = Build.BY_WORD;
+            } else if ("lt".equals(type)) {
+                // a letter build of the appear effect is what a typewriter is written as
+                delivery = preset == 1 ? Build.TYPEWRITER : Build.BY_LETTER;
+            }
+        }
+        return new Build(elementId, kind, effect, trigger, duration, delay, dir, 0, 0, 0,
+                delivery);
+    }
+
+    // PowerPoint builds a text box by paragraph through p:bldP build="p", with one effect per
+    // paragraph aimed at a p:txEl range; those collapse into the first, delivered by paragraph
+    private static List<Build> byParagraph(PptxNode timing, Context c, List<Build> in) {
+        PptxNode list = timing.find("bldLst");
+        List<String> paras = new ArrayList<String>();
+        for (int i = 0; list != null && i < list.children.size(); i++) {
+            PptxNode bp = list.children.get(i);
+            String id = c.spids.get(bp.attr("spid"));
+            if ("bldP".equals(bp.name) && "p".equals(bp.attr("build")) && id != null) {
+                paras.add(id);
+            }
+        }
+        if (paras.isEmpty()) {
+            return in;
+        }
+        List<Build> out = new ArrayList<Build>();
+        for (Build b : in) {
+            if (!paras.contains(b.elementId) || Build.EMPHASIS.equals(b.kind)) {
+                out.add(b);
+                continue;
+            }
+            Build last = out.isEmpty() ? null : out.get(out.size() - 1);
+            if (last != null && last.elementId.equals(b.elementId) && last.kind.equals(b.kind)
+                    && Build.BY_PARAGRAPH.equals(last.delivery)
+                    && !Build.ON_CLICK.equals(b.trigger)) {
+                // a later paragraph: its time adds to the one build
+                out.set(out.size() - 1, last.withDuration(last.duration + b.delay + b.duration));
+                continue;
+            }
+            out.add(b.withDelivery(Build.BY_PARAGRAPH));
+        }
+        return out;
     }
 }

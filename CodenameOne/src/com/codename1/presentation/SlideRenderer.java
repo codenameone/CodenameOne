@@ -81,6 +81,13 @@ public class SlideRenderer {
 
         /// True when the element is not painted at all.
         public boolean hidden;
+
+        /// The fraction of the element's text units shown, 0 to 1, for a build that delivers
+        /// text a unit at a time. 1 shows all of it.
+        public float textReveal = 1;
+
+        /// What a text unit is while `textReveal` is below 1: a `Build` delivery constant.
+        public String textDelivery = Build.ALL_AT_ONCE;
     }
 
     private final ScreenMeasurer measurer = new ScreenMeasurer();
@@ -335,7 +342,7 @@ public class SlideRenderer {
                 st == null ? 1 : st.scale, (st == null ? 1 : st.alpha) * e.getOpacity(), clip);
         try {
             if (e instanceof ShapeElement) {
-                shape(p, (ShapeElement) e, cache);
+                shape(p, (ShapeElement) e, cache, st);
             } else if (e instanceof PictureElement) {
                 PictureElement pe = (PictureElement) e;
                 p.picture(pe.picture, e.x, e.y, e.width, e.height, pe.cropLeft, pe.cropTop,
@@ -433,7 +440,8 @@ public class SlideRenderer {
         }
     }
 
-    private static void shape(SlidePainter p, ShapeElement s, Map<Object, Object> cache) {
+    private static void shape(SlidePainter p, ShapeElement s, Map<Object, Object> cache,
+            ElementState st) {
         GeneralPath path = outline(s);
         CustomGeometry custom = s.getCustomGeometry();
         // a freeform path may be filled but not stroked, or the other way round
@@ -461,10 +469,93 @@ public class SlideRenderer {
         if (s.text != null && !s.text.blocks.isEmpty() && s.width > 1 && s.height > 1) {
             TextBoxLayout tl = textLayout(s, p.measurer(), cache);
             if (tl.layout.getPageCount() > 0) {
-                p.text(tl.layout.getPage(0).getItems(), tl.layout.getMeasurer(), s.x + tl.offsetX,
+                List<LayoutItem> items = tl.layout.getPage(0).getItems();
+                if (st != null && st.textReveal < 1) {
+                    items = revealed(items, st.textDelivery, st.textReveal);
+                }
+                p.text(items, tl.layout.getMeasurer(), s.x + tl.offsetX,
                         s.y + tl.offsetY, tl.shrink);
             }
         }
+    }
+
+    /// The part of laid out text a build delivering it a unit at a time has shown: whole
+    /// paragraphs, words or letters in reading order, `fraction` of them rounded down.
+    ///
+    /// #### Parameters
+    ///
+    /// - `items`: the laid out text
+    ///
+    /// - `delivery`: a `Build` delivery constant
+    ///
+    /// - `fraction`: how much has arrived, 0 to 1
+    ///
+    /// #### Returns
+    ///
+    /// the items to paint
+    static List<LayoutItem> revealed(List<LayoutItem> items, String delivery, float fraction) {
+        // the end of every unit, counted in characters over the text items in order
+        int[] ends = new int[16];
+        int units = 0;
+        int index = 0;
+        String para = null;
+        boolean inWord = false;
+        boolean byPara = Build.BY_PARAGRAPH.equals(delivery);
+        boolean byWord = Build.BY_WORD.equals(delivery);
+        for (int i = 0; i < items.size(); i++) {
+            LayoutItem it = items.get(i);
+            if (it.kind != LayoutItem.TEXT || it.text == null) {
+                continue;
+            }
+            if (byPara && para != null && !para.equals(it.paragraphId) && index > 0) {
+                ends = add(ends, units++, index);
+            }
+            para = it.paragraphId;
+            for (int k = 0; k < it.text.length(); k++) {
+                char c = it.text.charAt(k);
+                boolean space = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 0xa0;
+                if (byWord && inWord && space) {
+                    ends = add(ends, units++, index);
+                }
+                inWord = !space;
+                index++;
+                if (!byPara && !byWord && !space) {
+                    ends = add(ends, units++, index);
+                }
+            }
+        }
+        if ((byPara || byWord) && index > 0 && (units == 0 || ends[units - 1] < index)) {
+            ends = add(ends, units++, index);
+        }
+        int shown = (int) Math.floor(Math.max(0, fraction) * units + 0.0001f);
+        if (shown >= units) {
+            return items;
+        }
+        int cut = shown == 0 ? 0 : ends[shown - 1];
+        List<LayoutItem> out = new ArrayList<LayoutItem>();
+        int at = 0;
+        for (int i = 0; i < items.size(); i++) {
+            LayoutItem it = items.get(i);
+            if (it.kind != LayoutItem.TEXT || it.text == null) {
+                continue;
+            }
+            if (at >= cut) {
+                break;
+            }
+            out.add(it.prefix(cut - at));
+            at += it.text.length();
+        }
+        return out;
+    }
+
+    private static int[] add(int[] a, int i, int v) {
+        int[] r = a;
+        if (i >= r.length) {
+            r = new int[r.length * 2];
+            System.arraycopy(a, 0, r, 0, a.length);
+        }
+        r[i] = v;
+        return r;
     }
 
     /// The text of a shape laid out, cached by frame and size.

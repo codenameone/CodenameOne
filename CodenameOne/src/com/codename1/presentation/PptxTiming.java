@@ -88,11 +88,24 @@ final class PptxTiming {
             x.raw("<p:bldLst>");
             for (String id : listed) {
                 x.raw("<p:bldP").attr("spid", ids.get(id).toString())
-                        .attr("grpId", "0").attr("animBg", "1").raw("/>");
+                        .attr("grpId", "0");
+                if (byParagraph(usable, id)) {
+                    x.attr("build", "p");
+                }
+                x.attr("animBg", "1").raw("/>");
             }
             x.raw("</p:bldLst>");
         }
         x.raw("</p:timing>");
+    }
+
+    private static boolean byParagraph(List<Build> builds, String id) {
+        for (Build b : builds) {
+            if (id.equals(b.elementId) && Build.BY_PARAGRAPH.equals(b.delivery)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // the narration's start commands and sound nodes, children of the timing root
@@ -188,6 +201,9 @@ final class PptxTiming {
         if (Build.EMPHASIS.equals(b.kind)) {
             return emphasisPreset(effect);
         }
+        if (Build.TYPEWRITER.equals(b.delivery)) {
+            return 1;
+        }
         if (Build.DISSOLVE.equals(effect)) {
             return 9;
         }
@@ -237,8 +253,15 @@ final class PptxTiming {
         x.raw("<p:par><p:cTn").attr("id", nextId++).attr("presetID", preset(b))
                 .attr("presetClass", cls).attr("presetSubtype", subtype(b))
                 .attr("fill", "hold").attr("grpId", "0").attr("nodeType", node)
-                .raw("><p:stCondLst><p:cond").attr("delay", delay).raw("/></p:stCondLst>"
-                        + "<p:childTnLst>");
+                .raw("><p:stCondLst><p:cond").attr("delay", delay).raw("/></p:stCondLst>");
+        if (Build.BY_WORD.equals(b.delivery) || Build.BY_LETTER.equals(b.delivery)
+                || Build.TYPEWRITER.equals(b.delivery)) {
+            // PowerPoint spreads 10% of the effect's time between units; a typewriter is a
+            // letter build of the appear effect, which is how it reads back
+            x.raw("<p:iterate").attr("type", Build.BY_WORD.equals(b.delivery) ? "wd" : "lt")
+                    .raw("><p:tmPct val=\"10000\"/></p:iterate>");
+        }
+        x.raw("<p:childTnLst>");
         if (action) {
             action(b, spid, dur);
             x.raw("</p:childTnLst></p:cTn></p:par>");

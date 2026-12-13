@@ -162,7 +162,7 @@ public final class SlideAnimation {
                 }
                 t = b.duration <= 0 ? 1 : Math.min(1, into / (float) b.duration);
             }
-            apply(m.get(b.elementId), b, ease(t));
+            apply(m.get(b.elementId), b, ease(t), t);
         }
         return m;
     }
@@ -173,7 +173,7 @@ public final class SlideAnimation {
         return c * c * (3 - 2 * c);
     }
 
-    private static void apply(SlideRenderer.ElementState s, Build b, float t) {
+    private static void apply(SlideRenderer.ElementState s, Build b, float t, float raw) {
         if (Build.EMPHASIS.equals(b.kind)) {
             // an action builds on what earlier ones left: a move, a turn, a scale and an
             // opacity stay where they ended
@@ -182,6 +182,21 @@ public final class SlideAnimation {
         }
         boolean exit = Build.EXIT.equals(b.kind);
         float shown = exit ? 1 - t : t;
+        s.textReveal = 1;
+        s.textDelivery = b.delivery;
+        if (b.isTextDelivery()) {
+            // the shape stands in place while its text arrives (or leaves, last unit first);
+            // a typewriter keeps an even pace where the other deliveries ease
+            float pace = Build.TYPEWRITER.equals(b.delivery) ? raw : t;
+            s.hidden = exit && pace >= 1;
+            s.alpha = 1;
+            s.dx = 0;
+            s.dy = 0;
+            s.scale = 1;
+            s.reveal = 1;
+            s.textReveal = exit ? 1 - pace : pace;
+            return;
+        }
         s.hidden = false;
         s.alpha = 1;
         s.dx = 0;

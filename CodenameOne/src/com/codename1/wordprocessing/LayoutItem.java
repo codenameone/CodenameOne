@@ -150,6 +150,26 @@ public final class LayoutItem {
         return new LayoutItem(LINE, x, y, w, h, 0, null, null, null, 0, null, null, color, null);
     }
 
+    /// The first characters of a text item, as a build that delivers text a letter or a word
+    /// at a time shows it partway. Its width shrinks in proportion.
+    ///
+    /// #### Parameters
+    ///
+    /// - `count`: how many characters to keep
+    ///
+    /// #### Returns
+    ///
+    /// the shortened item, or this one when it is not text or already that short
+    public LayoutItem prefix(int count) {
+        if (kind != TEXT || text == null || count >= text.length()) {
+            return this;
+        }
+        int n = Math.max(0, count);
+        float w = text.length() == 0 ? 0 : width * n / text.length();
+        return new LayoutItem(kind, x, y, w, height, baseline, text.substring(0, n), style,
+                paragraphId, start, picture, component, color, field, turn);
+    }
+
     LayoutItem moved(float dx, float dy) {
         return new LayoutItem(kind, x + dx, y + dy, width, height, baseline + dy, text, style,
                 paragraphId, start, picture, component, color, field, turn);
