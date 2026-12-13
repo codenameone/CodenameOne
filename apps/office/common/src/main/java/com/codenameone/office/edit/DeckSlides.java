@@ -23,6 +23,7 @@
 package com.codenameone.office.edit;
 
 import com.codename1.presentation.ChartElement;
+import com.codename1.presentation.ChartSpec;
 import com.codename1.presentation.PresentationModel;
 import com.codename1.presentation.ShapeElement;
 import com.codename1.presentation.Slide;
@@ -76,6 +77,130 @@ final class DeckSlides {
         set.add(new OfficeCommand("insert.chart", "Insert", "Illustrations", "Chart", FontImage.MATERIAL_INSERT_CHART,
                 a -> pick(a, "Chart", CHART_LABELS, this::chart)).arg("a chart kind such as Column or Pie",
                 this::chart).keywords("graph plot"));
+        addChartOptions(set);
+    }
+
+    // the selected chart's options under the ids every editor uses: chart.type,
+    // chart.grouping, chart.trendline, chart.dataLabels, chart.title, chart.legend and
+    // chart.secondaryAxis. Each goes through ChartSpec, the model Sheets and Docs edit too
+    private void addChartOptions(CommandSet set) {
+        OfficeCommand.Check chosen = () -> selectedChart() != null;
+        String none = "Select a chart first";
+        set.add(new OfficeCommand("chart.type", "Insert", "Chart", "Change chart type",
+                FontImage.MATERIAL_INSERT_CHART,
+                a -> pick(a, "Chart type", TYPE_LABELS, this::chartType)).hide().enabledWhen(chosen, none)
+                .arg("a type: " + join(TYPE_LABELS), this::chartType));
+        set.add(new OfficeCommand("chart.grouping", "Insert", "Chart", "Grouping",
+                FontImage.MATERIAL_STACKED_BAR_CHART,
+                a -> pick(a, "Grouping", DocGraphics.GROUPINGS, this::grouping)).hide().enabledWhen(chosen, none)
+                .arg("one of: " + join(DocGraphics.GROUPINGS), this::grouping));
+        set.add(new OfficeCommand("chart.trendline", "Insert", "Chart", "Trendline", FontImage.MATERIAL_TRENDING_UP,
+                a -> pick(a, "Trendline", DocGraphics.TRENDS, this::trendline)).hide().enabledWhen(chosen, none)
+                .arg("one of: " + join(DocGraphics.TRENDS), this::trendline));
+        set.add(new OfficeCommand("chart.dataLabels", "Insert", "Chart", "Data labels", FontImage.MATERIAL_LABEL,
+                a -> say(onOff(null, 0))).hide().enabledWhen(chosen, none).arg("on or off", v -> onOff(v, 0)));
+        set.add(new OfficeCommand("chart.legend", "Insert", "Chart", "Legend", FontImage.MATERIAL_LIST,
+                a -> say(onOff(null, 1))).hide().enabledWhen(chosen, none).arg("on or off", v -> onOff(v, 1)));
+        set.add(new OfficeCommand("chart.secondaryAxis", "Insert", "Chart", "Secondary axis",
+                FontImage.MATERIAL_SHOW_CHART, a -> say(onOff(null, 2))).hide().enabledWhen(chosen, none)
+                .arg("on or off", v -> onOff(v, 2)));
+        set.add(new OfficeCommand("chart.title", "Insert", "Chart", "Chart title", FontImage.MATERIAL_TITLE, a -> {
+            ChartElement c = selectedChart();
+            String t = c == null ? null : Ask.value("Chart title", "Title", c.title == null ? "" : c.title);
+            if (t != null) {
+                say(chartTitle(t));
+            }
+        }).hide().enabledWhen(chosen, none).arg("the title", this::chartTitle));
+    }
+
+    static final String[] TYPE_LABELS = {"Column", "Bar", "Line", "Area", "Pie", "Doughnut", "Combo"};
+    private static final String[] TYPE_KINDS = {ChartElement.COLUMN, ChartElement.BAR, ChartElement.LINE,
+        ChartElement.AREA, ChartElement.PIE, ChartElement.DOUGHNUT, ChartSpec.COMBO};
+
+    private interface SpecChange {
+        void apply(ChartSpec s);
+    }
+
+    private ChartElement selectedChart() {
+        String id = view.getSelection();
+        SlideElement e = id == null ? null : current().find(id);
+        return e instanceof ChartElement ? (ChartElement) e : null;
+    }
+
+    private String changeChart(SpecChange change) {
+        ChartElement c = selectedChart();
+        if (c == null) {
+            return "Select a chart first";
+        }
+        ChartSpec spec = ChartSpec.of(c);
+        change.apply(spec);
+        model.replaceElement(view.getSlideIndex(), spec.toElement(c.id, c.x, c.y, c.width, c.height));
+        return null;
+    }
+
+    private static String join(String[] values) {
+        StringBuilder b = new StringBuilder();
+        for (String v : values) {
+            if (b.length() > 0) {
+                b.append(", ");
+            }
+            b.append(v);
+        }
+        return b.toString();
+    }
+
+    private static void say(String problem) {
+        if (problem != null) {
+            Ask.tell("Chart", problem);
+        }
+    }
+
+    private String chartType(String v) {
+        int i = index(TYPE_LABELS, v);
+        return i < 0 ? "There is no such chart type" : changeChart(s -> s.setKind(TYPE_KINDS[i]));
+    }
+
+    private String grouping(String v) {
+        int i = index(DocGraphics.GROUPINGS, v);
+        return i < 0 ? "There is no such grouping" : changeChart(s -> s.setGrouping(i));
+    }
+
+    private String trendline(String v) {
+        int i = index(DocGraphics.TRENDS, v);
+        return i < 0 ? "There is no such trendline" : changeChart(s -> s.setTrendline(i, 2));
+    }
+
+    private String chartTitle(String v) {
+        return changeChart(s -> s.setTitle(v));
+    }
+
+    // which: 0 data labels, 1 legend, 2 secondary axis; a null value toggles
+    private String onOff(String v, int which) {
+        ChartElement c = selectedChart();
+        if (c == null) {
+            return "Select a chart first";
+        }
+        ChartSpec now = ChartSpec.of(c);
+        boolean cur = which == 0 ? now.isDataLabels() : which == 1 ? now.isLegend() : now.isSecondaryAxis();
+        boolean on;
+        if (v == null) {
+            on = !cur;
+        } else if ("on".equalsIgnoreCase(v.trim()) || "yes".equalsIgnoreCase(v.trim())) {
+            on = true;
+        } else if ("off".equalsIgnoreCase(v.trim()) || "no".equalsIgnoreCase(v.trim())) {
+            on = false;
+        } else {
+            return "Say on or off";
+        }
+        return changeChart(s -> {
+            if (which == 0) {
+                s.setDataLabels(on);
+            } else if (which == 1) {
+                s.setLegend(on);
+            } else {
+                s.setSecondaryAxis(on);
+            }
+        });
     }
 
     private interface Choice {

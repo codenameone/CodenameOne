@@ -1104,4 +1104,70 @@ public abstract class InspectorPane extends Container {
     public String getPrefix() {
         return prefix;
     }
+
+    /// The chart an inspector's chart section shows, as the options every editor shares.
+    public interface ChartState {
+        /// The selected chart.
+        ///
+        /// #### Returns
+        ///
+        /// its options, or null when no chart is selected
+        com.codename1.presentation.ChartSpec get();
+    }
+
+    /// The groupings the chart section and every editor's `chart.grouping` name.
+    public static final String[] CHART_GROUPINGS = {"Side by side", "Stacked", "Stacked to 100%"};
+    /// The trendlines the chart section and every editor's `chart.trendline` name.
+    public static final String[] CHART_TRENDS = {"None", "Linear", "Exponential", "Moving average"};
+
+    /// The chart section Sheets, Slides and Docs share: type, grouping, trendline, data
+    /// labels, legend, the secondary axis of a combo chart and the title. Each row runs the
+    /// editor's own `chart.*` command, so a change made here is one an undo, a macro or
+    /// voice makes alike.
+    ///
+    /// #### Parameters
+    ///
+    /// - `types`: the chart types the editor's `chart.type` takes, by label
+    ///
+    /// - `state`: the selected chart
+    protected void chartSection(final String[] types, final ChartState state) {
+        section("Chart");
+        choice("chart.type", "Type", types, () -> {
+            com.codename1.presentation.ChartSpec c = state.get();
+            if (c == null) {
+                return -1;
+            }
+            for (int i = 0; i < types.length; i++) {
+                if (types[i].equalsIgnoreCase(c.getKind())) {
+                    return i;
+                }
+            }
+            return -1;
+        }, i -> run("chart.type", types[i]));
+        choice("chart.grouping", "Grouping", CHART_GROUPINGS, () -> {
+            com.codename1.presentation.ChartSpec c = state.get();
+            return c == null ? -1 : c.getGrouping();
+        }, i -> run("chart.grouping", CHART_GROUPINGS[i]));
+        choice("chart.trendline", "Trendline", CHART_TRENDS, () -> {
+            com.codename1.presentation.ChartSpec c = state.get();
+            return c == null ? -1 : c.getTrendline();
+        }, i -> run("chart.trendline", CHART_TRENDS[i]));
+        check("chart.dataLabels", "Data labels", () -> {
+            com.codename1.presentation.ChartSpec c = state.get();
+            return c != null && c.isDataLabels();
+        }, () -> flip("chart.dataLabels", state.get() != null && state.get().isDataLabels()));
+        check("chart.legend", "Legend", () -> {
+            com.codename1.presentation.ChartSpec c = state.get();
+            return c != null && c.isLegend();
+        }, () -> flip("chart.legend", state.get() != null && state.get().isLegend()));
+        check("chart.secondaryAxis", "Secondary axis", () -> {
+            com.codename1.presentation.ChartSpec c = state.get();
+            return c != null && c.isSecondaryAxis();
+        }, () -> flip("chart.secondaryAxis", state.get() != null && state.get().isSecondaryAxis()));
+        rows().add(wide("chart.title", "Title...", () -> run("chart.title", null)));
+    }
+
+    private void flip(String id, boolean on) {
+        run(id, on ? "off" : "on");
+    }
 }

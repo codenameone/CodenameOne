@@ -65,6 +65,8 @@ public final class DrawingGraphic {
     /// The chart flags' trendline field: `ChartSpec`'s `TREND_*` constant shifted by
     /// `TREND_SHIFT`, its moving average period by `PERIOD_SHIFT`.
     public static final int TREND_SHIFT = 4;
+    /// Chart flag: a combo chart's line series sit on a secondary value axis.
+    public static final int SECONDARY = 64;
     /// The shift of the trendline's moving average period in the chart flags.
     public static final int PERIOD_SHIFT = 8;
     /// The pen ink tool.
@@ -104,8 +106,8 @@ public final class DrawingGraphic {
         this.kind = SMART_ART.equals(kind) || CHART.equals(kind) || GROUP.equals(kind) ? kind : INK;
         this.style = style == null ? "" : style;
         this.color = Math.max(0, Math.min(COLOR_SETS.length - 1, color));
-        this.flags = flags & (LEGEND | LABELS | STACKED | PERCENT_STACKED | 3 << TREND_SHIFT
-                | 0xff << PERIOD_SHIFT);
+        this.flags = flags & (LEGEND | LABELS | STACKED | PERCENT_STACKED | SECONDARY
+                | 3 << TREND_SHIFT                | 0xff << PERIOD_SHIFT);
         this.title = title == null ? "" : title;
         this.body = body == null ? "" : body;
     }
@@ -961,7 +963,42 @@ public final class DrawingGraphic {
         return new ChartSpec(style).setData(labels, names, v).setTitle(title)
                 .setLegend((flags & LEGEND) != 0).setDataLabels((flags & LABELS) != 0)
                 .setGrouping(grouping)
-                .setTrendline((flags >> TREND_SHIFT) & 3, (flags >> PERIOD_SHIFT) & 0xff);
+                .setTrendline((flags >> TREND_SHIFT) & 3, (flags >> PERIOD_SHIFT) & 0xff)
+                .setSecondaryAxis((flags & SECONDARY) != 0);
+    }
+
+    /// A chart graphic carrying a spec's kind, title, data and options: the inverse of
+    /// `toChartSpec`, which is how a chart part read from a Word document becomes editable.
+    ///
+    /// #### Parameters
+    ///
+    /// - `spec`: the chart
+    ///
+    /// #### Returns
+    ///
+    /// the graphic
+    public static DrawingGraphic fromChartSpec(ChartSpec spec) {
+        StringBuilder b = new StringBuilder();
+        String[] names = spec.getSeriesNames();
+        String[] cats = spec.getCategories();
+        double[][] v = spec.getValues();
+        int n = names == null ? 0 : names.length;
+        for (int s = 0; s < n; s++) {
+            b.append('\t').append(names[s] == null ? "" : names[s]);
+        }
+        int count = cats == null ? 0 : cats.length;
+        for (int c = 0; c < count; c++) {
+            b.append('\n').append(cats[c] == null ? "" : cats[c]);
+            for (int s = 0; s < n; s++) {
+                b.append('\t');
+                if (v != null && s < v.length && v[s] != null && c < v[s].length) {
+                    double d = v[s][c];
+                    b.append(d == Math.floor(d) && Math.abs(d) < 1e15 ? String.valueOf((long) d)
+                            : String.valueOf(d));
+                }
+            }
+        }
+        return chart(spec.getKind(), spec.getTitle(), b.toString(), flagsOf(spec));
     }
 
     /// The chart flags that carry a spec's options.
@@ -979,6 +1016,9 @@ public final class DrawingGraphic {
                 : spec.getGrouping() == ChartSpec.PERCENT_STACKED ? PERCENT_STACKED : 0;
         f |= (spec.getTrendline() & 3) << TREND_SHIFT;
         f |= Math.min(0xff, spec.getTrendPeriod()) << PERIOD_SHIFT;
+        if (spec.isSecondaryAxis()) {
+            f |= SECONDARY;
+        }
         return f;
     }
 

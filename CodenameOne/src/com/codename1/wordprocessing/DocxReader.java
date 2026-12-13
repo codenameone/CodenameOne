@@ -22,6 +22,8 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.presentation.ChartSpec;
+import com.codename1.presentation.ChartXml;
 import com.codename1.impl.office.ZipParts;
 import com.codename1.impl.xml.XmlScanner;
 import com.codename1.util.StringUtil;
@@ -5079,6 +5081,7 @@ final class DocxReader {
         String alt = null;
         String embed = null;
         String[] diagram = null;
+        String chartId = null;
         String wrap = null;
         String align = Picture.LEFT;
         float offsetY = 0;
@@ -5201,6 +5204,9 @@ final class DocxReader {
                     // a linked picture: the relationship is external
                     embed = x.attr("link");
                 }
+            } else if ("chart".equals(x.name) && chartId == null && x.attr("id") != null
+                    && "c:chart".equals(x.qname)) {
+                chartId = x.attr("id");
             } else if ("relIds".equals(x.name) && diagram == null) {
                 diagram = new String[] {x.attr("dm"), x.attr("lo"), x.attr("qs"), x.attr("cs")};
             }
@@ -5214,7 +5220,9 @@ final class DocxReader {
                 return art;
             }
         }
-        Picture pic = shape.found && w > 0 && h > 0
+        Picture read = chartId != null && diagram == null && !shape.found && w > 0 && h > 0
+                ? chart(chartId, w, h, alt) : null;
+        Picture pic = read != null ? read : shape.found && w > 0 && h > 0
                 ? Picture.shape(ids.next('i'), shape.shape(), w, h).withWrap(Picture.INLINE,
                         Picture.LEFT, 0, 0).withDescription(alt)
                 : picture(embed, w, h, alt);
@@ -5252,6 +5260,19 @@ final class DocxReader {
             }
         }
         return raw.indexOf("xmlns") < 0 ? raw : null;
+    }
+
+    // a chart part (c:chartSpace), read by the reader every editor shares into an editable
+    // chart graphic
+    private Picture chart(String id, float w, float h, String alt) throws IOException {
+        String[] rel = rels.get(id);
+        byte[] part = rel == null || rel[2].length() > 0 ? null : this.parts.get(rel[1]);
+        ChartSpec spec = part == null ? null : ChartXml.readSpec(part);
+        if (spec == null) {
+            return null;
+        }
+        return Picture.shape(ids.next('i'), DrawingShape.of(DrawingGraphic.fromChartSpec(spec)), w, h)
+                .withWrap(Picture.INLINE, Picture.LEFT, 0, 0).withDescription(alt);
     }
 
     // SmartArt: the data model and its companions by relationship id, the drawing part by the

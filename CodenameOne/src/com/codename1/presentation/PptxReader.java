@@ -127,6 +127,11 @@ final class PptxReader {
         this.parts = parts;
     }
 
+    // a reader over no package, for a chart part read on its own (a Word document's chart)
+    static PptxReader detached() {
+        return new PptxReader(new HashMap<String, byte[]>());
+    }
+
     static Presentation read(InputStream in) throws IOException {
         return new PptxReader(ZipParts.read(in, KIND)).run();
     }

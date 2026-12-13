@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.presentation.ChartSpec;
 import com.codename1.spreadsheet.CellStyle;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.SheetChart;
@@ -61,8 +62,6 @@ final class SheetInspector extends InspectorPane {
     // SheetFormat's fonts and sizes, the first the workbook's own
     private static final String[] FONTS = {"Default", "Arial", "Calibri", "Cambria", "Courier New", "Georgia",
         "Helvetica", "Roboto", "Times New Roman", "Verdana"};
-    private static final String[] CHART_IDS = {"chart.column", "chart.bar", "chart.line", "chart.pie",
-        "chart.scatter", "chart.area", "chart.bubble", "chart.radar", "chart.histogram", "chart.combo"};
     private static final int[] ALIGNS = {CellStyle.ALIGN_LEFT, CellStyle.ALIGN_CENTER, CellStyle.ALIGN_RIGHT};
     private static final String[] ALIGN_IDS = {"cell.alignLeft", "cell.alignCenter", "cell.alignRight"};
     private static final int[] VALIGNS = {CellStyle.VALIGN_TOP, CellStyle.VALIGN_MIDDLE, CellStyle.VALIGN_BOTTOM};
@@ -332,11 +331,13 @@ final class SheetInspector extends InspectorPane {
     }
 
     private void buildChart() {
-        section("Chart");
-        choice("chart.type", "Type", SheetCharts.TYPES, () -> {
+        chartSection(SheetCharts.TYPES, () -> {
             SheetChart c = chart();
-            return c == null ? -1 : c.getType();
-        }, i -> run(CHART_IDS[i], null));
+            return c == null ? null : new ChartSpec(SheetCharts.TYPES[Math.max(0, Math.min(SheetCharts.TYPES.length - 1,
+                    c.getType()))]).setGrouping(c.getGrouping()).setTrendline(c.getTrendline(), c.getTrendPeriod())
+                    .setDataLabels(c.isDataLabels()).setLegend(c.isLegend()).setTitle(c.getTitle())
+                    .setSecondaryAxis(c.isSecondaryAxis());
+        });
         rows().add(wide("chart.editData", "Edit Chart...", () -> run("chart.edit", null)));
     }
 

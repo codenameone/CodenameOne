@@ -117,6 +117,9 @@ public final class SheetCharts {
         set.add(new OfficeCommand("chart.dataLabels", "Insert", "Chart", "Data labels", FontImage.MATERIAL_LABEL,
                 a -> change(c -> c.withDataLabels(!c.isDataLabels()))).hide().enabledWhen(chosen, none)
                 .arg("on or off", v -> onOff(v, true)));
+        set.add(new OfficeCommand("chart.secondaryAxis", "Insert", "Chart", "Secondary axis",
+                FontImage.MATERIAL_SHOW_CHART, a -> secondary(null)).hide().enabledWhen(chosen, none)
+                .arg("on or off", this::secondary));
         set.add(new OfficeCommand("chart.legend", "Insert", "Chart", "Legend", FontImage.MATERIAL_LIST,
                 a -> change(c -> c.withLegend(!c.isLegend()))).hide().enabledWhen(chosen, none)
                 .arg("on or off", v -> onOff(v, false)));
@@ -151,6 +154,17 @@ public final class SheetCharts {
         }
         replace(grid.getSelectedChart(), f.apply(c));
         return null;
+    }
+
+    private String secondary(String v) {
+        if (v == null) {
+            return change(c -> c.withSecondaryAxis(!c.isSecondaryAxis()));
+        }
+        boolean on = "on".equalsIgnoreCase(v) || "yes".equalsIgnoreCase(v) || "true".equalsIgnoreCase(v);
+        if (!on && !"off".equalsIgnoreCase(v) && !"no".equalsIgnoreCase(v) && !"false".equalsIgnoreCase(v)) {
+            return "Say on or off";
+        }
+        return change(c -> c.withSecondaryAxis(on));
     }
 
     private String onOff(String v, boolean labels) {

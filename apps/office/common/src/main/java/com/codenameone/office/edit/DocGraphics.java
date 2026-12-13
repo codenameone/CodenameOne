@@ -45,6 +45,7 @@ import com.codename1.wordprocessing.TextPosition;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
+import com.codenameone.office.ui.InspectorPane;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -63,8 +64,10 @@ final class DocGraphics {
     private static final String[] LAYOUTS = {"list", "process", "cycle", "hierarchy", "pyramid"};
     private static final String[] LAYOUT_LABELS = {"List", "Process", "Cycle", "Hierarchy", "Pyramid"};
     private static final String[] COLOR_LABELS = {"Blue", "Colorful", "Green", "Orange", "Gray"};
-    private static final String[] TYPES = {"column", "bar", "line", "pie"};
-    private static final String[] TYPE_LABELS = {"Column", "Bar", "Line", "Pie"};
+    private static final String[] TYPES = {"column", "bar", "line", "pie", "area", "doughnut", "scatter",
+        "radar", "combo"};
+    static final String[] TYPE_LABELS = {"Column", "Bar", "Line", "Pie", "Area", "Doughnut", "Scatter",
+        "Radar", "Combo"};
     private static final String DEFAULT_OUTLINE = "Step one\nStep two\nStep three";
     private static final String DEFAULT_DATA = "\tSeries 1\tSeries 2\nA\t4\t2\nB\t3\t5\nC\t5\t3";
     private final DocumentView view;
@@ -464,6 +467,35 @@ final class DocGraphics {
         set.add(cmd("chart.dataLabels", CHART, "Chart Layouts", "Data labels", FontImage.MATERIAL_LABEL, k,
                 NO_CHART, a -> say("Data labels", flag(DrawingGraphic.LABELS, null))).arg("on or off",
                         v -> flag(DrawingGraphic.LABELS, v)));
+        set.add(cmd("chart.grouping", CHART, "Chart Layouts", "Grouping", FontImage.MATERIAL_STACKED_BAR_CHART, k,
+                NO_CHART, a -> choose(a, "Grouping", GROUPINGS, this::grouping))
+                .arg("one of: " + join(GROUPINGS), this::grouping));
+        set.add(cmd("chart.trendline", CHART, "Chart Layouts", "Trendline", FontImage.MATERIAL_TRENDING_UP, k,
+                NO_CHART, a -> choose(a, "Trendline", TRENDS, this::trendline))
+                .arg("one of: " + join(TRENDS), this::trendline));
+        set.add(cmd("chart.secondaryAxis", CHART, "Chart Layouts", "Secondary axis", FontImage.MATERIAL_SHOW_CHART,
+                k, NO_CHART, a -> say("Secondary axis", flag(DrawingGraphic.SECONDARY, null)))
+                .arg("on or off", v -> flag(DrawingGraphic.SECONDARY, v)));
+    }
+
+    /// The groupings `chart.grouping` takes, in `ChartSpec` order.
+    static final String[] GROUPINGS = InspectorPane.CHART_GROUPINGS;
+    /// The trendlines `chart.trendline` takes, in `ChartSpec` order.
+    static final String[] TRENDS = InspectorPane.CHART_TRENDS;
+
+    private String grouping(String v) {
+        int i = index(GROUPINGS, GROUPINGS, v);
+        return i < 0 ? "There is no such grouping" : editGraphic(DocGraphics::chart, NO_CHART,
+                g -> g.withFlag(DrawingGraphic.STACKED, i == 1).withFlag(DrawingGraphic.PERCENT_STACKED, i == 2));
+    }
+
+    private String trendline(String v) {
+        int i = index(TRENDS, TRENDS, v);
+        return i < 0 ? "There is no such trendline" : editGraphic(DocGraphics::chart, NO_CHART,
+                g -> g.withFlag(1 << DrawingGraphic.TREND_SHIFT, (i & 1) != 0)
+                        .withFlag(2 << DrawingGraphic.TREND_SHIFT, (i & 2) != 0)
+                        .withFlag(0xff << DrawingGraphic.PERIOD_SHIFT, false)
+                        .withFlag((i == 3 ? 2 : 0) << DrawingGraphic.PERIOD_SHIFT, true));
     }
 
     private String chartType(String v) {

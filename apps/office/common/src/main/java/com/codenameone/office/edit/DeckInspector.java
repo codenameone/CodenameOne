@@ -23,6 +23,8 @@
 package com.codenameone.office.edit;
 
 import com.codename1.presentation.Build;
+import com.codename1.presentation.ChartElement;
+import com.codename1.presentation.ChartSpec;
 import com.codename1.presentation.Fill;
 import com.codename1.presentation.LineStyle;
 import com.codename1.presentation.PictureElement;
@@ -410,6 +412,14 @@ final class DeckInspector extends InspectorPane {
     private static final boolean[] TEXT_STYLE_BOLD = {true, false, true, false, false};
 
     private void stylePane() {
+        List<SlideElement> sel = selection();
+        if (sel.size() == 1 && sel.get(0) instanceof ChartElement) {
+            chartSection(DeckSlides.TYPE_LABELS, () -> {
+                List<SlideElement> now = selection();
+                return now.size() == 1 && now.get(0) instanceof ChartElement
+                        ? ChartSpec.of((ChartElement) now.get(0)) : null;
+            });
+        }
         boolean allShapes = shapes().size() == selection().size();
         if (allShapes && !texts().isEmpty() && texts().size() == selection().size()) {
             section("Text Style");

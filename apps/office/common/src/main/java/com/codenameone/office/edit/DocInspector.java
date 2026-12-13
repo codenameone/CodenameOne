@@ -200,6 +200,14 @@ final class DocInspector extends InspectorPane {
     // ---------------------------------------------------------------- Format > Style
 
     private void stylePane() {
+        Picture chosen = picture();
+        if (chosen != null && chosen.shape != null && chosen.shape.graphic != null && chosen.shape.graphic.isChart()) {
+            chartSection(DocGraphics.TYPE_LABELS, () -> {
+                Picture p = picture();
+                return p == null || p.shape == null || p.shape.graphic == null ? null
+                        : p.shape.graphic.toChartSpec();
+            });
+        }
         section("Paragraph Style");
         final String[] labels = new String[DocFormat.styleCount()];
         for (int i = 0; i < labels.length; i++) {

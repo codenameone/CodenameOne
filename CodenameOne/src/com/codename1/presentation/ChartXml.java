@@ -24,6 +24,8 @@ package com.codename1.presentation;
 
 import com.codename1.impl.xml.XmlScanner;
 
+import com.codename1.impl.xml.XmlOut;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -468,5 +470,82 @@ public final class ChartXml {
         public boolean isSecondary() {
             return plot != null && plot.secondary;
         }
+    }
+
+    /// A whole `c:chartSpace` part for a chart, as PowerPoint and Excel write it and the one
+    /// writer every editor shares: what a Word document's `word/charts/chartN.xml` holds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `spec`: the chart
+    ///
+    /// - `width`: the chart's width in points
+    ///
+    /// - `height`: the chart's height in points
+    ///
+    /// #### Returns
+    ///
+    /// the part, UTF-8
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the part cannot be written
+    public static byte[] write(ChartSpec spec, float width, float height) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        XmlOut x = new XmlOut(b);
+        PptxChart.write(x, spec.toElement("chart", 0, 0, width, height));
+        x.flush();
+        return b.toByteArray();
+    }
+
+    /// A chart part read back into the options and data a chart is built from: the inverse
+    /// of `write`, and what any `c:chartSpace` an office suite wrote converts to.
+    ///
+    /// #### Parameters
+    ///
+    /// - `xml`: the part
+    ///
+    /// #### Returns
+    ///
+    /// the chart, null when the part has no plot that converts
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the part cannot be read
+    public static ChartSpec readSpec(byte[] xml) throws IOException {
+        PptxNode root = PptxNode.parse(xml, new long[] {XmlScanner.MAX_DOCUMENT},
+                new ArrayList<String>());
+        if (root == null) {
+            return null;
+        }
+        ChartElement e = PptxChartReader.chart(root, "chart", null, 0, 0, 1, 1,
+                PptxReader.detached());
+        Space s = read(xml);
+        if (e == null || s == null) {
+            return null;
+        }
+        int n = e.seriesCount();
+        int cats = e.categoryCount();
+        String[] names = new String[n];
+        String[] labels = new String[cats];
+        double[][] values = new double[n][];
+        for (int i = 0; i < n; i++) {
+            names[i] = e.seriesName(i);
+            values[i] = e.values(i);
+        }
+        for (int i = 0; i < cats; i++) {
+            labels[i] = e.category(i);
+        }
+        String g = s.getGrouping();
+        int grouping = "percentStacked".equals(g) ? ChartSpec.PERCENT_STACKED
+                : "stacked".equals(g) ? ChartSpec.STACKED : ChartSpec.STANDARD;
+        String t = s.getTrendType();
+        int trend = "linear".equals(t) ? ChartSpec.TREND_LINEAR : "exp".equals(t)
+                ? ChartSpec.TREND_EXPONENTIAL : "movingAvg".equals(t) ? ChartSpec.TREND_MOVING_AVERAGE
+                : ChartSpec.TREND_NONE;
+        return new ChartSpec(s.isCombo() ? ChartSpec.COMBO : e.kind).setData(labels, names, values)
+                .setTitle(s.getTitle()).setLegend(s.isLegend()).setDataLabels(s.isValues())
+                .setGrouping(grouping).setTrendline(trend, s.getTrendPeriod())
+                .setSecondaryAxis(s.isCombo() && s.isSecondary());
     }
 }

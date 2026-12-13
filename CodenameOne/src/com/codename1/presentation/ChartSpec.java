@@ -332,4 +332,65 @@ public final class ChartSpec {
         System.arraycopy(a, 0, c, 0, a.length);
         return c;
     }
+
+    /// This chart drawn as an image by the shared renderer, at the pixel density slides and
+    /// exports use: what a document's PDF export places, so a chart prints as it shows.
+    ///
+    /// #### Parameters
+    ///
+    /// - `widthPoints`: the width in points
+    ///
+    /// - `heightPoints`: the height in points
+    ///
+    /// #### Returns
+    ///
+    /// the image
+    public com.codename1.ui.Image toImage(float widthPoints, float heightPoints) {
+        return SlideRenderer.chartImage(toElement("chart", 0, 0, widthPoints, heightPoints),
+                widthPoints, heightPoints);
+    }
+
+    /// The options and data of a chart element, so an editor can change one option and build
+    /// the element again with `toElement`. Styling `ChartSpec` has no word for (3D views, axis
+    /// scales, per-point colors) is not carried.
+    ///
+    /// #### Parameters
+    ///
+    /// - `e`: the chart
+    ///
+    /// #### Returns
+    ///
+    /// the spec
+    public static ChartSpec of(ChartElement e) {
+        ChartElement.Style st = e.getStyle();
+        boolean combo = st.seriesKinds != null;
+        int n = e.seriesCount();
+        String[] names = new String[n];
+        double[][] v = new double[n][];
+        int[] cols = new int[n];
+        boolean second = false;
+        for (int i = 0; i < n; i++) {
+            names[i] = e.seriesName(i);
+            cols[i] = e.seriesColor(i);
+            v[i] = e.values(i);
+            second |= st.secondary != null && i < st.secondary.length && st.secondary[i];
+        }
+        String[] cats = new String[e.categoryCount()];
+        for (int i = 0; i < cats.length; i++) {
+            cats[i] = e.category(i);
+        }
+        int trend = TREND_NONE;
+        int period = 0;
+        ChartTrends.Trend[] t = st.trends == null || st.trends.length == 0 ? null : st.trends[0];
+        if (t != null && t.length > 0 && t[0] != null) {
+            trend = "linear".equals(t[0].type) ? TREND_LINEAR : "exp".equals(t[0].type)
+                    ? TREND_EXPONENTIAL : "movingAvg".equals(t[0].type) ? TREND_MOVING_AVERAGE : TREND_NONE;
+            period = t[0].period;
+        }
+        return new ChartSpec(combo ? COMBO : e.kind).setData(cats, names, v).setTitle(e.title)
+                .setLegend(e.legend).setDataLabels(st.showValues)
+                .setGrouping(!e.stacked ? STANDARD : e.percent ? PERCENT_STACKED : STACKED)
+                .setTrendline(trend, period).setSecondaryAxis(combo && second)
+                .setColors(n == 0 ? null : cols);
+    }
 }

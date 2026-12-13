@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.presentation.ChartXml;
 import com.codename1.impl.office.RawXml;
 import com.codename1.ui.geom.PathIterator;
 import com.codename1.util.StringUtil;
@@ -202,6 +203,12 @@ final class DocxWriter {
         for (int i = 0; i < diagramParts.size(); i++) {
             byte[] d = diagramBytes.get(i);
             zip.putNextEntry(new ZipEntry(diagramParts.get(i)[0]));
+            zip.write(d, 0, d.length);
+            zip.closeEntry();
+        }
+        for (int i = 0; i < chartNames.size(); i++) {
+            byte[] d = chartBytes.get(i);
+            zip.putNextEntry(new ZipEntry(chartNames.get(i)));
             zip.write(d, 0, d.length);
             zip.closeEntry();
         }
@@ -635,6 +642,9 @@ final class DocxWriter {
                     ? "application/vnd.ms-office.drawingml.diagramDrawing+xml"
                     : "application/vnd.openxmlformats-officedocument.drawingml."
                     + ("diagramQuickStyle".equals(d[1]) ? "diagramStyle" : d[1]) + "+xml");
+        }
+        for (String c : chartNames) {
+            override(b, "/" + c, "application/vnd.openxmlformats-officedocument.drawingml.chart+xml");
         }
         override(b, "/docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml");
         return b.append("</Types>").toString();
@@ -3371,6 +3381,10 @@ final class DocxWriter {
             smartArt(b, p, s.graphic);
             return;
         }
+        if (s.graphic != null && s.graphic.isChart() && s.rotation == 0
+                && (s.text == null || s.text.length() == 0) && chart(b, p, s.graphic)) {
+            return;
+        }
         if (s.graphic != null) {
             // SmartArt, a chart or ink: a group whose first shape carries the editable source
             // (and is what this reader takes back), followed by the shapes the painter draws,
@@ -3461,6 +3475,33 @@ final class DocxWriter {
                 .append("\" r:lo=\"").append(ids[1]).append("\" r:qs=\"").append(ids[2]).append("\" r:cs=\"")
                 .append(ids[3]).append("\"/></a:graphicData></a:graphic>")
                 .append(p.isFloating() ? "</wp:anchor></w:drawing>" : "</wp:inline></w:drawing>");
+    }
+
+    // the chart parts to write: word/charts/chartN.xml, from the writer every editor shares
+    private final List<String> chartNames = new ArrayList<String>();
+    private final List<byte[]> chartBytes = new ArrayList<byte[]>();
+
+    // a chart as Word writes it: a c:chart naming its own chart part, which Word, LibreOffice
+    // and this reader all open as a live chart
+    private boolean chart(StringBuilder b, Picture p, DrawingGraphic g) {
+        byte[] part;
+        try {
+            part = ChartXml.write(g.toChartSpec(), p.width, p.height);
+        } catch (IOException e) {
+            // written to memory, so it does not happen; the drawn group below still saves it
+            return false;
+        }
+        int k = chartNames.size() + 1;
+        String id = "rIdChart" + k;
+        String name = "charts/chart" + k + ".xml";
+        rels.add(new String[] {id, "chart", name, ""});
+        chartNames.add("word/" + name);
+        chartBytes.add(part);
+        b.append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/")
+                .append("chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/")
+                .append("chart\" r:id=\"").append(id).append("\"/></a:graphicData></a:graphic>")
+                .append(p.isFloating() ? "</wp:anchor></w:drawing>" : "</wp:inline></w:drawing>");
+        return true;
     }
 
     private static byte[] utf8(String s) {

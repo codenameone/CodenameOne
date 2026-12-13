@@ -438,6 +438,15 @@ public final class PdfExport {
 
     private static void marks(PdfCanvas c, LayoutItem it, DrawingGraphic source,
             final PdfMeasurer fonts) {
+        if (source.isChart() && it.width > 0 && it.height > 0) {
+            // the renderer the editor draws with, so the export shows the chart the page shows
+            com.codename1.ui.Image img = source.toChartSpec().toImage(it.width, it.height);
+            c.save();
+            c.drawImage(PdfImage.create(img.getRGB(), img.getWidth(), img.getHeight()),
+                    it.x, it.y, it.width, it.height);
+            c.restore();
+            return;
+        }
         c.save().translate(it.x, it.y);
         for (DrawingGraphic.Mark m : source.marks(it.width, it.height, 1)) {
             if (m.path != null && (m.fill >= 0 || m.line >= 0)) {
