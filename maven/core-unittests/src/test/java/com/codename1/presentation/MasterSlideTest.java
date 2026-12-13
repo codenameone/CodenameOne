@@ -236,6 +236,67 @@ class MasterSlideTest extends UITestBase {
         assertEquals(22f, firstRun(back.getMaster(), ShapeElement.BODY).size, 0.01f);
     }
 
+    // the master's title restyled: its first paragraph's runs take the given size and colour
+    private static Slide restyledTitle(Slide m, final float size, final int color) {
+        List<SlideElement> els = new java.util.ArrayList<SlideElement>();
+        for (SlideElement e : m.elements) {
+            if (e instanceof ShapeElement && ShapeElement.TITLE.equals(((ShapeElement) e).placeholder)
+                    && ((ShapeElement) e).text != null) {
+                ShapeElement sh = (ShapeElement) e;
+                List<com.codename1.wordprocessing.Block> bl = new java.util.ArrayList<com.codename1.wordprocessing.Block>();
+                for (com.codename1.wordprocessing.Block b : sh.text.blocks) {
+                    if (b instanceof com.codename1.wordprocessing.Paragraph) {
+                        com.codename1.wordprocessing.Paragraph q = (com.codename1.wordprocessing.Paragraph) b;
+                        b = q.withText(q.text.restyle(0, q.text.length(),
+                                new com.codename1.wordprocessing.RichText.StyleMapper() {
+                                    @Override
+                                    public com.codename1.wordprocessing.TextStyle map(
+                                            com.codename1.wordprocessing.TextStyle st) {
+                                        return st.withSize(size).withColor(color);
+                                    }
+                                }));
+                    }
+                    bl.add(b);
+                }
+                e = sh.withText(sh.text.withBlocks(bl));
+            }
+            els.add(e);
+        }
+        return m.withElements(els);
+    }
+
+    /// A master read from PPTX carries its text styles as its placeholders' runs, so restyling
+    /// its title reaches the layouts that kept the master's style and, through them, the slides
+    /// that kept their layout's.
+    @Test
+    void aPptxMastersTextStyleChangeReachesLayoutsAndSlides() throws IOException {
+        com.codename1.wordprocessing.TextStyle t = com.codename1.wordprocessing.TextStyle.DEFAULT
+                .withSize(54).withBold(true);
+        Slide m = new Slide("m", "Styled", Fill.solid(0xffffffff), Arrays.<SlideElement>asList(
+                styledPh("mt", ShapeElement.TITLE, 40, "Title", t)), null, null, null, false);
+        Slide l = new Slide("l1", "Title", Fill.solid(0xffffffff), Arrays.<SlideElement>asList(
+                styledPh("lt", ShapeElement.TITLE, 40, "Title", t)), null, null, null, false);
+        Presentation p = new Presentation().withSlides(Arrays.asList(new Slide("s1").withElements(
+                Arrays.<SlideElement>asList(styledPh("st", ShapeElement.TITLE, 40, "Hello", t)))))
+                .withNextId(100).withLayouts(Arrays.asList(l)).withLayoutApplied(0, "Title")
+                .withMasterChanged(m);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        p.write(out, Presentation.Format.PPTX);
+        Presentation back = Presentation.read(new ByteArrayInputStream(out.toByteArray()),
+                Presentation.Format.PPTX);
+        assertEquals(54f, firstRun(back.getMaster(), ShapeElement.TITLE).size, 0.01f);
+        Slide layout = back.getLayout(back.slides.get(0).layout);
+        assertNotNull(layout);
+        Presentation q = back.withMasterChanged(restyledTitle(back.getMaster(), 60, 0xff0000));
+        com.codename1.wordprocessing.TextStyle lt = firstRun(q.getLayout(layout.layout), ShapeElement.TITLE);
+        assertEquals(60f, lt.size, 0.01f);
+        assertEquals(0xff0000, lt.color);
+        com.codename1.wordprocessing.TextStyle st = firstRun(q.slides.get(0), ShapeElement.TITLE);
+        assertEquals(60f, st.size, 0.01f);
+        assertEquals(0xff0000, st.color);
+        assertTrue(st.bold);
+    }
+
     private static String entry(byte[] zip, String name) throws IOException {
         java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new ByteArrayInputStream(zip));
         for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
