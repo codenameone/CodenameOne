@@ -421,10 +421,10 @@ Sets the space before and after the selected paragraphs. It asks for two values 
 Links another document after the caret as a sub-document of this master document, the way a book links its chapter files. Its content is shown in place and is read-only; headings in it are numbered and listed in a table of contents with the master's own. Saved as a linked section in OpenDocument (a master document, .odm) and as a sub-document link in Word, which keeps no copy of the content.
 
 ## subDocument.update
-Reads the sub-document the caret is in again from its file, or every sub-document when the caret is in none. A file that cannot be found keeps its link and the content it last showed.
+Reads the sub-document the caret is in again from its file, or every sub-document and every INCLUDETEXT field when the caret is in none (a field naming a bookmark takes only that bookmark's text, and a locked field keeps its result). A file that cannot be found keeps its link and the content it last showed. A relative link is found from the open document's folder; in an OpenDocument file it is found from the file itself, so ../chapter.odt is the file beside it.
 
 ## subDocument.open
-Opens the file of the sub-document the caret is in, to edit it there.
+Opens the file of the sub-document the caret is in in a tab of its own, as File > Open does, to edit it there. The Document tab of the inspector lists every sub-document with its own Update, Open and Unlink.
 
 ## subDocument.unlink
 Ends the link of the sub-document the caret is in: its content becomes this document's own, editable text.

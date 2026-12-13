@@ -1631,6 +1631,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         final Form f = new Form(file.getTitle(), new BorderLayout());
         final OpenDoc doc = new OpenDoc(id, file, editor, f);
         doc.target = targets.remove(file);
+        // a Docs view resolves its sub-document links against the file it shows, and opens
+        // one in a tab of its own as File > Open does
+        com.codenameone.office.edit.PartEditors.bindDocumentFile(editor,
+                doc.target == null ? null : doc.target.getId(), this::openPath);
         // a file of its own on the device gets its card's picture now, not only when it is
         // closed: an app quit with the file open would otherwise never take one
         CN.callSerially(() -> rememberLook(doc));

@@ -862,4 +862,34 @@ public class DocCommandsTest {
             org.junit.jupiter.api.Assertions.assertFalse(d.view.getModel().isProtected(targets.get(0).paragraphId));
         });
     }
+
+    /// Relative links resolve against the open document, folding every "..", and Open goes
+    /// through the app's opener rather than the platform.
+    @Test
+    public void subDocumentLinksResolveAgainstTheDocumentAndOpenInTheApp() throws Throwable {
+        onEdt(() -> {
+            Doc d = new Doc();
+            DocSubDocuments sd = new DocSubDocuments(d.view);
+            d.view.putClientProperty(DocSubDocuments.PATH, "file:///home/me/books/novel.odm");
+            assertEquals("file:///home/me/books/ch1.odt", sd.resolve("../ch1.odt"), "beside an OpenDocument file");
+            assertEquals("file:///home/me/ch1.odt", sd.resolve("../../ch1.odt"), "a folder up");
+            assertEquals("file:///home/me/books/novel.odm/Pictures/a.odt", sd.resolve("Pictures/a.odt"));
+            d.view.putClientProperty(DocSubDocuments.PATH, "file:///home/me/books/novel.docx");
+            assertEquals("file:///home/me/ch1.docx", sd.resolve("..\\ch1.docx"), "Word resolves against the folder");
+            assertEquals("file:///home/me/books/parts/ch2.docx", sd.resolve("./parts/x/../ch2.docx"));
+            assertEquals("C:\\docs\\a.docx", sd.resolve("C:\\docs\\a.docx"), "absolute paths as they are");
+            String path = writeChapter("sd-open.odt", "Opened");
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("insert.subDocument", path));
+            com.codename1.wordprocessing.Document doc = d.view.getModel().getDocument();
+            com.codename1.wordprocessing.SubDocuments.Link l = com.codename1.wordprocessing.SubDocuments.list(doc).get(0);
+            final java.util.List<String> opened = new java.util.ArrayList<String>();
+            d.view.putClientProperty(DocSubDocuments.OPENER, (java.util.function.Function<String, String>) p -> {
+                opened.add(p);
+                return null;
+            });
+            org.junit.jupiter.api.Assertions.assertNull(sd.open(l));
+            assertEquals("[" + path + "]", opened.toString(), "opened in the app, by its resolved path");
+            com.codename1.io.FileSystemStorage.getInstance().delete(path);
+        });
+    }
 }

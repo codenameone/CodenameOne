@@ -48,6 +48,9 @@ final class DocSubDocuments {
     /// The client property of the view holding the path of the open document, against which a
     /// relative link is resolved.
     static final String PATH = "office.documentPath";
+    /// The client property of the view holding a `java.util.function.Function<String, String>`
+    /// that opens a file in the app as File > Open does, answering null or why it could not.
+    static final String OPENER = "office.openDocument";
     private static final String GROUP = "Master document";
     private static final String NOT_IN = "The caret is not in a sub-document";
     private static final String HINT = "the path of the file to link";
@@ -83,7 +86,7 @@ final class DocSubDocuments {
         return !SubDocuments.list(doc()).isEmpty();
     }
 
-    private static void report(String error) {
+    static void report(String error) {
         if (error != null) {
             Ask.tell("Sub-document", error);
         }
@@ -136,10 +139,14 @@ final class DocSubDocuments {
         return null;
     }
 
-    /// Updates the caret's sub-document, or every one when the caret is in none. A file that
-    /// cannot be read keeps its link and the content last shown.
+    /// Updates the caret's sub-document, or every one and every INCLUDETEXT field when the
+    /// caret is in none. A file that cannot be read keeps its link and the content last shown.
     String update() {
-        SubDocuments.Link l = current();
+        return update(current());
+    }
+
+    /// Updates one sub-document, or all of them and the INCLUDETEXT fields for null.
+    String update(SubDocuments.Link l) {
         Document d = doc();
         final List<String> missing = new ArrayList<String>();
         SubDocuments.Loader loader = source -> {
@@ -150,16 +157,38 @@ final class DocSubDocuments {
                 throw e;
             }
         };
-        Document out = l == null ? SubDocuments.updateAll(d, loader) : SubDocuments.update(d, l, loader);
+        Document out;
+        if (l != null) {
+            out = SubDocuments.update(d, l, loader);
+        } else {
+            out = SubDocuments.updateAll(d, loader);
+            // each field is found again in the document the one before it produced
+            int count = SubDocuments.includes(out).size();
+            for (int i = 0; i < count; i++) {
+                List<SubDocuments.Include> in = SubDocuments.includes(out);
+                if (i >= in.size()) {
+                    break;
+                }
+                try {
+                    out = SubDocuments.update(out, in.get(i), loader);
+                } catch (IOException e) {
+                    // the loader noted it; the cached result stays
+                }
+            }
+        }
         if (out != d) {
             view.getModel().setDocument(out);
         }
         return missing.isEmpty() ? null : "Not found, the last content is kept: " + missing;
     }
 
-    /// Opens the caret's sub-document's file.
+    /// Opens the caret's sub-document's file in a tab of its own, as File > Open does.
     String open() {
-        SubDocuments.Link l = current();
+        return open(current());
+    }
+
+    /// Opens a sub-document's file in a tab of its own, as File > Open does.
+    String open(SubDocuments.Link l) {
         if (l == null) {
             return NOT_IN;
         }
@@ -167,13 +196,22 @@ final class DocSubDocuments {
         if (!FileSystemStorage.getInstance().exists(path)) {
             return "The file " + l.source + " was not found";
         }
-        Display.getInstance().execute(path);
-        return null;
+        Object opener = view.getClientProperty(OPENER);
+        if (!(opener instanceof java.util.function.Function)) {
+            return "Files cannot be opened here";
+        }
+        @SuppressWarnings("unchecked")
+        java.util.function.Function<String, String> f = (java.util.function.Function<String, String>) opener;
+        return f.apply(path);
     }
 
     /// Makes the caret's sub-document the master's own, editable content.
     String unlink() {
-        SubDocuments.Link l = current();
+        return unlink(current());
+    }
+
+    /// Makes a sub-document the master's own, editable content.
+    String unlink(SubDocuments.Link l) {
         if (l == null) {
             return NOT_IN;
         }
@@ -210,25 +248,65 @@ final class DocSubDocuments {
         Ask.choose(anchor, "Chapters", labels.toArray(new String[0]), -1, acts);
     }
 
-    /// A link resolved against the folder of the open document; absolute paths and URLs as
-    /// they are.
+    /// A link resolved against the open document; absolute paths and URLs as they are.
+    /// OpenDocument resolves a link against the package, which counts as a folder of its own,
+    /// so "../ch1.odt" in book.odm is the file beside it and "../../ch1.odt" the one a folder
+    /// up; any other format resolves against the folder the document is in.
     String resolve(String source) {
         String s = source;
         if (s.indexOf(':') > 0 || s.startsWith("/") || s.startsWith("\\")) {
             return s;
         }
+        s = s.replace('\\', '/');
         Object base = view.getClientProperty(PATH);
         String dir;
         if (base instanceof String && ((String) base).lastIndexOf('/') >= 0) {
             String b = (String) base;
-            dir = b.substring(0, b.lastIndexOf('/') + 1);
+            Document.Format f = Document.Format.forFileName(b);
+            dir = f == Document.Format.ODT ? b + "/" : b.substring(0, b.lastIndexOf('/') + 1);
         } else {
             dir = FileSystemStorage.getInstance().getAppHomePath();
+            if (!dir.endsWith("/")) {
+                dir += "/";
+            }
         }
-        // OpenDocument resolves a link against the package, which counts as a folder of its
-        // own: "../ch1.odt" is the file beside the master
-        String rel = s.startsWith("../") ? s.substring(3) : s;
-        return dir + rel;
+        return normalize(dir + s);
+    }
+
+    /// `path` with its "." and ".." segments folded: "a/b/../c" is "a/c". A ".." past the
+    /// root is dropped, and the scheme ("file://") and leading separators are kept.
+    static String normalize(String path) {
+        int scheme = path.indexOf("://");
+        int start = scheme >= 0 ? scheme + 3 : 0;
+        while (start < path.length() && path.charAt(start) == '/') {
+            start++;
+        }
+        List<String> segs = new ArrayList<String>();
+        int i = start;
+        while (i <= path.length()) {
+            int slash = path.indexOf('/', i);
+            int end = slash < 0 ? path.length() : slash;
+            String seg = path.substring(i, end);
+            if ("..".equals(seg)) {
+                if (!segs.isEmpty()) {
+                    segs.remove(segs.size() - 1);
+                }
+            } else if (seg.length() > 0 && !".".equals(seg)) {
+                segs.add(seg);
+            }
+            if (slash < 0) {
+                break;
+            }
+            i = slash + 1;
+        }
+        StringBuilder out = new StringBuilder(path.substring(0, start));
+        for (int k = 0; k < segs.size(); k++) {
+            if (k > 0) {
+                out.append('/');
+            }
+            out.append(segs.get(k));
+        }
+        return out.toString();
     }
 
     private Document load(String source) throws IOException {

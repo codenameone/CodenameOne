@@ -298,6 +298,24 @@ public final class PartEditors {
         return whole.subImage(0, 0, w, h, true).scaled(width, height);
     }
 
+    /// Tells a Docs editor which file it shows and how the app opens another one: relative
+    /// sub-document links resolve against `path`, and opening one goes through `opener`, the
+    /// app's File > Open. Other editors ignore it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: the editor
+    /// - `path`: the open document's path, or null when it has none on the device
+    /// - `opener`: opens a path in a new tab, answering null or why it could not
+    public static void bindDocumentFile(PartEditor editor, String path,
+            java.util.function.Function<String, String> opener) {
+        if (editor instanceof DocEditor) {
+            DocumentView v = ((DocEditor) editor).getView();
+            v.putClientProperty(DocSubDocuments.PATH, path);
+            v.putClientProperty(DocSubDocuments.OPENER, opener);
+        }
+    }
+
     static final class DocEditor implements PartEditor {
         private final DocumentModel model;
         // a plain view, not a DocumentEditor: an embedded part is shown as its picture and
