@@ -1169,8 +1169,27 @@ final class OdtWriter {
         List<String> open = new ArrayList<String>();
         // per open level, the item element: list-item or list-header
         List<String> items = new ArrayList<String>();
-        for (Block block : list) {
+        // a table of contents made here, open over the blocks up to and including tocLast
+        Block tocLast = null;
+        Block prev = null;
+        for (int bi = 0; bi < list.size(); bi++) {
+            Block block = list.get(bi);
             Paragraph p = block instanceof Paragraph ? (Paragraph) block : null;
+            if (tocLast != null && prev == tocLast) {
+                closeLists(b, open, items, 0);
+                b.append("</text:index-body></text:table-of-content>");
+                tocLast = null;
+            }
+            prev = block;
+            FieldMark toc = p == null || tocLast != null ? null : TableOfContents.tocBegin(p);
+            if (toc != null && toc.odfXml == null) {
+                int end = TableOfContents.endOf(list, bi);
+                if (end >= 0 && !tracked(list, bi, end)) {
+                    closeLists(b, open, items, 0);
+                    tocOpen(b, toc, list.get(end));
+                    tocLast = list.get(end);
+                }
+            }
             boolean listed = p != null && !Paragraph.NO_LIST.equals(p.list);
             if (!listed) {
                 closeLists(b, open, items, 0);
@@ -1229,6 +1248,76 @@ final class OdtWriter {
             }
         }
         closeLists(b, open, items, 0);
+        if (tocLast != null) {
+            b.append("</text:index-body></text:table-of-content>");
+        }
+    }
+
+    // whether blocks carry tracked changes: an index body cannot hold a change region that
+    // runs past it, so such a table stays as its field marks around plain paragraphs
+    private static boolean tracked(List<Block> list, int from, int to) {
+        for (int i = from; i <= to; i++) {
+            Block b = list.get(i);
+            if (!(b instanceof Paragraph)) {
+                return true;
+            }
+            Paragraph p = (Paragraph) b;
+            for (int r = 0; r < p.text.runCount(); r++) {
+                if (p.text.runStyle(r).revision != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // opens a text:table-of-content for a TOC field made here: its source from the switches
+    // OpenDocument has (the outline levels, explicit levels, links) and the whole instruction
+    // in cn1:instruction so a read gives the same field back; the marks write nothing
+    private void tocOpen(StringBuilder b, FieldMark begin, Block last) {
+        TableOfContents t = TableOfContents.parse(begin.instruction);
+        tocMarks.add(begin);
+        if (last instanceof Paragraph) {
+            RichText rt = ((Paragraph) last).text;
+            for (int r = 0; r < rt.runCount(); r++) {
+                Inline o = rt.runObject(r);
+                if (o instanceof FieldMark && !((FieldMark) o).isBegin()) {
+                    tocMarks.add((FieldMark) o);
+                }
+            }
+        }
+        int levels = t.getToLevel() > 0 ? t.getToLevel() : 10;
+        b.append("<text:table-of-content text:name=\"Table of Contents").append(++tocCount)
+                .append("\" text:protected=\"true\"><text:table-of-content-source text:outline-level=\"")
+                .append(levels).append("\" text:use-index-marks=\"false\"");
+        if (t.isOutlineLevels()) {
+            b.append(" text:use-outline-level=\"true\"");
+        }
+        attribute(b, "cn1:instruction", begin.instruction);
+        b.append("><text:index-title-template/>");
+        for (int lv = 1; lv <= levels && lv <= 10; lv++) {
+            b.append("<text:table-of-content-entry-template text:outline-level=\"").append(lv)
+                    .append("\" text:style-name=\"Contents_20_").append(lv).append("\">");
+            if (t.isHyperlinks()) {
+                b.append("<text:index-entry-link-start/>");
+            }
+            b.append("<text:index-entry-text/>");
+            if (!t.omitsPageNumber(lv)) {
+                if (t.getSeparator() == null) {
+                    b.append("<text:index-entry-tab-stop style:type=\"right\" style:leader-char=\".\"/>");
+                } else {
+                    b.append("<text:index-entry-span>");
+                    DocxWriter.esc(b, t.getSeparator());
+                    b.append("</text:index-entry-span>");
+                }
+                b.append("<text:index-entry-page-number/>");
+            }
+            if (t.isHyperlinks()) {
+                b.append("<text:index-entry-link-end/>");
+            }
+            b.append("</text:table-of-content-entry-template>");
+        }
+        b.append("</text:table-of-content-source><text:index-body>");
     }
 
     private static void closeLists(StringBuilder b, List<String> open, List<String> items,
@@ -1502,6 +1591,10 @@ final class OdtWriter {
     /// field it stands for -- a form field by its type and form data, any other field as
     /// LibreOffice keeps a field it does not handle, by its code.
     private void fieldMark(StringBuilder b, FieldMark m) {
+        if (tocMarks.contains(m)) {
+            // the marks of a table of contents written as text:table-of-content
+            return;
+        }
         if (m.span != null) {
             // a Word field whose code runs over two paragraphs: OpenDocument has no such
             // mark, so its result stays as the plain text the paragraphs hold
@@ -1562,6 +1655,9 @@ final class OdtWriter {
     }
 
     private int fieldMarkCount;
+    // the table of contents marks written as text:table-of-content, and how many were
+    private final java.util.Set<FieldMark> tocMarks = new java.util.HashSet<FieldMark>();
+    private int tocCount;
 
     /// A field held whole as a field mark around its result, marked `cn1:whole` so our reader
     /// makes it the one field again rather than two marks around text.

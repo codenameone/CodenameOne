@@ -644,6 +644,12 @@ final class DocTabs {
                 FontImage.MATERIAL_TOC, a -> toc(true))), MarkupProfile.Feature.HEADINGS);
         set.add(new OfficeCommand("references.updateToc", REFS, "Table of contents", "Update table",
                 FontImage.MATERIAL_UPDATE, a -> toc(false)).enabledWhen(this::hasToc, "There is no table of contents"));
+        gate(set.add(new OfficeCommand("references.customToc", REFS, "Table of contents",
+                "Custom table of contents", FontImage.MATERIAL_TOC, a -> customToc()).hide()),
+                MarkupProfile.Feature.HEADINGS);
+        set.add(new OfficeCommand("references.updateTocField", REFS, "Fields", "Update field",
+                FontImage.MATERIAL_UPDATE, a -> toc(false)).hide()
+                .enabledWhen(this::hasToc, "There is no table of contents"));
         set.add(new OfficeCommand("references.removeToc", REFS, "Table of contents", "Remove table of contents",
                 (char) 0, a -> removeToc()).hide().enabledWhen(this::hasToc, "There is no table of contents"));
         set.add(new OfficeCommand("references.addText", REFS, "Table of contents", "Add text", (char) 0, a -> {
@@ -697,57 +703,63 @@ final class DocTabs {
     /// Builds a table of contents from the headings, with the page each is on, at the caret or in
     /// place of the one already there.
     void toc(boolean insertNew) {
-        DocumentModel m = model();
+        toc(insertNew, null);
+    }
+
+    /// Inserts a table of contents field at the caret, or updates the tables already there.
+    /// The table is a real `TOC` field: its switches decide the levels and the look, and Update
+    /// regenerates its entries with the page each heading lands on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `insertNew`: true to insert a new table when there is none
+    ///
+    /// - `instruction`: the field instruction for a new table, null for Word's default
+    void toc(boolean insertNew, String instruction) {
+        final com.codename1.wordprocessing.DocumentLayout layout = view.getLayout();
+        com.codename1.wordprocessing.TableOfContents.PageNumbers pages =
+                new com.codename1.wordprocessing.TableOfContents.PageNumbers() {
+                    @Override
+                    public int pageOf(String id) {
+                        float[] r = layout == null ? null : layout.caretRect(new TextPosition(id, 0));
+                        return r == null ? 0 : (int) r[0] + 1;
+                    }
+                };
         Document d = doc();
-        int at = -1;
-        for (int i = d.blocks.size() - 1; i >= 0; i--) {
-            Block b = d.blocks.get(i);
-            if (b instanceof Paragraph && ((Paragraph) b).style.startsWith(TOC_STYLE)) {
-                at = i;
+        Document out;
+        if (com.codename1.wordprocessing.TableOfContents.has(d)) {
+            out = com.codename1.wordprocessing.TableOfContents.update(d, pages);
+        } else {
+            if (!insertNew) {
+                return;
             }
+            DocWalk.Place p = DocWalk.place(d, view.getCaret());
+            int at = p == null || p.inTable() ? 0 : p.block;
+            out = com.codename1.wordprocessing.TableOfContents.insert(d, at, instruction, pages);
         }
-        com.codename1.wordprocessing.DocumentLayout layout = view.getLayout();
-        List<Paragraph> entries = new ArrayList<Paragraph>();
-        for (Paragraph p : DocWalk.paragraphs(d)) {
-            int level = p.headingLevel();
-            if (level < 1 || level > 3 || p.style.startsWith(TOC_STYLE)) {
-                continue;
-            }
-            int page = 1;
-            float[] r = layout == null ? null : layout.caretRect(new TextPosition(p.id, 0));
-            if (r != null) {
-                page = (int) r[0] + 1;
-            }
-            TextStyle st = TextStyle.DEFAULT.withSize(level == 1 ? 12 : 11).withBold(level == 1);
-            RichText text = new RichText.Builder().append(p.text.plainText(), st).append("\t", st)
-                    .append(Integer.toString(page), st).build();
-            List<com.codename1.wordprocessing.TabStop> tabs = new ArrayList<com.codename1.wordprocessing.TabStop>();
-            tabs.add(new com.codename1.wordprocessing.TabStop(d.page.contentWidth(),
-                    com.codename1.wordprocessing.TabStop.RIGHT, '.'));
-            entries.add(new Paragraph(m.newId('p'), text).withStyle(TOC_STYLE + level)
-                    .withIndents((level - 1) * 18, 0, 0).withTabs(tabs));
+        if (out != d) {
+            model().setDocument(out);
         }
-        if (entries.isEmpty()) {
-            Ask.tell("Table of contents", "Give some paragraphs a heading style first.");
+    }
+
+    /// Asks for the levels and options of a new table of contents and inserts it.
+    void customToc() {
+        String levels = Ask.value("Table of contents", "Heading levels, such as 1-3", "1-3");
+        if (levels == null) {
             return;
         }
-        m.beginGroup();
-        try {
-            if (at >= 0) {
-                removeToc();
-            } else {
-                DocWalk.Place p = DocWalk.place(d, view.getCaret());
-                at = p == null || p.inTable() ? 0 : p.block;
-                if (!insertNew) {
-                    return;
-                }
-            }
-            for (int i = 0; i < entries.size(); i++) {
-                m.insertBlock(at + i, entries.get(i));
-            }
-        } finally {
-            m.endGroup();
+        int style = Ask.pick("Table of contents", "Page numbers", new String[] {
+            "Right aligned with dot leaders", "After the entry", "None"});
+        if (style < 0) {
+            return;
         }
+        StringBuilder ins = new StringBuilder("TOC \\o \"").append(levels.trim()).append("\" \\h \\z \\u");
+        if (style == 1) {
+            ins.append(" \\p \" \"");
+        } else if (style == 2) {
+            ins.append(" \\n");
+        }
+        toc(true, ins.toString());
     }
 
     private void removeToc() {
@@ -881,6 +893,8 @@ final class DocTabs {
             m.endGroup();
         }
         Bookmarks.update(m, view.getLayout());
+        // a table of contents is a field too: Update fields regenerates it
+        toc(false);
     }
 
     private String fieldValue(Field f) {

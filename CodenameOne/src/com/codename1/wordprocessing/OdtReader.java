@@ -1710,6 +1710,10 @@ final class OdtReader {
         }
         OdfFrames.Kept k = body && nestedSections == nestedBefore ? frames.keep(head.toString())
                 : null;
+        if (head.indexOf("<text:table-of-content") == 0) {
+            // with the index kept, its marks write nothing; otherwise a writer makes it anew
+            tocMarks(head.toString(), inner, titleTag == null ? 0 : titleEnd, k != null);
+        }
         if (k == null) {
             out.addAll(inner);
             return;
@@ -1733,6 +1737,69 @@ final class OdtReader {
         out.addAll(inner);
         out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(
                 new OdfFrames.Kept("", k.styles, k.parts, k.types)));
+    }
+
+    // a table of contents is a TOC field over its entries: the instruction it was written
+    // with (cn1:instruction), or one made from its source; the marks write nothing, since the
+    // index is kept as it was read
+    private static void tocMarks(String head, List<Block> inner, int from, boolean kept) {
+        int last = inner.size() - 1;
+        if (from > last || !(inner.get(from) instanceof Paragraph)
+                || !(inner.get(last) instanceof Paragraph)) {
+            return;
+        }
+        String ins = attrValue(head, "cn1:instruction=\"");
+        if (ins == null) {
+            String lv = attrValue(head, "text:outline-level=\"");
+            int n = 0;
+            for (int i = 0; lv != null && i < lv.length() && n < 100; i++) {
+                char c = lv.charAt(i);
+                if (c >= '0' && c <= '9') {
+                    n = n * 10 + (c - '0');
+                }
+            }
+            n = Math.max(1, Math.min(9, n == 0 ? 3 : n));
+            ins = "TOC \\o \"1-" + n + "\""
+                    + (head.indexOf("index-entry-link-start") >= 0 ? " \\h" : "")
+                    + (head.indexOf("text:use-outline-level=\"false\"") >= 0 ? "" : " \\u");
+        }
+        Paragraph a = (Paragraph) inner.get(from);
+        FieldMark begin = kept ? new FieldMark(ins, false, null, "") : new FieldMark(ins, false, null);
+        inner.set(from, a.withText(RichText.of(begin, TextStyle.DEFAULT).append(a.text)));
+        Paragraph z = (Paragraph) inner.get(last);
+        inner.set(last, z.withText(z.text.append(RichText.of(kept ? new FieldMark(null, false, null, "")
+                : new FieldMark(null, false, null), TextStyle.DEFAULT))));
+    }
+
+    // an attribute's value in kept markup, unescaped, or null
+    private static String attrValue(String xml, String key) {
+        int at = xml.indexOf(key);
+        if (at < 0) {
+            return null;
+        }
+        int start = at + key.length();
+        int end = xml.indexOf('"', start);
+        if (end < 0) {
+            return null;
+        }
+        String v = xml.substring(start, end);
+        StringBuilder o = new StringBuilder();
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c == '&') {
+                int semi = v.indexOf(';', i);
+                String ent = semi < 0 ? "" : v.substring(i + 1, semi);
+                char r = "quot".equals(ent) ? '"' : "amp".equals(ent) ? '&' : "lt".equals(ent) ? '<'
+                        : "gt".equals(ent) ? '>' : "apos".equals(ent) ? '\'' : 0;
+                if (r != 0) {
+                    o.append(r);
+                    i = semi;
+                    continue;
+                }
+            }
+            o.append(c);
+        }
+        return o.toString();
     }
 
     /// Marks a kept index start that only continues an index whose title just closed: the
