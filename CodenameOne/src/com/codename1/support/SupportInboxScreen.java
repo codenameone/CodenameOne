@@ -1426,6 +1426,11 @@ final class SupportInboxScreen {
                     .format(new java.util.Date(snoozed)));
         }
         kv(p, "Priority", priorityRow(c, d, sh));
+        long stars = SupportJson.num(d, "rating");
+        if (stars > 0) {
+            String comment = SupportJson.str(d, "ratingComment");
+            kv(p, "Rating", stars + " of 5" + (comment == null ? "" : ": " + comment));
+        }
 
         p.add(sectionHead("Tags"));
         Container tags = new Container(new FlowLayout());

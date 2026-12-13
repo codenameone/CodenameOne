@@ -491,6 +491,14 @@ public class SupportHandler implements HttpServer.Handler {
             service.handoff(c, "The visitor asked for a person.");
             return request.respondJson(200, ok());
         }
+        if ("rating".equals(action)) {
+            Object n = body.get("rating");
+            boolean ok = n instanceof Number && service.rate(c, ((Number) n).intValue(),
+                    str(body, "comment"));
+            return ok ? request.respondJson(200, conversationJson(c, java.util.Collections
+                    .<SupportMessage>emptyList(), false)) : request.respondJson(400,
+                    error("a rating is a number from 1 to 5"));
+        }
         if ("transcript".equals(action)) {
             // Only ever to the address on the conversation: taking one from the
             // body would let anyone start a conversation, type anything and
@@ -1133,6 +1141,9 @@ public class SupportHandler implements HttpServer.Handler {
         o.put("assistantName", service.getAssistantName());
         o.put("team", service.getTeamName());
         o.put("rev", Long.valueOf(service.revision()));
+        if (c.getRating() > 0) {
+            o.put("rating", Integer.valueOf(c.getRating()));
+        }
         if (c.getAccount() != null) {
             o.put("account", c.getAccount());
         }

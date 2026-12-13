@@ -286,6 +286,7 @@ public final class SupportChat extends Container {
     public static Form show(SupportConfig config) {
         final Form previous = Display.getInstance().getCurrent();
         final SupportChat chat = new SupportChat(config);
+        SupportAnalytics.opened("form");
         Form f = new Form(config.getAppName() + " Support", new BorderLayout());
         ensureToolbar(f);
         f.add(BorderLayout.CENTER, chat);
@@ -649,6 +650,10 @@ public final class SupportChat extends Container {
                 bs.setFont(com.codename1.ui.Font.createSystemFont(com.codename1.ui.Font.FACE_SYSTEM,
                         com.codename1.ui.Font.STYLE_PLAIN, com.codename1.ui.Font.SIZE_SMALL));
                 b.hideFooter();
+                Map ev = account.getPayload(entry.getId());
+                if (ev != null && "rate".equals(SupportJson.str(ev, "event"))) {
+                    b.addExtra(rating());
+                }
                 return b;
             }
             if (entry.getDirection() == Direction.INCOMING && p != null) {
@@ -674,6 +679,69 @@ public final class SupportChat extends Container {
                 }
             }
             return b;
+        }
+
+        /// One to five stars and an optional comment, after the team resolves
+        /// the conversation. Rated once; then it thanks the user.
+        private Component rating() {
+            final Container box = BoxLayout.encloseY();
+            box.setName("rating");
+            if (account.getRating() > 0) {
+                box.add(new Label("Thanks for rating us " + account.getRating() + " of 5."));
+                return box;
+            }
+            final Container stars = new Container(new FlowLayout(Component.CENTER));
+            final com.codename1.ui.TextArea note = new com.codename1.ui.TextArea(2, 20);
+            note.setHint("Anything to add? (optional)");
+            note.setMaxSize(1000);
+            final Button send = new Button("Send rating");
+            pill(send, 0x2563eb, 0xffffff);
+            note.setHidden(true);
+            send.setHidden(true);
+            final int[] picked = {0};
+            for (int i = 1; i <= 5; i++) {
+                final int n = i;
+                final Button star = new Button();
+                FontImage.setMaterialIcon(star, FontImage.MATERIAL_STAR_BORDER, 4);
+                star.getAllStyles().setFgColor(0xf59e0b);
+                star.getAllStyles().setBgTransparency(0);
+                star.getAllStyles().setBorder(Border.createEmpty());
+                star.setAccessibilityText(n + " of 5");
+                star.addActionListener(new ActionListener() {
+                    @Override
+                    public void actionPerformed(ActionEvent evt) {
+                        picked[0] = n;
+                        for (int j = 0; j < stars.getComponentCount(); j++) {
+                            FontImage.setMaterialIcon((Button) stars.getComponentAt(j), j < n
+                                    ? FontImage.MATERIAL_STAR : FontImage.MATERIAL_STAR_BORDER, 4);
+                        }
+                        note.setHidden(false);
+                        send.setHidden(false);
+                        box.getParent().revalidateLater();
+                    }
+                });
+                stars.add(star);
+            }
+            send.addActionListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+                    send.setEnabled(false);
+                    account.rate(picked[0], note.getText()).ready(new SuccessCallback<Boolean>() {
+                        @Override
+                        public void onSucess(Boolean ok) {
+                            box.removeAll();
+                            box.add(new Label(ok.booleanValue() ? "Thanks for rating us "
+                                    + picked[0] + " of 5." : "We couldn't send your rating."));
+                            box.getParent().revalidateLater();
+                        }
+                    });
+                }
+            });
+            box.add(new Label("How did we do?"));
+            box.add(stars);
+            box.add(note);
+            box.add(send);
+            return box;
         }
 
         private Component choices(List options) {

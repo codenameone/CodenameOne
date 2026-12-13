@@ -268,6 +268,22 @@ class SupportChatTest extends UITestBase {
     @FormTest
     void backendConversationRoundTrip() {
         final FakeDesk d = desk();
+        final java.util.List<String> events = new java.util.ArrayList<String>();
+        com.codename1.analytics.AnalyticsProvider probe = new com.codename1.analytics.AbstractAnalyticsProvider() {
+            @Override
+            public String getName() {
+                return "probe";
+            }
+
+            @Override
+            public void trackEvent(com.codename1.analytics.AnalyticsEvent e) {
+                synchronized (events) {
+                    events.add(e.getCategory() + ":" + e.getName() + e.getParameters());
+                }
+            }
+        };
+        com.codename1.analytics.Analytics.setConsent(com.codename1.analytics.AnalyticsConsent.all());
+        com.codename1.analytics.Analytics.addProvider(probe);
         SupportAccount a = new SupportAccount(new SupportConfig("Notes").server(SERVER).pollMillis(500));
         a.connect().get();
         assertEquals("c1", a.getServerId());
@@ -308,6 +324,17 @@ class SupportChatTest extends UITestBase {
         assertTrue(a.setEmail("ada@example.com").get());
         assertEquals("ada@example.com", d.email);
         assertFalse(a.isEmailNeeded());
+        com.codename1.analytics.Analytics.flush();
+        com.codename1.analytics.Analytics.removeProvider(probe);
+        String seen;
+        synchronized (events) {
+            seen = events.toString();
+        }
+        assertTrue(seen.contains("support:support_message"), seen);
+        assertTrue(seen.contains("support:support_handoff"), seen);
+        assertTrue(seen.contains("support:support_email"), seen);
+        // nothing a visitor typed reaches an analytics provider
+        assertFalse(seen.contains("vanished") || seen.contains("ada@"), seen);
         assertTrue(a.registerPush("device-1").get());
         assertEquals("device-1", d.push);
         a.disconnect().get();

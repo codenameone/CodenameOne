@@ -219,6 +219,24 @@ class SupportHandlerTest {
     }
 
     @Test
+    void resolvingAsksForOneRating() throws Exception {
+        start();
+        desk.setAssistantEnabled(false);
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");
+        String v = "/support/api/conversations/" + id;
+        call("POST", v + "/messages", "{\"text\":\"help\"}", null);
+        call("POST", "/support/agent/conversations/" + id + "/close", "{}", TOKEN);
+        String log = call("GET", v, null, null)[1];
+        assertTrue(log.contains("\"event\":\"rate\""), log);
+        assertEquals("400", call("POST", v + "/rating", "{\"rating\":9}", null)[0]);
+        Map r = Json.parseObject(call("POST", v + "/rating", "{\"rating\":4,\"comment\":\"quick\"}", null)[1]);
+        assertEquals(4, ((Number) r.get("rating")).intValue());
+        assertEquals("400", call("POST", v + "/rating", "{\"rating\":1}", null)[0]);
+        assertEquals(4, desk.get(id).getRating());
+        assertTrue(call("GET", "/support/agent/conversations/" + id, null, TOKEN)[1].contains("rated this conversation 4 of 5: quick"));
+    }
+
+    @Test
     void authorsEditAndDeleteOnlyTheirOwnMessages() throws Exception {
         start();
         desk.setAssistantEnabled(false);

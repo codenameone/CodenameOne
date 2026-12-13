@@ -192,6 +192,7 @@ public final class SupportLauncher {
         if (open || layer == null) {
             return;
         }
+        SupportAnalytics.opened("launcher");
         open = true;
         hidePreview();
         unread = 0;

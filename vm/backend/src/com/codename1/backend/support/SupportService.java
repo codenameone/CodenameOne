@@ -906,9 +906,49 @@ public final class SupportService {
         c.setStatus(SupportConversation.Status.CLOSED);
         c.setUnreadForAgents(0);
         event(c, SupportMessage.Author.SYSTEM, "resolved", "This conversation was marked resolved.");
+        if (askForRating.get() && c.getRating() == 0) {
+            event(c, SupportMessage.Author.SYSTEM, "rate", "How did we do?");
+        }
         if (emailTranscript && c.getEmail() != null) {
             emailTranscript(c, c.getEmail());
         }
+    }
+
+    private final java.util.concurrent.atomic.AtomicBoolean askForRating =
+            new java.util.concurrent.atomic.AtomicBoolean(true);
+
+    /// Whether resolving a conversation asks the visitor to rate it (on by
+    /// default). The answer is [SupportConversation#getRating()], one to five.
+    public void setAskForRating(boolean ask) {
+        askForRating.set(ask);
+    }
+
+    /// Records the visitor's rating of a conversation, once: a second rating
+    /// is refused, so a script can't fill the team's view with notes. The
+    /// team sees it as a note.
+    ///
+    /// #### Parameters
+    ///
+    /// - `stars`: one to five
+    ///
+    /// - `comment`: optional, what the visitor wrote with it
+    ///
+    /// #### Returns
+    ///
+    /// false when `stars` is out of range or the conversation is rated
+    public synchronized boolean rate(SupportConversation c, int stars, String comment) {
+        if (stars < 1 || stars > 5 || c.getRating() > 0) {
+            return false;
+        }
+        String note = comment == null ? null : clean(comment, 1000);
+        if (note != null && note.trim().length() == 0) {
+            note = null;
+        }
+        c.setRating(stars, note);
+        store.save(c);
+        post(c, SupportMessage.Author.NOTE, "System", "The visitor rated this conversation "
+                + stars + " of 5" + (note == null ? "." : ": " + note), null);
+        return true;
     }
 
     /// Ties a conversation to the account the visitor signed in with: the

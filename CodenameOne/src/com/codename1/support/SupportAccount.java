@@ -75,6 +75,7 @@ public class SupportAccount extends MessagingAccount {
     private String serverId;
     private long lastServerId;
     private long revision = -1;
+    private int rating;
     private final Map<String, ConversationMessage> byKey = new HashMap<String, ConversationMessage>();
     private boolean polling;
     // Each connect starts a poller of its own generation; a poller from an
@@ -321,6 +322,9 @@ public class SupportAccount extends MessagingAccount {
             needsEmail = SupportJson.bool(c, "needsEmail");
             signedIn = SupportJson.bool(c, "signedIn");
             emailVerified = SupportJson.bool(c, "emailVerified");
+            if (SupportJson.num(c, "rating") > 0) {
+                rating = (int) SupportJson.num(c, "rating");
+            }
             if (SupportJson.str(c, "email") != null) {
                 email = SupportJson.str(c, "email");
             }
@@ -358,6 +362,44 @@ public class SupportAccount extends MessagingAccount {
         }
         fireConversationUpdated(conversation);
         return any;
+    }
+
+    /// The user's rating of the conversation, one to five, or 0.
+    public synchronized int getRating() {
+        return rating;
+    }
+
+    /// Rates the conversation, once, after the team resolves it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `stars`: one to five
+    ///
+    /// - `comment`: optional
+    ///
+    /// #### Returns
+    ///
+    /// true when the server recorded it
+    public AsyncResource<Boolean> rate(final int stars, final String comment) {
+        return run(new Task<Boolean>() {
+            @Override
+            public Boolean run() {
+                if (config.getServer() == null || getServerId() == null) {
+                    return Boolean.FALSE;
+                }
+                Map r = SupportJson.call("POST", url("rating"), "{\"rating\":" + stars
+                        + ",\"comment\":" + com.codename1.ai.ToolLoop.quoteJson(comment == null ? "" : comment)
+                        + "}", bearer());
+                if (r == null) {
+                    return Boolean.FALSE;
+                }
+                synchronized (SupportAccount.this) {
+                    rating = stars;
+                }
+                SupportAnalytics.rated(stars);
+                return Boolean.TRUE;
+            }
+        });
     }
 
     /// The line a deleted message leaves behind.
@@ -674,6 +716,7 @@ public class SupportAccount extends MessagingAccount {
         if (text.length() == 0) {
             throw new IllegalArgumentException("empty message");
         }
+        SupportAnalytics.messageSent();
         if (config.getServer() != null) {
             Map m = SupportJson.call("POST", url("messages"), SupportJson.obj("text", text), bearer());
             if (m == null) {
@@ -774,6 +817,9 @@ public class SupportAccount extends MessagingAccount {
                     return Boolean.TRUE;
                 }
                 boolean ok = SupportJson.call("POST", url("human"), "{}", bearer()) != null;
+                if (ok) {
+                    SupportAnalytics.handoff();
+                }
                 synchronized (pollLock) {
                     pollSoon = true;
                     pollLock.notifyAll();
@@ -823,6 +869,7 @@ public class SupportAccount extends MessagingAccount {
                 if (r == null) {
                     return Boolean.FALSE;
                 }
+                SupportAnalytics.signedIn();
                 synchronized (pollLock) {
                     pollSoon = true;
                     pollLock.notifyAll();
@@ -849,6 +896,7 @@ public class SupportAccount extends MessagingAccount {
                 synchronized (SupportAccount.this) {
                     email = a;
                 }
+                SupportAnalytics.emailLeft();
                 fireConversationUpdated(conversation);
                 return Boolean.TRUE;
             }
