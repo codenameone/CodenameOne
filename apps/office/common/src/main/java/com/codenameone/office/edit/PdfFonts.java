@@ -95,9 +95,8 @@ public final class PdfFonts {
 
     // a family's regular, bold, italic and bold italic files, one row per place it is found;
     // Liberation, Carlito and Caladea are metric compatible with Arial, Times New Roman, Courier
-    // New, Calibri and Cambria, so a Linux page breaks where Word's does. Only the first face of
-    // a collection loads, so the .ttc rows name the regular face alone and the other faces fall
-    // back to it.
+    // New, Calibri and Cambria, so a Linux page breaks where Word's does. A collection (.ttc)
+    // names one file for every face: the face is chosen inside it by its style name.
     private static final String[][] FAMILY_FILES = {
         {"Arial",
             "/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/System/Library/Fonts/Supplemental/Arial Italic.ttf", "/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf"},
@@ -152,21 +151,21 @@ public final class PdfFonts {
         {"Tahoma",
             "C:/Windows/Fonts/tahoma.ttf", "C:/Windows/Fonts/tahomabd.ttf", "C:/Windows/Fonts/tahoma.ttf", "C:/Windows/Fonts/tahomabd.ttf"},
         {"Helvetica",
-            "/System/Library/Fonts/Helvetica.ttc", null, null, null},
+            "/System/Library/Fonts/Helvetica.ttc", "/System/Library/Fonts/Helvetica.ttc", "/System/Library/Fonts/Helvetica.ttc", "/System/Library/Fonts/Helvetica.ttc"},
         {"Helvetica",
             "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf"},
         {"Helvetica",
             "/usr/share/fonts/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/liberation/LiberationSans-Bold.ttf", "/usr/share/fonts/liberation/LiberationSans-Italic.ttf", "/usr/share/fonts/liberation/LiberationSans-BoldItalic.ttf"},
         {"Helvetica Neue",
-            "/System/Library/Fonts/HelveticaNeue.ttc", null, null, null},
+            "/System/Library/Fonts/HelveticaNeue.ttc", "/System/Library/Fonts/HelveticaNeue.ttc", "/System/Library/Fonts/HelveticaNeue.ttc", "/System/Library/Fonts/HelveticaNeue.ttc"},
         {"Times",
-            "/System/Library/Fonts/Times.ttc", null, null, null},
+            "/System/Library/Fonts/Times.ttc", "/System/Library/Fonts/Times.ttc", "/System/Library/Fonts/Times.ttc", "/System/Library/Fonts/Times.ttc"},
         {"Times",
             "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf"},
         {"Times",
             "/usr/share/fonts/liberation/LiberationSerif-Regular.ttf", "/usr/share/fonts/liberation/LiberationSerif-Bold.ttf", "/usr/share/fonts/liberation/LiberationSerif-Italic.ttf", "/usr/share/fonts/liberation/LiberationSerif-BoldItalic.ttf"},
         {"Courier",
-            "/System/Library/Fonts/Courier.ttc", null, null, null},
+            "/System/Library/Fonts/Courier.ttc", "/System/Library/Fonts/Courier.ttc", "/System/Library/Fonts/Courier.ttc", "/System/Library/Fonts/Courier.ttc"},
         {"Courier",
             "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Italic.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-BoldItalic.ttf"},
         {"Courier",
@@ -200,7 +199,7 @@ public final class PdfFonts {
                 if (loaded.contains(path)) {
                     break;
                 }
-                PdfFont f = load(path);
+                PdfFont f = load(path, false, false);
                 if (f != null) {
                     fonts.add(f);
                     loaded.add(path);
@@ -252,7 +251,7 @@ public final class PdfFonts {
         for (int r = 0; r < familyFiles.length && found == null; r++) {
             String[] row = familyFiles[r];
             if (row[0].equalsIgnoreCase(family) && face + 1 < row.length && row[face + 1] != null) {
-                found = load(row[face + 1]);
+                found = load(row[face + 1], bold, italic);
             }
         }
         FAMILIES.put(key, found);
@@ -280,7 +279,7 @@ public final class PdfFonts {
         installed = false;
     }
 
-    private static PdfFont load(String path) {
+    private static PdfFont load(String path, boolean bold, boolean italic) {
         FileSystemStorage fs = FileSystemStorage.getInstance();
         String url = path.startsWith("/") ? "file://" + path : "file:///" + path;
         try {
@@ -289,7 +288,7 @@ public final class PdfFonts {
             }
             InputStream in = fs.openInputStream(url);
             try {
-                return PdfFont.loadTrueType(Util.readInputStream(in));
+                return PdfFont.loadTrueType(Util.readInputStream(in), bold, italic);
             } finally {
                 in.close();
             }

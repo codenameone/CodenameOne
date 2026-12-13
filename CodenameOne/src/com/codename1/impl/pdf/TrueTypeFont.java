@@ -65,21 +65,27 @@ public final class TrueTypeFont extends PdfFont {
 
     /// Parses `data`; see [PdfFont#loadTrueType(byte[])].
     public TrueTypeFont(byte[] data) throws IOException {
-        this.data = data;
-        parse();
+        this(data, false, false);
     }
 
-    private void parse() throws IOException {
+    /// Parses `data`, choosing the bold and/or italic face of a collection; see
+    /// [PdfFont#loadTrueType(byte[], boolean, boolean)].
+    public TrueTypeFont(byte[] data, boolean bold, boolean italic) throws IOException {
+        this.data = data;
+        parse(bold, italic);
+    }
+
+    private void parse(boolean bold, boolean italic) throws IOException {
         if (data.length < 12) {
             throw new IOException("Not a TrueType font");
         }
         int dir = 0;
         int version = u32(0);
         if (version == 0x74746366) {
-            // a collection (.ttc): its first face, whose table offsets already count from the
-            // start of the file, as every system's CJK fonts are shipped
+            // a collection (.ttc): the face whose style name matches best (the first of equals),
+            // its table offsets already counting from the start of the file
             check(16);
-            dir = u32(12);
+            dir = chooseFace(bold, italic);
             if (dir < 0 || dir > data.length - 12) {
                 throw new IOException("Bad font collection");
             }
@@ -157,6 +163,96 @@ public final class TrueTypeFont extends PdfFont {
         }
         readName();
         selectCmap();
+    }
+
+    // the directory offset of the collection face whose subfamily name best matches the
+    // requested style; macOS ships Helvetica and Helvetica Neue's bold and oblique cuts this way
+    private int chooseFace(boolean bold, boolean italic) throws IOException {
+        int faces = u32(8);
+        int best = -1;
+        int bestScore = Integer.MAX_VALUE;
+        for (int i = 0; i < faces && 16 + i * 4 <= data.length; i++) {
+            int dir = u32(12 + i * 4);
+            if (dir < 0 || dir > data.length - 12) {
+                continue;
+            }
+            String sub = null;
+            int count = u16(dir + 4);
+            for (int t = 0; t < count && dir + 12 + t * 16 + 16 <= data.length; t++) {
+                int rec = dir + 12 + t * 16;
+                if ("name".equals(tag(rec))) {
+                    int base = u32(rec + 8);
+                    if (base >= 0 && base < data.length - 6) {
+                        sub = nameString(base, 17);
+                        if (sub == null) {
+                            sub = nameString(base, 2);
+                        }
+                    }
+                }
+            }
+            int score = faceScore(sub == null ? "" : sub, bold, italic);
+            if (score < bestScore) {
+                bestScore = score;
+                best = dir;
+            }
+        }
+        if (best < 0) {
+            throw new IOException("Bad font collection");
+        }
+        return best;
+    }
+
+    /// How far subfamily name `sub` is from the requested style, lower is better: a wrong
+    /// weight or slant outweighs everything, then each width or weight qualifier ("Light",
+    /// "Condensed"), then the length, so "Bold" beats "Condensed Bold" and "Regular" beats
+    /// "Light".
+    static int faceScore(String sub, boolean bold, boolean italic) {
+        boolean b = sub.indexOf("Bold") >= 0;
+        boolean it = sub.indexOf("Italic") >= 0 || sub.indexOf("Oblique") >= 0;
+        int score = (b == bold ? 0 : 1000) + (it == italic ? 0 : 1000);
+        String[] qualifiers = {"Light", "Thin", "Ultra", "Medium", "Black", "Heavy", "Condensed", "Narrow",
+            "Compressed", "Semi", "Demi", "Extra", "Wide", "Expanded"};
+        for (int i = 0; i < qualifiers.length; i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
+            if (sub.indexOf(qualifiers[i]) >= 0) {
+                score += 50;
+            }
+        }
+        return score + sub.length();
+    }
+
+    // name `id` from the name table at `base`, or null
+    private String nameString(int base, int id) {
+        int count = u16(base + 2);
+        int strings = base + u16(base + 4);
+        for (int i = 0; i < count; i++) {
+            int rec = base + 6 + i * 12;
+            if (rec + 12 > data.length) {
+                return null;
+            }
+            if (u16(rec + 6) != id) {
+                continue;
+            }
+            int platform = u16(rec);
+            int len = u16(rec + 8);
+            int off = strings + u16(rec + 10);
+            if (off + len > data.length) {
+                continue;
+            }
+            StringBuilder sb = new StringBuilder();
+            if (platform == 3 || platform == 0) {
+                for (int j = 0; j + 1 < len; j += 2) {
+                    sb.append((char) u16(off + j));
+                }
+            } else {
+                for (int j = 0; j < len; j++) {
+                    sb.append((char) (data[off + j] & 0xff));
+                }
+            }
+            if (sb.length() > 0) {
+                return sb.toString();
+            }
+        }
+        return null;
     }
 
     private void readName() {

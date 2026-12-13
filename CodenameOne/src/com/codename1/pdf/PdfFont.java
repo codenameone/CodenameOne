@@ -94,6 +94,14 @@ public abstract class PdfFont {
         return new TrueTypeFont(data);
     }
 
+    /// Loads a font as [#loadTrueType(byte[])] does, taking the face of a
+    /// collection (`.ttc`) whose style name matches `bold` and `italic` best
+    /// ("Bold" over "Condensed Bold", "Oblique" counting as italic) rather
+    /// than its first. A single font ignores both flags.
+    public static PdfFont loadTrueType(byte[] data, boolean bold, boolean italic) throws IOException {
+        return new TrueTypeFont(data, bold, italic);
+    }
+
     /// The PostScript name of the font.
     public abstract String getName();
 
