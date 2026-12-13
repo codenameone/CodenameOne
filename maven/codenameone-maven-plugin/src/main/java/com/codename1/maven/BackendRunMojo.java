@@ -36,7 +36,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -80,11 +79,11 @@ public class BackendRunMojo extends AbstractMojo {
     @Parameter(property = "cn1.backend.mainClass")
     private String mainClass;
 
-    /** Arguments for the program, space separated. */
+    /** Arguments for the program, split as a POSIX shell splits them. */
     @Parameter(property = "cn1.backend.args")
     private String args;
 
-    /** Extra JVM options, space separated. */
+    /** Extra JVM options, split as a POSIX shell splits them. */
     @Parameter(property = "cn1.backend.jvmArgs")
     private String jvmArgs;
 
@@ -132,9 +131,11 @@ public class BackendRunMojo extends AbstractMojo {
 
         List<String> command = new ArrayList<String>();
         command.add(javaExecutable());
-        if (jvmArgs != null && jvmArgs.trim().length() > 0) {
-            command.addAll(Arrays.asList(jvmArgs.trim().split("\\s+")));
-        }
+        // Parsed once: what the JVM is given is also what says whether the
+        // web root is already set (a quoted -D"cn1.webapp.root"=... included).
+        List<String> jvmOptions = jvmArgs == null ? new ArrayList<String>()
+                : com.codename1.build.CommandLines.split(jvmArgs);
+        command.addAll(jvmOptions);
         // What cn1:backend-webapp staged. The server looks for its application in
         // `webapp` in its working directory, which here is the module -- and build
         // output does not belong in a source directory, so it is under target and
@@ -143,7 +144,8 @@ public class BackendRunMojo extends AbstractMojo {
         // would override a setting somebody wrote down.
         try {
             if (webApp != null && new File(webApp, BackendWebApp.INDEX).isFile()
-                    && !BackendWebApp.rootIsConfigured(project.getBasedir(), System.getenv(), jvmArgs)) {
+                    && !BackendWebApp.rootIsConfigured(project.getBasedir(), System.getenv(),
+                            propertyOptions(jvmOptions))) {
                 command.add("-D" + BackendWebApp.ROOT_PROPERTY + "=" + webApp.getAbsolutePath());
                 getLog().info("Serving the web app staged in " + webApp);
             }
@@ -154,7 +156,7 @@ public class BackendRunMojo extends AbstractMojo {
         command.add(join(classpath, File.pathSeparator));
         command.add(main);
         if (args != null && args.trim().length() > 0) {
-            command.addAll(Arrays.asList(args.trim().split("\\s+")));
+            command.addAll(com.codename1.build.CommandLines.split(args));
         }
 
         getLog().info("Running " + main + " on " + System.getProperty("java.version"));
@@ -192,6 +194,19 @@ public class BackendRunMojo extends AbstractMojo {
                 out.append(separator);
             }
             out.append(parts.get(iter));
+        }
+        return out.toString();
+    }
+
+    /// Only the options that set the web root or the profile, each a whole
+    /// token: a value that merely mentions one (`-Ddesc="-Dcn1.webapp.root=x"`)
+    /// is not that option, and joining every token would make it look like one.
+    static String propertyOptions(List<String> jvmOptions) {
+        StringBuilder out = new StringBuilder();
+        for (String o : jvmOptions) {
+            if (o.startsWith("-D" + BackendWebApp.ROOT_PROPERTY + "=") || o.startsWith("-Dcn1.profile=")) {
+                out.append(o).append(' ');
+            }
         }
         return out.toString();
     }

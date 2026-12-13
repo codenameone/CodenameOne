@@ -47,8 +47,7 @@ import com.codename1.ui.table.DefaultTableModel;
 /// `DataGrid` on its second page. Nothing animates: every state is set
 /// without animation before the form shows.
 public class GestureComponentsScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         if (CN.isWatch()) {

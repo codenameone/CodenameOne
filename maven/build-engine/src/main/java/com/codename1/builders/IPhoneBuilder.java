@@ -207,6 +207,7 @@ public class IPhoneBuilder extends Executor {
     private boolean usesLocalNotifications;
     private boolean usesPurchaseAPI;
     private boolean usesAppReview;
+    private boolean usesSocketTls;
     private boolean usesWalletApi;
     private boolean usesPlatformPay;
     private boolean usesCryptoAPI;
@@ -1876,6 +1877,42 @@ public class IPhoneBuilder extends Executor {
         }
     }
 
+    /// The public APIs that can start TLS on a socket: [com.codename1.io.Socket]
+    /// itself and every core API built on it (SQL clients, mail and messaging, MQTT,
+    /// device links, point-of-sale printers, payment terminals, VPN tunnels and MCP). The scan sees the
+    /// application's references, not the core's, so each such API is listed by its own
+    /// package. `IPhoneBuilderSocketTlsTest` fails when a core class that opens a
+    /// socket sits outside this list.
+    static final String[] SOCKET_TLS_PREFIXES = {
+            "com/codename1/io/Socket",
+            "com/codename1/io/StreamConnection",
+            "com/codename1/io/link/",
+            "com/codename1/io/mqtt/",
+            "com/codename1/mail/",
+            "com/codename1/messaging/",
+            "com/codename1/components/MailComposer",
+            "com/codename1/db/ServerDatabase",
+            "com/codename1/db/MySqlDatabase",
+            "com/codename1/db/PostgresDatabase",
+            "com/codename1/db/OracleDatabase",
+            "com/codename1/db/SqlServerDatabase",
+            "com/codename1/db/ClientSql",
+            "com/codename1/db/sql/",
+            "com/codename1/pos/",
+            "com/codename1/payment/terminal/",
+            "com/codename1/vpn/tunnel/",
+            "com/codename1/mcp/",
+    };
+
+    static boolean reachesSocketTls(String cls) {
+        for (String prefix : SOCKET_TLS_PREFIXES) {
+            if (cls.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static String appendFrameworks(String libraries,
                                            String... frameworks) {
         String out = libraries == null ? "" : libraries;
@@ -2875,6 +2912,9 @@ public class IPhoneBuilder extends Executor {
                     // App review API (SKStoreReviewController). Gated on actual
                     // usage so StoreKit.framework + the CN1_USE_APPREVIEW native
                     // bridge are only linked when the app references the API.
+                    if (!usesSocketTls && reachesSocketTls(cls)) {
+                        usesSocketTls = true;
+                    }
                     if (!usesAppReview && cls.indexOf("com/codename1/appreview") == 0) {
                         usesAppReview = true;
                     }
@@ -5086,6 +5126,18 @@ public class IPhoneBuilder extends Executor {
             //
             // Contacts.framework comes with it because the picker hands back
             // CNContact objects the native code then reads.
+            // TLS sockets (SocketImpl.m) use CFNetwork's SSL stream properties; both
+            // are left out of an application that cannot start TLS on a socket.
+            if (usesSocketTls) {
+                try {
+                    replaceInFile(new File(buildinRes, "SocketImpl.h"),
+                            "//#define CN1_INCLUDE_SOCKET_TLS",
+                            "#define CN1_INCLUDE_SOCKET_TLS");
+                } catch (IOException ex) {
+                    throw new BuildException("Failed to enable CN1_INCLUDE_SOCKET_TLS", ex);
+                }
+                addLibs = appendFrameworks(addLibs, "CFNetwork.framework");
+            }
             if (usesContactPicker) {
                 try {
                     replaceInFile(new File(buildinRes, "IOSNative.m"),

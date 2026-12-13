@@ -4294,8 +4294,36 @@ void cn1SatbEnqueueRangeLocked(JAVA_ARRAY_OBJECT* refs, int count) {
 #endif
 }
 
+// THE SAME REFERENCE, LOGGED AGAIN BY THE SAME THREAD IN THE SAME CYCLE, IS REDUNDANT.
+//
+// cn1SatbNeedsEnqueue rejects an object the marker has already reached, but a hot
+// constant -- a static the marker reaches late in the cycle -- stays unmarked for most of
+// it, and a loop storing over it logs it once per store. Measured on AWFY's Sieve, a
+// Python `flags[k] = False` over a list of True: ONE PyBool object logged 13.9 million
+// times in a single cycle, a mutex acquisition each, the log grown to 128MB (the
+// process's peak was 380MB against a live set under 1MB), and satbDrainAlready ==
+// satbRefs -- every entry already marked by the time it was drained.
+//
+// Two entries, because a store logs two references -- the deletion half the value it
+// overwrites, the insertion half the value it writes -- so `flags[k] = False` over True
+// alternates between them and a one-entry memo would miss on every call.
+//
+// Remembering the last references this thread logged, with the epoch they were logged in, is
+// sound: an entry logged in this epoch is either still in the log, which the mark drains
+// before it can terminate (the only exit is an empty catch), or already taken, and taking
+// it marks it. The memo is set only after the entry is really in the log, so an OOM drop
+// below leaves it clear. A new cycle has a new epoch, so a memo never outlives its cycle.
+__thread JAVA_OBJECT cn1SatbLastRef[2] = { JAVA_NULL, JAVA_NULL };
+__thread int cn1SatbLastEpoch = 0;
+
 void cn1SatbEnqueue(JAVA_OBJECT old) {
     if(!cn1SatbNeedsEnqueue(old)) return;
+#ifndef CN1_SATB_NO_REPEAT_FILTER
+    int satbEpoch = atomic_load_explicit(&bibopGcEpoch, memory_order_acquire);
+    if(satbEpoch == cn1SatbLastEpoch && (old == cn1SatbLastRef[0] || old == cn1SatbLastRef[1])) {
+        return;
+    }
+#endif
 #ifdef CN1_GC_CONFORM
     {
         // Same reasoning as the filter above; a census may misclassify but must not be a
@@ -4336,6 +4364,15 @@ void cn1SatbEnqueue(JAVA_OBJECT old) {
     }
     gcSatbStack[gcSatbTop++] = old;
     pthread_mutex_unlock(&gcSatbMutex);
+#ifndef CN1_SATB_NO_REPEAT_FILTER
+    if(satbEpoch != cn1SatbLastEpoch) {
+        cn1SatbLastRef[1] = JAVA_NULL;
+        cn1SatbLastEpoch = satbEpoch;
+    } else {
+        cn1SatbLastRef[1] = cn1SatbLastRef[0];
+    }
+    cn1SatbLastRef[0] = old;
+#endif
 }
 
 // Atomically take the current SATB batch (swap the log empty) into *out (caller owns
@@ -5662,10 +5699,39 @@ static int cn1GcBuildGraceList(void) {
     atomic_store_explicit(&cn1GcGraceListNext, 0, memory_order_release);
     return 1;
 }
+// THE GRACE WALK IS BOUNDED, AND A WALK THAT BREAKS ITS BOUND SKIPS THE SWEEP.
+//
+// One AWFY Storage run in about four hundred livelocked here: all four markers spent two
+// hours inside this walk with the mutators parked, and neither a 390-run stress loop
+// nor -DCN1_GC_VERIFY reproduced it. The registry is append-only and a page holds at
+// most slotCount slots, so a walk that claims more pages than were ever registered,
+// or reads a bump index outside its page, is looking at a state that cannot occur --
+// a corrupted link or header. Neither can be repaired here, and stopping the walk is
+// NOT sound by itself: the fresh subtrees it did not trace would be swept from under
+// live holders. So the walk stops AND raises cn1GcGraceAborted, which the collector
+// turns into cn1GcRootsIncomplete -- the existing "skip this sweep" path, which frees
+// nothing. Restarting a marker instead would leave a half-traced heap that the sweep
+// then trusts. The message on stderr is the evidence to chase the cause with.
+static _Atomic int cn1GcGraceAborted;
+static _Atomic long long bibopAllPagesCount;
+__attribute__((unused)) static void cn1GcGraceAbort(const char* why, long long a, long long b) {
+    if(atomic_exchange_explicit(&cn1GcGraceAborted, 1, memory_order_acq_rel) == 0) {
+        fprintf(stderr, "[GC] grace walk aborted (%s: %lld, %lld); skipping this sweep\n", why, a, b);
+    }
+}
 static void gcMarkGraceWalkPages(CODENAME_ONE_THREAD_STATE) {
     struct ThreadLocalData* d = threadStateData;
+    long long graceClaimLimit = atomic_load_explicit(&bibopAllPagesCount, memory_order_acquire) * 2 + 64;
+    long long graceClaimed = 0;
     for(;;) {
         CN1BibopPage* gp;
+        if(atomic_load_explicit(&cn1GcGraceAborted, memory_order_relaxed)) {
+            return;
+        }
+        if(++graceClaimed > graceClaimLimit) {
+            cn1GcGraceAbort("pages claimed", graceClaimed, graceClaimLimit);
+            return;
+        }
         if(cn1GcGraceListN >= 0) {
             long gi = atomic_fetch_add_explicit(&cn1GcGraceListNext, 1, memory_order_acq_rel);
             if(gi >= cn1GcGraceListN) {
@@ -5702,6 +5768,10 @@ static void gcMarkGraceWalkPages(CODENAME_ONE_THREAD_STATE) {
                                       memory_order_relaxed);
 #endif
             int gn = atomic_load_explicit(&gp->bumpIndex, memory_order_acquire);
+            if(gn < 0 || gn > gp->slotCount) {
+                cn1GcGraceAbort("bump index outside its page", gn, gp->slotCount);
+                return;
+            }
 #ifdef CN1_GC_CONFORM
             atomic_fetch_add_explicit(&cn1GracePagesWalked, 1, memory_order_relaxed);
             atomic_fetch_add_explicit(&cn1GraceSlotsWalked, (long long)gn, memory_order_relaxed);
@@ -7399,6 +7469,10 @@ void codenameOneGCMark() {
             gcMarkProducerEnd(d);
         }
         cn1GcGraceListN = -1;
+        // Every marker has left the walk (gcMarkProducerEnd), so the flag is final.
+        if(atomic_exchange_explicit(&cn1GcGraceAborted, 0, memory_order_acq_rel)) {
+            cn1GcRootsIncomplete = JAVA_TRUE;
+        }
         gcMarkDrain(d);
 #ifdef CN1_GC_CONFORM
         cn1GcGraceNs += cn1GcNowNs();

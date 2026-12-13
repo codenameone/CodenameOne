@@ -13,6 +13,23 @@
   central, and a failure on one repository moves on to the next. So Google answers almost
   everything, Central is the fallback, and repo.codenameone.com and any other repository a
   POM names are left exactly as they were.
+
+  That fallback only works if a refusal is FAST. Metadata (maven-metadata.xml, which
+  every plugin-prefix goal such as archetype:generate or cn1:build looks up per plugin
+  group) is asked of EVERY repository and merged, so Central is queried even when
+  Google already answered. Maven's HTTP transport retries a 429 three times with a
+  growing wait: measured against a stub that always answers 429, one lookup took 32 s
+  by default and 2 s with 429 left out of the retried codes. archetype-smoke makes
+  hundreds of such lookups; while Central throttled the runners, its steps each gained
+  two silent minutes and the job hit its 45-minute timeout on a docs-only commit.
+  Central's throttle lasts minutes, not seconds, so retrying it inside one request
+  never helped; 503 is still retried. A 429 now fails that one repository at once and
+  resolution moves on to the next. A build that truly needs Central and is refused
+  fails, and scripts/ci/retry.sh retries it with backoff, which is the layer that can
+  wait out a throttle.
+  Resolver configuration is read from active settings-profile properties (checked
+  with Maven 3.9.6), so this reaches every Maven process the job starts, including
+  the ones integration scripts fork.
 -->
 <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -20,6 +37,9 @@
   <profiles>
     <profile>
       <id>cn1-ci-central-mirror</id>
+      <properties>
+        <aether.connector.http.retryHandler.serviceUnavailable>503</aether.connector.http.retryHandler.serviceUnavailable>
+      </properties>
       <repositories>
         <repository>
           <id>google-maven-central</id>

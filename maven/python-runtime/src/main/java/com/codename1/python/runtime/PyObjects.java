@@ -81,11 +81,11 @@ final class PyObjects {
             throw Py.error(Py.TYPE_ERROR, "make() takes " + n + " values, got " + (a.length - from));
         }
         PyInstance o = cls.newInstance();
-        if (o.getClass() == PyInstance.class && o.base == null && o.shape == null) { //NOPMD CompareObjectsWithEquals - exactly the plain instance class
+        if (o.getClass() == PyInstance.class && o.baseValue() == null && o.shapeRaw() == null) { //NOPMD CompareObjectsWithEquals - exactly the plain instance class
             Object[] slots = new Object[n];
             System.arraycopy(a, from, slots, 0, n);
-            o.slots = slots;
-            o.shape = SHAPES[slot];
+            o.side().slots = slots;
+            o.side().shape = SHAPES[slot];
             o.extra = true;
             return o;
         }

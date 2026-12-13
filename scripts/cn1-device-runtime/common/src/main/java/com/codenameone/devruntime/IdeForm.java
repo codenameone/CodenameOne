@@ -90,7 +90,7 @@ public class IdeForm extends Form {
     private boolean busy;
 
     public IdeForm(IdeProject project) {
-        super(project.getName(), new BorderLayout());
+        super(APP_TITLE, new BorderLayout());
         this.project = project;
         getContentPane().setUIID("IdeContentPane");
 
@@ -122,6 +122,9 @@ public class IdeForm extends Form {
 
     // ---- chrome ----
 
+    /// The app's name, shown as the title whichever project is open.
+    static final String APP_TITLE = "Instant";
+
     private void buildToolbar() {
         Toolbar tb = getToolbar();
         // Connecting to a computer mirrors Run: the two ways to start a
@@ -136,8 +139,11 @@ public class IdeForm extends Form {
         describe(tb.findCommandComponent(run), "Run");
         if (!tablet) {
             // The title is the project switcher: one tap away, no menu to hunt
-            // through, and it says which project is open while it does.
-            Button title = new Button(project.getName(), "IdeTitleButton");
+            // through. It reads "Instant", never the project's name: the
+            // starter project is called "Hello", and an app titled "Hello" on
+            // its first screen is what a reviewer sees. The open project is
+            // marked in the sheet and named in the accessibility text.
+            Button title = new Button(APP_TITLE, "IdeTitleButton");
             FontImage.setMaterialIcon(title, FontImage.MATERIAL_EXPAND_MORE);
             title.setTextPosition(Component.LEFT);
             title.setAccessibilityText("Project " + project.getName() + ", switch project");

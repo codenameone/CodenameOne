@@ -212,6 +212,9 @@ public final class PythonTranspiler {
                     com.codename1.python.transpiler.codegen.EntryPointTable.source(
                             Parser.parse(distributions, "_cn1_distributions.py"), modules));
         }
+        // A class built in several places gets a copy per place
+        // (SiteCloneLowering), before anything reads the sources.
+        com.codename1.python.transpiler.codegen.SiteCloneLowering.rewrite(sources);
         for (Map.Entry<String, String> e : sources.entrySet()) {
             String path = e.getKey().replace('\\', '/');
             if (path.endsWith(".py")
@@ -281,6 +284,9 @@ public final class PythonTranspiler {
         // The openpyxl aliases DeclarativeMap left become properties
         // (AliasLowering).
         com.codename1.python.transpiler.codegen.AliasLowering.rewrite(trees);
+        // A lambda handed to a call in a function becomes a local def, which
+        // the typed emitter compiles (LambdaLowering).
+        com.codename1.python.transpiler.codegen.LambdaLowering.rewrite(trees);
         // setattr(obj, x.tagname, v) over a class-literal attribute becomes a
         // per-class store method (LiteralAttrStore).
         // The bundled modules are added later (addStdlib); resolve them on
@@ -961,7 +967,15 @@ public final class PythonTranspiler {
     /// from pieces is not seen, and a module doing that imports copyreg (or
     /// copy/pickle, which do) itself.
     private static boolean mentionsReduction(String text) {
-        return text != null && (text.contains("__reduce") || text.contains("__getstate__"));
+        if (text == null) {
+            return false;
+        }
+        // Defining one's own `__reduce__` (enum, time) needs nothing of
+        // copyreg: only a use can reach object's defaults. Kept live without
+        // need, copyreg's `type(obj)` on any object made every class of the
+        // program constructible from code the type inference cannot see.
+        String uses = text.replaceAll("def\\s+(__reduce_ex__|__reduce__|__getstate__)\\s*\\(", "def _(");
+        return uses.contains("__reduce") || uses.contains("__getstate__");
     }
 
     private static boolean mentionsOpen(String text) {

@@ -71,7 +71,8 @@ public abstract class TranscodeSvgTask extends Cn1Task {
         }
         try {
             new SvgTranscodeRunner(layout().projectDir(), null, getOutputDirectory().get().getAsFile(),
-                    getPlaceholderDirectory().get().getAsFile(), null, log()).run();
+                    getPlaceholderDirectory().get().getAsFile(), null, log())
+                    .cssDirectory(getCssDirectory().get().getAsFile()).run();
         } catch (BuildException ex) {
             throw new GradleException(ex.getMessage(), ex.getCause() == null ? ex : ex.getCause());
         }

@@ -21,22 +21,15 @@ on:
   workflow_dispatch:
 
 jobs:
-  # The gate every PR workflow waits on: a PR missing a golden is known to
-  # fail as a whole, so nothing here runs until Golden capture
-  # (golden-capture.yml) has committed them.
-  golden-plan:
-    if: github.event.pull_request.draft != true
-    uses: ./.github/workflows/golden-plan.yml
-    permissions:
-      contents: read
-
   create-app:
-    needs: golden-plan
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     strategy:
       fail-fast: false
+      # macOS takes the same bash path as Linux, so a pull request runs Linux and
+      # Windows only: GitHub's macOS arm64 pool left the leg unassigned for over
+      # an hour ("not acquired by Runner of type hosted"). Dispatch runs all three.
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:

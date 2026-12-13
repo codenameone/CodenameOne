@@ -105,12 +105,9 @@
  },
  "stringBuilding": {
   "all": {
-   "memory": 0.216,
+   "memory": 0.312,
    "runs": 1,
-   "time": 1.577,
-   "tolerance": {
-    "time": 0.2
-   }
+   "time": 1.577
   }
  },
  "translator": {

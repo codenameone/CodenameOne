@@ -1,0 +1,4 @@
+[189, 133, 133, 293, 77]
+[405, 165, 317, 29, 197]
+True 12345
+TypeError unsupported operand type(s) for &: 'float' and 'int'

@@ -30,23 +30,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The gate every PR workflow waits on: a PR missing a golden is known to
-  # fail as a whole, so nothing here runs until Golden capture
-  # (golden-capture.yml) has committed them.
-  golden-plan:
-    if: github.event.pull_request.draft != true
-    uses: ./.github/workflows/golden-plan.yml
-    permissions:
-      contents: read
-
   car-ios:
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
-    needs: [golden-plan]
+    if: ${{ github.event.pull_request.draft != true }}
     name: Car CarPlay
     permissions:
       contents: read
     runs-on: xcode-27
-    timeout-minutes: 75
+    # 75 was 25 minutes over a normal night, not enough for a slow macOS host:
+    # 2026-12-12 ran the same "Setup workspace" in 47 minutes instead of 22 and
+    # was cancelled mid-build with nothing wrong.
+    timeout-minutes: 110
     env:
       GITHUB_TOKEN: ${{ secrets.CN1SS_GH_TOKEN }}
       GH_TOKEN: ${{ secrets.CN1SS_GH_TOKEN }}

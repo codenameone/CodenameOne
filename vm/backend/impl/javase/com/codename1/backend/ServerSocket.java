@@ -121,7 +121,7 @@ public final class ServerSocket {
     public static void setBlocking(int fd, boolean blocking) throws IOException {
         Object entry = Descriptors.get(fd);
         if (entry instanceof SocketChannel) {
-            ((SocketChannel) entry).configureBlocking(blocking);
+            Deadlines.setBlocking(fd, (SocketChannel) entry, blocking);
             return;
         }
         if (entry instanceof ServerSocketChannel) {
@@ -246,6 +246,33 @@ public final class ServerSocket {
             return Deadlines.readWithDeadline(fd, channel, target);
         }
         return channel.read(target);
+    }
+
+    /// Writes what the kernel takes now; 0 when the send buffer is full.
+    public static int writeNow(int fd, byte[] buffer, int offset, int length) throws IOException {
+        Object entry = Descriptors.get(fd);
+        if (!(entry instanceof SocketChannel)) {
+            throw new IOException("Not a socket: " + fd);
+        }
+        SocketChannel channel = (SocketChannel) entry; //NOPMD CloseResource - owned by the descriptor table
+        ByteBuffer source = ByteBuffer.wrap(buffer, offset, length);
+        Deadlines.enterNonBlocking(fd, channel);
+        try {
+            int total = 0;
+            while (source.hasRemaining()) {
+                int n = channel.write(source);
+                if (n < 0) {
+                    throw new IOException("Write failed on " + fd);
+                }
+                if (n == 0) {
+                    break;
+                }
+                total += n;
+            }
+            return total;
+        } finally {
+            Deadlines.leaveNonBlocking(fd, channel);
+        }
     }
 
     public static void write(int fd, byte[] buffer, int offset, int length) throws IOException {

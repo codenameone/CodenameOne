@@ -78,6 +78,72 @@ class SelfCertifyingLanguageTest(unittest.TestCase):
         self.assertEqual(2, findings[0]["line"])
 
 
+class TruncatedGuideSnippetTest(unittest.TestCase):
+    TAGS = {"deployment.txt#unit": ["[Unit]", "After=network-online.target", "[Service]",
+                                     "ExecStart=/opt/app", "Restart=on-failure",
+                                     "[Install]", "WantedBy=multi-user.target"]}
+
+    def _find(self, text):
+        return blog_prose_gate.run_truncated_guide_snippets(text, "post.md", self.TAGS)
+
+    def test_partial_copy_is_reported(self):
+        text = "Unit:\n\n```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n```\n"
+        found = self._find(text)
+        self.assertEqual(1, len(found))
+        self.assertIn("[Unit]", found[0]["message"])
+
+    def test_whole_copy_passes(self):
+        body = "\n".join(self.TAGS["deployment.txt#unit"])
+        self.assertEqual([], self._find(f"```ini\n{body}\n```\n"))
+
+    def test_marked_excerpt_passes(self):
+        text = ("<!-- snippet-excerpt: only the restart policy -->\n```ini\n[Service]\nExecStart=/opt/app\n"
+                "Restart=on-failure\n```\n")
+        self.assertEqual([], self._find(text))
+
+    def test_bare_marker_does_not_waive(self):
+        text = ("<!-- snippet-excerpt -->\n```ini\n[Service]\nExecStart=/opt/app\n"
+                "Restart=on-failure\n```\n")
+        self.assertEqual(1, len(self._find(text)))
+
+    def test_closer_indented_four_spaces_does_not_close(self):
+        text = ("```markdown\n    ```\n```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n```\n")
+        self.assertEqual([], self._find(text))
+
+    def test_longer_closing_fence_is_still_checked(self):
+        text = "```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n````\n"
+        self.assertEqual(1, len(self._find(text)))
+
+    def test_indented_fence_is_still_checked(self):
+        text = "   ```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n   ```\n"
+        self.assertEqual(1, len(self._find(text)))
+
+    def test_four_space_indent_is_not_a_fence(self):
+        text = "    ```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n    ```\n"
+        self.assertEqual([], self._find(text))
+
+    def test_dropped_repeated_line_is_reported(self):
+        tags = {"deployment.txt#caddy": ["a.example {", "handle /x {", "reverse_proxy :8080", "}", "}"]}
+        text = "```text\na.example {\nhandle /x {\nreverse_proxy :8080\n}\n```\n"
+        found = blog_prose_gate.run_truncated_guide_snippets(text, "post.md", tags)
+        self.assertEqual(1, len(found))
+
+    def test_whole_nested_snippet_passes(self):
+        tags = dict(self.TAGS)
+        tags["deployment.txt#service"] = ["[Service]", "ExecStart=/opt/app", "Restart=on-failure"]
+        text = "```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n```\n"
+        self.assertEqual([], blog_prose_gate.run_truncated_guide_snippets(text, "post.md", tags))
+
+    def test_dropping_one_more_line_changes_the_signature(self):
+        base = "```ini\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n```\n"
+        head = "```ini\n[Service]\nExecStart=/opt/app\n[Install]\n```\n"
+        self.assertNotEqual(self._find(base)[0]["signature"], self._find(head)[0]["signature"])
+
+    def test_code_is_not_checked(self):
+        text = "```java\n[Service]\nExecStart=/opt/app\nRestart=on-failure\n```\n"
+        self.assertEqual([], self._find(text))
+
+
 class DeveloperGuideAnchorTest(unittest.TestCase):
     def findings(self, text):
         return blog_prose_gate.run_developer_guide_anchor_links(

@@ -6,11 +6,6 @@ on:
   #   gh workflow run <file> --ref <branch>
   workflow_dispatch:
     inputs:
-      cn1ss_capture:
-        description: Golden capture only (golden-capture.yml) - the tests without goldens, for the log; the full suite runs
-        required: false
-        default: ''
-        type: string
       port_status_browser_evidence:
         description: Run only the Port Status browser evidence matrix
         required: false
@@ -231,11 +226,8 @@ jobs:
       - name: Setup workspace
         run: ./scripts/setup-workspace.sh -q -DskipTests
 
-      - name: Enter golden capture mode
+      - name: Collect screenshots that have no golden
         uses: ./.github/actions/cn1ss-capture
-        with:
-          tests: ${{ inputs.cn1ss_capture }}
-          mode: ${{ inputs.cn1ss_capture != '' && 'capture' || 'harvest' }}
 
       - name: Build HelloCodenameOne JavaScript port bundle
         run: |
@@ -335,7 +327,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Upload golden capture
+      - name: Upload screenshots that have no golden
         if: always()
         uses: actions/upload-artifact@v7
         with:

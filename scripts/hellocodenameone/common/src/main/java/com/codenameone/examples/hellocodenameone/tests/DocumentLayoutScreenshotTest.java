@@ -49,8 +49,7 @@ import java.util.List;
 /// with merged cells across rows and columns, and a page break before a kept-together heading.
 /// The view scrolls to show where the first page ends and the second begins.
 public class DocumentLayoutScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         if (CN.isWatch()) {

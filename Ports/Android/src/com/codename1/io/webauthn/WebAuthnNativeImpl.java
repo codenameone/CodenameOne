@@ -24,20 +24,38 @@
 package com.codename1.io.webauthn;
 
 import android.app.Activity;
+import android.content.Context;
+import android.os.Build;
 import com.codename1.impl.android.AndroidNativeUtil;
+import java.io.File;
+import java.io.IOException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
 
-/// Android implementation of [WebAuthnNative]. The ceremonies run through a
-/// [PasskeyBackend] over androidx.credentials' CredentialManager, which the
-/// builder keeps (with the dependency) and registers from the generated stub
-/// when the app references `com.codename1.io.webauthn`. Without it every
-/// ceremony reports `NOT_IMPLEMENTED` and [#isSupported()] answers false.
+/// Android implementation of [WebAuthnNative] and [RestoreCredentialsNative].
+/// The ceremonies run through a [PasskeyBackend] over androidx.credentials'
+/// CredentialManager, which the builder keeps (with the dependency) and
+/// registers from the generated stub when the app references
+/// `com.codename1.io.webauthn`. Without it every ceremony reports
+/// `NOT_IMPLEMENTED` and [#isSupported()] answers false.
 ///
-/// [#createPasskey(String)] and [#getPasskey(String)] run on a worker thread
-/// (WebAuthnClient spawns one), start the ceremony on the UI thread and block
-/// until the backend reports.
-public class WebAuthnNativeImpl implements WebAuthnNative {
+/// Every ceremony runs on a worker thread (the core spawns one), starts on the
+/// UI thread and blocks until the backend reports.
+public class WebAuthnNativeImpl implements WebAuthnNative, RestoreCredentialsNative {
+    private static final int CREATE = 0;
+    private static final int GET = 1;
+    private static final int CREATE_RESTORE = 2;
+    private static final int GET_RESTORE = 3;
+    private static final int CLEAR_RESTORE = 4;
+
+    /// Restore Credentials needs Android 9.
+    private static final int RESTORE_MIN_SDK = 28;
+
+    /// The marker that this installation created its restore key. It lives in
+    /// the no-backup directory, so a restored installation has none and makes
+    /// a key of its own, as Google's guide asks.
+    private static final String MARKER = "cn1-restore-key-created";
+
     private static PasskeyBackend backend;
 
     public static void init() {
@@ -58,14 +76,63 @@ public class WebAuthnNativeImpl implements WebAuthnNative {
     }
 
     public String createPasskey(String optionsJson) throws WebAuthnException {
-        return runCredentialFlow(optionsJson, true);
+        return runCredentialFlow(optionsJson, CREATE, false);
     }
 
     public String getPasskey(String optionsJson) throws WebAuthnException {
-        return runCredentialFlow(optionsJson, false);
+        return runCredentialFlow(optionsJson, GET, false);
     }
 
-    private static String runCredentialFlow(final String optionsJson, final boolean create)
+    public boolean isRestoreSupported() {
+        return Build.VERSION.SDK_INT >= RESTORE_MIN_SDK && isSupported();
+    }
+
+    public String createRestoreKey(String optionsJson, boolean cloudBackup)
+            throws WebAuthnException {
+        return runCredentialFlow(optionsJson, CREATE_RESTORE, cloudBackup);
+    }
+
+    public String getRestoreKey(String optionsJson) throws WebAuthnException {
+        return runCredentialFlow(optionsJson, GET_RESTORE, false);
+    }
+
+    public void clearRestoreKey() throws WebAuthnException {
+        runCredentialFlow("", CLEAR_RESTORE, false);
+    }
+
+    public boolean isRestoreKeyRecorded() {
+        File f = marker();
+        return f != null && f.exists();
+    }
+
+    public void setRestoreKeyRecorded(boolean recorded) {
+        File f = marker();
+        if (f == null) {
+            return;
+        }
+        try {
+            if (recorded) {
+                if (!f.exists() && !f.createNewFile()) {
+                    com.codename1.io.Log.p("Could not record the restore key marker");
+                }
+            } else if (f.exists() && !f.delete()) {
+                com.codename1.io.Log.p("Could not delete the restore key marker");
+            }
+        } catch (IOException e) {
+            com.codename1.io.Log.e(e);
+        }
+    }
+
+    private static File marker() {
+        Context ctx = AndroidNativeUtil.getContext();
+        if (ctx == null || Build.VERSION.SDK_INT < RESTORE_MIN_SDK) {
+            return null;
+        }
+        return new File(ctx.getNoBackupFilesDir(), MARKER);
+    }
+
+    private static String runCredentialFlow(final String optionsJson, final int kind,
+                                            final boolean cloudBackup)
             throws WebAuthnException {
         final Activity activity = AndroidNativeUtil.getActivity();
         if (activity == null) {
@@ -95,28 +162,45 @@ public class WebAuthnNativeImpl implements WebAuthnNative {
                 latch.countDown();
             }
         };
-        // We are on a worker (WebAuthnClient.create/get spawns a Thread), so
-        // blocking on the latch is safe; the ceremony starts on the UI thread.
+        // We are on a worker (the core spawns a Thread), so blocking on the
+        // latch is safe; the ceremony starts on the UI thread.
         activity.runOnUiThread(new Runnable() {
             public void run() {
                 try {
-                    if (create) {
-                        b.create(activity, optionsJson, result);
-                    } else {
-                        b.get(activity, optionsJson, result);
+                    switch (kind) {
+                        case CREATE:
+                            b.create(activity, optionsJson, result);
+                            break;
+                        case GET:
+                            b.get(activity, optionsJson, result);
+                            break;
+                        case CREATE_RESTORE:
+                            b.createRestore(activity, optionsJson, cloudBackup, result);
+                            break;
+                        case GET_RESTORE:
+                            b.getRestore(activity, optionsJson, result);
+                            break;
+                        default:
+                            b.clearRestore(activity, result);
+                            break;
                     }
                 } catch (RuntimeException t) {
                     result.failure(new WebAuthnException(WebAuthnException.TRANSPORT_ERROR,
-                            "Native passkey flow failed: " + t.getMessage(), t));
+                            "Native credential flow failed: " + t.getMessage(), t));
                 }
             }
         });
         try {
-            latch.await();
+            // Credential Manager may never call back when the activity is
+            // destroyed mid-ceremony; do not hold the operation thread forever.
+            if (!latch.await(2, java.util.concurrent.TimeUnit.MINUTES)) {
+                throw new WebAuthnException(WebAuthnException.ABORTED,
+                        "Credential ceremony timed out");
+            }
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
             throw new WebAuthnException(WebAuthnException.ABORTED,
-                    "Passkey ceremony interrupted", ie);
+                    "Credential ceremony interrupted", ie);
         }
         if (errorRef.get() != null) {
             throw errorRef.get();

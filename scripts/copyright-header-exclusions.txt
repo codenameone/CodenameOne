@@ -239,6 +239,7 @@ Ports/CLDC11/src/java/text/SimpleDateFormat.java | Codename One contribution who
 Ports/CLDC11/src/java/util/Comparator.java | Apache Software Foundation (Harmony-derived) source retaining its original Apache-2.0 notice
 maven/cn1app-archetype/src/main/resources/archetype-resources/common/src/test/java/MyFirstTest.java | Archetype template copied into user projects, which carries no Codename One header by design
 maven/cn1lib-archetype/src/main/resources/archetype-resources/common/src/test/java/FilechooserTest.java | Archetype template copied into user projects, which carries no Codename One header by design
+tools/python-cli/codenameone/templates/new/css/theme.css | cn1 new project template copied into user projects (the archetype's theme.css), which carries no Codename One header by design
 maven/build-engine/src/main/java/com/codename1/builders/Base64.java | Apache Software Foundation (Harmony-derived) source retaining its original Apache-2.0 notice
 maven/codenameone-maven-plugin/src/main/java/org/apache/maven/model/jdom/JDomActivation.java | Fork of the Apache Maven JDom model (Apache-2.0); upstream notice kept below the package line
 maven/codenameone-maven-plugin/src/main/java/org/apache/maven/model/jdom/JDomActivationProperty.java | Fork of the Apache Maven JDom model (Apache-2.0); upstream notice kept below the package line

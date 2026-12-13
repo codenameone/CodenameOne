@@ -123,6 +123,9 @@ public final class Emitter {
     private final Map<String, Integer> slotIndex = new HashMap<String, Integer>();
     private final StringBuilder fields = new StringBuilder(); //NOPMD AvoidStringBufferField - the generator's output
     private final Map<String, String> paramTables = new HashMap<String, String>();
+    /// One [PyFunction.Sig] per distinct def shape in the module, by name,
+    /// parameter table, and counts.
+    private final Map<String, String> sigTables = new HashMap<String, String>();
     private int uid;
     private final Scope moduleScope;
 
@@ -906,7 +909,7 @@ public final class Emitter {
                 return "(" + localVar(sc, n) + " != null ? " + localVar(sc, n) + " : ul(" + javaString(n) + "))";
             case CELL:
                 if (boundCell(sc, n)) {
-                    return cellVar(sc, n) + "[0]";
+                    return cellVar(sc, n);
                 }
                 return "l(" + cellVar(sc, n) + "[0], " + javaString(n) + ")";
             case FREE: {
@@ -916,15 +919,17 @@ public final class Emitter {
                 }
                 Scope o = sc.owner(n);
                 if (boundCell(o, n)) {
-                    return cellVar(o, n) + "[0]";
+                    return cellVar(o, n);
                 }
                 // CPython inlines a comprehension, so a read from one is
                 // still the function's own local; any other scope reads a
                 // free variable, NameError when unbound.
                 return (inlinedIn(sc, o) ? "l(" : "lf(") + cellVar(o, n) + "[0], " + javaString(n) + ")";
             }
-            case GLOBAL:
-                return "g(" + slot(n) + ")";
+            case GLOBAL: {
+                Constant cv = infer == null ? null : infer.constantValue(n);
+                return cv != null ? constant(cv) : "g(" + slot(n) + ")";
+            }
             case CLASS: {
                 Integer s = slotIndex.get(n);
                 if (s == null && moduleScope.assigned.contains(n)) {
@@ -969,6 +974,10 @@ public final class Emitter {
                 return;
             }
             case CELL:
+                if (onceCell(sc, n)) {
+                    out.append("final Object ").append(cellVar(sc, n)).append(" = ").append(value).append(";\n");
+                    return;
+                }
                 out.append(cellVar(sc, n)).append("[0] = ").append(value).append(";\n");
                 return;
             case FREE:
@@ -1646,7 +1655,17 @@ public final class Emitter {
                 fieldSet(a.attr, o, value, storeSite(a.attr), out, ind);
                 return;
             }
-            out.append(storeSite(a.attr)).append(".set(").append(expr(a.value)).append(", ").append(value)
+            String recv = expr(a.value);
+            String rl = rawLocal(recv);
+            if (rl != null && isJavaIdent(value) && pairShadowStore(a.attr, rl, value, out, ind)) {
+                out.append("{\n");
+                indent(out, ind + 1);
+                out.append(storeSite(a.attr)).append(".set(").append(rl).append(", ").append(value).append(");\n");
+                indent(out, ind);
+                out.append("}\n");
+                return;
+            }
+            out.append(storeSite(a.attr)).append(".set(").append(recv).append(", ").append(value)
                     .append(");\n");
         } else if (t instanceof Subscript) {
             Subscript sub = (Subscript) t;
@@ -2480,7 +2499,7 @@ public final class Emitter {
         } else {
             out.append("final PyType ").append(k);
         }
-        out.append(" = PyType.newClass(").append(javaString(c.name));
+        out.append(" = PyType.newClass(").append(javaString(SiteCloneLowering.shownName(c.name)));
         if (starred) {
             out.append(", Py.spread(new Object[] {").append(bases).append("}, new boolean[] {").append(stars)
                     .append("}));\n");
@@ -2490,7 +2509,7 @@ public final class Emitter {
         indent(out, ind);
         out.append(k).append(".define(\"__module__\", G[0]);\n");
         indent(out, ind);
-        out.append(k).append(".define(\"__qualname__\", Py.str(").append(javaString(c.name)).append("));\n");
+        out.append(k).append(".define(\"__qualname__\", Py.str(").append(javaString(SiteCloneLowering.shownName(c.name))).append("));\n");
         if (annotatesName(c.body)) {
             indent(out, ind);
             out.append(k).append(".define(\"__annotations__\", new PyDict());\n");
@@ -2541,10 +2560,10 @@ public final class Emitter {
     /// `__qualname__`: the enclosing classes and functions, as CPython
     /// names them. Comprehensions are inlined (PEP 709) and add nothing.
     private static String qualname(Scope fs) {
-        StringBuilder q = new StringBuilder(fs.name);
+        StringBuilder q = new StringBuilder(SiteCloneLowering.shownName(fs.name));
         for (Scope s = fs.parent; s != null && s.kind != Scope.Kind.MODULE; s = s.parent) {
             if (s.kind == Scope.Kind.CLASS) {
-                q.insert(0, s.name + ".");
+                q.insert(0, SiteCloneLowering.shownName(s.name) + ".");
             } else if (s.kind != Scope.Kind.COMPREHENSION) {
                 q.insert(0, s.name + ".<locals>.");
             }
@@ -2645,13 +2664,92 @@ public final class Emitter {
         return c == o; //NOPMD CompareObjectsWithEquals - identity is meant
     }
 
+    /// Cell `n` of `o` as a value: a [#boundCell] is held in a `final
+    /// Object` local, the value itself, since nothing can rebind it --
+    /// a closure capturing a parameter then allocates no `Object[]` per
+    /// call. Any other cell is a one-element array that stores go through.
+    String cellRead(Scope o, String n) {
+        return boundCell(o, n) ? cellVar(o, n) : cellVar(o, n) + "[0]";
+    }
+
+    /// The Java type of cell `n` of `o`'s variable (see [#cellRead]).
+    static String cellType(Scope o, String n) {
+        return boundCell(o, n) ? "Object" : "Object[]";
+    }
+
     /// Whether cell `n` of `o` is bound for as long as anything can read
     /// it: a parameter (bound on entry) that `o` never assigns or deletes and
     /// no nested scope rebinds through `nonlocal`. Its reads skip the
     /// unbound check.
-    private static boolean boundCell(Scope o, String n) {
+    /// The element of `[x] * n`, a list display of one plain element on the
+    /// left of a `*`; null for any other operation.
+    static Expr repeatedElement(BinOp b) {
+        if (!"*".equals(b.op) || !(b.left instanceof ListExpr) || ((ListExpr) b.left).elts.size() != 1) {
+            return null;
+        }
+        Expr x = ((ListExpr) b.left).elts.get(0);
+        return x instanceof Starred ? null : x;
+    }
+
+    static boolean boundCell(Scope o, String n) {
         return o != null && o.params.contains(n) && !o.assigned.contains(n) && !o.deleted.contains(n)
-                && !rebinds(o, o, n);
+                && !rebinds(o, o, n) || onceCell(o, n);
+    }
+
+    /// Whether cell `n` of `o` is a local bound exactly once, by a plain
+    /// `n = value` statement of the function body itself, with nothing in
+    /// the body mentioning `n` before that statement finishes. Then every
+    /// read -- in `o` or in a closure, all made after the store -- sees
+    /// that one value, so the cell is a `final Object` declared at the
+    /// store instead of an `Object[]` made on every call. A generator's
+    /// locals live across suspensions and keep the array.
+    static boolean onceCell(Scope o, String n) {
+        if (o == null || o.def == null || o.params.contains(n)) {
+            return false;
+        }
+        Boolean c = o.onceCache.get(n);
+        if (c == null) {
+            c = onceScan(o, n) != null;
+            o.onceCache.put(n, c);
+        }
+        return c;
+    }
+
+    /// The statement binding [#onceCell] `n`, or null when there is none.
+    static Assign onceScan(Scope o, String n) {
+        Integer b = o.bindings.get(n);
+        if (b == null || b != 1 || o.deleted.contains(n) || o.hasYield || o.yields || o.def.isAsync
+                || o.globals.contains(n) || o.nonlocals.contains(n) || !o.cells.contains(n) || rebinds(o, o, n)) {
+            return null;
+        }
+        for (Stmt st : o.def.body) {
+            if (st instanceof Assign && ((Assign) st).targets.size() == 1 && ((Assign) st).targets.get(0) instanceof Name
+                    && n.equals(((Name) ((Assign) st).targets.get(0)).id)) {
+                return mentions(((Assign) st).value, n) ? null : (Assign) st;
+            }
+            if (mentions(st, n)) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static boolean mentions(Object x, String n) {
+        boolean[] hit = {false};
+        Infer.Visit[] v = new Infer.Visit[1];
+        v[0] = y -> {
+            if (hit[0]) {
+                return;
+            }
+            if (y instanceof Name && n.equals(((Name) y).id) || y instanceof FunctionDef && n.equals(((FunctionDef) y).name)
+                    || y instanceof ClassDef && n.equals(((ClassDef) y).name)) {
+                hit[0] = true;
+                return;
+            }
+            Infer.children(y, v[0]);
+        };
+        v[0].on(x);
+        return hit[0];
     }
 
     private static boolean rebinds(Scope s, Scope owner, String n) {
@@ -2674,7 +2772,7 @@ public final class Emitter {
     private String removedBody;
 
     private String removedNote(FunctionDef f) {
-        String q = (sc.kind == Scope.Kind.CLASS && sc.name != null ? sc.name + "." : "") + f.name;
+        String q = (sc.kind == Scope.Kind.CLASS && sc.name != null ? SiteCloneLowering.shownName(sc.name) + "." : "") + f.name;
         return moduleName + "." + q + " was left out of this build: nothing in the program calls it or"
                 + " takes it as a value. If it is reached in a way the build cannot see (by a computed name,"
                 + " or from Java), add the line keep=" + moduleName + "." + q + " to cn1-python.properties";
@@ -2708,6 +2806,9 @@ public final class Emitter {
         }
         boolean bodyOnly = inlineCalled;
         inlineCalled = false;
+        boolean reuse = reuseNext;
+        reuseNext = false;
+        lastReuse = -1;
         boolean async = nextAsync;
         nextAsync = false;
         boolean generator = body != null && removed == null && (async || fs.hasYield);
@@ -2750,8 +2851,21 @@ public final class Emitter {
                     .append(names.isEmpty() ? "Py.NO_NAMES" : "Py.names(" + javaString(joined.toString()) + ")")
                     .append(";\n");
         }
-        sig.append("new PyFunction(").append(javaString(name)).append(", ").append(pn).append(", ").append(args.positional.size()).append(", ").append(args.vararg != null).append(", ")
-                .append(args.kwonly.size()).append(", ").append(args.kwarg != null).append(", ");
+        // The name and parameter shape are the same for every function this
+        // def makes: one PyFunction.Sig per distinct shape in the module, so a
+        // closure made per call holds one reference in place of six fields.
+        String shape = SiteCloneLowering.shownName(name) + "\n" + pn + "\n" + args.positional.size() + "\n"
+                + (args.vararg != null) + "\n" + args.kwonly.size() + "\n" + (args.kwarg != null);
+        String sn = sigTables.get(shape);
+        if (sn == null) {
+            sn = "SG" + sigTables.size();
+            sigTables.put(shape, sn);
+            fields.append("    private static final PyFunction.Sig ").append(sn).append(" = new PyFunction.Sig(")
+                    .append(javaString(SiteCloneLowering.shownName(name))).append(", ").append(pn).append(", ")
+                    .append(args.positional.size()).append(", ").append(args.vararg != null).append(", ")
+                    .append(args.kwonly.size()).append(", ").append(args.kwarg != null).append(");\n");
+        }
+        sig.append("new PyFunction(").append(sn).append(", ");
         if (args.defaults.isEmpty()) {
             sig.append("Py.NO_ARGS, ");
         } else {
@@ -2840,7 +2954,7 @@ public final class Emitter {
                 for (String n : names) {
                     // A parameter only comprehensions capture is a cell here
                     // and a plain local in the typed version.
-                    locals.add(fs.cells.contains(n) ? cellVar(fs, n) + "[0]" : localVar(fs, n));
+                    locals.add(fs.cells.contains(n) ? cellRead(fs, n) : localVar(fs, n));
                 }
                 StringBuilder g = new StringBuilder();
                 for (String line : typedEmit.entry(tf, locals).split("\n")) {
@@ -2864,7 +2978,10 @@ public final class Emitter {
             String n = names.get(i);
             declared.add(n);
             indent(pro, ind);
-            if (fs.cells.contains(n)) {
+            if (fs.cells.contains(n) && boundCell(fs, n)) {
+                pro.append("final Object ").append(cellVar(fs, n)).append(" = ").append(param(a, i, direct))
+                        .append(";\n");
+            } else if (fs.cells.contains(n)) {
                 pro.append("final Object[] ").append(cellVar(fs, n)).append(" = new Object[] {").append(param(a, i, direct))
                         .append("};\n");
             } else {
@@ -2877,6 +2994,9 @@ public final class Emitter {
                 continue;
             }
             declared.add(n);
+            if (fs.cells.contains(n) && onceCell(fs, n)) {
+                continue; // declared at its one store
+            }
             indent(pro, ind);
             if (fs.cells.contains(n)) {
                 pro.append("final Object[] ").append(cellVar(fs, n)).append(" = new Object[1];\n");
@@ -2982,10 +3102,67 @@ public final class Emitter {
             // lambda a class whose run() only forwards to a synthetic
             // method, so every call of the function paid two frames.
             r.setLength(r.length() - 1);
-            r.append("new PyFunction.Body").append(direct ? String.valueOf(names.size()) : "")
-                    .append("() { public Object run(").append(plist).append(") {\n").append(pro).append(b);
-            indent(r, ind - 1);
-            r.append("}})");
+            // A closure a typed call enters directly through the value
+            // holding it (TypedEmit#throughCall) extends the body class
+            // carrying that entry.
+            Infer.Fn ef = typedEmit != null && direct && !generator ? typedEmit.fnFor(fs) : null;
+            String ec = ef == null ? null : typedEmit.entryBodyClass(ef);
+            // A fixed-arity closure is its own body (PyFunction.FnN): the
+            // constructor arguments go to the class, and no PyFunction wraps
+            // a separate body object.
+            boolean self = direct && !bodyOnly;
+            List<String[]> caps = reuse && self && !generator && sig.indexOf("new PyFunction(") == 0
+                    ? reuseCaptures(fs, sig + "\n" + pro + b) : null;
+            if (caps != null) {
+                // One instance per site, borrowed for each evaluation
+                // (TypedEmit#reusable): a named class whose captures are
+                // fields set on each borrowing.
+                reuseId = fusedCount++;
+                String kc = "KR" + reuseId;
+                StringBuilder out = reuseOut != null ? reuseOut : fields;
+                out.append("    static final class ").append(kc).append(" extends ")
+                        .append(ec != null ? ec : "PyFunction.Fn" + names.size()).append(" {\n");
+                for (String[] c : caps) {
+                    out.append("        ").append(c[1]).append(' ').append(c[0]).append(";\n");
+                }
+                out.append("        ").append(kc).append("() {\n            super(")
+                        .append(sig.substring("new PyFunction(".length(), sig.length() - 2)).append(");\n        }\n");
+                out.append("        public Object run(").append(plist).append(") {\n").append(pro).append(b)
+                        .append("        }\n");
+                if (ec != null) {
+                    for (String line : typedEmit.entryMethod(ef).split("\n")) {
+                        out.append("    ").append(line).append('\n');
+                    }
+                }
+                out.append("    }\n");
+                reuseCaps = caps;
+                r.setLength(0);
+                r.append("new ").append(kc).append("()");
+            } else if (self) {
+                r.setLength(0);
+                r.append(sig.toString().replaceFirst("^new PyFunction\\(", "new " + java.util.regex.Matcher.quoteReplacement(
+                        ec != null ? ec : "PyFunction.Fn" + names.size()) + "("));
+                r.setLength(r.length() - 2);
+                r.append(") { public Object run(").append(plist).append(") {\n").append(pro).append(b);
+            } else {
+                r.append("new ").append(ec != null ? ec : "PyFunction.Body" + (direct ? String.valueOf(names.size()) : ""))
+                        .append("() { public Object run(").append(plist).append(") {\n").append(pro).append(b);
+            }
+            if (caps == null) {
+                indent(r, ind - 1);
+                r.append("}");
+            }
+            if (ec != null && caps == null) {
+                r.append('\n');
+                for (String line : typedEmit.entryMethod(ef).split("\n")) {
+                    indent(r, ind - 1);
+                    r.append(line).append('\n');
+                }
+                indent(r, ind - 1);
+            }
+            if (caps == null) {
+                r.append(self ? "}" : "})");
+            }
         }
         if (bodyOnly) {
             // Without the PyFunction( this opened, its closing parenthesis goes too.
@@ -3022,13 +3199,15 @@ public final class Emitter {
             }
         }
         String q = qualname(fs);
-        if (!q.equals(name)) {
-            r.append(".qual(").append(javaString(q)).append(")");
-        }
         if (args.kwarg != null && kwForwardOnly(args.kwarg.name, body != null ? body : exprBody)) {
             r.append(".kwShared()");
         }
-        r.append(".inModule(G[0])");
+        // The qualname and module are the same for every function this
+        // site makes: one shared PyFunction.Meta, made on first use, rather
+        // than a copy per closure.
+        String site = "FM" + fusedCount++;
+        fields.append("    private static final PyFunction.Meta[] ").append(site).append(" = new PyFunction.Meta[1];\n");
+        r.append(".site(").append(site).append(", 0, ").append(q.equals(name) ? "null" : javaString(q)).append(", G[0])");
         String k = constantBool(args, body);
         if (k != null) {
             r.append(".constant(").append(k).append(")");
@@ -3044,7 +3223,94 @@ public final class Emitter {
         if (defField != null) {
             r.insert(0, "(" + defField + " = ").append(")");
         }
+        if (reuseCaps != null) {
+            List<String[]> caps = reuseCaps;
+            reuseCaps = null;
+            return reuseSite(reuseId, caps, r.toString());
+        }
         return r.toString();
+    }
+
+    /// Set by TypedEmit before it makes a nested def whose function only
+    /// one call sees (TypedEmit#reusable); [#lastReuse] then says whether
+    /// [#function] made it a borrowed instance, and of which site.
+    boolean reuseNext;
+    int lastReuse = -1;
+    /// Where those sites' classes go: the typed body asking, else the module.
+    StringBuilder reuseOut; //NOPMD AvoidStringBufferField - output redirection
+    private int reuseId;
+    private List<String[]> reuseCaps;
+
+    /// The cells of enclosing functions that `text`, a closure's code,
+    /// names, as {Java name, Java type}: the fields of its reused instance.
+    /// Null when the code names any other local of theirs, which a field
+    /// would not carry.
+    private List<String[]> reuseCaptures(Scope fs, String text) {
+        if (!fs.children.isEmpty()) {
+            // A nested function would read the fields when it runs, which
+            // may be after the instance was lent to another evaluation.
+            return null;
+        }
+        Map<String, String[]> known = new LinkedHashMap<String, String[]>();
+        Set<String> ids = new HashSet<String>();
+        for (Scope s = fs.parent; s != null; s = s.parent) {
+            if (!s.isFunctionLike()) {
+                continue;
+            }
+            ids.add(String.valueOf(id(s)));
+            for (String n : s.cells) {
+                String t = cellVar(s, n);
+                known.put(t, new String[] {t, boundCell(s, n) ? "Object" : "Object[]"});
+            }
+        }
+        List<String[]> out = new ArrayList<String[]>();
+        Set<String> seen = new HashSet<String>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b[a-z]+([0-9]+)_[A-Za-z0-9_$]+").matcher(text);
+        while (m.find()) {
+            if (!ids.contains(m.group(1))) {
+                continue;
+            }
+            String[] k = known.get(m.group());
+            if (k == null) {
+                return null;
+            }
+            if (seen.add(k[0])) {
+                out.add(k);
+            }
+        }
+        return out;
+    }
+
+    /// The borrowing of reused site `k`: its cache, the method that takes
+    /// the instance from it (making one when it is empty or lent out) and
+    /// sets the captures, and the one that gives it back after a call that
+    /// only called it.
+    private String reuseSite(int k, List<String[]> caps, String make) {
+        String kc = "KR" + k;
+        StringBuilder out = reuseOut != null ? reuseOut : fields;
+        StringBuilder ps = new StringBuilder();
+        StringBuilder as = new StringBuilder();
+        StringBuilder set = new StringBuilder();
+        StringBuilder clear = new StringBuilder();
+        for (String[] c : caps) {
+            ps.append(ps.length() == 0 ? "" : ", ").append(c[1]).append(' ').append(c[0]);
+            as.append(as.length() == 0 ? "" : ", ").append(c[0]);
+            set.append("        f.").append(c[0]).append(" = ").append(c[0]).append(";\n");
+            clear.append("        f.").append(c[0]).append(" = null;\n");
+        }
+        out.append("    private static ").append(kc).append(" KC").append(k).append(";\n");
+        out.append("    static ").append(kc).append(" KA").append(k).append('(').append(ps).append(") {\n")
+                .append("        ").append(kc).append(" f = KC").append(k).append(";\n")
+                .append("        if (f == null) {\n            f = (").append(kc).append(") ").append(make).append(";\n")
+                .append("        } else {\n            KC").append(k).append(" = null;\n        }\n")
+                .append(set).append("        return f;\n    }\n");
+        for (String t : new String[] {"Object", "long", "double", "boolean"}) {
+            out.append("    static ").append(t).append(" KF").append(k).append('(').append(t).append(" r, Object o) {\n")
+                    .append("        ").append(kc).append(" f = (").append(kc).append(") o;\n").append(clear)
+                    .append("        KC").append(k).append(" = f;\n        return r;\n    }\n");
+        }
+        lastReuse = k;
+        return "KA" + k + "(" + as + ")";
     }
 
     /// Whether the only uses of `**name` in a body pass it on as `**name` in a
@@ -3325,6 +3591,15 @@ public final class Emitter {
             if (STR_LITERAL.matcher(l).matches()) {
                 return "(" + neg + "Py.eqStr(" + r + ", " + l + "))";
             }
+            // Against None only an instance with its own __eq__ can be equal
+            // without being None (Py.eqBool): the rest is an identity test.
+            if ("Py.NONE".equals(l) || "Py.NONE".equals(r)) {
+                boolean left = "Py.NONE".equals(l);
+                String t = temp();
+                return "(" + neg + "((" + t + " = " + (left ? r : l) + ") == Py.NONE || " + t
+                        + " instanceof PyInstance && Py.eqBool(" + (left ? "Py.NONE, " + t : t + ", Py.NONE")
+                        + ")))";
+            }
         }
         String[] tu = operandTemps(l, r);
         String t = tu[0];
@@ -3495,6 +3770,10 @@ public final class Emitter {
         }
         if (e instanceof BinOp) {
             BinOp b = (BinOp) e;
+            Expr one = repeatedElement(b);
+            if (one != null) {
+                return "Py.repeat1(" + expr(one) + ", " + expr(b.right) + ")";
+            }
             String pf = percentLiteral(b);
             if (pf != null) {
                 StringBuilder sb = new StringBuilder(pf);
@@ -4438,6 +4717,10 @@ public final class Emitter {
                 sig.append(", Object ").append(p);
                 call.append(", ").append(mapped != null ? mapped : localVar(o, n));
                 params.put(n, p);
+            } else if (boundCell(o, n)) {
+                sig.append(", Object ").append(p);
+                call.append(", ").append(mapped != null ? mapped : cellVar(o, n));
+                params.put(n, p);
             } else {
                 sig.append(", Object[] ").append(p);
                 call.append(", ").append(mapped != null ? "new Object[] {" + mapped + "}" : cellVar(o, n));
@@ -4734,7 +5017,16 @@ public final class Emitter {
         for (String f : lc.allFields) {
             out.append(i++ == 0 ? "" : ", ").append(javaString(f));
         }
-        out.append("})").append(lc.def.dataclassFrozen ? ".storesThroughSetattr()" : "").append(";\n");
+        out.append("})").append(lc.def.dataclassFrozen ? ".storesThroughSetattr()" : "");
+        if (!lc.sealed.isEmpty()) {
+            out.append(".sealed(new String[] {");
+            i = 0;
+            for (String m : new java.util.TreeSet<String>(lc.sealed)) {
+                out.append(i++ == 0 ? "" : ", ").append(javaString(m));
+            }
+            out.append("})");
+        }
+        out.append(";\n");
         indent(out, ind);
         out.append("}\n");
     }
@@ -4945,7 +5237,7 @@ public final class Emitter {
                         .append(") {\n");
                 FunctionDef f = r == null ? null : r.methods.get(d[0]);
                 if (f != null && f.args.names().size() - 1 == ar && r.home == layouts) { //NOPMD CompareObjectsWithEquals - identity is meant
-                    o.append("            if (cls.patched || extra) {\n                return null;\n            }\n");
+                    o.append("            if (").append(Layouts.patchedTest(r, d[0], "this")).append(" || extra) {\n                return null;\n            }\n");
                     o.append("            return ").append(layouts.staticNames.get(f)).append("(this");
                     for (int i = 0; i < ar; i++) {
                         o.append(", a").append(i);
@@ -5057,7 +5349,7 @@ public final class Emitter {
     /// Classes of other modules are named by their `ref`, as the shadow
     /// locals are, so a module reading a field another module's class
     /// stores (`tag.name` outside `bs4.element`) reads it directly too.
-    private List<Layouts.Cls> guardOwners(String name) {
+    List<Layouts.Cls> guardOwners(String name) {
         List<Layouts.Cls> o = allOwners.get(name);
         return o == null || o.isEmpty() || o.size() > MAX_FIELD_GUARDS ? null : o;
     }
@@ -5124,7 +5416,8 @@ public final class Emitter {
         List<Layouts.Cls> o = guardOwners(name);
         if (o != null) {
             for (Layouts.Cls k : o) {
-                if (!k.frozenStores() && (k.typed == null || k.typed.typedField(k, name) == null)) {
+                if (!k.frozenStores() && (k.typed == null || k.typed.typedField(k, name) == null
+                        || k.typed.foreignSet(k, name, "k", "v") != null)) {
                     r.add(k);
                 }
             }
@@ -5178,6 +5471,16 @@ public final class Emitter {
             String m = mangle(e.getKey());
             o.append("\n    private static void s_").append(m).append("(Object o, Object v) {\n");
             for (Layouts.Cls k : setGuards.get(e.getKey())) {
+                String typedS = k.typed != null && k.typed.typedField(k, e.getKey()) != null
+                        ? k.typed.foreignSet(k, e.getKey(), "k", "v") : null;
+                if (typedS != null) {
+                    // A typed pair needs no dict check: the slot is the attribute
+                    // unless the instance has grown a dict, which takes the site.
+                    o.append("        if (o instanceof ").append(k.ref).append(") {\n            ").append(k.ref)
+                            .append(" k = (").append(k.ref).append(") o;\n            if (!k.extra) {\n                ")
+                            .append(typedS).append("                return;\n            }\n        }\n");
+                    continue;
+                }
                 o.append("        if (o instanceof ").append(k.ref).append(") {\n            ").append(k.ref)
                         .append(" k = (").append(k.ref).append(") o;\n            if (k.f_").append(m)
                         .append(" != null || !k.extra) {\n                k.f_").append(m)
@@ -5411,6 +5714,39 @@ public final class Emitter {
         return null;
     }
 
+    /// `o.name = v` into a typed field held beside the object that replaces
+    /// it (a guessed int, say), through the copy the reads use: the store
+    /// the class's own setField makes, then `else `, for the caller's
+    /// generic store. False, writing nothing, where it does not apply.
+    /// Without it every such store in generic code -- a closure over the
+    /// object -- went through the site (AWFY Richards' task records). The
+    /// field never misses, so only an attribute held outside the compiled
+    /// fields (extra) needs the site's marker. Only this module's own
+    /// classes: the conversion names helpers (u_<class>) its module declares.
+    private boolean pairShadowStore(String name, String o, String v, StringBuilder out, int ind) {
+        String h = shadowVar.get(o);
+        Layouts.Cls k = h != null ? shadowCls.get(o) : null;
+        Layouts.Cls hs = null;
+        for (Layouts.Cls c = k; c != null && hs == null; c = c.parent) {
+            hs = c.fields.contains(name) ? c : null;
+        }
+        if (hs == null || hs.typed == null || hs.typed != typedEmit || k.frozenStores()) { //NOPMD CompareObjectsWithEquals - identity is meant
+            return false;
+        }
+        Ty pt = hs.typed.typedField(hs, name);
+        if (pt == null || pt.k != Ty.K.INT && !hs.typed.guardedField(hs, name)) {
+            return false;
+        }
+        out.append("if (").append(h).append(" == ").append(o).append(" && !").append(h).append(".extra) {\n");
+        for (String line : hs.typed.fieldSetCase(hs, name, v, h + ".").split("\n")) {
+            indent(out, ind + 1);
+            out.append(line.trim()).append('\n');
+        }
+        indent(out, ind);
+        out.append("} else ");
+        return true;
+    }
+
     /// `o.name = v` for a compiled field; `o` and `v` are already evaluated.
     private void fieldSet(String name, String o, String v, String site, StringBuilder out, int ind) {
         indent(out, ind);
@@ -5430,7 +5766,9 @@ public final class Emitter {
         }
         String h = shadowVar.get(o);
         Layouts.Cls hs = h != null ? ownerFor(name, shadowCls.get(o)) : null;
-        if (hs != null && !shadowCls.get(o).frozenStores() && (hs.typed == null || hs.typed.typedField(hs, name) == null)) {
+        Ty pt = hs == null || hs.typed == null ? null : hs.typed.typedField(hs, name);
+        boolean paired = pairShadowStore(name, o, v, out, ind);
+        if (!paired && hs != null && !shadowCls.get(o).frozenStores() && pt == null) {
             String f = h + ".f_" + mangle(name);
             out.append("if (").append(h).append(" == ").append(o).append(" && (").append(f).append(" != null || !")
                     .append(h).append(".extra)) {\n");
@@ -5541,7 +5879,11 @@ public final class Emitter {
             t = temp();
             first = "(" + t + " = " + recv + ")";
         } else {
-            first = raw;
+            // A captured cell may be declared as one class copy
+            // (SiteCloneLowering); a test against a sibling copy would not
+            // compile on that static type.
+            t = "((Object) " + raw + ")";
+            first = t;
         }
         int branches = 0;
         // Subclasses were planned after their bases: test them first.
@@ -5558,7 +5900,7 @@ public final class Emitter {
             }
             branches++;
             String c = "((" + k.javaName + ") " + t + ")";
-            sb.append(first).append(" instanceof ").append(k.javaName).append(" && !").append(c).append(".cls.patched && !")
+            sb.append(first).append(" instanceof ").append(k.javaName).append(" && !").append(Layouts.patchedTest(r, name, c)).append(" && !")
                     .append(c).append(".extra ? ").append(layouts.staticNames.get(f)).append("(").append(t).append(args)
                     .append(") : ");
             first = t;

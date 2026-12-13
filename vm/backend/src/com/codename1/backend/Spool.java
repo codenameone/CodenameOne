@@ -93,6 +93,16 @@ final class Spool {
         return true;
     }
 
+    /// Hands the spool file to the caller, who closes it; the spool keeps no
+    /// reference. -1 when the content is in memory.
+    int detachFd() {
+        int out = fd;
+        fd = -1;
+        closed = true;
+        memory = null;
+        return out;
+    }
+
     long length() {
         return length;
     }

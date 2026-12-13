@@ -32,8 +32,7 @@ import com.codename1.ui.Graphics;
 /// The builds of the shapes slide: the star zooms in while the card flies up, then the badge
 /// fades in and the connector wipes across, painted from `SlideAnimation.states`.
 public class SlideBuildAnimationScreenshotTest extends AbstractAnimationScreenshotTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     private Presentation deck;
     private SlideRenderer renderer;
 

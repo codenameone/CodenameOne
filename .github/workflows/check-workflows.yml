@@ -65,7 +65,6 @@ jobs:
           python3 scripts/ci/test_select_apple_checks.py
           python3 scripts/ci/test_select_ci_members.py
           python3 scripts/ci/test_claude_pre_push_hook.py
-          python3 scripts/ci/test_cn1ss_golden_plan.py
           node --test scripts/ci/test-cancel-stale-pr-runs.js
 
       # This workflow is unfiltered, so changes to the spec, its validator, or any

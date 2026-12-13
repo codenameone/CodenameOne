@@ -83,6 +83,16 @@ public class OidcBrowserNativeImpl implements OidcBrowserNative {
     /** Scheme half of the current flow's redirect URI, e.g. {@code "com.example.app"}. */
     private static String pendingScheme;
 
+    /**
+     * The activity paused while a flow was pending, i.e. the browser took the
+     * foreground. A later resume with no matching redirect means the user closed
+     * the tab: Android delivers a redirect through onNewIntent before onResume.
+     */
+    private static boolean leftForBrowser;
+
+    /** The current flow ended without a redirect (the tab was dismissed). */
+    private static boolean cancelled;
+
     /** Captured redirect URL once it arrives. */
     private static String resultUrl;
 
@@ -107,6 +117,8 @@ public class OidcBrowserNativeImpl implements OidcBrowserNative {
         synchronized (LOCK) {
             pendingScheme = redirectScheme;
             resultUrl = null;
+            leftForBrowser = false;
+            cancelled = false;
         }
 
         // Open the browser on the UI thread; the user is sent away from the
@@ -117,7 +129,7 @@ public class OidcBrowserNativeImpl implements OidcBrowserNative {
         // (or until an hour passes -- the cap is purely defensive).
         synchronized (LOCK) {
             long deadline = System.currentTimeMillis() + 3600 * 1000L;
-            while (resultUrl == null) {
+            while (resultUrl == null && !cancelled) {
                 long remaining = deadline - System.currentTimeMillis();
                 if (remaining <= 0) {
                     pendingScheme = null;
@@ -131,9 +143,13 @@ public class OidcBrowserNativeImpl implements OidcBrowserNative {
                     return null;
                 }
             }
+            // Null on cancel: SystemBrowser reports USER_CANCELLED, as it does
+            // when BrowserWindow is closed, instead of waiting out the hour.
             String r = resultUrl;
             resultUrl = null;
             pendingScheme = null;
+            leftForBrowser = false;
+            cancelled = false;
             return r;
         }
     }
@@ -208,7 +224,13 @@ public class OidcBrowserNativeImpl implements OidcBrowserNative {
 
     private static final class RedirectLifecycleListener implements LifecycleListener {
         public void onCreate(Bundle savedInstanceState) {}
-        public void onPause() {}
+        public void onPause() {
+            synchronized (LOCK) {
+                if (pendingScheme != null) {
+                    leftForBrowser = true;
+                }
+            }
+        }
         public void onDestroy() {}
         public void onSaveInstanceState(Bundle b) {}
         public void onLowMemory() {}
@@ -217,19 +239,23 @@ public class OidcBrowserNativeImpl implements OidcBrowserNative {
             Activity act = AndroidNativeUtil.getActivity();
             if (act == null) return;
             Intent intent = act.getIntent();
-            if (intent == null) return;
-            Uri data = intent.getData();
-            if (data == null) return;
-            String scheme = data.getScheme();
-            if (scheme == null) return;
-            String full = data.toString();
+            Uri data = intent == null ? null : intent.getData();
+            String scheme = data == null ? null : data.getScheme();
+            String full = data == null ? null : data.toString();
             synchronized (LOCK) {
                 if (pendingScheme == null) {
                     return;
                 }
-                boolean match = scheme.equalsIgnoreCase(pendingScheme)
-                        || full.startsWith(pendingScheme);
+                boolean match = scheme != null
+                        && (scheme.equalsIgnoreCase(pendingScheme)
+                        || full.startsWith(pendingScheme));
                 if (!match) {
+                    if (leftForBrowser) {
+                        // Back from the browser with no redirect: the tab was
+                        // closed. Without this the caller waited the full hour.
+                        cancelled = true;
+                        LOCK.notifyAll();
+                    }
                     return;
                 }
                 resultUrl = full;

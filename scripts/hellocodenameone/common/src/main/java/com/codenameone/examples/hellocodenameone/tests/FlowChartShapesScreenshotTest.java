@@ -37,8 +37,7 @@ import com.codename1.ui.layouts.Layout;
 /// three vertical lanes, with a selected node showing its resize handles.
 /// What `FlowChartTheme` leaves out of a chart that has to read as one.
 public class FlowChartShapesScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         // A watch face has no room for a table of eleven outlines.

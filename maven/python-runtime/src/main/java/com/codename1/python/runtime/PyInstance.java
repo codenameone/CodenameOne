@@ -39,51 +39,99 @@ public class PyInstance extends PyObject {
     /// Set once the instance holds an attribute outside its compiled fields,
     /// which might shadow a method the compiled dispatch would call.
     public boolean extra;
-    /// The attribute layout and the values it describes; see `Shape`. An
-    /// array shared by every instance of a class instead of a hash table
-    /// per instance, which is both the lookup cost and most of the memory
-    /// a small object would otherwise take.
+    /// Everything an instance holds beyond its class, its compiled fields
+    /// and [#extra], out of line: null until the instance first needs any of
+    /// it, which an instance of a compiled class usually never does.
     ///
-    /// Null for the empty shape, and `slots` null with it: neither is
-    /// stored by the constructor, which every object of every class runs.
-    /// A ParparVM reference store goes through the collector's barrier, a
-    /// call, so storing the two defaults cost more than the rest of a small
-    /// object's construction.
-    Shape shape;
-    Object[] slots;
+    /// Five references kept in every instance were 40 of the 56 bytes an
+    /// instance of a compiled class carries before its first field, on a
+    /// collector whose size classes step by 8 bytes up to 128: a `Ball` of
+    /// four ints went from 120 bytes to 88 when they moved here. What pays is
+    /// an object with attributes outside its fields (one more load per read)
+    /// and an instance of a subclass of a builtin (one more object).
+    private Side side;
 
+    /// See [#side]. `shape` and `slots`: the attribute layout and the
+    /// values it describes (see `Shape`), an array shared by every instance
+    /// of a class instead of a hash table per instance; null for the empty
+    /// shape, and `slots` null with it. `nonStrKeys`: keys of `__dict__`
+    /// that are not strings (`o.__dict__[1] = x`), which CPython keeps in the
+    /// dict but no attribute can name. `dictView`: the `__dict__` view, made
+    /// on first use and kept, so that `o.__dict__ is o.__dict__` as in
+    /// CPython. `base`: for an instance of a subclass of a builtin type, the
+    /// builtin value it extends (see `BuiltinSubclass`).
+    static final class Side {
+        Shape shape;
+        Object[] slots;
+        PyDict nonStrKeys;
+        InstanceDict dictView;
+        Object base;
+    }
 
-    /// Keys of `__dict__` that are not strings (`o.__dict__[1] = x`), which
-    /// CPython keeps in the dict but no attribute can name. Null for nearly
-    /// every instance.
-    PyDict nonStrKeys;
+    /// The side state, made on first use; for a store.
+    final Side side() {
+        Side s = side;
+        if (s == null) {
+            s = new Side();
+            side = s;
+        }
+        return s;
+    }
 
-    /// The `__dict__` view, made on first use and kept, so that
-    /// `o.__dict__ is o.__dict__` as in CPython. Null until then.
-    private InstanceDict dictView;
+    /// The shape, null for the empty one.
+    final Shape shapeRaw() {
+        Side s = side;
+        return s == null ? null : s.shape;
+    }
+
+    /// The values the shape describes; null with the empty shape.
+    final Object[] slotsRaw() {
+        Side s = side;
+        return s == null ? null : s.slots;
+    }
+
+    /// The keys of `__dict__` that are not strings, or null.
+    final PyDict nonStrKeysRaw() {
+        Side s = side;
+        return s == null ? null : s.nonStrKeys;
+    }
 
     /// The instance's one `__dict__` view, made on first use.
     final PyDict dictView() {
-        InstanceDict d = dictView;
+        Side s = side();
+        InstanceDict d = s.dictView;
         if (d == null) {
             d = new InstanceDict(this);
-            dictView = d;
+            s.dictView = d;
         }
         return d;
     }
 
     /// The view if one was made: what [AttrSite] compares a read with.
     final Object dictViewOrNull() {
-        return dictView;
+        Side s = side;
+        return s == null ? null : s.dictView;
     }
 
     /// The shape, the empty one for null.
     final Shape shape() {
-        return shape == null ? Shape.EMPTY : shape;
+        Shape sh = shapeRaw();
+        return sh == null ? Shape.EMPTY : sh;
     }
+
     /// For an instance of a subclass of a builtin type, the builtin value it
     /// extends (see `BuiltinSubclass`); null otherwise.
-    public Object base;
+    public final Object baseValue() {
+        Side s = side;
+        return s == null ? null : s.base;
+    }
+
+    /// Sets [#baseValue].
+    public final void setBase(Object v) {
+        if (v != null || side != null) {
+            side().base = v;
+        }
+    }
 
     public PyInstance(PyType cls) {
         this.cls = cls;
@@ -138,20 +186,20 @@ public class PyInstance extends PyObject {
                 }
             }
         }
-        Shape sh = shape;
+        Shape sh = shapeRaw();
         int n = sh == null ? 0 : sh.size();
         if (n == 0) {
             return;
         }
-        Object[] src = slots;
-        if (y.shape == null && y.getClass() == getClass() && y.cls == cls) { //NOPMD CompareObjectsWithEquals - identity is meant
+        Object[] src = slotsRaw();
+        if (y.shapeRaw() == null && y.getClass() == getClass() && y.cls == cls) { //NOPMD CompareObjectsWithEquals - identity is meant
             Object[] out = new Object[src.length];
             for (int i = 0; i < n; i++) {
                 Object v = src[i];
                 out[i] = deep == null || v == FIELD_HERE ? v : Py.call(deep, v, memo); //NOPMD CompareObjectsWithEquals - identity is meant
             }
-            y.slots = out;
-            y.shape = sh;
+            y.side().slots = out;
+            y.side().shape = sh;
             y.extra = extra;
             return;
         }
@@ -187,8 +235,8 @@ public class PyInstance extends PyObject {
                 return v;
             }
         }
-        int i = shape == null ? -1 : shape.indexOf(name);
-        Object v = i < 0 ? null : slots[i];
+        int i = shapeRaw() == null ? -1 : shapeRaw().indexOf(name);
+        Object v = i < 0 ? null : slotsRaw()[i];
         return v == FIELD_HERE ? null : v; //NOPMD CompareObjectsWithEquals - identity is meant
     }
 
@@ -241,9 +289,9 @@ public class PyInstance extends PyObject {
             setField(f, value);
             return;
         }
-        int i = shape == null ? -1 : shape.indexOf(name);
+        int i = shapeRaw() == null ? -1 : shapeRaw().indexOf(name);
         if (i >= 0) {
-            slots[i] = value;
+            slotsRaw()[i] = value;
         } else {
             Set<String> allowed = cls.slotNames();
             if (allowed != null && !allowed.contains(name)) {
@@ -264,27 +312,27 @@ public class PyInstance extends PyObject {
     /// stores that name's value.
     void append(Shape next, Object value) {
         int n = shape().size();
-        if (slots == null) {
-            slots = new Object[cls.slotHint];
-        } else if (n == slots.length) {
+        if (slotsRaw() == null) {
+            side().slots = new Object[cls.slotHint];
+        } else if (n == slotsRaw().length) {
             int size = n < 4 ? 4 : n * 2;
             Object[] grown = new Object[size];
-            System.arraycopy(slots, 0, grown, 0, n);
-            slots = grown;
+            System.arraycopy(slotsRaw(), 0, grown, 0, n);
+            side().slots = grown;
             if (size > cls.slotHint) {
                 cls.slotHint = size;
             }
         }
-        slots[n] = value;
-        shape = next;
+        slotsRaw()[n] = value;
+        side().shape = next;
         extra = true;
     }
 
     /// How many of the shape's names are fields listed at that place (see
     /// [#store]).
     int fieldMarkers() {
-        Object[] sl = slots;
-        int n = shape == null ? 0 : shape.size();
+        Object[] sl = slotsRaw();
+        int n = shapeRaw() == null ? 0 : shapeRaw().size();
         int c = 0;
         for (int i = 0; i < n; i++) {
             if (sl[i] == FIELD_HERE) { //NOPMD CompareObjectsWithEquals - identity is meant
@@ -297,15 +345,15 @@ public class PyInstance extends PyObject {
     /// Which of the `n` fields have a marker in the shape, or null when none
     /// has.
     boolean[] markedFields(int n) {
-        Object[] sl = slots;
-        int size = shape == null ? 0 : shape.size();
+        Object[] sl = slotsRaw();
+        int size = shapeRaw() == null ? 0 : shapeRaw().size();
         boolean[] out = null;
         for (int i = 0; i < size; i++) {
             if (sl[i] == FIELD_HERE) { //NOPMD CompareObjectsWithEquals - identity is meant
                 if (out == null) {
                     out = new boolean[n];
                 }
-                out[fieldIndex(shape.names[i])] = true;
+                out[fieldIndex(shapeRaw().names[i])] = true;
             }
         }
         return out;
@@ -488,7 +536,7 @@ public class PyInstance extends PyObject {
                 setField(f, null);
                 // Set again, it is the newest attribute: see store.
                 extra = true;
-                if (shape == null || shape.indexOf(name) < 0) {
+                if (shapeRaw() == null || shapeRaw().indexOf(name) < 0) {
                     return;
                 }
                 // Its place in the shape goes too.
@@ -500,10 +548,10 @@ public class PyInstance extends PyObject {
         }
         // Rebuilt from the empty shape, so the instance meets every other
         // instance that holds the same names in the same order.
-        String[] names = shape.names;
-        Object[] old = slots;
-        shape = null;
-        slots = null;
+        String[] names = shapeRaw().names;
+        Object[] old = slotsRaw();
+        side().shape = null;
+        side().slots = null;
         for (int i = 0; i < names.length; i++) {
             if (i != at) {
                 append(shape().with(names[i]), old[i]);
@@ -550,8 +598,8 @@ public class PyInstance extends PyObject {
         if (t.truthVersion != PyType.version) {
             t.truthMethods();
         }
-        if (t.truthBase && base != null) {
-            return Py.isTrue(base);
+        if (t.truthBase && baseValue() != null) {
+            return Py.isTrue(baseValue());
         }
         if (t.truthConst != null) {
             return t.truthConst == Py.TRUE; //NOPMD CompareObjectsWithEquals - identity is meant
@@ -740,7 +788,7 @@ public class PyInstance extends PyObject {
 
     @Override
     public Object eq(Object o) {
-        Object r = dunder("__eq__", o);
+        Object r = cls.hasCustomEq() ? dunder("__eq__", o) : null;
         return r != null ? r : super.eq(o);
     }
 
@@ -770,8 +818,8 @@ public class PyInstance extends PyObject {
         if (t.truthVersion != PyType.version) {
             t.truthMethods();
         }
-        if (t.hashBase && base != null) {
-            return Py.hashOf(base);
+        if (t.hashBase && baseValue() != null) {
+            return Py.hashOf(baseValue());
         }
         Object m = cls.lookup("__hash__");
         if (m == Py.NONE) { //NOPMD CompareObjectsWithEquals - identity is meant
@@ -788,9 +836,9 @@ public class PyInstance extends PyObject {
 
     @Override
     public Object getItem(Object key) {
-        if (base instanceof PyDict) {
+        if (baseValue() instanceof PyDict) {
             if (cls.hasBuiltinGetitem()) {
-                Object v = ((PyDict) base).getOrNull(key);
+                Object v = ((PyDict) baseValue()).getOrNull(key);
                 if (v != null) {
                     return v;
                 }
@@ -830,8 +878,8 @@ public class PyInstance extends PyObject {
         if (t.truthVersion != PyType.version) {
             t.truthMethods();
         }
-        if (t.lenBase && base != null) {
-            return Py.len(base);
+        if (t.lenBase && baseValue() != null) {
+            return Py.len(baseValue());
         }
         Object r = dunder0("__len__");
         if (r == null) {
@@ -942,17 +990,17 @@ public class PyInstance extends PyObject {
                 // A net, not the mechanism: every write through this dict
                 // clears `seen`, but a path that changes the instance without
                 // moving its shape or set fields would otherwise go unseen.
-                PyDict other0 = self.nonStrKeys;
+                PyDict other0 = self.nonStrKeysRaw();
                 int expected = Long.bitCount(mask) + self.shape().size() - self.fieldMarkers()
                         + (other0 == null ? 0 : other0.size);
-                if (small && seen && seenShape == self.shape && seenFields == mask //NOPMD CompareObjectsWithEquals - identity is meant
+                if (small && seen && seenShape == self.shapeRaw() && seenFields == mask //NOPMD CompareObjectsWithEquals - identity is meant
                         && size == expected && (keysOnly || refreshValues(fields, mask))) {
                     return;
                 }
-                seenShape = self.shape;
+                seenShape = self.shapeRaw();
                 seenFields = mask;
                 seen = small;
-                PyDict other = self.nonStrKeys;
+                PyDict other = self.nonStrKeysRaw();
                 if (size == 0 && other == null && small && fromTemplate(mask)) {
                     return;
                 }
@@ -1001,7 +1049,7 @@ public class PyInstance extends PyObject {
         /// `own(name)` answers for each name, without looking a name up.
         private void refill(String[] fields, int others) {
             String[] shapeNames = self.shape().names;
-            Object[] sl = self.slots;
+            Object[] sl = self.slotsRaw();
             int n = shapeNames.length;
             reserve(fields.length + n + others);
             int[] map = new int[fields.length + n];
@@ -1036,11 +1084,11 @@ public class PyInstance extends PyObject {
         /// values are read. [#snap] holds the fields, from [#fieldMask].
         private boolean fromTemplate(long mask) {
             PyType c = self.cls;
-            Shape sh = self.shape;
+            Shape sh = self.shapeRaw();
             if (c.dictTplKeys == null || c.dictTplShape != sh || c.dictTplMask != mask) { //NOPMD CompareObjectsWithEquals - identity is meant
                 return false;
             }
-            Object[] sl = self.slots;
+            Object[] sl = self.slotsRaw();
             boolean[] marks = c.dictTplMarks;
             for (int j = 0; j < marks.length; j++) {
                 if ((sl[j] == FIELD_HERE) != marks[j]) { //NOPMD CompareObjectsWithEquals - identity is meant
@@ -1080,10 +1128,10 @@ public class PyInstance extends PyObject {
             }
             int n = used;
             PyType c = self.cls;
-            int sn = self.shape == null ? 0 : self.shape.size();
+            int sn = self.shapeRaw() == null ? 0 : self.shapeRaw().size();
             boolean[] marks = new boolean[sn];
             for (int j = 0; j < sn; j++) {
-                marks[j] = self.slots[j] == FIELD_HERE; //NOPMD CompareObjectsWithEquals - identity is meant
+                marks[j] = self.slotsRaw()[j] == FIELD_HERE; //NOPMD CompareObjectsWithEquals - identity is meant
             }
             Object[] k = new Object[n];
             long[] h = new long[n];
@@ -1097,7 +1145,7 @@ public class PyInstance extends PyObject {
                 tix = new int[ix.length];
                 System.arraycopy(ix, 0, tix, 0, ix.length);
             }
-            c.dictTplShape = self.shape;
+            c.dictTplShape = self.shapeRaw();
             c.dictTplMask = mask;
             c.dictTplMarks = marks;
             c.dictTplKeys = k;
@@ -1153,7 +1201,7 @@ public class PyInstance extends PyObject {
             // spent 6x CPython's time here. A step reads its value from the
             // instance anyway (valueAt); an attribute added or removed in the
             // middle changes the size, which the last step still reports.
-            if (!seen || seenShape != self.shape //NOPMD CompareObjectsWithEquals - identity is meant
+            if (!seen || seenShape != self.shapeRaw() //NOPMD CompareObjectsWithEquals - identity is meant
                     || last && fieldMask(self.fieldNames().length) != seenFields) {
                 sync();
             }
@@ -1173,7 +1221,7 @@ public class PyInstance extends PyObject {
                 if (s >= 0) {
                     v = self.getField(s);
                 } else {
-                    Object[] sl = self.slots;
+                    Object[] sl = self.slotsRaw();
                     v = sl != null && ~s < sl.length ? sl[~s] : null;
                 }
                 if (v != null) {
@@ -1193,7 +1241,7 @@ public class PyInstance extends PyObject {
 
         private boolean refreshValues(String[] fieldNames, long mask) {
             int[] m = src;
-            Object[] sl0 = self.slots;
+            Object[] sl0 = self.slotsRaw();
             if (m != null && srcLen == used) {
                 // The order refill recorded; the caller has matched the shape
                 // and the set fields, which fix it.
@@ -1208,7 +1256,7 @@ public class PyInstance extends PyObject {
             String[] shapeNames = self.shape().names;
             int f = 0;
             int slot = 0;
-            Object[] sl = self.slots;
+            Object[] sl = self.slotsRaw();
             for (int i = 0; i < used; i++) {
                 if (keys[i] == null) {
                     continue;
@@ -1278,10 +1326,10 @@ public class PyInstance extends PyObject {
                 // after every attribute rather than in insertion order as
                 // CPython does: a known difference, for keys no program
                 // reaches through an attribute anyway.
-                if (self.nonStrKeys == null) {
-                    self.nonStrKeys = new PyDict();
+                if (self.nonStrKeysRaw() == null) {
+                    self.side().nonStrKeys = new PyDict();
                 }
-                self.nonStrKeys.setItem(key, value);
+                self.nonStrKeysRaw().setItem(key, value);
             }
             // The write may restore a shape the stamp already holds (del
             // d['b'] then c.b = 9), so the next sync must not trust it.
@@ -1311,8 +1359,8 @@ public class PyInstance extends PyObject {
             src = null;
             if (isStr(key)) {
                 self.delAttrDirect(Py.toStr(key));
-            } else if (self.nonStrKeys != null) {
-                self.nonStrKeys.remove(key);
+            } else if (self.nonStrKeysRaw() != null) {
+                self.nonStrKeysRaw().remove(key);
             }
         }
 

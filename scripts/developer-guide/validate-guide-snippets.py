@@ -15,7 +15,7 @@ TAG_RE = re.compile(r"(?:^|,)tag=([^,\]]+)")
 LISTING_DELIMITER_RE = re.compile(r"^-{4,}\s*$")
 TAG_BLOCK_RE = re.compile(r"// tag::([^\[]+)\[\]\n(.*?)\n// end::\1\[\]", re.S)
 JAVA_IDENTIFIER_RE = re.compile(r"^[A-Za-z_$][A-Za-z0-9_$]*\.java$")
-INCLUDE_ROOTS = ("../demos/", "../../scripts/wayline/", "../../scripts/savor/", "../../scripts/bazaar/", "../../scripts/skirmish/", "../../scripts/ledge/", "../../scripts/dash/", "../../scripts/parley/", "../../scripts/reel/", "../../scripts/slate/", "../../scripts/splat/", "../../scripts/papercut/", "../../scripts/plaza/", "../../scripts/hellocodenameone/", "../../maven/cn1-app-kit/")
+INCLUDE_ROOTS = ("../demos/", "../../scripts/wayline/", "../../scripts/savor/", "../../scripts/bazaar/", "../../scripts/skirmish/", "../../scripts/ledge/", "../../scripts/dash/", "../../scripts/parley/", "../../scripts/reel/", "../../scripts/slate/", "../../scripts/splat/", "../../scripts/papercut/", "../../scripts/plaza/", "../../scripts/hellocodenameone/", "../../maven/cn1-app-kit/", "../../tools/python-cli/")
 
 
 def parse_args():
@@ -135,6 +135,8 @@ def validate_includes(includes):
     cache = {}
     java_snippets = []
     for item in includes:
+        # The Python getting-started chapter shows the files `cn1 new` writes,
+        # from the pip package's own templates, which python-pip-cli-test.sh builds.
         # The Wayline, Savor, Skirmish, Dash and Parley chapters show the sample applications themselves,
         # which are built and tested by samples.yml, so they include its sources directly
         # rather than through copies under docs/demos that could drift from it.

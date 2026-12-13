@@ -47,6 +47,9 @@ import java.util.Map;
 public final class WebAuthnAuthenticationFilter implements SecurityFilter {
     /// The session attribute a sign-in's options wait under.
     public static final String PENDING = "CN1_WEBAUTHN_AUTHENTICATION";
+    /// The session attribute a restore sign-in's options wait under, apart
+    /// from a passkey sign-in's so neither challenge answers the other.
+    public static final String PENDING_RESTORE = "CN1_WEBAUTHN_RESTORE";
     /// The most characters of a request body that are read.
     static final int MAX_BODY = 262144;
 
@@ -60,11 +63,29 @@ public final class WebAuthnAuthenticationFilter implements SecurityFilter {
     private final AuthenticationSuccessHandler successHandler;
     private final AuthenticationFailureHandler failureHandler;
     private final Clock clock;
+    private final boolean restore;
+    private final boolean restoreSecondFactor;
+    private final String pending;
 
     WebAuthnAuthenticationFilter(WebAuthnRelyingPartyOperations operations, String optionsUrl,
             String loginUrl, boolean usernameFirst, long validityMillis, UserDetailsService users,
             SessionSignIn signIn, AuthenticationSuccessHandler successHandler,
             AuthenticationFailureHandler failureHandler, Clock clock) {
+        this(operations, optionsUrl, loginUrl, usernameFirst, validityMillis, users, signIn,
+                successHandler, failureHandler, clock, false, false);
+    }
+
+    /// A restore sign-in when `restore` is set: it takes only a restore key,
+    /// whose assertion never verifies the user, and counts it as a complete
+    /// sign-in unless `restoreSecondFactor` asks for the chain's second factor.
+    WebAuthnAuthenticationFilter(WebAuthnRelyingPartyOperations operations, String optionsUrl,
+            String loginUrl, boolean usernameFirst, long validityMillis, UserDetailsService users,
+            SessionSignIn signIn, AuthenticationSuccessHandler successHandler,
+            AuthenticationFailureHandler failureHandler, Clock clock, boolean restore,
+            boolean restoreSecondFactor) {
+        this.restore = restore;
+        this.restoreSecondFactor = restoreSecondFactor;
+        this.pending = restore ? PENDING_RESTORE : PENDING;
         this.operations = operations;
         this.optionsUrl = optionsUrl;
         this.loginUrl = loginUrl;
@@ -100,19 +121,33 @@ public final class WebAuthnAuthenticationFilter implements SecurityFilter {
         try {
             // Out of the session first: whatever the answer turns out to be,
             // the challenge has been used.
-            Map pending = take(request, PENDING, clock);
+            Map waiting = take(request, pending, clock);
             Map answer = body(request);
             if (answer == null) {
                 throw new WebAuthnException(WebAuthnException.MALFORMED,
                         "The request body is not the JSON of a credential");
             }
             WebAuthnRelyingPartyOperations.Assertion assertion = operations.authenticate(
-                    PublicKeyCredentialRequestOptions.fromMap(pending), answer);
+                    PublicKeyCredentialRequestOptions.fromMap(waiting), answer);
+            boolean isRestoreKey = WebAuthnRegistrationFilter.RESTORE_LABEL.equals(
+                    assertion.getCredential().getLabel());
+            if (restore != isRestoreKey) {
+                // Each endpoint takes its own kind only: a restore key never
+                // signs in as a passkey, even if an authenticator reported UV.
+                throw new WebAuthnException(WebAuthnException.CREDENTIAL_NOT_ALLOWED, restore
+                        ? "Only a restore key signs in here; this is a passkey"
+                        : "A restore key signs in only at the restore endpoint");
+            }
             UserDetails user = user(assertion.getUser().getName());
             authentication = new WebAuthnAuthentication(assertion.getUser(),
                     user.getAuthorities(), assertion.getCredential().getCredentialId(),
                     assertion.isUserVerified());
-            verified = assertion.isUserVerified();
+            // A restore key never verifies the user: Android reads it with no
+            // UI. Google Play's zero-tap restoration asks for no second step,
+            // and the key is device bound and end-to-end encrypted in transit.
+            // That is why the default skips mfa even on a chain that enforces
+            // it; restoreCredentialsRequireSecondFactor(true) is the opt-in.
+            verified = assertion.isUserVerified() || (restore && !restoreSecondFactor);
         } catch (AuthenticationException refused) {
             signIn.failure(request);
             return failureHandler.onAuthenticationFailure(request, refused);
@@ -138,7 +173,7 @@ public final class WebAuthnAuthenticationFilter implements SecurityFilter {
         }
         PublicKeyCredentialRequestOptions options =
                 operations.createCredentialRequestOptions(username);
-        keep(request, PENDING, options.toStoredMap(), clock.currentTimeMillis() + validityMillis);
+        keep(request, pending, options.toStoredMap(), clock.currentTimeMillis() + validityMillis);
         return json(200, options.toMap());
     }
 

@@ -176,6 +176,7 @@ com.codename1.io.mqtt.MqttClient | MQTT, IoT messaging, paho, pub/sub broker
 com.codename1.io.oidc.OidcClient | OAuth, OIDC, OpenID Connect, AppAuth, login with Keycloak, Okta, Auth0 PKCE, SSO
 com.codename1.io.Oauth2 | legacy OAuth2 web flow (use OidcClient)
 com.codename1.io.webauthn.WebAuthnClient | passkeys, WebAuthn, FIDO2, passwordless login
+com.codename1.io.webauthn.RestoreCredentials | Restore Credentials, restore key, zero-tap sign-in, zero tap sign in restoration, Block Store, BlockStore, sign in on new device, device transfer login, backup login, CreateRestoreCredentialRequest, Google Play sign-in requirement
 com.codename1.io.Util | utilities, copy stream, read input stream to bytes, url encode, download url to file
 com.codename1.io.NetworkGuard | offline detection, connectivity check, network reachability, is online
 com.codename1.io.outbox.Outbox | offline queue, retry later, sync queue, offline first writes
@@ -353,6 +354,7 @@ com.codename1.testing.TestUtils | UI test helpers, click button in test, screens
 cn1:run | run app, start simulator, launch emulator, run in simulator, mvn run | references/build-and-run.md | Runs the application in the Codename One simulator.
 cn1:debug | debug app, attach debugger, jdwp simulator | references/debugging.md | Runs the application in the simulator with a Java debugger port open.
 cn1:simulator | simulator, run simulator | references/build-and-run.md | Launches the Codename One simulator.
+cn1:import-python-project | pip install codenameone, cn1 new, cn1 command, pyproject.toml, python project, pip, poetry, uv, python app, write app in python
 cn1:test | run tests, unit tests in simulator, cn1 test | references/testing-and-screenshots.md
 cn1:build | cloud build, build server, build apk, build ipa, release build | references/build-and-run.md
 cn1:buildAndroid | build APK, build AAB, Android build, Play Store upload build | references/build-and-run.md | Sends an Android build to the Codename One build server.

@@ -81,7 +81,8 @@ final class ProjectSupport {
         final org.gradle.api.file.DirectoryProperty buildDirectory = project.getLayout().getBuildDirectory();
         ProjectLayout layout = ProjectLayouts.of(BuildSystem.GRADLE, kind,
                 project.getRootDir(), project.getProjectDir())
-                .withBuildDir(() -> buildDirectory.get().getAsFile());
+                .withBuildDir(() -> buildDirectory.get().getAsFile())
+                .withCssDir(configuredDirectory(project.findProperty(CSS_DIR_PROPERTY), project.getProjectDir()));
         Provider<Map<String, String>> userProperties = userProperties(project, ext);
 
         switch (kind) {
@@ -95,6 +96,23 @@ final class ProjectSupport {
                 AppSupport.apply(project, layout, ext, userProperties);
                 break;
         }
+    }
+
+    /// Gradle property naming the CSS directory (with `theme.css` in it),
+    /// relative to the project directory or absolute. Unset, it is
+    /// `src/main/css`. The `cn1` command of the `codenameone` pip package sets
+    /// it to the Python project's own `css/`, so the simulator's live CSS reload
+    /// watches the file the developer edits.
+    static final String CSS_DIR_PROPERTY = "codename1.cssDir";
+
+    /// A directory named by a Gradle property: null when unset or blank,
+    /// else the value resolved against `projectDir` unless it is absolute.
+    static java.io.File configuredDirectory(Object configured, java.io.File projectDir) {
+        if (configured == null || configured.toString().trim().isEmpty()) {
+            return null;
+        }
+        java.io.File dir = new java.io.File(configured.toString().trim());
+        return dir.isAbsolute() ? dir : new java.io.File(projectDir, dir.getPath());
     }
 
     /// The kind from the `codename1.kind` Gradle property, else from the

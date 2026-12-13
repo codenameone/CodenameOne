@@ -1,0 +1,13 @@
+True
+False True
+0
+True
+bool called False
+Truthy(False)
+bool called True
+True
+[]
+True
+IndexError list index out of range
+[True, 0, None, False]
+False

@@ -21,9 +21,9 @@ The app is built and submitted through the Codename One build cloud, like a
 customer app. Every Codename One release does it: once a tag is published to
 the repository, the `instant-testflight` job of `.github/workflows/release.yml`
 runs `release-testflight.py <version>`, which builds the iOS app against that
-release with the release as its version and the run attempt as its build
-number, lets the
-build cloud upload it (`ios.testFlight=true`), and fails unless the upload
+release with the release as its build number (`ios.bundleVersion`),
+submits the finished build to TestFlight through the console's submit call
+(the `ios.testFlight` hint alone uploads nothing), and fails unless the upload
 itself succeeded -- not merely the archive. Releasing a build to testers or the
 store is a human decision in App Store Connect.
 

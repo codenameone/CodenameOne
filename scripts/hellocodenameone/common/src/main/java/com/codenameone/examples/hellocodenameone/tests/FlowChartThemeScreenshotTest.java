@@ -38,8 +38,7 @@ import com.codename1.ui.layouts.Layout;
 /// the shapes, the lanes and the line kinds show up in one capture per
 /// appearance.
 public class FlowChartThemeScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         // A watch face has no room for a diagram of this size.

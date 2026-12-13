@@ -188,6 +188,17 @@ while [ "$attempt" -le "$attempts" ]; do
   if [ "$status" -eq 0 ]; then
     exit 0
   fi
+  # A test that ran and failed is never transient, whatever its message says. The
+  # transient set is matched against the whole output, and a test's own assertion
+  # ("expected <UnknownHostException> but was <none>") matched it: the 7.0.289
+  # release ran the ParparVM suite three times over four real failures until the
+  # job's time limit cancelled it. Surefire and Failsafe print these lines only
+  # once tests have actually run, so a resolution failure never carries them.
+  if [ -n "$only_matching" ] && grep -Eq '<<< (FAILURE|ERROR)!|There are test failures' "$log"; then
+    echo "retry.sh: attempt ${attempt}/${attempts} failed with status ${status} after" \
+      "tests ran and failed -- a real failure, not retrying" >&2
+    exit "$status"
+  fi
   if [ -n "$only_matching" ] && ! grep -Eq "$only_matching" "$log"; then
     echo "retry.sh: attempt ${attempt}/${attempts} failed with status ${status} and the" \
       "output does not match RETRY_ONLY_MATCHING, so this is a real failure, not a" \

@@ -157,6 +157,78 @@ class WebSocketServerTest {
     }
 
     @Test
+    @DisplayName("ten times more open websockets than workers: all echo, and HTTP is still served")
+    void websocketsDoNotHoldPoolWorkers() throws Exception {
+        // The server has 4 workers. An idle websocket used to block one for the
+        // life of the connection, so the fifth was never read and nothing past
+        // it was accepted -- the 2026-12-08 BuildCloud outage. Each must go back
+        // to the reactor between messages.
+        List clients = new ArrayList();
+        try {
+            for(int iter = 0 ; iter < 40 ; iter++) {
+                RawWebSocketClient client = new RawWebSocketClient(port, "/echo", "");
+                assertTrue(client.getStatusLine().startsWith("HTTP/1.1 101"),
+                        "websocket " + iter + ": " + client.getStatusLine());
+                clients.add(client);
+            }
+            for(int round = 0 ; round < 2 ; round++) {
+                for(int iter = 0 ; iter < clients.size() ; iter++) {
+                    ((RawWebSocketClient) clients.get(iter)).sendText("m" + round + "-" + iter);
+                }
+                for(int iter = 0 ; iter < clients.size() ; iter++) {
+                    RawWebSocketClient client = (RawWebSocketClient) clients.get(iter);
+                    assertTrue(client.readFrame(), "websocket " + iter + " round " + round);
+                    assertEquals("m" + round + "-" + iter, client.getLastText());
+                }
+                plainHttpStillWorks();
+            }
+        } finally {
+            for(int iter = 0 ; iter < clients.size() ; iter++) {
+                ((RawWebSocketClient) clients.get(iter)).close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("silent connections and half-sent heads do not hold pool workers")
+    void stalledClientsDoNotHoldPoolWorkers() throws Exception {
+        // 4 workers. A client that connects and says nothing, or sends half a
+        // request head and stops, used to hold a worker until the socket timeout;
+        // forty of them starved every real request. They wait in the reactor now.
+        List held = new ArrayList();
+        try {
+            for(int iter = 0 ; iter < 40 ; iter++) {
+                Socket socket = new Socket("127.0.0.1", port);
+                if(iter % 2 == 1) {
+                    OutputStream out = socket.getOutputStream();
+                    out.write("GET /half HTTP/1.1\r\nHost: x\r\nX-Slow: ".getBytes("ISO-8859-1"));
+                    out.flush();
+                }
+                held.add(socket);
+            }
+            Thread.sleep(200);
+            long start = System.currentTimeMillis();
+            plainHttpStillWorks();
+            long took = System.currentTimeMillis() - start;
+            assertTrue(took < 2000, "a real request waited " + took + "ms behind stalled clients");
+            // A half-sent head that completes is still served, from the bytes kept
+            // across the park.
+            Socket half = (Socket) held.get(1);
+            half.setSoTimeout(5000);
+            half.getOutputStream().write("1\r\n\r\n".getBytes("ISO-8859-1"));
+            half.getOutputStream().flush();
+            byte[] buffer = new byte[256];
+            int read = half.getInputStream().read(buffer);
+            assertTrue(read > 0 && new String(buffer, 0, read, "ISO-8859-1").startsWith("HTTP/1.1 200"),
+                    "the resumed head was not served");
+        } finally {
+            for(int iter = 0 ; iter < held.size() ; iter++) {
+                ((Socket) held.get(iter)).close();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("handshake, echo, and the server's subprotocol preference")
     void handshakeAndEcho() throws Exception {
         RawWebSocketClient client = new RawWebSocketClient(port, "/echo?room=7",

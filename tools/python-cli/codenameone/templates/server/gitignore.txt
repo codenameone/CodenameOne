@@ -1,0 +1,8 @@
+# The Gradle build cn1 generates from pyproject.toml.
+.cn1/
+__pycache__/
+# The native executable cn1 build writes.
+dist/
+# PyPI packages cn1 downloads; python.lock pins them and is kept.
+python-packages/*
+!python-packages/python.lock

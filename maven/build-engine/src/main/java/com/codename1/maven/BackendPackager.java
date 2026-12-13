@@ -360,6 +360,24 @@ public class BackendPackager {
      * BOOTCLASSPATH. See the class comment for why that matters.
      */
     /**
+     * The module's application.properties as on disk, which the processors read
+     * as the compile-time pass gave it to them -- the Python source directory
+     * among them -- or empty.
+     */
+    private Properties moduleSettings() {
+        Properties p = new Properties();
+        File f = new File(host.baseDir(), "application.properties");
+        if (f.isFile()) {
+            try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+                p.load(in);
+            } catch (IOException err) {
+                getLog().warn("Could not read " + f + ": " + err.getMessage());
+            }
+        }
+        return p;
+    }
+
+    /**
      * Generates the routers and the bootstrap for this module's `@RestController`
      * classes, into the directory this goal has just compiled into.
      *
@@ -383,7 +401,7 @@ public class BackendPackager {
         RestControllerAnnotationProcessor processor = new RestControllerAnnotationProcessor();
         processor.setDevTools(devTools);
         ProcessorContext ctx = new ProcessorContext(classes, new File(work, "stubs"), index,
-                getLog(), host.baseDir(), new Properties(), mainClass,
+                getLog(), host.baseDir(), moduleSettings(), mainClass,
                 java.util.Collections.<String>emptyList(), "UTF-8",
                 compileClasspathWithoutRuntime());
         // THE ENTITIES FIRST, into this same tree.

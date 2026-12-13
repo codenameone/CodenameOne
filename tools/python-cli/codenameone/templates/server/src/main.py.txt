@@ -1,0 +1,30 @@
+import os
+
+from flask import Flask, jsonify
+
+app = Flask(__name__)
+
+
+@app.get("/")
+def hello():
+    return jsonify({"message": "Hello from __DISPLAY_NAME__"})
+
+
+# Each request holds the server while it computes, so cap the work a
+# request can ask for.
+MAX_N = 1000
+
+
+@app.get("/fib/<int:n>")
+def fib(n):
+    if n > MAX_N:
+        return jsonify({"error": "n must be at most %d" % MAX_N}), 400
+    a, b = 0, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return jsonify({"n": n, "fib": str(a)})
+
+
+if __name__ == "__main__":
+    # PORT is what a hosting platform sets; 8080 on your own machine.
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "8080")))

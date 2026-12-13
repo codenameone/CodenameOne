@@ -176,7 +176,7 @@ public final class Py {
 
     static {
         for (int i = 0; i < ASCII.length; i++) {
-            ASCII[i] = String.valueOf((char) i);
+            ASCII[i] = new String(new char[] {(char) i}, 0, 1); // Latin-1 storage; see Typed.ch
         }
         Builtins.install();
     }
@@ -762,6 +762,14 @@ public final class Py {
         if (a instanceof String) {
             return b instanceof String && a.equals(b);
         }
+        if (a == NONE || b == NONE) { //NOPMD CompareObjectsWithEquals - identity is meant
+            // Not identical (above), so equal only through a user `__eq__`: no builtin
+            // value equals None.
+            Object o = a == NONE ? b : a; //NOPMD CompareObjectsWithEquals - identity is meant
+            if (!(o instanceof PyInstance) || !((PyInstance) o).cls.hasCustomEq()) {
+                return false;
+            }
+        }
         return isTrue(eq(a, b));
     }
 
@@ -1101,7 +1109,7 @@ public final class Py {
             ((PyDict) d).count(k, dflt, inc);
             return;
         }
-        Object v = add(call(getattr(d, "get"), k, dflt), inc);
+        Object v = add(callMethod(d, "get", k, dflt), inc);
         setitem(d, k, v);
     }
 
@@ -1151,9 +1159,9 @@ public final class Py {
         if (r == null) {
             r = Py.obj(b).radd(a);
             if (r == null) {
-                if (a instanceof String && b instanceof PyInstance && ((PyInstance) b).base instanceof String) {
+                if (a instanceof String && b instanceof PyInstance && ((PyInstance) b).baseValue() instanceof String) {
                     // a str subclass without __radd__ concatenates as the str it carries
-                    return ((String) a).concat((String) ((PyInstance) b).base);
+                    return ((String) a).concat((String) ((PyInstance) b).baseValue());
                 }
                 if (a instanceof String && !(b instanceof String)) {
                     throw typeError("can only concatenate str (not \"" + Py.typeOf(b).name + "\") to str");
@@ -1211,6 +1219,63 @@ public final class Py {
             throw opError("-", a, b);
         }
         return r;
+    }
+
+    /// `[x] * n`, made without the one-element list: the generated code
+    /// calls this for a list display of one element times anything. An
+    /// int or float element keeps the specialised storage `PyList.mul`
+    /// picks, so it goes the long way, as does anything but a small count.
+    public static Object repeat1(Object x, Object n) {
+        return repeatList(x, n);
+    }
+
+    /// [#repeat1] typed as the list it always makes, for a site the
+    /// inference proved is a list: no `Typed.asList` test after the call.
+    /// `[None] * n` (Storage's tree nodes) skips the type tests of the
+    /// general path.
+    public static PyList repeatList(Object x, Object n) {
+        if (x == NONE && n instanceof Long) { //NOPMD CompareObjectsWithEquals - identity is meant
+            long c = ((Long) n).longValue();
+            if (c >= 0 && c <= 16) {
+                Object[] r = new Object[(int) c];
+                // Bounded by r.length, not by c: the translator proves that loop
+                // in range and inlines the store, where any other bound calls
+                // the checked setter for every slot (a fifth of Storage's time).
+                // Not a clone of a prefilled row: clone's bulk barrier takes the
+                // collector's handshake, and Storage ran three times slower.
+                for (int j = 0; j < r.length; j++) {
+                    r[j] = x;
+                }
+                return new PyList(r);
+            }
+        }
+        if (x instanceof PyBool && n instanceof Long) {
+            // `[True] * n`: a byte per item, filled with no write barrier.
+            long c = ((Long) n).longValue();
+            if (c > 0x7fffffffL) {
+                throw error(MEMORY_ERROR, "");
+            }
+            return PyList.repeatBool(x == TRUE, (int) Math.max(0, c)); //NOPMD CompareObjectsWithEquals - identity is meant
+        }
+        if (n instanceof Long && !(x instanceof Long) && !(x instanceof Double)) {
+            long c = ((Long) n).longValue();
+            if (c >= 0 && c <= 0x7fffffffL) {
+                Object[] r = new Object[(int) c];
+                if (c <= 16) {
+                    // A short list (Storage's `[None] * 4`) is filled in
+                    // place: on ParparVM each System.arraycopy is a call
+                    // with a class-initialization check, more than the copy.
+                    for (int j = 0; j < r.length; j++) {
+                        r[j] = x;
+                    }
+                } else {
+                    r[0] = x;
+                    PyList.repeat(r, r, 1, (int) c);
+                }
+                return new PyList(r);
+            }
+        }
+        return Typed.asList(mul(PyList.of(new Object[] {x}), n));
     }
 
     public static Object mul(Object a, Object b) {
@@ -1674,7 +1739,7 @@ public final class Py {
                     if (li != null) {
                         return Long.valueOf(li[(int) i]);
                     }
-                    if (l.floats == null) {
+                    if (l.floats == null && l.bools == null) {
                         return l.items[(int) i];
                     }
                 }
@@ -1961,7 +2026,7 @@ public final class Py {
             if (f != null) {
                 return f[(int) k];
             }
-            if (l.ints != null) {
+            if (l.ints != null || l.bools != null) {
                 return Double.NaN;
             }
             Object v = l.items[(int) k];
@@ -2067,7 +2132,7 @@ public final class Py {
                             li[(int) i] = (int) ((Long) v).longValue();
                             return;
                         }
-                    } else if (l.floats == null) {
+                    } else if (l.floats == null && l.bools == null) {
                         l.items[(int) i] = v;
                         return;
                     }
@@ -2084,8 +2149,9 @@ public final class Py {
         if (f instanceof PyFunction) {
             // A Python function straight into its body: no view, no
             // virtual call1.
-            PyFunction.Body1 b = ((PyFunction) f).body1;
-            if (b != null) {
+            PyFunction pf = (PyFunction) f;
+            if (pf.arity == 1) {
+                PyFunction.Body1 b = (PyFunction.Body1) pf.entry;
                 return b.run(a);
             }
         }
@@ -2101,8 +2167,9 @@ public final class Py {
 
     public static Object call(Object f, Object a, Object b) {
         if (f instanceof PyFunction) {
-            PyFunction.Body2 g = ((PyFunction) f).body2;
-            if (g != null) {
+            PyFunction pf = (PyFunction) f;
+            if (pf.arity == 2) {
+                PyFunction.Body2 g = (PyFunction.Body2) pf.entry;
                 return g.run(a, b);
             }
         }
@@ -2553,7 +2620,7 @@ public final class Py {
         if (o instanceof PyList) {
             PyList l = (PyList) o;
             if (l.size == n) {
-                return l.floats != null || l.ints != null ? l.toArray() : l.items;
+                return l.floats != null || l.ints != null || l.bools != null ? l.toArray() : l.items;
             }
             throw unpackError(l.size, n);
         }
@@ -2756,8 +2823,8 @@ public final class Py {
         if (o instanceof PyDict) {
             return (PyDict) o;
         }
-        if (o instanceof PyInstance && ((PyInstance) o).base instanceof PyDict) {
-            return (PyDict) ((PyInstance) o).base;
+        if (o instanceof PyInstance && ((PyInstance) o).baseValue() instanceof PyDict) {
+            return (PyDict) ((PyInstance) o).baseValue();
         }
         PyDict d = new PyDict();
         d.update(o);

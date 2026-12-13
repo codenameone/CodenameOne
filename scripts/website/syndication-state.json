@@ -3853,6 +3853,45 @@
         "status": "submitted",
         "published": false,
         "syndicated_at": "2026-12-11T01:01:39+00:00"
+      },
+      "devto": {
+        "id": 5237733,
+        "url": "https://dev.to/codenameone/server-for-1-per-month-1hog",
+        "syndicated_at": "2026-12-11T07:40:09+00:00"
+      }
+    },
+    "read-only-transactions-grpc-and-more": {
+      "hashnode": {
+        "url": "https://debugagent.com/faster-reads-the-build-won-t-let-you-break-and-grpc-for-your-java-backend",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b1c9c9b7387d8ee074969a0",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-12T01:01:06+00:00"
+      },
+      "devto": {
+        "id": 5251615,
+        "url": "https://dev.to/codenameone/faster-reads-the-build-wont-let-you-break-and-grpc-for-your-java-backend-j4n",
+        "syndicated_at": "2026-12-13T02:55:19+00:00"
+      }
+    },
+    "build-a-side-scroller-your-server-can-verify": {
+      "hashnode": {
+        "url": "https://debugagent.com/build-a-side-scroller-your-server-can-replay-frame-for-frame",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b1dee1e2391dd375fbc0f0a",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-13T01:01:10+00:00"
+      },
+      "devto": {
+        "id": 5252325,
+        "url": "https://dev.to/codenameone/build-a-side-scroller-your-server-can-replay-frame-for-frame-fmb",
+        "syndicated_at": "2026-12-13T05:12:20+00:00"
       }
     }
   }

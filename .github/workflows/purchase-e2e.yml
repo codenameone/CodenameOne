@@ -56,18 +56,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The gate every PR workflow waits on: a PR missing a golden is known to
-  # fail as a whole, so nothing here runs until Golden capture
-  # (golden-capture.yml) has committed them.
-  golden-plan:
-    if: github.event.pull_request.draft != true
-    uses: ./.github/workflows/golden-plan.yml
-    permissions:
-      contents: read
-
   core-tests:
-    needs: golden-plan
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     name: Core receipt-sync unit tests (JavaSE)
     runs-on: ubuntu-24.04
     container: ghcr.io/codenameone/codenameone/pr-ci-container:latest
@@ -122,14 +112,13 @@ jobs:
               -Dsurefire.failIfNoSpecifiedTests=false
 
   build-port:
-    needs: golden-plan
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     uses: ./.github/workflows/_build-ios-port.yml
 
   native-ios:
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     name: iOS StoreKitTest purchase, StoreKit ${{ matrix.storekit }} (simulator)
-    needs: [golden-plan, build-port]
+    needs: build-port
     permissions:
       contents: read
     # Both StoreKits ship: 1 by default, 2 on iOS 15+ in a build with
@@ -270,8 +259,7 @@ jobs:
           retention-days: 14
 
   native-android:
-    needs: golden-plan
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     name: Android billing-bridge purchase (emulator)
     runs-on: ubuntu-24.04
     timeout-minutes: 60

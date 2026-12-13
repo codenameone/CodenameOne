@@ -151,9 +151,7 @@ public class PyTuple extends PyObject {
         Object[] a = arr();
         long n = Math.max(0, Py.asLong(o));
         Object[] r = new Object[(int) (a.length * n)];
-        for (int i = 0; i < n; i++) {
-            System.arraycopy(a, 0, r, i * a.length, a.length);
-        }
+        PyList.repeat(a, r, a.length, r.length);
         return new PyTuple(r);
     }
 

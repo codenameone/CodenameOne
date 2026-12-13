@@ -62,7 +62,7 @@ public final class PyStr extends PyObject {
     /// slicing it in a loop does not rescan it on every access. The holder
     /// is immutable, so a reader on another thread sees either the old entry
     /// or the new one, never a mix.
-    private static final class Count {
+    static final class Count {
         final String s;
         final int n;
         /// The UTF-16 offsets at which the pairs start, ascending; built the
@@ -94,7 +94,14 @@ public final class PyStr extends PyObject {
     /// one vector scan, cheaper than hashing its identity into a table. Kept
     /// short: a 256-char table of non-Latin-1 text indexed per character
     /// (pdfminer's PDFDocEncoding[o]) was a full scan per index.
-    private static final int SHORT = 32;
+    static final int SHORT = 32;
+
+    /// The entry last answered, read before the tables: a loop over one
+    /// string (a lexer's `s[i]` and `len(s)` per character) then pays a
+    /// field read and an identity test instead of hashing the string every
+    /// time. The holder is immutable, so a racing reader sees one entry or
+    /// the other, and either is right for its own string.
+    static Count lastCount;
 
     private static int slot(String s, int size) {
         int h = System.identityHashCode(s);
@@ -115,14 +122,21 @@ public final class PyStr extends PyObject {
             // storage without reading a char, on ParparVM and on a JDK alike.
             return len - s.codePointCount(0, len);
         }
+        Count last = lastCount;
+        if (last != null && last.s == s) { //NOPMD CompareObjectsWithEquals - identity is meant
+            return last.n;
+        }
         Count[] table = len >= LONG ? LONG_COUNTS : COUNTS;
         int slot = slot(s, table.length);
         Count c = table[slot];
         if (c != null && c.s == s) { //NOPMD CompareObjectsWithEquals - identity is meant
+            lastCount = c;
             return c.n;
         }
         int n = len - s.codePointCount(0, len);
-        table[slot] = new Count(s, n);
+        c = new Count(s, n);
+        table[slot] = c;
+        lastCount = c;
         return n;
     }
 
@@ -134,9 +148,17 @@ public final class PyStr extends PyObject {
         if (len <= SHORT) {
             return -1;
         }
+        Count last = lastCount;
+        if (last != null && last.s == s) { //NOPMD CompareObjectsWithEquals - identity is meant
+            return last.n;
+        }
         Count[] table = len >= LONG ? LONG_COUNTS : COUNTS;
         Count c = table[slot(s, table.length)];
-        return c != null && c.s == s ? c.n : -1; //NOPMD CompareObjectsWithEquals - identity is meant
+        if (c != null && c.s == s) { //NOPMD CompareObjectsWithEquals - identity is meant
+            lastCount = c;
+            return c.n;
+        }
+        return -1;
     }
 
     /// Records the pair count of `s` that its maker already knows (a

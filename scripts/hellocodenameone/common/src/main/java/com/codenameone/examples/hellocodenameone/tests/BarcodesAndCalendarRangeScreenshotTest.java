@@ -39,8 +39,7 @@ import java.util.TimeZone;
 /// and a Code 128 strip, above a `Calendar` in range selection mode pinned to
 /// June 2026 with the 8th to the 14th selected, in light and dark.
 public class BarcodesAndCalendarRangeScreenshotTest extends DualAppearanceBaseTest {
-    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
-    // scripts/ci/cn1ss-golden-plan.py expects a golden everywhere else.
+    // cn1ss-skip: watchos -- captures nothing on these ports (the guard below).
     @Override
     public boolean runTest() {
         if (CN.isWatch()) {

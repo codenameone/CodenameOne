@@ -4610,21 +4610,15 @@ public class SelfTest {
         final String[] onVirtual = new String[1];
         final int slowPort = slow.getPort();
         final int silentPort = silent.getPort();
-        // A slow TLS peer, when the harness made a certificate for 127.0.0.1. A
-        // TLS server always runs on its pool, so it does not take the single
-        // virtual-thread slot the server under test needs.
+        // A slow TLS peer, when the harness made a certificate for 127.0.0.1. It
+        // starts AFTER the server under test: only one server per process runs on
+        // virtual threads (HttpServer.VT_SLOT_TAKEN), and a TLS server no longer
+        // forces the pool, so a peer started first would take that slot and leave
+        // the server under test on its single pool worker, where every outbound
+        // wait blocks the next request.
         final String certPath = System.getenv("CN1_SELFTEST_TLS_CERT");
         String keyPath = System.getenv("CN1_SELFTEST_TLS_KEY");
-        HttpServer tlsPeer = null;
-        if(certPath != null && keyPath != null) {
-            tlsPeer = HttpServer.start("127.0.0.1", 0, 16, 2, new HttpServer.Handler() {
-                public HttpServer.Response handle(HttpServer.Request request) throws Exception {
-                    Thread.sleep(delay);
-                    return HttpServer.Response.text(200, "pong");
-                }
-            }, Tls.create(certPath, keyPath));
-        }
-        final int tlsPort = tlsPeer == null ? 0 : tlsPeer.getPort();
+        final int[] tlsPortBox = new int[1];
         HttpServer server = HttpServer.start("127.0.0.1", 0, 16, 1, new HttpServer.Handler() {
             public HttpServer.Response handle(HttpServer.Request request) throws Exception {
                 String path = request.getTarget();
@@ -4666,7 +4660,7 @@ public class SelfTest {
                 if("/tlsread".equals(path)) {
                     // Verified against the peer's own certificate as the CA
                     // bundle: a real chain and name check, not one switched off.
-                    Tcp out = Tcp.connect("127.0.0.1", tlsPort, 5000);
+                    Tcp out = Tcp.connect("127.0.0.1", tlsPortBox[0], 5000);
                     try {
                         out.startTls("127.0.0.1", certPath);
                         byte[] ask = ("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n"
@@ -4703,6 +4697,16 @@ public class SelfTest {
                 return HttpServer.Response.text(200, "fast");
             }
         });
+        HttpServer tlsPeer = null;
+        if(certPath != null && keyPath != null) {
+            tlsPeer = HttpServer.start("127.0.0.1", 0, 16, 2, new HttpServer.Handler() {
+                public HttpServer.Response handle(HttpServer.Request request) throws Exception {
+                    Thread.sleep(delay);
+                    return HttpServer.Response.text(200, "pong");
+                }
+            }, Tls.create(certPath, keyPath));
+            tlsPortBox[0] = tlsPeer.getPort();
+        }
         try {
             int port = server.getPort();
             String[] tcp = alongsideAFastRequest(port, "/tcp", delay);

@@ -334,6 +334,146 @@ def run_developer_guide_anchor_links(text, rel, anchors):
     return out
 
 
+SNIPPET_ROOT = "docs/demos/common/src/main/snippets/developer-guide"
+_TAG_START_RE = re.compile(r"tag::([\w.-]+)\[\]")
+_TAG_END_RE = re.compile(r"end::([\w.-]+)\[\]")
+# CommonMark allows up to three spaces before a fence; four is indented code.
+_FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*([\w+#.-]*)")
+
+
+def _fenced_blocks(text):
+    """(start offset, info language, body) for every fenced block.
+
+    CommonMark closes a fence with the same character, at least as many of
+    them as opened it, and nothing but whitespace after; a regex backreference
+    accepts only the exact opener and silently skips a block closed with a
+    longer fence."""
+    lines = text.splitlines(keepends=True)
+    offset, i = 0, 0
+    while i < len(lines):
+        opener = _FENCE_OPEN_RE.match(lines[i])
+        if not opener:
+            offset += len(lines[i])
+            i += 1
+            continue
+        start, mark = offset, opener.group(1)
+        offset += len(lines[i])
+        i += 1
+        body = []
+        while i < len(lines):
+            raw = lines[i].rstrip("\r\n")
+            stripped = raw.strip()
+            offset += len(lines[i])
+            i += 1
+            # A closer, like an opener, may sit at most three spaces in.
+            if (len(raw) - len(raw.lstrip(" ")) <= 3 and len(stripped) >= len(mark)
+                    and stripped == mark[0] * len(stripped)):
+                break
+            body.append(lines[i - 1])
+        yield start, opener.group(2), "".join(body)
+
+
+EXCERPT_MARKER = "<!-- snippet-excerpt: <what was left out and why> -->"
+# The waiver must say what it waives, so a reviewer reads the reason next to
+# the block; a bare marker would wave any cut-down config through.
+_EXCERPT_MARKER_RE = re.compile(r"<!--\s*snippet-excerpt:\s*(\S[^>]*?)\s*-->")
+# Code is excerpted on purpose all the time; config is not. A systemd unit,
+# an environment file or a Caddyfile cut down from the guide's copy still
+# looks complete and is exactly what a reader pastes onto a server.
+_EXCERPT_CHECKED_LANGS = {"", "ini", "text", "txt", "env", "conf", "caddyfile", "systemd", "properties", "toml", "yaml", "yml"}
+
+
+def _snippet_lines(line):
+    line = line.strip()
+    if not line or line.startswith("#") or line.startswith("//"):
+        return None
+    return line
+
+
+def guide_snippet_tags(repo_root):
+    """Every tagged region of the guide's non-Java snippet files, as line sets."""
+    tags = {}
+    root = os.path.join(repo_root, SNIPPET_ROOT)
+    if not os.path.isdir(root):
+        return tags
+    for dirpath, _dirs, files in os.walk(root):
+        for name in files:
+            if name.endswith((".java", ".kt")):
+                continue
+            path = os.path.join(dirpath, name)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    lines = fh.read().splitlines()
+            except (OSError, UnicodeDecodeError):
+                continue
+            open_tags = {}
+            for line in lines:
+                start = _TAG_START_RE.search(line)
+                end = _TAG_END_RE.search(line)
+                if start:
+                    open_tags[start.group(1)] = []
+                    continue
+                if end:
+                    body = open_tags.pop(end.group(1), None)
+                    if body is not None:
+                        rel = os.path.relpath(path, repo_root)
+                        tags[f"{rel}#{end.group(1)}"] = body
+                    continue
+                norm = _snippet_lines(line)
+                if norm:
+                    for body in open_tags.values():
+                        body.append(norm)
+    return tags
+
+
+def run_truncated_guide_snippets(text, rel, tags):
+    """Find config blocks that copy part of a guide snippet and drop the rest.
+
+    "Server for $1 Per Month" showed the guide's systemd unit without its
+    [Unit] and [Install] sections, so "systemctl enable" registered nothing
+    and the apps did not start after a reboot. Every line of the block was
+    right; the lines it left out were the bug."""
+    out = []
+    for start, lang, content in _fenced_blocks(text):
+        if lang.lower() not in _EXCERPT_CHECKED_LANGS:
+            continue
+        before = text[:start].rstrip().rsplit("\n", 1)[-1]
+        if _EXCERPT_MARKER_RE.search(before):
+            continue
+        block = [n for n in (_snippet_lines(l) for l in content.splitlines()) if n]
+        if len(block) < 3:
+            continue
+        block_count = collections.Counter(block)
+        # A whole snippet can sit inside a bigger one (a tag nested in
+        # another), so a block that copies ANY snippet whole is complete; only
+        # otherwise is it held to the closest snippet it is a part of.
+        # Counted, not as sets: a Caddyfile closes two blocks with "}", and a
+        # copy that drops one of them is not whole.
+        candidates = []
+        for name, body in tags.items():
+            body_count = collections.Counter(body)
+            if block_count - body_count:
+                continue
+            candidates.append((name, list((body_count - block_count).elements())))
+        if not candidates or any(not missing for _name, missing in candidates):
+            continue
+        name, missing = min(candidates, key=lambda c: len(c[1]))
+        out.append({
+            # The omitted lines are part of the signature, so dropping one
+            # more line from a block that already left some out is net new.
+            "signature": ("code", "TruncatedGuideSnippet", name, tuple(missing)),
+            "file": rel,
+            "line": text.count("\n", 0, start) + 1,
+            "message": (
+                f"TruncatedGuideSnippet: this block copies part of {name} and "
+                f"leaves out {len(missing)} line(s), starting with {missing[0]!r}. "
+                f"Copy the whole snippet, or put {EXCERPT_MARKER} on the line "
+                "above the fence, and say in the prose what was left out."
+            ),
+        })
+    return out
+
+
 def _lt_module():
     """Import run_languagetool lazily; return None if unavailable."""
     try:
@@ -457,7 +597,8 @@ def build_accept_file(repo_root):
 
 
 def gate_file(
-    path, base_sha, repo_root, lt_ctx, head_guide_anchors, base_guide_anchors
+    path, base_sha, repo_root, lt_ctx, head_guide_anchors, base_guide_anchors,
+    snippet_tags=None,
 ):
     head = head_content(path, repo_root)
     base = base_content(base_sha, path, repo_root)
@@ -472,6 +613,11 @@ def gate_file(
         run_developer_guide_anchor_links(head, path, head_guide_anchors),
         run_developer_guide_anchor_links(base, path, base_guide_anchors),
     )
+    if snippet_tags:
+        new += net_new(
+            run_truncated_guide_snippets(head, path, snippet_tags),
+            run_truncated_guide_snippets(base, path, snippet_tags),
+        )
     if lt_ctx:
         head_lt = lt_findings(head, path, lt_ctx)
         base_lt = lt_findings(base, path, lt_ctx)
@@ -505,6 +651,7 @@ def main():
     accept_path = build_accept_file(repo_root)
     head_guide_anchors = developer_guide_anchors(repo_root)
     base_guide_anchors = developer_guide_anchors(repo_root, base_sha)
+    snippet_tags = guide_snippet_tags(repo_root)
     lt_ctx = None if args.no_languagetool else make_lt_context(accept_path)
     try:
         all_new = []
@@ -517,6 +664,7 @@ def main():
                     lt_ctx,
                     head_guide_anchors,
                     base_guide_anchors,
+                    snippet_tags,
                 )
             )
     finally:

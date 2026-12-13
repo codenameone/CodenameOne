@@ -28,18 +28,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The gate every PR workflow waits on: a PR missing a golden is known to
-  # fail as a whole, so nothing here runs until Golden capture
-  # (golden-capture.yml) has committed them.
-  golden-plan:
-    if: github.event.pull_request.draft != true
-    uses: ./.github/workflows/golden-plan.yml
-    permissions:
-      contents: read
-
   select:
-    needs: golden-plan
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true') }}
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
     outputs:
       libraries: ${{ steps.plan.outputs.ios_ai }}
@@ -57,8 +47,8 @@ jobs:
   native-checks:
     # One runner, one checkout/tool installation, and one pod resolution per
     # library. Keep both ARC modes and both AdMob link destinations.
-    needs: [golden-plan, select]
-    if: ${{ github.event.pull_request.draft != true && (needs.golden-plan.outputs.run == 'true' && (needs.select.outputs.libraries != '')) }}
+    needs: select
+    if: ${{ github.event.pull_request.draft != true && ((needs.select.outputs.libraries != '')) }}
     runs-on: xcode-27
     timeout-minutes: 120
     steps:

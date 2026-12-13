@@ -22,6 +22,12 @@
  */
 #import <Foundation/Foundation.h>
 
+// TLS on sockets (Socket.open(..., true), SocketConnection.startTls) uses
+// CFNetwork's SSL stream properties. The builder turns this on, and links
+// CFNetwork, only for an application that references an API that can start
+// TLS on a socket; every other application compiles none of it.
+//#define CN1_INCLUDE_SOCKET_TLS
+
 @interface SocketImpl : NSObject<NSStreamDelegate> {
     NSInputStream *inputStream;
     NSOutputStream *outputStream;
@@ -40,7 +46,7 @@
 /// certificate against the system trust store and host. The handshake runs as the
 /// streams are next used; a failure surfaces as a stream error on read or write.
 -(BOOL)startTls:(NSString*)host;
-#if !TARGET_OS_WATCH
+#if defined(CN1_INCLUDE_SOCKET_TLS) && !TARGET_OS_WATCH
 +(NSString*)tlsErrorText:(NSError*)e;
 #endif
 -(int)getAvailableInput;

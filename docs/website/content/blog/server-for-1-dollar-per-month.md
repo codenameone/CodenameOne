@@ -105,6 +105,11 @@ The setup in [Several apps on one small server](/developer-guide/#deploy-shared-
 
 ```ini
 # /etc/systemd/system/cn1app@.service
+[Unit]
+Description=%i backend
+After=network-online.target
+Wants=network-online.target
+
 [Service]
 DynamicUser=yes
 StateDirectory=%i
@@ -112,9 +117,32 @@ WorkingDirectory=/opt/%i/current
 EnvironmentFile=/etc/%i/env
 ExecStart=/opt/%i/current/%i
 Restart=on-failure
+RestartSec=2
+TimeoutStopSec=20
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
 ```
 
-Each app gets a two line environment file with its port and its database, `PORT=8081` and `DATABASE_URL=sqlite:/var/lib/shop/shop.db`. Enable it by name, `systemctl enable --now cn1app@shop`, and Caddy routes its host name and gets its certificate. Back up each SQLite file nightly with `sqlite3 ... ".backup"` and ship the copy off the machine.
+Each app gets an environment file with its port and its database. The rest of it tells the app it sits behind Caddy, so it listens on the loopback address only, rate limits see each client's real address, and the session cookie is marked `Secure`:
+
+```text
+# /etc/shop/env
+PORT=8081
+DATABASE_URL=sqlite:/var/lib/shop/shop.db
+CN1_SERVER_ADDRESS=127.0.0.1
+CN1_SERVER_FORWARDHEADERS=true
+CN1_SERVER_TRUSTEDPROXIES=127.0.0.1
+CN1_SESSION_SECURE=true
+# A secret of your own per app: openssl rand -hex 32
+CN1_MANAGEMENT_TOKEN=CHANGE-ME
+```
+
+Enable it by name, `systemctl enable --now cn1app@shop`, and Caddy routes its host name and gets its certificate. Back up each SQLite file nightly with `sqlite3 ... ".backup"` and ship the copy off the machine.
 
 ## Your agent runs the server
 
@@ -182,7 +210,7 @@ Set a budget alert on day one. If the bill ever starts to worry you, your client
 
 ## Knowing when an app has outgrown the box
 
-A $5 server won't hold every app forever, and you shouldn't have to guess when it's full. The developer guide spells out the signals in [Knowing when an app has outgrown it](/developer-guide/#deploy-shared-server). Move something when any of these holds for days, not minutes:
+A $5 server won't hold every app forever, and you shouldn't have to guess when it's full. The developer guide spells out the signals in [Knowing when an app has outgrown it](/developer-guide/#_knowing_when_an_app_has_outgrown_it). Move something when any of these holds for days, not minutes:
 
 - Load stays above 0.7 at the busy hour on a one CPU server.
 - CPU steal stays above 10%, which means the host itself is short.
@@ -190,7 +218,7 @@ A $5 server won't hold every app forever, and you shouldn't have to guess when i
 - An app has requests waiting for a database connection.
 - The kernel has killed a process.
 
-A five minute cron script in the guide logs every one of those per app, so you know which app grew. When one grows, move that one: lower the DNS time to live a day ahead, stop it, copy its database file, start it on the new server. A minute of downtime. When they all grow, resize the box, which every provider does in minutes with the same address and disk. Either way, you decide when to spend more, and only once your users are paying you.
+A five minute cron script in the guide logs the load, available memory, CPU steal, and each app's memory and database queue, so you know which app grew. A failed check logs a question mark, never a reassuring zero. `journalctl -k` shows whether the kernel killed anything, and `free` shows the swap. When one grows, move that one: lower the DNS time to live a day ahead, stop it, copy its database file, start it on the new server. A minute of downtime. When they all grow, resize the box, which every provider does in minutes with the same address and disk. Either way, you decide when to spend more, and only once your users are paying you.
 
 ### The fine print
 

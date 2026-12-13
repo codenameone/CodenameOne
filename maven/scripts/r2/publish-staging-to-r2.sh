@@ -19,6 +19,8 @@
 #   R2_BUCKET              bucket name, e.g. cn1-maven
 # Optional:
 #   R2_ALLOW_OVERWRITE=1   permit replacing an existing object whose bytes differ
+#   R2_RELEASE_VERSION     the version being released (defaults to GITHUB_REF_NAME);
+#                          its objects may be replaced until it is marked complete
 #
 set -euo pipefail
 
@@ -77,6 +79,26 @@ for dir in "$@"; do
     # artifact as a conflict when a tag is retried. The sidecars are 40 bytes, so
     # always single-part, and each one uniquely identifies its artifact's content.
     echo "==> checking $dir for conflicting objects"
+    # The version this run publishes (the release tag on CI), and whether it is
+    # still unmarked. Only a confirmed 404 on the marker counts as unmarked.
+    release_version="${R2_RELEASE_VERSION:-${GITHUB_REF_NAME:-}}"
+    release_unmarked=0
+    if [ -n "$release_version" ]; then
+        marker_err=$(mktemp)
+        if aws s3api head-object --bucket "$R2_BUCKET" \
+                --key "maven2/com/codenameone/_cn1-releases/${release_version}/complete" \
+                --endpoint-url "$ENDPOINT" >/dev/null 2>"$marker_err"; then
+            :
+        elif grep -qE '(404)|(Not Found)' "$marker_err"; then
+            release_unmarked=1
+        else
+            echo "ERROR: could not determine whether release $release_version is marked complete." >&2
+            cat "$marker_err" >&2
+            rm -f "$marker_err"
+            exit 1
+        fi
+        rm -f "$marker_err"
+    fi
     conflicts=0
     head_err=$(mktemp)
     while IFS= read -r file; do
@@ -108,6 +130,16 @@ for dir in "$@"; do
         fi
         local_md5=$(md5 -q "$file" 2>/dev/null || md5sum "$file" | cut -d' ' -f1)
         if [ "${remote_etag//\"/}" != "$local_md5" ]; then
+            # A version is immutable only once mark-release-complete.sh has marked
+            # it; until then nothing advertises it, and a re-run of a failed release
+            # rebuilds every jar with new timestamps, so every sidecar differs.
+            # Refusing that re-run would leave a failed tag unrecoverable, so the
+            # release's own version may be replaced while it is still unmarked.
+            if [ -n "$release_version" ] && [ "$release_unmarked" = 1 ] \
+                    && [[ "$key" == */"$release_version"/* ]]; then
+                echo "    NOTE: replacing ${key%.sha1} from an earlier, unfinished attempt"
+                continue
+            fi
             echo "    CONFLICT: ${key%.sha1} already exists with different content"
             conflicts=$((conflicts + 1))
         fi
@@ -125,10 +157,24 @@ for dir in "$@"; do
     # version, because a staging tree only ever holds the release being built.
     # cp cannot delete, which is why it is used here.
     echo "==> uploading $dir"
-    aws s3 cp "$dir" "s3://${R2_BUCKET}/maven2" --recursive \
-        --endpoint-url "$ENDPOINT" \
-        --cache-control "$IMMUTABLE" \
-        --only-show-errors
+    # R2 occasionally loses a part of a multipart upload and answers the final
+    # CompleteMultipartUpload with InvalidPart (a release died on one
+    # multipart jar this way). That is transient, so retry the copy. Re-copying the whole
+    # tree is safe: the staged bytes are the same ones the conflict check above
+    # vetted, and cp re-writes identical content.
+    attempt=1
+    until aws s3 cp "$dir" "s3://${R2_BUCKET}/maven2" --recursive \
+            --endpoint-url "$ENDPOINT" \
+            --cache-control "$IMMUTABLE" \
+            --only-show-errors; do
+        if [ "$attempt" -ge 3 ]; then
+            echo "ERROR: upload of $dir failed after $attempt attempts." >&2
+            exit 1
+        fi
+        echo "    upload attempt $attempt failed; retrying in $((attempt * 30))s" >&2
+        sleep $((attempt * 30))
+        attempt=$((attempt + 1))
+    done
     n=$(find "$dir" -type f | wc -l | tr -d ' ')
     uploaded=$((uploaded + n))
     echo "    uploaded $n files"

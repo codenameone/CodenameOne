@@ -83,6 +83,25 @@ public final class Tls {
         return acceptImpl(context, fd, budgetMillis);
     }
 
+    /// Starts a handshake that [#step] advances without blocking; for a pool
+    /// server, which parks the descriptor between steps instead of holding a
+    /// worker while the client takes its time. 0 when it cannot start. The
+    /// descriptor is non-blocking from here on, as after [#accept].
+    public long begin(int fd) {
+        return beginImpl(context, fd);
+    }
+
+    /// Advances a handshake [#begin] started, never waiting: 1 done, 2 waiting
+    /// for the client's bytes (park until readable and call again), 3 waiting
+    /// for room to send (park until writable and call again), 0 failed. A session that is not
+    /// finished is released with [#closeSession].
+    static int step(long session, long budgetMillis) {
+        return session == 0 ? 0 : stepImpl(session, budgetMillis);
+    }
+
+    private static native long beginImpl(long context, int fd);
+    private static native int stepImpl(long session, long budgetMillis);
+
     /// Asks every client for a certificate. `mode` 1 asks, 2 also refuses a
     /// client that sends none. The handshake accepts any certificate, a
     /// self-signed one included; [#peerVerified] says whether it chained to
@@ -133,6 +152,30 @@ public final class Tls {
         return n;
     }
 
+    /// One read that never waits for the peer: WOULD_BLOCK when no complete
+    /// record has arrived. Pool-mode workers read with this so half a record
+    /// leaves the connection in the reactor instead of holding a thread.
+    static final int WOULD_BLOCK = -4;
+
+    static int readNow(long session, byte[] buffer, int offset, int length) throws IOException {
+        checkRange(buffer, offset, length);
+        int n = readNowImpl(session, buffer, offset, length);
+        if (n == WOULD_BLOCK || n >= -1) {
+            return n;
+        }
+        throw new IOException("TLS read failed");
+    }
+
+    /// Writes what the socket takes now (see writeNowImpl); 0 when nothing fits.
+    static int writeNow(long session, byte[] buffer, int offset, int length) throws IOException {
+        checkRange(buffer, offset, length);
+        int n = writeNowImpl(session, buffer, offset, length);
+        if (n < 0) {
+            throw new IOException("TLS write failed");
+        }
+        return n;
+    }
+
     static void write(long session, byte[] buffer, int offset, int length) throws IOException {
         checkRange(buffer, offset, length);
         int n = writeImpl(session, buffer, offset, length);
@@ -152,6 +195,15 @@ public final class Tls {
     }
 
     private static native int pendingImpl(long session);
+
+    /// True when the session's last read or handshake step stopped because the
+    /// socket would not take its output; a pool server then parks the
+    /// connection for write readiness as well as for reads.
+    static boolean wantsWrite(long session) {
+        return session != 0 && wantsWriteImpl(session) != 0;
+    }
+
+    private static native int wantsWriteImpl(long session);
 
     static void closeSession(long session) {
         if (session != 0) {
@@ -188,6 +240,8 @@ public final class Tls {
     }
 
     private static native int readImpl(long session, byte[] buffer, int offset, int length);
+    private static native int readNowImpl(long session, byte[] buffer, int offset, int length);
+    private static native int writeNowImpl(long session, byte[] buffer, int offset, int length);
     private static native int writeImpl(long session, byte[] buffer, int offset, int length);
     private static native void closeImpl(long session);
 }

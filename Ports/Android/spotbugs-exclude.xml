@@ -238,21 +238,13 @@
     </Match>
 
     <!--
-    Frida detection legitimately terminates the process when tampering is
-    detected — DM_EXIT is part of the intended behavior.
+    The Android launch gates (rootCheck, fridaDetection, debugGuard, accessibilityGuard,
+    playIntegrity.verifyUrl) terminate the process when they trip; that is their purpose.
+    They all end the app through SecurityGateExit.terminate, which removes the task first.
     -->
     <Match>
-        <Class name="com.codename1.impl.android.FridaDetectionUtil" />
-        <Bug pattern="DM_EXIT" />
-    </Match>
-
-    <!--
-    The android.debugGuard launch gate terminates the process when its mode is exit;
-    that is the gate's purpose, the same as the Frida gate above.
-    -->
-    <Match>
-        <Class name="com.codename1.impl.android.DebugEnvironmentDetector" />
-        <Method name="runDebugGuard" />
+        <Class name="com.codename1.impl.android.SecurityGateExit" />
+        <Method name="terminate" />
         <Bug pattern="DM_EXIT" />
     </Match>
 
@@ -342,6 +334,16 @@
     <Match>
         <Class name="com.codename1.impl.android.FridaDetectionUtil" />
         <Bug pattern="OS_OPEN_STREAM" />
+    </Match>
+
+    <!--
+    WebAuthnNativeImpl.setBackend installs the process-wide Credential Manager bridge that the
+    generated stub hands over once at startup; keeping that reference is the whole point.
+    -->
+    <Match>
+        <Class name="com.codename1.io.webauthn.WebAuthnNativeImpl" />
+        <Method name="setBackend" />
+        <Bug pattern="EI_EXPOSE_STATIC_REP2" />
     </Match>
 
     <!-- isDarkMode returns null when the platform cannot answer (API contract). -->

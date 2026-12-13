@@ -282,4 +282,38 @@ class PluginHelpersTest {
         assertNull(ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.SETTINGS));
         assertNull(ToolSupport.mcpPortProperty(com.codename1.maven.DesktopTool.GAME_BUILDER));
     }
+
+    @Test
+    void thePythonSourceDirectoryIsConfigurableAndDefaultsToSrcMainPython() {
+        // The pip package's cn1 command generates its Gradle build in .cn1/ and
+        // keeps the modules in the Python project's own src/, one level up.
+        java.io.File project = new java.io.File("/work/app/.cn1");
+        assertEquals(new java.io.File(project, "src/main/python"), AppSupport.pythonDirectory(null, project));
+        assertEquals(new java.io.File(project, "src/main/python"), AppSupport.pythonDirectory("  ", project));
+        assertEquals(new java.io.File(project, "../src"), AppSupport.pythonDirectory("../src", project));
+        java.io.File absolute = new java.io.File("/elsewhere/src").getAbsoluteFile();
+        assertEquals(absolute, AppSupport.pythonDirectory(absolute.getPath(), project));
+    }
+
+    @Test
+    void theCssAndPythonJavaDirectoriesAreConfigurable() {
+        // The pip package's projects keep css/ and java/ beside src/; the plugin
+        // reads them in place, so the simulator reloads the file being edited.
+        java.io.File project = new java.io.File("/work/app/.cn1");
+        assertNull(ProjectSupport.configuredDirectory(null, project));
+        assertNull(ProjectSupport.configuredDirectory(" ", project));
+        assertEquals(new java.io.File(project, "../css"), ProjectSupport.configuredDirectory("../css", project));
+        assertEquals(new java.io.File(project, "src/main/java"), AppSupport.pythonJavaDirectory(null, project));
+        assertEquals(new java.io.File(project, "../java"), AppSupport.pythonJavaDirectory("../java", project));
+
+        com.codename1.project.ProjectLayout layout = com.codename1.project.ProjectLayouts.of(
+                com.codename1.project.BuildSystem.GRADLE, com.codename1.project.ProjectKind.APP, project, project);
+        assertEquals(new java.io.File(project, "src/main/css"), layout.cssDir());
+        com.codename1.project.ProjectLayout moved = layout.withCssDir(new java.io.File(project, "../css"))
+                .withBuildDir(new java.io.File(project, "build"));
+        assertEquals(new java.io.File(project, "../css").getAbsoluteFile(), moved.cssDir());
+        assertEquals(new java.io.File(new java.io.File(project, "../css").getAbsoluteFile(), "theme.css"),
+                moved.themeCss());
+        assertEquals(new java.io.File(project, "src/main/css"), moved.withCssDir(null).cssDir());
+    }
 }

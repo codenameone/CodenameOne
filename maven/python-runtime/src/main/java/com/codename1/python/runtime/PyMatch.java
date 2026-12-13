@@ -99,7 +99,7 @@ public final class PyMatch {
     }
 
     private static Object storage(Object s) {
-        return s instanceof PyInstance && ((PyInstance) s).base != null ? ((PyInstance) s).base : s;
+        return s instanceof PyInstance && ((PyInstance) s).baseValue() != null ? ((PyInstance) s).baseValue() : s;
     }
 
     private static boolean sequence(Object[] p, Object s, PyDict out) {

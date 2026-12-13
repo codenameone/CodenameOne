@@ -204,4 +204,12 @@
         <Method name="nextOrStop"/>
         <Bug pattern="MS_EXPOSE_REP"/>
     </Match>
+    <!-- slen and sat test PyStr.lastCount against the argument by identity:
+         the cache is for that very String object, and equals would cost the
+         full compare the cache exists to skip. -->
+    <Match>
+        <Class name="com.codename1.python.runtime.Typed"/>
+        <Or><Method name="slen"/><Method name="sat"/></Or>
+        <Bug pattern="ES_COMPARING_PARAMETER_STRING_WITH_EQ"/>
+    </Match>
 </FindBugsFilter>

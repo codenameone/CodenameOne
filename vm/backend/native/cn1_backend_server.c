@@ -841,6 +841,39 @@ JAVA_INT com_codename1_backend_ServerSocket_writeImpl___int_byte_1ARRAY_int_int_
 #endif
 }
 
+/* Writes what the kernel takes right now and returns the count -- 0 when the
+   send buffer is full -- or -1 on error. Never waits: a pool-mode response to a
+   slow reader parks the rest in the reactor (write readiness) instead of holding
+   a worker in cn1AwaitWritable for the whole transfer. */
+JAVA_INT com_codename1_backend_ServerSocket_writeNowImpl___int_byte_1ARRAY_int_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_INT fd, JAVA_OBJECT buffer, JAVA_INT offset, JAVA_INT length) {
+#ifdef _WIN32
+    (void)fd; (void)buffer; (void)offset; (void)length;
+    return -1;
+#else
+    JAVA_ARRAY_BYTE* data;
+    JAVA_INT written = 0;
+    if(fd < 0 || buffer == JAVA_NULL) {
+        return -1;
+    }
+    data = (JAVA_ARRAY_BYTE*)CN1_ARRAY_DATA(buffer);
+    while(written < length) {
+        long n = (long)send(fd, (const char*)&data[offset + written],
+                            (size_t)(length - written), CN1_SEND_FLAGS | MSG_DONTWAIT);
+        if(n < 0 && errno == EINTR) {
+            continue;
+        }
+        if(n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            break;
+        }
+        if(n <= 0) {
+            return -1;
+        }
+        written += (JAVA_INT)n;
+    }
+    return written;
+#endif
+}
+
 JAVA_VOID com_codename1_backend_ServerSocket_closeFdImpl___int(CODENAME_ONE_THREAD_STATE, JAVA_INT fd) {
 #ifndef _WIN32
     if(fd >= 0) {

@@ -228,6 +228,11 @@ public abstract class Login {
             setAccessToken(null);
         }
         Preferences.delete(getClass().getName() + "Token");
+        // A signed-out user must not be signed back in on their next device.
+        // Runs after the session is gone, so a Server needing it cannot revoke
+        // here; the device key still goes. Apps that revoke call signedOut()
+        // and wait before signing out (documented with the wrapper table).
+        com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(false);
     }
 
     /// Indicates if the user is currently logged in
@@ -473,10 +478,34 @@ public abstract class Login {
                         cb.loginSuccessful();
                     }
                 }
+                notifyRestoreCredentials();
                 return;
             }
             callbackEnabled = true;
             validateErr = null;
+            notifyRestoreCredentials();
+        }
+
+        // Zero-tap sign-in restoration: a no-op unless the app set a
+        // RestoreCredentials server, and never throws into the login flow.
+        // Queued behind the login callbacks, so a session the app opens in
+        // loginSuccessful() exists before the key's creation options are asked
+        // for. Login has no stable user id to pass, so an account switch
+        // without a logout keeps the first account's key; apps that allow one
+        // call RestoreCredentials.signedIn(userId) themselves (documented).
+        private void notifyRestoreCredentials() {
+            CN.callSerially(new Runnable() {
+                @Override
+                public void run() {
+                    // A callback may have logged out already; doLogout()
+                    // deletes the stored token, and its signedOut is queued.
+                    if (Preferences.get(Login.this.getClass().getName() + "Token",
+                            (String) null) == null) {
+                        return;
+                    }
+                    com.codename1.io.webauthn.RestoreCredentials.notifySignInChanged(true);
+                }
+            });
         }
 
         @Override

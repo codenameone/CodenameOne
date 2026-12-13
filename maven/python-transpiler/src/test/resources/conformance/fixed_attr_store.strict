@@ -1,0 +1,3 @@
+main:16 assignment to __class__, which is fixed once the object is made; build a new object instead
+main:17 assignment to __defaults__, which is fixed once the object is made; build a new object instead
+main:18 setattr of __kwdefaults__, which is fixed once the object is made

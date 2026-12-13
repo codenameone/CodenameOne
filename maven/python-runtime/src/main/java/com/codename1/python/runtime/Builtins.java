@@ -1131,9 +1131,9 @@ public final class Builtins {
     }
 
     private static PyProperty property(Object o) {
-        if (o instanceof PyInstance && ((PyInstance) o).base instanceof PyProperty) {
+        if (o instanceof PyInstance && ((PyInstance) o).baseValue() instanceof PyProperty) {
             // An instance of a property subclass.
-            return (PyProperty) ((PyInstance) o).base;
+            return (PyProperty) ((PyInstance) o).baseValue();
         }
         if (!(o instanceof PyProperty)) {
             throw Py.typeError("descriptor requires a 'property' object but received a '" + Py.typeOf(o).name + "'");
@@ -1242,7 +1242,7 @@ public final class Builtins {
     /// base value; null for anything else.
     static Object textBase(Object x) {
         if (x instanceof PyInstance) {
-            Object b = ((PyInstance) x).base;
+            Object b = ((PyInstance) x).baseValue();
             if (b instanceof String || b instanceof PyStr || b instanceof PyBytes || b instanceof PyByteArray) {
                 return b;
             }
@@ -1732,7 +1732,7 @@ public final class Builtins {
             n = items.length;
         } else if (iterable instanceof PyList) {
             PyList l = (PyList) iterable;
-            if (l.floats == null && l.ints == null) {
+            if (l.floats == null && l.ints == null && l.bools == null) {
                 items = l.items;
                 n = l.size;
             }
@@ -1842,9 +1842,9 @@ public final class Builtins {
         if (m != null) {
             return Py.obj(m).call1(seq);
         }
-        if (seq instanceof PyInstance && ((PyInstance) seq).base != null) {
+        if (seq instanceof PyInstance && ((PyInstance) seq).baseValue() != null) {
             // A subclass of a built-in reverses as its built-in value does.
-            Object base = ((PyInstance) seq).base;
+            Object base = ((PyInstance) seq).baseValue();
             if (base instanceof PyDict || base instanceof PyList || base instanceof PyTuple) {
                 return reversed(base);
             }

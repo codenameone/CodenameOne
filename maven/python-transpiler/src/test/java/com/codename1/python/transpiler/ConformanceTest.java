@@ -24,6 +24,7 @@
 package com.codename1.python.transpiler;
 
 import com.codename1.python.transpiler.api.PythonTranspiler;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -59,6 +60,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// runtime, so the module registry starts empty each time.
 class ConformanceTest {
     private static final Path ROOT = Paths.get("src/test/resources/conformance");
+    private static final java.time.Duration PROGRAM_LIMIT = java.time.Duration.ofMinutes(5);
 
     @TestFactory
     List<DynamicTest> programs() throws IOException {
@@ -73,7 +75,11 @@ class ConformanceTest {
                 }
                 if (Files.isDirectory(p) || n.endsWith(".py")) {
                     final Path program = p;
-                    tests.add(DynamicTest.dynamicTest(n, () -> run(program)));
+                    // A program that deadlocks (a thread died holding what main
+                    // waits for) fails here instead of holding the whole run:
+                    // one once held it for nine hours.
+                    tests.add(DynamicTest.dynamicTest(n, () -> Assertions.assertTimeoutPreemptively(PROGRAM_LIMIT,
+                            () -> run(program))));
                 }
             }
         }
@@ -206,6 +212,52 @@ class ConformanceTest {
                 if (k.contains("unused")) {
                     throw new AssertionError("a module nothing imports was emitted: " + k);
                 }
+            }
+        }
+        if ("impure_leaf_store_".equals(stem)) {
+            // The other module's method call is hoisted as a long pair, not
+            // boxed through Typed.unret into the generic remainder.
+            boolean pair = false;
+            for (String v : generated.values()) {
+                pair |= java.util.regex.Pattern.compile("long t\\d+ = \\((?:v_r\\.cls\\.patched|false) \\? Typed\\.retObj\\(")
+                        .matcher(v).find();
+            }
+            if (!pair) {
+                throw new AssertionError("an impure call under a stored remainder was boxed");
+            }
+        }
+        if ("field_receiver_call".equals(stem)) {
+            // The receiver read from a field is put in a local and the typed
+            // method called directly behind the patched test.
+            boolean direct = false;
+            for (String v : generated.values()) {
+                direct |= java.util.regex.Pattern.compile("\\((?:t\\d+\\.cls\\.patched|false) \\? pt_TM_\\w+_run\\(t\\d+\\) : TM_\\w+_run\\(t\\d+\\)\\)")
+                        .matcher(v).find();
+            }
+            if (!direct) {
+                throw new AssertionError("a method called on a field's value went through the bridge");
+            }
+        }
+        if ("closure_entry_call".equals(stem)) {
+            // The stored closures are entered through the body class test
+            // (TypedEmit.throughCall), the fast path the Richards tasks take.
+            boolean entered = false;
+            for (String v : generated.values()) {
+                entered |= v.contains("entry instanceof TB_");
+            }
+            if (!entered) {
+                throw new AssertionError("a closure called through a field was not entered by its body class");
+            }
+        }
+        if ("inline_twin_order".equals(stem)) {
+            // The callee is emitted after its caller and its twin is
+            // inlined there all the same (TypedEmit.emitLong).
+            boolean inlined = false;
+            for (String v : generated.values()) {
+                inlined |= java.util.regex.Pattern.compile("_b: \\{").matcher(v).find();
+            }
+            if (!inlined) {
+                throw new AssertionError("a twin emitted after its call site was not inlined there");
             }
         }
         for (Map.Entry<String, String> e : generated.entrySet()) {

@@ -58,6 +58,7 @@ public final class ProcessAnnotationsAction implements Action<Task> {
     /// treat a class with no source under these roots as a stale output.
     private final org.gradle.api.provider.Provider<List<String>> sourceRoots;
     private final String encoding;
+    private static final String PYTHON_SOURCE_DIR = "codename1.python.sourceDir";
     private final org.gradle.api.provider.Provider<Map<String, String>> userProperties;
     private final FileCollection compileClasspath;
     private final List<File> pendingJavaSources = new ArrayList<File>();
@@ -212,6 +213,18 @@ public final class ProcessAnnotationsAction implements Action<Task> {
         }
         for (Map.Entry<String, String> e : userProperties.get().entrySet()) {
             effective.setProperty(e.getKey(), e.getValue());
+        }
+        // The processors read the raw file, except the Python source directory:
+        // a -Pcodename1.python.sourceDir override decides what is transpiled, so
+        // it must also decide whether a Python entry point is generated.
+        String pythonDir = userProperties.get().get(PYTHON_SOURCE_DIR);
+        if (pythonDir != null) {
+            Properties withPython = new Properties();
+            if (raw != null) {
+                withPython.putAll(raw);
+            }
+            withPython.setProperty(PYTHON_SOURCE_DIR, pythonDir);
+            raw = withPython;
         }
         String main = effective.getProperty("codename1.mainName");
         String pkg = effective.getProperty("codename1.packageName");

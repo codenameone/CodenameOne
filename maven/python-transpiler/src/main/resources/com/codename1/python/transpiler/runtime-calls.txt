@@ -1,0 +1,42 @@
+# Methods the Java runtime looks up by name on an object it did not make,
+# one per line: the name, then how many arguments the runtime passes when
+# it calls it, or -1 when it reads the attribute as a value (and may then
+# call it with anything). RuntimeCallsTest holds this to the runtime's
+# sources. A method of the program is entered by an unseen caller under
+# such a name only when a call of that arity binds to it.
+_attdefaults -1
+_children -1
+_expanding -1
+_flush 0
+_fragment -1
+_init -1
+_missing_ -1
+_ns -1
+_prog -1
+_sep -1
+_stack -1
+_state -1
+_text -1
+_xkids -1
+append 1
+buffer_text -1
+closed 2
+decode 2
+default_factory -1
+derive 1
+flush 0
+get 2
+groupindex -1
+insert 2
+items -1
+keys 0
+namespace_prefixes -1
+ordered_attributes -1
+pattern -1
+send 1
+specified_attributes -1
+split 0
+split 1
+tag -1
+value -1
+write 1

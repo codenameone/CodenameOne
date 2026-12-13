@@ -85,15 +85,21 @@ sysctl -w vm.swappiness=10
 now=$(date -u +%FT%TZ)
 load=$(cut -d' ' -f1 /proc/loadavg)
 avail=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
-steal=$(vmstat 1 2 | tail -1 | awk '{print $NF}')
+# Find "st" by its header: newer vmstat adds a "gu" column after it.
+steal=$(vmstat 1 2 | awk 'NR==2 {for (i=1; i<=NF; i++) if ($i=="st") c=i} END {print (c ? $c : "?")}')
 line="$now load=$load availMB=$avail steal=$steal"
 for app in "$@"; do
   name=${app%%:*}; rest=${app#*:}; port=${rest%%:*}; token=${rest#*:}
   rss=$(ps -C "$name" -o rss= | awk '{s+=$1} END {print int(s/1024)}')
-  pending=$(curl -fsS -H "Authorization: Bearer $token" \
-      "http://127.0.0.1:$port/manage/prometheus" \
-    | awk '/^db_client_connection_pending_requests/ {print $NF; exit}')
-  line="$line $name.rssMB=$rss $name.dbWaiting=${pending:-0}"
+  # "?" means the check failed (app down, wrong token), never a quiet zero.
+  if metrics=$(curl -fsS -H "Authorization: Bearer $token" \
+      "http://127.0.0.1:$port/manage/prometheus"); then
+    pending=$(printf '%s\n' "$metrics" \
+      | awk '/^db_client_connection_pending_requests/ {print $NF; exit}')
+  else
+    pending=
+  fi
+  line="$line $name.rssMB=$rss $name.dbWaiting=${pending:-?}"
 done
 echo "$line" >> /var/log/cn1-watch.log
 # */5 * * * * root /usr/local/bin/cn1-watch shop:8081:TOKEN notes:8082:TOKEN

@@ -69,4 +69,12 @@
         <Method name="deref"/>
         <Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
     </Match>
+    <!-- viewBody, dictAtOf, giveBack and giveBackAll answer null for "this shape does not
+         apply"; callers fall back on null, and an empty array would be a
+         legal (empty) answer for some of them. -->
+    <Match>
+        <Class name="com.codename1.python.transpiler.codegen.TypedEmit"/>
+        <Or><Method name="viewBody"/><Method name="dictAtOf"/><Method name="giveBack"/><Method name="giveBackAll"/></Or>
+        <Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
+    </Match>
 </FindBugsFilter>

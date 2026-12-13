@@ -1,0 +1,6 @@
+[('5', True, False), True, False, ('0', True, False), True, False, ('9', True, False), True, False, ('a', False, False), False, False, ('', False, False), False, False, ('55', True, False), True, False, ('/', False, False), False, False, (':', False, False), False, False, ('é', False, False), False, False, ('😀', False, False), False, False, (None, False, False), 'raw TypeError', 'word TypeError']
+[65, 233, 128512, 'TypeError', 'TypeError', 'TypeError', 74]
+6 True True
+False True
+IndexError
+patched
