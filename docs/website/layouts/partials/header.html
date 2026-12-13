@@ -44,7 +44,13 @@
         <div class="logo">
             {{- $label_text := (site.Params.label.text | default site.Title) }}
             {{- if site.Title }}
-            <a href="/" accesskey="h" title="{{ $label_text }} (Alt + H)">
+            {{- /* Home is the reader's track's home page (data/home/<track>.yaml),
+                   rendered for the page's own track and switched by
+                   cn1-lang.js for a remembered one. */ -}}
+            {{- $homes := dict -}}
+            {{- range $id, $t := hugo.Data.home }}{{ $homes = merge $homes (dict $id $t.home) }}{{ end -}}
+            {{- $pt := .Params.track | default "java" -}}
+            <a href="{{ index $homes $pt | default "/" }}" data-cn1-track-homes="{{ $homes | jsonify }}" accesskey="h" title="{{ $label_text }} (Alt + H)">
                 <img class="cn1-brand-logo" src="/uploads/Codename-One-White-Logo.png" alt="{{ $label_text }}">
             </a>
             {{- end }}

@@ -31,6 +31,12 @@
   document.documentElement.dataset.cn1ActiveTrack = track;
 
   function apply(t) {
+    document.querySelectorAll("[data-cn1-track-homes]").forEach(el => {
+      try {
+        const home = JSON.parse(el.dataset.cn1TrackHomes)[t];
+        if (home) el.setAttribute("href", home);
+      } catch (_) { /* keep the rendered link */ }
+    });
     document.querySelectorAll("[data-cn1-lang-show]").forEach(el => {
       el.hidden = el.dataset.cn1LangShow !== t;
     });
