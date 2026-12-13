@@ -361,7 +361,39 @@ public class DeckInspectorTest {
                 "selecting a build highlights its element on the slide");
         assertEquals(0, ((com.codenameone.office.ui.ReorderList) named("build.order")).getSelected(),
                 "and the drawer keeps it selected after the pane rebuilds");
+        reveal(list);
         shot("inspector-build-order");
+    }
+
+    @Test
+    public void aPointerDragThroughTheGripReordersBuilds() throws Exception {
+        open();
+        ShapeElement a = addText("First", 24);
+        ShapeElement b = addText("Second", 24);
+        ed.getModel().addBuild(0, Build.entrance(a.id, Build.FADE));
+        ed.getModel().addBuild(0, Build.entrance(b.id, Build.FLY));
+        ed.getView().setSelection(a.id);
+        settle();
+        assertNull(set.run("view.animate", null));
+        settle();
+        Component list = named("build.order");
+        reveal(list);
+        Component grip = named("build.order.grip:1");
+        Component target = named("build.order:0");
+        int x = grip.getAbsoluteX() + grip.getWidth() / 2;
+        int y = grip.getAbsoluteY() + grip.getHeight() / 2;
+        int ty = target.getAbsoluteY() + target.getHeight() / 3;
+        form.pointerPressed(x, y);
+        settle();
+        int steps = 12;
+        for (int i = 1; i <= steps; i++) {
+            form.pointerDragged(x + (i % 2), y + (ty - y) * i / steps);
+            settle();
+        }
+        form.pointerReleased(x, ty);
+        settle();
+        assertEquals(b.id, ed.getModel().getSlide(0).builds.get(0).elementId,
+                "a real drag of the second build's grip onto the first row moves it first");
     }
 
     @Test
@@ -395,6 +427,21 @@ public class DeckInspectorTest {
         settle();
         assertNotNull(named("document.size"));
         shot("inspector-document");
+    }
+
+    // scrolls the pane holding a component so all of it shows, at once rather than smoothly
+    private void reveal(Component c) throws Exception {
+        Component scroller = c.getParent();
+        while (scroller != null && !scroller.isScrollableY()) {
+            scroller = scroller.getParent();
+        }
+        if (scroller != null) {
+            scroller.setSmoothScrolling(false);
+            if (scroller instanceof com.codename1.ui.Container) {
+                ((com.codename1.ui.Container) scroller).scrollComponentToVisible(c);
+            }
+        }
+        settle();
     }
 
     private void shot(String name) throws Exception {
