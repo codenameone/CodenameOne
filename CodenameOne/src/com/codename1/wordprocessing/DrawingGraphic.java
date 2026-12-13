@@ -1015,7 +1015,12 @@ public final class DrawingGraphic {
         f |= spec.getGrouping() == ChartSpec.STACKED ? STACKED
                 : spec.getGrouping() == ChartSpec.PERCENT_STACKED ? PERCENT_STACKED : 0;
         f |= (spec.getTrendline() & 3) << TREND_SHIFT;
-        f |= Math.min(0xff, spec.getTrendPeriod()) << PERIOD_SHIFT;
+        // the period means something only to a moving average, and is what the editor writes
+        // there alone: a spec always carries one (2 by default), so writing it for every
+        // trendline made a chart read back from DOCX unequal to the one written
+        if (spec.getTrendline() == ChartSpec.TREND_MOVING_AVERAGE) {
+            f |= Math.min(0xff, spec.getTrendPeriod()) << PERIOD_SHIFT;
+        }
         if (spec.isSecondaryAxis()) {
             f |= SECONDARY;
         }

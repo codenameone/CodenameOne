@@ -172,6 +172,23 @@ class DrawingGraphicTest extends UITestBase {
     }
 
     @Test
+    void numericChartIsALiveDocxChartThatReadsBackExactly() throws IOException {
+        // all numbers: Word gets a real chart part, and the source still comes back unchanged
+        DrawingGraphic g = DrawingGraphic.chart("column", "Sales",
+                "\tNorth\tSouth\nQ1\t4\t2.5\nQ2\t6\t3\nQ3\t5\t7", 3);
+        Picture p = pic(DrawingShape.of(g));
+        String chart = part(p, Document.Format.DOCX, "word/charts/chart1.xml");
+        for (String label : new String[] {"Sales", "North", "South", "Q1", "Q3", "2.5"}) {
+            assertTrue(chart.contains(">" + label + "<"), "DOCX chart part " + label);
+        }
+        assertTrue(part(p, Document.Format.DOCX, "word/document.xml").contains("<c:chart "));
+        assertEquals(DrawingShape.of(g), back(p, Document.Format.DOCX).shape);
+        // a cell that is not a number cannot live in a chart part, so that chart stays drawn
+        String drawn = part(pic(DrawingShape.of(samples()[5])), Document.Format.DOCX, "word/document.xml");
+        assertTrue(drawn.indexOf("<c:chart ") < 0, "text cell kept as a drawn group");
+    }
+
+    @Test
     void encodeDecodesEscapes() {
         DrawingGraphic g = DrawingGraphic.chart("pie", "a|b\\c", DATA, 3);
         assertEquals(g, DrawingGraphic.decode(g.encode()));

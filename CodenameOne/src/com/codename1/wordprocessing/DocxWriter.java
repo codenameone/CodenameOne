@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.presentation.ChartSpec;
 import com.codename1.presentation.ChartXml;
 import com.codename1.impl.office.RawXml;
 import com.codename1.ui.geom.PathIterator;
@@ -3491,10 +3492,18 @@ final class DocxWriter {
     // and this reader all open as a live chart
     private boolean chart(StringBuilder b, Picture p, DrawingGraphic g) {
         byte[] part;
+        ChartSpec back;
         try {
             part = ChartXml.write(g.toChartSpec(), p.width, p.height);
+            back = ChartXml.readSpec(part);
         } catch (IOException e) {
             // written to memory, so it does not happen; the drawn group below still saves it
+            return false;
+        }
+        // a chart part holds numbers only: a cell that is not one (text, a blank kept as
+        // typed) would read back changed, so such a chart keeps the drawn group, whose first
+        // shape carries the source exactly
+        if (back == null || !g.equals(DrawingGraphic.fromChartSpec(back))) {
             return false;
         }
         int k = chartNames.size() + 1;
