@@ -1600,9 +1600,9 @@ final class DeckInspector extends Container {
         refresh();
     }
 
-    private static final String[] TRANSITIONS = {Transition.NONE, Transition.FADE, Transition.PUSH,
-        Transition.COVER, Transition.UNCOVER, Transition.WIPE, Transition.ZOOM};
-    private static final String[] TRANSITION_NAMES = {"None", "Dissolve", "Push", "Cover", "Reveal", "Wipe", "Scale"};
+    // every effect the slides can play, by its Keynote name
+    private static final String[] TRANSITIONS = Transition.types();
+    private static final String[] TRANSITION_NAMES = Transition.names();
     private static final String[] TRANSITION_DIRECTIONS = {"Right to Left", "Left to Right", "Bottom to Top",
         "Top to Bottom"};
     // where the new slide comes from
@@ -1643,7 +1643,7 @@ final class DeckInspector extends Container {
                 Transition c = transition();
                 setTransition(c.type, Math.round(Math.max(0, v) * 1000), c.direction, c.advanceAfter);
             });
-            if (!Transition.FADE.equals(t.type) && !Transition.ZOOM.equals(t.type)) {
+            if (Transition.isDirectional(t.type)) {
                 choice("transition.direction", "Direction", TRANSITION_DIRECTIONS, () -> {
                     for (int i = 0; i < TRANSITION_DIRECTION_IDS.length; i++) {
                         if (TRANSITION_DIRECTION_IDS[i].equals(transition().direction)) {

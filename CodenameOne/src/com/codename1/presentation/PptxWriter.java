@@ -878,6 +878,12 @@ final class PptxWriter {
             morph(x, t, spd);
             return;
         }
+        for (int k = 0; k < Transition.PPTX_KINDS.length; k++) {
+            if (Transition.PPTX_KINDS[k][0].equals(t.type)) {
+                extended(x, t, spd, Transition.PPTX_KINDS[k]);
+                return;
+            }
+        }
         x.raw("<p:transition").attr("spd", spd).attr("advClick", t.advanceOnClick ? null : "0")
                 .attr("advTm", t.advanceAfter >= 0 ? String.valueOf(t.advanceAfter) : null)
                 .raw(">");
@@ -911,6 +917,36 @@ final class PptxWriter {
                 + "main\"").attr("spd", spd).attr("p14:dur", String.valueOf(t.duration))
                 .attr("advClick", click).attr("advTm", adv).raw(">");
         x.raw("<p159:morph option=\"byObject\"/></p:transition></mc:Choice><mc:Fallback>");
+        x.raw("<p:transition").attr("spd", spd).attr("advClick", click).attr("advTm", adv)
+                .raw("><p:fade/></p:transition></mc:Fallback></mc:AlternateContent>");
+    }
+
+    /// An effect of [Transition#PPTX_KINDS]: one in the base namespace written plainly, a
+    /// newer one as a choice that requires its namespace, falling back to a fade.
+    private static void extended(XmlOut x, Transition t, String spd, String[] kind)
+            throws IOException {
+        String adv = t.advanceAfter >= 0 ? String.valueOf(t.advanceAfter) : null;
+        String click = t.advanceOnClick ? null : "0";
+        String dir = Transition.isDirectional(t.type) ? direction(t.direction) : null;
+        if (Transition.FLIP.equals(t.type) || Transition.CUBE.equals(t.type)) {
+            // these PowerPoint effects only turn left or right
+            dir = "u".equals(dir) || "l".equals(dir) ? "l" : "r";
+        }
+        if ("p".equals(kind[1])) {
+            x.raw("<p:transition").attr("spd", spd).attr("advClick", click).attr("advTm", adv)
+                    .raw("><p:" + kind[2]).attr("dir", dir).raw("/></p:transition>");
+            return;
+        }
+        String ns = "p14".equals(kind[1]) ? "http://schemas.microsoft.com/office/powerpoint/2010/main"
+                : "http://schemas.microsoft.com/office/powerpoint/2012/main";
+        x.raw("<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/"
+                + "markup-compatibility/2006\"><mc:Choice xmlns:" + kind[1] + "=\"" + ns
+                + "\" Requires=\"" + kind[1] + "\">");
+        x.raw("<p:transition xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/"
+                + "main\"").attr("spd", spd).attr("p14:dur", String.valueOf(t.duration))
+                .attr("advClick", click).attr("advTm", adv).raw(">");
+        x.raw("<" + kind[1] + ":" + kind[2]).attr("prst", kind[3]).attr("dir", dir)
+                .raw("/></p:transition></mc:Choice><mc:Fallback>");
         x.raw("<p:transition").attr("spd", spd).attr("advClick", click).attr("advTm", adv)
                 .raw("><p:fade/></p:transition></mc:Fallback></mc:AlternateContent>");
     }

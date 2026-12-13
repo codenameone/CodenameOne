@@ -3241,6 +3241,54 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         if (affineCallLog != null) {
             affineCallLog.add(new AffineCall(AffineCall.DRAW_IMAGE, img, 0f, x, y));
         }
+        if (rasterizeImageDraws && img instanceof TestImage) {
+            rasterizeImage(graphics, (TestImage) img, x, y, ((TestImage) img).width,
+                    ((TestImage) img).height);
+        }
+    }
+
+    /// When true, drawing a mutable image copies its pixels into the destination (nearest
+    /// neighbour, clipped, blended by the graphics alpha), for tests that read what a
+    /// painter composed out of images. Off by default: drawing an image is otherwise a no-op.
+    public static boolean rasterizeImageDraws;
+
+    @Override
+    public void drawImage(Object graphics, Object img, int x, int y, int w, int h) {
+        if (rasterizeImageDraws && img instanceof TestImage) {
+            rasterizeImage(graphics, (TestImage) img, x, y, w, h);
+            return;
+        }
+        super.drawImage(graphics, img, x, y, w, h);
+    }
+
+    private static void rasterizeImage(Object graphics, TestImage src, int x, int y, int w, int h) {
+        if (!(graphics instanceof TestGraphics) || w <= 0 || h <= 0) {
+            return;
+        }
+        TestGraphics g = (TestGraphics) graphics;
+        if (g.image == null) {
+            return;
+        }
+        int tx = x + g.translateX;
+        int ty = y + g.translateY;
+        int x0 = Math.max(Math.max(tx, g.clipX), 0);
+        int y0 = Math.max(Math.max(ty, g.clipY), 0);
+        int x1 = Math.min(Math.min(tx + w, g.clipX + Math.max(0, g.clipWidth)), g.image.width);
+        int y1 = Math.min(Math.min(ty + h, g.clipY + Math.max(0, g.clipHeight)), g.image.height);
+        int a = Math.max(0, Math.min(255, g.alpha));
+        for (int row = y0; row < y1; row++) {
+            int sy = (int) ((row - ty) * (long) src.height / h);
+            for (int col = x0; col < x1; col++) {
+                int sx = (int) ((col - tx) * (long) src.width / w);
+                int sp = src.argb[sy * src.width + sx];
+                int k = ((sp >>> 24) * a) / 255;
+                int d = g.image.argb[row * g.image.width + col];
+                int r = (((sp >> 16) & 0xff) * k + ((d >> 16) & 0xff) * (255 - k)) / 255;
+                int gr = (((sp >> 8) & 0xff) * k + ((d >> 8) & 0xff) * (255 - k)) / 255;
+                int b = ((sp & 0xff) * k + (d & 0xff) * (255 - k)) / 255;
+                g.image.argb[row * g.image.width + col] = 0xff000000 | (r << 16) | (gr << 8) | b;
+            }
+        }
     }
 
     /**
@@ -6035,6 +6083,14 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         TestImage scale(int width, int height) {
             int[] data = new int[Math.max(1, width * height)];
             Arrays.fill(data, 0xff000000);
+            if (rasterizeImageDraws && width > 0 && height > 0) {
+                for (int r = 0; r < height; r++) {
+                    for (int c = 0; c < width; c++) {
+                        data[r * width + c] = argb[(int) (r * (long) this.height / height) * this.width
+                                + (int) (c * (long) this.width / width)];
+                    }
+                }
+            }
             return new TestImage(width, height, data);
         }
 

@@ -1517,7 +1517,14 @@ final class PptxReader {
     private static String kind(PptxNode t) {
         for (int i = 0; i < t.children.size(); i++) {
             String n = t.children.get(i).name;
-            if ("fade".equals(n) || "dissolve".equals(n)) {
+            PptxNode c = t.children.get(i);
+            for (int k = 0; k < Transition.PPTX_KINDS.length; k++) {
+                String[] row = Transition.PPTX_KINDS[k];
+                if (row[2].equals(n) && (row[3] == null || row[3].equals(c.attr("prst")))) {
+                    return row[0];
+                }
+            }
+            if ("fade".equals(n)) {
                 return Transition.FADE;
             }
             if ("push".equals(n)) {

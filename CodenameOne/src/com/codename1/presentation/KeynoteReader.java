@@ -798,8 +798,32 @@ final class KeynoteReader {
         if ("apple:dissolve".equals(effect)) {
             return Transition.FADE;
         }
-        // only the names seen in real decks; any other is read as a dissolve, with a warning
-        return "apple:wipe".equals(effect) ? Transition.WIPE : null;
+        String n = effect.startsWith("apple:ca-") ? effect.substring(9)
+                : effect.startsWith("apple:") ? effect.substring(6) : effect;
+        // dissolve, wipe and magic move are the names seen in real decks; the rest follow
+        // Keynote's menu names, and any other is read as a dissolve, with a warning
+        if ("move-in".equals(n) || "movein".equals(n)) {
+            return Transition.COVER;
+        }
+        if ("reveal".equals(n)) {
+            return Transition.UNCOVER;
+        }
+        if ("page-flip".equals(n) || "pageflip".equals(n) || "page-curl".equals(n)) {
+            return Transition.PAGE_FLIP;
+        }
+        if ("dissolve".equals(n) || "fade-through-color".equals(n)) {
+            return Transition.FADE;
+        }
+        if ("pixel-dissolve".equals(n)) {
+            return Transition.DISSOLVE;
+        }
+        String[] types = Transition.types();
+        for (int i = 1; i < types.length; i++) {
+            if (types[i].equals(n) && !Transition.DISSOLVE.equals(n)) {
+                return types[i];
+            }
+        }
+        return null;
     }
 
     /// Keynote's direction as the side the new slide comes from; anything else is the

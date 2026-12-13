@@ -133,7 +133,7 @@ final class DeckCommands {
                         slide().withBackground(c < 0 ? null : Fill.solid(c))))));
         set.add(new OfficeCommand("slide.transition", "Transitions", "Transition", "Transition",
                 FontImage.MATERIAL_MOVIE, a -> openTransition(a))
-                .arg("none, fade, push, cover, uncover, wipe or zoom", this::transitionArg));
+                .arg("an effect: none, fade, push, cube, flip, page-flip, doorway, ...", this::transitionArg));
         set.add(new OfficeCommand("slide.notes", SLIDES, "Notes", "Speaker notes", FontImage.MATERIAL_SPEAKER_NOTES,
                 a -> {
                     String v = Ask.value("Speaker notes", "Notes for this slide", notesText());
@@ -546,9 +546,8 @@ final class DeckCommands {
         view.setSlideIndex(to);
     }
 
-    private static final String[] TRANSITIONS = {Transition.NONE, Transition.FADE, Transition.PUSH, Transition.COVER,
-        Transition.UNCOVER, Transition.WIPE, Transition.ZOOM};
-    private static final String[] TRANSITION_NAMES = {"None", "Fade", "Push", "Cover", "Uncover", "Wipe", "Zoom"};
+    private static final String[] TRANSITIONS = Transition.types();
+    private static final String[] TRANSITION_NAMES = Transition.names();
 
     // the slide's transition is the Animate pane's, with nothing selected, as in Keynote
     private void openTransition(Component anchor) {
@@ -573,7 +572,11 @@ final class DeckCommands {
                 return null;
             }
         }
-        return "A transition is none, fade, push, cover, uncover, wipe or zoom";
+        StringBuilder b = new StringBuilder("A transition is one of:");
+        for (String t : TRANSITIONS) {
+            b.append(' ').append(t);
+        }
+        return b.toString();
     }
 
     private void transition(String type) {

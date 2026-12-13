@@ -1826,7 +1826,7 @@ Starts the slide show from the first slide, whichever slide you are editing.
 Asks for a color from the palette, or a name or #rrggbb in a macro or assistant, and fills the current slide's background with it. Only the current slide changes; Apply to all slides copies it to the others.
 
 ## slide.transition
-Sets how the show moves onto the current slide: none, fade, push, cover, uncover, wipe or zoom, each lasting half a second. None puts back the default. It applies to this slide only.
+Sets how the show moves onto the current slide: none, fade, dissolve, push, cover, uncover, wipe, zoom, cube, flip, page-flip, doorway, swap, swing, twist, scale, iris, clothesline, confetti, drop, grid, shimmer, sparkle, mosaic, object-push, object-zoom or object-cube, each lasting half a second. None puts back the default. It applies to this slide only.
 
 ## slide.notes
 Asks for the speaker notes of the current slide, prefilled with the existing ones, and replaces them with what you type; a new line starts a new paragraph, and empty text clears them. Notes are not visible to the audience.

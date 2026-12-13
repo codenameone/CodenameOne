@@ -331,6 +331,9 @@ public final class SlideAnimation {
                 }
                 renderer.paint(g, p, to, x, y, scale, toStates);
                 g.popClip();
+            } else if (SlideTransitions.paint(g, renderer, p, from, fromStates, to, toStates, x, y,
+                    scale, w, h, type, t, progress, dx, dy)) {
+                return;
             } else {
                 // zoom: the new slide grows out of the centre over the old one
                 renderer.paint(g, p, from, x, y, scale, fromStates);
