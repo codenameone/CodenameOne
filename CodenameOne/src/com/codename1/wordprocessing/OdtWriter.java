@@ -840,6 +840,18 @@ final class OdtWriter {
         return name;
     }
 
+    // a style as a \t switch spells it ("Heading 1", "My Style") to the model's id, which
+    // Word writes without the spaces
+    private static String styleId(String name) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < name.length(); i++) {
+            if (name.charAt(i) != ' ') {
+                b.append(name.charAt(i));
+            }
+        }
+        return b.toString();
+    }
+
     private String parentName(String style) {
         if ("Normal".equals(style)) {
             return "Standard";
@@ -1293,6 +1305,9 @@ final class OdtWriter {
         if (t.isOutlineLevels()) {
             b.append(" text:use-outline-level=\"true\"");
         }
+        if (t.getStyleCount() > 0) {
+            b.append(" text:use-index-source-styles=\"true\"");
+        }
         attribute(b, "cn1:instruction", begin.instruction);
         b.append("><text:index-title-template/>");
         for (int lv = 1; lv <= levels && lv <= 10; lv++) {
@@ -1316,6 +1331,24 @@ final class OdtWriter {
                 b.append("<text:index-entry-link-end/>");
             }
             b.append("</text:table-of-content-entry-template>");
+        }
+        // the \t style list: one text:index-source-styles per level, after the templates
+        for (int lv = 1; lv <= 10; lv++) {
+            boolean open = false;
+            for (int i = 0; i < t.getStyleCount(); i++) {
+                if (t.getStyleLevel(i) != lv) {
+                    continue;
+                }
+                if (!open) {
+                    b.append("<text:index-source-styles text:outline-level=\"").append(lv).append("\">");
+                    open = true;
+                }
+                b.append("<text:index-source-style text:style-name=\"")
+                        .append(parentName(styleId(t.getStyle(i)))).append("\"/>");
+            }
+            if (open) {
+                b.append("</text:index-source-styles>");
+            }
         }
         b.append("</text:table-of-content-source><text:index-body>");
     }

@@ -170,6 +170,19 @@ class TableOfContentsTest extends UITestBase {
         assertEquals(2, tocParagraphs(TableOfContents.update(r, PAGES)).size());
     }
 
+    @Test
+    void odtWritesTheStyleListAsIndexSourceStyles() throws IOException {
+        Document d = TableOfContents.insert(sample(), 0, "TOC \\o \"1-2\" \\t \"Heading 1,3,Title,1\"", PAGES);
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        d.write(o, Document.Format.ODT);
+        String xml = part(o.toByteArray(), "content.xml");
+        assertTrue(xml.indexOf("text:use-index-source-styles=\"true\"") >= 0, xml);
+        assertTrue(xml.indexOf("<text:index-source-styles text:outline-level=\"3\">"
+                + "<text:index-source-style text:style-name=\"Heading_20_1\"/></text:index-source-styles>") >= 0, xml);
+        assertTrue(xml.indexOf("<text:index-source-styles text:outline-level=\"1\">"
+                + "<text:index-source-style text:style-name=\"Title\"/>") >= 0, xml);
+    }
+
     static String part(byte[] zip, String name) throws IOException {
         ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(zip));
         for (ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {

@@ -362,6 +362,41 @@ public final class TableOfContents {
         return 0;
     }
 
+    /// The number of styles the `\t` switch lists.
+    ///
+    /// #### Returns
+    ///
+    /// the count, 0 when the instruction has no style list
+    public int getStyleCount() {
+        return styles.size();
+    }
+
+    /// A style the `\t` switch lists, by the name the instruction spells.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the index, below [#getStyleCount()]
+    ///
+    /// #### Returns
+    ///
+    /// the style name
+    public String getStyle(int i) {
+        return styles.get(i);
+    }
+
+    /// The level the `\t` switch gives a listed style.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the index, below [#getStyleCount()]
+    ///
+    /// #### Returns
+    ///
+    /// the level, 1 to 9
+    public int getStyleLevel(int i) {
+        return styleLevels.get(i).intValue();
+    }
+
     /// The entries this table lists for a document, in document order.
     ///
     /// #### Parameters
