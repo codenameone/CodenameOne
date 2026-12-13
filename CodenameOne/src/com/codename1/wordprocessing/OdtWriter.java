@@ -2346,21 +2346,24 @@ final class OdtWriter {
             shapeFrame(b, p);
             return;
         }
+        String name;
         if (p.isLinked()) {
-            // a linked picture has no bytes to embed; its alternative text stands in for it
-            DocxWriter.esc(b, p.description);
-            return;
+            // a linked picture has no bytes to embed: the frame links its image instead
+            StringBuilder href = new StringBuilder();
+            DocxWriter.esc(href, p.source);
+            name = href.toString();
+        } else {
+            String ext = "image/png".equals(p.mimeType) ? "png" : "image/jpeg".equals(p.mimeType)
+                    ? "jpg" : "image/gif".equals(p.mimeType) ? "gif" : "bin";
+            name = "Pictures/image" + pictureNames.size() + "." + ext;
+            for (int k = 1; usedParts.contains(name); k++) {
+                name = "Pictures/image" + pictureNames.size() + "-" + k + "." + ext;
+            }
+            usedParts.add(name);
+            pictureNames.add(name);
+            pictureData.add(p.data());
+            pictureTypes.add(p.mimeType);
         }
-        String ext = "image/png".equals(p.mimeType) ? "png" : "image/jpeg".equals(p.mimeType)
-                ? "jpg" : "image/gif".equals(p.mimeType) ? "gif" : "bin";
-        String name = "Pictures/image" + pictureNames.size() + "." + ext;
-        for (int k = 1; usedParts.contains(name); k++) {
-            name = "Pictures/image" + pictureNames.size() + "-" + k + "." + ext;
-        }
-        usedParts.add(name);
-        pictureNames.add(name);
-        pictureData.add(p.data());
-        pictureTypes.add(p.mimeType);
         int n = ++frameCount;
         b.append("<draw:frame draw:name=\"Image").append(n);
         if (p.isFloating()) {

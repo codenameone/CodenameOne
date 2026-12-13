@@ -3065,6 +3065,12 @@ final class OdtReader {
         float h = length(OdfFrames.attr(head, "svg:height"), 0);
         String href = OdfFrames.attr(raw, "xlink:href");
         String name = OdfFrames.attr(head, "draw:name");
+        // the frame's own description, as written for a linked picture, before its name
+        int ds = raw.indexOf("<svg:desc>");
+        int de = ds < 0 ? -1 : raw.indexOf("</svg:desc>", ds);
+        if (de > ds && raw.indexOf('<', ds + 10) == de) {
+            name = DocxReader.unescape(raw.substring(ds + 10, de));
+        }
         Picture pic = Picture.linked(ids.next('i'), href != null && href.length() > 0 ? href
                 : "drawing", w > 0 && w < 20000 ? w : 72, h > 0 && h < 20000 ? h : 72,
                 name == null ? "" : name);

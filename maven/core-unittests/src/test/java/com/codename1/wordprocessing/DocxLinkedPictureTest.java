@@ -39,13 +39,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DocxLinkedPictureTest extends UITestBase {
     @Test
     void linkedPictureSurvivesAWordSave() throws IOException {
+        check(Document.Format.DOCX);
+    }
+
+    @Test
+    void linkedPictureSurvivesAnOpenDocumentSave() throws IOException {
+        check(Document.Format.ODT);
+    }
+
+    private static void check(Document.Format format) throws IOException {
         List<Block> blocks = new ArrayList<Block>();
         Picture linked = Picture.linked("i1", "http://example.com/a.png", 120, 60, "remote");
         blocks.add(new Paragraph("p1", RichText.of(linked, TextStyle.DEFAULT)));
         Document d = new Document(blocks, PageSpec.A4, null, 10);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        d.write(out, Document.Format.DOCX);
-        Document back = Document.read(new ByteArrayInputStream(out.toByteArray()), Document.Format.DOCX);
+        d.write(out, format);
+        Document back = Document.read(new ByteArrayInputStream(out.toByteArray()), format);
         Paragraph p = (Paragraph) back.blocks.get(0);
         Inline o = p.text.runObject(0);
         assertTrue(o instanceof Picture, "the picture is read back");
