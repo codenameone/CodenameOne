@@ -985,7 +985,7 @@ public final class SupportService {
     private String backText(long back) {
         SupportHours h = hours.get();
         java.util.Calendar c = java.util.Calendar.getInstance(h.getTimeZone());
-        c.setTime(new java.util.Date(back));
+        c.setTime(new Date(back));
         String[] days = {"", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
             "Saturday"};
         int m = c.get(java.util.Calendar.MINUTE);
@@ -1207,7 +1207,7 @@ public final class SupportService {
         }
     }
 
-    private final java.util.List<SupportProactive> proactive =
+    private final List<SupportProactive> proactive =
             new java.util.concurrent.CopyOnWriteArrayList<SupportProactive>();
 
     /// Adds a message the team offers before the visitor writes; see
@@ -1227,14 +1227,14 @@ public final class SupportService {
     }
 
     /// The proactive messages, in the order added.
-    public java.util.List<SupportProactive> getProactive() {
+    public List<SupportProactive> getProactive() {
         return new ArrayList<SupportProactive>(proactive);
     }
 
     /// The rules as the clients read them; none while the team is away, so
     /// nobody is invited to a chat nobody answers.
-    java.util.List<Object> proactiveJson() {
-        java.util.List<Object> out = new ArrayList<Object>();
+    List<Object> proactiveJson() {
+        List<Object> out = new ArrayList<Object>();
         if (!isAway()) {
             for (SupportProactive p : proactive) {
                 out.add(p.toJson());

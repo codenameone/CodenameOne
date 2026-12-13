@@ -310,7 +310,7 @@ public class SupportHandler implements HttpServer.Handler {
                 try {
                     return base + "/api/unsubscribe?t=" + Jwt.issue(claims, secret(), 5L * 365 * 86400);
                 } catch (IOException e) {
-                    throw new IllegalStateException(e.getMessage());
+                    throw new IllegalStateException(e.getMessage(), e);
                 }
             }
         });

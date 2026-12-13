@@ -455,8 +455,8 @@ public final class SupportLauncher {
 
     /// Up to `maxLines` lines of `text` no wider than `width`, the last one
     /// ending in an ellipsis when the text does not fit.
-    static java.util.List<String> wrap(String text, Font f, int width, int maxLines) {
-        java.util.List<String> out = new java.util.ArrayList<String>();
+    static List<String> wrap(String text, Font f, int width, int maxLines) {
+        List<String> out = new java.util.ArrayList<String>();
         String rest = text.replace('\n', ' ').trim();
         while (rest.length() > 0 && out.size() < maxLines) {
             int end = rest.length();

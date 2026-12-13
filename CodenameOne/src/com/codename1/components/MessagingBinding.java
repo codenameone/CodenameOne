@@ -263,7 +263,8 @@ public final class MessagingBinding {
                     Command picked = com.codename1.ui.Dialog.show("Edit message", field,
                             new Command[] {new Command("Cancel"), save});
                     String t = field.getText();
-                    if (picked == save && t != null && t.trim().length() > 0 && !t.equals(text)) {
+                    if (picked == save && t != null //NOPMD CompareObjectsWithEquals - identity of the pressed command
+                            && t.trim().length() > 0 && !t.equals(text)) {
                         account.edit(m, t).ready(new SuccessCallback<Boolean>() {
                             @Override
                             public void onSucess(Boolean ok) {

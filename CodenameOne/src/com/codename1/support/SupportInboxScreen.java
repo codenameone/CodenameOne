@@ -285,10 +285,10 @@ final class SupportInboxScreen {
             return (d / 86400) + "d";
         }
         // past a week a date says more than "41d", as the chat's day labels do
-        java.util.Calendar c = java.util.Calendar.getInstance();
-        int year = c.get(java.util.Calendar.YEAR);
+        Calendar c = Calendar.getInstance();
+        int year = c.get(Calendar.YEAR);
         c.setTime(new java.util.Date(t));
-        return new com.codename1.l10n.SimpleDateFormat(c.get(java.util.Calendar.YEAR) == year ? "MMM d"
+        return new com.codename1.l10n.SimpleDateFormat(c.get(Calendar.YEAR) == year ? "MMM d"
                 : "MMM d, yyyy").format(new java.util.Date(t));
     }
 
@@ -376,9 +376,9 @@ final class SupportInboxScreen {
 
     /// Asks for a campaign: the text, who gets it and whether to mail it.
     private void campaign() {
-        final com.codename1.ui.TextArea text = new com.codename1.ui.TextArea(4, 30);
+        final TextArea text = new TextArea(4, 30);
         text.setHint("What everyone should hear");
-        final com.codename1.ui.TextField subject = new com.codename1.ui.TextField();
+        final TextField subject = new TextField();
         subject.setHint("Email subject (verified addresses only)");
         final com.codename1.ui.CheckBox recent = new com.codename1.ui.CheckBox("Active in the last 90 days");
         recent.setSelected(true);

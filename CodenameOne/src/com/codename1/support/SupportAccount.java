@@ -393,7 +393,7 @@ public class SupportAccount extends MessagingAccount {
     static List proactiveRules(String server) {
         Map r = server == null ? null : SupportJson.call("GET", server + "/api/proactive", null, null);
         List l = r == null ? null : SupportJson.list(r, "rules");
-        return l == null ? new java.util.ArrayList() : l;
+        return l == null ? new ArrayList() : l;
     }
 
     /// Whether this device has a conversation with that server already.
@@ -478,9 +478,9 @@ public class SupportAccount extends MessagingAccount {
                 changed[i] = m;
             }
         }
-        for (int i = 0; i < changed.length; i++) {
-            if (changed[i] != null) {
-                fireMessageUpdated(conversation, changed[i]);
+        for (ConversationMessage m : changed) {
+            if (m != null) {
+                fireMessageUpdated(conversation, m);
             }
         }
     }
