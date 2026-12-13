@@ -1776,6 +1776,30 @@ final class Infer {
             }
             return;
         }
+        if (o instanceof ImportFrom) {
+            // `from pkg import mod` binds a module too when mod is one of
+            // the package's and not a name it defines. Fieldline's home
+            // screen picks `todaysplit.TodaySplit()` or another class this
+            // way; unseen, the split's construction was not one, and its
+            // methods were left out of the build.
+            ImportFrom f = (ImportFrom) o;
+            String from = f.level == 0 ? f.module : relative(f.level, f.module);
+            Infer pkg = from == null ? null : p.modules.get(from);
+            for (Alias a : f.names) {
+                if ("*".equals(a.name)) {
+                    continue;
+                }
+                String n = a.asname != null ? a.asname : a.name;
+                Object x = pkg == null ? null : pkg.export(a.name, 0);
+                List<Infer> l = out.get(n);
+                if (l == null) {
+                    l = new ArrayList<Infer>();
+                    out.put(n, l);
+                }
+                l.add(x instanceof Infer ? (Infer) x : null);
+            }
+            return;
+        }
         children(o, x -> importBindings(x, out));
     }
 
