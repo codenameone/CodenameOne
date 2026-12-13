@@ -5109,6 +5109,10 @@ final class DocxReader {
                 }
             } else if ("blip".equals(x.name) && embed == null) {
                 embed = x.attr("embed");
+                if (embed == null) {
+                    // a linked picture: the relationship is external
+                    embed = x.attr("link");
+                }
             } else if ("relIds".equals(x.name) && diagram == null) {
                 diagram = new String[] {x.attr("dm"), x.attr("lo"), x.attr("qs"), x.attr("cs")};
             }
@@ -5248,8 +5252,17 @@ final class DocxReader {
 
     private Picture picture(String rid, float w, float h, String alt) {
         String[] rel = rid == null ? null : rels.get(rid);
-        if (rel == null || rel[2].length() > 0) {
+        if (rel == null) {
             return null;
+        }
+        if (Float.isNaN(w) || Float.isNaN(h) || w <= 0 || h <= 0 || w > 20000 || h > 20000) {
+            w = 100;
+            h = 100;
+        }
+        if (rel[2].length() > 0) {
+            // r:link: an image outside the package, kept as a link to it
+            return rel[1].length() == 0 ? null
+                    : Picture.linked(ids.next('i'), rel[1], w, h, alt == null ? "" : alt);
         }
         byte[] data = parts.get(rel[1]);
         if (data == null || data.length == 0) {

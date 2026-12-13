@@ -3121,6 +3121,9 @@ final class DocxWriter {
         }
     }
 
+    // linked pictures written, naming their relationships
+    private int linkedCount;
+
     private void drawing(StringBuilder b, Picture p) {
         if (p.runXml != null) {
             // unedited since it was read: the source's own markup, choice and fallback both
@@ -3131,20 +3134,21 @@ final class DocxWriter {
             shapeDrawing(b, p);
             return;
         }
+        String id;
         if (p.isLinked()) {
-            // a linked picture has no bytes to embed; its alternative text stands in for it
-            b.append("<w:t xml:space=\"preserve\">");
-            esc(b, p.description);
-            b.append("</w:t>");
-            return;
+            // a linked picture has no bytes to embed: Word links it (r:link to an external
+            // image), showing its frame where the target cannot be loaded
+            id = "rIdL" + ++linkedCount;
+            rels.add(new String[] {id, "image", p.source, "1"});
+        } else {
+            String ext = "image/png".equals(p.mimeType) ? "png" : "image/jpeg".equals(p.mimeType)
+                    ? "jpeg" : "image/gif".equals(p.mimeType) ? "gif" : "bin";
+            id = "rIdM" + mediaData.size();
+            String name = "media/image" + mediaData.size() + "." + ext;
+            media.put(id, name);
+            mediaData.add(p.data());
+            rels.add(new String[] {id, "image", name, ""});
         }
-        String ext = "image/png".equals(p.mimeType) ? "png" : "image/jpeg".equals(p.mimeType)
-                ? "jpeg" : "image/gif".equals(p.mimeType) ? "gif" : "bin";
-        String id = "rIdM" + mediaData.size();
-        String name = "media/image" + mediaData.size() + "." + ext;
-        media.put(id, name);
-        mediaData.add(p.data());
-        rels.add(new String[] {id, "image", name, ""});
         long cx = Math.round(p.width * 12700.0);
         long cy = Math.round(p.height * 12700.0);
         int n = ++drawingCount;
@@ -3179,8 +3183,8 @@ final class DocxWriter {
         b.append("\"/>").append(frameLocks(p)).append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/")
                 .append("drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"")
                 .append(n).append("\" name=\"Picture ").append(n)
-                .append("\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"")
-                .append(id).append('"');
+                .append("\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip ")
+                .append(p.isLinked() ? "r:link" : "r:embed").append("=\"").append(id).append('"');
         PictureFormatXml.docxBlip(b, p.format);
         b.append("<a:stretch><a:fillRect/></a:stretch></pic:blipFill>")
                 .append("<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"").append(cx)
