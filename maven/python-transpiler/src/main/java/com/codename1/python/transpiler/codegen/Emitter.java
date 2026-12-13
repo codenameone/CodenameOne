@@ -7071,6 +7071,12 @@ public final class Emitter {
         Map<String, String[]> arrays = regionArrays(run, n);
         indent(r, ind);
         r.append(REGION_START).append("\n");
+        // A block of its own: the doubles are read only inside the region,
+        // and left in the enclosing block they would clash with the same
+        // names declared by a later region in a nested block (an `if` after
+        // this run of statements, in the same loop body), which Java refuses.
+        indent(r, ind);
+        r.append("{\n");
         indent(r, ind);
         r.append("int ").append(done).append(" = 0;\n");
         for (String id : firstStore.keySet()) {
@@ -7145,6 +7151,8 @@ public final class Emitter {
             indent(r, ind + 1);
             r.append("}\n");
         }
+        indent(r, ind);
+        r.append("}\n");
         indent(r, ind);
         r.append("}\n");
         indent(r, ind);
