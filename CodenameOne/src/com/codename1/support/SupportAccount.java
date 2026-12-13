@@ -308,11 +308,13 @@ public class SupportAccount extends MessagingAccount {
                 pollSoon = false;
             }
             long after;
+            long rev;
             synchronized (this) {
                 after = lastServerId;
+                rev = revision;
             }
             Map c = SupportJson.call("GET", url(null) + "?after=" + after
-                    + (revision >= 0 ? "&rev=" + revision : ""), null, bearer());
+                    + (rev >= 0 ? "&rev=" + rev : ""), null, bearer());
             if (c == null) {
                 wait = Math.min(30000, wait * 2);
                 continue;
