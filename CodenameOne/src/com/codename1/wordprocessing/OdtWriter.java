@@ -1397,7 +1397,7 @@ final class OdtWriter {
 
     // the ids of the index ranges whose start this writer wrote, so an end is written only
     // after its start: a start edited into a plain index entry leaves its end unwritten
-    private final java.util.Set<String> indexRanges = new java.util.HashSet<String>();
+    private final Set<String> indexRanges = new HashSet<String>();
 
     /// Whether field `f`, kept as the OpenDocument element it was read from, is written; an
     /// index range's end is written only when its start was.
@@ -1734,7 +1734,7 @@ final class OdtWriter {
     }
 
     // the deletion region written last, which deleted content right after it joins
-    private StringBuilder mergeTarget;
+    private StringBuilder mergeTarget; //NOPMD AvoidStringBufferField - the builder a deletion was written into, compared by identity
     private Revision mergeRevision;
     private int mergeEnd;
     private int mergeAt;
@@ -1745,7 +1745,8 @@ final class OdtWriter {
     /// deletion of text and a field is one region again, as it was read.
     private void deleted(StringBuilder b, Revision r, String inner, boolean object) {
         // deleted text beside deleted text stays a region per run, which keeps each run apart
-        if (mergeTarget == b && mergeRevision == r && mergeEnd == b.length()
+        // the same builder and the same revision object: identity is the point
+        if (mergeTarget == b && mergeRevision == r && mergeEnd == b.length() //NOPMD CompareObjectsWithEquals - identity
                 && (object || mergeObject)) {
             changes.insert(mergeAt, inner);
             mergeAt += inner.length();
