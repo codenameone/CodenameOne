@@ -91,7 +91,7 @@ JAVA_HOME=<jdk17> M2_REPO=<repo> python -m pytest -q scripts/<t>/python-backend/
 
 ```
 CN1_PY_EXTRA_JARS=scripts/<t>/shared/target/<t>-shared-1.0-SNAPSHOT.jar \
-  JAVA17_HOME=<jdk17> JAVA_HOME=<jdk8> \
+  JAVA17_HOME=<jdk17> JAVA_HOME=<jdk8>    # a JDK home, ending in Contents/Home on macOS \
   scripts/python-backend/build.sh scripts/<t>/python-backend out/server <repo>
 CN1_PROFILE=test out/server 18093
 scripts/<t>/run-python-e2e.sh --python-server     # Ledge's; copy it
@@ -115,3 +115,7 @@ template, and hold it with a test:
   route in `scripts/python-backend/e2e-test.sh`.
 - pytest's faulthandler aborts on the SIGSEGV the JVM raises and handles
   itself; `pyproject.toml` turns it off (`-p no:faulthandler`).
+- Papercut: `sqlalchemy.distinct` (and `Column.distinct()`) was missing, so
+  `func.count(distinct(col))` passed under CPython and the native server
+  died on import (conformance test `sqlalchemy_distinct`). CPython green
+  says nothing about the site packages: run the native e2e.

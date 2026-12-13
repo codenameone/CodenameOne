@@ -367,6 +367,9 @@ class ColumnElement(ClauseElement):
     def asc(self):
         return UnaryExpression(self, None, "ASC", self.type)
 
+    def distinct(self):
+        return UnaryExpression(self, "DISTINCT", None, self.type)
+
     def label(self, name):
         return Label(name, self)
 
@@ -471,6 +474,11 @@ def desc(col):
 
 def asc(col):
     return col.asc()
+
+
+def distinct(expr):
+    """`DISTINCT expr`, as in `func.count(distinct(col))`."""
+    return expr.distinct()
 
 
 class BooleanClauseList(ColumnElement):
