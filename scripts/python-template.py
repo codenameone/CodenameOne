@@ -101,7 +101,10 @@ def assemble(name, out):
         raise SystemExit("scripts/%s has no python/ tree: no Python edition" % name)
     if out.exists() and any(out.iterdir()):
         raise SystemExit("%s exists and is not empty" % out)
-    shutil.copytree(src, out, ignore=lambda d, names: [n for n in names if n in SKIP])
+    # Only the template's own top-level entries are skipped: a package or
+    # resource directory named `python` or `target` deeper down is kept.
+    shutil.copytree(src, out, ignore=lambda d, names: [n for n in names if n in SKIP and Path(d) == src]
+                    + [n for n in names if n == "target"])
     common = out / "common"
     settings = common / "codenameone_settings.properties"
     props = settings.read_text(encoding="iso-8859-1")

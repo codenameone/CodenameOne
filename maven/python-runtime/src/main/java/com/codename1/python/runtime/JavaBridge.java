@@ -276,6 +276,11 @@ public abstract class JavaBridge {
     /// base's constructor. The peer comes back wrapped as a Java object, so
     /// Python keeps a handle on the Java side of its own instance.
     public static Object newPeer(int base, Object self, Object args) {
+        // seqLen/seqItem cast unchecked (a no-op CHECKCAST on iOS): refuse
+        // anything else here rather than read it as a tuple.
+        if (!(args instanceof PyList) && !(args instanceof PyTuple)) {
+            throw Py.error(Py.TYPE_ERROR, "the base class arguments must be a list or a tuple");
+        }
         int n = seqLen(args);
         Object[] a = new Object[n];
         for (int i = 0; i < n; i++) {

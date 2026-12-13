@@ -579,7 +579,13 @@ public final class JavaInteropGenerator {
 
     private boolean isPublic(String internal) {
         ClassInfo c = cp.find(internal);
-        return c != null && c.is(ClassPathReader.PUBLIC) && !internal.contains("$$");
+        if (c == null || !c.is(ClassPathReader.PUBLIC) || internal.contains("$$")) {
+            return false;
+        }
+        // A nested class is nameable only through public enclosing classes; its
+        // own flag says public for a member of a package-private outer class.
+        int d = internal.lastIndexOf('$');
+        return d < 0 || isPublic(internal.substring(0, d));
     }
 
     private List<String> supertypes(String c) {
@@ -1113,7 +1119,7 @@ public final class JavaInteropGenerator {
             String bt = javaType("L" + base + ";");
             body.append("    static final class ").append(cls).append(iface ? " implements " : " extends ").append(bt)
                     .append(iface ? ", " : " implements ").append(RT).append("PyPeer {\n");
-            body.append("        private final Object py;\n        private String sup;\n\n");
+            body.append("        private final Object py;\n        private String sup;\n        private Thread supThread;\n\n");
             List<Member> ctors = iface ? new ArrayList<Member>() : ctorsOf(base);
             if (iface) {
                 body.append("        ").append(cls).append("(Object py) {\n            this.py = py;\n        }\n\n");
@@ -1129,7 +1135,7 @@ public final class JavaInteropGenerator {
                 body.append(") {\n            super(").append(args).append(");\n            this.py = py;\n        }\n\n");
             }
             body.append("        @Override\n        public Object cn1Python() {\n            return py;\n        }\n\n");
-            body.append("        @Override\n        public void cn1Super(String name) {\n            sup = name;\n        }\n\n");
+            body.append("        @Override\n        public void cn1Super(String name) {\n            sup = name;\n            supThread = Thread.currentThread();\n        }\n\n");
             for (Member m : peerMethods(base)) {
                 emitOverride(body, m, iface, base);
             }
@@ -1225,8 +1231,20 @@ public final class JavaInteropGenerator {
             pyArgs.append(i > 0 ? ", " : "").append(toPy(ps.get(i), "p" + i));
         }
         body.append(") {\n");
-        body.append("            boolean s = ").append(q(m.name)).append(".equals(sup);\n");
-        body.append("            sup = null;\n");
+        // The whole override holds the GIL: the method lookup can run Python (a
+        // property, a descriptor), and so can converting the arguments and the
+        // result. A call on a peer gives the lock up (emitCall's releaseAll), so
+        // this may be entered by any thread while another one runs Python.
+        // Only the Java super call runs without it, as any Java call might wait
+        // for a thread that needs the lock.
+        String gil = RT + "Gil";
+        body.append("            ").append(gil).append(".enter();\n");
+        body.append("            try {\n");
+        // The super-call marker is the setting thread's own: another thread
+        // entering this override meanwhile must still reach the Python method.
+        body.append("            boolean s = ").append(q(m.name))
+                .append(".equals(sup) && supThread == Thread.currentThread();\n");
+        body.append("            if (s) {\n                sup = null;\n                supThread = null;\n            }\n");
         body.append("            Object f = s || py == null ? null : ").append(JB).append(".peerMethod(py, ")
                 .append(q(m.name)).append(");\n");
         body.append("            if (f == null) {\n");
@@ -1236,20 +1254,23 @@ public final class JavaInteropGenerator {
                     .append(q(m.name + " is abstract and the Python class does not define it")).append(");\n");
         } else {
             String sup = (iface ? javaType("L" + base + ";") + ".super." : "super.") + m.name + "(" + args + ")";
+            body.append("                int g = ").append(gil).append(".release();\n");
             body.append("                try {\n");
             body.append("                    ").append("V".equals(ret) ? sup + ";\n                    return;\n" : "return " + sup + ";\n");
             body.append("                } catch (RuntimeException e) {\n                    throw e;\n");
             body.append("                } catch (Exception e) {\n                    throw ").append(JB)
-                    .append(".javaError(e);\n                }\n");
+                    .append(".javaError(e);\n                } finally {\n                    ").append(gil)
+                    .append(".restore(g);\n                }\n");
         }
         body.append("            }\n");
-        String call = JB + ".callPy(f, new Object[] {" + pyArgs + "})";
+        String call = RT + "Py.obj(f).call(new Object[] {" + pyArgs + "}, " + RT + "Py.NO_KW)";
         if ("V".equals(ret)) {
             body.append("            ").append(call).append(";\n");
         } else {
             body.append("            Object r = ").append(call).append(";\n");
             body.append("            return ").append(fromPy(ret, "r")).append(";\n");
         }
+        body.append("            } finally {\n                ").append(gil).append(".exit();\n            }\n");
         body.append("        }\n\n");
     }
 
