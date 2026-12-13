@@ -33,6 +33,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// Printing a workbook: pages down and across, hidden columns left out.
 class SheetPdfExportTest {
     @Test
+    void generalAlignmentFollowsReadingDirection() {
+        assertEquals(CellStyle.ALIGN_RIGHT, SheetPdfExport.generalAlignment("\u05e9\u05dc\u05d5\u05dd", "\u05e9\u05dc\u05d5\u05dd"));
+        assertEquals(CellStyle.ALIGN_RIGHT, SheetPdfExport.generalAlignment("\u0645\u0631\u062d\u0628\u0627 1", "\u0645\u0631\u062d\u0628\u0627 1"));
+        assertEquals(CellStyle.ALIGN_LEFT, SheetPdfExport.generalAlignment("Hello \u05e9", "Hello \u05e9"));
+        assertEquals(CellStyle.ALIGN_RIGHT, SheetPdfExport.generalAlignment(Double.valueOf(4), "4"));
+    }
+
+    @Test
     void cutsIntoPages() throws IOException {
         Workbook book = new Workbook();
         Sheet s = book.addSheet("S");

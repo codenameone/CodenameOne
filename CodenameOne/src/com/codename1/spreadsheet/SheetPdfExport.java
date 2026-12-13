@@ -381,6 +381,13 @@ public final class SheetPdfExport {
         return st.isItalic() ? PdfFont.HELVETICA_OBLIQUE : PdfFont.HELVETICA;
     }
 
+    // "general" as Excel resolves it: numbers right, text by its reading direction, so a
+    // Hebrew or Arabic string (its first strong character right to left) aligns right
+    static int generalAlignment(Object value, String text) {
+        return !(value instanceof String) || com.codename1.util.Bidi.direction(text) == com.codename1.util.Bidi.RTL
+                ? CellStyle.ALIGN_RIGHT : CellStyle.ALIGN_LEFT;
+    }
+
     private static void cell(PdfCanvas c, Sheet s, int r, int col, float x, float y, float w, float h,
             boolean grid) {
         CellStyle st = s.getCellStyle(r, col);
@@ -416,7 +423,7 @@ public final class SheetPdfExport {
         float tw = PdfMeasurer.stringWidth(f, pt, text);
         int align = st.getAlignment();
         if (align == CellStyle.ALIGN_GENERAL) {
-            align = s.getCellValue(r, col) instanceof String ? CellStyle.ALIGN_LEFT : CellStyle.ALIGN_RIGHT;
+            align = generalAlignment(s.getCellValue(r, col), text);
         }
         float tx = align == CellStyle.ALIGN_RIGHT ? x + w - PAD - tw
                 : align == CellStyle.ALIGN_CENTER ? x + (w - tw) / 2 : x + PAD;
