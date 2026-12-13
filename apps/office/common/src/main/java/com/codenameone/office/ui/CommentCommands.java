@@ -65,6 +65,9 @@ public final class CommentCommands {
     /// - `store`: the editor's comments
     /// - `form`: the form the pane docks in
     public static void register(CommandSet set, final CommentStore store, final Supplier<Form> form) {
+        // the markers on the canvas, once the editor's form exists
+        com.codename1.ui.Display.getInstance().callSerially(() -> CommentMarkers.attach(form.get(), store));
+        store.addChangeListener(() -> CommentMarkers.attach(form.get(), store));
         set.add(new OfficeCommand(INSERT, TAB, GROUP, "Comment", FontImage.MATERIAL_ADD_COMMENT, a -> {
             String where = store.target();
             if (where == null) {

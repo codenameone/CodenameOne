@@ -91,6 +91,39 @@ public final class PdfDocument {
         return pages.get(index);
     }
 
+    /// Removes page `index`, with the links and outline entries that jump to it.
+    /// What another page drew of it with `PdfCanvas.drawPage` stays.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the page, from zero
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: when a visible signature is placed on that page
+    public void removePage(int index) {
+        PdfPage p = pages.get(index);
+        if (signature != null && signature.getPage() == p) { // NOPMD CompareObjectsWithEquals - the page itself
+            throw new IllegalArgumentException("The signature is placed on that page");
+        }
+        pages.remove(index);
+        for (int i = 0; i < pages.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding loops
+            pages.get(i).dropLinksTo(p);
+        }
+        dropBookmarks(bookmarks, p);
+    }
+
+    private static void dropBookmarks(List<PdfBookmark> level, PdfPage p) {
+        for (int i = level.size() - 1; i >= 0; i--) {
+            PdfBookmark b = level.get(i);
+            if (b.page == p) { // NOPMD CompareObjectsWithEquals - the removed page itself
+                level.remove(i);
+            } else {
+                dropBookmarks(b.children, p);
+            }
+        }
+    }
+
     int indexOf(PdfPage page) {
         return pages.indexOf(page);
     }

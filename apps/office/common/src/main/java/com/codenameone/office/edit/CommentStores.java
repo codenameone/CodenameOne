@@ -108,6 +108,8 @@ public final class CommentStores {
     }
 
     // Excel wants a thread comment's id to be a GUID in braces, or it offers to repair the file
+    private static final java.util.Random RANDOM = new java.util.Random();
+
     static String guid() {
         String hex = "0123456789ABCDEF";
         StringBuilder b = new StringBuilder("{");
@@ -115,13 +117,13 @@ public final class CommentStores {
             if (i == 8 || i == 12 || i == 16 || i == 20) {
                 b.append('-');
             }
-            b.append(hex.charAt((int) (Math.random() * 16)));
+            b.append(hex.charAt(RANDOM.nextInt(16)));
         }
         return b.append('}').toString();
     }
 
     static String newId(String prefix) {
-        return prefix + Long.toString(System.currentTimeMillis(), 36) + Integer.toString((int) (Math.random() * 1296), 36);
+        return prefix + Long.toString(System.currentTimeMillis(), 36) + Integer.toString(RANDOM.nextInt(1296), 36);
     }
 
     /// A spreadsheet cell's name, "B4".
@@ -256,6 +258,20 @@ public final class CommentStores {
         }
 
         @Override
+        public int[] marker(String threadId) {
+            Comment c = doc().comment(threadId);
+            if (c == null || c.startId == null) {
+                return null;
+            }
+            int[] r = view.rectForPosition(new TextPosition(c.startId, c.start));
+            if (r == null || r.length < 4 || r[2] < 0) {
+                return null;
+            }
+            // beside the text, in the right margin of the page, as Pages draws it
+            return new int[] {view.getAbsoluteX() + view.getWidth() - 1, r[1]};
+        }
+
+        @Override
         public void reveal(String threadId) {
             Comment c = doc().comment(threadId);
             if (c != null) {
@@ -305,12 +321,12 @@ public final class CommentStores {
         private static int[] cell(String key) {
             int c = key == null ? -1 : key.indexOf(':');
             if (c < 0) {
-                return null;
+                return new int[0];
             }
             try {
                 return new int[] {Integer.parseInt(key.substring(0, c)), Integer.parseInt(key.substring(c + 1))};
             } catch (NumberFormatException ex) {
-                return null;
+                return new int[0];
             }
         }
 
@@ -349,7 +365,7 @@ public final class CommentStores {
         @Override
         public boolean reply(String threadId, String text) {
             int[] at = cell(threadId);
-            if (at == null || sheet() == null) {
+            if (at.length < 2 || sheet() == null) {
                 return false;
             }
             List<ThreadedComment> t = new ArrayList<ThreadedComment>(sheet().getThreadedComments(at[0], at[1]));
@@ -365,7 +381,7 @@ public final class CommentStores {
         @Override
         public boolean setResolved(String threadId, boolean resolved) {
             int[] at = cell(threadId);
-            if (at == null || sheet() == null) {
+            if (at.length < 2 || sheet() == null) {
                 return false;
             }
             List<ThreadedComment> t = new ArrayList<ThreadedComment>(sheet().getThreadedComments(at[0], at[1]));
@@ -382,7 +398,7 @@ public final class CommentStores {
         @Override
         public boolean delete(String threadId) {
             int[] at = cell(threadId);
-            if (at == null || sheet() == null) {
+            if (at.length < 2 || sheet() == null) {
                 return false;
             }
             sheet().setThreadedComments(at[0], at[1], null);
@@ -391,9 +407,27 @@ public final class CommentStores {
         }
 
         @Override
+        public int[] marker(String threadId) {
+            int[] at = cell(threadId);
+            if (at.length < 2 || CommentStore.find(this, threadId) == null) {
+                return null;
+            }
+            int r = SheetData.viewRow(grid, at[0]);
+            if (r < 0) {
+                return null;
+            }
+            int[] out = new int[4];
+            grid.getCellBounds(r, at[1], out);
+            if (out[2] <= 0 || out[3] <= 0) {
+                return null;
+            }
+            return new int[] {grid.getAbsoluteX() + out[0] + out[2], grid.getAbsoluteY() + out[1]};
+        }
+
+        @Override
         public void reveal(String threadId) {
             int[] at = cell(threadId);
-            if (at != null) {
+            if (at.length >= 2) {
                 grid.setSelectedCell(at[0], at[1]);
             }
         }
@@ -640,6 +674,19 @@ public final class CommentStores {
         }
 
         @Override
+        public int[] marker(String threadId) {
+            SlideComment c = rootOf(threadId);
+            if (c == null || slides().indexOf(slideOf(c)) != view.getSlideIndex()) {
+                return null;
+            }
+            com.codename1.presentation.SlideElement e = c.elementId == null ? null : slideOf(c).find(c.elementId);
+            if (e != null) {
+                return view.toScreen(e.x + e.width, e.y);
+            }
+            return view.toScreen((float) c.x, (float) c.y);
+        }
+
+        @Override
         public void reveal(String threadId) {
             SlideComment c = rootOf(threadId);
             if (c != null) {
@@ -656,8 +703,11 @@ public final class CommentStores {
     static final class Drawing extends Flat<ArtComment> {
         private final ArtModel model;
 
+        private final PartEditor editor;
+
         Drawing(PartEditor editor, ArtModel model) {
             super(editor);
+            this.editor = editor;
             this.model = model;
             model.addArtListener((m, contentChanged) -> fire());
         }
@@ -745,6 +795,22 @@ public final class CommentStores {
             store(l);
             fire();
             return c.id;
+        }
+
+        @Override
+        public int[] marker(String threadId) {
+            ArtComment c = rootOf(threadId);
+            com.codename1.art.ArtView v = ((PartEditors.DrawingEditor) editor).getEditor().getView();
+            if (c == null || v == null) {
+                return null;
+            }
+            ArtNode n = c.nodeId == null ? null : model.getDocument().findById(c.nodeId);
+            double[] b = n == null ? null : v.viewBounds(n);
+            if (b != null) {
+                return new int[] {v.getAbsoluteX() + (int) (b[0] + b[2]), v.getAbsoluteY() + (int) b[1]};
+            }
+            com.codename1.art.Matrix m = v.getViewTransform();
+            return new int[] {v.getAbsoluteX() + (int) m.mapX(c.x, c.y), v.getAbsoluteY() + (int) m.mapY(c.x, c.y)};
         }
 
         @Override

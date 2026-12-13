@@ -202,6 +202,89 @@ public class SharedCommentsAndPrintTest {
         assertTrue(new com.codename1.pdf.ui.PdfViewer(PrintJobs.of(deck, "").pdf(s)).getPageCount() >= 1);
     }
 
+    // an uncompressed PDF's text, to look for drawing operators in it
+    private static String raw(com.codename1.pdf.PdfDocument d) throws Exception {
+        d.setCompress(false);
+        return new String(d.toByteArray(), "ISO-8859-1");
+    }
+
+    @Test
+    public void scaledAndNUpPrintingStaysVector() throws Exception {
+        PartEditor sheet = PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        com.codename1.spreadsheet.Sheet s0 = EditorTools.grid(sheet) == null ? null
+                : SheetData.sheetOf(EditorTools.grid(sheet));
+        assertNotNull(s0);
+        for (int r = 0; r < 120; r++) {
+            s0.setCellValue(r, 0, "Row " + r);
+        }
+        PrintDialog.Settings s = new PrintDialog.Settings();
+        s.scale = 75;
+        s.perSheet = 2;
+        s.landscape = true;
+        com.codename1.pdf.PdfDocument d = PrintDialog.compose(PrintJobs.of(sheet, "").document(s), s);
+        String pdf = raw(d);
+        assertTrue(pdf.contains("(Row 0) Tj") || pdf.contains("Row 0"), "the text stayed text");
+        assertFalse(pdf.contains("/Subtype /Image"), "nothing was rasterized");
+        assertTrue(d.getPage(0).getWidth() > d.getPage(0).getHeight(), "landscape");
+        int plain = PrintJobs.of(sheet, "").document(new PrintDialog.Settings()).getPageCount();
+        assertEquals((plain + 1) / 2, d.getPageCount(), "two pages to a sheet");
+        // every editor with a document goes the vector way
+        for (PartKind k : new PartKind[] {PartKind.DOCUMENT, PartKind.DECK}) {
+            PartEditor ed = PartEditors.open(k, k.empty());
+            assertNotNull(PrintJobs.of(ed, "").document(s), k.name());
+            assertTrue(new com.codename1.pdf.ui.PdfViewer(PrintDialog.output(PrintJobs.of(ed, ""), s))
+                    .getPageCount() >= 1, k.name());
+        }
+    }
+
+    @Test
+    public void sheetPrintAreaGridlinesHeadingsAndFit() throws Exception {
+        com.codename1.spreadsheet.Workbook book = new com.codename1.spreadsheet.Workbook();
+        com.codename1.spreadsheet.Sheet sh = book.addSheet("Data");
+        for (int r = 0; r < 200; r++) {
+            for (int c = 0; c < 30; c++) {
+                sh.setCellValue(r, c, "v" + r + "_" + c);
+            }
+        }
+        com.codename1.spreadsheet.SheetPdfExport.Options o = new com.codename1.spreadsheet.SheetPdfExport.Options();
+        int all = com.codename1.spreadsheet.SheetPdfExport.toPdf(book, o).getPageCount();
+        assertTrue(all > 4, "a wide, long sheet spans pages: " + all);
+        assertEquals(1, com.codename1.spreadsheet.SheetPdfExport.toPdf(book,
+                new com.codename1.spreadsheet.SheetPdfExport.Options().fitTo(1, 1)).getPageCount());
+        com.codename1.pdf.PdfDocument wide = com.codename1.spreadsheet.SheetPdfExport.toPdf(book,
+                new com.codename1.spreadsheet.SheetPdfExport.Options().fitTo(1, 0));
+        assertTrue(wide.getPageCount() < all && wide.getPageCount() > 1, "one page wide, several tall");
+        com.codename1.pdf.PdfDocument area = com.codename1.spreadsheet.SheetPdfExport.toPdf(book,
+                new com.codename1.spreadsheet.SheetPdfExport.Options().printArea(2, 1, 4, 2).headings(true)
+                        .gridlines(false));
+        assertEquals(1, area.getPageCount());
+        String pdf = raw(area);
+        assertTrue(pdf.contains("v3_2"), "the area is printed");
+        assertFalse(pdf.contains("v5_2") || pdf.contains("v3_3"), "nothing outside the area");
+        assertTrue(pdf.contains("(B) Tj") && pdf.contains("(3) Tj"), "column and row headings");
+    }
+
+    @Test
+    public void openThreadsGetAMarkerThatOpensTheThread() throws Exception {
+        com.codenameone.office.ui.OfficeScreensTest.installTheme();
+        PartEditor ed = PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        CommentStore store = CommentStores.of(ed);
+        select(ed);
+        Form f = ed.getComponent().getComponentForm();
+        assertNotNull(f);
+        String id = store.add("Marker here");
+        int[] at = store.marker(id);
+        assertNotNull(at, "a commented cell in view has a marker");
+        com.codenameone.office.ui.CommentMarkers.attach(f, store);
+        com.codenameone.office.ui.CommentMarkers m = com.codenameone.office.ui.CommentMarkers.of(f);
+        m.layout();
+        assertEquals(java.util.Arrays.asList(id), m.shownIds());
+        assertEquals(id, m.hit(at[0] - 2, at[1] + 2));
+        store.setResolved(id, true);
+        m.layout();
+        assertTrue(m.shownIds().isEmpty(), "a resolved thread draws no marker");
+    }
+
     private static void shot(Component c, String name) throws Exception {
         String dir = System.getProperty("journey.out");
         if (dir == null) {

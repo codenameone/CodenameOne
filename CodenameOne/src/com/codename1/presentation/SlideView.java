@@ -774,6 +774,23 @@ public class SlideView extends Container {
         return Math.max(room - drawn - margin, Math.min(margin, at));
     }
 
+    /// A point of the shown slide, in slide points, as absolute screen pixels: where an
+    /// overlay such as a comment marker is drawn for it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: slide x, in points
+    /// - `y`: slide y, in points
+    ///
+    /// #### Returns
+    ///
+    /// `{x, y}` in absolute pixels
+    public int[] toScreen(float x, float y) {
+        float[] a = slideArea();
+        return new int[] {canvas.getAbsoluteX() + Math.round(a[0] + x * a[2]),
+            canvas.getAbsoluteY() + Math.round(a[1] + y * a[2])};
+    }
+
     /// A point of the canvas, in absolute pixels, in slide points.
     float[] toSlide(int absX, int absY) {
         float[] a = slideArea();

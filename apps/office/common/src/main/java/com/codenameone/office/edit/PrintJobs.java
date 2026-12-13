@@ -54,6 +54,12 @@ public final class PrintJobs {
     public static final String SKIPPED = "skipped";
     /// Sheets and Draw: each page fitted to the paper.
     public static final String FIT = "fit";
+    public static final String AREA = "area";
+    public static final String GRIDLINES = "gridlines";
+    public static final String HEADINGS = "headings";
+    public static final String[] AREAS = {"Active sheet", "Selection", "Entire workbook"};
+    public static final String[] FITS = {"Actual size", "Fit to page width", "Fit to page height",
+        "Fit sheet on one page"};
     private static final String[] HANDOUTS = {"2", "3", "4", "6", "9"};
     private static final int[] HANDOUT_COUNTS = {2, 3, 4, 6, 9};
 
@@ -87,6 +93,21 @@ public final class PrintJobs {
                         return out.toByteArray();
                     }
                     return Imports.export(editor, "pdf", null, watermark);
+                }
+
+                @Override
+                public PdfDocument document(PrintDialog.Settings s) {
+                    if (watermark != null && watermark.length() > 0) {
+                        // the stamped copy goes through the export path, which owns the stamp
+                        return null;
+                    }
+                    com.codename1.wordprocessing.Document doc = ((PartEditors.DocEditor) editor).getModel().getDocument();
+                    com.codename1.wordprocessing.PdfMeasurer fonts = new com.codename1.wordprocessing.PdfMeasurer();
+                    com.codename1.wordprocessing.DocumentLayout layout =
+                            new com.codename1.wordprocessing.DocumentLayout(doc, fonts);
+                    return s.flag(COMMENTS)
+                            ? com.codename1.wordprocessing.PdfExport.toPdfWithMarkup(layout, fonts, doc.comments)
+                            : com.codename1.wordprocessing.PdfExport.toPdf(layout, fonts);
                 }
             };
         }
@@ -125,24 +146,46 @@ public final class PrintJobs {
                     return SlidePdfExport.toPdf(p, new SlidePdfExport.Options().includeNotes(layout == 2)
                             .includeSkipped(s.flag(SKIPPED))).toByteArray();
                 }
+
+                @Override
+                public PdfDocument document(PrintDialog.Settings s) {
+                    Presentation p = ((PartEditors.DeckEditor) editor).getModel().getPresentation();
+                    Object l = s.options.get(LAYOUT);
+                    int layout = l instanceof Integer ? ((Integer) l).intValue() : 0;
+                    if (layout == 3) {
+                        return outlineDocument(p, s.flag(SKIPPED));
+                    }
+                    return SlidePdfExport.toPdf(p, new SlidePdfExport.Options().includeNotes(layout == 2)
+                            .includeSkipped(s.flag(SKIPPED)));
+                }
             };
         }
         if (editor instanceof PartEditors.SheetEditor) {
             return new PrintDialog.Job() {
                 @Override
                 public Component options(final PrintDialog.Settings s, final Runnable changed) {
-                    return PrintDialog.flag("Fit each page to the paper", FIT, s, () -> {
-                        if (s.flag(FIT) && s.paper == 0) {
-                            // fitting needs a paper to fit to: the first real one
-                            s.paper = 1;
-                        }
+                    final Container c = new Container(BoxLayout.y());
+                    c.add(PrintDialog.choice(AREAS, 0, i -> {
+                        s.options.put(AREA, Integer.valueOf(i));
                         changed.run();
-                    });
+                    }));
+                    c.add(PrintDialog.choice(FITS, 0, i -> {
+                        s.options.put(FIT, Integer.valueOf(i));
+                        changed.run();
+                    }));
+                    c.add(PrintDialog.flag("Gridlines", GRIDLINES, s, changed));
+                    c.add(PrintDialog.flag("Row and column headings", HEADINGS, s, changed));
+                    return c;
                 }
 
                 @Override
                 public byte[] pdf(PrintDialog.Settings s) throws IOException {
-                    return Imports.export(editor, "pdf");
+                    return document(s).toByteArray();
+                }
+
+                @Override
+                public PdfDocument document(PrintDialog.Settings s) {
+                    return sheetDocument((PartEditors.SheetEditor) editor, s);
                 }
             };
         }
@@ -158,6 +201,30 @@ public final class PrintJobs {
                 return drawing(((PartEditors.DrawingEditor) editor), s.flag(FIT));
             }
         };
+    }
+
+    // the workbook laid out on the dialog's paper with its sheet options, as vectors
+    static PdfDocument sheetDocument(PartEditors.SheetEditor editor, PrintDialog.Settings s) {
+        PdfPageSize size = PrintDialog.paperSize(s, PdfPageSize.A4);
+        com.codename1.spreadsheet.SheetPdfExport.Options o = new com.codename1.spreadsheet.SheetPdfExport.Options()
+                .size(size).gridlines(s.flag(GRIDLINES)).headings(s.flag(HEADINGS));
+        int area = index(s.options.get(AREA));
+        if (area != 2) {
+            o.sheet(editor.getSheetIndex());
+        }
+        if (area == 1) {
+            int[] r = SheetData.selection(editor.getGrid());
+            if (r.length >= 4) {
+                o.printArea(r[0], r[1], r[2], r[3]);
+            }
+        }
+        int fit = index(s.options.get(FIT));
+        o.fitTo(fit == 1 || fit == 3 ? 1 : 0, fit == 2 || fit == 3 ? 1 : 0);
+        return com.codename1.spreadsheet.SheetPdfExport.toPdf(editor.getWorkbook(), o);
+    }
+
+    private static int index(Object o) {
+        return o instanceof Integer ? ((Integer) o).intValue() : 0;
     }
 
     // the drawing on one page: fitted to a Letter page, or at its own size in points
@@ -180,6 +247,10 @@ public final class PrintJobs {
 
     // each slide's title and text, as Keynote's outline view prints it
     static byte[] outline(Presentation p, boolean skipped) throws IOException {
+        return outlineDocument(p, skipped).toByteArray();
+    }
+
+    static PdfDocument outlineDocument(Presentation p, boolean skipped) {
         PdfDocument pdf = new PdfDocument();
         PdfPageSize size = PdfPageSize.LETTER;
         PdfPage page = pdf.addPage(size);
@@ -223,6 +294,6 @@ public final class PrintJobs {
             }
             y += 10;
         }
-        return pdf.toByteArray();
+        return pdf;
     }
 }

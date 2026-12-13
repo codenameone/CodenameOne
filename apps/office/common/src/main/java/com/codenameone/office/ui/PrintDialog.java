@@ -136,6 +136,47 @@ public final class PrintDialog {
         ///
         /// - `IOException`: when it cannot be written
         byte[] pdf(Settings s) throws IOException;
+
+        /// The editor's pages as a PDF still being built, so the settings can be applied
+        /// as vectors (`compose`); null, the default, makes `finish` rasterize `pdf`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `s`: the settings
+        ///
+        /// #### Returns
+        ///
+        /// the document, or null
+        ///
+        /// #### Throws
+        ///
+        /// - `IOException`: when it cannot be laid out
+        default PdfDocument document(Settings s) throws IOException {
+            return null;
+        }
+    }
+
+    /// The PDF `job` prints under `s`: composed as vectors when the job hands over its
+    /// document, rasterized from its bytes otherwise.
+    ///
+    /// #### Parameters
+    ///
+    /// - `job`: the editor's side
+    /// - `s`: the settings
+    ///
+    /// #### Returns
+    ///
+    /// the PDF to print
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when it cannot be produced
+    public static byte[] output(Job job, Settings s) throws IOException {
+        PdfDocument doc = job.document(s);
+        if (doc != null) {
+            return compose(doc, s).toByteArray();
+        }
+        return finish(job.pdf(s), s);
     }
 
     private PrintDialog() {
@@ -176,7 +217,7 @@ public final class PrintDialog {
         final Runnable refresh = () -> {
             preview.removeAll();
             try {
-                byte[] pdf = finish(job.pdf(s), s);
+                byte[] pdf = output(job, s);
                 PdfViewer v = new PdfViewer(pdf);
                 int n = v.getPageCount();
                 count.setText(n == 1 ? "1 sheet" : n + " sheets");
@@ -240,7 +281,7 @@ public final class PrintDialog {
         ok.addActionListener(e -> {
             close.run();
             try {
-                print.accept(finish(job.pdf(s), s));
+                print.accept(output(job, s));
             } catch (IOException ex) {
                 Dialog.show("Cannot print", ex.getMessage(), "OK", null);
             }
@@ -358,6 +399,90 @@ public final class PrintDialog {
         return out;
     }
 
+    /// As `finish`, but on the document itself: every sheet draws its pages with
+    /// `PdfCanvas.drawPage`, so text stays text and lines stay lines at any scale, paper or
+    /// count to a sheet. The originals are removed afterwards.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the editor's document, changed in place
+    /// - `s`: the settings
+    ///
+    /// #### Returns
+    ///
+    /// `doc`
+    public static PdfDocument compose(PdfDocument doc, Settings s) {
+        int n = doc.getPageCount();
+        if (s.isPlain() || n == 0) {
+            return doc;
+        }
+        List<Integer> picked = pages(s.range, n);
+        List<PdfPage> sources = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            sources.add(doc.getPage(i));
+        }
+        for (int copy = 0; copy < Math.max(1, s.copies); copy++) {
+            for (int at = 0; at < picked.size(); at += s.perSheet) {
+                PdfPage first = sources.get(picked.get(at).intValue());
+                float[] wh = paper(s, first.getWidth(), first.getHeight());
+                PdfPage page = doc.addPage(wh[0], wh[1]);
+                for (int k = 0; k < s.perSheet && at + k < picked.size(); k++) {
+                    PdfPage src = sources.get(picked.get(at + k).intValue());
+                    float[] r = cell(s, wh[0], wh[1], k, src.getWidth(), src.getHeight());
+                    page.getCanvas().drawPage(src, r[0], r[1], r[2], r[3]);
+                }
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            doc.removePage(0);
+        }
+        return doc;
+    }
+
+    /// The paper `s` picks, turned for its orientation; `fallback` when it picks the
+    /// document's own size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the settings
+    /// - `fallback`: the size a job lays out on by default
+    ///
+    /// #### Returns
+    ///
+    /// the page size
+    public static PdfPageSize paperSize(Settings s, PdfPageSize fallback) {
+        float[] wh = paper(s, fallback.getWidth(), fallback.getHeight());
+        return new PdfPageSize(wh[0], wh[1]);
+    }
+
+    // the sheet's size: the paper picked, or the page's own, turned as asked
+    private static float[] paper(Settings s, float pw, float ph) {
+        float w = SIZES[s.paper] != null ? SIZES[s.paper].getWidth() : pw;
+        float h = SIZES[s.paper] != null ? SIZES[s.paper].getHeight() : ph;
+        if (s.landscape != (w > h)) {
+            return new float[]{h, w};
+        }
+        return new float[]{w, h};
+    }
+
+    // where page k of a sheet goes: its cell of the grid, fitted, scaled and centred
+    private static float[] cell(Settings s, float w, float h, int k, float iw, float ih) {
+        int cols = s.perSheet == 1 ? 1 : s.perSheet == 2 || s.perSheet == 3 ? 1 : s.perSheet <= 6 ? 2 : 3;
+        if (w > h && s.perSheet > 1) {
+            cols = s.perSheet == 2 ? 2 : s.perSheet == 3 ? 3 : s.perSheet == 4 ? 2 : 3;
+        }
+        int rows = (s.perSheet + cols - 1) / cols;
+        float margin = s.perSheet == 1 ? 0 : 18;
+        float cellW = (w - margin * (cols + 1)) / cols;
+        float cellH = (h - margin * (rows + 1)) / rows;
+        float fit = Math.min(cellW / iw, cellH / ih) * s.scale / 100f;
+        float dw = iw * fit;
+        float dh = ih * fit;
+        float x = margin + (k % cols) * (cellW + margin) + (cellW - dw) / 2;
+        float y = margin + (k / cols) * (cellH + margin) + (cellH - dh) / 2;
+        return new float[]{x, y, dw, dh};
+    }
+
     /// Applies the shared settings to an editor's PDF: the pages picked, each copy, on the
     /// paper and orientation asked for, scaled and drawn so many to a sheet. A PDF the settings
     /// leave alone is returned as it is.
@@ -385,40 +510,15 @@ public final class PrintDialog {
             for (int at = 0; at < picked.size(); at += s.perSheet) {
                 int first = picked.get(at).intValue();
                 Image img0 = v.renderPage(first, RASTER);
-                float w;
-                float h;
-                if (SIZES[s.paper] != null) {
-                    w = SIZES[s.paper].getWidth();
-                    h = SIZES[s.paper].getHeight();
-                } else {
-                    w = (float) (img0.getWidth() / RASTER);
-                    h = (float) (img0.getHeight() / RASTER);
-                }
-                if (s.landscape != (w > h)) {
-                    float t = w;
-                    w = h;
-                    h = t;
-                }
-                PdfPage page = out.addPage(w, h);
-                int cols = s.perSheet == 1 ? 1 : s.perSheet == 2 || s.perSheet == 3 ? 1 : s.perSheet <= 6 ? 2 : 3;
-                if (w > h && s.perSheet > 1) {
-                    cols = s.perSheet == 2 ? 2 : s.perSheet == 3 ? 3 : s.perSheet == 4 ? 2 : 3;
-                }
-                int rows = (s.perSheet + cols - 1) / cols;
-                float margin = s.perSheet == 1 ? 0 : 18;
-                float cellW = (w - margin * (cols + 1)) / cols;
-                float cellH = (h - margin * (rows + 1)) / rows;
+                float[] wh = paper(s, (float) (img0.getWidth() / RASTER), (float) (img0.getHeight() / RASTER));
+                PdfPage page = out.addPage(wh[0], wh[1]);
                 for (int k = 0; k < s.perSheet && at + k < picked.size(); k++) {
                     Image img = k == 0 ? img0 : v.renderPage(picked.get(at + k).intValue(), RASTER);
-                    float iw = img.getWidth();
-                    float ih = img.getHeight();
-                    float fit = Math.min(cellW / iw, cellH / ih) * s.scale / 100f;
-                    float dw = iw * fit;
-                    float dh = ih * fit;
-                    int c = k % cols;
-                    int r = k / cols;
-                    float x = margin + c * (cellW + margin) + (cellW - dw) / 2;
-                    float y = margin + r * (cellH + margin) + (cellH - dh) / 2;
+                    float[] r = cell(s, wh[0], wh[1], k, img.getWidth(), img.getHeight());
+                    float x = r[0];
+                    float y = r[1];
+                    float dw = r[2];
+                    float dh = r[3];
                     page.getCanvas().drawImage(PdfImage.create(img.getRGB(), img.getWidth(), img.getHeight()),
                             x, y, dw, dh);
                 }

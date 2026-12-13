@@ -502,6 +502,49 @@ public final class PdfCanvas {
         return op(" Do Q");
     }
 
+    /// Draws page `source` of the same document scaled into the rectangle
+    /// `(x, y, w, h)`, as vectors: its text, paths and images are copied into
+    /// this page, clipped to the rectangle, and nothing is rasterized. This is
+    /// how several pages are printed to one sheet, or one page at another
+    /// scale or paper; drop the source pages afterwards with
+    /// `PdfDocument.removePage(int)`. Links on the source page are not copied.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: a page of this canvas's document, other than its own page
+    /// - `x`: left edge of the rectangle, in points
+    /// - `y`: top edge of the rectangle, in points
+    /// - `w`: width of the rectangle
+    /// - `h`: height of the rectangle
+    ///
+    /// #### Returns
+    ///
+    /// this canvas
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: for a page of another document, or this canvas's own page
+    public PdfCanvas drawPage(PdfPage source, float x, float y, float w, float h) {
+        if (source.document() != page.document() || source == page) { // NOPMD CompareObjectsWithEquals - identity is the rule
+            throw new IllegalArgumentException("The page must be another page of the same document");
+        }
+        page.adopt(source);
+        content.append("q ");
+        n(x);
+        n(y);
+        n(w);
+        n(h);
+        content.append("re W n\n");
+        // into the source page's own unflipped space: its stream starts with its own flip
+        n(w / source.getWidth());
+        content.append("0 0 ");
+        n(-h / source.getHeight());
+        n(x);
+        n(y + h);
+        content.append("cm\n").append(source.content());
+        return op("Q");
+    }
+
     /// Appends raw content-stream operators, for what this class does not
     /// cover. The text must be valid PDF content in the page's flipped
     /// coordinate system; nothing checks it.

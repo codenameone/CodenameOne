@@ -177,6 +177,21 @@ public interface CommentStore {
     /// - `r`: called after a change
     void addChangeListener(Runnable r);
 
+    /// Where a thread's marker is drawn on the canvas: the top right corner of its anchor in
+    /// absolute pixels, or null when the anchor is not in view (another sheet or slide, or
+    /// nothing on the canvas to point at).
+    ///
+    /// #### Parameters
+    ///
+    /// - `threadId`: the thread
+    ///
+    /// #### Returns
+    ///
+    /// `{x, y}`, or null
+    default int[] marker(String threadId) {
+        return null;
+    }
+
     /// A thread by id.
     ///
     /// #### Parameters
