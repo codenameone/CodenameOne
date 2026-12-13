@@ -93,6 +93,12 @@ final class SupportWebPages {
         if (handler.getLoginUrl() != null) {
             cfg.put("login", handler.getLoginUrl());
         }
+        if (service().isAway()) {
+            cfg.put("away", Boolean.TRUE);
+            if (service().backAt() > 0) {
+                cfg.put("backAt", Long.valueOf(service().backAt()));
+            }
+        }
         // A signed-in visitor's conversation is never put in the page: the
         // frame's address carries no proof of the account, and the script
         // loads it with the visitor's token instead.

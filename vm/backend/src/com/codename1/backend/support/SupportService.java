@@ -444,9 +444,18 @@ public final class SupportService {
         c.setHumanMode(true);
         c.setStatus(SupportConversation.Status.PENDING);
         c.setUnreadForAgents(c.getUnreadForAgents() + 1);
-        String text = "You're in the queue for a person from " + teamName + ".";
-        if (c.getEmail() == null) {
-            text += " Leave your email address and we'll let you know when they reply.";
+        String text;
+        if (isAway()) {
+            long back = backAt();
+            text = "The " + teamName + " team is away right now"
+                    + (back > 0 ? " and back " + backText(back) : "") + ".";
+            text += c.getEmail() == null ? " Leave your email address and we'll reply there."
+                    : " We'll reply by email.";
+        } else {
+            text = "You're in the queue for a person from " + teamName + ".";
+            if (c.getEmail() == null) {
+                text += " Leave your email address and we'll let you know when they reply.";
+            }
         }
         SupportMessage m = event(c, SupportMessage.Author.SYSTEM, "handoff", text);
         if (reason != null) {
@@ -914,6 +923,61 @@ public final class SupportService {
         }
     }
 
+    private final java.util.concurrent.atomic.AtomicBoolean quietMode =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.atomic.AtomicReference<SupportHours> hours =
+            new java.util.concurrent.atomic.AtomicReference<SupportHours>();
+
+    /// Sets when the team answers, or null (the default) for always.
+    public void setHours(SupportHours h) {
+        hours.set(h);
+    }
+
+    /// The team's hours, or null.
+    public SupportHours getHours() {
+        return hours.get();
+    }
+
+    /// Quiet mode: the team is away whatever the hours say, and agents get no
+    /// alerts. Visitors are told so, and the assistant keeps answering.
+    public void setQuietMode(boolean quiet) {
+        quietMode.set(quiet);
+    }
+
+    /// Whether quiet mode is on.
+    public boolean isQuietMode() {
+        return quietMode.get();
+    }
+
+    /// Whether visitors should expect no person to answer now: quiet mode,
+    /// or outside the hours.
+    public boolean isAway() {
+        SupportHours h = hours.get();
+        return quietMode.get() || h != null && !h.isOpen(System.currentTimeMillis());
+    }
+
+    /// When the team is back by its hours, or 0 when unknown (quiet mode, or
+    /// no hours).
+    public long backAt() {
+        SupportHours h = hours.get();
+        if (quietMode.get() || h == null) {
+            return 0;
+        }
+        return h.nextOpen(System.currentTimeMillis());
+    }
+
+    private String backText(long back) {
+        SupportHours h = hours.get();
+        java.util.Calendar c = java.util.Calendar.getInstance(h.getTimeZone());
+        c.setTime(new java.util.Date(back));
+        String[] days = {"", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+            "Saturday"};
+        int m = c.get(java.util.Calendar.MINUTE);
+        return "on " + days[c.get(java.util.Calendar.DAY_OF_WEEK)] + " at "
+                + c.get(java.util.Calendar.HOUR_OF_DAY) + ":" + (m < 10 ? "0" : "") + m
+                + " (" + h.getTimeZone().getID() + ")";
+    }
+
     private final java.util.concurrent.atomic.AtomicBoolean askForRating =
             new java.util.concurrent.atomic.AtomicBoolean(true);
 
@@ -1291,7 +1355,10 @@ public final class SupportService {
     }
 
     private void notifyAgents(SupportConversation c, SupportMessage m) {
-        if (notifier == null) {
+        // Quiet mode is the team's do-not-disturb: the inbox still fills, but
+        // nobody is paged. Outside office hours the alert still goes out, so
+        // whoever is on call decides.
+        if (notifier == null || quietMode.get()) {
             return;
         }
         long now = System.currentTimeMillis();

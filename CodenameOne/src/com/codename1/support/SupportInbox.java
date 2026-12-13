@@ -728,6 +728,28 @@ public class SupportInbox extends MessagingAccount {
         });
     }
 
+    /// Quiet mode, the team's do-not-disturb: visitors are told the team is
+    /// away and agents get no alerts.
+    public AsyncResource<Boolean> setQuietMode(final boolean on) {
+        return run(new Task<Boolean>() {
+            @Override
+            public Boolean run() {
+                Map r = SupportJson.call("POST", api("settings"), "{\"quiet\":" + on + "}", token);
+                if (r != null) {
+                    synchronized (SupportInbox.this) {
+                        if (listInfo != null) {
+                            Map copy = new HashMap(listInfo);
+                            copy.put("quiet", Boolean.valueOf(SupportJson.bool(r, "quiet")));
+                            listInfo = copy;
+                        }
+                    }
+                    changed("list");
+                }
+                return Boolean.valueOf(r != null && SupportJson.bool(r, "quiet") == on);
+            }
+        });
+    }
+
     /// Tells the visitor this agent is typing, or stopped.
     public AsyncResource<Boolean> sendTyping(Conversation c, boolean typing) {
         return post(c, "typing", "{\"typing\":" + typing + "}");

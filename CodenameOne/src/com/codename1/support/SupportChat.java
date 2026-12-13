@@ -414,7 +414,8 @@ public final class SupportChat extends Container {
             headerAvatar.setInitials(Avatar.initials(team));
             headerAvatar.setRingColor(0xf59e0b);
             headerTitle.setText(team);
-            headerSubtitle.setText(account.isHandedOff() ? "Waiting for a person. We'll reply here."
+            headerSubtitle.setText(account.isAway() ? awayText(account.getBackAt())
+                    : account.isHandedOff() ? "Waiting for a person. We'll reply here."
                     : "We typically reply in a few minutes.");
         }
         human.setHidden(!ai || account.getConfig().getServer() == null
@@ -587,6 +588,14 @@ public final class SupportChat extends Container {
         card.add(BorderLayout.EAST, close);
         banner.add(card);
         revalidateLater();
+    }
+
+    static String awayText(long back) {
+        if (back <= 0) {
+            return "The team is away. We'll reply by email.";
+        }
+        return "Away, back " + new com.codename1.l10n.SimpleDateFormat("EEE HH:mm")
+                .format(new java.util.Date(back));
     }
 
     /// Sends a quick reply the team offered, as the user's message.

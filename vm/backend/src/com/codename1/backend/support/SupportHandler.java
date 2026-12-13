@@ -527,15 +527,23 @@ public class SupportHandler implements HttpServer.Handler {
             out.put("agents", agentNames());
             out.put("assistant", Boolean.valueOf(service.isAssistantEnabled()));
             out.put("assistantConfigured", Boolean.valueOf(service.getAssistant() != null));
+            out.put("quiet", Boolean.valueOf(service.isQuietMode()));
+            out.put("away", Boolean.valueOf(service.isAway()));
             return request.respondJson(200, out);
         }
         if ("settings".equals(rest) && "POST".equals(method)) {
-            Object on = body(request).get("assistant");
+            Map sb = body(request);
+            Object on = sb.get("assistant");
             if (on instanceof Boolean) {
                 service.setAssistantEnabled(((Boolean) on).booleanValue());
             }
+            Object quiet = sb.get("quiet");
+            if (quiet instanceof Boolean) {
+                service.setQuietMode(((Boolean) quiet).booleanValue());
+            }
             Map<String, Object> out = ok();
             out.put("assistant", Boolean.valueOf(service.isAssistantEnabled()));
+            out.put("quiet", Boolean.valueOf(service.isQuietMode()));
             return request.respondJson(200, out);
         }
         if ("events".equals(rest) && "GET".equals(method)) {
@@ -1137,6 +1145,12 @@ public class SupportHandler implements HttpServer.Handler {
             o.remove("unread");
         }
         o.put("needsEmail", Boolean.valueOf(c.getEmail() == null && c.isHumanMode()));
+        if (service.isAway()) {
+            o.put("away", Boolean.TRUE);
+            if (service.backAt() > 0) {
+                o.put("backAt", Long.valueOf(service.backAt()));
+            }
+        }
         o.put("aiActive", Boolean.valueOf(service.assistantAnswers(c)));
         o.put("assistantName", service.getAssistantName());
         o.put("team", service.getTeamName());

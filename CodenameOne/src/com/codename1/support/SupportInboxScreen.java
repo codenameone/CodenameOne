@@ -91,6 +91,7 @@ final class SupportInboxScreen {
     private final Container tabs = new Container(BoxLayout.x());
     private final Container rows = new Container(BoxLayout.y());
     private final Button aiSwitch = new Button();
+    private final Button quietSwitch = new Button();
     private final TextField search = new TextField("", "Search conversations", 20, TextField.ANY);
     private String view = "open";
     private String query = "";
@@ -363,7 +364,16 @@ final class SupportInboxScreen {
                 report(inbox.setAssistantEnabled(on), on ? "The AI assistant is on" : "The AI assistant is off");
             }
         });
-        north.add(BorderLayout.centerEastWest(search, aiSwitch, null));
+        quietSwitch.setName("quiet");
+        quietSwitch.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                final boolean on = !SupportJson.bool(inbox.listInfo(), "quiet");
+                report(inbox.setQuietMode(on), on ? "Quiet mode is on: visitors see the team is away"
+                        + " and nobody is alerted" : "Quiet mode is off");
+            }
+        });
+        north.add(BorderLayout.centerEastWest(search, BoxLayout.encloseX(quietSwitch, aiSwitch), null));
         north.add(tabs);
         listPane.add(BorderLayout.NORTH, north);
         rows.setScrollableY(true);
@@ -411,6 +421,11 @@ final class SupportInboxScreen {
             SupportChat.pill(aiSwitch, on ? AI : SOFT, on ? 0xffffff : MUTED);
             FontImage.setMaterialIcon(aiSwitch, FontImage.MATERIAL_AUTO_AWESOME, 3);
         }
+        boolean quiet = SupportJson.bool(info, "quiet");
+        quietSwitch.setText(quiet ? "Quiet" : SupportJson.bool(info, "away") ? "Away" : "Available");
+        SupportChat.pill(quietSwitch, quiet ? 0x92400e : SOFT, quiet ? 0xffffff : MUTED);
+        FontImage.setMaterialIcon(quietSwitch, quiet ? FontImage.MATERIAL_DO_NOT_DISTURB_ON
+                : FontImage.MATERIAL_NOTIFICATIONS_ACTIVE, 3);
         tabs.setScrollableX(true);
         tabs.setScrollVisible(false);
         tabs.revalidateLater();

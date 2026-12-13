@@ -93,6 +93,12 @@ final class SupportWebPages {
         if (handler.getLoginUrl() != null) {
             cfg.put("login", handler.getLoginUrl());
         }
+        if (service().isAway()) {
+            cfg.put("away", Boolean.TRUE);
+            if (service().backAt() > 0) {
+                cfg.put("backAt", Long.valueOf(service().backAt()));
+            }
+        }
         // A signed-in visitor's conversation is never put in the page: the
         // frame's address carries no proof of the account, and the script
         // loads it with the visitor's token instead.
@@ -430,10 +436,12 @@ final class SupportWebPages {
             + " return fetch(VAPI+path,o).then(function(r){return r.text().then(function(t){var j={};try{j=t?JSON.parse(t):{};}catch(e){j={error:t};}if(r.status===401&&t&&path!=='/token'){setTok(null);}if(!r.ok)throw new Error(r.status===429?T('tooFast','You are sending messages too quickly. Try again in a moment.'):(j.error||T('error','Something went wrong.')));return j;});});}\n"
             + "function cid(){return '/'+encodeURIComponent(W.conv.id);}\n"
             + "function lastAgent(){for(var i=W.msgs.length-1;i>=0;i--){if(W.msgs[i].author==='agent')return W.msgs[i].name;}return null;}\n"
+            + "function away(){return W.conv?!!W.conv.away:!!cfg.away;}\n"
+            + "function awayText(){var b=W.conv?W.conv.backAt:cfg.backAt;if(!b)return T('away','The team is away. We\\u2019ll reply by email.');var d=new Date(b);return T('awayBack','Away \\u00b7 back {when}').replace('{when}',(function(){try{return d.toLocaleDateString(document.documentElement.lang||undefined,{weekday:'short'});}catch(e){return DAYS[d.getDay()];}})()+' '+hhmm(b));}\n"
             + "function renderHead(){var h=$('wh');h.textContent='';var c=W.conv;var ai=c?c.aiActive:cfg.ai;var agent=W.agentTyping||lastAgent();var tx=el('div','tx');tx.appendChild(el('b',null,cfg.team));var sub=el('small');\n"
             + " if(ai){add(sub,el('span','ai-badge','AI'),T('aiInstant','{name} \\u00b7 answers instantly').replace('{name}',cfg.assistantName||T('assistant','AI assistant')));h.appendChild(botAvatar(38));}\n"
             + " else if(agent&&c&&c.human){add(sub,el('span','ol'),T('helping','{name} is helping you').replace('{name}',agent));h.appendChild(avatar(agent,38));}\n"
-            + " else{add(sub,c&&c.human?T('personSoon','A person will reply soon'):T('replyTime','We usually reply in a few minutes'));var a=el('span','av');a.style.width=a.style.height='38px';a.style.background='rgba(255,255,255,.2)';a.appendChild(icon('chat',18));h.appendChild(a);}\n"
+            + " else{add(sub,away()?awayText():c&&c.human?T('personSoon','A person will reply soon'):T('replyTime','We usually reply in a few minutes'));var a=el('span','av');a.style.width=a.style.height='38px';a.style.background='rgba(255,255,255,.2)';a.appendChild(icon('chat',18));h.appendChild(a);}\n"
             + " tx.appendChild(sub);var x=el('button','x');x.type='button';x.setAttribute('aria-label',T('close','Close chat'));x.appendChild(icon('x',18));x.onclick=function(){up({cn1supportClose:true});};add(h,tx,x);\n"
             + " var hb=$('human');hb.textContent='';hb.hidden=!(c&&ai&&c.status!=='closed');if(!hb.hidden){var b=el('button',null,T('talkToPerson','Talk to a person'));b.type='button';b.onclick=function(){b.disabled=true;vapi('POST',cid()+'/human',{}).then(function(){refresh();}).catch(function(e){showErr(e.message);b.disabled=false;});};add(hb,icon('user',15),el('span',null,T('chattingWithAi','Chatting with our AI assistant.')),b);}}\n"
             + "function linkText(t){var d=el('div','text'),re=/https?:\\/\\/[^\\s<>\"]+/g,i=0,m;while((m=re.exec(t))){var u=m[0].replace(/[.,;:!?)\\]]+$/,'');d.appendChild(document.createTextNode(t.slice(i,m.index)));var a=el('a',null,u);a.href=u;a.target='_blank';a.rel='noopener noreferrer';d.appendChild(a);i=m.index+u.length;re.lastIndex=i;}d.appendChild(document.createTextNode(t.slice(i)));return d;}\n"

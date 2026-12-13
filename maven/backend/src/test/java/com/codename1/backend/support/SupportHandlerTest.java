@@ -219,6 +219,34 @@ class SupportHandlerTest {
     }
 
     @Test
+    void awayTeamsSayWhenTheyAreBack() throws Exception {
+        start();
+        desk.setAssistantEnabled(false);
+        // closed every day but one, so "now" is outside the hours unless it is that day
+        java.util.Calendar now = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        int tomorrow = now.get(java.util.Calendar.DAY_OF_WEEK) % 7 + 1;
+        SupportHours h = new SupportHours("UTC").day(tomorrow, 9 * 60, 17 * 60);
+        assertFalse(h.isOpen(System.currentTimeMillis()));
+        long back = h.nextOpen(System.currentTimeMillis());
+        assertTrue(back > System.currentTimeMillis() && back - System.currentTimeMillis() < 48L * 3600000L);
+        assertTrue(h.isOpen(back));
+        desk.setHours(h);
+        String id = (String) Json.parseObject(call("POST", "/support/api/conversations", "{}", null)[1]).get("id");
+        String v = "/support/api/conversations/" + id;
+        call("POST", v + "/human", "{}", null);
+        Map c = Json.parseObject(call("GET", v, null, null)[1]);
+        assertEquals(Boolean.TRUE, c.get("away"));
+        assertEquals(back, ((Number) c.get("backAt")).longValue());
+        assertTrue(c.toString().contains("is away right now and back on"), c.toString());
+        desk.setHours(null);
+        call("POST", "/support/agent/settings", "{\"quiet\":true}", TOKEN);
+        assertTrue(desk.isQuietMode());
+        c = Json.parseObject(call("GET", v, null, null)[1]);
+        assertEquals(Boolean.TRUE, c.get("away"));
+        assertEquals(null, c.get("backAt"));
+    }
+
+    @Test
     void resolvingAsksForOneRating() throws Exception {
         start();
         desk.setAssistantEnabled(false);

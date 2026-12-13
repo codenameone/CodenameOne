@@ -76,6 +76,8 @@ public class SupportAccount extends MessagingAccount {
     private long lastServerId;
     private long revision = -1;
     private int rating;
+    private boolean away;
+    private long backAt;
     private final Map<String, ConversationMessage> byKey = new HashMap<String, ConversationMessage>();
     private boolean polling;
     // Each connect starts a poller of its own generation; a poller from an
@@ -322,6 +324,8 @@ public class SupportAccount extends MessagingAccount {
             needsEmail = SupportJson.bool(c, "needsEmail");
             signedIn = SupportJson.bool(c, "signedIn");
             emailVerified = SupportJson.bool(c, "emailVerified");
+            away = SupportJson.bool(c, "away");
+            backAt = SupportJson.num(c, "backAt");
             if (SupportJson.num(c, "rating") > 0) {
                 rating = (int) SupportJson.num(c, "rating");
             }
@@ -362,6 +366,16 @@ public class SupportAccount extends MessagingAccount {
         }
         fireConversationUpdated(conversation);
         return any;
+    }
+
+    /// Whether the team said it is away (quiet mode or outside its hours).
+    public synchronized boolean isAway() {
+        return away;
+    }
+
+    /// When the team is back by its hours, or 0 when it didn't say.
+    public synchronized long getBackAt() {
+        return backAt;
     }
 
     /// The user's rating of the conversation, one to five, or 0.
