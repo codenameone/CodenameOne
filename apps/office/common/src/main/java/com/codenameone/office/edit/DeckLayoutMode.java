@@ -60,6 +60,8 @@ final class DeckLayoutMode extends Container {
     private final PresentationModel staging;
     private final SlideView canvas;
     private final ReorderList navigator;
+    // the id of the master's row, the first, or null for a deck with no master
+    private final String masterId;
 
     private DeckLayoutMode(SlideView live, PresentationModel model) {
         super(new BorderLayout());
@@ -68,7 +70,14 @@ final class DeckLayoutMode extends Container {
         this.live = live;
         this.model = model;
         Presentation p = model.getPresentation();
-        staging = new PresentationModel(p.withSlides(p.getLayouts()).withLayouts(null));
+        // the master, when the deck has one, is the first row, above the layouts that inherit it
+        List<Slide> rows = new ArrayList<Slide>();
+        if (p.getMaster() != null) {
+            rows.add(p.getMaster());
+        }
+        rows.addAll(p.getLayouts());
+        staging = new PresentationModel(p.withSlides(rows).withLayouts(null).withMaster(null));
+        masterId = p.getMaster() == null ? null : p.getMaster().id;
         canvas = new SlideView(staging);
         // the canvas's own strip would list the same layouts a second time
         Component strip = ((BorderLayout) canvas.getLayout()).getWest();
@@ -78,6 +87,11 @@ final class DeckLayoutMode extends Container {
         navigator = new ReorderList("deck.layouts", new ReorderList.Listener() {
             @Override
             public void moved(int from, int to) {
+                if (masterId != null && (from == 0 || to == 0)) {
+                    // the master stays at the top
+                    rows();
+                    return;
+                }
                 List<Slide> l = new ArrayList<Slide>(staging.getPresentation().getSlides());
                 l.add(to, l.remove(from));
                 staging.setPresentation(staging.getPresentation().withSlides(l));
@@ -225,6 +239,9 @@ final class DeckLayoutMode extends Container {
             }
             Label pic = new Label(thumb);
             pic.setUIID("DeckLayoutThumb");
+            if (s.id.equals(masterId)) {
+                row.add(new Label("Slide Master", "DeckLayoutName"));
+            }
             row.add(pic).add(new Label(s.layout == null ? "" : s.layout, "DeckLayoutName"));
             rows.add(row);
         }
@@ -308,7 +325,7 @@ final class DeckLayoutMode extends Container {
     void delete() {
         int i = canvas.getSlideIndex();
         List<Slide> l = new ArrayList<Slide>(staging.getPresentation().getSlides());
-        if (i < 0 || i >= l.size()) {
+        if (i < 0 || i >= l.size() || l.get(i).id.equals(masterId)) {
             return;
         }
         l.remove(i);
@@ -320,7 +337,7 @@ final class DeckLayoutMode extends Container {
     void done() {
         Presentation p = commit(model.getPresentation(), staging.getPresentation());
         close();
-        if (p != model.getPresentation()) {
+        if (p != model.getPresentation()) { //NOPMD CompareObjectsWithEquals - commit answers the deck itself when nothing changed
             model.setPresentation(p);
         }
     }
@@ -352,8 +369,15 @@ final class DeckLayoutMode extends Container {
     /// the new deck, or `deck` itself when nothing changed
     static Presentation commit(Presentation deck, Presentation staged) {
         Map<String, Slide> want = new HashMap<String, Slide>();
+        Slide master = null;
+        List<Slide> layouts = new ArrayList<Slide>();
         for (Slide s : staged.getSlides()) {
-            want.put(s.id, s);
+            if (deck.getMaster() != null && deck.getMaster().id.equals(s.id)) {
+                master = s;
+            } else {
+                want.put(s.id, s);
+                layouts.add(s);
+            }
         }
         Presentation p = deck;
         if (staged.nextId > p.nextId) {
@@ -364,7 +388,7 @@ final class DeckLayoutMode extends Container {
                 p = p.withLayoutChanged(i, null);
             }
         }
-        for (Slide s : staged.getSlides()) {
+        for (Slide s : layouts) {
             int at = -1;
             List<Slide> now = p.getLayouts();
             for (int i = 0; i < now.size(); i++) {
@@ -384,14 +408,23 @@ final class DeckLayoutMode extends Container {
             have.put(s.id, s);
         }
         List<Slide> order = new ArrayList<Slide>();
-        for (Slide s : staged.getSlides()) {
+        for (Slide s : layouts) {
             order.add(have.get(s.id));
         }
         if (!order.equals(p.getLayouts())) {
             p = p.withLayouts(order);
         }
-        return p == deck || (p.getLayouts().equals(deck.getLayouts()) && p.getSlides().equals(deck.getSlides()))
-                ? deck : p;
+        // the master last, so its change reaches the layouts as they now are, and the slides
+        if (master != null && !master.equals(p.getMaster())) {
+            p = p.withMasterChanged(master);
+        }
+        return p == deck || (p.getLayouts() //NOPMD CompareObjectsWithEquals - no edit leaves the deck itself
+               .equals(deck.getLayouts()) && p.getSlides().equals(deck.getSlides())
+                && same(p.getMaster(), deck.getMaster())) ? deck : p;
+    }
+
+    private static boolean same(Object a, Object b) {
+        return a == null ? b == null : a.equals(b);
     }
 
     // each placeholder labelled with its role over the canvas, as Keynote marks them

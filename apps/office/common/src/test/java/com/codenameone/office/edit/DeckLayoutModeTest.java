@@ -198,4 +198,41 @@ public class DeckLayoutModeTest {
             assertEquals(0x00ff00, b.color);
         });
     }
+
+    @Test
+    public void theMasterIsTheFirstRowAndItsChangeReachesLayoutsAndSlides() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK,
+                    PartKind.DECK.empty());
+            PresentationModel model = ed.getModel();
+            Form f = new Form("deck", new BorderLayout());
+            f.add(BorderLayout.CENTER, ed.getComponent());
+            f.show();
+            ShapeElement mt = new ShapeElement("mt", "Title", "rect", 40, 30, 880, 80, 0, false, false,
+                    Fill.NO_FILL, LineStyle.NONE, null, ShapeElement.TITLE, null);
+            Slide master = new Slide("m1", "Master", Fill.solid(0xffffffff),
+                    java.util.Arrays.<SlideElement>asList(mt), null, null, null, false);
+            Slide layout = new Slide("l1", "Section", Fill.solid(0xffffffff),
+                    java.util.Arrays.<SlideElement>asList(mt.withId("lt")), null, null, null, false);
+            Presentation p = model.getPresentation().withLayouts(java.util.Arrays.asList(layout))
+                    .withLayoutApplied(0, "Section").withMasterChanged(master);
+            model.setPresentation(p);
+            ed.getView().setSlideIndex(0);
+            DeckLayoutMode mode = DeckLayoutMode.open(ed.getView(), model, null);
+            PresentationModel st = mode.getStaging();
+            assertEquals(2, st.getPresentation().getSlides().size());
+            assertEquals("m1", st.getPresentation().getSlides().get(0).id);
+            // the master cannot be deleted from the navigator
+            mode.select(0);
+            mode.delete();
+            assertEquals(2, st.getPresentation().getSlides().size());
+            // move the master's title: the layout that kept it there, and its slide, follow
+            st.replaceElement(0, mt.withBounds(40, 130, 880, 80));
+            mode.done();
+            Presentation q = model.getPresentation();
+            assertEquals(130f, q.getMaster().find("mt").y);
+            assertEquals(130f, q.getLayout("Section").find("lt").y);
+            assertEquals(130f, titleY(q.getSlides().get(0)));
+        });
+    }
 }
