@@ -34,7 +34,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// A paragraph holding only a floating object is that object's anchor and stays a paragraph
+/// A paragraph holding only a picture, inline or a floating object's anchor, stays a paragraph
 /// through an ODT save, as it does through DOCX; it used to come back as a picture block.
 class OdtFloatingAnchorParagraphTest extends UITestBase {
     @Test
@@ -50,5 +50,18 @@ class OdtFloatingAnchorParagraphTest extends UITestBase {
         Document back = Document.read(new ByteArrayInputStream(out.toByteArray()), Document.Format.ODT);
         assertEquals(2, back.blocks.size());
         assertTrue(back.blocks.get(1) instanceof Paragraph, "anchor paragraph became " + back.blocks.get(1));
+    }
+
+    @Test
+    void inlinePictureParagraphSurvivesOdt() throws IOException {
+        Picture pic = new Picture("i1", new byte[] {1, 2, 3}, "image/png", 40, 40, null);
+        List<Block> blocks = new ArrayList<Block>();
+        blocks.add(new Paragraph("p1", RichText.of(pic, TextStyle.DEFAULT)));
+        Document d = new Document(blocks, PageSpec.A4, "t", 10);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        d.write(out, Document.Format.ODT);
+        Document back = Document.read(new ByteArrayInputStream(out.toByteArray()), Document.Format.ODT);
+        assertEquals(1, back.blocks.size());
+        assertTrue(back.blocks.get(0) instanceof Paragraph, "picture paragraph became " + back.blocks.get(0));
     }
 }

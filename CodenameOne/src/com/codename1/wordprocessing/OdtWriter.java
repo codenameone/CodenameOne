@@ -1137,8 +1137,14 @@ final class OdtWriter {
                     && ((Picture) block).odfKept.xml.indexOf("text:anchor-type=\"page\"") >= 0) {
                 kept.write(b, ((Picture) block).odfKept);
             } else if (block instanceof Picture) {
+                int at = b.length();
                 paragraph(b, new Paragraph(block.id() + "-p", RichText.of((Picture) block,
                         TextStyle.DEFAULT)));
+                // marked so our reader makes it a picture block again; any other paragraph
+                // holding only a picture stays a paragraph
+                if (b.length() > at + 7 && b.indexOf("<text:p", at) == at) {
+                    b.insert(at + 7, " cn1:picture-block=\"true\"");
+                }
             }
         }
         closeLists(b, open, items, 0);

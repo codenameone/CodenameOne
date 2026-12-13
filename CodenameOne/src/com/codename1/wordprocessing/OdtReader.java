@@ -1537,6 +1537,7 @@ final class OdtReader {
     private void paragraph(XmlScanner x, List<Block> out, boolean heading, ListContext list)
             throws IOException {
         String styleName = x.attr("style-name");
+        boolean pictureBlock = "true".equals(x.attr("picture-block"));
         int level = heading ? Math.max(1, x.intAttr("outline-level", 1)) : 0;
         Style own = styleName == null ? null : styles.get(styleName);
         if (inBody && own != null && own.master != null && masterPage(own.master) != null) {
@@ -1583,15 +1584,11 @@ final class OdtReader {
         // deleted text keeps its trailing spaces: a deletion of white space alone (a `text:s`)
         // is otherwise read as nothing, and its changed region is dropped on save
         RichText text = readingDeletion ? p.text.build() : trimEnd(p.text.build(), p.explicitEnd);
-        // a heading holding only a picture stays a heading: the outline and the table of
-        // contents count it, and a picture block would write it back as a plain paragraph
-        // A floating object's paragraph is its anchor, as in Word and Writer: it keeps its style
-        // and spacing and stays a paragraph, so only a picture in the line becomes a block
-        if (text.length() == 1 && text.objectAt(0) instanceof Picture
-                && !((Picture) text.objectAt(0)).isFloating()
+        // a paragraph holding only a picture stays a paragraph, as the Word reader keeps it:
+        // its style and spacing are the picture's line, and a floating object's is its anchor.
+        // Only the paragraph our writer made for a picture block is that block again.
+        if (pictureBlock && text.length() == 1 && text.objectAt(0) instanceof Picture
                 && Paragraph.NO_LIST.equals(kind) && !heading && p.bookmarks.isEmpty()) {
-            // a bookmark on the paragraph (tdf143269's _GoBack around a lone object) keeps it
-            // a paragraph: a picture block has nowhere to hold one
             out.add((Picture) text.objectAt(0));
             return;
         }
