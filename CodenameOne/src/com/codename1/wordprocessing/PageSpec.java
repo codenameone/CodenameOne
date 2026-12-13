@@ -376,6 +376,17 @@ public final class PageSpec {
     String pgNumTypeXml;
     /// The section's `w:formProt` as read, written back while the section is unedited.
     String formProtXml;
+
+    /// Whether the Word section this page belongs to protects its form fields (`w:formProt`).
+    /// A later section's protection reads as its `SectionBreak`'s; the first section has no
+    /// break, so its protection is surfaced here, on the document's page.
+    ///
+    /// #### Returns
+    ///
+    /// true when the section was read with a `w:formProt` that is not turned off
+    public boolean isFormProtected() {
+        return DocxReader.formProtected(formProtXml);
+    }
     /// The section's `w:paperSrc`, `w:noEndnote`, `w15:footnoteColumns` and `w:sectPrChange`
     /// as read; null on every with- copy, like the ones above.
     String paperSrcXml;

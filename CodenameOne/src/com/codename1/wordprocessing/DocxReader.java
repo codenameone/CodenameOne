@@ -4715,10 +4715,19 @@ final class DocxReader {
             if (e == XmlScanner.END) {
                 depth--;
             } else if (e == XmlScanner.START) {
-                if ("Fallback".equals(x.name) || pic != null && "drawing".equals(x.name)) {
+                boolean textless = pic == null || pic.shape != null && pic.shape.text.length() == 0
+                        && pic.shape.graphic == null;
+                if ("Fallback".equals(x.name) && !textless || pic != null && "drawing".equals(x.name)) {
                     x.skipElement();
                 } else if ("drawing".equals(x.name)) {
                     pic = drawing(x);
+                } else if ("pict".equals(x.name)) {
+                    // the choice gave no text box this reader shows (a group or canvas with
+                    // none of wps's): the VML fallback's v:textbox stands in
+                    Picture v = vml(x);
+                    if (v != null && (pic == null || v.shape != null)) {
+                        pic = v;
+                    }
                 } else {
                     depth++;
                 }
@@ -5277,6 +5286,7 @@ final class DocxReader {
 
     private Picture vml(XmlScanner x) throws IOException {
         String embed = null;
+        List<Block> boxText = null;
         float w = 0;
         float h = 0;
         int depth = 1;
@@ -5299,7 +5309,26 @@ final class DocxReader {
                 h = cssPoints(style, "height");
             } else if ("imagedata".equals(x.name) && embed == null) {
                 embed = x.attr("id");
+            } else if ("txbxContent".equals(x.name) && boxText == null) {
+                // a v:textbox: the text box a drawing reader without wps reads
+                boxText = textBoxContent(x);
+                depth--;
             }
+        }
+        if (embed == null && boxText != null) {
+            StringBuilder t = new StringBuilder();
+            for (int i = 0; i < boxText.size(); i++) {
+                if (i > 0) {
+                    t.append('\n');
+                }
+                Document.appendPlainText(t, boxText.get(i));
+            }
+            if (Float.isNaN(w) || Float.isNaN(h) || w <= 0 || h <= 0 || w > 20000 || h > 20000) {
+                w = 144;
+                h = 72;
+            }
+            return Picture.shape(ids.next('i'), DrawingShape.textBox(t.toString()).withContent(boxText), w, h)
+                    .withWrap(Picture.IN_FRONT, Picture.LEFT, 0, 0);
         }
         return picture(embed, w, h, null);
     }

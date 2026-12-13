@@ -103,6 +103,18 @@ class NamedSectionsTest extends UITestBase {
     }
 
     @Test
+    void docxFirstSectionFormProtReadsOnThePage() throws IOException {
+        String xml = "<w:document xmlns:w=\"w\"><w:body>"
+                + "<w:p><w:pPr><w:sectPr><w:formProt/><w:type w:val=\"continuous\"/></w:sectPr></w:pPr>"
+                + "<w:r><w:t>First</w:t></w:r></w:p><w:p><w:r><w:t>Second</w:t></w:r></w:p>"
+                + "<w:sectPr><w:formProt w:val=\"false\"/></w:sectPr></w:body></w:document>";
+        Document d = DocxFormatTest.read(DocxFormatTest.zip(new String[] {"word/document.xml"}, new String[] {xml}));
+        assertTrue(d.page.isFormProtected(), "the first section has no break: its protection is the page's");
+        assertFalse(first(d).isProtected(), "w:val=false turns the last section's off");
+        assertFalse(PageSpec.A4.isFormProtected());
+    }
+
+    @Test
     void docxProtectionIsFormProt() throws IOException {
         SectionBreak br = new SectionBreak("s1", PageSpec.A4, false).withSection("Gone", true,
                 false, null, null);

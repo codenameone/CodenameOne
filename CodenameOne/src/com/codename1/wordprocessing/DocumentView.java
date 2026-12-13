@@ -1268,6 +1268,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                             || !next.paragraphId.equals(it.paragraphId), left, top, scale);
                 }
             }
+            paintFindMatches(g, l, p, left, top, scale);
             if (sel != null) {
                 paintSelection(g, l, p, sel, left, top, scale, model.getDocument().blocks);
             }
@@ -1560,15 +1561,64 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                 : screenFonts.font(style, px);
     }
 
+    private static final int FIND_MATCH = 0xffc107;
+    private TextPosition[] findMatches = new TextPosition[0];
+
+    /// Highlights the ranges a find matched, until it is given an empty array or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ranges`: (from, to) pairs of positions, each pair within one paragraph of the body
+    public void setFindMatches(TextPosition[] ranges) {
+        if (ranges == null) {
+            findMatches = new TextPosition[0];
+        } else {
+            findMatches = new TextPosition[ranges.length - ranges.length % 2];
+            System.arraycopy(ranges, 0, findMatches, 0, findMatches.length);
+        }
+        repaint();
+    }
+
+    /// The ranges a find highlights now.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the (from, to) pairs, empty when nothing is highlighted
+    public TextPosition[] getFindMatches() {
+        TextPosition[] out = new TextPosition[findMatches.length];
+        System.arraycopy(findMatches, 0, out, 0, out.length);
+        return out;
+    }
+
+    // every match a translucent amber wash, under the selection, as find marks them in Word
+    private void paintFindMatches(Graphics g, DocumentLayout l, int page, int left, int top, float scale) {
+        if (findMatches.length == 0) {
+            return;
+        }
+        List<Block> blocks = model.getDocument().blocks;
+        for (int i = 0; i + 1 < findMatches.length; i += 2) {
+            paintRange(g, l, page, new TextPosition[] {findMatches[i], findMatches[i + 1]}, left, top,
+                    scale, blocks, FIND_MATCH, 110);
+        }
+    }
+
     private void paintSelection(Graphics g, DocumentLayout l, int page, TextPosition[] sel,
             int left, int top, float scale, List<Block> story) {
+        paintRange(g, l, page, sel, left, top, scale, story, SELECTION, 80);
+    }
+
+    private void paintRange(Graphics g, DocumentLayout l, int page, TextPosition[] sel,
+            int left, int top, float scale, List<Block> story, int color, int wash) {
         List<String> order = new ArrayList<String>();
         DocumentModel.collectIds(story, order);
         int a = order.indexOf(sel[0].paragraphId);
         int b = order.indexOf(sel[1].paragraphId);
-        g.setColor(SELECTION);
+        if (a < 0 || b < 0) {
+            return;
+        }
+        g.setColor(color);
         int alpha = g.getAlpha();
-        g.setAlpha(80);
+        g.setAlpha(wash);
         for (LayoutItem it : l.getPage(page).getItems()) {
             if (it.paragraphId == null || it.kind == LayoutItem.FILL
                     || it.kind == LayoutItem.LINE) {
@@ -2000,6 +2050,16 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         Inline o = para.text.objectAt(it.start);
         return o instanceof Picture && ((Picture) o).id.equals(it.picture.id) ? (Picture) o : null;
+    }
+
+    // the item of the first box of the linked chain a box belongs to, which holds the
+    // chain's whole text; the item itself when it is in no chain
+    private LayoutItem chainHeadItem(LayoutItem it) {
+        if (it == null || it.picture == null) {
+            return it;
+        }
+        String head = getLayout().chainHead(it.picture.id);
+        return head.equals(it.picture.id) ? it : objectItem(head);
     }
 
     private void replaceObject(LayoutItem it, Picture p) {
@@ -3494,7 +3554,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     // types into, or deletes from, the edited drawing's text as one undoable edit
     private void shapeEdit(String text, int direction) {
-        LayoutItem it = objectItem(shapeEditId);
+        LayoutItem it = chainHeadItem(objectItem(shapeEditId));
         Picture p = it == null ? null : modelPicture(it);
         if (p == null || p.shape == null) {
             closeShapeText();
@@ -3507,7 +3567,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             shapeReplace(sel[0], sel[1], text == null ? "" : text);
             return;
         }
-        int c = Math.max(0, Math.min(t.length(), shapeCaret));
+        // a later box of a linked chain shows a slice of the first box's text: the caret is
+        // in the slice, the edit is made to the whole text
+        int base = getLayout().chainStart(shapeEditId);
+        int c = Math.max(0, Math.min(t.length(), base + shapeCaret));
         String next;
         if (text != null) {
             next = t.substring(0, c) + text + t.substring(c);
@@ -3521,8 +3584,8 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             return;
         }
         replaceObject(it, p.withShape(p.shape.withText(next)));
-        shapeCaret = c;
-        shapeAnchor = c;
+        shapeCaret = Math.max(0, c - base);
+        shapeAnchor = shapeCaret;
         pushInputState();
         repaint();
     }
@@ -3549,13 +3612,17 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             }
             return;
         }
-        LayoutItem it = objectItem(shapeEditId);
+        LayoutItem it = chainHeadItem(objectItem(shapeEditId));
         Picture p = it == null ? null : modelPicture(it);
         if (p == null || p.shape == null) {
             return;
         }
         String put = text == null ? "" : text;
-        replaceObject(it, p.withShape(p.shape.withText(t.substring(0, a) + put + t.substring(b))));
+        String whole = p.shape.text;
+        int base = Math.min(whole.length(), getLayout().chainStart(shapeEditId));
+        int wa = Math.min(whole.length(), base + a);
+        int wb = Math.max(wa, Math.min(whole.length(), base + b));
+        replaceObject(it, p.withShape(p.shape.withText(whole.substring(0, wa) + put + whole.substring(wb))));
         shapeCaret = a + put.length();
         shapeAnchor = shapeCaret;
         pushInputState();

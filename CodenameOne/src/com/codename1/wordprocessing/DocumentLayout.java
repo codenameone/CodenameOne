@@ -722,7 +722,7 @@ public final class DocumentLayout {
                     float[] size = fit(p.width, p.height, width, bodyHeight());
                     Slice s = new Slice(size[1] + 6);
                     s.items.add(new LayoutItem(LayoutItem.PICTURE, 0, 3, size[0], size[1], 0,
-                            null, null, p.id, 0, p, null, 0, null));
+                            null, null, p.id, 0, flowed(p), null, 0, null));
                     made.add(s);
                 }
             }
@@ -732,6 +732,134 @@ public final class DocumentLayout {
             }
         }
         return out;
+    }
+
+    // linked text boxes: picture id -> {the slice of the chain's text the box shows, where
+    // that slice starts in the chain's text}; built once, from the boxes' sizes in the model
+    private Map<String, Object[]> chainSlices;
+
+    /// Where the text a box of a linked chain shows starts in the chain's whole text, which
+    /// the first box of the chain holds: 0 for the first box and for a box of its own. An
+    /// edit at an offset of a later box lands at this plus the offset in the first box.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pictureId`: the box's picture id
+    ///
+    /// #### Returns
+    ///
+    /// the offset in the chain's text, or 0
+    public int chainStart(String pictureId) {
+        Object[] slice = chainSlices().get(pictureId);
+        return slice == null ? 0 : ((Integer) slice[1]).intValue();
+    }
+
+    /// The id of the picture holding the whole text of the chain a box belongs to: the
+    /// chain's first box. The box's own id when it is in no chain.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pictureId`: the box's picture id
+    ///
+    /// #### Returns
+    ///
+    /// the first box's id
+    public String chainHead(String pictureId) {
+        Object[] slice = chainSlices().get(pictureId);
+        return slice == null ? pictureId : (String) slice[2];
+    }
+
+    // a box of a chain as it is placed: showing its share of the chain's text
+    private Picture flowed(Picture p) {
+        if (p == null || p.shape == null || p.shape.chain() == null) {
+            return p;
+        }
+        Object[] slice = chainSlices().get(p.id);
+        if (slice == null || slice[0].equals(p.shape.text)) {
+            return p;
+        }
+        return p.withShape(p.shape.withText((String) slice[0]));
+    }
+
+    private Map<String, Object[]> chainSlices() {
+        if (chainSlices == null) {
+            chainSlices = new HashMap<String, Object[]>();
+            Map<String, List<Picture>> chains = new HashMap<String, List<Picture>>();
+            for (Block b : doc.blocks) {
+                if (b instanceof Picture) {
+                    chainMember((Picture) b, chains);
+                } else if (b instanceof Paragraph) {
+                    RichText t = ((Paragraph) b).text;
+                    for (int r = 0; r < t.runCount(); r++) {
+                        Inline o = t.runObject(r);
+                        if (o instanceof Picture) {
+                            chainMember((Picture) o, chains);
+                        }
+                    }
+                }
+            }
+            for (List<Picture> boxes : chains.values()) {
+                flowChain(boxes);
+            }
+        }
+        return chainSlices;
+    }
+
+    private static void chainMember(Picture p, Map<String, List<Picture>> chains) {
+        if (p.shape == null || p.shape.chain() == null) {
+            return;
+        }
+        List<Picture> boxes = chains.get(p.shape.chain());
+        if (boxes == null) {
+            boxes = new ArrayList<Picture>();
+            chains.put(p.shape.chain(), boxes);
+        }
+        int at = boxes.size();
+        while (at > 0 && boxes.get(at - 1).shape.chainSequence() > p.shape.chainSequence()) {
+            at--;
+        }
+        boxes.add(at, p);
+    }
+
+    // lays the first box's text into the boxes in order, each taking the lines its height
+    // holds at the text's own size, the last taking the rest; measured with the layout's
+    // measurer at the same insets the painter sets the text in
+    private void flowChain(List<Picture> boxes) {
+        if (boxes.size() < 2) {
+            return;
+        }
+        Picture head = boxes.get(0);
+        final String text = head.shape.text;
+        final TextStyle st = TextStyle.DEFAULT.withSize(head.shape.textSize).withBold(head.shape.bold);
+        float lh = measurer.ascent(st) + measurer.descent(st);
+        int pos = 0;
+        for (int i = 0; i < boxes.size(); i++) {
+            Picture box = boxes.get(i);
+            String rest = text.substring(pos);
+            String shown = rest;
+            if (i < boxes.size() - 1 && rest.length() > 0) {
+                List<String> lines = DrawingShape.lines(rest, box.width - 2 * 7.2f, new DrawingShape.Widths() {
+                    @Override
+                    public float width(String t) {
+                        return measurer.width(t, st);
+                    }
+                });
+                int fit = Math.max(1, (int) Math.floor((box.height - 2 * 3.6f) / Math.max(1, lh)));
+                if (fit < lines.size()) {
+                    int[] starts = LayoutPainter.lineStarts(rest, lines);
+                    int end = starts[fit];
+                    shown = rest.substring(0, end);
+                    while (shown.endsWith("\n")) {
+                        shown = shown.substring(0, shown.length() - 1);
+                    }
+                    chainSlices.put(box.id, new Object[] {shown, Integer.valueOf(pos), head.id});
+                    pos += end;
+                    continue;
+                }
+            }
+            chainSlices.put(box.id, new Object[] {shown, Integer.valueOf(pos), head.id});
+            pos = text.length();
+        }
     }
 
     /// Places a floating picture in a slice and, unless it lies behind or over the text, keeps
@@ -746,7 +874,7 @@ public final class DocumentLayout {
                 : Picture.RIGHT.equals(pic.align) ? flow.width - w : 0;
         float y = top + Math.max(0, pic.offsetY);
         slice.items.add(new LayoutItem(LayoutItem.PICTURE, x, y - sliceTop, w, h, 0, null, null,
-                paragraphId, start, pic, null, 0, null));
+                paragraphId, start, flowed(pic), null, 0, null));
         slice.extent = Math.max(slice.extent, y - sliceTop + h);
         float d = pic.distance;
         if (Picture.SQUARE.equals(pic.wrap)) {
@@ -1912,7 +2040,7 @@ public final class DocumentLayout {
                 float top = baseline - q.ascent;
                 if (q.picture != null) {
                     s.items.add(new LayoutItem(LayoutItem.PICTURE, x, top, q.width, q.ascent,
-                            baseline, null, q.style, p.id, q.start, q.picture, null, 0, null));
+                            baseline, null, q.style, p.id, q.start, flowed(q.picture), null, 0, null));
                 } else {
                     s.items.add(new LayoutItem(LayoutItem.COMPONENT, x, top, q.width, q.ascent,
                             baseline, null, q.style, p.id, q.start, null, q.component, 0, null));
