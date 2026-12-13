@@ -95,6 +95,38 @@ final class DocxWriter {
     // the marks of fields whose code runs over two paragraphs that are written; see spanMarks
     private final Set<FieldMark> spanMarks = new HashSet<FieldMark>();
 
+    /// Adds the ids of the paragraphs inside text boxes and shapes, which carry comments too.
+    private static void boxIds(List<Block> blocks, List<String> out) {
+        for (Block b : blocks) {
+            if (b instanceof Paragraph) {
+                RichText t = ((Paragraph) b).text;
+                for (int i = 0; i < t.runCount(); i++) {
+                    Inline o = t.runObject(i);
+                    if (o instanceof Note) {
+                        boxIds(((Note) o).blocks, out);
+                    } else if (o instanceof Picture && ((Picture) o).shape != null
+                            && ((Picture) o).shape.content() != null) {
+                        List<Block> c = ((Picture) o).shape.content();
+                        DocumentModel.collectIds(c, out);
+                        boxIds(c, out);
+                    }
+                }
+            } else if (b instanceof Picture && ((Picture) b).shape != null
+                    && ((Picture) b).shape.content() != null) {
+                List<Block> c = ((Picture) b).shape.content();
+                DocumentModel.collectIds(c, out);
+                boxIds(c, out);
+            } else if (b instanceof Table) {
+                Table t = (Table) b;
+                for (int r = 0; r < t.rows(); r++) {
+                    for (int c = 0; c < t.columns(); c++) {
+                        boxIds(t.cell(r, c), out);
+                    }
+                }
+            }
+        }
+    }
+
     static void write(Document doc, OutputStream out) throws IOException {
         new DocxWriter(doc).write(out);
     }
@@ -104,6 +136,7 @@ final class DocxWriter {
         // a comment whose anchor paragraph is gone would be half a range, which Word rejects
         List<String> paragraphIds = new ArrayList<String>();
         DocumentModel.collectIds(doc.blocks, paragraphIds);
+        boxIds(doc.blocks, paragraphIds);
         Set<String> present = new HashSet<String>(paragraphIds);
         for (Comment c : doc.comments) {
             if (present.contains(c.startId) && present.contains(c.endId)) {
