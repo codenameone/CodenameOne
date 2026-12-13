@@ -94,6 +94,8 @@ final class OdtReader {
     private final Map<String, String[]> listStyleFormats = new HashMap<String, String[]>();
     private final Map<String, Revision> changes = new HashMap<String, Revision>();
     private final Map<String, RichText> deletions = new HashMap<String, RichText>();
+    // ids of deletions with an object whose markup is kept whole and read back as shown text
+    private final java.util.Set<String> flattenedDeletions = new java.util.HashSet<String>();
     // deleted text -> the deletion's paragraphs and lists kept as markup, for a deletion with a list
     private final Map<String, OdfFrames.Kept> deletionMarkup = new HashMap<String, OdfFrames.Kept>();
     /// Whether the paragraph being read is the text of a tracked deletion.
@@ -1252,17 +1254,33 @@ final class OdtReader {
                 // a bookmark inside deleted text has no place in the model's deleted runs (marks
                 // are kept per paragraph): the region goes back as read, the marks inside it
                 boolean marks = body.indexOf("<text:bookmark") >= 0;
-                if ((hasList || objects || marks) && text.length() > 0 || blank) {
+                // a field, mark or note in deleted text is read as itself, carrying the
+                // deletion; only a deletion whose markup the model cannot hold goes back as read
+                if ((hasList || marks) && text.length() > 0 || blank) {
                     if (frames == null) {
                         frames = new OdfFrames(parts);
                     }
                     OdfFrames.Kept k = frames.keep(body.toString());
                     if (k != null) {
                         deletionMarkup.put(objects || blank ? deletedText(text) : text.plainText(), k);
+                        if (objects && !blank) {
+                            flattenedDeletions.add(id);
+                        }
                     }
                 }
             }
         }
+    }
+
+    /// Whether every inline object of deleted text `t` is a field, a field mark or a note.
+    private static boolean fieldsAndNotes(RichText t) {
+        for (int i = 0; i < t.runCount(); i++) {
+            Inline o = t.runObject(i);
+            if (o != null && !(o instanceof Field) && !(o instanceof FieldMark) && !(o instanceof Note)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// Whether deleted text `t` holds an inline object (a field, a placeholder).
@@ -2128,7 +2146,19 @@ final class OdtReader {
             } else if ("change".equals(n)) {
                 Revision r = changes.get(x.attr("change-id"));
                 RichText deleted = deletions.get(x.attr("change-id"));
-                if (r != null && deleted != null && withObject(deleted)) {
+                if (r != null && deleted != null && withObject(deleted)
+                        && !flattenedDeletions.contains(x.attr("change-id"))) {
+                    // a deleted field, field mark or note: every run as itself, each carrying
+                    // the deletion, so the object stays an object a writer can put back
+                    for (int i = 0; i < deleted.runCount(); i++) {
+                        Inline o = deleted.runObject(i);
+                        if (o != null) {
+                            p.text.append(o, deleted.runStyle(i).withRevision(r));
+                        } else {
+                            p.text.append(deleted.runText(i), deleted.runStyle(i).withRevision(r));
+                        }
+                    }
+                } else if (r != null && deleted != null && withObject(deleted)) {
                     // a deleted field or placeholder: its shown text as one deleted run, whose
                     // region the writer puts back as it was read while that text is unchanged
                     p.text.append(deletedText(deleted), deleted.runStyle(0).withRevision(r));

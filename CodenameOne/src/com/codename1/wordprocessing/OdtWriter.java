@@ -1298,6 +1298,12 @@ final class OdtWriter {
                     }
                     b.append('>');
                     lastSpace = true;
+                } else if (object != null && style.revision != null && style.revision.isDeletion()) {
+                    // a deleted field, field mark or note goes inside its deletion region, as
+                    // itself, beside the deleted text around it
+                    StringBuilder inner = new StringBuilder();
+                    inline(inner, object, style.withRevision(null));
+                    deleted(b, style.revision, inner.toString(), true);
                 } else if (object != null) {
                     // an inserted field or picture is wrapped in its change marks, as text is
                     String change = style.revision == null || style.revision.isDeletion() ? null
@@ -1727,6 +1733,42 @@ final class OdtWriter {
         return out;
     }
 
+    // the deletion region written last, which deleted content right after it joins
+    private StringBuilder mergeTarget;
+    private Revision mergeRevision;
+    private int mergeEnd;
+    private int mergeAt;
+    private boolean mergeObject;
+
+    /// Writes deleted markup `inner` (paragraph content) as a deletion of `r` at the end of
+    /// `b`. Content deleted by the same revision right after a deletion joins its region, so a
+    /// deletion of text and a field is one region again, as it was read.
+    private void deleted(StringBuilder b, Revision r, String inner, boolean object) {
+        // deleted text beside deleted text stays a region per run, which keeps each run apart
+        if (mergeTarget == b && mergeRevision == r && mergeEnd == b.length()
+                && (object || mergeObject)) {
+            changes.insert(mergeAt, inner);
+            mergeAt += inner.length();
+            mergeObject = object;
+            return;
+        }
+        String id = "ct" + ++changeCount;
+        changes.append("<text:changed-region text:id=\"").append(id).append("\"><text:deletion>")
+                .append("<office:change-info><dc:creator>");
+        DocxWriter.esc(changes, r.author == null ? "" : r.author);
+        changes.append("</dc:creator><dc:date>");
+        DocxWriter.esc(changes, r.date == null ? "1970-01-01T00:00:00" : r.date);
+        changes.append("</dc:date></office:change-info><text:p>").append(inner);
+        int at = changes.length();
+        changes.append("</text:p></text:deletion></text:changed-region>");
+        b.append("<text:change text:change-id=\"").append(id).append("\"/>");
+        mergeTarget = b;
+        mergeRevision = r;
+        mergeEnd = b.length();
+        mergeAt = at;
+        mergeObject = object;
+    }
+
     private static StringBuilder marker(Map<Integer, StringBuilder> m, int offset) {
         Integer k = Integer.valueOf(Math.max(0, offset));
         StringBuilder b = m.get(k);
@@ -1809,8 +1851,27 @@ final class OdtWriter {
 
     private void span(StringBuilder b, String s, TextStyle style) {
         if (style.revision != null && style.revision.isDeletion()) {
-            b.append("<text:change text:change-id=\"").append(change(style.revision, s, style.link))
-                    .append("\"/>");
+            OdfFrames.Kept whole = doc.odtDeletionMarkup != null
+                    && (style.link == null || style.link.length() == 0)
+                    ? doc.odtDeletionMarkup.get(s) : null;
+            if (whole != null) {
+                b.append("<text:change text:change-id=\"").append(change(style.revision, s, style.link))
+                        .append("\"/>");
+                mergeTarget = null;
+                return;
+            }
+            StringBuilder inner = new StringBuilder();
+            boolean linked = style.link != null && style.link.length() > 0;
+            if (linked) {
+                inner.append("<text:a xlink:type=\"simple\" xlink:href=\"");
+                DocxWriter.esc(inner, style.link);
+                inner.append("\">");
+            }
+            DocxWriter.esc(inner, s);
+            if (linked) {
+                inner.append("</text:a>");
+            }
+            deleted(b, style.revision, inner.toString(), false);
             return;
         }
         String change = style.revision == null ? null : change(style.revision, null);
