@@ -84,6 +84,7 @@ class SlideExportOptionsTest extends UITestBase {
         final List<Long> pts = new ArrayList<Long>();
         final List<int[]> frames = new ArrayList<int[]>();
         final List<Long> audioAt = new ArrayList<Long>();
+        final List<short[]> audio = new ArrayList<short[]>();
         int samples;
         boolean closed;
 
@@ -98,6 +99,7 @@ class SlideExportOptionsTest extends UITestBase {
         public void writeAudio(short[] pcm, int sampleRate, int channels, long t) {
             audioAt.add(Long.valueOf(t));
             samples += pcm.length;
+            audio.add(pcm);
             assertEquals(8000, sampleRate);
         }
 

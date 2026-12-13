@@ -581,14 +581,11 @@ public class SlideShow extends Container {
         index = i;
         step = atStep;
         Slide s = current();
-        if (animate && old != null && s != null && !Transition.NONE.equals(s.transition.type)
-                && s.transition.duration > 0) {
+        if (animate && old != null && s != null && SlideAnimation.hasTransition(s)) {
             from = old;
-            fromStates = SlideAnimation.states(old, SlideAnimation.clickSteps(old),
-                    Long.MAX_VALUE / 4);
+            fromStates = SlideAnimation.leavingStates(old);
             transition = motion(s.transition.duration);
-            magicMove = Transition.MAGIC_MOVE.equals(s.transition.type)
-                    ? MagicMove.plan(old, s) : null;
+            magicMove = SlideAnimation.planFor(old, s);
         } else {
             magicMove = null;
             from = null;
@@ -804,9 +801,10 @@ public class SlideShow extends Container {
         int x = getX() + Math.round(a[0]);
         int y = getY() + Math.round(a[1]);
         if (transition != null && from != null) {
-            float t = transition.getValue() / 1000f;
-            SlideAnimation.paintTransition(g, renderer, presentation, from, fromStates, s,
-                    statesNow(s), x, y, a[4], t, magicMove);
+            // the motion runs 0 to 1000 over the transition's duration
+            long elapsed = Math.round(transition.getValue() / 1000.0 * s.transition.duration);
+            SlideAnimation.paintTransitionAt(g, renderer, presentation, from, fromStates, s,
+                    statesNow(s), x, y, a[4], elapsed, magicMove);
         } else {
             renderer.paint(g, presentation, s, x, y, a[4], statesNow(s));
         }

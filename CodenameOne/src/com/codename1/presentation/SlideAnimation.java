@@ -346,6 +346,33 @@ public final class SlideAnimation {
         }
     }
 
+    /// True when moving into `to` plays a transition: one is set and it takes time.
+    static boolean hasTransition(Slide to) {
+        return !Transition.NONE.equals(to.transition.type) && to.transition.duration > 0;
+    }
+
+    /// How the slide a transition leaves looks: every build of it done.
+    static Map<String, SlideRenderer.ElementState> leavingStates(Slide from) {
+        return states(from, clickSteps(from), Long.MAX_VALUE / 4);
+    }
+
+    /// The Magic Move plan for a transition from `from` to `to`, or null for any other
+    /// transition; made once for the whole transition.
+    static MagicMove planFor(Slide from, Slide to) {
+        return Transition.MAGIC_MOVE.equals(to.transition.type) ? MagicMove.plan(from, to) : null;
+    }
+
+    /// Paints the transition into `to` when `elapsed` milliseconds of it have played. The
+    /// live show passes its motion's time and a movie its frame's, so both paint the same
+    /// frame for the same moment.
+    static void paintTransitionAt(Graphics g, SlideRenderer renderer, Presentation p,
+            Slide from, Map<String, SlideRenderer.ElementState> fromStates, Slide to,
+            Map<String, SlideRenderer.ElementState> toStates, int x, int y, float scale,
+            long elapsed, MagicMove plan) {
+        float progress = Math.max(0, Math.min(1, elapsed / (float) Math.max(1, to.transition.duration)));
+        paintTransition(g, renderer, p, from, fromStates, to, toStates, x, y, scale, progress, plan);
+    }
+
     /// The ids of the elements a slide's builds animate, in order.
     static List<String> builtIds(Slide slide) {
         List<String> l = new ArrayList<String>();
