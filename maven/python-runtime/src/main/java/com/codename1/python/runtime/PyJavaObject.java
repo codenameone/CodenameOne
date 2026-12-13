@@ -63,6 +63,19 @@ public final class PyJavaObject extends PyObject {
         return super.getAttrOrNull(name);
     }
 
+    @Override
+    public void setAttr(String name, Object v) {
+        JavaBridge b = JavaBridge.get();
+        if (b.setField(value, name, v)) {
+            return;
+        }
+        String bare = keywordMember(name);
+        if (bare != null && b.setField(value, bare, v)) {
+            return;
+        }
+        super.setAttr(name, v);
+    }
+
     /// Java members Python cannot spell: `Promise.except` is a keyword in
     /// Python, so PEP 8's trailing underscore reaches it -- `p.except_(f)`.
     /// The Java member named `name` minus the underscore, or null.

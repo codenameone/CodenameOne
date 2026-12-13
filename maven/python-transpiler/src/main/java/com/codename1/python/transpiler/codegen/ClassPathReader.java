@@ -47,6 +47,7 @@ import java.util.zip.ZipFile;
 public final class ClassPathReader implements AutoCloseable {
     public static final int PUBLIC = 0x1;
     public static final int STATIC = 0x8;
+    public static final int FINAL = 0x10;
     public static final int BRIDGE = 0x40;
     public static final int VARARGS = 0x80;
     public static final int INTERFACE = 0x200;

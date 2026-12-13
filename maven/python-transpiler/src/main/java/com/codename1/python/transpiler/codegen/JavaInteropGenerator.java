@@ -1559,6 +1559,33 @@ public final class JavaInteropGenerator {
             fieldCases.add(new String[] {q(e.getKey()), c.toString()});
         }
         dispatch(body, "@Override\n    public Object getField(Object target, String name)", "name", "target, name", fieldCases, "null");
+        // `obj.name = value` on a public field that is not final (a plain
+        // settings holder such as a solver's weights): false when the value
+        // does not fit, so the runtime reports the attribute read-only.
+        List<String[]> setCases = new ArrayList<String[]>();
+        for (Map.Entry<String, Map<String, Member>> e : instanceFields.entrySet()) {
+            StringBuilder c = new StringBuilder();
+            for (Map.Entry<String, Member> ce : e.getValue().entrySet()) {
+                Member f = ce.getValue();
+                if (f.is(ClassPathReader.FINAL)) {
+                    continue;
+                }
+                String t = javaType("L" + ce.getKey() + ";");
+                c.append("if (target instanceof ").append(t).append(" && ").append(check(f.desc, "value"))
+                        .append(") {\n                    ((").append(t).append(") target).").append(e.getKey())
+                        .append(" = ").append(convert(f.desc, "value"))
+                        .append(";\n                    return true;\n                }\n                ");
+            }
+            if (c.length() > 0) {
+                c.append("return false;");
+                setCases.add(new String[] {q(e.getKey()), c.toString()});
+            }
+        }
+        if (!setCases.isEmpty()) {
+            body.append("    @SuppressWarnings({\"rawtypes\", \"unchecked\"})\n");
+            dispatch(body, "@Override\n    public boolean setField(Object target, String name, Object value)", "name",
+                    "target, name, value", setCases, "false");
+        }
         List<String[]> hasMethodCases = new ArrayList<String[]>();
         List<String[]> invokeCases = new ArrayList<String[]>();
         int iid = 0;

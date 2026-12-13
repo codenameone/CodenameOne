@@ -46,6 +46,40 @@ class TypeEngine:
     def result(self, value):
         return value
 
+    def with_variant(self, type_, *dialect_names):
+        """This type, spelled as ``type_`` on the named dialects."""
+        return _Variant(self, type_, dialect_names)
+
+
+class _Variant(TypeEngine):
+    """``TypeEngine.with_variant``: a base type and the types some dialects
+    use instead. Values are bound and read as the base type does."""
+
+    def __init__(self, base, type_, dialect_names):
+        self.base = base.base if isinstance(base, _Variant) else base
+        self.variants = dict(base.variants) if isinstance(base, _Variant) else {}
+        for name in dialect_names:
+            self.variants[name] = _to_type(type_)
+
+    def ddl(self):
+        return self.base.ddl()
+
+    def bind(self, value):
+        return self.base.bind(value)
+
+    def result(self, value):
+        return self.base.result(value)
+
+    @property
+    def length(self):
+        return getattr(self.base, "length", None)
+
+
+def _for_dialect(t, name):
+    if isinstance(t, _Variant):
+        return t.variants.get(name, t.base)
+    return t
+
 
 class NullType(TypeEngine):
     _ddl = "NULL"
@@ -92,6 +126,17 @@ class Float(TypeEngine):
 
     def result(self, value):
         return None if value is None else float(value)
+
+
+class Double(Float):
+    """An 8-byte float: ``FLOAT`` is single precision on MySQL."""
+    _ddl = "DOUBLE"
+
+
+class _LongText(Text):
+    """``sqlalchemy.dialects.mysql.LONGTEXT``: up to 4 GB, where MySQL's
+    ``TEXT`` holds 64 KB."""
+    _ddl = "LONGTEXT"
 
 
 class Numeric(Float):
@@ -2086,7 +2131,7 @@ class _Dialect:
         return self.type_ddl(c.type)
 
     def type_ddl(self, t):
-        return t.ddl()
+        return _for_dialect(t, self.name).ddl()
 
     def limit_clause(self, ctx, limit, offset):
         ctx.params.append(limit if limit is not None else -1)
@@ -2136,11 +2181,11 @@ class PGDialect(_Dialect):
         return self.type_ddl(t)
 
     def type_ddl(self, t):
-        return _server_type(t, (
+        return _server_type(_for_dialect(t, self.name), (
             (Text, "TEXT"), (String, _varchar("postgresql")), (BigInteger, "BIGINT"),
             (SmallInteger, "SMALLINT"), (Integer, "INTEGER"), (Boolean, "BOOLEAN"),
             (DateTime, "TIMESTAMP WITHOUT TIME ZONE"), (Date, "DATE"), (Numeric, "NUMERIC"),
-            (Float, "FLOAT"), (LargeBinary, "BYTEA")))
+            (Double, "DOUBLE PRECISION"), (Float, "FLOAT"), (LargeBinary, "BYTEA")))
 
     def limit_clause(self, ctx, limit, offset):
         sql = ""
@@ -2163,6 +2208,7 @@ class MySQLDialect(_Dialect):
     _quote_char = "`"
 
     def cast_ddl(self, t):
+        t = _for_dialect(t, self.name)
         # MySQL's CAST takes CHAR, SIGNED, DECIMAL, DATE...; not VARCHAR or
         # INTEGER. The names SQLAlchemy's MySQL compiler renders.
         if isinstance(t, (String, Text)):
@@ -2184,11 +2230,11 @@ class MySQLDialect(_Dialect):
         return self.type_ddl(c.type)
 
     def type_ddl(self, t):
-        return _server_type(t, (
-            (Text, "TEXT"), (String, _varchar(self.name)), (BigInteger, "BIGINT"),
+        return _server_type(_for_dialect(t, self.name), (
+            (_LongText, "LONGTEXT"), (Text, "TEXT"), (String, _varchar(self.name)), (BigInteger, "BIGINT"),
             (SmallInteger, "SMALLINT"), (Integer, "INTEGER"), (Boolean, "BOOL"),
-            (DateTime, "DATETIME"), (Date, "DATE"), (Numeric, "NUMERIC"), (Float, "FLOAT"),
-            (LargeBinary, _mysql_blob)))
+            (DateTime, "DATETIME"), (Date, "DATE"), (Numeric, "NUMERIC"), (Double, "DOUBLE"),
+            (Float, "FLOAT"), (LargeBinary, _mysql_blob)))
 
     def limit_clause(self, ctx, limit, offset):
         if offset is None:

@@ -64,6 +64,13 @@ public abstract class JavaBridge {
     /// `obj.name`: a public instance field's value, or null.
     public abstract Object getField(Object target, String name);
 
+    /// `obj.name = value`: true when `obj` has a public, non-final instance
+    /// field `name` the value fits and it was set. A program that assigns
+    /// no Java field gets this answer.
+    public boolean setField(Object target, String name, Object value) {
+        return false;
+    }
+
     /// Whether `obj` has an instance method `name`.
     public abstract boolean hasMethod(Object target, String name);
 
