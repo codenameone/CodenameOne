@@ -7934,6 +7934,17 @@ final class Infer {
                 for (Alias a : f.names) {
                     boolean module = base != null && p.modules.containsKey(base + "." + a.name);
                     storeName(a.asname != null ? a.asname : a.name, module ? Ty.obj("module") : Ty.OBJECT, fn, sc);
+                    Infer from = base == null || module ? null : p.modules.get(base);
+                    Layouts.Cls k = from == null ? null : from.globalClasses.get(a.name);
+                    if (k != null && sc != moduleScope) { //NOPMD CompareObjectsWithEquals - identity is meant
+                        // A function-local import binds the class to a
+                        // local the pass holds as a plain object, so the
+                        // calls through it are not seen to construct it.
+                        // The class is held as a value: without this an
+                        // override only Java calls (Form.deinitialize) of
+                        // a class reached this way was left out.
+                        escapeClass(k);
+                    }
                 }
             }
         } else {
