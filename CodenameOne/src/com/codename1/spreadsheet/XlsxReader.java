@@ -3099,7 +3099,8 @@ final class XlsxReader {
             } else if (corner >= 0 && ("row".equals(tag) || "col".equals(tag))) {
                 int at = corner + ("row".equals(tag) ? 0 : 1);
                 anchor[at] = cellIndex(x.elementText(), "row".equals(tag) ? Node.MAX_ROW : Node.MAX_COL);
-            } else if ("chart".equals(tag)) {
+            } else if ("chart".equals(tag) && chartId == null) {
+                // an mc:Choice's chartex chart comes before its Fallback's c:chart
                 chartId = x.attr("r:id");
                 if (chartId == null) {
                     chartId = x.attr("id");
@@ -3234,7 +3235,7 @@ final class XlsxReader {
                 part.type = SheetChart.COMBO;
             }
         }
-        if (space.hasExtension(XlsxWriter.HISTOGRAM_EXT)) {
+        if (space.hasExtension(XlsxWriter.HISTOGRAM_EXT) || space.isBinned()) {
             part.type = SheetChart.HISTOGRAM;
         }
         String g = space.getGrouping();

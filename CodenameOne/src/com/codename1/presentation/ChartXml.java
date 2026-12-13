@@ -237,6 +237,7 @@ public final class ChartXml {
         boolean values;
         String trendType;
         int trendPeriod;
+        boolean binned;
         final List<String> extensions = new ArrayList<String>();
         final List<String> nameFormulas = new ArrayList<String>();
         final List<String> dataFormulas = new ArrayList<String>();
@@ -278,6 +279,8 @@ public final class ChartXml {
                 if (p >= 2 && p <= 255) {
                     trendPeriod = p;
                 }
+            } else if ("binning".equals(tag)) {
+                binned = true;
             } else if ("f".equals(tag)) {
                 (inName ? nameFormulas : dataFormulas).add(n.text());
             }
@@ -416,6 +419,15 @@ public final class ChartXml {
         /// the formulas, a copy
         public List<String> getDataFormulas() {
             return new ArrayList<String>(dataFormulas);
+        }
+
+        /// Whether a chartex (`cx:chartSpace`) series bins its values: a histogram.
+        ///
+        /// #### Returns
+        ///
+        /// true for a `cx:binning`
+        public boolean isBinned() {
+            return binned;
         }
 
         /// The `ChartElement` kind of the first plot that converts, such as

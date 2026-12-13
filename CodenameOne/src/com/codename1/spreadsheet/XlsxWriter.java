@@ -221,6 +221,20 @@ final class XlsxWriter {
         for (int i = 1; i <= chartCount; i++) {
             x.raw("<Override PartName=\"/xl/charts/chart").raw(i).raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>");
         }
+        // a histogram's chartex part, numbered as its c:chart fallback is
+        int ex = 0;
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            if (drawingOf[i] == 0) {
+                continue;
+            }
+            for (SheetChart sc : book.getSheet(i).getCharts()) {
+                ex++;
+                if (sc.getType() == SheetChart.HISTOGRAM) {
+                    x.raw("<Override PartName=\"/xl/charts/chartEx").raw(ex)
+                            .raw(".xml\" ContentType=\"").raw(CHARTEX_TYPE).raw("\"/>");
+                }
+            }
+        }
         if (book.xlsxTheme != null) {
             x.raw("<Override PartName=\"/xl/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>");
         }
@@ -312,6 +326,10 @@ final class XlsxWriter {
             for (int k = 0; k < charts.size(); k++) {
                 x.raw("<Relationship Id=\"rId").raw(k + 1).raw("\" Type=\"").raw(REL)
                         .raw("/chart\" Target=\"../charts/chart").raw(chart + k + 1).raw(".xml\"/>");
+                if (charts.get(k).getType() == SheetChart.HISTOGRAM) {
+                    x.raw("<Relationship Id=\"rIdEx").raw(k + 1).raw("\" Type=\"").raw(CHARTEX_REL)
+                            .raw("\" Target=\"../charts/chartEx").raw(chart + k + 1).raw(".xml\"/>");
+                }
             }
             List<SheetPicture> pictures = sheet.getPictures();
             for (int k = 0; k < pictures.size(); k++) {
@@ -358,6 +376,11 @@ final class XlsxWriter {
                 x = part(zip, "xl/charts/chart" + chart + ".xml");
                 writeChart(x, sheet, sc);
                 end(zip, x);
+                if (sc.getType() == SheetChart.HISTOGRAM) {
+                    x = part(zip, "xl/charts/chartEx" + chart + ".xml");
+                    writeHistogram(x, sheet, sc);
+                    end(zip, x);
+                }
             }
         }
 
@@ -2209,12 +2232,28 @@ final class XlsxWriter {
                 anchor(x, "from", c.getColumn(), c.getRow());
                 anchor(x, "to", c.getColumn() + c.getColumns(), c.getRow() + c.getRows());
             }
+            boolean histogram = c.getType() == SheetChart.HISTOGRAM;
+            if (histogram) {
+                // Office draws the chartex histogram; anything older takes the c:chart columns
+                x.raw("<mc:AlternateContent xmlns:mc=\"").raw(MC_NS).raw("\"><mc:Choice xmlns:cx1=\"")
+                        .raw(CX1_NS).raw("\" Requires=\"cx1\"><xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr")
+                        .attr("id", k + 2).attr("name", "Chart " + (k + 1))
+                        .raw("/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>")
+                        .raw("<xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm>")
+                        .raw("<a:graphic><a:graphicData uri=\"").raw(CX_NS).raw("\"><cx:chart xmlns:cx=\"").raw(CX_NS)
+                        .raw("\" xmlns:r=\"").raw(REL).raw("\" r:id=\"rIdEx").raw(k + 1)
+                        .raw("\"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice><mc:Fallback>");
+            }
             x.raw("<xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr").attr("id", k + 2)
                     .attr("name", "Chart " + (k + 1)).raw("/><xdr:cNvGraphicFramePr><a:graphicFrameLocks/></xdr:cNvGraphicFramePr></xdr:nvGraphicFramePr>")
                     .raw("<xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm>")
                     .raw("<a:graphic><a:graphicData uri=\"").raw(C_NS).raw("\"><c:chart xmlns:c=\"").raw(C_NS)
                     .raw("\" xmlns:r=\"").raw(REL).raw("\" r:id=\"rId").raw(k + 1).raw("\"/></a:graphicData></a:graphic>")
-                    .raw("</xdr:graphicFrame><xdr:clientData/></xdr:").raw(kind).raw(">");
+                    .raw("</xdr:graphicFrame>");
+            if (histogram) {
+                x.raw("</mc:Fallback></mc:AlternateContent>");
+            }
+            x.raw("<xdr:clientData/></xdr:").raw(kind).raw(">");
         }
         int links = 0;
         for (int k = 0; k < pictures.size(); k++) {
@@ -2307,6 +2346,54 @@ final class XlsxWriter {
     /// The extension a histogram is marked with. Excel's own histograms are a chart part of
     /// another format (chartex); this file writes a column chart of the values without gaps
     /// and marks it, so Excel shows the values and this reader gets the histogram back.
+    static final String CX_NS = "http://schemas.microsoft.com/office/drawing/2014/chartex";
+    private static final String CX1_NS = "http://schemas.microsoft.com/office/drawing/2015/9/8/chartex";
+    private static final String MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    private static final String CHARTEX_REL = "http://schemas.microsoft.com/office/2014/relationships/chartEx";
+    private static final String CHARTEX_TYPE = "application/vnd.ms-office.chartex+xml";
+
+    /// A histogram as Office writes one: a `cx:chartSpace` whose one series lays out as
+    /// columns over `cx:binning`, taking the block's first data column.
+    private static void writeHistogram(XmlOut x, Sheet sheet, SheetChart chart) throws IOException {
+        int r1 = chart.getFirstRow();
+        int r2 = chart.getLastRow();
+        int col = chart.getFirstColumn();
+        int d1 = r2 > r1 && sheet.getCellValue(r1, col) instanceof String ? r1 + 1 : r1;
+        StringBuilder name = new StringBuilder("'");
+        String n = sheet.getName();
+        for (int i = 0; i < n.length(); i++) {
+            char c = n.charAt(i);
+            name.append(c);
+            if (c == '\'') {
+                name.append('\'');
+            }
+        }
+        name.append("'!").append(ref(d1, col)).append(':').append(ref(r2, col));
+        x.raw(HEAD).raw("<cx:chartSpace xmlns:a=\"").raw(A_NS).raw("\" xmlns:r=\"").raw(REL)
+                .raw("\" xmlns:cx=\"").raw(CX_NS).raw("\"><cx:chartData><cx:data id=\"0\"><cx:numDim type=\"val\"><cx:f>")
+                .text(name.toString(), false).raw("</cx:f></cx:numDim></cx:data></cx:chartData><cx:chart>");
+        if (chart.getTitle() != null) {
+            x.raw("<cx:title pos=\"t\" align=\"ctr\" overlay=\"0\"><cx:tx><cx:rich><a:bodyPr/><a:p><a:r><a:t>")
+                    .text(chart.getTitle(), false).raw("</a:t></a:r></a:p></cx:rich></cx:tx></cx:title>");
+        }
+        x.raw("<cx:plotArea><cx:plotAreaRegion><cx:series layoutId=\"clusteredColumn\" uniqueId=\"{00000000-0001-0000-0000-000000000000}\">");
+        if (d1 > r1) {
+            // the header names the series, and keeps its row in the chart's block
+            String head = name.substring(0, name.toString().lastIndexOf('!') + 1) + ref(r1, col);
+            x.raw("<cx:tx><cx:txData><cx:f>").text(head, false).raw("</cx:f><cx:v>")
+                    .text(String.valueOf(sheet.getCellValue(r1, col)), false).raw("</cx:v></cx:txData></cx:tx>");
+        }
+        x.raw("<cx:dataId val=\"0\"/><cx:layoutPr><cx:binning intervalClosed=\"r\"/></cx:layoutPr></cx:series>")
+                .raw("</cx:plotAreaRegion><cx:axis id=\"0\"><cx:catScaling gapWidth=\"0\"/><cx:tickLabels/></cx:axis>")
+                .raw("<cx:axis id=\"1\"><cx:valScaling/><cx:majorGridlines/><cx:tickLabels/></cx:axis></cx:plotArea>");
+        if (chart.isLegend()) {
+            x.raw("<cx:legend pos=\"t\" align=\"ctr\" overlay=\"0\"/>");
+        }
+        x.raw("</cx:chart></cx:chartSpace>");
+    }
+
+    /// The older mark of a histogram, an extension of the c:chart fallback; still written
+    /// and read so a file saved before the chartex part keeps its histogram.
     static final String HISTOGRAM_EXT = "{5F1C2D7A-3B8E-4C61-9A0D-2C4E6A8B0D1F}";
 
     /// A chart part. The first column of the data is the categories (the x values of a

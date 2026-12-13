@@ -109,4 +109,45 @@ class SheetChartKindsTest {
                 && trend.contains("<c:trendlineType val=\"movingAvg\"/><c:period val=\"3\"/>")
                 && trend.indexOf("</c:trendline>") < trend.indexOf("<c:cat>"), trend);
     }
+
+    @Test
+    void histogramIsAnOfficeChartexWithAColumnFallback() throws IOException {
+        List<SheetChart> one = new ArrayList<SheetChart>();
+        one.add(new SheetChart(SheetChart.HISTOGRAM, 0, 1, 5, 1).withTitle("Spread"));
+        byte[] file = write(sample(one));
+        String ex = SpillingFunctionsTest.entry(file, "xl/charts/chartEx1.xml");
+        assertTrue(ex.contains("<cx:chartSpace") && ex.contains("<cx:binning")
+                && ex.contains("<cx:f>'Data'!B2:B6</cx:f>") && ex.contains("<a:t>Spread</a:t>"), ex);
+        String drawing = SpillingFunctionsTest.entry(file, "xl/drawings/drawing1.xml");
+        assertTrue(drawing.indexOf("<mc:Choice") < drawing.indexOf("<cx:chart ")
+                && drawing.indexOf("<cx:chart ") < drawing.indexOf("<mc:Fallback>")
+                && drawing.indexOf("<mc:Fallback>") < drawing.indexOf("<c:chart "), drawing);
+        assertTrue(SpillingFunctionsTest.entry(file, "[Content_Types].xml")
+                .contains("/xl/charts/chartEx1.xml\" ContentType=\"application/vnd.ms-office.chartex+xml\""));
+        assertTrue(SpillingFunctionsTest.entry(file, "xl/drawings/_rels/drawing1.xml.rels")
+                .contains("relationships/chartEx\" Target=\"../charts/chartEx1.xml\""));
+        // read from the chartex part alone: the fallback carries no histogram mark
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new ByteArrayInputStream(file));
+        java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(out);
+        byte[] buf = new byte[8192];
+        for (java.util.zip.ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+                b.write(buf, 0, n);
+            }
+            byte[] data = b.toByteArray();
+            if ("xl/charts/chart1.xml".equals(e.getName())) {
+                String c = new String(data, "UTF-8");
+                int at = c.indexOf("<c:extLst>");
+                data = (c.substring(0, at) + c.substring(c.indexOf("</c:extLst>") + 11)).getBytes("UTF-8");
+            }
+            z.putNextEntry(new java.util.zip.ZipEntry(e.getName()));
+            z.write(data);
+            z.closeEntry();
+        }
+        z.close();
+        Workbook back = Workbook.read(new ByteArrayInputStream(out.toByteArray()), Workbook.Format.XLSX);
+        assertEquals(one, back.getSheet(0).getCharts());
+    }
 }
