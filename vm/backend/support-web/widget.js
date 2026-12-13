@@ -26,6 +26,9 @@ if(cn1Text.lang&&/^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/.test(cn1Text.lang))docume
 var VAPI=cfg.prefix+'/api/conversations';
 var TK='cn1support.token';function tok(){try{return localStorage.getItem(TK);}catch(e){return W&&W.tokMem||null;}}function setTok(v){if(W)W.tokMem=v;try{if(v)localStorage.setItem(TK,v);else localStorage.removeItem(TK);}catch(e){}window.cn1Auth=v||null;}window.cn1Auth=null;
 var qs={};location.search.slice(1).split('&').forEach(function(p){var i=p.indexOf('=');if(i>0){try{qs[decodeURIComponent(p.slice(0,i))]=decodeURIComponent(p.slice(i+1).replace(/\+/g,' '));}catch(e){}}});
+// reset() before the frame was up: the previous user's token and read marks
+// live in this origin's storage, so wipe them before anything reads them
+if(qs.reset==='1'){try{for(var ri=localStorage.length-1;ri>=0;ri--){var rk=localStorage.key(ri);if(rk&&rk.indexOf('cn1support.')===0)localStorage.removeItem(rk);}}catch(e){}}
 if(/^#[0-9a-fA-F]{3,8}$/.test(qs.color||'')){document.documentElement.style.setProperty('--brand',qs.color);document.documentElement.style.setProperty('--brand-l',qs.color+'1a');}
 function setTheme(t){document.documentElement.classList.toggle('dark',t==='dark');}setTheme(qs.theme);
 // draft text reaches agents only when the server shares drafts and the tag did not opt out

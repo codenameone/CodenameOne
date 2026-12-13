@@ -52,6 +52,9 @@ public final class SupportConversation {
     private long updatedAt;
     private String pushTarget;
     private int unreadForAgents;
+    /// Increments since load, merged onto the current row unless an absolute
+    /// value was set.
+    private int unreadDelta;
     private long visitorSeenAt;
     private String lastPreview = "";
 
@@ -180,7 +183,17 @@ public final class SupportConversation {
     /// Sets the agents' unread count.
     public void setUnreadForAgents(int n) {
         unreadForAgents = n;
+        unreadDelta = 0;
         dirty |= D_UNREAD;
+    }
+
+    /// Counts one more visitor message no agent has read. Saved as an
+    /// increment, so two messages handled at once both count.
+    public void addUnreadForAgents() {
+        unreadForAgents++;
+        if ((dirty & D_UNREAD) == 0) {
+            unreadDelta++;
+        }
     }
 
     /// When the visitor last had the conversation open.
@@ -232,6 +245,7 @@ public final class SupportConversation {
     /// Forgets what changed; a store calls it once the row matches this copy.
     void clearDirty() {
         dirty = 0;
+        unreadDelta = 0;
     }
 
     /// Copies the fields this copy changed onto `target`, the current row.
@@ -264,6 +278,8 @@ public final class SupportConversation {
         }
         if ((d & D_UNREAD) != 0) {
             target.unreadForAgents = unreadForAgents;
+        } else if (unreadDelta != 0) {
+            target.unreadForAgents += unreadDelta;
         }
         if ((d & D_SEEN) != 0) {
             target.visitorSeenAt = Math.max(target.visitorSeenAt, visitorSeenAt);

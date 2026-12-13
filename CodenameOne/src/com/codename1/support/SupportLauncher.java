@@ -255,6 +255,9 @@ public final class SupportLauncher {
         if (config.getServer() != null) {
             SupportAccount.forgetConversation(config.getServer());
         }
+        // a new device identity too, so the next person's conversations are
+        // not grouped with this one's in the agents' visitor history
+        SupportAccount.forgetVisitor();
         unread = 0;
         bubble.setBadgeText(null);
     }

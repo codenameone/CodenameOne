@@ -709,21 +709,17 @@ public class SupportInbox extends MessagingAccount {
         });
     }
 
-    /// Replaces the team's saved replies; answers the list the server kept,
-    /// or null when it could not be reached.
-    AsyncResource<List<String>> saveReplies(final List<String> replies) {
+    /// Adds or replaces one of the team's saved replies (`"name text"`), or
+    /// removes one by name, on the server; answers the list the server kept,
+    /// or null when it could not be reached. One reply at a time, so two
+    /// agents saving at once each keep theirs.
+    AsyncResource<List<String>> editReply(final boolean add, final String value) {
         return run(new Task<List<String>>() {
             @Override
             public List<String> run() {
-                StringBuilder b = new StringBuilder("{\"replies\":[");
-                for (int i = 0; i < replies.size(); i++) {
-                    if (i > 0) {
-                        b.append(',');
-                    }
-                    b.append(com.codename1.ai.ToolLoop.quoteJson(replies.get(i)));
-                }
-                b.append("]}");
-                return replies(SupportJson.call("POST", api("replies"), b.toString(), token));
+                String b = "{\"" + (add ? "add" : "remove") + "\":"
+                        + com.codename1.ai.ToolLoop.quoteJson(value) + "}";
+                return replies(SupportJson.call("POST", api("replies"), b, token));
             }
         });
     }

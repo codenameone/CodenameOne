@@ -108,9 +108,10 @@ public class SupportHandler implements HttpServer.Handler {
             new LinkedHashMap<String, Map<String, String>>();
     private boolean shareDrafts;
     /// Single-use event stream tickets.
-    private final Map<String, Ticket> tickets = new HashMap<String, Ticket>();
+    private final Map<String, Ticket> tickets = new LinkedHashMap<String, Ticket>();
     private long ticketMillis = 60000L;
-    /// The most tickets outstanding at once; older ones are dropped first.
+    /// The most tickets outstanding at once; past it new ones are refused
+    /// until old ones expire, so a flood cannot push out real visitors' tickets.
     static final int MAX_TICKETS = 10000;
     /// What agents see as the draft of a visitor whose drafts are not shared.
     static final String DRAFT_HIDDEN = "...";
@@ -445,11 +446,13 @@ public class SupportHandler implements HttpServer.Handler {
         String t = b.toString();
         long now = System.currentTimeMillis();
         synchronized (tickets) {
+            // insertion order is expiry order, so the expired ones lead
             Iterator<Ticket> it = tickets.values().iterator();
-            while (it.hasNext()) {
-                if (it.next().expires < now || tickets.size() >= MAX_TICKETS) {
-                    it.remove();
-                }
+            while (it.hasNext() && it.next().expires < now) {
+                it.remove();
+            }
+            if (tickets.size() >= MAX_TICKETS) {
+                return null;
             }
             tickets.put(t, new Ticket(c.getId(), user, now + ticketMillis));
         }
@@ -687,6 +690,36 @@ public class SupportHandler implements HttpServer.Handler {
             if (deskChange && !agent.isAdmin()) {
                 return request.respondJson(403, error("only an administrator can do that"));
             }
+        if ("replies".equals(a)) {
+            // the team's saved replies, shared across agents and devices
+            if ("POST".equals(method)) {
+                // one reply at a time, so agents saving at once each keep
+                // theirs; replacing the whole list is an administrator's
+                Map b = body(request);
+                Object list = b.get("replies");
+                if (b.get("add") instanceof String) {
+                    service.addSavedReply((String) b.get("add"));
+                } else if (b.get("remove") instanceof String) {
+                    service.removeSavedReply((String) b.get("remove"));
+                } else if (list instanceof List) {
+                    if (!agent.isAdmin()) {
+                        return request.respondJson(403, error("only an administrator can do that"));
+                    }
+                    List<String> replies = new ArrayList<String>();
+                    for (Object x : (List) list) {
+                        if (x instanceof String) {
+                            replies.add((String) x);
+                        }
+                    }
+                    service.setSavedReplies(replies);
+                } else {
+                    return request.respondJson(400, error("add, remove or replies expected"));
+                }
+            }
+            Map<String, Object> out = new java.util.LinkedHashMap<String, Object>();
+            out.put("replies", service.getSavedReplies());
+            return request.respondJson(200, out);
+        }
             return agentApi(request, method, a, agent.getName());
         }
         if ("widget.js".equals(rest) || "widget".equals(rest) || rest.startsWith("widget/")) {
@@ -814,8 +847,17 @@ public class SupportHandler implements HttpServer.Handler {
             return request.respondJson(405, error("method not allowed"));
         }
         if ("ticket".equals(action)) {
+            // only a signed-in visitor's stream needs one; an anonymous
+            // stream opens with the conversation id alone
+            if (user == null) {
+                return request.respondJson(401, error("not signed in"));
+            }
+            String t = issueTicket(c, user);
+            if (t == null) {
+                return request.respondJson(503, error("try again shortly"));
+            }
             Map<String, Object> out = ok();
-            out.put("ticket", issueTicket(c, user));
+            out.put("ticket", t);
             return request.respondJson(200, out);
         }
         if ("files".equals(action)) {
@@ -920,24 +962,6 @@ public class SupportHandler implements HttpServer.Handler {
             Map<String, Object> out = ok();
             out.put("assistant", Boolean.valueOf(service.isAssistantEnabled()));
             out.put("quiet", Boolean.valueOf(service.isQuietMode()));
-            return request.respondJson(200, out);
-        }
-        if ("replies".equals(rest)) {
-            // the team's saved replies, shared across agents and devices
-            if ("POST".equals(method)) {
-                Object list = body(request).get("replies");
-                List<String> replies = new ArrayList<String>();
-                if (list instanceof List) {
-                    for (Object x : (List) list) {
-                        if (x instanceof String) {
-                            replies.add((String) x);
-                        }
-                    }
-                }
-                service.setSavedReplies(replies);
-            }
-            Map<String, Object> out = new java.util.LinkedHashMap<String, Object>();
-            out.put("replies", service.getSavedReplies());
             return request.respondJson(200, out);
         }
         if ("metrics".equals(rest) && "GET".equals(method)) {

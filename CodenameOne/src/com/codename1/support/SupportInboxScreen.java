@@ -1203,7 +1203,7 @@ final class SupportInboxScreen {
             if (sp > 0) {
                 Map<String, String> m = canned();
                 m.put(rest.substring(0, sp), rest.substring(sp + 1).trim());
-                saveCanned(m);
+                saveCanned(m, true, rest.substring(0, sp) + " " + rest.substring(sp + 1).trim());
                 chat.getInput().clear();
                 ToastBar.showInfoMessage(f("saved", "Saved /{0}", rest.substring(0, sp)));
                 return;
@@ -1314,14 +1314,6 @@ final class SupportInboxScreen {
         return out;
     }
 
-    static List<String> toServer(Map<String, String> m) {
-        List<String> out = new ArrayList<String>();
-        for (Map.Entry<String, String> e : m.entrySet()) {
-            out.add(e.getKey() + " " + e.getValue());
-        }
-        return out;
-    }
-
     /// Fetches the team's saved replies into the local copy.
     void refreshCanned() {
         inbox.savedReplies().ready(new SuccessCallback<List<String>>() {
@@ -1334,11 +1326,11 @@ final class SupportInboxScreen {
         });
     }
 
-    /// Saves the team's replies: locally at once, then on the server, whose
-    /// answer becomes the local copy.
-    void saveCanned(Map<String, String> m) {
+    /// Saves one change to the team's replies: locally at once, then on the
+    /// server, whose answer becomes the local copy.
+    void saveCanned(Map<String, String> m, boolean add, String value) {
         cacheCanned(m);
-        inbox.saveReplies(toServer(m)).ready(new SuccessCallback<List<String>>() {
+        inbox.editReply(add, value).ready(new SuccessCallback<List<String>>() {
             @Override
             public void onSucess(List<String> r) {
                 if (r == null) {
@@ -1414,7 +1406,7 @@ final class SupportInboxScreen {
                 public void actionPerformed(ActionEvent evt) {
                     Map<String, String> all = canned();
                     all.remove(e.getKey());
-                    saveCanned(all);
+                    saveCanned(all, false, e.getKey());
                     sh.back();
                 }
             });

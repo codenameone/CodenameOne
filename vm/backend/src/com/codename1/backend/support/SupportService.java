@@ -385,7 +385,7 @@ public final class SupportService {
         if (!assistantAnswers(c)) {
             c.setHumanMode(true);
             c.setStatus(SupportConversation.Status.PENDING);
-            c.setUnreadForAgents(c.getUnreadForAgents() + 1);
+            c.addUnreadForAgents();
             store.save(c);
             notifyAgents(c, m);
             return m;
@@ -457,7 +457,7 @@ public final class SupportService {
         }
         c.setHumanMode(true);
         c.setStatus(SupportConversation.Status.PENDING);
-        c.setUnreadForAgents(c.getUnreadForAgents() + 1);
+        c.addUnreadForAgents();
         fire(SupportListener.Event.HANDED_OFF, c, reason);
         String text;
         if (isAway()) {
@@ -726,7 +726,7 @@ public final class SupportService {
         if (!assistantAnswers(c)) {
             c.setHumanMode(true);
             c.setStatus(SupportConversation.Status.PENDING);
-            c.setUnreadForAgents(c.getUnreadForAgents() + 1);
+            c.addUnreadForAgents();
             store.save(c);
             notifyAgents(c, m);
         }
@@ -1052,9 +1052,43 @@ public final class SupportService {
         return out;
     }
 
+    /// Adds one of the team's saved replies, `"name text"`, replacing the one
+    /// with the same name.
+    public synchronized void addSavedReply(String reply) {
+        String r = reply == null ? "" : clean(reply, 2000).trim();
+        int sp = r.indexOf(' ');
+        if (sp <= 0) {
+            throw new IllegalArgumentException("a saved reply is a name, a space and its text");
+        }
+        List<String> all = getSavedReplies();
+        String name = r.substring(0, sp + 1);
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (all.get(i).startsWith(name)) {
+                all.remove(i);
+            }
+        }
+        all.add(r);
+        setSavedReplies(all);
+    }
+
+    /// Removes the team's saved reply with this name.
+    public synchronized void removeSavedReply(String name) {
+        if (name == null || name.trim().length() == 0) {
+            return;
+        }
+        String prefix = name.trim() + " ";
+        List<String> all = getSavedReplies();
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (all.get(i).startsWith(prefix)) {
+                all.remove(i);
+            }
+        }
+        setSavedReplies(all);
+    }
+
     /// Replaces the team's saved replies; at most 200, each at most 2000
     /// characters, blanks dropped.
-    public void setSavedReplies(List<String> replies) {
+    public synchronized void setSavedReplies(List<String> replies) {
         List<String> clean = new ArrayList<String>();
         if (replies != null) {
             for (String r : replies) {

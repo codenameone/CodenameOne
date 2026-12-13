@@ -546,7 +546,10 @@ priority, snooze it, and resolve or reopen it. The composer sends replies,
 notes that only the team sees, files, quick replies and saved replies (type
 `/`). Saved replies belong to the team: they're stored on the server, so a
 reply one agent saves with `/save` is there for everyone, and the device keeps
-a copy for when the server can't be reached. Agents who aren't administrators
+a copy for when the server can't be reached. Each save or delete changes
+that one reply, so two agents saving at the same time both keep theirs;
+replacing the whole list at once (`POST agent/replies` with `replies`) is for
+administrators only. Agents who aren't administrators
 don't see the quiet-mode and assistant switches or the campaign button. If the
 inbox can't load, it says so with a Retry button; if the server rejects the
 agent token, it asks for a new one. When the visitor left an email

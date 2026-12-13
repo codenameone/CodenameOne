@@ -65,7 +65,8 @@ cardX.onclick=function(){card.style.display='none';b.focus({preventScroll:true})
 // one handler for click, Enter and Space (a native button gives all three),
 // so a proactive message keeps its context however the card is opened
 cardBtn.onclick=function(){if(pro){send({cn1proactive:pro});pro=null;}toggle(true);};
-var f=null,open=false,ready=false,queue=[],unread=0,baseTitle=document.title,flashT=0,flashOn=false,listeners=[],rateL=[],unreadL=[],openL=[],closeL=[],pro=null,locked=false,prevOverflow='',inerted=[],hidden=false;
+function lsGetW(){try{return localStorage.getItem('cn1support.wipe')==='1';}catch(e){return false;}}
+var f=null,open=false,ready=false,queue=[],unread=0,baseTitle=document.title,flashT=0,flashOn=false,listeners=[],rateL=[],unreadL=[],openL=[],closeL=[],pro=null,locked=false,prevOverflow='',inerted=[],hidden=false,wipe=lsGetW();
 function paint(){var dk=theme()==='dark';card.style.background=dk?'#1f2530':'#fff';card.style.color=dk?'#e6e9ef':'#1f2937';badge.style.boxShadow='0 0 0 2px '+(dk?'#1f2530':'#fff');
  if(f){f.dataset.base='position:fixed;border:0;background:'+(dk?'#151a22':'#fff')+';z-index:2147483647;color-scheme:'+(dk?'dark':'light')+';';place();}}
 function mobile(){return window.innerWidth<=480;}
@@ -78,7 +79,7 @@ function place(){if(!f)return;if(mobile()){f.style.cssText=f.dataset.base+'inset
  var lock=open&&mobile();if(lock!==locked){locked=lock;setInert(lock);if(lock){prevOverflow=document.documentElement.style.overflow;document.documentElement.style.overflow='hidden';}else{document.documentElement.style.overflow=prevOverflow;}}}
 function send(m){if(f&&ready){f.contentWindow.postMessage(m,origin);}else{queue.push(m);}}
 function frame(){if(f)return;f=document.createElement('iframe');f.title=label;f.setAttribute('allow','clipboard-write');
- f.src=base+'/widget?v='+encodeURIComponent(vid)+'&color='+encodeURIComponent(color)+'&o='+encodeURIComponent(location.origin)+'&theme='+theme()+(lang?'&lang='+encodeURIComponent(lang):'')+(noDraft?'&draft=0':'')+(id?'&c='+encodeURIComponent(id):'')+'#ctx='+encodeURIComponent(context());
+ f.src=base+'/widget?v='+encodeURIComponent(vid)+'&color='+encodeURIComponent(color)+'&o='+encodeURIComponent(location.origin)+'&theme='+theme()+(lang?'&lang='+encodeURIComponent(lang):'')+(noDraft?'&draft=0':'')+(id?'&c='+encodeURIComponent(id):'')+(wipe?'&reset=1':'')+'#ctx='+encodeURIComponent(context());
  paint();document.body.appendChild(f);}
 function fire(a,v){a.slice().forEach(function(fn){try{fn(v);}catch(x){}});}
 function setUnread(n){var was=unread;unread=n;badge.textContent=n>9?'9+':String(n);badge.style.display=n>0&&!open?'block':'none';
@@ -93,7 +94,7 @@ b.onclick=function(){toggle(!open);};
 window.addEventListener('resize',place);
 if(mq&&themeAttr==='auto'){var onTheme=function(){paint();send({cn1theme:theme()});};if(mq.addEventListener)mq.addEventListener('change',onTheme);else if(mq.addListener)mq.addListener(onTheme);}
 window.addEventListener('message',function(e){if(e.origin!==origin||!f||e.source!==f.contentWindow)return;var d=e.data||{};
- if(d.cn1ready){ready=true;var q=queue;queue=[];f.contentWindow.postMessage({cn1visible:open},origin);q.forEach(function(m){f.contentWindow.postMessage(m,origin);});if(open)f.focus();}
+ if(d.cn1ready){ready=true;wipe=false;lsDel('cn1support.wipe');var q=queue;queue=[];f.contentWindow.postMessage({cn1visible:open},origin);q.forEach(function(m){f.contentWindow.postMessage(m,origin);});if(open)f.focus();}
  if(typeof d.cn1support==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(d.cn1support)){id=d.cn1support;lsSet(key,id);}
  if(typeof d.cn1unread==='number'&&d.cn1unread>=0){setUnread(Math.min(99,d.cn1unread|0));
   if(!open&&!hidden&&d.cn1unread>0&&d.preview&&typeof d.preview.text==='string'){cardName.textContent=cap(d.preview.name||label,60);cardText.textContent=cap(d.preview.text,300);card.style.display='block';}
@@ -117,7 +118,7 @@ api.show=function(){hidden=false;place();};
 // forgets this visitor: the frame clears its own storage (its origin is the
 // support server's), then this page drops its keys and starts a new frame
 api.reset=function(){Object.keys((function(){var o={};try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('cn1support.')===0)o[k]=1;}}catch(e){}return o;})()).forEach(lsDel);
- ssSet(okey,'');id=null;pro=null;newVid();setUnread(0);card.style.display='none';if(f&&ready){f.contentWindow.postMessage({cn1reset:true},origin);}else{rebuild();}};
+ ssSet(okey,'');id=null;pro=null;newVid();setUnread(0);card.style.display='none';if(f&&ready){f.contentWindow.postMessage({cn1reset:true},origin);}else{wipe=true;try{localStorage.setItem('cn1support.wipe','1');}catch(e){}rebuild();}};
 function rebuild(){var reopen=open;if(f){if(locked){locked=false;setInert(false);document.documentElement.style.overflow=prevOverflow;}f.remove();}f=null;ready=false;queue=[];open=false;
  b.replaceChild(svg(CHAT),b.firstChild);b.setAttribute('aria-expanded','false');place();b.style.display=hidden?'none':'flex';if(reopen)toggle(true);}
 // Messages the team offers before the visitor writes, shown once each in

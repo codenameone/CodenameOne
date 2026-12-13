@@ -581,12 +581,16 @@ class SupportHandlerTest {
         assertEquals("403", call("POST", "/support/agent/settings", "{\"quiet\":true}", plain)[0]);
         assertEquals("200", call("GET", "/support/agent/conversations", null, plain)[0]);
         // saved replies are the team's: one agent saves, another reads
+        assertEquals("403", call("POST", "/support/agent/replies", "{\"replies\":[]}", plain)[0]);
         assertEquals("200", call("POST", "/support/agent/replies",
-                "{\"replies\":[\"Thanks!\",\"  \",\"Try restarting.\"]}", plain)[0]);
+                "{\"replies\":[\"thanks Thanks!\",\"  \",\"restart Try restarting.\"]}", TOKEN)[0]);
+        assertEquals("200", call("POST", "/support/agent/replies", "{\"add\":\"hi Hello!\"}", plain)[0]);
+        assertEquals("200", call("POST", "/support/agent/replies", "{\"add\":\"thanks Cheers!\"}", plain)[0]);
+        assertEquals("200", call("POST", "/support/agent/replies", "{\"remove\":\"restart\"}", plain)[0]);
+        assertEquals("400", call("POST", "/support/agent/replies", "{\"add\":\"nospace\"}", plain)[0]);
         List replies = (List) Json.parseObject(call("GET", "/support/agent/replies", null, TOKEN)[1])
                 .get("replies");
-        assertEquals(2, replies.size());
-        assertEquals("Try restarting.", replies.get(1));
+        assertEquals("[hi Hello!, thanks Cheers!]", replies.toString());
         handler.removeAgent(plain);
         assertEquals("401", call("GET", "/support/agent/me", null, plain)[0]);
     }

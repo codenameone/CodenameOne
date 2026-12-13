@@ -1003,6 +1003,12 @@ public class SupportAccount extends MessagingAccount {
                 && Preferences.get(PREF + "conversation." + config.getServer(), null) != null;
     }
 
+    /// Forgets this device's anonymous visitor identity; the next
+    /// conversation starts under a new one.
+    public static void forgetVisitor() {
+        Preferences.delete(PREF + "visitor");
+    }
+
     /// Forgets the stored conversation, so the next connect starts a new one.
     public static void forgetConversation(String server) {
         Preferences.delete(PREF + "conversation." + server);

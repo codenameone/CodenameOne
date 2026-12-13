@@ -135,6 +135,24 @@ class SqlSupportStoreTest {
     }
 
     @Test
+    void unreadCountsFromConcurrentCopiesAdd() throws Exception {
+        SqlSupportStore store = new SqlSupportStore(DataSource.open(":memory:", 1));
+        store.save(new SupportConversation("conv-2", "v", "web", 1L));
+        SupportConversation a = store.get("conv-2");
+        SupportConversation b = store.get("conv-2");
+        a.addUnreadForAgents();
+        b.addUnreadForAgents();
+        store.save(a);
+        store.save(b);
+        assertEquals(2, store.get("conv-2").getUnreadForAgents());
+        SupportConversation read = store.get("conv-2");
+        read.setUnreadForAgents(0);
+        read.addUnreadForAgents();
+        store.save(read);
+        assertEquals(1, store.get("conv-2").getUnreadForAgents());
+    }
+
+    @Test
     void settingsAndOptOutsPersistAndIgnoreCase() throws Exception {
         DataSource db = DataSource.open(":memory:", 1);
         SupportService d = new SupportService(new SqlSupportStore(db));
