@@ -105,6 +105,8 @@ public final class ChartXml {
         boolean stacked;
         boolean percent;
         boolean combo;
+        // a later plot names value axes other than the first plot's: a secondary axis
+        boolean secondary;
         final List<PptxNode> series = new ArrayList<PptxNode>();
         final List<String> seriesKinds = new ArrayList<String>();
         final List<PptxNode> seriesTypes = new ArrayList<PptxNode>();
@@ -172,6 +174,12 @@ public final class ChartXml {
                 String k = c.name.startsWith("line") ? ChartElement.LINE
                         : c.name.startsWith("area") ? ChartElement.AREA
                         : horizontal(c) ? ChartElement.BAR : ChartElement.COLUMN;
+                PptxNode a = c.child("axId");
+                PptxNode a0 = p.type.child("axId");
+                if (a != null && a0 != null && a.attr("val") != null
+                        && !a.attr("val").equals(a0.attr("val"))) {
+                    p.secondary = true;
+                }
                 for (PptxNode s : c.all("ser")) {
                     p.series.add(s);
                     p.seriesKinds.add(k);
@@ -450,6 +458,15 @@ public final class ChartXml {
         /// true for a combo chart
         public boolean isCombo() {
             return plot != null && plot.combo;
+        }
+
+        /// Whether a later plot of a combo chart sits on value axes of its own.
+        ///
+        /// #### Returns
+        ///
+        /// true for a secondary axis
+        public boolean isSecondary() {
+            return plot != null && plot.secondary;
         }
     }
 }

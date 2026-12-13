@@ -65,6 +65,7 @@ public final class ChartSpec {
 
     private String kind;
     private int grouping;
+    private boolean secondaryAxis;
     private int trendline;
     private int trendPeriod = 2;
     private boolean dataLabels;
@@ -101,6 +102,29 @@ public final class ChartSpec {
     /// `STANDARD`, `STACKED` or `PERCENT_STACKED`.
     public int getGrouping() {
         return grouping;
+    }
+
+    /// Whether a combo chart plots its line series against a secondary value axis.
+    ///
+    /// #### Returns
+    ///
+    /// true when the lines have their own axis on the right
+    public boolean isSecondaryAxis() {
+        return secondaryAxis;
+    }
+
+    /// Puts a combo chart's line series on a secondary value axis; ignored by other kinds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for a secondary axis
+    ///
+    /// #### Returns
+    ///
+    /// this spec
+    public ChartSpec setSecondaryAxis(boolean value) {
+        secondaryAxis = value;
+        return this;
     }
 
     /// Sets the grouping; ignored by kinds that cannot stack.
@@ -261,11 +285,16 @@ public final class ChartSpec {
                 categories, seriesNames, values, cols, null,
                 stacked && grouping == PERCENT_STACKED);
         String[] kinds = null;
+        boolean[] second = null;
         if (combo && n > 1) {
             kinds = new String[n];
             kinds[0] = ChartElement.COLUMN;
+            second = secondaryAxis ? new boolean[n] : null;
             for (int i = 1; i < n; i++) {
                 kinds[i] = ChartElement.LINE;
+                if (second != null) {
+                    second[i] = true;
+                }
             }
         }
         ChartTrends.Trend[][] trends = null;
@@ -283,7 +312,7 @@ public final class ChartSpec {
         }
         ChartElement.Style s = new ChartElement.Style(-1, dataLabels, null, null, categoryTitle,
                 valueTitle, null, null, ChartElement.BUBBLE.equals(k) ? bubbleSizes : null, kinds,
-                null, null, null, null, null, false, null, trends, null, null);
+                second, null, null, null, null, false, null, trends, null, null);
         return e.withStyle(s);
     }
 

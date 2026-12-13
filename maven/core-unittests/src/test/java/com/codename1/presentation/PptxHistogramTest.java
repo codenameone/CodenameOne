@@ -76,6 +76,35 @@ class PptxHistogramTest extends UITestBase {
         assertEquals(58, back.values(0)[5], 0.0001);
     }
 
+    @Test
+    void comboWithASecondaryAxisRoundTrips() throws Exception {
+        ChartElement c = new ChartSpec(ChartSpec.COMBO).setData(new String[] {"Q1", "Q2", "Q3"},
+                new String[] {"Sales", "Share"}, new double[][] {{100, 200, 300}, {0.1, 0.2, 0.3}})
+                .setSecondaryAxis(true).toElement("c", 80, 140, 400, 300);
+        List<SlideElement> l = new ArrayList<SlideElement>();
+        l.add(c);
+        List<Slide> slides = new ArrayList<Slide>();
+        slides.add(new Slide("s", null, Fill.NO_FILL, l, null, Transition.DEFAULT, null, false));
+        byte[] b = new Presentation(Presentation.WIDE_WIDTH, Presentation.WIDE_HEIGHT, slides,
+                Theme.DEFAULT, "t", 10, null).toBytes(Presentation.Format.PPTX);
+        String xml = new String(part(b, "ppt/charts/chart1.xml"), "UTF-8");
+        assertTrue(xml.indexOf("</c:barChart><c:lineChart>") > 0, xml);
+        assertTrue(xml.indexOf("<c:axId val=\"3\"/><c:axId val=\"4\"/></c:lineChart>") > 0, xml);
+        assertTrue(xml.indexOf("<c:axPos val=\"r\"/><c:crossAx val=\"3\"/><c:crosses val=\"max\"/>") > 0, xml);
+        ChartElement back = null;
+        for (SlideElement e : Presentation.read(b).slides.get(0).elements) {
+            if (e instanceof ChartElement) {
+                back = (ChartElement) e;
+            }
+        }
+        assertNotNull(back);
+        assertEquals(ChartElement.LINE, back.getStyle().seriesKinds[1]);
+        assertTrue(back.getStyle().secondary[1]);
+        assertTrue(!back.getStyle().secondary[0]);
+        // drawn: the line has a value axis of its own on the right
+        assertNotNull(back.toChart().getSecondaryYAxis());
+    }
+
     private static byte[] part(byte[] zip, String name) throws Exception {
         ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(zip));
         for (ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {

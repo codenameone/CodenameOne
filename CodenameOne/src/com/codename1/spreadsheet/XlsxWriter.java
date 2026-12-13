@@ -2430,15 +2430,18 @@ final class XlsxWriter {
         if (type == SheetChart.COMBO && last > firstSeries) {
             plot(x, chart, SheetChart.COLUMN, name, firstSeries, last - 1, 1, 0, header, categories, textCategories,
                     r1, d1, r2, c1, 1);
+            boolean second = chart.isSecondaryAxis();
             plot(x, chart, SheetChart.LINE, name, last, last, 1, last - firstSeries, header, categories,
-                    textCategories, r1, d1, r2, c1, 3);
+                    textCategories, r1, d1, r2, c1, second ? 3 : 1);
             axis(x, "catAx", 1, 2, "b");
             axis(x, "valAx", 2, 1, "l");
-            x.raw("<c:catAx><c:axId val=\"3\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>")
+            if (second) {
+                x.raw("<c:catAx><c:axId val=\"3\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>")
                     .raw("<c:delete val=\"1\"/><c:axPos val=\"b\"/><c:crossAx val=\"4\"/></c:catAx>")
                     .raw("<c:valAx><c:axId val=\"4\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>")
                     .raw("<c:delete val=\"0\"/><c:axPos val=\"r\"/><c:crossAx val=\"3\"/>")
                     .raw("<c:crosses val=\"max\"/></c:valAx>");
+            }
         } else {
             int kind = type == SheetChart.COMBO || type == SheetChart.HISTOGRAM ? SheetChart.COLUMN : type;
             plot(x, chart, kind, name, firstSeries, last, step, 0, header, categories, textCategories, r1, d1, r2,

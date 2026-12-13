@@ -770,7 +770,8 @@ public final class SheetSync implements PartSync {
     private static int packType(SheetChart c) {
         int period = c.getTrendline() == SheetChart.TREND_NONE ? 0 : c.getTrendPeriod();
         return c.getType() | c.getGrouping() << 4 | c.getTrendline() << 6 | period << 8
-                | (c.isDataLabels() ? 0x10000 : 0) | (c.isLegend() ? 0 : 0x20000);
+                | (c.isDataLabels() ? 0x10000 : 0) | (c.isLegend() ? 0 : 0x20000)
+                | (c.isSecondaryAxis() ? 0x40000 : 0);
     }
 
     private static SheetChart decodeChart(String line, List<String> rs, List<String> cs) {
@@ -809,7 +810,7 @@ public final class SheetSync implements PartSync {
             return new SheetChart(type, fr, fc, lr, lc).withPlace(ar, ac, rows, cols)
                     .withTitle(title.length() == 0 ? null : title).withGrouping(grouping)
                     .withTrendline(trend, Math.max(2, period)).withDataLabels((packed & 0x10000) != 0)
-                    .withLegend((packed & 0x20000) == 0);
+                    .withLegend((packed & 0x20000) == 0).withSecondaryAxis((packed & 0x40000) != 0);
         } catch (NumberFormatException e) {
             return null;
         }

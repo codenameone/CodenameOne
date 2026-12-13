@@ -77,6 +77,7 @@ public final class SheetChart {
     private int trendPeriod = 2;
     private boolean dataLabels;
     private boolean legend = true;
+    private boolean secondaryAxis;
 
     private final int type;
     private final String title;
@@ -314,6 +315,32 @@ public final class SheetChart {
         c.trendPeriod = trendPeriod;
         c.dataLabels = dataLabels;
         c.legend = legend;
+        c.secondaryAxis = secondaryAxis;
+        return c;
+    }
+
+    /// Whether a `COMBO` chart plots its line series against a secondary value axis.
+    ///
+    /// #### Returns
+    ///
+    /// true when the line has its own axis on the right
+    public boolean isSecondaryAxis() {
+        return secondaryAxis;
+    }
+
+    /// A copy whose combo line sits on a secondary value axis, or shares the primary one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shown`: true for a secondary axis
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public SheetChart withSecondaryAxis(boolean shown) {
+        SheetChart c = options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn, row, column,
+                rows, columns));
+        c.secondaryAxis = shown;
         return c;
     }
 
@@ -475,6 +502,7 @@ public final class SheetChart {
                 && lastColumn == c.lastColumn && row == c.row && column == c.column && rows == c.rows
                 && columns == c.columns && grouping == c.grouping && trendline == c.trendline
                 && trendPeriod == c.trendPeriod && dataLabels == c.dataLabels && legend == c.legend
+                && secondaryAxis == c.secondaryAxis
                 && (title == null ? c.title == null : title.equals(c.title));
     }
 
@@ -491,7 +519,7 @@ public final class SheetChart {
         h = h * 31 + columns;
         h = h * 31 + grouping;
         h = h * 31 + trendline * 256 + trendPeriod;
-        h = h * 31 + (dataLabels ? 1 : 0) + (legend ? 2 : 0);
+        h = h * 31 + (dataLabels ? 1 : 0) + (legend ? 2 : 0) + (secondaryAxis ? 4 : 0);
         return h * 31 + (title == null ? 0 : title.hashCode());
     }
 

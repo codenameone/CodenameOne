@@ -2544,6 +2544,7 @@ final class XlsxReader {
         boolean labels;
         // a chart with no c:legend element shows none
         boolean legend;
+        boolean secondaryAxis;
     }
 
     /// The directory of a part, with its slash.
@@ -2854,7 +2855,8 @@ final class XlsxReader {
                 SheetChart c = new SheetChart(part.type, b[0], b[1], b[2], b[3]).withTitle(part.title)
                         .withPlace(a[0], a[1], Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1]))
                         .withGrouping(part.grouping).withTrendline(part.trendline, part.trendPeriod)
-                        .withDataLabels(part.labels).withLegend(part.legend);
+                        .withDataLabels(part.labels).withLegend(part.legend)
+                        .withSecondaryAxis(part.secondaryAxis);
                 String[] k = kinds == null || i >= kinds.size() ? null : kinds.get(i);
                 if (k != null) {
                     c.xlsxAnchorKind = k[0];
@@ -3233,6 +3235,7 @@ final class XlsxReader {
             // a line plot after a column plot is a combo chart; other mixes keep the first
             if (part.type == SheetChart.COLUMN && plots.subList(1, plots.size()).contains("lineChart")) {
                 part.type = SheetChart.COMBO;
+                part.secondaryAxis = space.isSecondary();
             }
         }
         if (space.hasExtension(XlsxWriter.HISTOGRAM_EXT) || space.isBinned()) {

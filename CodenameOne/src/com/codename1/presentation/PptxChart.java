@@ -123,6 +123,8 @@ final class PptxChart {
                 x.raw(ChartElement.PIE.equals(k) ? "</c:pieChart>"
                         : "<c:holeSize val=\"50\"/></c:doughnutChart>");
             }
+        } else if (!d3 && c.getStyle().seriesKinds != null) {
+            combo(x, c);
         } else if (d3 && ChartElement.LINE.equals(k)) {
             x.raw("<c:line3DChart>").raw(grouping(c, "standard")).raw("<c:varyColors val=\"0\"/>");
             series(x, c, true, true, false);
@@ -176,6 +178,15 @@ final class PptxChart {
                 axis(x, "c:catAx", 1, 2, bar ? "l" : "b", false);
             }
             axis(x, "c:valAx", 2, 1, bar ? "b" : "l", true);
+            if (!d3 && anySecondary(c)) {
+                // the secondary pair: a hidden category axis and a value axis on the right,
+                // crossing at the maximum, as Office writes one
+                x.raw("<c:catAx><c:axId val=\"3\"/><c:scaling><c:orientation val=\"minMax\"/>"
+                        + "</c:scaling><c:delete val=\"1\"/><c:axPos val=\"b\"/>"
+                        + "<c:crossAx val=\"4\"/></c:catAx><c:valAx><c:axId val=\"4\"/><c:scaling>"
+                        + "<c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/>"
+                        + "<c:axPos val=\"r\"/><c:crossAx val=\"3\"/><c:crosses val=\"max\"/></c:valAx>");
+            }
             if (d3 && ChartElement.LINE.equals(k)) {
                 // a 3D line chart has a series axis, the depth its ribbons stand along
                 axis(x, "c:serAx", 3, 1, "b", false);
@@ -186,6 +197,64 @@ final class PptxChart {
             x.raw("<c:legend><c:legendPos val=\"r\"/><c:overlay val=\"0\"/></c:legend>");
         }
         x.raw("<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart></c:chartSpace>");
+    }
+
+    private static boolean anySecondary(ChartElement c) {
+        boolean[] s = c.getStyle().secondary;
+        for (int i = 0; s != null && i < s.length && i < c.seriesCount(); i++) {
+            if (s[i]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// A combo chart: one plot per series kind and axis pair, in the order the kinds first
+    /// appear, each holding its own series (with their original indexes).
+    private static void combo(XmlOut x, ChartElement c) throws IOException {
+        ChartElement.Style st = c.getStyle();
+        int n = c.seriesCount();
+        boolean[] done = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            if (done[i]) {
+                continue;
+            }
+            String k = kindAt(c, i);
+            boolean sec = secondary(st, i);
+            boolean[] which = new boolean[n];
+            for (int j = i; j < n; j++) {
+                if (!done[j] && k.equals(kindAt(c, j)) && sec == secondary(st, j)) {
+                    which[j] = true;
+                    done[j] = true;
+                }
+            }
+            String ids = sec ? "<c:axId val=\"3\"/><c:axId val=\"4\"/>" : axisIds();
+            if (ChartElement.LINE.equals(k)) {
+                x.raw("<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>");
+                series(x, c, true, true, false, which);
+                x.raw("<c:marker val=\"1\"/>").raw(ids).raw("</c:lineChart>");
+            } else if (ChartElement.AREA.equals(k)) {
+                x.raw("<c:areaChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>");
+                series(x, c, false, false, false, which);
+                x.raw(ids).raw("</c:areaChart>");
+            } else {
+                x.raw("<c:barChart><c:barDir").attr("val", ChartElement.BAR.equals(k) ? "bar" : "col")
+                        .raw("/><c:grouping val=\"clustered\"/><c:varyColors val=\"0\"/>");
+                series(x, c, false, false, false, which);
+                x.raw("<c:gapWidth val=\"150\"/>").raw(ids).raw("</c:barChart>");
+            }
+        }
+    }
+
+    private static String kindAt(ChartElement c, int i) {
+        String[] k = c.getStyle().seriesKinds;
+        String s = k != null && i < k.length && k[i] != null ? k[i] : c.kind;
+        return ChartElement.LINE.equals(s) || ChartElement.AREA.equals(s) || ChartElement.BAR.equals(s)
+                ? s : ChartElement.COLUMN;
+    }
+
+    private static boolean secondary(ChartElement.Style st, int i) {
+        return st.secondary != null && i < st.secondary.length && st.secondary[i];
     }
 
     private static String grouping(ChartElement c, String plain) {
@@ -210,9 +279,17 @@ final class PptxChart {
 
     private static void series(XmlOut x, ChartElement c, boolean lineColor, boolean smooth,
             boolean scatter) throws IOException {
-        boolean bar = ChartElement.COLUMN.equals(c.kind) || ChartElement.BAR.equals(c.kind)
-                || c.kind == null;
+        series(x, c, lineColor, smooth, scatter, null);
+    }
+
+    private static void series(XmlOut x, ChartElement c, boolean lineColor, boolean smooth,
+            boolean scatter, boolean[] which) throws IOException {
+        boolean bar = which == null ? ChartElement.COLUMN.equals(c.kind) || ChartElement.BAR.equals(c.kind)
+                || c.kind == null : !lineColor && !smooth;
         for (int i = 0; i < c.seriesCount(); i++) {
+            if (which != null && !which[i]) {
+                continue;
+            }
             x.raw("<c:ser><c:idx").attr("val", i).raw("/><c:order").attr("val", i)
                     .raw("/><c:tx><c:v>").text(name(c.seriesName(i), i), false)
                     .raw("</c:v></c:tx>");

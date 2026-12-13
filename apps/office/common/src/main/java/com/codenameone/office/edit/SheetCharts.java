@@ -457,7 +457,8 @@ public final class SheetCharts {
                 .setGrouping(chart.getGrouping())
                 .setTrendline(chart.getTrendline(), chart.getTrendPeriod())
                 .setDataLabels(chart.isDataLabels())
-                .setLegend(chart.isLegend());
+                .setLegend(chart.isLegend())
+                .setSecondaryAxis(chart.isSecondaryAxis());
     }
 
     // the shared kind of each SheetChart type, indexed by the type

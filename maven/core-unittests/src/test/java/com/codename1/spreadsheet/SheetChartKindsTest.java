@@ -60,7 +60,8 @@ class SheetChartKindsTest {
         list.add(new SheetChart(SheetChart.BAR, 0, 0, 5, 2).withGrouping(SheetChart.PERCENT_STACKED));
         list.add(new SheetChart(SheetChart.AREA, 0, 0, 5, 2).withGrouping(SheetChart.PERCENT_STACKED));
         list.add(new SheetChart(SheetChart.LINE, 0, 0, 5, 2).withGrouping(SheetChart.STACKED));
-        list.add(new SheetChart(SheetChart.COMBO, 0, 0, 5, 3).withTitle("Sales and share"));
+        list.add(new SheetChart(SheetChart.COMBO, 0, 0, 5, 3).withTitle("Sales and share")
+                .withSecondaryAxis(true));
         list.add(new SheetChart(SheetChart.BUBBLE, 1, 1, 5, 3));
         list.add(new SheetChart(SheetChart.RADAR, 0, 0, 5, 2));
         list.add(new SheetChart(SheetChart.HISTOGRAM, 1, 1, 5, 1));
@@ -70,6 +71,7 @@ class SheetChartKindsTest {
                 .withDataLabels(true));
         list.add(new SheetChart(SheetChart.PIE, 0, 0, 5, 1).withDataLabels(true));
         list.add(new SheetChart(SheetChart.BAR, 0, 0, 5, 1).withLegend(false));
+        list.add(new SheetChart(SheetChart.COMBO, 0, 0, 5, 3));
         return list;
     }
 
@@ -101,6 +103,9 @@ class SheetChartKindsTest {
         String combo = SpillingFunctionsTest.entry(file, "xl/charts/chart6.xml");
         assertTrue(combo.contains("</c:barChart><c:lineChart>"), combo);
         assertTrue(combo.contains("<c:axPos val=\"r\"/><c:crossAx val=\"3\"/><c:crosses val=\"max\"/>"), combo);
+        // a combo without a secondary axis: the line shares the primary pair
+        String shared = SpillingFunctionsTest.entry(file, "xl/charts/chart15.xml");
+        assertTrue(shared.contains("</c:barChart><c:lineChart>") && !shared.contains("<c:axId val=\"3\"/>"), shared);
         String bubble = SpillingFunctionsTest.entry(file, "xl/charts/chart7.xml");
         assertTrue(bubble.contains("<c:bubbleSize><c:numRef><c:f>'Data'!$D$2:$D$6</c:f>"), bubble);
         assertTrue(SpillingFunctionsTest.entry(file, "xl/charts/chart8.xml").contains("<c:radarChart>"));
