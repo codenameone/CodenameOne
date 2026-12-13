@@ -502,8 +502,7 @@ public class SlideRenderer {
         boolean inWord = false;
         boolean byPara = Build.BY_PARAGRAPH.equals(delivery);
         boolean byWord = Build.BY_WORD.equals(delivery);
-        for (int i = 0; i < items.size(); i++) {
-            LayoutItem it = items.get(i);
+        for (LayoutItem it : items) {
             if (it.kind != LayoutItem.TEXT || it.text == null) {
                 continue;
             }
@@ -534,8 +533,7 @@ public class SlideRenderer {
         int cut = shown == 0 ? 0 : ends[shown - 1];
         List<LayoutItem> out = new ArrayList<LayoutItem>();
         int at = 0;
-        for (int i = 0; i < items.size(); i++) {
-            LayoutItem it = items.get(i);
+        for (LayoutItem it : items) {
             if (it.kind != LayoutItem.TEXT || it.text == null) {
                 continue;
             }
