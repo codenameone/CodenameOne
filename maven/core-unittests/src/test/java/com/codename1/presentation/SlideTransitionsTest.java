@@ -112,13 +112,18 @@ class SlideTransitionsTest extends UITestBase {
 
     @Test
     void keynoteEffectNamesMap() {
-        assertEquals(Transition.CUBE, KeynoteReader.transitionType("apple:cube"));
-        assertEquals(Transition.PAGE_FLIP, KeynoteReader.transitionType("apple:page-flip"));
-        assertEquals(Transition.COVER, KeynoteReader.transitionType("apple:move-in"));
+        // spelled as Keynote's binaries spell them; the hyphenated guesses read nothing
+        assertEquals(Transition.CUBE, KeynoteReader.transitionType("apple:ca-cube"));
+        assertEquals(Transition.PAGE_FLIP, KeynoteReader.transitionType("apple:pageflip"));
+        assertEquals(Transition.COVER, KeynoteReader.transitionType("apple:move in"));
         assertEquals(Transition.UNCOVER, KeynoteReader.transitionType("apple:reveal"));
-        assertEquals(Transition.OBJECT_ZOOM, KeynoteReader.transitionType("apple:ca-object-zoom"));
+        assertEquals(Transition.MOSAIC,
+                KeynoteReader.transitionType("com.apple.iWork.Keynote.BLTMosaicFlip"));
         assertEquals(Transition.FADE, KeynoteReader.transitionType("apple:dissolve"));
+        assertEquals(Transition.MAGIC_MOVE,
+                KeynoteReader.transitionType("apple:magic-move-implied-motion-path"));
         assertEquals(Transition.WIPE, KeynoteReader.transitionType("apple:wipe"));
+        assertEquals(null, KeynoteReader.transitionType("apple:move-in"));
         assertEquals(null, KeynoteReader.transitionType("apple:no-such-effect"));
     }
 

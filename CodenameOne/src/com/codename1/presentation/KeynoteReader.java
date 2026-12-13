@@ -800,7 +800,42 @@ final class KeynoteReader {
                 !automatic, automatic ? (int) Math.min(Integer.MAX_VALUE, seconds(delay)) : -1);
     }
 
-    /// The model's transition for a Keynote effect name, or null for one it has no name for.
+    // Keynote's transition identifiers, as its binaries spell them, with the model
+    // transition each is read as. None, dissolve and the magic moves are the ones real decks
+    // were seen to use; the rest are spelled as the binaries spell them, but which name is a
+    // transition rather than a build is read from the name alone.
+    private static final String[] TRANSITIONS = {
+        "apple:dissolve", Transition.FADE,
+        "com.apple.iWork.Keynote.BLTFadeThruColor", Transition.FADE,
+        "apple:move in", Transition.COVER,
+        "apple:reveal", Transition.UNCOVER,
+        "apple:push", Transition.PUSH,
+        "apple:ca-push", Transition.PUSH,
+        "apple:wipe", Transition.WIPE,
+        "apple:wipe-iris", Transition.IRIS,
+        "apple:zoom", Transition.ZOOM,
+        "apple:ca-zoom", Transition.ZOOM,
+        "apple:ca-cube", Transition.CUBE,
+        "apple:FlipThrough", Transition.FLIP,
+        "apple:pageflip", Transition.PAGE_FLIP,
+        "apple:doorway", Transition.DOORWAY,
+        "com.apple.iWork.Keynote.KLNSwap", Transition.SWAP,
+        "com.apple.iWork.Keynote.Gizmo.Swap", Transition.SWAP,
+        "apple:ca-swing", Transition.SWING,
+        "com.apple.iWork.Keynote.BUKTwist", Transition.TWIST,
+        "apple:scale", Transition.SCALE,
+        "apple:ClotheslinePush", Transition.CLOTHESLINE,
+        "com.apple.iWork.Keynote.KLNConfetti", Transition.CONFETTI,
+        "apple:apple-grid", Transition.GRID,
+        "com.apple.iWork.Keynote.Gizmo.Grid", Transition.GRID,
+        "com.apple.iWork.Keynote.KLNShimmer", Transition.SHIMMER,
+        "com.apple.iWork.Keynote.KLNSparkle", Transition.SPARKLE,
+        "com.apple.iWork.Keynote.BLTMosaicFlip", Transition.MOSAIC,
+        "com.apple.iWork.Keynote.Gizmo.Push", Transition.OBJECT_PUSH,
+    };
+
+    /// The model's transition for a Keynote effect identifier, or null for one it has no
+    /// name for.
     static String transitionType(String effect) {
         if ("none".equals(effect) || effect.length() == 0) {
             return Transition.NONE;
@@ -808,32 +843,9 @@ final class KeynoteReader {
         if (effect.startsWith("apple:magic-move")) {
             return Transition.MAGIC_MOVE;
         }
-        if ("apple:dissolve".equals(effect)) {
-            return Transition.FADE;
-        }
-        String n = effect.startsWith("apple:ca-") ? effect.substring(9)
-                : effect.startsWith("apple:") ? effect.substring(6) : effect;
-        // dissolve, wipe and magic move are the names seen in real decks; the rest follow
-        // Keynote's menu names, and any other is read as a dissolve, with a warning
-        if ("move-in".equals(n) || "movein".equals(n)) {
-            return Transition.COVER;
-        }
-        if ("reveal".equals(n)) {
-            return Transition.UNCOVER;
-        }
-        if ("page-flip".equals(n) || "pageflip".equals(n) || "page-curl".equals(n)) {
-            return Transition.PAGE_FLIP;
-        }
-        if ("dissolve".equals(n) || "fade-through-color".equals(n)) {
-            return Transition.FADE;
-        }
-        if ("pixel-dissolve".equals(n)) {
-            return Transition.DISSOLVE;
-        }
-        String[] types = Transition.types();
-        for (int i = 1; i < types.length; i++) {
-            if (types[i].equals(n) && !Transition.DISSOLVE.equals(n)) {
-                return types[i];
+        for (int i = 0; i < TRANSITIONS.length; i += 2) {
+            if (TRANSITIONS[i].equals(effect)) {
+                return TRANSITIONS[i + 1];
             }
         }
         return null;
@@ -842,7 +854,8 @@ final class KeynoteReader {
     /// Keynote's direction as the side the new slide comes from; anything else is the
     /// default. The values are Keynote's own `KNDirection`, which its descriptors leave as a
     /// bare number: 11 left to right, 12 right to left, 13 top to bottom and 14 bottom to top
-    /// is inferred, not documented. Every wipe in the decks seen says 14.
+    /// is inferred, not documented: no descriptor names the values, and builds in real
+    /// decks carry 12 and 14.
     static String transitionDirection(long d) {
         if (d == 11) {
             return Transition.FROM_LEFT;
@@ -861,35 +874,51 @@ final class KeynoteReader {
 
     /// The builds of a `KN.SlideArchive`, in the order the show plays them.
     ///
-    /// Every field number here is a guess, from no deck seen with builds and not yet checked
-    /// against the descriptors Keynote carries: field 2 of the slide references its builds
-    /// and field 3 lists its build chunks inline; a build references its drawable in field 2
-    /// and nests the `KN.AnimationAttributesArchive` shape a transition carries (effect name
-    /// in 2, seconds in 3, direction in 4, as `leaving` reads them); a chunk's field 1 references its build, 3 is
-    /// its delay and 4 its length in seconds, and a non zero 5 starts it automatically,
-    /// read as after the previous build (Keynote's "with" start is not told apart); the
-    /// build's kind is the string in its field 1 ("In", "Out", "Action"); a build of a
-    /// bulleted text box delivered by bullet, word or letter names that in a string the
-    /// reader matches by word; the typewriter effect is named `typewriter`. Action builds
-    /// are left out with a warning. Without chunks every build is on a click, in field 2's
-    /// order.
+    /// The field numbers are those of the protobuf descriptors Keynote carries
+    /// (`KNArchives.proto`), checked against real decks:
+    ///
+    /// - The slide references its builds (`KN.BuildArchive`, type 8) in field 2 and its build
+    ///   chunks in field 43 (`KN.BuildChunkArchive`, type 153, one object each). Field 3 holds
+    ///   the same chunks inline in older files and is read when 43 is absent.
+    /// - A chunk references its build in field 1; 3 is its delay and 4 its length, in
+    ///   seconds; 5 is `automatic` and 6 `referent`. A chunk that is not automatic starts on a
+    ///   click. An automatic one starts after the previous build when it is a referent and
+    ///   with it when it is not: that reading is inferred from the real chunks seen, where an
+    ///   exit on a click is followed by the exits that leave with it, each automatic and no
+    ///   referent; the descriptors name the fields but not their meaning.
+    /// - A build with several chunks (a bulleted text box built by bullet) is one build here,
+    ///   taking its first chunk's start.
+    ///
+    /// Without chunks every build is on a click, in field 2's order.
     private List<Build> builds(Protobuf slide) throws IOException {
         List<Build> out = new ArrayList<Build>();
         if (slide == null) {
             return out;
         }
         SlideParts p = slideParts(slide);
-        if (p.chunks.isEmpty()) {
+        List<Protobuf> chunks = new ArrayList<Protobuf>();
+        for (Long r : p.chunkRefs) {
+            Protobuf c = msg(payloads.get(r));
+            if (c != null) {
+                chunks.add(c);
+            }
+        }
+        if (chunks.isEmpty()) {
+            chunks = p.chunks;
+        }
+        if (chunks.isEmpty()) {
             for (Long b : p.builds) {
                 addBuild(out, b.longValue(), Build.ON_CLICK, 0, -1);
             }
             return out;
         }
-        for (Protobuf c : p.chunks) {
+        List<Long> seen = new ArrayList<Long>();
+        for (Protobuf c : chunks) {
             long build = -1;
             double delay = 0;
             double seconds = -1;
             boolean automatic = false;
+            boolean referent = false;
             while (c.next()) {
                 int f = c.field();
                 if (f == 1 && c.wireType() == Protobuf.BYTES) {
@@ -900,16 +929,32 @@ final class KeynoteReader {
                     seconds = c.float64();
                 } else if (f == 5 && c.wireType() == Protobuf.VARINT) {
                     automatic = c.varint() != 0;
+                } else if (f == 6 && c.wireType() == Protobuf.VARINT) {
+                    referent = c.varint() != 0;
                 }
             }
-            addBuild(out, build, automatic ? Build.AFTER_PREVIOUS : Build.ON_CLICK,
-                    (int) Math.min(60000, seconds(delay)),
+            Long key = Long.valueOf(build);
+            if (build < 0 || seen.contains(key)) {
+                continue;
+            }
+            seen.add(key);
+            String trigger = !automatic ? Build.ON_CLICK
+                    : referent ? Build.AFTER_PREVIOUS : Build.WITH_PREVIOUS;
+            addBuild(out, build, trigger, (int) Math.min(60000, seconds(delay)),
                     seconds < 0 ? -1 : (int) Math.min(60000, seconds(seconds)));
         }
         return out;
     }
 
-    // one build archive: its drawable, kind, effect, length and text delivery
+    /// One `KN.BuildArchive`: field 1 references the drawable, 2 is the delivery as Keynote's
+    /// menu names it ("All at Once", "By Series", "By Bullet"...), 3 the length in seconds and
+    /// 4 the `KN.BuildAttributesArchive`. Its field 18 is the animation
+    /// (`KN.AnimationAttributesArchive`): the kind in 1 ("In", "Out", "Action"), the effect
+    /// in 2, seconds in 3, direction in 4. Field 20 of the attributes delivers text by
+    /// object (1), word (2), character (3) or line (4); an action rotates by field 9 (field
+    /// 10 is 31 clockwise, 32 counterclockwise), scales by 11 and fades to 12, and follows
+    /// a path in 22. Rotation, scale and opacity actions are read; a motion path is left
+    /// out with a warning.
     private void addBuild(List<Build> out, long id, String trigger, int delay, int duration)
             throws IOException {
         Protobuf b = id < 0 ? null : msg(payloads.get(Long.valueOf(id)));
@@ -917,103 +962,106 @@ final class KeynoteReader {
             return;
         }
         String element = null;
-        String kind = Build.ENTRANCE;
-        String[] anim = new String[1];
-        double[] num = {-1, 0};
-        String delivery = Build.ALL_AT_ONCE;
+        String series = null;
+        double buildSeconds = -1;
+        Protobuf attrs = null;
         while (b.next()) {
             int f = b.field();
-            if (b.wireType() != Protobuf.BYTES) {
-                continue;
-            }
-            if (f == 2 && element == null) {
+            int w = b.wireType();
+            if (f == 1 && w == Protobuf.BYTES) {
                 long r = ref(b);
                 element = r < 0 ? null : drawn.get(Long.valueOf(r));
-            } else if (f == 1) {
-                String k = b.string();
-                if (has(k, "out")) {
-                    kind = Build.EXIT;
-                } else if (has(k, "action") || has(k, "emphasis")) {
-                    kind = Build.EMPHASIS;
-                }
-            } else {
-                delivery = scan(b.message(), anim, num, delivery, 0);
+            } else if (f == 2 && w == Protobuf.BYTES) {
+                series = b.string();
+            } else if (f == 3 && w == Protobuf.FIXED64) {
+                buildSeconds = b.float64();
+            } else if (f == 4 && w == Protobuf.BYTES) {
+                attrs = b.message();
             }
         }
         if (element == null) {
             warn("A Keynote build of an object that is not on its slide was left out");
             return;
         }
+        String type = null;
+        String effectName = null;
+        double animSeconds = -1;
+        long direction = 0;
+        long unit = 0;
+        double angle = Double.NaN;
+        long rotation = 0;
+        double scale = Double.NaN;
+        double alpha = Double.NaN;
+        boolean path = false;
+        while (attrs != null && attrs.next()) {
+            int f = attrs.field();
+            int w = attrs.wireType();
+            if (f == 18 && w == Protobuf.BYTES) {
+                Protobuf a = attrs.message();
+                while (a.next()) {
+                    int g = a.field();
+                    if (g == 1 && a.wireType() == Protobuf.BYTES) {
+                        type = a.string();
+                    } else if (g == 2 && a.wireType() == Protobuf.BYTES) {
+                        effectName = a.string();
+                    } else if (g == 3 && a.wireType() == Protobuf.FIXED64) {
+                        animSeconds = a.float64();
+                    } else if (g == 4 && a.wireType() == Protobuf.VARINT) {
+                        direction = a.varint();
+                    }
+                }
+            } else if (f == 20 && w == Protobuf.VARINT) {
+                unit = attrs.varint();
+            } else if (f == 9 && w == Protobuf.FIXED64) {
+                angle = attrs.float64();
+            } else if (f == 10 && w == Protobuf.VARINT) {
+                rotation = attrs.varint();
+            } else if (f == 11 && w == Protobuf.FIXED64) {
+                scale = attrs.float64();
+            } else if (f == 12 && w == Protobuf.FIXED64) {
+                alpha = attrs.float64();
+            } else if (f == 22 || f == 15) {
+                path = true;
+            }
+        }
+        String kind = "Out".equals(type) ? Build.EXIT
+                : "Action".equals(type) ? Build.EMPHASIS : Build.ENTRANCE;
+        int ms = duration >= 0 ? duration
+                : buildSeconds >= 0 ? (int) Math.min(60000, seconds(buildSeconds))
+                : animSeconds >= 0 ? (int) Math.min(60000, seconds(animSeconds)) : 500;
+        String dir = transitionDirection(direction);
         if (Build.EMPHASIS.equals(kind)) {
-            warn("A Keynote action build was left out");
+            if (!Double.isNaN(angle)) {
+                float deg = (float) (rotation == 32 ? -angle : angle);
+                out.add(new Build(element, kind, Build.ROTATE, trigger, ms, delay, dir, deg, 0,
+                        0));
+            } else if (!Double.isNaN(scale)) {
+                out.add(new Build(element, kind, Build.SCALE, trigger, ms, delay, dir,
+                        (float) scale, 0, 0));
+            } else if (!Double.isNaN(alpha)) {
+                out.add(new Build(element, kind, Build.OPACITY, trigger, ms, delay, dir,
+                        (float) alpha, 0, 0));
+            } else {
+                warn(path ? "A Keynote motion path build was left out"
+                        : "A Keynote action build was left out");
+            }
             return;
         }
-        String effect = buildEffect(anim[0]);
-        if (anim[0] != null && has(anim[0], "typewriter")) {
+        String delivery = unit == 2 ? Build.BY_WORD : unit == 3 ? Build.BY_LETTER
+                : unit == 4 ? Build.BY_PARAGRAPH : textDelivery(series);
+        if (effectName != null && has(effectName, "typewriter")) {
             delivery = Build.TYPEWRITER;
         }
-        int ms = duration >= 0 ? duration
-                : num[0] >= 0 ? (int) Math.min(60000, seconds(num[0])) : 500;
-        out.add(new Build(element, kind, effect, trigger, ms, delay,
-                transitionDirection((long) num[1]), 0, 0, 0, delivery));
+        out.add(new Build(element, kind, buildEffect(effectName), trigger, ms, delay, dir, 0,
+                0, 0, delivery));
     }
 
-    // looks through a build's nested messages for the animation attributes (an effect name
-    // in field 2) and for a string naming the text delivery
-    private static String scan(Protobuf m, String[] anim, double[] num, String delivery,
-            int depth) throws IOException {
-        String d = delivery;
-        if (depth > 6) {
-            return d;
-        }
-        boolean isAnim = false;
-        while (m.next()) {
-            int f = m.field();
-            int w = m.wireType();
-            if (w == Protobuf.BYTES) {
-                int[] range = m.bytesRange();
-                String str = printable(m.data(), range[0], range[1]) ? m.string() : null;
-                if (f == 2 && str != null && anim[0] == null
-                        && (str.startsWith("apple:") || "none".equals(str))) {
-                    anim[0] = str;
-                    isAnim = true;
-                } else if (str != null && !Build.ALL_AT_ONCE.equals(textDelivery(str))) {
-                    d = textDelivery(str);
-                } else if (str == null) {
-                    d = scan(m.message(), anim, num, d, depth + 1);
-                }
-            } else if (isAnim && f == 3 && w == Protobuf.FIXED64) {
-                num[0] = m.float64();
-            } else if (isAnim && f == 4 && w == Protobuf.VARINT) {
-                num[1] = m.varint();
-            }
-        }
-        return d;
-    }
-
-    private static boolean printable(byte[] b, int off, int len) {
-        if (b == null || len <= 0 || len > 200 || off < 0 || off + len > b.length) {
-            return false;
-        }
-        for (int i = off; i < off + len; i++) {
-            int c = b[i] & 0xff;
-            if (c < 0x20 || c > 0x7e) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    // a delivery a string names, by word: bullet or paragraph, word, letter or character
+    /// The delivery a build's field 2 names: "By Bullet", "By Bullet Group", "By Paragraph"
+    /// deliver a paragraph at a time; "All at Once", "By Series" and the rest the whole
+    /// object. Words and letters come from the attributes' field 20, not from here.
     static String textDelivery(String s) {
-        if (has(s, "bullet") || has(s, "paragraph")) {
+        if (s != null && (has(s, "bullet") || has(s, "paragraph"))) {
             return Build.BY_PARAGRAPH;
-        }
-        if (has(s, "word")) {
-            return Build.BY_WORD;
-        }
-        if (has(s, "letter") || has(s, "character")) {
-            return Build.BY_LETTER;
         }
         return Build.ALL_AT_ONCE;
     }
@@ -1029,33 +1077,56 @@ final class KeynoteReader {
         return false;
     }
 
-    /// The model's build effect for a Keynote effect name. Keynote's Dissolve is a fade; the
-    /// rest follow its menu names, and an unknown one is read as a fade.
+    // Keynote's build effect identifiers, as its binaries spell them (spaces, not hyphens),
+    // with the model effect each is read as; a " character" suffix only names the variant
+    // that animates per letter, the delivery itself is field 20
+    private static final String[] BUILD_EFFECTS = {
+        "apple:appear", Build.APPEAR,
+        "apple:dissolve", Build.FADE,
+        "apple:bc-dissolve", Build.FADE,
+        "apple:c-dissolve", Build.FADE,
+        "apple:fade", Build.FADE,
+        "apple:motion dissolve", Build.FADE,
+        "com.apple.iWork.Keynote.Blur", Build.FADE,
+        "com.apple.iWork.Keynote.KLNBlur", Build.FADE,
+        "apple:move in", Build.MOVE_IN,
+        "apple:fade and move", Build.FLY,
+        "apple:fade-and-move", Build.FLY,
+        "apple:drift", Build.FLY,
+        "apple:drift and scale", Build.FLY,
+        "apple:wipe", Build.WIPE,
+        "com.apple.iWork.Keynote.LineDraw", Build.WIPE,
+        "com.apple.iWork.Keynote.LineDrawForLine", Build.WIPE,
+        "com.apple.iWork.Keynote.LineDrawForDrawing", Build.WIPE,
+        "com.apple.iWork.Keynote.Trace", Build.WIPE,
+        "apple:scale", Build.SCALE,
+        "apple:bc-scale-big", Build.SCALE,
+        "apple:pop", Build.POP,
+        "apple:bc-pop", Build.POP,
+        "apple:bw-pop", Build.POP,
+        "apple:ca-pop", Build.POP,
+        "apple:zoom", Build.ZOOM,
+        "apple:bc-zoom", Build.ZOOM,
+        "apple:bc-zoom-big", Build.ZOOM,
+        "apple:bw-zoom-big", Build.ZOOM,
+        "apple:ca-zoom", Build.ZOOM,
+    };
+
+    /// The model's build effect for a Keynote effect identifier. Every identifier listed is
+    /// spelled as Keynote's binaries spell it; an unlisted one is read as a fade.
     static String buildEffect(String effect) {
         if (effect == null || "none".equals(effect)) {
             return Build.APPEAR;
         }
-        String n = effect.startsWith("apple:") ? effect.substring(6) : effect;
-        if ("appear".equals(n) || has(n, "typewriter")) {
+        String n = effect.endsWith(" character") ? effect.substring(0, effect.length() - 10)
+                : effect;
+        if (has(n, "typewriter")) {
             return Build.APPEAR;
         }
-        if ("pixel-dissolve".equals(n)) {
-            return Build.DISSOLVE;
-        }
-        if (has(n, "wipe")) {
-            return Build.WIPE;
-        }
-        if (has(n, "move-in") || has(n, "fly")) {
-            return Build.FLY;
-        }
-        if ("scale".equals(n) || has(n, "scale-")) {
-            return Build.SCALE;
-        }
-        if ("pop".equals(n)) {
-            return Build.POP;
-        }
-        if ("zoom".equals(n) || has(n, "zoom")) {
-            return Build.ZOOM;
+        for (int i = 0; i < BUILD_EFFECTS.length; i += 2) {
+            if (BUILD_EFFECTS[i].equals(n)) {
+                return BUILD_EFFECTS[i + 1];
+            }
         }
         return Build.FADE;
     }
@@ -1071,6 +1142,7 @@ final class KeynoteReader {
         final List<Long> drawables = new ArrayList<Long>();
         final List<Long> builds = new ArrayList<Long>();
         final List<Protobuf> chunks = new ArrayList<Protobuf>();
+        final List<Long> chunkRefs = new ArrayList<Long>();
     }
 
     /// Field 1 the slide style, 5 and 6 the title and body placeholders, 7 the drawables
@@ -1108,6 +1180,11 @@ final class KeynoteReader {
                 }
             } else if (f == 3) {
                 p.chunks.add(s.message());
+            } else if (f == 43) {
+                long r = ref(s);
+                if (r >= 0) {
+                    p.chunkRefs.add(Long.valueOf(r));
+                }
             }
         }
         if (p.drawables.isEmpty()) {
