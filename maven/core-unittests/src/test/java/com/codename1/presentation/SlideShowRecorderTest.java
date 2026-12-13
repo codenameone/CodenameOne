@@ -154,6 +154,12 @@ class SlideShowRecorderTest extends UITestBase {
     }
 
     @Test
+    void wavIsPreferredSoAMovieCanUseTheNarration() {
+        assertEquals("audio/wav", SlideShowRecorder.pick(new String[] {"audio/mp4", "audio/wav"}));
+        assertEquals("audio/mp4", SlideShowRecorder.pick(new String[] {"audio/amr", "audio/mp4"}));
+    }
+
+    @Test
     void withoutAMicrophoneTheTimingIsStillRecorded() {
         SlideShow show = new SlideShow(deck());
         SlideShowRecorder rec = new SlideShowRecorder(show);

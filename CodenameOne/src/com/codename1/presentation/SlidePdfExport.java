@@ -453,7 +453,9 @@ public final class SlidePdfExport {
                 if (!p.isLinked() && ("image/png".equals(p.mimeType)
                         || "image/jpeg".equals(p.mimeType))) {
                     try {
-                        img = PdfImage.create(quality < 1 ? jpeg(p.data(), quality) : p.data());
+                        // only JPEGs are re-encoded: a PNG may be transparent, which JPEG loses
+                        boolean reencode = quality < 1 && "image/jpeg".equals(p.mimeType);
+                        img = PdfImage.create(reencode ? jpeg(p.data(), quality) : p.data());
                     } catch (IOException e) {
                         img = null;
                     }

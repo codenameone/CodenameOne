@@ -131,7 +131,7 @@ public final class DeckExports {
         int h = height & ~1;
         int w = Math.round(h * p.width / Math.max(1f, p.height)) & ~1;
         VideoWriter writer = new VideoWriterBuilder().path(path).container("mp4").width(w).height(h)
-                .frameRate(30).hasAudio(o != null && p.hasRecording()).build();
+                .frameRate(30).hasAudio(SlideMovieExport.hasSoundTrack(p, o)).build();
         return movie(p, writer, o, path);
     }
 

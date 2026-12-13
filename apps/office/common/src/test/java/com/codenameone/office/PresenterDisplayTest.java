@@ -243,6 +243,16 @@ public class PresenterDisplayTest {
         UserInput.settle();
         com.codename1.presentation.Presentation deck = v.getModel().getPresentation();
         assertTrue(deck.hasRecording(), "leaving the show keeps the recording in the deck");
+        // and saving the deck keeps it: the editor's own save, opened again
+        com.codenameone.office.edit.PartEditor saved = com.codenameone.office.edit.PartEditors.open(
+                com.codenameone.office.model.PartKind.DECK,
+                deck.toBytes(com.codename1.presentation.Presentation.Format.NATIVE));
+        com.codename1.presentation.Presentation reopened =
+                com.codename1.presentation.Presentation.read(saved.save());
+        assertTrue(reopened.hasRecording(), "the saved deck has its recording");
+        com.codename1.presentation.SlideShow again = new com.codename1.presentation.SlideShow(reopened);
+        assertTrue(again.playRecordingFromCurrentSlide(), "and it plays");
+        again.stopRecording();
 
         UserInput.onEdt(() -> Presenting.start(v.getModel(), 0));
         UserInput.settle();

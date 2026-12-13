@@ -155,6 +155,9 @@ class SlideExportOptionsTest extends UITestBase {
         assertEquals(2, plan.size());
         assertEquals(2, plan.get(1)[0], "the recorded jump to slide 3");
         assertEquals(2500, plan.get(1)[2]);
+        assertTrue(SlideMovieExport.hasSoundTrack(p, new SlideMovieExport.Options().recorded(true)));
+        assertTrue(!SlideMovieExport.hasSoundTrack(p, new SlideMovieExport.Options()),
+                "timed by seconds, the movie is silent");
         FakeWriter w = new FakeWriter();
         SlideMovieExport.write(p, w, new SlideMovieExport.Options().recorded(true));
         assertEquals(30, w.pts.size(), "the recording's 3 s at 10 fps");

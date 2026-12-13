@@ -250,9 +250,10 @@ public class SlideShowRecorder {
         }
     }
 
-    // the recorders' formats the slide show plays everywhere first
+    // WAV first: it plays everywhere and a movie export can use it as the sound track
+    // (SlideMovieExport takes PCM), then the compressed formats
     static String pick(String[] types) {
-        String[] prefer = {"audio/mp4", "audio/m4a", "audio/aac", "audio/wav", "audio/x-wav"};
+        String[] prefer = {"audio/wav", "audio/x-wav", "audio/mp4", "audio/m4a", "audio/aac"};
         for (String want : prefer) {
             for (String t : types) {
                 if (want.equalsIgnoreCase(t)) {

@@ -141,6 +141,32 @@ public final class SlideMovieExport {
         }
     }
 
+    /// True when the movie of `p` with these options has a sound track: it follows the
+    /// recording and at least one segment of the narration is WAV. A writer is built with
+    /// audio only then, since an audio track declared and never fed upsets some encoders.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the presentation
+    ///
+    /// - `o`: the options
+    ///
+    /// #### Returns
+    ///
+    /// whether `write` writes sound
+    public static boolean hasSoundTrack(Presentation p, Options o) {
+        Recording r = p.getRecording();
+        if (!o.recorded || r == null) {
+            return false;
+        }
+        for (int i = 0; i < r.audioSegments(); i++) {
+            if (wavFormat(r.audio(i).data()) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // sample rate, channels, bits, data offset and data length of a 16 bit PCM WAV, or null
     static int[] wavFormat(byte[] b) {
         if (b == null || b.length < 44 || b[0] != 'R' || b[1] != 'I' || b[2] != 'F' || b[3] != 'F'
