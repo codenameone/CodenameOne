@@ -1,4 +1,3 @@
-function T(k,d){var t=window.cn1Text&&window.cn1Text[k];return typeof t==='string'&&t?t:d;}
 /*
  * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
@@ -21,6 +20,7 @@ function T(k,d){var t=window.cn1Text&&window.cn1Text[k];return typeof t==='strin
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
+function T(k,d){var t=window.cn1Text&&window.cn1Text[k];return typeof t==='string'&&t?t:d;}
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=String(text);return e;}
 function add(p){for(var i=1;i<arguments.length;i++){var c=arguments[i];if(c!=null&&c!==false)p.appendChild(typeof c==='string'?document.createTextNode(c):c);}return p;}
 var ICONS={search:'M11 4a7 7 0 1 0 4.2 12.6l4.1 4.1 1.4-1.4-4.1-4.1A7 7 0 0 0 11 4zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10z',

@@ -231,7 +231,7 @@ Once the tag has loaded, `window.cn1Support` has methods for the page:
 |Call |What it does
 
 |`open()`, `close()`, `toggle()`
-|Shows or hides the chat, for a "Contact us" link of your own.
+|Shows or hides the chat, for a contact link of your own.
 
 |`isOpen()`
 |Whether the chat is showing.
