@@ -398,6 +398,13 @@ class KeynoteReaderTest extends UITestBase {
     /// artwork as the layout's (so they draw as before), and follow an edit to it.
     @Test
     void masterSlidesBecomeLayouts() throws IOException {
+        Presentation p = read(pack(masterFixture(), false));
+        masterSlidesBecomeLayouts(p);
+    }
+
+    // two slides on one master slide: a background, a band of artwork and a title placeholder;
+    // the first slide also has a shape of its own
+    private static Archive masterFixture() {
         Archive a = new Archive();
         a.add(1, 1, new Pb().ref(2, 2));
         a.add(2, 2, new Pb().m(3, new Pb().ref(2, 11).ref(2, 12)).m(4, pair(1920, 1080)));
@@ -412,7 +419,10 @@ class KeynoteReaderTest extends UITestBase {
         a.add(93, 7, placeholder(20, 51));
         a.add(51, 2001, new Pb().s(3, "Master title"));
         a.add(80, 11006, new Pb().m(3, new Pb().v(1, 900).s(3, "pic.png")));
-        Presentation p = read(pack(a, false));
+        return a;
+    }
+
+    private static void masterSlidesBecomeLayouts(Presentation p) {
         assertEquals(1, p.getLayouts().size());
         Slide l = p.getLayouts().get(0);
         assertEquals(0x333333, l.background.color & 0xffffff);
@@ -435,6 +445,51 @@ class KeynoteReaderTest extends UITestBase {
         Presentation q = p.withLayoutChanged(0, l.withElements(moved));
         assertEquals(800f, q.getSlides().get(0).elements.get(0).y);
         assertEquals(800f, q.getSlides().get(1).elements.get(0).y);
+    }
+
+    /// Reading masters as layouts changes how a slide is held, not how it looks: each slide
+    /// renders pixel for pixel as the same slide does with its master's artwork painted in as
+    /// plain shapes and no layout behind it, which is how the reader held it before.
+    @Test
+    void masterSlidesAsLayoutsRenderAsBefore() throws IOException {
+        Presentation p = read(pack(masterFixture(), false));
+        // the fixture's shapes carry no style; give the master's band a fill (through the
+        // layout, which the slides follow) so there is something to compare
+        Slide l = p.getLayouts().get(0);
+        List<SlideElement> painted = new ArrayList<SlideElement>(l.elements);
+        assertTrue(painted.get(0) instanceof ShapeElement);
+        painted.set(0, ((ShapeElement) painted.get(0)).withFill(Fill.solid(0xffff8800)));
+        p = p.withLayoutChanged(0, l.withElements(painted));
+        List<Slide> flat = new ArrayList<Slide>();
+        for (Slide s : p.getSlides()) {
+            List<SlideElement> els = new ArrayList<SlideElement>();
+            int n = 0;
+            for (SlideElement e : s.elements) {
+                // the artwork as an ordinary shape of the slide's own
+                els.add(e.id.startsWith(SlideLayouts.ART) ? e.withId("flat" + n++) : e);
+            }
+            flat.add(s.withElements(els).withLayout(null));
+        }
+        Presentation before = p.withSlides(flat).withLayouts(null);
+        SlideRenderer r = new SlideRenderer();
+        for (int i = 0; i < p.getSlides().size(); i++) {
+            int[] now = r.toImage(p, p.getSlides().get(i), 480).getRGB();
+            int[] was = r.toImage(before, before.getSlides().get(i), 480).getRGB();
+            assertEquals(was.length, now.length);
+            int differ = 0;
+            for (int k = 0; k < now.length; k++) {
+                if (now[k] != was[k]) {
+                    differ++;
+                }
+            }
+            assertEquals(0, differ, "slide " + i + " pixels that differ");
+            // something besides the background is drawn, so the comparison is not of two blanks
+            boolean drawn = false;
+            for (int k = 1; k < now.length && !drawn; k++) {
+                drawn = now[k] != now[0];
+            }
+            assertTrue(drawn, "slide " + i + " draws more than its background");
+        }
     }
 
     @Test
