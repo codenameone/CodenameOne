@@ -187,7 +187,9 @@ final class DeckInspector extends InspectorPane {
             out.add(SLIDE);
         } else {
             int n = sel.size();
-            if (shapes().size() == n || picturesOnly(sel)) {
+            // a chart is neither a shape nor a picture, and without this its chart section on
+            // Style, which every chart option lives in, could never be opened
+            if (shapes().size() == n || picturesOnly(sel) || n == 1 && sel.get(0) instanceof ChartElement) {
                 out.add(STYLE);
             }
             if (!texts().isEmpty() && texts().size() == n) {

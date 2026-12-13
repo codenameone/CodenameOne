@@ -49,6 +49,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The document's Pages-style inspector: it reads the caret's text and paragraph and the
@@ -212,6 +213,27 @@ public class DocInspectorTest {
         Display.getInstance().callSeriallyAndWait(() -> Appearance.setMode(Appearance.LIGHT));
     }
 
+    /// An inserted chart, selected, shows the shared chart section on Format > Style.
+    @Test
+    public void theStyleTabShowsTheSelectedChart() throws Exception {
+        open();
+        assertNull(set.run("insert.chart", "Column"));
+        settle();
+        Display.getInstance().callSeriallyAndWait(() -> ed.getView().selectObjects());
+        settle();
+        openTab(DocInspector.STYLE);
+        assertNotNull(named("chart.type"), "the chart section shows");
+        for (final boolean dark : new boolean[] {false, true}) {
+            Display.getInstance().callSeriallyAndWait(() -> {
+                Appearance.setMode(dark ? Appearance.DARK : Appearance.LIGHT);
+                form.revalidate();
+            });
+            settle();
+            shot("insp-chart-docs-" + (dark ? "dark" : "light"));
+        }
+        Display.getInstance().callSeriallyAndWait(() -> Appearance.setMode(Appearance.LIGHT));
+    }
+
     private InspectorPane openTab(String tab) {
         if (named("doc.inspector") == null) {
             set.run("view.format", null);
@@ -227,7 +249,7 @@ public class DocInspectorTest {
     }
 
     private void shot(String name) throws Exception {
-        String dir = System.getProperty("insp.out");
+        String dir = System.getProperty("insp.out", System.getProperty("journey.out"));
         if (dir == null) {
             return;
         }

@@ -1001,12 +1001,18 @@ public abstract class InspectorPane extends Container {
         b.addActionListener(e -> act.run());
         syncs.add(() -> {
             boolean on = get.get();
+            // the box alone says it is on, in the accent, as a Numbers check box does; a
+            // tinted pill behind the checked one only read as a pressed tool
+            String want = on ? "InspectorCheckOn" : "InspectorCheck";
+            if (!want.equals(b.getUIID())) {
+                b.setUIID(want);
+            }
             b.setMaterialIcon(on ? FontImage.MATERIAL_CHECK_BOX : FontImage.MATERIAL_CHECK_BOX_OUTLINE_BLANK, 3f);
-            Shell.setOn(b, on);
         });
         Container c = new Container(new BorderLayout());
         c.add(BorderLayout.WEST, b);
-        c.add(BorderLayout.CENTER, new Label(label, "FieldLabel"));
+        // the row labels' face, on the box's centre line rather than a field caption's
+        c.add(BorderLayout.CENTER, new Label(label, "InspectorCheckLabel"));
         c.setLeadComponent(b);
         row("", c);
         return b;
@@ -1042,7 +1048,9 @@ public abstract class InspectorPane extends Container {
     ///
     /// the button, not yet in a row
     protected Button wide(String name, String label, final Act act) {
-        Button b = new Button(label, "RaisedButton");
+        // a bordered, neutral button as the Numbers inspector's: the accent fill outweighed
+        // every control above it, and the dark theme's raised button lost its text
+        Button b = new Button(label, "InspectorButton");
         b.setName(name);
         b.setFocusable(false);
         b.addActionListener(e -> act.run());

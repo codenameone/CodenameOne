@@ -497,6 +497,40 @@ public class DeckInspectorTest {
         shot("inspector-document");
     }
 
+    /// An inserted chart, selected, shows the shared chart section on Format > Style.
+    @Test
+    public void theStyleTabShowsTheSelectedChart() throws Exception {
+        open();
+        assertNull(set.run("insert.chart", "Column"));
+        settle();
+        set.run("view.format", null);
+        settle();
+        Component tab = named("inspector.tab:" + DeckInspector.STYLE);
+        if (tab != null) {
+            Display.getInstance().callSeriallyAndWait(() -> {
+                ((Button) tab).pressed();
+                ((Button) tab).released();
+            });
+            settle();
+        }
+        assertNotNull(named("chart.type"), "the chart section shows");
+        shotBoth("insp-chart-deck-");
+    }
+
+    private void shotBoth(String prefix) throws Exception {
+        for (final boolean dark : new boolean[] {false, true}) {
+            Display.getInstance().callSeriallyAndWait(() -> {
+                com.codenameone.office.ui.Appearance.setMode(dark
+                        ? com.codenameone.office.ui.Appearance.DARK : com.codenameone.office.ui.Appearance.LIGHT);
+                form.revalidate();
+            });
+            settle();
+            shot(prefix + (dark ? "dark" : "light"));
+        }
+        Display.getInstance().callSeriallyAndWait(() ->
+                com.codenameone.office.ui.Appearance.setMode(com.codenameone.office.ui.Appearance.LIGHT));
+    }
+
     // scrolls the pane holding a component so all of it shows, at once rather than smoothly
     private void reveal(Component c) throws Exception {
         Component scroller = c.getParent();

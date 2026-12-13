@@ -170,10 +170,38 @@ public class SheetInspectorTest {
         settle();
         assertEquals(18, sheet.getCellStyle(1, 1).getFontSize(), "a second undo takes the size back");
         assertEquals("18", ((TextField) named("cell.fontSize")).getText(), "the field follows the undo");
-        shotBoth();
+        shotBoth("insp-sheets-");
     }
 
-    private void shotBoth() throws Exception {
+    /// A column chart over a block of data opens the Chart tab of Format, shot in both modes.
+    @Test
+    public void theChartTabShowsTheSelectedChart() throws Exception {
+        open();
+        Sheet sheet = ed.getWorkbook().getSheet(0);
+        String[] months = {"Jan", "Feb", "Mar", "Apr", "May"};
+        sheet.setCellValue(0, 1, "North");
+        sheet.setCellValue(0, 2, "South");
+        for (int i = 0; i < months.length; i++) {
+            sheet.setCellValue(i + 1, 0, months[i]);
+            sheet.setCellValue(i + 1, 1, Double.valueOf(10 + i * 4));
+            sheet.setCellValue(i + 1, 2, Double.valueOf(18 - i * 2));
+        }
+        ed.getGrid().setSelectedCell(2, 1);
+        settle();
+        assertNull(set.run("chart.column", null));
+        settle();
+        set.run("view.format", null);
+        settle();
+        Component tab = named("inspector.tab:Chart");
+        if (tab != null) {
+            Display.getInstance().callSeriallyAndWait(() -> click(tab));
+            settle();
+        }
+        assertNotNull(named("chart.type"), "the chart section shows");
+        shotBoth("insp-chart-sheets-");
+    }
+
+    private void shotBoth(String prefix) throws Exception {
         for (final boolean dark : new boolean[] {false, true}) {
             Display.getInstance().callSeriallyAndWait(() -> {
                 com.codenameone.office.ui.Appearance.setMode(dark
@@ -181,7 +209,7 @@ public class SheetInspectorTest {
                 form.revalidate();
             });
             settle();
-            shot("insp-sheets-" + (dark ? "dark" : "light"));
+            shot(prefix + (dark ? "dark" : "light"));
         }
         Display.getInstance().callSeriallyAndWait(() ->
                 com.codenameone.office.ui.Appearance.setMode(com.codenameone.office.ui.Appearance.LIGHT));

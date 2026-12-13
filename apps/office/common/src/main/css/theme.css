@@ -1805,7 +1805,92 @@ CommentAction {
     margin: 0;
 }
 
+/* inspector check boxes: the box alone shows the state, in the accent when on */
+InspectorCheck {
+    color: #4a505c;
+    background-color: transparent;
+    border: none;
+    padding: 0.8mm 1mm 0.8mm 0.5mm;
+    margin: 0;
+}
+
+InspectorCheckOn {
+    color: #4f5bd5;
+    background-color: transparent;
+    border: none;
+    padding: 0.8mm 1mm 0.8mm 0.5mm;
+    margin: 0;
+}
+
+InspectorCheckLabel {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    padding: 0.8mm 0.5mm 0.8mm 0.5mm;
+    margin: 0;
+}
+
+/* an inspector's action button: neutral and bordered, below the controls in weight */
+InspectorButton {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+    border: 1px solid #c9ced8;
+    border-radius: 1.2mm;
+    padding: 1.2mm 3mm;
+    margin: 0.8mm 1.5mm 0.4mm 1.5mm;
+    text-align: center;
+}
+
+InspectorButton.pressed {
+    background-color: #eef0f4;
+}
+
+/* scroll indicators: a quiet thumb, never the default black bar */
+Scroll {
+    background-color: transparent;
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+
+ScrollThumb {
+    background-color: #c4c9d2;
+    border: none;
+    border-radius: 1mm;
+    padding: 0;
+    margin: 0 0.3mm;
+}
+
 @media (prefers-color-scheme: dark) {
+    InspectorCheck {
+        color: #b4bac5;
+    }
+
+    InspectorCheckOn {
+        color: #8b93ff;
+    }
+
+    InspectorCheckLabel {
+        color: #e8eaef;
+    }
+
+    InspectorButton {
+        color: #e8eaef;
+        background-color: #23272f;
+        border: 1px solid #3a404b;
+    }
+
+    InspectorButton.pressed {
+        background-color: #2a2f38;
+    }
+
+    ScrollThumb {
+        background-color: #4a505c;
+    }
+
     CommentCard {
         color: #e6e8ec;
         background-color: #24272e;
