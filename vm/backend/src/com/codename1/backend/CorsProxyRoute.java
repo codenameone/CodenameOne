@@ -143,6 +143,11 @@ final class CorsProxyRoute implements HttpServer.Handler {
         }
         HttpProxy proxy = new HttpProxy(url)
                 .setForwardedHeaders(false)
+                // The page shares this server's origin, so the browser attaches
+                // the server's OWN cookies -- its session -- to every proxied
+                // request. Those must never reach a third-party host; only what
+                // the client put in X-CN1-Cookie is sent there.
+                .dropRequestHeader("cookie")
                 .renameRequestHeader("X-CN1-Cookie", "Cookie")
                 .renameResponseHeader("Set-Cookie", "X-CN1-Set-Cookie")
                 .renameResponseHeader("Location", "X-CN1-Location")
@@ -174,7 +179,7 @@ final class CorsProxyRoute implements HttpServer.Handler {
     boolean isAllowed(String url, String hostAndPort) {
         String host = stripPort(hostAndPort);
         if (allowed.isEmpty()) {
-            return !isInternal(host);
+            return !isInternal(host) && !resolvesInternal(host);
         }
         String origin = url.substring(0, url.indexOf("://") + 3) + hostAndPort;
         for (int i = 0; i < allowed.size(); i++) { //NOPMD ForLoopCanBeForeach - raw List, an iterator per request for nothing
@@ -205,24 +210,114 @@ final class CorsProxyRoute implements HttpServer.Handler {
 
     /// Whether `host` (lower case, no port) names this machine or a private
     /// network by its address literal, or is `localhost`.
-    static boolean isInternal(String host) {
-        if ("localhost".equals(host) || host.endsWith(".localhost")) {
+    static boolean isInternal(String rawHost) {
+        String host = rawHost;
+        while (host.endsWith(".")) {
+            host = host.substring(0, host.length() - 1);
+        }
+        if (host.length() == 0 || "localhost".equals(host) || host.endsWith(".localhost")) {
             return true;
         }
         if (host.startsWith("[")) {
-            String v6 = host.substring(1, host.length() - 1);
-            return "::1".equals(v6) || "::".equals(v6) || v6.startsWith("fe80:") //NOPMD AvoidUsingHardCodedIP - these ARE the internal ranges refused
-                    || v6.startsWith("fc") || v6.startsWith("fd") || v6.startsWith("::ffff:");
+            // An open proxy has no business reaching an IPv6 literal: there are
+            // too many spellings of an internal one (::1, 0::1, ::127.0.0.1,
+            // mapped forms) to enumerate safely.
+            return true;
         }
         int[] octets = ipv4(host);
         if (octets == null) {
-            return false;
+            // No real top-level domain is numeric, so a host whose last label
+            // is digits or 0x... is an address in a spelling the resolver
+            // accepts and this parser does not: 127.1, 2130706433, 0x7f.0.0.1.
+            String last = host.substring(host.lastIndexOf('.') + 1);
+            return last.startsWith("0x") || isDigits(last);
+        }
+        for (int i = 0; i < 4; i++) {
+            // 0177 is octal 127 to inet_aton; only canonical octets are read.
+            if (String.valueOf(octets[i]).length() != octetLength(host, i)) {
+                return true;
+            }
         }
         int a = octets[0];
         int b = octets[1];
         return a == 0 || a == 10 || a == 127 || (a == 169 && b == 254)
                 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168)
                 || (a == 100 && b >= 64 && b <= 127);
+    }
+
+    private static boolean isDigits(String s) {
+        if (s.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The number of characters of octet `index` of a dotted quad.
+    private static int octetLength(String host, int index) {
+        int start = 0;
+        for (int i = 0; i < index; i++) {
+            start = host.indexOf('.', start) + 1;
+        }
+        int end = host.indexOf('.', start);
+        return (end < 0 ? host.length() : end) - start;
+    }
+
+    /// Whether the name resolves to an address [#isInternalAddress] refuses, or
+    /// does not resolve. This catches names such as `127.0.0.1.nip.io`. It does
+    /// not stop DNS rebinding, since the request resolves the name again, which
+    /// is why a deployment reachable from the Internet sets the allow list.
+    static boolean resolvesInternal(String host) {
+        try {
+            java.net.InetAddress[] all = java.net.InetAddress.getAllByName(host);
+            if (all.length == 0) {
+                return true;
+            }
+            for (int i = 0; i < all.length; i++) { //NOPMD ForLoopCanBeForeach - kept indexed like the loop above
+                if (isInternalAddress(all[i].getAddress())) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (IOException unresolved) {
+            return true;
+        }
+    }
+
+    /// Loopback, unspecified, private, link-local, shared (CGNAT), multicast,
+    /// IPv6 unique-local, and the IPv4-mapped or -compatible forms of those.
+    static boolean isInternalAddress(byte[] a) {
+        if (a == null) {
+            return true;
+        }
+        if (a.length == 4) {
+            int b0 = a[0] & 0xff;
+            int b1 = a[1] & 0xff;
+            return b0 == 0 || b0 == 10 || b0 == 127 || b0 >= 224 || (b0 == 169 && b1 == 254)
+                    || (b0 == 172 && b1 >= 16 && b1 <= 31) || (b0 == 192 && b1 == 168)
+                    || (b0 == 100 && b1 >= 64 && b1 <= 127);
+        }
+        if (a.length != 16) {
+            return true;
+        }
+        boolean zeroPrefix = true;
+        for (int i = 0; i < 10; i++) {
+            zeroPrefix &= a[i] == 0;
+        }
+        boolean mapped = a[10] == (byte) 0xff && a[11] == (byte) 0xff;
+        if (zeroPrefix && (mapped || (a[10] == 0 && a[11] == 0))) {
+            // ::, ::1, ::a.b.c.d and ::ffff:a.b.c.d all carry an IPv4 meaning.
+            byte[] v4 = {a[12], a[13], a[14], a[15]};
+            return isInternalAddress(v4) || (!mapped && a[12] == 0);
+        }
+        int first = a[0] & 0xff;
+        return first == 0xff || (first & 0xfe) == 0xfc
+                || (first == 0xfe && (a[1] & 0xc0) == 0x80);
     }
 
     /// The four octets of a dotted-decimal IPv4 literal, or null.

@@ -91,6 +91,7 @@ class CorsProxyRouteTest {
             String up = "http://127.0.0.1:" + b.getServer().getPort();
             HttpURLConnection c = get(b, "/cn1-cors-proxy", up + "/data");
             c.setRequestProperty("X-CN1-Cookie", "a=b");
+            c.setRequestProperty("Cookie", "session=the-servers-own");
             c.setRequestProperty("Origin", "http://page.example");
             c.setRequestProperty("Referer", "http://page.example/index.html");
             assertEquals(200, c.getResponseCode());
@@ -99,6 +100,11 @@ class CorsProxyRouteTest {
             assertNull(c.getHeaderField("Set-Cookie"));
             assertNull(c.getHeaderField("Content-Security-Policy"));
             assertNull(c.getHeaderField("X-CN1-Status"));
+
+            // The server's own cookie never travels, with or without X-CN1-Cookie.
+            c = get(b, "/cn1-cors-proxy", up + "/data");
+            c.setRequestProperty("Cookie", "session=the-servers-own");
+            assertEquals("cookie=null origin=null referer=null", body(c));
 
             c = get(b, "/cn1-cors-proxy", up + "/missing");
             assertEquals(200, c.getResponseCode(), "a 404 upstream is a 200 to the client");
@@ -124,7 +130,10 @@ class CorsProxyRouteTest {
         try {
             String[] internal = {"http://127.0.0.1:" + b.getServer().getPort() + "/data",
                 "http://localhost/", "http://169.254.169.254/latest/meta-data/",
-                "http://10.1.2.3/", "http://192.168.0.1/", "http://[::1]/"};
+                "http://10.1.2.3/", "http://192.168.0.1/", "http://[::1]/",
+                "http://127.0.0.1./", "http://localhost./", "http://127.1/",
+                "http://2130706433/", "http://0x7f.0.0.1/", "http://0177.0.0.1/",
+                "http://[0:0:0:0:0:0:0:1]/", "http://[::127.0.0.1]/", "http://[::ffff:7f00:1]/"};
             for (String target : internal) {
                 assertEquals(403, get(b, "/cn1-cors-proxy", target).getResponseCode(), target);
             }
@@ -161,6 +170,37 @@ class CorsProxyRouteTest {
         assertTrue(route.isAllowed("https://a.b.example.org/", "a.b.example.org"));
         assertFalse(route.isAllowed("https://example.org/", "example.org"));
         assertFalse(route.isAllowed("https://evil.com/", "evil.com"));
+    }
+
+    @Test
+    void resolvedAddressesAreClassified() {
+        byte[][] internal = {{127, 0, 0, 1}, {10, 0, 0, 1}, {(byte) 172, 20, 0, 1},
+            {(byte) 192, (byte) 168, 1, 1}, {(byte) 169, (byte) 254, (byte) 169, (byte) 254},
+            {100, 64, 0, 1}, {0, 0, 0, 0}, {(byte) 224, 0, 0, 1},
+            v6(0, 1), v6(0xfd, 0), v6(0xfe, 0x80)};
+        for (byte[] a : internal) {
+            assertTrue(CorsProxyRoute.isInternalAddress(a), java.util.Arrays.toString(a));
+        }
+        byte[] mappedLoopback = new byte[16];
+        mappedLoopback[10] = (byte) 0xff;
+        mappedLoopback[11] = (byte) 0xff;
+        mappedLoopback[12] = 127;
+        mappedLoopback[15] = 1;
+        assertTrue(CorsProxyRoute.isInternalAddress(mappedLoopback));
+        assertFalse(CorsProxyRoute.isInternalAddress(new byte[] {93, (byte) 184, (byte) 216, 34}));
+        assertFalse(CorsProxyRoute.isInternalAddress(v6(0x26, 0x06)));
+    }
+
+    /// A 16-byte address with the given first two bytes, or ::1 for (0, 1).
+    private static byte[] v6(int first, int second) {
+        byte[] a = new byte[16];
+        if (first == 0) {
+            a[15] = (byte) second;
+        } else {
+            a[0] = (byte) first;
+            a[1] = (byte) second;
+        }
+        return a;
     }
 
     @Test
