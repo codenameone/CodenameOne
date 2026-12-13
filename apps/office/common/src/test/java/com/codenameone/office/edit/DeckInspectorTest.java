@@ -392,6 +392,12 @@ public class DeckInspectorTest {
             }
             ed.getModel().addBuild(0, b);
         }
+        // filler builds after the five above, so the drawer is taller than the pane whatever the
+        // theme's row height is; the pane only scrolls when its content overflows it
+        final int total = 14;
+        for (int i = names.length; i < total; i++) {
+            ed.getModel().addBuild(0, Build.entrance(addNamed("Filler " + i).id, Build.FADE));
+        }
         ed.getView().setSelection(first.id);
         settle();
         assertNull(set.run("view.animate", null));
@@ -401,7 +407,7 @@ public class DeckInspectorTest {
         assertNotNull(list);
         Component body = named("inspector.body");
         body.setSmoothScrolling(false);
-        reveal(named("build.delay:4"));
+        reveal(named("build.delay:" + (total - 1)));
         int scrolled = body.getScrollY();
         assertTrue(scrolled > 0, "the drawer is below the fold of the pane, so the pane scrolls");
         ((TextField) named("build.delay:2")).setText("0.5");

@@ -2124,19 +2124,19 @@ screenshot: drawing-editor
 Scales and centres the view so the whole drawing fits in the window, a quick way back after zooming or panning far away.
 
 ## references.customToc
-Inserts a table of contents built to your choice of heading levels and look, as a real TOC field. Update field regenerates its entries with the page each heading lands on.
+Inserts a table of contents at the caret as a real TOC field. It asks for the heading levels (such as 1-3) and for how page numbers appear: right aligned with dot leaders, after the entry, or none. When the document already has a table of contents, it updates that one instead and the new choices are not applied.
 
 ## references.updateTocField
-Regenerates the table of contents at the caret, or every one in the document, so its entries and page numbers match the headings as they are now.
+Regenerates every table of contents in the document, wherever the caret is, so its entries and page numbers match the headings as they are now. It is unavailable while the document has no table of contents.
 
 ## references.footnoteNumbering
 Sets how footnotes are numbered. Answer with a format (1, i, I, a, A or *), an optional start, whether numbering is continuous or restarts each section or page, and where the notes go: bottom of the page or beneath the text, as "i 1 section beneath".
 
 ## references.endnoteNumbering
-Sets how endnotes are numbered: a format (1, i, I, a, A or *), an optional start, continuous or restarting per section or page, and whether they collect at the end of each section or of the document.
+Sets how endnotes are numbered. Answer with any of: a format (1, i, I, a, A or *), a start number after the format, continuous, section or page for when numbering restarts, and section-end or document-end for where the notes collect, as "i 1 section section-end".
 
 ## section.insert
-Starts a named section at the caret. Named sections can be jumped to, renamed, protected from editing or hidden.
+Puts the paragraph at the caret in a new named section of its own, continuing on the same page. Answer with a name, which must not already be used. Named sections can be jumped to, renamed, protected from editing or hidden.
 
 ## section.goTo
 Moves the caret to the start of the named section you choose. It is unavailable while the document has no named sections.
@@ -2145,31 +2145,31 @@ Moves the caret to the start of the named section you choose. It is unavailable 
 Gives the section that holds the caret a new name. It is unavailable when the caret is not in a section.
 
 ## section.remove
-Removes the section marks around the caret, keeping the text that was in the section.
+Removes the mark that opens the section holding the caret, so its text joins the section before it. The text stays.
 
 ## section.protect
-Protects the section that holds the caret, so its text cannot be edited until protection is turned off again.
+Protects the section that holds the caret, so its text cannot be edited; run it again to lift protection. Protection is kept in DOCX and ODT files; the section's name and hiding are kept in ODT files only.
 
 ## section.hide
-Hides the section that holds the caret from view and from print; run it again to show it.
+Hides the section that holds the caret from the page view and print; run it again to show it. Hidden sections are kept in ODT files, not in DOCX files.
 
 ## data.goalSeek
-Finds the value of one cell that makes a formula reach a target. Answer with the formula cell, the target value and the cell to change, as "B3, 40, A1"; the changed cell keeps the answer and Undo puts it back.
+Finds the value of one cell that makes a formula reach a target. Answer with the formula cell, the target value and the cell to change, as "B3, 40, A1"; the cell to change must hold a number, not a formula. It keeps the answer in that cell and Undo puts it back, and it says so when no value reaches the target.
 
 ## chart.area
 Inserts an area chart of the block of filled cells around the selected cell, each series a filled band under its line. When a chart is already selected it turns that chart into an area chart instead.
 
 ## chart.bubble
-Inserts a bubble chart: the first column gives the x values, the second the y values and the third the size of each bubble. A selected chart becomes a bubble chart instead.
+Inserts a bubble chart: the first column gives the x values, the second the y values and the third the size of each bubble; with no third column the y value is the size. A selected chart becomes a bubble chart instead.
 
 ## chart.radar
-Inserts a radar chart, each series drawn as a closed line around spokes, one spoke per category. A selected chart becomes a radar chart instead.
+Inserts a radar chart, each series drawn as a closed line around spokes, one spoke per category. Values are scaled to the largest one and negative values draw as zero. A selected chart becomes a radar chart instead.
 
 ## chart.histogram
-Inserts a histogram of the selected values, counting how many fall in each range. A selected chart becomes a histogram instead.
+Inserts a histogram of the first column of numbers in the selection, counting how many fall in each of up to 25 equal ranges (about the square root of the count). A selected chart becomes a histogram instead. The file keeps it as a column chart of the values, which another program shows unbinned.
 
 ## chart.combo
-Inserts a combo chart: the first series as columns and the rest as lines over them, for comparing amounts with a trend. A selected chart becomes a combo chart instead.
+Inserts a combo chart: the last series is drawn as a line on a second axis and every other series as columns, for comparing amounts with a trend. With a single series it is plain columns. A selected chart becomes a combo chart instead.
 
 ## sparkline.line
 Draws a small line chart inside the selected cell. Answer with the values to plot, as "A1:D1".
@@ -2184,7 +2184,7 @@ Draws a win/loss sparkline in the selected cell: an up bar for each positive val
 Removes the sparkline from the selected cell, leaving its value. It is unavailable when the selected cell has no sparkline.
 
 ## view.organize
-Opens or closes the Organize pane of the inspector: sorting, filtering and grouping for the sheet.
+Opens or closes the Organize pane of the inspector: sort the sheet or the selected rows, show only rows like the selected cell or show all rows, remove duplicate rows and split text to columns.
 
 ## view.sheet
-Opens or closes the Sheet pane of the inspector: the sheet's name, tab color, grid lines and frozen rows and columns.
+Opens or closes the Sheet pane of the inspector: the sheet's name, tab color, whether it is protected, gridlines and formulas, and freezing rows or columns at the cell.
