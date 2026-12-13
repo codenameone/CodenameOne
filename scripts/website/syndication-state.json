@@ -3887,6 +3887,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-13T01:01:10+00:00"
+      },
+      "devto": {
+        "id": 5252325,
+        "url": "https://dev.to/codenameone/build-a-side-scroller-your-server-can-replay-frame-for-frame-fmb",
+        "syndicated_at": "2026-12-13T05:12:20+00:00"
       }
     }
   }
