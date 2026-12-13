@@ -432,10 +432,14 @@ public class SheetSyncFuzzTest {
         round(rs);
         a.addChart(new com.codename1.spreadsheet.SheetChart(com.codename1.spreadsheet.SheetChart.LINE, 1, 0, 3, 0)
                 .withTitle("Trend line"));
+        // a kind past the first five, with every option, reaches the other replica whole
+        a.addChart(new com.codename1.spreadsheet.SheetChart(com.codename1.spreadsheet.SheetChart.AREA, 1, 0, 3, 0)
+                .withGrouping(com.codename1.spreadsheet.SheetChart.PERCENT_STACKED)
+                .withTrendline(com.codename1.spreadsheet.SheetChart.TREND_MOVING_AVERAGE, 3).withDataLabels(true));
         b.insertRows(0, 2);
         round(rs);
         assertEquals(dump(a), dump(b));
-        assertEquals(1, b.getCharts().size());
+        assertEquals(2, b.getCharts().size());
         assertEquals(a.getCharts(), b.getCharts());
         assertEquals(3, b.getCharts().get(0).getFirstRow(), "moved down with the rows b inserted");
         assertEquals("Trend line", b.getCharts().get(0).getTitle());

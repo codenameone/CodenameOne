@@ -723,7 +723,7 @@ public final class SheetSync implements PartSync {
         List<String> cs = view(cols(s));
         StringBuilder b = new StringBuilder();
         for (SheetChart c : list) {
-            b.append(c.getType()).append(' ').append(rs.get(c.getFirstRow())).append(' ')
+            b.append(packType(c)).append(' ').append(rs.get(c.getFirstRow())).append(' ')
                     .append(rs.get(c.getLastRow())).append(' ').append(rs.get(c.getRow())).append(' ')
                     .append(cs.get(c.getFirstColumn())).append(' ').append(cs.get(c.getLastColumn())).append(' ')
                     .append(cs.get(c.getColumn())).append(' ').append(c.getRows()).append(' ')
@@ -760,6 +760,15 @@ public final class SheetSync implements PartSync {
         s.setCharts(out);
     }
 
+    // a chart's kind and options as one number: the kind in the low four bits, then the
+    // grouping, the trendline, its period and the data labels. A chart of the first five
+    // kinds with no options is its kind alone, as replicas before the options wrote it.
+    private static int packType(SheetChart c) {
+        int period = c.getTrendline() == SheetChart.TREND_NONE ? 0 : c.getTrendPeriod();
+        return c.getType() | c.getGrouping() << 4 | c.getTrendline() << 6 | period << 8
+                | (c.isDataLabels() ? 0x10000 : 0);
+    }
+
     private static SheetChart decodeChart(String line, List<String> rs, List<String> cs) {
         String[] f = new String[9];
         int at = 0;
@@ -781,15 +790,21 @@ public final class SheetSync implements PartSync {
             return null;
         }
         try {
-            int type = Integer.parseInt(f[0]);
+            int packed = Integer.parseInt(f[0]);
+            int type = packed & 15;
+            int grouping = (packed >> 4) & 3;
+            int trend = (packed >> 6) & 3;
+            int period = (packed >> 8) & 255;
             int rows = Integer.parseInt(f[7]);
             int cols = Integer.parseInt(f[8]);
-            if (type < SheetChart.COLUMN || type > SheetChart.SCATTER || rows < 1 || cols < 1) {
+            if (packed < 0 || type > SheetChart.COMBO || grouping > SheetChart.PERCENT_STACKED || rows < 1
+                    || cols < 1) {
                 return null;
             }
             String title = line.substring(at);
             return new SheetChart(type, fr, fc, lr, lc).withPlace(ar, ac, rows, cols)
-                    .withTitle(title.length() == 0 ? null : title);
+                    .withTitle(title.length() == 0 ? null : title).withGrouping(grouping)
+                    .withTrendline(trend, Math.max(2, period)).withDataLabels((packed & 0x10000) != 0);
         } catch (NumberFormatException e) {
             return null;
         }

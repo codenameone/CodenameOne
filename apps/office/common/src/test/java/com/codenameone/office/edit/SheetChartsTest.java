@@ -123,6 +123,26 @@ public class SheetChartsTest {
         ed.undo();
         assertEquals("Spend", sheet.getCharts().get(0).getTitle(), "undo puts it back");
 
+        // every kind draws, and the menu sets the stacking, the trendline and the values
+        grid.selectChart(0);
+        for (int type = SheetChart.COLUMN; type <= SheetChart.COMBO; type++) {
+            set.run("chart." + TYPE_IDS[type], null);
+            assertEquals(type, sheet.getCharts().get(0).getType());
+            grid.paintComponent(img.getGraphics(), true);
+            snapshot(sheet, sheet.getCharts().get(0), TYPE_IDS[type]);
+        }
+        set.run("chart.area", null);
+        choice = 7;
+        set.run("chart.edit", null);
+        assertEquals(SheetChart.STACKED, sheet.getCharts().get(0).getGrouping());
+        choice = 11;
+        set.run("chart.edit", null);
+        assertEquals(SheetChart.TREND_EXPONENTIAL, sheet.getCharts().get(0).getTrendline());
+        choice = 13;
+        set.run("chart.edit", null);
+        assertTrue(sheet.getCharts().get(0).isDataLabels());
+        grid.paintComponent(img.getGraphics(), true);
+
         // as an agent runs it: one value picks the menu entry and then answers its question
         com.codenameone.office.commands.ScriptedAnswers agent =
                 new com.codenameone.office.commands.ScriptedAnswers("title...=Q1 sales");
@@ -136,6 +156,49 @@ public class SheetChartsTest {
         sheet.insertRows(0, 1);
         assertEquals(1, sheet.getCharts().get(0).getFirstRow());
         Display.getInstance().callSerially(() -> { });
+    }
+
+    private static final String[] TYPE_IDS = {"column", "bar", "line", "pie", "scatter", "area", "bubble", "radar",
+        "histogram", "combo"};
+
+    @Test
+    public void stackingTrendsAndBins() {
+        double[][] v = {{1, 2}, {3, -2}};
+        double[][] st = SheetCharts.stack(v, SheetChart.STACKED);
+        assertEquals(4, st[1][0], 1e-9);
+        assertEquals(0, st[1][1], 1e-9);
+        double[][] pc = SheetCharts.stack(v, SheetChart.PERCENT_STACKED);
+        assertEquals(25, pc[0][0], 1e-9);
+        assertEquals(100, pc[1][0], 1e-9);
+        double[] x = {1, 2, 3, 4};
+        double[] lin = SheetCharts.trend(x, new double[] {3, 5, 7, 9}, SheetChart.TREND_LINEAR, 2);
+        assertEquals(11, lin[3] + 2, 1e-9);
+        double[] ex = SheetCharts.trend(x, new double[] {2, 4, 8, 16}, SheetChart.TREND_EXPONENTIAL, 2);
+        assertEquals(16, ex[3], 1e-6);
+        assertEquals(null, SheetCharts.trend(x, new double[] {2, 0, 8, 16}, SheetChart.TREND_EXPONENTIAL, 2));
+        double[] ma = SheetCharts.trend(x, new double[] {2, 4, 6, 8}, SheetChart.TREND_MOVING_AVERAGE, 3);
+        assertTrue(Double.isNaN(ma[1]));
+        assertEquals(6, ma[3], 1e-9);
+        double[][] b = SheetCharts.bins(new double[] {1, 2, 2, 3, 9, 10, 10, 10, 10});
+        assertEquals(3, b[0].length);
+        assertEquals(4, b[1][0], 1e-9);
+        assertEquals(5, b[1][2], 1e-9);
+    }
+
+    // with -Djourney.out, each kind drawn alone into a picture to look at
+    private static void snapshot(Sheet sheet, SheetChart chart, String name) throws java.io.IOException {
+        String dir = System.getProperty("journey.out");
+        if (dir == null) {
+            return;
+        }
+        com.codename1.charts.ChartComponent cc = SheetCharts.picture(sheet, chart, 0x202020, 0xffffff);
+        cc.setWidth(480);
+        cc.setHeight(320);
+        Image pic = Image.createImage(480, 320, 0xffffffff);
+        cc.paint(pic.getGraphics());
+        try (java.io.OutputStream out = new java.io.FileOutputStream(dir + "/chart-" + name + ".png")) {
+            com.codename1.ui.util.ImageIO.getImageIO().save(pic, out, com.codename1.ui.util.ImageIO.FORMAT_PNG, 1);
+        }
     }
 
     private static void tap(ChartGrid grid, int viewRow, int column) {
