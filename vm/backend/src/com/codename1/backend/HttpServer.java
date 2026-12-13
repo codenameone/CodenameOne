@@ -8941,20 +8941,39 @@ public final class HttpServer {
     }
 
     /// How many handlers of ONE HTTP/2 connection may run at the same time
-    /// (issue 6456). The connection's turn takes up to this many ready streams,
-    /// runs their handlers concurrently and submits the responses; further
-    /// streams wait for the next batch. nghttp2 already caps the streams a peer
-    /// may open at SETTINGS_MAX_CONCURRENT_STREAMS -- this caps the share of the
+    /// (issue 6456), streamed bodies still being written included. The
+    /// connection's turn keeps up to this many streams in flight and takes the
+    /// next as each is answered. nghttp2 already caps the streams a peer may
+    /// open at SETTINGS_MAX_CONCURRENT_STREAMS -- this caps the share of the
     /// server one connection's streams take; see [#http2StreamParallelism].
-    private static final int HTTP2_STREAM_PARALLELISM =
+    ///
+    /// `cn1.http2.stream.parallelism` in the application's configuration, or
+    /// the CN1_HTTP2_STREAM_PARALLELISM variable it maps to; Backend passes it
+    /// in through [#configureHttp2StreamParallelism] before the server starts.
+    ///
+    /// Deliberately per connection, not a server-wide admission limit: an
+    /// HTTP/1.1 client opening as many connections gets as many handlers at
+    /// once, so a server-wide cap here would only make HTTP/2 the slower
+    /// protocol. What a handler waits on is bounded where it is shared -- a
+    /// DbPool borrower beyond the pool parks its virtual thread, holding no
+    /// host -- and in pool mode the workers themselves are the bound.
+    private static int http2StreamParallelismSetting =
             envInt("CN1_HTTP2_STREAM_PARALLELISM", 32);
 
-    /// [#HTTP2_STREAM_PARALLELISM], and in pool mode never more than half the
-    /// pool: a proxy multiplexing hundreds of clients onto a few connections
+    /// Sets [#http2StreamParallelismSetting]; a value below one is ignored.
+    /// Called before a server starts, which publishes it to the turns.
+    static void configureHttp2StreamParallelism(int streams) {
+        if (streams >= 1) {
+            http2StreamParallelismSetting = streams;
+        }
+    }
+
+    /// [#http2StreamParallelismSetting], and in pool mode never more than half
+    /// the pool: a proxy multiplexing hundreds of clients onto a few connections
     /// must not let one connection take every worker from the others. At least
     /// one, which is the old serial behaviour.
     private int http2StreamParallelism() {
-        int limit = Math.max(1, HTTP2_STREAM_PARALLELISM);
+        int limit = Math.max(1, http2StreamParallelismSetting);
         if (!virtualThreads) {
             limit = Math.min(limit, Math.max(1, workerCount / 2));
         }
@@ -9089,6 +9108,304 @@ public final class HttpServer {
         boolean cancel() {
             return state.compareAndSet(0, 3);
         }
+    }
+
+    /// How many bytes a streamed HTTP/2 body may have queued between its writer
+    /// and the turn before the writer waits. Bounds the memory one stream holds
+    /// for a client that reads slowly; a writer that waits is parked (a virtual
+    /// thread) or sleeping (a pool worker), never the turn.
+    private static final int HTTP2_PIPE_BYTES = 256 * 1024;
+
+    /// A streamed HTTP/2 response body, written by its BodyWriter on a thread of
+    /// its own and handed to the turn as chunks. Only the turn touches the
+    /// session: the writer side only queues, and wakes the turn through the
+    /// connection's H2Wake. Settles like an exchange -- `state` 0 queued,
+    /// 1 running, 3 settled -- and adds to `wake.outstanding` while it can still
+    /// signal, so the wake target is never closed under it.
+    private static final class H2Pipe extends OutputStream implements Runnable {
+        final int streamId;
+        final Request request;
+        private final Response response;
+        private final int fd;
+        final H2Wake wake;
+        private final java.util.LinkedList chunks = new java.util.LinkedList();
+        /// Bytes in `chunks`; guarded by `chunks`.
+        private int queued;
+        private final byte[] buffer = new byte[16384];
+        private int count;
+        final java.util.concurrent.atomic.AtomicInteger state =
+                new java.util.concurrent.atomic.AtomicInteger();
+        /// 0 still writing, 1 the writer completed, 2 it failed.
+        final java.util.concurrent.atomic.AtomicInteger outcome =
+                new java.util.concurrent.atomic.AtomicInteger();
+        /// Set by the turn: the stream is gone (reset, or the connection is
+        /// ending). The writer's next write throws StreamCancelledException.
+        final java.util.concurrent.atomic.AtomicBoolean cancelled =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        /// Turn-only: END_STREAM has been submitted.
+        boolean endSent;
+        /// Turn-only: when the peer last took anything, for the stall deadline.
+        long lastProgress = System.currentTimeMillis();
+        /// Turn-only: what the session still held for the peer last time.
+        int lastPending;
+
+        H2Pipe(int streamId, Request request, Response response, int fd, H2Wake wake) {
+            this.streamId = streamId;
+            this.request = request;
+            this.response = response;
+            this.fd = fd;
+            this.wake = wake;
+        }
+
+        @Override
+        public void run() {
+            if (!state.compareAndSet(0, 1)) {
+                return;
+            }
+            // Still this request's code, so a stop() it calls is discounted as
+            // one from the handler is.
+            SERVING_FD.set(Integer.valueOf(fd));
+            SERVING_H2.set(Boolean.TRUE);
+            try {
+                BodyWriter writer = response.bodyWriter;
+                response.bodyWriter = null;
+                writer.writeTo(this);
+                push(true);
+                outcome.set(1);
+            } catch (StreamCancelledException cancelled) {
+                outcome.set(2);
+            } catch (IOException | RuntimeException failed) {
+                handlerFailed(failed);
+                outcome.set(2);
+            } finally {
+                // An Error leaves the outcome unset: the stream is reset.
+                outcome.compareAndSet(0, 2);
+                SERVING_FD.set(null);
+                SERVING_H2.set(null);
+                try {
+                    wake.signal();
+                } finally {
+                    wake.outstanding.decrementAndGet();
+                    state.set(3);
+                }
+            }
+        }
+
+        @Override
+        public void write(int value) throws IOException {
+            if (count == buffer.length) {
+                push(false);
+            }
+            buffer[count++] = (byte) value;
+        }
+
+        @Override
+        public void write(byte[] data, int offset, int length) throws IOException {
+            if (offset < 0 || length < 0 || offset > data.length - length) {
+                throw new IndexOutOfBoundsException();
+            }
+            while (length > 0) {
+                if (count == buffer.length) {
+                    push(false);
+                }
+                int n = Math.min(length, buffer.length - count);
+                System.arraycopy(data, offset, buffer, count, n);
+                count += n;
+                offset += n;
+                length -= n;
+            }
+        }
+
+        /// An explicit flush is a request to send now (an SSE event), so the
+        /// turn is woken for it.
+        @Override
+        public void flush() throws IOException {
+            push(true);
+        }
+
+        /// BodyWriter's promise: closing the output flushes it.
+        @Override
+        public void close() throws IOException {
+            push(true);
+        }
+
+        private void push(boolean wakeTurn) throws IOException {
+            if (cancelled.get()) {
+                throw new StreamCancelledException();
+            }
+            boolean wasEmpty = false;
+            if (count > 0) {
+                byte[] chunk = new byte[count];
+                System.arraycopy(buffer, 0, chunk, 0, count);
+                count = 0;
+                synchronized (chunks) {
+                    wasEmpty = chunks.isEmpty();
+                    chunks.add(chunk);
+                    queued += chunk.length;
+                }
+            }
+            if (wakeTurn || wasEmpty) {
+                wake.signal();
+            }
+            long nap = 1;
+            while (queuedBytes() > HTTP2_PIPE_BYTES) {
+                if (cancelled.get()) {
+                    throw new StreamCancelledException();
+                }
+                if (VirtualThread.current() != 0) {
+                    napUntil(System.currentTimeMillis() + nap);
+                } else {
+                    try {
+                        Thread.sleep(nap);
+                    } catch (InterruptedException err) {
+                        Thread.currentThread().interrupt();
+                        java.io.InterruptedIOException stop = new java.io.InterruptedIOException("streamed body interrupted");
+                        stop.initCause(err);
+                        throw stop;
+                    }
+                }
+                nap = Math.min(16, nap * 2);
+            }
+        }
+
+        int queuedBytes() {
+            synchronized (chunks) {
+                return queued;
+            }
+        }
+
+        byte[] poll() {
+            synchronized (chunks) {
+                if (chunks.isEmpty()) {
+                    return null;
+                }
+                byte[] chunk = (byte[]) chunks.removeFirst();
+                queued -= chunk.length;
+                return chunk;
+            }
+        }
+
+        boolean settled() {
+            return state.get() == 3;
+        }
+    }
+
+    /// Starts a streamed body's writer. Never run on the turn: the writer waits
+    /// for the turn to drain it, so running it here would wait on itself. Where
+    /// nothing takes it (shutting down) the stream is reset instead.
+    private void dispatchHttp2Pipe(H2Pipe pipe) {
+        boolean started;
+        if (virtualThreads) {
+            started = submitVirtualTask(pipe, this);
+        } else {
+            try {
+                workers.execute(pipe);
+                started = true;
+            } catch (java.util.concurrent.RejectedExecutionException stopping) {
+                started = false;
+            }
+        }
+        if (!started) {
+            pipe.cancelled.set(true);
+            pipe.outcome.set(2);
+            pipe.response.releaseWriter();
+            if (pipe.state.compareAndSet(0, 3)) {
+                pipe.wake.outstanding.decrementAndGet();
+            }
+        }
+    }
+
+    /// Feeds what the streamed bodies' writers queued into the session, ends or
+    /// resets the streams whose writers are done, and releases the pipes that
+    /// have settled, flushing as it goes. Turn only. The session takes a streamed
+    /// body one chunk at a time -- the next only once the last has drained -- so
+    /// a chunk is fed, flushed, and the next fed while the peer's window lasts.
+    private void drainHttp2Pipes(List pipes, Http2 h2, int fd, long session) throws IOException {
+        long now = System.currentTimeMillis();
+        for (int each = pipes.size() - 1 ; each >= 0 ; each--) {
+            H2Pipe pipe = (H2Pipe) pipes.get(each); //NOPMD CloseResource - the writer's own output; the turn ends it with END_STREAM or a reset
+            if (!pipe.cancelled.get() && !pipe.endSent) {
+                int pending = h2.streamPending(pipe.streamId);
+                if (pending < 0) {
+                    // The peer reset or closed the stream.
+                    pipe.cancelled.set(true);
+                } else {
+                    if (pending < pipe.lastPending) {
+                        pipe.lastProgress = now;    // the peer took some
+                    }
+                    byte[] chunk;
+                    while (pending == 0 && (chunk = pipe.poll()) != null) {
+                        h2.streamChunk(pipe.streamId, chunk, chunk.length, false);
+                        flushHttp2Turn(fd, session, h2);
+                        pipe.lastProgress = now;
+                        pending = h2.streamPending(pipe.streamId);
+                        if (pending < 0) {
+                            pipe.cancelled.set(true);
+                        }
+                    }
+                    if (pipe.cancelled.get()) { // NOPMD EmptyControlStatement: the peer closed it above
+                        // nothing more to send
+                    } else if (pipe.settled() && pending == 0 && pipe.queuedBytes() == 0) {
+                        if (pipe.outcome.get() == 1) {
+                            h2.streamChunk(pipe.streamId, new byte[0], 0, true);
+                            pipe.endSent = true;
+                        } else {
+                            h2.resetStream(pipe.streamId);
+                            pipe.cancelled.set(true);
+                        }
+                        flushHttp2Turn(fd, session, h2);
+                    } else if (pending > 0 && now - pipe.lastProgress > SOCKET_TIMEOUT_MILLIS) {
+                        // A peer that has granted no window for a socket timeout:
+                        // the same deadline a stalled HTTP/1 download gets.
+                        h2.resetStream(pipe.streamId);
+                        pipe.cancelled.set(true);
+                        flushHttp2Turn(fd, session, h2);
+                    } else if (pending == 0) {
+                        pipe.lastProgress = now;
+                    }
+                    pipe.lastPending = pending;
+                }
+            }
+            if (pipe.settled() && (pipe.endSent || pipe.cancelled.get())) {
+                pipes.remove(each);
+                pipe.request.release();
+                inFlightRequests.decrementAndGet();
+            }
+        }
+    }
+
+    /// Tells every streamed body's writer that its stream is gone.
+    private static void cancelHttp2Pipes(List pipes) {
+        for (Object element : pipes) {
+            ((H2Pipe) element).cancelled.set(true);
+        }
+    }
+
+    /// The connection is ending: cancels every streamed body, waits for its
+    /// writer to stop, and releases its request.
+    private void releaseHttp2Pipes(List pipes) {
+        for (Object element : pipes) {
+            H2Pipe pipe = (H2Pipe) element; //NOPMD CloseResource - cancelled, not closed: its writer may still be inside write()
+            pipe.cancelled.set(true);
+            if (pipe.state.compareAndSet(0, 3)) {
+                pipe.response.releaseWriter();
+                pipe.wake.outstanding.decrementAndGet();
+            }
+            while (!pipe.settled()) {
+                if (virtualThreads && VirtualThread.current() != 0) {
+                    napUntil(System.currentTimeMillis() + 1);
+                } else {
+                    try {
+                        Thread.sleep(1);
+                    } catch (InterruptedException err) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+            pipe.request.release();
+            inFlightRequests.decrementAndGet();
+        }
+        pipes.clear();
     }
 
     /// Starts an exchange's handler on the pool, or on a virtual task. Where
@@ -9427,6 +9744,8 @@ public final class HttpServer {
         http2Turns.incrementAndGet();
         // The streams whose handlers are running or awaiting submission.
         List window = new ArrayList();
+        // Streamed bodies being written off the turn; see H2Pipe.
+        List pipes = new ArrayList();
         H2Wake wake = null;
         try {
             Object existing = http2Sessions.get(Integer.valueOf(fd));
@@ -9513,7 +9832,7 @@ public final class HttpServer {
             Map pendingGrpcHeaders = null;
             while (true) {
                 while (!overBudget && !peerGone && pendingGrpc == null
-                        && window.size() < parallelism
+                        && window.size() + pipes.size() < parallelism
                         && (stream = h2.nextRequest()) != null) {
                     // :authority is what Host is in HTTP/1.1, so the handler sees a
                     // request shaped exactly like an HTTP/1.1 one. Which means it has
@@ -9725,6 +10044,11 @@ public final class HttpServer {
                         request.setBody(h2Spool);
                     }
                     request.peerFd = fd;
+                    // Resolved HERE, on the turn, not lazily on the handler's
+                    // thread: if the turn fails it drops the descriptor while
+                    // handlers still run, and the number can then belong to
+                    // another client's connection.
+                    request.peer();
                     request.overTls = tls != null;
                     request.tlsSession = session;
                     request.forwarded = forwardedHeaders;
@@ -9744,6 +10068,25 @@ public final class HttpServer {
                     inFlightRequests.incrementAndGet();
                     window.add(started);
                     dispatchHttp2Exchange(started);
+                }
+                if (!pipes.isEmpty()) {
+                    drainHttp2Pipes(pipes, h2, fd, session);
+                }
+                if (window.isEmpty() && !pipes.isEmpty()) {
+                    // Only streamed bodies left: wait for their writers or for
+                    // the peer's window, then go round and drain again.
+                    awaitHttp2Progress(fd, peerGone, wake, 1000, quiet);
+                    if (peerGone) {
+                        cancelHttp2Pipes(pipes);
+                    } else {
+                        int pumped = pumpHttp2(fd, session, h2);
+                        peerGone = pumped < 0;
+                        quiet = pumped == 0;
+                        if (pumped > 0) {
+                            flushHttp2Turn(fd, session, h2);
+                        }
+                    }
+                    continue;
                 }
                 if (window.isEmpty()) {
                     if (pendingGrpc != null && !peerGone) {
@@ -9805,6 +10148,9 @@ public final class HttpServer {
                 // Whether the span has been handed to tracedStreams, which then
                 // owns ending it.
                 boolean spanRegistered = false;
+                // Whether a streamed body's H2Pipe now owns the request, which the
+                // turn then releases when the pipe settles rather than here.
+                boolean piped = false;
                 // A streaming body writer runs below, on this thread, and is still
                 // this request's code: a stop() it calls must discount it as one
                 // from the handler does. Cleared in the finally after submission.
@@ -9858,71 +10204,24 @@ public final class HttpServer {
                     // The same rule as HTTP/1: a 204, 304 or 1xx carries no body, so
                     // a DATA frame must not follow the headers here either.
                     boolean noBody = headOnly || statusForbidsBody(response.status);
-                    boolean streamAnswered = false;
-                    if (!virtualThreads && response.bodyWriter != null && !noBody) {
-                        // Pool mode: spooled, then answered as a body or file the
-                        // session sends as the peer's window allows -- never a
-                        // worker waiting on WINDOW_UPDATE (see StreamSink).
-                        // A per-exchange copy: run() turns the writer into a body
-                        // or file IN the Response it is given, and the one a
-                        // handler returns may be shared by every request (see
-                        // withHeaders) -- the next request would get these bytes.
-                        response = response.withHeaders(response.extraHeaders);
-                        final Http2 session2 = h2;
-                        final int streamId2 = stream.getId();
-                        final Response owned2 = response;
-                        final String type2 = contentType;
-                        final List extra2 = extra;
-                        StreamSink sink = new StreamSink() {
-                            @Override
-                            OutputStream takeover() throws IOException {
-                                if (!session2.respondStream(streamId2, owned2.status, type2, extra2)) {
-                                    throw new IOException("stream refused");
-                                }
-                                flushHttp2Turn(fd, session, session2);
-                                return new ResponseOutput(fd, session, false, session2, streamId2);
-                            }
-                        };
-                        try {
-                            streamAnswered = !sink.run(response);
-                        } catch (StreamCancelledException cancelled) {
-                            handlerError = cancelled;
-                            streamAnswered = true;
-                        } catch (IOException error) {
-                            handlerError = error;
-                            h2.resetStream(stream.getId());
-                            streamAnswered = true;
-                        } catch (RuntimeException error) {
-                            handlerError = error;
-                            h2.resetStream(stream.getId());
-                            streamAnswered = true;
-                        } finally {
-                            sink.close();
-                        }
-                    }
-                    if (streamAnswered) { // NOPMD EmptyControlStatement: ends the chain below
-                        // answered (or reset) above
-                    } else if (response.bodyWriter != null && !noBody) {
+                    if (response.bodyWriter != null && !noBody) {
+                        // A streamed body (SSE, chunked output, a generated ZIP) is
+                        // written by its BodyWriter on a thread of its own, into a
+                        // bounded queue this turn drains into the session. Run here,
+                        // the writer held the turn for as long as it streamed -- an
+                        // event stream for the life of the page -- and every other
+                        // stream on the connection waited behind it, which is #6456
+                        // again. See H2Pipe.
                         if (!h2.respondStream(stream.getId(), response.status, contentType, extra)) {
                             response.discard();
                             h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(), null);
                             fallbackStatus = 503;
                         } else {
-                            flushHttp2Turn(fd, session, h2);
-                            ResponseOutput output = new ResponseOutput(fd, session, false, h2, stream.getId()); //NOPMD CloseResource - complete flushes on success; failure must abort and the connection owns the socket.
-                            try {
-                                response.bodyWriter.writeTo(output);
-                                output.complete();
-                            } catch (StreamCancelledException cancelled) {
-                                // RST_STREAM cancels this producer, not other streams on the connection.
-                                handlerError = cancelled;
-                            } catch (IOException error) {
-                                handlerError = error;
-                                h2.resetStream(stream.getId());
-                            } catch (RuntimeException error) {
-                                handlerError = error;
-                                h2.resetStream(stream.getId());
-                            }
+                            H2Pipe pipe = new H2Pipe(stream.getId(), request, response, fd, wake); //NOPMD CloseResource - owned by its writer thread and drained by this turn
+                            wake.outstanding.incrementAndGet();
+                            pipes.add(pipe);
+                            piped = true;
+                            dispatchHttp2Pipe(pipe);
                         }
                     } else if (response.fileFd >= 0 && !noBody
                             && Http2.pendingBodyFiles() >= MAX_OPEN_H2_FILES) {
@@ -10096,8 +10395,10 @@ public final class HttpServer {
                     // while this thread was still about to call into nghttp2 -- so the
                     // deadline sweep could close the descriptor and free the session
                     // underneath it, which truncates the response at best.
-                    request.release();
-                    inFlightRequests.decrementAndGet();
+                    if (!piped) {
+                        request.release();
+                        inFlightRequests.decrementAndGet();
+                    }
                     SERVING_FD.set(null);
                     SERVING_H2.set(null);
                     if (span != null && !spanRegistered) {
@@ -10116,8 +10417,9 @@ public final class HttpServer {
                         }
                     }
                 }
-                if (!window.isEmpty()) {
-                    // Out now, not after the slowest handler in the window.
+                if (!window.isEmpty() || !pipes.isEmpty()) {
+                    // Out now, not after the slowest handler in the window -- or
+                    // after a streamed body that may stay open for minutes.
                     flushHttp2Turn(fd, session, h2);
                     settleHttp2Spans(fd, h2);
                 }
@@ -10149,6 +10451,7 @@ public final class HttpServer {
             trace("fd=" + fd + " http/2 failed: " + err);
             drop(fd);
         } finally {
+            releaseHttp2Pipes(pipes);
             releaseHttp2Window(window);
             closeHttp2Wake(wake);
             http2Turns.decrementAndGet();

@@ -2614,6 +2614,44 @@ class BackendHttpIntegrationTest {
     @Test
     @DisplayName("the streams of one h2 connection are served concurrently")
     void http2StreamsOfOneConnectionRunConcurrently() throws Exception {
+        quickStreamsOvertake(port, "/sleep?ms=3000", "/sleep?ms=200");
+    }
+
+    @Test
+    void http2StreamedBodyDoesNotHoldItsConnection() throws Exception {
+        // A streamed body (an event stream) used to be written on the
+        // connection's turn, so the streams beside it waited for its writer to
+        // finish -- issue 6456 again, for the life of the stream.
+        quickStreamsOvertake(port, "/drip?ms=3000", "/sleep?ms=200");
+    }
+
+    @Test
+    @DisplayName("a stream waiting on a slow socket read does not hold the only host")
+    void http2SlowSocketReadDoesNotHoldTheHost() throws Exception {
+        // The busy server runs ONE host, like a one-core production box. A
+        // handler blocked in a socket read -- a database round trip, an outbound
+        // call -- must park its virtual thread, or every stream on the server
+        // waits for the peer it is reading from. A real read, not Thread.sleep.
+        BackendTestSupport.require(busyServer != null && busyPort != 0,
+                "the busy server did not start");
+        try (java.net.ServerSocket stall = new java.net.ServerSocket(0, 4,
+                java.net.InetAddress.getByName("127.0.0.1"))) {
+            Thread answer = new Thread(() -> {
+                try (Socket peer = stall.accept()) {
+                    Thread.sleep(3000);
+                    peer.getOutputStream().write('x');
+                    peer.getOutputStream().flush();
+                } catch (Exception ignored) {
+                    // the test reports what the server answered
+                }
+            });
+            answer.setDaemon(true);
+            answer.start();
+            quickStreamsOvertake(busyPort, "/slowread?port=" + stall.getLocalPort(), "/sleep?ms=0");
+        }
+    }
+
+    private void quickStreamsOvertake(int port, String slowPath, String quickPath) throws Exception {
         // Issue 6456: the handlers of one connection's streams ran one after the
         // other on its turn, so a stream waited for every handler ahead of it --
         // behind a proxy multiplexing to the origin, a latency tail of seconds.
@@ -2633,7 +2671,7 @@ class BackendHttpIntegrationTest {
             for (int each = 0 ; each <= quick ; each++) {
                 ByteArrayOutputStream block = new ByteArrayOutputStream();
                 hpackLiteral(block, ":method", "GET");
-                hpackLiteral(block, ":path", each == 0 ? "/sleep?ms=3000" : "/sleep?ms=200");
+                hpackLiteral(block, ":path", each == 0 ? slowPath : quickPath);
                 hpackLiteral(block, ":scheme", "http");
                 hpackLiteral(block, ":authority", "127.0.0.1");
                 out.write(frame(1, 0x05, 1 + 2 * each, block.toByteArray()));

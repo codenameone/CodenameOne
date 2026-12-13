@@ -2813,6 +2813,8 @@ public final class Backend {
                 serving.notFound = notFoundHooks;
                 String errorPath = config.get(Config.ERROR_PATH, "/error");
                 serving.errorPath = errorPath == null || errorPath.length() == 0 ? null : errorPath;
+                HttpServer.configureHttp2StreamParallelism(
+                        config.getInt(Config.HTTP2_STREAM_PARALLELISM, -1));
                 server = HttpServer.start(bindHost, listenPort, listenBacklog, workerCount,
                         serving, context, routes, active != null ? active : Tracing.NONE);
                 bound = true;

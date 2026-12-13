@@ -126,6 +126,41 @@ public class PetServer {
                 // sends one long and several short ones as streams of ONE h2
                 // connection: the short ones must not wait for the long one
                 // (issue 6456, where they were served one after the other).
+                // A streamed body: one event at once, the next ms milliseconds
+                // later. Its writer must not hold the h2 connection while it
+                // waits, or the streams beside it are served after it again.
+                // Reads one byte from a local port through the backend's own
+                // socket natives -- what a database driver or an outbound call
+                // does. On a single host its virtual thread must park while it
+                // waits, or every other stream on the server waits with it.
+                if("/slowread".equals(stripQuery(target))) {
+                    int readPort = Integer.parseInt(request.queryParam("port"));
+                    com.codename1.backend.Tcp tcp = com.codename1.backend.Tcp.connect("127.0.0.1", readPort, 10000);
+                    try {
+                        byte[] one = new byte[1];
+                        int got = tcp.read(one, 0, 1);
+                        return HttpServer.Response.text(200, "read " + got);
+                    } finally {
+                        tcp.close();
+                    }
+                }
+                if("/drip".equals(stripQuery(target))) {
+                    String dripMs = request.queryParam("ms");
+                    final long pause = dripMs == null ? 0 : Long.parseLong(dripMs);
+                    return HttpServer.Response.stream(200, "text/event-stream",
+                            new HttpServer.BodyWriter() {
+                        public void writeTo(java.io.OutputStream out) throws java.io.IOException {
+                            out.write("data: a\n\n".getBytes("UTF-8"));
+                            out.flush();
+                            try {
+                                Thread.sleep(pause);
+                            } catch(InterruptedException err) {
+                                throw new java.io.InterruptedIOException("drip");
+                            }
+                            out.write("data: b\n\n".getBytes("UTF-8"));
+                        }
+                    });
+                }
                 if("/sleep".equals(stripQuery(target))) {
                     String ms = request.queryParam("ms");
                     Thread.sleep(ms == null ? 0 : Long.parseLong(ms));
