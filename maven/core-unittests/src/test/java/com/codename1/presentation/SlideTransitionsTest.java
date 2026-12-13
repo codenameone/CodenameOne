@@ -121,4 +121,93 @@ class SlideTransitionsTest extends UITestBase {
         assertEquals(Transition.WIPE, KeynoteReader.transitionType("apple:wipe"));
         assertEquals(null, KeynoteReader.transitionType("apple:no-such-effect"));
     }
+
+    private static int column(int[] px, int col, java.util.function.IntPredicate hit) {
+        int n = 0;
+        for (int r = 0; r < H; r++) {
+            if (hit.test(px[r * W + col])) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static boolean lit(int c) {
+        return (c & 0xffffff) != 0;
+    }
+
+    private static boolean bluer(int c) {
+        return (c & 0xff) > ((c >> 16) & 0xff) + 8;
+    }
+
+    @Test
+    void threeDimensionalEffectsAreProjected() {
+        TestCodenameOneImplementation.rasterizeImageDraws = true;
+        try {
+            projected();
+        } finally {
+            TestCodenameOneImplementation.rasterizeImageDraws = false;
+        }
+    }
+
+    private void projected() {
+        Presentation p = Decks.everything();
+        Slide from = p.slides.get(0).withBackground(Fill.solid(0xff0000));
+        Slide to = p.slides.get(1).withBackground(Fill.solid(0x0000ff));
+        // cube half turned: the edge nearest the viewer is tall, the receding ones shorter
+        int[] cube = frame(p, from, to, Transition.CUBE, 0.5f);
+        int tallest = 0;
+        int first = -1;
+        int last = -1;
+        for (int c = 0; c < W; c++) {
+            int n = column(cube, c, SlideTransitionsTest::lit);
+            tallest = Math.max(tallest, n);
+            if (n > 0) {
+                last = c;
+                if (first < 0) {
+                    first = c;
+                }
+            }
+        }
+        assertTrue(column(cube, first + 1, SlideTransitionsTest::lit) < tallest - 8,
+                "cube's far left edge recedes: " + first + "/" + last + " "
+                        + column(cube, first + 1, SlideTransitionsTest::lit) + " of " + tallest);
+        assertTrue(column(cube, last - 1, SlideTransitionsTest::lit) < tallest - 8,
+                "cube's far right edge recedes");
+        // a flip a third of the way: one edge swings toward the viewer, the other away
+        int[] flip = frame(p, from, to, Transition.FLIP, 0.3f);
+        first = -1;
+        last = -1;
+        for (int c = 0; c < W; c++) {
+            if (column(flip, c, SlideTransitionsTest::lit) > 0) {
+                last = c;
+                if (first < 0) {
+                    first = c;
+                }
+            }
+        }
+        int l = column(flip, first + 1, SlideTransitionsTest::lit);
+        int r = column(flip, last - 1, SlideTransitionsTest::lit);
+        assertTrue(Math.abs(l - r) > 8, "flip's edges differ in height: " + l + " vs " + r);
+        // swing: the new slide's hinge edge is full height, its free edge recedes
+        int[] swing = frame(p, from, to, Transition.SWING, 0.5f);
+        int hinge = column(swing, 1, SlideTransitionsTest::bluer);
+        int free = 0;
+        for (int c = W - 1; c >= 0 && free == 0; c--) {
+            free = column(swing, c, SlideTransitionsTest::bluer);
+        }
+        assertTrue(hinge > free + 8, "swing's free edge recedes: " + hinge + " vs " + free);
+        // page curl: a shaded paper back, not one flat colour
+        int[] curl = frame(p, from, to, Transition.PAGE_FLIP, 0.5f);
+        java.util.Set<Integer> greys = new java.util.HashSet<Integer>();
+        for (int c : curl) {
+            int rr = (c >> 16) & 0xff;
+            int gg = (c >> 8) & 0xff;
+            int bb = c & 0xff;
+            if (rr > 120 && Math.abs(rr - gg) < 12 && Math.abs(gg - bb) < 12) {
+                greys.add(c & 0xffffff);
+            }
+        }
+        assertTrue(greys.size() >= 4, "curled paper is shaded: " + greys.size());
+    }
 }

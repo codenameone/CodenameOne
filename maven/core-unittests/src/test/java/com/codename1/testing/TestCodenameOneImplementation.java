@@ -3135,7 +3135,17 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
                 if (col < 0 || col >= g.image.width) {
                     continue;
                 }
-                g.image.argb[offset + col] = argb;
+                int k = argb >>> 24;
+                if (rasterizeImageDraws && k < 255) {
+                    // composing images: a translucent fill blends over what is there
+                    int d = g.image.argb[offset + col];
+                    int r = (((argb >> 16) & 0xff) * k + ((d >> 16) & 0xff) * (255 - k)) / 255;
+                    int gr = (((argb >> 8) & 0xff) * k + ((d >> 8) & 0xff) * (255 - k)) / 255;
+                    int b = ((argb & 0xff) * k + (d & 0xff) * (255 - k)) / 255;
+                    g.image.argb[offset + col] = 0xff000000 | (r << 16) | (gr << 8) | b;
+                } else {
+                    g.image.argb[offset + col] = argb;
+                }
             }
         }
     }

@@ -32,6 +32,9 @@ import java.util.Map;
 final class SlideTransitions {
     private static final int COLS = 8;
     private static final int ROWS = 6;
+    // slices a projected face is drawn in; each slice is scaled for its own depth
+    private static final int STRIPS = 48;
+    private static final int PAPER = 0xf4f4f0;
 
     private final Graphics g;
     private final SlideRenderer renderer;
@@ -48,6 +51,9 @@ final class SlideTransitions {
     private final int alpha;
     private Image fromImage;
     private Image toImage;
+    // the axis of the move and its sense, for the projected 3D effects
+    private boolean acr;
+    private boolean fwd;
 
     private SlideTransitions(Graphics g, SlideRenderer renderer, Presentation p, Slide from,
             Map<String, SlideRenderer.ElementState> fromStates, Slide to,
@@ -82,6 +88,8 @@ final class SlideTransitions {
     private boolean paint(String type, float t, float progress, int dx, int dy) {
         boolean across = dx != 0;
         boolean forward = dx > 0 || dy > 0;
+        acr = across;
+        fwd = forward;
         if (Transition.DISSOLVE.equals(type)) {
             paintFrom(0, 0, scale);
             int cell = Math.max(2, w / 48);
@@ -94,78 +102,48 @@ final class SlideTransitions {
             }
         } else if (Transition.CUBE.equals(type) || Transition.OBJECT_CUBE.equals(type)) {
             black();
-            float shrink = Transition.OBJECT_CUBE.equals(type)
-                    ? 1 - 0.2f * (float) Math.sin(Math.PI * t) : 1;
-            int bx = x + Math.round(w * (1 - shrink) / 2);
-            int by = y + Math.round(h * (1 - shrink) / 2);
-            int bw = Math.round(w * shrink);
-            int bh = Math.round(h * shrink);
-            int total = across ? bw : bh;
-            int newPart = Math.round(total * t);
-            int oldPart = total - newPart;
-            if (across) {
-                if (forward) {
-                    squash(fromImage(), bx, by, oldPart, bh);
-                    squash(toImage(), bx + oldPart, by, newPart, bh);
-                } else {
-                    squash(toImage(), bx, by, newPart, bh);
-                    squash(fromImage(), bx + newPart, by, oldPart, bh);
-                }
-            } else if (forward) {
-                squash(fromImage(), bx, by, bw, oldPart);
-                squash(toImage(), bx, by + oldPart, bw, newPart);
-            } else {
-                squash(toImage(), bx, by, bw, newPart);
-                squash(fromImage(), bx, by + newPart, bw, oldPart);
-            }
+            float len = len();
+            double th = t * Math.PI / 2;
+            float c = (float) Math.cos(-th);
+            float sn = (float) Math.sin(-th);
+            float pull = len * (Transition.OBJECT_CUBE.equals(type) ? 0.6f : 0.25f)
+                    * (float) Math.sin(Math.PI * t);
+            float hl = len / 2;
+            float dz = hl + pull;
+            // the old slide is the cube's front face, the new one its right face
+            face(fromImage(), 0, 1, rx(-hl, -hl, c, sn), rz(-hl, -hl, c, sn) + dz,
+                    rx(hl, -hl, c, sn), rz(hl, -hl, c, sn) + dz, 0.6f * (float) Math.sin(th));
+            face(toImage(), 0, 1, rx(hl, -hl, c, sn), rz(hl, -hl, c, sn) + dz,
+                    rx(hl, hl, c, sn), rz(hl, hl, c, sn) + dz, 0.6f * (float) Math.cos(th));
         } else if (Transition.FLIP.equals(type)) {
             black();
-            float f = t < 0.5f ? 1 - 2 * t : 2 * t - 1;
-            Image img = t < 0.5f ? fromImage() : toImage();
-            if (across) {
-                int fw = Math.round(w * f);
-                squash(img, x + (w - fw) / 2, y, fw, h);
-            } else {
-                int fh = Math.round(h * f);
-                squash(img, x, y + (h - fh) / 2, w, fh);
-            }
+            float hl = len() / 2;
+            double th = t * Math.PI;
+            float c = (float) Math.cos(-th);
+            float sn = (float) Math.sin(-th);
+            float dz = len() * 0.3f * (float) Math.sin(th);
+            float shade = 0.5f * (float) Math.sin(th);
+            // one card: the old slide on its front, the new one on its back; the face
+            // turned away projects backwards and is culled
+            face(fromImage(), 0, 1, rx(-hl, 0, c, sn), rz(-hl, 0, c, sn) + dz,
+                    rx(hl, 0, c, sn), rz(hl, 0, c, sn) + dz, shade);
+            face(toImage(), 0, 1, rx(hl, 0, c, sn), rz(hl, 0, c, sn) + dz,
+                    rx(-hl, 0, c, sn), rz(-hl, 0, c, sn) + dz, shade);
         } else if (Transition.PAGE_FLIP.equals(type)) {
             paintTo(0, 0, scale);
-            int left = across ? Math.round(w * (1 - t)) : w;
-            int top = across ? h : Math.round(h * (1 - t));
-            int ox = across && !forward ? w - left : 0;
-            int oy = !across && !forward ? h - top : 0;
-            g.pushClip();
-            g.clipRect(x + ox, y + oy, left, top);
-            g.drawImage(fromImage(), x, y, w, h);
-            g.popClip();
-            // the back of the curling page, folded over the edge
-            int fold = Math.round((across ? Math.min(w - left, left) : Math.min(h - top, top)) / 2f);
-            if (fold > 0) {
-                g.setColor(0xe8e8e8);
-                g.setAlpha(alpha * 230 / 255);
-                if (across) {
-                    g.fillRect(forward ? x + left - fold : x + ox, y, fold, h);
-                } else {
-                    g.fillRect(x, forward ? y + top - fold : y + oy, w, fold);
-                }
-                g.setAlpha(alpha);
-            }
+            curl(t);
         } else if (Transition.DOORWAY.equals(type)) {
             black();
             g.setAlpha(Math.round(alpha * t));
             paintTo(0, 0, -(0.7f + 0.3f * t));
             g.setAlpha(alpha);
-            int half = w / 2;
-            int open = Math.round(half * t);
-            g.pushClip();
-            g.clipRect(x, y, half - open, h);
-            g.drawImage(fromImage(), x - open, y, w, h);
-            g.popClip();
-            g.pushClip();
-            g.clipRect(x + half + open, y, w - half - open, h);
-            g.drawImage(fromImage(), x + open, y, w, h);
-            g.popClip();
+            float hl = len() / 2;
+            double a = t * Math.PI / 2;
+            float ca = (float) Math.cos(a) * hl;
+            float sa = (float) Math.sin(a) * hl;
+            // two doors hinged on the slide's outer edges, swinging toward the viewer
+            face(fromImage(), 0, 0.5f, -hl, 0, -hl + ca, -sa, 0.5f * (float) Math.sin(a));
+            face(fromImage(), 0.5f, 1, hl - ca, -sa, hl, 0, 0.5f * (float) Math.sin(a));
         } else if (Transition.SWAP.equals(type)) {
             black();
             float arc = (float) Math.sin(Math.PI * t);
@@ -181,13 +159,11 @@ final class SlideTransitions {
             }
         } else if (Transition.SWING.equals(type)) {
             paintFrom(0, 0, scale);
-            if (across) {
-                int sw = Math.round(w * t);
-                squash(toImage(), forward ? x : x + w - sw, y, sw, h);
-            } else {
-                int sh = Math.round(h * t);
-                squash(toImage(), x, forward ? y : y + h - sh, w, sh);
-            }
+            float len = len();
+            double a = (1 - t) * Math.PI / 2;
+            // hinged on its leading edge, the new slide swings shut out of the depth
+            face(toImage(), 0, 1, -len / 2, 0, -len / 2 + len * (float) Math.cos(a),
+                    len * (float) Math.sin(a), 0.5f * (float) Math.sin(a));
         } else if (Transition.TWIST.equals(type)) {
             black();
             int n = 10;
@@ -408,5 +384,176 @@ final class SlideTransitions {
         int ih = Math.round(h * fy);
         g.drawImage(img, Math.round(mx - (mx - x) * fx), Math.round(my - (my - y) * fy), iw, ih);
         g.popClip();
+    }
+
+    // ---- perspective: every 3D effect is a set of planes seen through one camera ----
+    // Coordinates are in the move's own frame: `x` along the move from the slide's centre,
+    // `z` into the screen, and the forward sense; a backward move is drawn mirrored.
+
+    private float len() {
+        return acr ? w : h;
+    }
+
+    private static float rx(float px, float pz, float c, float s) {
+        return px * c - pz * s;
+    }
+
+    private static float rz(float px, float pz, float c, float s) {
+        return px * s + pz * c;
+    }
+
+    // how much a point at depth z is magnified: the camera sits two slide lengths away
+    private float depth(float z) {
+        float d = 2 * len();
+        return d / Math.max(d * 0.05f, d + z);
+    }
+
+    /// Draws the part `u0`..`u1` of `img` on the plane from (`ax`,`az`) to (`bx`,`bz`),
+    /// slice by slice so each slice takes its own depth: the near edge is tall, the far
+    /// one short, and the image is spaced perspective correctly in between. A plane seen
+    /// from behind projects backwards and draws nothing. `shade` darkens it, 0..1.
+    private void face(Image img, float u0, float u1, float ax, float az, float bx, float bz,
+            float shade) {
+        float hl = len() / 2;
+        for (int i = 0; i < STRIPS; i++) {
+            float s0 = i / (float) STRIPS;
+            float s1 = (i + 1) / (float) STRIPS;
+            float z0 = az + (bz - az) * s0;
+            float z1 = az + (bz - az) * s1;
+            float k0 = depth(z0);
+            float k1 = depth(z1);
+            float p0 = hl + (ax + (bx - ax) * s0) * k0;
+            float p1 = hl + (ax + (bx - ax) * s1) * k1;
+            if (p1 - p0 > 0.01f) {
+                strip(img, u0 + (u1 - u0) * s0, u0 + (u1 - u0) * s1, p0, p1, (k0 + k1) / 2,
+                        shade);
+            }
+        }
+    }
+
+    /// One slice: image columns `u0`..`u1` stretched over `p0`..`p1` along the move, and
+    /// `k` times the slide's height across it, centred.
+    private void strip(Image img, float u0, float u1, float p0, float p1, float k, float shade) {
+        float len = len();
+        if (!fwd) {
+            float q = p0;
+            p0 = len - p1;
+            p1 = len - q;
+            float v = u0;
+            u0 = 1 - u1;
+            u1 = 1 - v;
+        }
+        int a0 = Math.max(0, (int) Math.floor(p0));
+        int a1 = Math.min(Math.round(len), (int) Math.ceil(p1));
+        if (a1 <= a0 || u1 <= u0) {
+            return;
+        }
+        float full = (p1 - p0) / (u1 - u0);
+        int ia = Math.round(p0 - u0 * full);
+        int il = Math.max(1, Math.round(full));
+        int across = acr ? h : w;
+        int b = Math.max(1, Math.round(across * k));
+        int bo = Math.round((across - b) / 2f);
+        g.pushClip();
+        if (acr) {
+            g.clipRect(x + a0, y, a1 - a0, h);
+            if (img != null) {
+                g.drawImage(img, x + ia, y + bo, il, b);
+            }
+        } else {
+            g.clipRect(x, y + a0, w, a1 - a0);
+            if (img != null) {
+                g.drawImage(img, x + bo, y + ia, b, il);
+            }
+        }
+        if (img == null) {
+            g.setColor(PAPER);
+            band(a0, a1, bo, b);
+        }
+        if (shade > 0) {
+            g.setColor(0);
+            g.setAlpha(Math.round(alpha * Math.min(1, shade)));
+            band(a0, a1, bo, b);
+            g.setAlpha(alpha);
+        }
+        g.popClip();
+    }
+
+    private void band(int a0, int a1, int bo, int b) {
+        if (acr) {
+            g.fillRect(x + a0, y + bo, a1 - a0, b);
+        } else {
+            g.fillRect(x + bo, y + a0, b, a1 - a0);
+        }
+    }
+
+    /// The old page peeling off over a cylinder: flat up to the fold, curving up and over
+    /// it, and its paper back lying on top beyond, with a shadow cast on the new slide.
+    private void curl(float t) {
+        float len = len();
+        float r = len * 0.1f;
+        float fold = len - t * (len + r);
+        // the shadow the lifted page casts on the new slide past the fold
+        float shadowW = len * 0.08f * (1 - t);
+        for (int i = 0; i < 8 && shadowW > 0; i++) {
+            float q0 = fold + r + shadowW * i / 8;
+            shadowBand(q0, q0 + shadowW / 8, 0.35f * (1 - i / 8f));
+        }
+        if (fold > 0) {
+            strip(fromImage(), 0, fold / len, 0, fold, 1, 0);
+        }
+        float rest = len - Math.max(0, fold);
+        float start = Math.max(0, -fold);
+        int n = STRIPS;
+        float arc = (float) Math.PI * r;
+        // the front of the curve first, then the paper back over it
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < n; i++) {
+                float d0 = start + rest * i / n;
+                float d1 = start + rest * (i + 1) / n;
+                float dm = (d0 + d1) / 2;
+                boolean back = dm / r > Math.PI / 2;
+                if (back != (pass == 1)) {
+                    continue;
+                }
+                float q0 = curlPos(fold, d0, r, arc);
+                float q1 = curlPos(fold, d1, r, arc);
+                float z = dm < arc ? -r * (1 - (float) Math.cos(dm / r)) : -2 * r;
+                float k = depth(z);
+                if (!back) {
+                    float shade = 0.45f * (float) Math.sin(Math.min(dm / r, Math.PI / 2));
+                    strip(fromImage(), (fold + d0) / len, (fold + d1) / len, q0, q1, k, shade);
+                } else {
+                    // the paper back, darkest where it turns over, lit as it flattens
+                    float a = Math.min(dm / r, (float) Math.PI);
+                    float shade = 0.3f * (float) Math.sin(a) + 0.04f;
+                    strip(null, 0, 1, Math.min(q0, q1), Math.max(q0, q1), k, shade);
+                }
+            }
+        }
+    }
+
+    private static float curlPos(float fold, float d, float r, float arc) {
+        if (d < arc) {
+            return fold + r * (float) Math.sin(d / r);
+        }
+        return fold - (d - arc);
+    }
+
+    private void shadowBand(float p0, float p1, float a) {
+        float len = len();
+        if (!fwd) {
+            float q = p0;
+            p0 = len - p1;
+            p1 = len - q;
+        }
+        int a0 = Math.max(0, (int) Math.floor(p0));
+        int a1 = Math.min(Math.round(len), (int) Math.ceil(p1));
+        if (a1 > a0) {
+            g.setColor(0);
+            g.setAlpha(Math.round(alpha * a));
+            band(a0, a1, 0, acr ? h : w);
+            g.setAlpha(alpha);
+        }
     }
 }
