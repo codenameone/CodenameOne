@@ -860,6 +860,15 @@ jobs:
         path: scripts/plaza/backend/target/surefire-reports/**
         if-no-files-found: warn
         retention-days: 14
+    - name: 'plaza: Run the Python server tests under CPython'
+      working-directory: scripts/plaza
+      run: |
+        python3 -m venv "$RUNNER_TEMP/plaza-py"
+        "$RUNNER_TEMP/plaza-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/plaza-py/bin/python" -m pytest -q python-backend/tests
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
   chain:
     name: Ether on a development chain
     runs-on: ubuntu-24.04
@@ -1456,6 +1465,21 @@ jobs:
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+    - name: 'plaza: Run the Python server tests on ${{ matrix.database }}'
+      working-directory: scripts/plaza
+      run: |
+        if [ "${{ matrix.database }}" = mysql ]; then
+          export CN1_TEST_DATABASE_URL="mysql://cn1:secret@127.0.0.1:3306/cn1?sslmode=disable"
+        else
+          export CN1_TEST_DATABASE_URL="postgres://cn1:secret@localhost:5432/cn1?sslmode=disable"
+        fi
+        python3 -m venv "$RUNNER_TEMP/plaza-py"
+        "$RUNNER_TEMP/plaza-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
+          psycopg2-binary PyMySQL cryptography
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/plaza-py/bin/python" -m pytest -q python-backend/tests
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
     - name: 'plaza: Upload the test reports'
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') && (always()) }}
       uses: actions/upload-artifact@v7
@@ -2319,6 +2343,13 @@ jobs:
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/plaza/run-python-e2e.sh --prebuilt
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
+    - name: 'plaza: Run the Python edition against the Python server'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/plaza/run-python-e2e.sh --python-server
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') }}
     - name: 'plaza: Upload the Python edition captures'
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' plaza ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
@@ -2328,6 +2359,9 @@ jobs:
           scripts/plaza/target/python-e2e-shots/**
           scripts/plaza/target/python-e2e-server.log
           scripts/plaza/target/python-e2e-test.log
+          scripts/plaza/target/python-e2e-pyserver-shots/**
+          scripts/plaza/target/python-e2e-pyserver.log
+          scripts/plaza/target/python-e2e-pyserver-test.log
         if-no-files-found: warn
         retention-days: 14
   web:
