@@ -15,8 +15,8 @@
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 # IN THE SOFTWARE.
 #
-"""The server as it is served: a FastAPI application with the game socket
-on ``/ws/game`` and the Flask application (``slate.app``, every HTTP route)
+"""The server as it is served: a FastAPI application with the live socket
+on ``/ws/live`` and the Flask application (``slate.app``, every HTTP route)
 mounted under it.
 
 Flask has no websockets; mounting it in a FastAPI application that has them
@@ -26,7 +26,7 @@ from a2wsgi import WSGIMiddleware
 from fastapi import FastAPI, WebSocket
 
 from slate.app import create_app
-from slate.game import game_socket
+from slate.live import live_socket
 
 _server = [None]
 
@@ -38,9 +38,9 @@ def create_server():
     flask_app = create_app()
     server = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
-    @server.websocket("/ws/game")
-    async def game(websocket: WebSocket):
-        await game_socket.game_socket(websocket)
+    @server.websocket("/ws/live")
+    async def live(websocket: WebSocket):
+        await live_socket.live_socket(websocket)
 
     server.mount("/", WSGIMiddleware(flask_app))
     _server[0] = server

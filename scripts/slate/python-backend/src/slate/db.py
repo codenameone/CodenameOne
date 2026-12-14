@@ -25,6 +25,7 @@ says to CPython's SQLAlchemy; Codename One's keeps one connection per
 engine anyway and accepts the same arguments.
 """
 import sys
+import threading
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -88,3 +89,25 @@ def hold(s, model, key):
     from sqlalchemy import update
     column = list(model.__table__.primary_key.columns)[0]
     return s.execute(update(model).where(column == key).values({column.name: key})).rowcount
+
+
+# SQLite here is one shared connection (StaticPool), so two transactions on
+# two threads would interleave on it: a request's reads would see another's
+# uncommitted rows and both would pass a check (a slot, a card cap) that only
+# one should. SQLite's own lock serializes writers on a file of its own; this
+# does the same for the one connection. PostgreSQL and MySQL lock rows.
+_sqlite = threading.Lock()
+
+
+def begin_exclusive():
+    """Takes the SQLite writer's turn; answers whether one was taken, to
+    hand to ``end_exclusive``."""
+    if engine().url.get_backend_name() != "sqlite":
+        return False
+    _sqlite.acquire()
+    return True
+
+
+def end_exclusive(taken):
+    if taken:
+        _sqlite.release()

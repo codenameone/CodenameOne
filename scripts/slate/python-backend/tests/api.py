@@ -15,42 +15,94 @@
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 # IN THE SOFTWARE.
 #
-"""``Api``: the steps most tests take -- making a player, calling the API as
-them, and reading what came back.
+"""``Api``: the steps most tests take -- making accounts, a service and a
+provider with hours, calling the API as someone, and reading what came back.
 
-The Java tests put a test JWT on a request; ``headers`` mints the real
-access token the sign-in hands out instead. ``tokens`` is the whole
-sign-in, as the app does it.
+The Java tests put a test JWT on a request (``People.asClient`` and its
+siblings); ``headers`` mints the real access token the sign-in hands out
+instead, and the account's own roles decide what it may do. ``tokens`` is the
+whole sign-in, as the app does it.
 """
 import base64
 import hashlib
+import itertools
 import json
+import time
 from urllib.parse import parse_qs, urlparse
 
-from slate import db, security
+from slate import clock, db, ids, security, zones
 from slate.account import accounts, demo_accounts
-from slate.domain import Profile
+from slate.domain import Profile, ProviderService, Service, WorkingHours
 
 PASSWORD = "a-long-password"
-PLAYER = demo_accounts.PLAYER
+LOCATION = "loc-main"
 DEMO_PASSWORD = demo_accounts.PASSWORD
 CLIENT_ID = "slate-app"
 LOOPBACK = "http://127.0.0.1/callback"
 VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 CHALLENGE = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
+DAY = 86400000
+_next = itertools.count(1)
 
 
-def player(name):
-    """A fresh player of the test's own, registered through the service, so
-    no test meets what another left."""
+def unique(stem):
+    """``People.unique``."""
+    return "%s%d-%d" % (stem, time.monotonic_ns() % 1000000000, next(_next))
+
+
+def account(name, provider=False, owner=False):
+    """``People.account``: an account of the test's own, so no test meets
+    what another left."""
+    username = unique(name) + "@test.example"
     s = db.session()
     try:
-        username = accounts.register(s, {"email": name + "@test.example", "password": PASSWORD,
-                                         "displayName": name})["username"]
+        accounts.create(s, username, PASSWORD, name, "+15550111", True, provider, owner, clock.wall())
         s.commit()
-        return username
     finally:
         s.close()
+    return username
+
+
+def new_service(minutes):
+    """``People.service``: a service with no notice, deposit or buffer."""
+    s = db.session()
+    try:
+        row = Service(id=unique("svc-t"), name=unique("Service "), description="", category="Test",
+                      minutes=minutes, price_cents=4000, buffer_before=0, buffer_after=0, providers_needed=1,
+                      capacity=1, resource_kind="", online=0, min_notice_minutes=0, deposit_percent=0,
+                      color="#888888", intake_prompt="", active=1, sort_order=1000)
+        s.add(row)
+        s.commit()
+        s.expunge(row)
+        return row
+    finally:
+        s.close()
+
+
+def new_provider(service):
+    """``People.provider``: a provider who offers ``service``, working nine
+    to five at the main location every day."""
+    username = account("Provider", provider=True)
+    s = db.session()
+    try:
+        s.add(ProviderService(id=ids.next_id(), username=username, service_id=service.id))
+        for day in range(1, 8):
+            s.add(WorkingHours(id=ids.next_id(), username=username, location_id=LOCATION, weekday=day,
+                               start_minute=9 * 60, end_minute=17 * 60))
+        s.commit()
+    finally:
+        s.close()
+    return username
+
+
+def day_ahead(days):
+    """``People.dayAhead``: the UTC date ``days`` from now, as text."""
+    return zones.day_text(clock.wall() // DAY + days)
+
+
+def days_ahead(days):
+    """``People.daysAhead``: eleven o'clock UTC, ``days`` from now."""
+    return (clock.wall() // DAY + days) * DAY + 11 * 3600000
 
 
 def profile(username):
@@ -126,10 +178,9 @@ def token(client, username, password):
     return tokens(client, username, password)["access_token"]
 
 
-def service(fn):
-    """Calls ``fn(session)`` as an admin route's body would, and commits:
-    the console's routes are slice (c), so a test that needs an operator's
-    step takes it through the service the route calls."""
+def within(fn):
+    """Calls ``fn(session)`` as a route's body would, and commits: a test
+    that needs a step the API does not offer takes it through the service."""
     s = db.session()
     try:
         out = fn(s)

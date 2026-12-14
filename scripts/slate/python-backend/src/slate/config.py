@@ -34,15 +34,16 @@ BASE = {
 PROFILES = {
     "dev": {
         "cn1.datasource.url": ":memory:",
-        "slate.iap.provider": "simulated",
+        "slate.sms.provider": "console",
+        "slate.payments.provider": "simulated",
         "slate.push.provider": "console",
     },
     "test": {
         "cn1.datasource.url": ":memory:",
         "slate.signin.per-minute": "1000",
-        "slate.iap.provider": "simulated",
+        "slate.sms.provider": "console",
+        "slate.payments.provider": "simulated",
         "slate.push.provider": "recording",
-        "slate.race.bot-after-ms": "0",
     },
 }
 
@@ -86,3 +87,9 @@ def set_for_tests(key, value):
         _overrides.pop(key, None)
     else:
         _overrides[key] = value
+
+
+def get_int(key, default=0):
+    """A whole-number setting; the default when it is empty."""
+    v = get(key, "").strip()
+    return int(v) if v else default

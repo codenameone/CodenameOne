@@ -58,8 +58,7 @@ def _classpath():
     if given:
         return given.split(os.pathsep)
     m2 = os.environ.get("M2_REPO", os.path.expanduser("~/.m2/repository"))
-    # The backend signs tokens and calls the stores; the app kit sends push
-    # (slice b).
+    # The backend signs tokens; the app kit sends push.
     return [javabridge.maven_jar(m2, "com.codenameone", "codenameone-core", "8.0-SNAPSHOT"),
             javabridge.maven_jar(m2, "com.codenameone", "codenameone-backend", "8.0-SNAPSHOT"),
             javabridge.maven_jar(m2, "com.codenameone", "cn1-app-kit-backend", "8.0-SNAPSHOT")]
@@ -76,8 +75,9 @@ if os.environ.get("CN1_TEST_DATABASE_URL"):
     config.set_for_tests("cn1.datasource.url", os.environ["CN1_TEST_DATABASE_URL"])
 
 from slate import db, web  # noqa: E402
-from slate.game import challenges, rooms  # noqa: E402
-from slate.app import create_app, seed_demo, seed_official  # noqa: E402
+from slate import services  # noqa: E402
+from slate.live import live_hub  # noqa: E402
+from slate.app import create_app, seed_demo  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -89,9 +89,8 @@ def app():
 def fresh(app):
     db.reset_for_tests()
     web.reset_for_tests()
-    rooms.reset_for_tests()
-    challenges.reset_for_tests()
-    seed_official()
+    services.reset_for_tests()
+    live_hub.reset_for_tests()
     seed_demo()
     yield
 

@@ -28,14 +28,11 @@ import sys
 import uvicorn
 
 from slate import config
-from slate.game import rooms
 from slate.server import create_server
 
 app = create_server()
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(config.get("cn1.server.port", "8080"))
-    # The races advance on a ticker of their own (the Java server's @Scheduled).
-    rooms.start_ticker()
     print("Slate serving on port %d" % port)
     uvicorn.run(app, host="0.0.0.0", port=port)
