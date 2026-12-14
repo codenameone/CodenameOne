@@ -35,7 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 # The Python editions that exist; a template without a python/ tree has none.
-EDITIONS = ("bastion", "dash", "fieldline", "ledge", "lingo", "papercut", "tells")
+EDITIONS = ("bastion", "dash", "fieldline", "ledge", "lingo", "papercut", "slate", "tells")
 
 PROFILE = """        <!-- Python support, added by cn1:import-python-project. -->
         <profile>
