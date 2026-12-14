@@ -2958,7 +2958,7 @@ struct ThreadLocalData* cn1CreateThreadLocalData(JAVA_BOOLEAN bindToCallingOsThr
     
     i->lightweightThread = JAVA_FALSE;
     i->threadBlockedByGC = JAVA_FALSE;
-    i->threadActive = JAVA_FALSE;
+    __atomic_store_n(&i->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
     i->threadKilled = JAVA_FALSE;
 #ifdef CN1_GC_CONFORM
     // Malloc'd, so this starts as garbage. See gcThreadStartMs in cn1_globals.h.
@@ -3067,7 +3067,7 @@ struct ThreadLocalData* cn1CreateThreadLocalData(JAVA_BOOLEAN bindToCallingOsThr
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
     // PHASE 3b: record this thread's pthread handle + TLS self pointer so the GC can
     // signal-stop it and the async-signal-safe stop handler can find its state.
-    i->gcParkCaptured = JAVA_FALSE;
+    __atomic_store_n(&i->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELEASE);
     // Carried over when this initialisation was extracted into a function: the
     // forced-stop work (issue #5537) added this field to the inline block that used
     // to live in the thread runner, and ThreadLocalData is malloc'd, NOT zeroed --
@@ -3763,7 +3763,7 @@ JAVA_VOID monitorEnter(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT obj) {
         //
         // The saving is real but small, and it is not worth reintroducing without
         // a way to prove the thread-state invariants hold.
-        threadStateData->threadActive = JAVA_FALSE;
+        __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
         err = pthread_mutex_lock(&data->__codenameOneMutex);
         data->counter++;
         data->ownerThread = own;
@@ -4144,7 +4144,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
     threadStateData->gcParkStable = CN1_PARK_STABLE_WAIT;
 #endif
     CN1_GC_PARK_CAPTURE(threadStateData);
-    threadStateData->threadActive = JAVA_FALSE;
+    __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
 
     struct CN1ThreadData* data = (struct CN1ThreadData*)cn1MonitorDataGet(obj);
     int counter;
@@ -4227,7 +4227,7 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
     // Active again: the capture describes a frame this thread is about to leave.
     // Stable first, so a collector never sees a stable flag over a dropped capture.
     threadStateData->gcParkStable = JAVA_FALSE;
-    threadStateData->gcParkCaptured = JAVA_FALSE;
+    __atomic_store_n(&threadStateData->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELEASE);
 #endif
 
     __atomic_store_n(&threadStateData->waitingOn, JAVA_NULL, __ATOMIC_SEQ_CST);
@@ -4358,7 +4358,7 @@ JAVA_VOID java_lang_Thread_sleepImpl___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG
     threadStateData->gcParkStable = CN1_PARK_STABLE_WAIT;   // see gcParkStable in cn1_globals.h
 #endif
     CN1_GC_PARK_CAPTURE(threadStateData);
-    threadStateData->threadActive = JAVA_FALSE;
+    __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
     // usleep()/nanosleep() return EINTR when any signal lands, and POSIX never
     // restarts them (SA_RESTART explicitly excludes them). The conservative-roots
     // collector SIGNAL-STOPS sleeping threads every cycle to scan their native
@@ -4403,7 +4403,7 @@ JAVA_VOID java_lang_Thread_sleepImpl___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG
     // Mirror CN1_RESUME_THREAD: drop the capture so a stale SP can never
     // satisfy the scanner's cooperative path after this frame unwinds.
     threadStateData->gcParkStable = JAVA_FALSE;
-    threadStateData->gcParkCaptured = JAVA_FALSE;
+    __atomic_store_n(&threadStateData->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELEASE);
 #endif
 }
 
@@ -4422,7 +4422,7 @@ void markDeadThread(struct ThreadLocalData *d)
         if(allThreads[iter] == d) {
             allThreads[iter] = 0;
             d->threadKilled = JAVA_TRUE;
-            d->threadActive = JAVA_FALSE;
+            __atomic_store_n(&d->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             found = iter;
             nThreadsToKill++;
 #ifdef CN1_GC_CONFORM

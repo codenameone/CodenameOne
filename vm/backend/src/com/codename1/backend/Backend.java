@@ -2815,6 +2815,8 @@ public final class Backend {
                 serving.errorPath = errorPath == null || errorPath.length() == 0 ? null : errorPath;
                 HttpServer.configureHttp2StreamParallelism(
                         config.getInt(Config.HTTP2_STREAM_PARALLELISM, -1));
+                HttpServer.configureHttp2BodyWriters(
+                        config.getInt(Config.HTTP2_BODY_WRITERS, -1));
                 try {
                     server = HttpServer.start(bindHost, listenPort, listenBacklog, workerCount,
                             serving, context, routes, active != null ? active : Tracing.NONE);

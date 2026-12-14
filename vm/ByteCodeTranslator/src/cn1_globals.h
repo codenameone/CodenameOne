@@ -2544,7 +2544,7 @@ static inline JAVA_BOOLEAN cn1GcTryResumeActive(struct ThreadLocalData* ts) {
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
             if(ts->gcParkStable) {
                 ts->gcParkStable = JAVA_FALSE;
-                ts->gcParkCaptured = JAVA_FALSE;
+                __atomic_store_n(&ts->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELAXED);
                 __atomic_thread_fence(__ATOMIC_RELEASE);
             }
 #endif
@@ -2581,7 +2581,7 @@ static inline JAVA_BOOLEAN cn1GcTryResumeActive(struct ThreadLocalData* ts) {
         // path is hot for -- so the common resume pays nothing.
         if(ts->gcParkStable) {
             ts->gcParkStable = JAVA_FALSE;
-            ts->gcParkCaptured = JAVA_FALSE;
+            __atomic_store_n(&ts->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELAXED);
             __atomic_thread_fence(__ATOMIC_RELEASE);
         }
 #endif
@@ -3517,7 +3517,7 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
 #else
 #define CN1_GC_PARK_STABLE(ts, kind) do { (void)(ts); } while(0)
 #endif
-#define CN1_YIELD_THREAD_TS(ts) do { struct ThreadLocalData* __cn1yts = (ts); CN1_GC_PARK_STABLE(__cn1yts, CN1_PARK_STABLE_NATIVE); CN1_GC_PARK_CAPTURE(__cn1yts); __cn1yts->threadActive = JAVA_FALSE; } while(0)
+#define CN1_YIELD_THREAD_TS(ts) do { struct ThreadLocalData* __cn1yts = (ts); CN1_GC_PARK_STABLE(__cn1yts, CN1_PARK_STABLE_NATIVE); CN1_GC_PARK_CAPTURE(__cn1yts); __atomic_store_n(&__cn1yts->threadActive, JAVA_FALSE, __ATOMIC_RELEASE); } while(0)
 #define CN1_YIELD_THREAD CN1_YIELD_THREAD_TS(getThreadLocalData())
 /* The capture is cleared through a macro of its own because gcParkCaptured only
  * EXISTS when conservative roots are compiled in. Referencing it unconditionally
@@ -3525,7 +3525,7 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
  * -- did not build at all, so the one measurement that isolates the conservative
  * scan's cost could not be taken. */
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
-#define CN1_GC_PARK_RELEASE(ts) do { (ts)->gcParkStable = JAVA_FALSE; (ts)->gcParkCaptured = JAVA_FALSE; } while(0)
+#define CN1_GC_PARK_RELEASE(ts) do { (ts)->gcParkStable = JAVA_FALSE; __atomic_store_n(&(ts)->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELEASE); } while(0)
 #else
 #define CN1_GC_PARK_RELEASE(ts) do { (void)(ts); } while(0)
 #endif
@@ -5235,8 +5235,7 @@ static inline void* cn1GcParkLowBound(void* marker) {
         (void)CN1_TRY_SETJMP((ts)->gcRegisterSnapshot); \
         volatile void* cn1__sp = (void*)&cn1__sp; \
         (ts)->gcStackPointerAtPark = cn1GcParkLowBound((void*)cn1__sp); \
-        __atomic_thread_fence(__ATOMIC_RELEASE); \
-        (ts)->gcParkCaptured = JAVA_TRUE; \
+        __atomic_store_n(&(ts)->gcParkCaptured, JAVA_TRUE, __ATOMIC_RELEASE); \
     } while(0)
 #else
 #define CN1_GC_PARK_CAPTURE(ts) do {} while(0)

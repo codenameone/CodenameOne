@@ -9369,10 +9369,21 @@ public final class HttpServer {
     /// nothing can take is while shutting down, and the client may retry it.
     private static final java.util.concurrent.atomic.AtomicInteger H2_BODY_WRITERS =
             new java.util.concurrent.atomic.AtomicInteger();
-    private static final int MAX_H2_BODY_WRITERS = 256;
+    /// The cap on [#H2_BODY_WRITERS]: `cn1.http2.body.writers` in the
+    /// application's configuration, or the CN1_HTTP2_BODY_WRITERS variable it
+    /// maps to, 256 unless set. Process-wide like the count it bounds, so the
+    /// last Backend to start sets it. Written before a server starts, which
+    /// publishes it to the turns, like the stream parallelism setting.
+    private static int maxH2BodyWriters = envInt("CN1_HTTP2_BODY_WRITERS", 256);
+
+    /// Sets [#maxH2BodyWriters]; a value below one (not configured) restores
+    /// the default. Called before a server starts.
+    static void configureHttp2BodyWriters(int writers) {
+        maxH2BodyWriters = writers >= 1 ? writers : envInt("CN1_HTTP2_BODY_WRITERS", 256);
+    }
 
     /// Runs one streamed body on a thread of its own and frees its slot under
-    /// `MAX_H2_BODY_WRITERS` when it ends, however it ends.
+    /// [#maxH2BodyWriters] when it ends, however it ends.
     private static final class H2BodyWriter implements Runnable {
         private final Runnable pipe;
 
@@ -9406,7 +9417,7 @@ public final class HttpServer {
             // would hold a second: two idle streams then starve a pool of four,
             // and a pool of one could never start the writer at all. Bounded by
             // the stream window per connection, like the turn itself.
-            if (H2_BODY_WRITERS.incrementAndGet() > MAX_H2_BODY_WRITERS) {
+            if (H2_BODY_WRITERS.incrementAndGet() > maxH2BodyWriters) {
                 H2_BODY_WRITERS.decrementAndGet();
                 started = false;
             } else {
@@ -9428,7 +9439,10 @@ public final class HttpServer {
             }
         }
         if (!started && pipe.state.compareAndSet(0, 3)) {
-            pipe.cancelled.set(true);
+            // Settled with a failed outcome, NOT cancelled: `cancelled` means the
+            // stream is already gone, and drainHttp2Pipes sends nothing for one.
+            // Left uncancelled, the drain resets it -- otherwise the client had
+            // the headers and then waited on a stream nobody would ever end.
             pipe.outcome.set(2);
             pipe.response.releaseWriter();
         }

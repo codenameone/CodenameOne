@@ -3544,7 +3544,7 @@ static JAVA_LONG* cn1BuilderLock(CODENAME_ONE_THREAD_STATE, JAVA_LONG* lock, JAV
         if(threadStateData->threadBlockedByGC) {
             JAVA_BOOLEAN active = threadStateData->threadActive;
             CN1_GC_PARK_CAPTURE(threadStateData);
-            threadStateData->threadActive = JAVA_FALSE;
+            __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             CN1_GC_WAIT_UNBLOCKED(threadStateData);
             threadStateData->threadActive = active;
             CN1_GC_PARK_RELEASE(threadStateData);
@@ -6592,7 +6592,7 @@ void codenameOneGCMark() {
                                 && !__atomic_load_n(&cn1GcVirtualThreadsSeen, __ATOMIC_SEQ_CST)))))
 #endif
                 {
-                    t->gcParkCaptured = JAVA_FALSE;
+                    __atomic_store_n(&t->gcParkCaptured, JAVA_FALSE, __ATOMIC_RELAXED);
                 }
 #endif
                 // wait for the thread to pause so we can traverse its stack but not for native threads where
@@ -6754,7 +6754,7 @@ void codenameOneGCMark() {
                     long long cn1__parkSpinStart = 0;
                     int cn1__sleepUs = 50;
                     long long cn1__nextReportCheck = 100000;
-                    while(t->threadActive) {
+                    while(__atomic_load_n(&t->threadActive, __ATOMIC_ACQUIRE)) {
                         if(vtOfState != 0) {
                             /*
                              * DO NOT WAIT FOR A VIRTUAL THREAD'S STATE. EVER.
@@ -6978,12 +6978,15 @@ void codenameOneGCMark() {
 #endif
                 }
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
-                // The loop above reads threadActive plainly. What the scan reads next
-                // -- gcParkCaptured and the capture behind it -- must be at least as new
-                // as the park that was observed: a thread that resumed from a stable
-                // park cleared its capture under a release fence before parking again
-                // (cn1GcTryResumeActive), and only an acquire here makes that clear
-                // visible. Once per thread per cycle, on the collector.
+                // What the scan reads next -- gcParkCaptured and the capture behind it
+                // -- must be at least as new as the park that was observed: a thread
+                // that resumed from a stable park cleared its capture before parking
+                // again (cn1GcTryResumeActive). Every access to gcParkCaptured is an
+                // atomic (release on the mutator, acquire in cn1GcScanThreadNativeStack)
+                // and the loop's exit read is an acquire load; this fence also covers
+                // the loop's break exits. Every park lowers threadActive with a release
+                // store, so the resume's clear is ordered before the park it precedes.
+                // Once per thread per cycle, on the collector.
                 __atomic_thread_fence(__ATOMIC_ACQUIRE);
 #endif
 #ifdef CN1_GC_VERIFY
@@ -11618,7 +11621,7 @@ static void cn1PacingPark(CODENAME_ONE_THREAD_STATE, int which, long long pendin
                 // The hazard predates the run-ahead bound; tightening the cap keeps
                 // `volume > cap` true for longer, which is what made it reachable.
                 if(threadStateData->threadBlockedByGC) {
-                    threadStateData->threadActive = JAVA_FALSE;
+                    __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
                     do {
                         int cn1__gcw = 0;
                         while(__atomic_load_n(&threadStateData->threadBlockedByGC, __ATOMIC_ACQUIRE)) {
@@ -11630,7 +11633,7 @@ static void cn1PacingPark(CODENAME_ONE_THREAD_STATE, int which, long long pendin
                 }
                 continue;
             }
-            threadStateData->threadActive = JAVA_FALSE;
+            __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             if(!cn1VirtualThreadYieldIfVirtual()) {
                 usleep(50);
             }
@@ -11653,7 +11656,7 @@ static void cn1PacingPark(CODENAME_ONE_THREAD_STATE, int which, long long pendin
                 }
             } while(!cn1GcTryResumeActive(threadStateData));
         }
-        threadStateData->threadActive = JAVA_FALSE;
+        __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
         do {
             int cn1__gcw = 0;
             while(__atomic_load_n(&threadStateData->threadBlockedByGC, __ATOMIC_ACQUIRE)) {
@@ -11763,7 +11766,7 @@ static void cn1PacingPark(CODENAME_ONE_THREAD_STATE, int which, long long pendin
     }
     CN1_GC_PARK_CAPTURE(threadStateData);   // fresh capture for the coop conservative scan
     CN1_STALL_T0(__stallBudget);
-    threadStateData->threadActive = JAVA_FALSE;
+    __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
     atomic_fetch_add_explicit(&cn1PacingBudgetWaiters, 1, memory_order_relaxed);
     int spins = 0;
     int lastEpoch = atomic_load_explicit(&bibopGcEpoch, memory_order_relaxed);
@@ -11918,7 +11921,7 @@ static int cn1BibopMaybeGc(CODENAME_ONE_THREAD_STATE, int ci) {
     if(threadStateData->threadBlockedByGC) {
         CN1_GC_PARK_CAPTURE(threadStateData);
         CN1_STALL_T0(__stallHs);
-        threadStateData->threadActive = JAVA_FALSE;
+        __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
         CN1_GC_RESUME_ACTIVE(threadStateData);
         CN1_STALL_ADD(__stallHs, CN1_STALL_HANDSHAKE, threadStateData);
     }
@@ -16795,7 +16798,7 @@ static void cn1GcScanThreadNativeStack(CODENAME_ONE_THREAD_STATE, struct ThreadL
     // an allocation safepoint). This is the proven, race-free path for lightweight threads.
     // The signal path is reserved for threads with no fresh capture (genuine native threads
     // that the GC does not park) or the forced validation mode.
-    int useCoop = t->gcParkCaptured && t->gcStackPointerAtPark != 0 && cn1GcSignalStopMode == 0;
+    int useCoop = __atomic_load_n(&t->gcParkCaptured, __ATOMIC_ACQUIRE) && t->gcStackPointerAtPark != 0 && cn1GcSignalStopMode == 0;
     if(useCoop) {
         char* sp = (char*)t->gcStackPointerAtPark;
         // Running a virtual thread? Then sp is in ITS stack, and this thread's own
@@ -16837,7 +16840,7 @@ static void cn1GcScanThreadNativeStack(CODENAME_ONE_THREAD_STATE, struct ThreadL
     if(sp == 0) {
         // A valid cooperative capture still covers the roots. Without one the
         // mark is incomplete: retain this cycle and retry at the next collection.
-        if(t->gcParkCaptured && t->gcStackPointerAtPark != 0) {
+        if(__atomic_load_n(&t->gcParkCaptured, __ATOMIC_ACQUIRE) && t->gcStackPointerAtPark != 0) {
             char* csp = (char*)t->gcStackPointerAtPark;
             if(csp >= base - (long)ssz && csp < base) {
                 cn1ConservativeMarkRange(threadStateData, csp, base);
@@ -17050,7 +17053,7 @@ cn1GcMallocRetry:
         if(blockedByGc || throttle) {
             CN1_GC_PARK_CAPTURE(threadStateData);   // PHASE 3b: native-stack capture at park
             CN1_STALL_T0(__stallLow);
-            threadStateData->threadActive = JAVA_FALSE;
+            __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             if(throttle) {
                 usleep((JAVA_INT)(1000));
             }
@@ -17113,7 +17116,7 @@ cn1GcMallocRetry:
         cn1RefDropAllSoftReferents();
         java_lang_System_gc__(getThreadLocalData());
         CN1_GC_PARK_CAPTURE(threadStateData);   // this park can now last seconds; be scannable
-        threadStateData->threadActive = JAVA_FALSE;
+        __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
         // WAIT FOR THE COLLECTION THIS JUST ASKED FOR. System.gc() is asynchronous, so
         // threadBlockedByGC is still false whenever the collector has not begun -- and
         // right after startGCThread() it cannot have, because that thread's first act is
@@ -17201,7 +17204,7 @@ cn1GcMallocRetry:
         if(threadStateData->threadBlockedByGC && !threadStateData->nativeAllocationMode) {
             CN1_GC_PARK_CAPTURE(threadStateData);   // PHASE 3b: native-stack capture at park
             CN1_STALL_T0(__stallLegHs);
-            threadStateData->threadActive = JAVA_FALSE;
+            __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             CN1_GC_RESUME_ACTIVE(threadStateData);
             CN1_STALL_ADD(__stallLegHs, CN1_STALL_HANDSHAKE, threadStateData);
         }
@@ -17242,7 +17245,7 @@ cn1GcMallocRetry:
             // Ablation arm: the pre-fix shape -- wait the running cycle OUT, then ask for
             // another and wait for that one too.
             CN1_GC_PARK_CAPTURE(threadStateData);
-            threadStateData->threadActive = JAVA_FALSE;
+            __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             do {
                 while(gcCurrentlyRunning) {
 #ifdef CN1_GC_CONFORM
@@ -17259,7 +17262,7 @@ cn1GcMallocRetry:
                 java_lang_System_gc__(threadStateData);
                 threadStateData->nativeAllocationMode = JAVA_FALSE;
                 CN1_GC_PARK_CAPTURE(threadStateData);
-                threadStateData->threadActive = JAVA_FALSE;
+                __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
                 while(threadStateData->threadBlockedByGC
                       || threadStateData->heapAllocationSize > 0) {
                     usleep((JAVA_INT)(1000));
@@ -17281,7 +17284,7 @@ cn1GcMallocRetry:
                 threadStateData->nativeAllocationMode = wasNam;
             }
             CN1_GC_PARK_CAPTURE(threadStateData);   // PHASE 3b: native-stack capture at park
-            threadStateData->threadActive = JAVA_FALSE;
+            __atomic_store_n(&threadStateData->threadActive, JAVA_FALSE, __ATOMIC_RELEASE);
             {
                 // Wait only for the migration, and stay parked for all of it: a cycle that
                 // is ALREADY running is the thing that empties this table, and it can only

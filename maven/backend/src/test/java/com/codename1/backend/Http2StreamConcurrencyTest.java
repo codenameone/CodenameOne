@@ -228,6 +228,65 @@ class Http2StreamConcurrencyTest {
         }
     }
 
+    @Test
+    @DisplayName("streamed bodies past cn1.http2.body.writers are reset, not queued")
+    void bodyWriterCapIsConfigurable() throws Exception {
+        final java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        HttpServer.configureHttp2BodyWriters(1);
+        HttpServer server = null;
+        try {
+            server = HttpServer.start("127.0.0.1", 0, 64, 4, request ->
+                    HttpServer.Response.stream(200, "text/event-stream", output -> {
+                        output.write("data: a\n\n".getBytes(StandardCharsets.US_ASCII));
+                        output.flush();
+                        try {
+                            gate.await();
+                        } catch (InterruptedException err) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }));
+            Socket s = new Socket();
+            s.connect(new InetSocketAddress("127.0.0.1", server.getPort()), 5000);
+            s.setSoTimeout(10000);
+            try {
+                OutputStream out = s.getOutputStream();
+                out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                out.write(frame(4, 0, 0, new byte[0]));
+                out.write(frame(1, 0x05, 1, headers("/?events=1")));
+                out.write(frame(1, 0x05, 3, headers("/?events=2")));
+                out.flush();
+                InputStream in = s.getInputStream();
+                boolean data = false;
+                int reset = 0;
+                while (!data || reset == 0) {
+                    byte[] header = readExactly(in, 9);
+                    assertNotNull(header, "closed before one stream wrote and the other was reset");
+                    int length = ((header[0] & 0xff) << 16) | ((header[1] & 0xff) << 8) | (header[2] & 0xff);
+                    int type = header[3] & 0xff;
+                    int streamId = ((header[5] & 0x7f) << 24) | ((header[6] & 0xff) << 16)
+                            | ((header[7] & 0xff) << 8) | (header[8] & 0xff);
+                    assertNotNull(length == 0 ? new byte[0] : readExactly(in, length));
+                    if (type == 0 && length > 0) {
+                        data = true;
+                    }
+                    if (type == 3) {
+                        assertEquals(0, reset, "more than one stream was reset");
+                        reset = streamId;
+                    }
+                }
+                assertTrue(reset == 1 || reset == 3, "an unknown stream was reset: " + reset);
+            } finally {
+                s.close();
+            }
+        } finally {
+            gate.countDown();
+            HttpServer.configureHttp2BodyWriters(-1);
+            if (server != null) {
+                server.stop(1000);
+            }
+        }
+    }
+
     /// Sends one GET stream per path on ONE connection, all at once, and answers
     /// the stream ids that ended with status 200.
     private static Set<Integer> sendAll(int port, List<String> paths, int timeout) throws IOException {
