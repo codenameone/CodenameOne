@@ -60,8 +60,10 @@ import java.util.List;
 /// String boundary = guard.newBoundary();
 /// String canary = guard.newCanary();
 /// String system = operatorPrompt + "\n" + PromptGuard.framingInstructions(boundary) + "\n" + canary;
-/// String reply = model.complete(Arrays.asList(ModelMessage.system(system),
-///         ModelMessage.user(guard.frame(in.getText(), GuardSource.USER, boundary))), 512);
+/// List<ChatMessage> turns = new ArrayList<ChatMessage>();
+/// turns.add(ChatMessage.system(system));
+/// turns.add(ChatMessage.user(guard.frame(in.getText(), GuardSource.USER, boundary)));
+/// String reply = endpoint.complete(turns, 512); // an LlmEndpoint
 /// GuardResult out = guard.checkOutput(reply, canary, operatorPrompt, allowedHosts);
 /// ```
 ///
