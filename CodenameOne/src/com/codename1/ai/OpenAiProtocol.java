@@ -335,7 +335,7 @@ final class OpenAiProtocol {
                     return new LlmException(message, 400, code, body, null, LlmException.ErrorType.CONTEXT_LENGTH);
                 }
             }
-        } catch (java.io.IOException ignored) {
+        } catch (IOException ignored) {
             // Body wasn't valid JSON; fall through to status-only mapping.
         } catch (RuntimeException ignored) {
             // Cast / NPE while walking the error map; same fallback.

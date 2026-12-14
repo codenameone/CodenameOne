@@ -59,8 +59,8 @@ public final class SupportPrompt {
     private final String boundary;
     private final String canary;
     private final List<ChatMessage> turns = new ArrayList<ChatMessage>();
-    private final StringBuilder question = new StringBuilder();
-    private final StringBuilder log = new StringBuilder();
+    private final StringBuilder question = new StringBuilder(); // NOPMD AvoidStringBufferField - one prompt per request
+    private final StringBuilder log = new StringBuilder(); // NOPMD AvoidStringBufferField - one prompt per request
     private GuardResult in;
 
     /// A prompt.

@@ -30,7 +30,6 @@ import com.codename1.ai.rag.KnowledgeBase;
 import com.codename1.ai.rag.ScoredChunk;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 
 /// The support assistant: an [LlmEndpoint] answering from a [KnowledgeBase],
