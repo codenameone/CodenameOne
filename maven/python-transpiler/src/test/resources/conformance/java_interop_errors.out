@@ -1,3 +1,4 @@
 OSError
 IndexError
 5
+caught java.util.NoSuchElementException True

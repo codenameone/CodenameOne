@@ -2346,7 +2346,7 @@ public final class Emitter {
                             .append(")) {\n");
                 }
                 if (h.name != null) {
-                    storeName(h.name, pe + ".value", out, ind + 2);
+                    storeName(h.name, pe + ".bound()", out, ind + 2);
                 }
                 // sys.exception() answers this exception while the body runs.
                 String hv = fresh("hv");

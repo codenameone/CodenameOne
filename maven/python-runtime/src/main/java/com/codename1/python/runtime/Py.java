@@ -689,6 +689,12 @@ public final class Py {
         if (t instanceof PyException) {
             return (PyException) t;
         }
+        PyException e = convertJava(t);
+        e.java = t;
+        return e;
+    }
+
+    private static PyException convertJava(Throwable t) {
         if (t instanceof StackOverflowError) {
             return error(RECURSION_ERROR, "maximum recursion depth exceeded");
         }

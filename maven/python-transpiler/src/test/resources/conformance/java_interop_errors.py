@@ -19,3 +19,11 @@ except IndexError:
 # underscore (PEP 8): Promise.except is p.except_, Optional.or is o.or_.
 from java.java.util import Optional
 print(Optional.empty().or_(lambda: Optional.of(5)).get())
+
+# A Java exception class named in an except clause catches exactly that
+# exception, and what it binds is the Java exception: its methods answer.
+from java.java.util import NoSuchElementException
+try:
+    ArrayList().iterator().next()
+except NoSuchElementException as e:
+    print("caught", e.getClass().getName(), isinstance(e.getMessage(), (str, type(None))))
