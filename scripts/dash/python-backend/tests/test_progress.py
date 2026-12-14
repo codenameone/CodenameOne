@@ -16,14 +16,12 @@
 # IN THE SOFTWARE.
 #
 """``game/ProgressTest``: levels, quests, chests and achievements, all
-granted by the server.
-
-``aRaceCountsTowardsQuestsAndExperience`` runs a race through ``Rooms`` and
-comes with the race room in slice (d).
-"""
+granted by the server."""
 import api
 from api import get, ok, post
 
+from dash import rules
+from dash.game import rooms
 from dash.progress import goals
 
 
@@ -71,6 +69,19 @@ JAVA_PICKS = [
     ("rival@dash.example", 1765670400000, ["pickups-60", "podium-3", "win-1"]),
     ("rival@dash.example", 1765756800000, ["metres-2000", "win-2", "podium-3"]),
 ]
+
+
+def test_a_race_counts_towards_quests_and_experience(client):
+    who = api.player("grinder")
+    rooms.quick(api.profile(who), None, rules.TUTORIAL)
+    rooms.fast_forward(rooms.race_of(who))
+    p = ok(get(client, "/api/progress", who))
+    assert p["xp"] >= 15
+    veteran = None
+    for a in p["achievements"]:
+        if a["id"] == "veteran":
+            veteran = a
+    assert veteran["progress"] == 1
 
 
 def test_quests_are_picked_as_the_java_server_picks_them():

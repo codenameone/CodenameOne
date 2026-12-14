@@ -19,14 +19,15 @@
 
 The runner pick (slice a) and the leaderboards, scores, ghost, daily and
 crews (slice b) are ported, and a leaderboard run's or a race's replay;
-the reports are slice (c); the challenges are slice (d), see SLICES.md.
+the reports are slice (c); the history and the challenges are slice (d).
 """
 from flask import Blueprint, request
 from sqlalchemy import select
 
 from dash import rules
 from dash.account import lists
-from dash.domain import Profile, RaceRecord
+from dash.domain import Profile, RaceEntry, RaceRecord
+from dash.game import challenges
 from dash.forge import levels, scores
 from dash.shop import catalog
 from dash.social import crews
@@ -136,6 +137,20 @@ def leave_crew(s, code):
     return crews.leave(s, caller(), code)
 
 
+@bp.route("/api/races", methods=["GET"])
+@endpoint()
+def history(s):
+    rows = s.scalars(select(RaceEntry).where(RaceEntry.username == caller())
+                     .order_by(RaceEntry.ended_at.desc(), RaceEntry.id.asc()).limit(30)).all()
+    return summaries(rows)
+
+
+@bp.route("/api/challenges", methods=["POST"])
+@endpoint()
+def challenge(s):
+    return challenges.create(caller())
+
+
 @bp.route("/api/races/<id>", methods=["GET"])
 @endpoint()
 def replay(s, id):
@@ -160,7 +175,7 @@ def replay(s, id):
 def summaries(rows):
     """``RaceSummaryDto`` of each ``RaceEntry``, its keys in the record's
     order."""
-    return [{"raceId": e.race_id, "level": e.level, "place": e.place, "runners": e.runners, "score": e.score,
+    return [{"id": e.race_id, "level": e.level, "place": e.place, "runners": e.runners, "score": e.score,
              "trophyChange": e.trophy_change, "endedAt": e.ended_at, "ticks": e.ticks} for e in rows]
 
 

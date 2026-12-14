@@ -28,8 +28,9 @@ fields are read and written only in here.
 Under CPython the same imports work through scripts/python-backend/
 javabridge.py, which the tests install.
 """
-from java.com.codenameone.examples.dash.rules import (Bot, CityRoute, Content, Json, Recorder, Replay, RulesVersion,
-                                                      Run)
+from java.com.codenameone.examples.dash.api import GameProtocol
+from java.com.codenameone.examples.dash.rules import (Bot, CityRoute, Content, Input, Json, Recorder, Replay,
+                                                      RulesVersion, Run)
 from java.com.codenameone.examples.dash.rules.forge import (AssetRef, ContentPack, ContentRef, GlbInspector,
                                                             LevelRun, PackCodec, Samples, Validator)
 
@@ -44,6 +45,10 @@ MAX_IMAGE_BYTES = int(Validator.MAX_IMAGE_BYTES)
 RULES_VERSION = str(RulesVersion.ID)
 IMAGE = str(AssetRef.IMAGE)
 MODEL = str(AssetRef.MODEL)
+INPUT_ALL = int(Input.ALL)
+INPUT_LEFT = int(Input.LEFT)
+INPUT_JUMP = int(Input.JUMP)
+TICKS_PER_SECOND = int(Run.TICKS_PER_SECOND)
 
 
 def _message(err):
@@ -230,6 +235,16 @@ class Rerun:
     def encode(self):
         return str(self.java.encode())
 
+    def events(self):
+        """Every input as ``[tick, runner, bits]``."""
+        return [[int(e) for e in self.java.event(i)] for i in range(int(self.java.eventCount()))]
+
+    def scores(self, level):
+        """Each runner's score when the replay is played again on ``level``
+        (a ``Level``) with the game's own catalog."""
+        run = self.java.play(level.java, Content.catalog())
+        return [int(run.runner(i).score()) for i in range(int(run.runnerCount()))]
+
 
 def decode_replay(text):
     try:
@@ -296,3 +311,57 @@ def verify_city(city, replay):
         return Played(LevelRun.verify(city.level, Content.catalog(), replay.java))
     except Exception as err:
         raise ValueError(_message(err))
+
+
+class Match:
+    """The race a room runs: the shared ``Run`` every client runs too, the
+    ``Replay`` that records it, and the server's bots, each seeded from the
+    race so a replay of the room makes the same choices. Everything it
+    answers is a plain Python value."""
+
+    def __init__(self, level, catalog, seed, seats, is_bot):
+        n = len(seats)
+        self.run = Run(level.java, catalog, seed, n)
+        self.replay = Replay(level.java.id, level.java.contentHash(), seed, n)
+        self.seed = seed
+        self.bots = [Bot(wrap(seed + 977 * i), 55 + 12 * (i % 4)) if is_bot(i) else None for i in range(n)]
+
+    def tick(self):
+        return int(self.run.tick())
+
+    def over(self):
+        return bool(self.run.over())
+
+    def running(self, seat):
+        return bool(self.run.runner(seat).running())
+
+    def decide(self, seat):
+        """What the seat's bot does this tick; 0 for none."""
+        return int(self.bots[seat].decide(self.run, seat))
+
+    def record(self, tick, seat, bits):
+        self.replay.record(tick, seat, bits)
+
+    def step(self, row):
+        self.run.step(row)
+
+    def state_hash(self):
+        return int(self.run.stateHash())
+
+    def encode(self):
+        return str(self.replay.encode())
+
+    def score(self, seat):
+        return int(self.run.runner(seat).score())
+
+    def z(self, seat):
+        return int(self.run.runner(seat).z)
+
+    def coins(self, seat):
+        return int(self.run.runner(seat).coins)
+
+    def finished(self, seat):
+        return bool(self.run.runner(seat).finished)
+
+    def end_tick(self, seat):
+        return int(self.run.runner(seat).endTick)

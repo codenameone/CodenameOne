@@ -16,24 +16,20 @@
 # IN THE SOFTWARE.
 #
 """``GameSocket``: ``/ws/game?ticket=...``, opened with a one-shot ticket from
-``POST /api/game/ticket``, then carrying ``GameProtocol`` messages.
-
-Slice (c) answers what the admin console needs of it: the ticket, ``ready``,
-``ping`` and the admin's registration with ``AdminChannel`` (the live flags).
-The race messages are slice (d), see SLICES.md. Frames are JSON text.
-Close codes are the protocol's: 4401 for a bad ticket, 1003 for a binary
-frame.
+``POST /api/game/ticket``, then carrying ``GameProtocol`` messages. Frames
+are JSON text. Close codes are the protocol's: 4401 for a bad ticket, 1003
+for a binary frame.
 """
 import asyncio
 import json
 
 from dash import db
 from dash.account import accounts
-from dash.admin import admin_channel
-from dash.game import game_tickets
+from dash.domain import Profile
+from dash.game import game_tickets, messages, protocol, rooms
 from dash.sockets import Connection
 
-MAX_MESSAGE = 16 * 1024
+MAX_MESSAGE = protocol.MAX_MESSAGE
 
 
 def ticket(query):
@@ -81,9 +77,8 @@ async def game_socket(websocket):
     connection = Connection(asyncio.get_running_loop())
     connection.attachment = username
     writer = asyncio.create_task(_writer(websocket, connection))
-    connection.send_text('{"type":"ready"}')
-    if admin:
-        admin_channel.add(username, connection)
+    connection.send_text(messages.simple(protocol.READY))
+    rooms.connected(username, admin, connection)
     try:
         while True:
             m = await websocket.receive()
@@ -93,9 +88,9 @@ async def game_socket(websocket):
             if text is None:
                 connection.close(1003, "text only")
                 break
-            _on_text(connection, text)
+            _on_text(connection, username, text)
     finally:
-        admin_channel.remove(username, connection)
+        rooms.disconnected(username, connection)
         # Whatever is queued before this still goes out (a close among it).
         connection.finish()
     try:
@@ -104,16 +99,79 @@ async def game_socket(websocket):
         pass
 
 
-def _on_text(connection, message):
+def _string(m, key):
+    v = m.get(key)
+    return v if isinstance(v, str) else None
+
+
+def _number(m, key):
+    v = m.get(key)
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else -1
+
+
+def _profile(username):
+    """The stored profile, read in a session of its own and detached."""
+    s = db.session()
+    try:
+        p = accounts.profile(s, username)
+        s.expunge(p)
+        return p
+    finally:
+        s.close()
+
+
+def _is_admin(username):
+    s = db.session()
+    try:
+        return accounts.is_admin(s, username)
+    finally:
+        s.close()
+
+
+def _on_text(connection, username, message):
     if len(message) > MAX_MESSAGE:
         return
     try:
         m = json.loads(message)
     except ValueError:
-        connection.send_text('{"type":"error","message":"Not a message"}')
+        connection.send_text(messages.error("Not a message"))
         return
     if not isinstance(m, dict):
-        connection.send_text('{"type":"error","message":"Not a message"}')
+        connection.send_text(messages.error("Not a message"))
         return
-    if m.get("type") == "ping":
-        connection.send_text('{"type":"pong"}')
+    type = _string(m, "type")
+    if type == protocol.PING:
+        connection.send_text(messages.simple(protocol.PONG))
+    elif type == protocol.INPUT:
+        rooms.input(username, _number(m, "b"))
+    elif type == protocol.SYNC:
+        rooms.sync(username, _number(m, "t"), _string(m, "h"))
+    elif type == protocol.VOICE:
+        rooms.voice(username, _string(m, "to"), _string(m, "data"))
+    elif type == protocol.MUTE:
+        rooms.mute(username, m.get("on") is True)
+    elif type == protocol.EMOTE or type == protocol.CHAT:
+        p = _profile(username)
+        if p.muted != 0:
+            return
+        if type == protocol.EMOTE:
+            rooms.emote(username, p.display_name, _string(m, "id"))
+        else:
+            rooms.chat(username, p.display_name, _string(m, "text"))
+    elif type == protocol.QUICK:
+        rooms.quick(_profile(username), connection, _string(m, "level"))
+    elif type == protocol.HOST:
+        rooms.host(_profile(username), connection, _string(m, "level"), _string(m, "crew"))
+    elif type == protocol.JOIN:
+        rooms.join(_profile(username), connection, _string(m, "code"))
+    elif type == protocol.GO:
+        rooms.go(username, _string(m, "level"))
+    elif type == protocol.CANCEL:
+        rooms.cancel(username)
+    elif type == protocol.LEAVE:
+        rooms.leave(username)
+    elif type == protocol.RESUME:
+        rooms.connected(username, False, connection)
+    elif type == protocol.SPECTATE:
+        if not _is_admin(username) or not rooms.spectate(_string(m, "race"), connection):
+            connection.send_text(messages.error("No such race"))
