@@ -73,6 +73,7 @@ def new_service(minutes):
                       color="#888888", intake_prompt="", active=1, sort_order=1000)
         s.add(row)
         s.commit()
+        s.refresh(row)
         s.expunge(row)
         return row
     finally:
