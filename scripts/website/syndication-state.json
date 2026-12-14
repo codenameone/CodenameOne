@@ -3904,6 +3904,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-14T01:01:09+00:00"
+      },
+      "devto": {
+        "id": 5259502,
+        "url": "https://dev.to/codenameone/turn-your-figma-sketch-or-html-design-into-working-forms-3nh6",
+        "syndicated_at": "2026-12-14T06:15:55+00:00"
       }
     }
   }
