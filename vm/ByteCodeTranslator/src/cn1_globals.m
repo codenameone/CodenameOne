@@ -6578,9 +6578,12 @@ void codenameOneGCMark() {
                 // Except a lightweight thread still inside a blocking wait
                 // (gcParkStable): it has not resumed since it captured, so the
                 // capture is exactly what a fresh one would be, and demanding a new
-                // one meant signal-stopping every idle thread on every cycle. A
-                // thread that resumes clears both flags before running Java, and
-                // while this cycle holds it, it cannot resume.
+                // one meant signal-stopping every idle thread on every cycle. This
+                // decision is made BEFORE the thread is held below, so it can still
+                // resume, run Java and park again in between: cn1GcTryResumeActive
+                // clears both flags under a release fence before it runs any Java,
+                // and the acquire after the wait loop below makes that clear visible
+                // to the scan.
                 // -DCN1_GC_RESET_STABLE_PARKS restores the per-cycle reset (A/B).
 #ifndef CN1_GC_RESET_STABLE_PARKS
                 if(!(t->lightweightThread
@@ -6974,6 +6977,15 @@ void codenameOneGCMark() {
                     cn1GcWaitNs += cn1GcNowNs() - __wt0;
 #endif
                 }
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+                // The loop above reads threadActive plainly. What the scan reads next
+                // -- gcParkCaptured and the capture behind it -- must be at least as new
+                // as the park that was observed: a thread that resumed from a stable
+                // park cleared its capture under a release fence before parking again
+                // (cn1GcTryResumeActive), and only an acquire here makes that clear
+                // visible. Once per thread per cycle, on the collector.
+                __atomic_thread_fence(__ATOMIC_ACQUIRE);
+#endif
 #ifdef CN1_GC_VERIFY
                 // The collector has just taken this thread as PARKED. In a stop-the-world
                 // cycle it must stay that way until cn1GcReleaseBlockedThreads, which checks

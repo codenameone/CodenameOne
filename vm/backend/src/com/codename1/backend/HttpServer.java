@@ -9402,7 +9402,18 @@ public final class HttpServer {
                     }
                 }, "cn1-h2-body");
                 own.setDaemon(true);
-                own.start();
+                boolean launched = false;
+                try {
+                    own.start();
+                    launched = true;
+                } finally {
+                    if (!launched) {
+                        // Never ran, so its finally never will: give the slot back
+                        // here or the cap shrinks by one for good (JavaSE throws on a
+                        // thread it cannot create; ParparVM exits instead).
+                        H2_BODY_WRITERS.decrementAndGet();
+                    }
+                }
                 started = true;
             }
         }
@@ -10322,8 +10333,13 @@ public final class HttpServer {
                             // that resumes reading without sending a frame gives
                             // the turn no input to retry on, and the reply would
                             // wait for the sibling handler. Same stall deadline as
-                            // the pipes-only branch above.
-                            if (flushHttp2Turn(fd, session, h2)) {
+                            // the pipes-only branch above. Not once the read has
+                            // found the peer gone: a write to a closed socket would
+                            // throw out of the turn past the drain that answers the
+                            // handlers still running.
+                            if (peerGone) {
+                                stalledSince = 0;
+                            } else if (flushHttp2Turn(fd, session, h2)) {
                                 stalledSince = 0;
                             } else {
                                 long mark = http2PendingMark(fd);

@@ -2541,6 +2541,13 @@ static inline JAVA_BOOLEAN cn1GcTryResumeActive(struct ThreadLocalData* ts) {
     if(__builtin_expect(cn1__fault != 0, 0)) {
         cn1GcFaultResumeWait();
         if(cn1__fault == 2) {
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+            if(ts->gcParkStable) {
+                ts->gcParkStable = JAVA_FALSE;
+                ts->gcParkCaptured = JAVA_FALSE;
+                __atomic_thread_fence(__ATOMIC_RELEASE);
+            }
+#endif
             __atomic_store_n(&ts->threadActive, JAVA_TRUE, __ATOMIC_RELAXED);
             __atomic_fetch_add(&ts->gcVerifyResumes, 1, __ATOMIC_SEQ_CST);
             return JAVA_TRUE;
@@ -2561,9 +2568,22 @@ static inline JAVA_BOOLEAN cn1GcTryResumeActive(struct ThreadLocalData* ts) {
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
         // Running again, so a capture kept across cycles (gcParkStable) no longer
         // describes this thread. The one choke point every resume passes, so no park
-        // site has to remember it. A plain store: only this thread writes it, and the
-        // collector reads it only while it holds the thread, which it cannot do now.
-        ts->gcParkStable = JAVA_FALSE;
+        // site has to remember it.
+        //
+        // The collector decides to keep a stable capture BEFORE it holds the thread,
+        // so this thread can get here, run Java and park again through a plain
+        // threadActive store (several park sites take no capture) while that cycle
+        // still has the old capture in view. The release fence orders the clear
+        // before every later store, that park included, and the collector's acquire
+        // after its wait (codenameOneGCMark) pairs with it: a collector that sees the
+        // thread parked again cannot see the stale capture. Only after a stable park
+        // -- blocking waits and native calls, never the allocation safepoints this
+        // path is hot for -- so the common resume pays nothing.
+        if(ts->gcParkStable) {
+            ts->gcParkStable = JAVA_FALSE;
+            ts->gcParkCaptured = JAVA_FALSE;
+            __atomic_thread_fence(__ATOMIC_RELEASE);
+        }
 #endif
 #ifdef CN1_GC_VERIFY
         __atomic_fetch_add(&ts->gcVerifyResumes, 1, __ATOMIC_SEQ_CST);

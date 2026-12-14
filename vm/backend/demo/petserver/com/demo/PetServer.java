@@ -149,8 +149,10 @@ public class PetServer {
                 }
                 if("/drip-release".equals(stripQuery(target))) {
                     synchronized(DRIP_GATES) {
-                        DRIP_GATES.add(request.queryParam("gate"));
-                        DRIP_GATES.notifyAll();
+                        String gate = request.queryParam("gate");
+                        if(gate != null) {
+                            DRIP_GATES.add(gate);
+                        }
                     }
                     return HttpServer.Response.text(200, "released");
                 }
@@ -171,16 +173,21 @@ public class PetServer {
                             boolean released = true;
                             try {
                                 if(gate != null) {
+                                    // Polled with sleep, not Object.wait: a virtual
+                                    // thread's wait blocks its host, and the release
+                                    // request may need that host to run at all.
                                     long end = System.currentTimeMillis() + 10000;
-                                    synchronized(DRIP_GATES) {
-                                        while(!DRIP_GATES.remove(gate)) {
-                                            long left = end - System.currentTimeMillis();
-                                            if(left <= 0) {
-                                                released = false;
+                                    while(true) {
+                                        synchronized(DRIP_GATES) {
+                                            if(DRIP_GATES.remove(gate)) {
                                                 break;
                                             }
-                                            DRIP_GATES.wait(left);
                                         }
+                                        if(System.currentTimeMillis() >= end) {
+                                            released = false;
+                                            break;
+                                        }
+                                        Thread.sleep(5);
                                     }
                                 }
                                 Thread.sleep(pause);
