@@ -3753,9 +3753,9 @@ public final class Emitter {
             case "not in":
                 return "!Py.inBool(" + l + ", " + r + ")";
             case "is":
-                return "(" + l + " == " + r + ")";
+                return "Py.identical(" + l + ", " + r + ")";
             case "is not":
-                return "(" + l + " != " + r + ")";
+                return "!Py.identical(" + l + ", " + r + ")";
             default:
                 return "Py.isTrue(Py." + CMP.get(op) + "(" + l + ", " + r + "))";
         }

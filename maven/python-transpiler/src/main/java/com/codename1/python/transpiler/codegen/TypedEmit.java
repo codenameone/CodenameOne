@@ -9020,7 +9020,7 @@ final class TypedEmit {
                 // simply not the same object.
                 s = "((Object) " + l.c + " == (Object) " + r.c + ")";
             } else if (op.startsWith("is")) {
-                s = "((Object) " + box(l) + " == (Object) " + box(r) + ")";
+                s = "Py.identical(" + box(l) + ", " + box(r) + ")";
             } else {
                 throw new Unsupported("== on " + l.t + ", " + r.t);
             }
