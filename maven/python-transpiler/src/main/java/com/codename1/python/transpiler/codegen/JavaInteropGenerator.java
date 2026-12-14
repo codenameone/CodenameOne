@@ -64,6 +64,13 @@ public final class JavaInteropGenerator {
     /// Imported classes, by internal name, numbered in order.
     /// Static fields per generated getter method.
     private static final int STATIC_CHUNK = 256;
+    /// The class that declares each inherited static member, by identity. A
+    /// static inherited from a superclass is called through the class that
+    /// declares it: `SignatureAlgorithm.valueOf(Class, String)` is javac's
+    /// spelling of `Enum.valueOf`, but ParparVM names the C function after the
+    /// class in the call, and no `SignatureAlgorithm_valueOf` with that
+    /// signature exists, so the native link failed.
+    private final Map<Member, String> declaredIn = new java.util.IdentityHashMap<Member, String>();
 
     private final Map<String, Integer> imported = new LinkedHashMap<String, Integer>();
     /// Python module (`java.com.codename1.ui`) to its imported names.
@@ -1034,8 +1041,16 @@ public final class JavaInteropGenerator {
         }
     }
 
+    private String owner(Member m, String named) {
+        String d = declaredIn.get(m);
+        return d == null ? named : javaType("L" + d + ";");
+    }
+
     private void emitCall(StringBuilder sb, Member m, List<String> ps, String recv, String name, String ind,
             boolean ctor, boolean spread) {
+        if (!ctor && m.is(ClassPathReader.STATIC)) {
+            recv = owner(m, recv);
+        }
         int n = ps.size();
         StringBuilder cond = new StringBuilder();
         StringBuilder call = new StringBuilder();
@@ -1467,12 +1482,18 @@ public final class JavaInteropGenerator {
             while (cur != null && cp.find(cur) != null) {
                 for (Member m : visibleMethods(cur)) {
                     if (m.is(ClassPathReader.STATIC) && names.contains(m.name)) {
+                        if (!cur.equals(c)) {
+                            declaredIn.put(m, cur);
+                        }
                         staticMethods.computeIfAbsent(id, k -> new TreeMap<String, List<Member>>())
                                 .computeIfAbsent(m.name, k -> new ArrayList<Member>()).add(m);
                     }
                 }
                 for (Member f : visibleFields(cur)) {
                     if (f.is(ClassPathReader.STATIC)) {
+                        if (!cur.equals(c)) {
+                            declaredIn.putIfAbsent(f, cur);
+                        }
                         staticFields.computeIfAbsent(id, k -> new TreeMap<String, Member>()).putIfAbsent(f.name, f);
                     }
                 }
@@ -1501,7 +1522,7 @@ public final class JavaInteropGenerator {
                 int end = Math.min(fields.size(), (chunk + 1) * STATIC_CHUNK);
                 for (Member f : fields.subList(chunk * STATIC_CHUNK, end)) {
                     fieldGetters.append("            case ").append(q(f.name)).append(": return ")
-                            .append(toPy(f.desc, c + "." + f.name)).append(";\n");
+                            .append(toPy(f.desc, owner(f, c) + "." + f.name)).append(";\n");
                 }
                 fieldGetters.append("            default: return ")
                         .append(end < fields.size() ? fn + (chunk + 1) + "(name)" : "null").append(";\n");
