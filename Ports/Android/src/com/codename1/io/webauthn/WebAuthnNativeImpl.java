@@ -247,6 +247,11 @@ public class WebAuthnNativeImpl implements WebAuthnConditionalNative, RestoreCre
                 // androidx rejects malformed options here, on the main
                 // thread; the waiting worker gets the error instead, as the
                 // modal path does in runCredentialFlow.
+                try {
+                    b.detachPending(target);
+                } catch (RuntimeException ignored) {
+                    // nothing was attached
+                }
                 attachedView = null;
                 attachedRequest = null;
                 c.failure(new WebAuthnException(WebAuthnException.INVALID_OPTIONS,
