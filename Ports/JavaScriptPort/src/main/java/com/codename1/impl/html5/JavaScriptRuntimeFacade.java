@@ -118,8 +118,21 @@ public final class JavaScriptRuntimeFacade {
         if (doNotProxyList == null || doNotProxyList.trim().length() == 0) {
             return false;
         }
-        for (String domain : doNotProxyList.trim().split("\\s+")) {
-            if (domain.length() > 0 && url.startsWith(domain)) {
+        // Tokenized by hand: String.split is regex based and is not in the
+        // ParparVM JavaScript runtime ("Missing virtual method cn1_s_split..."),
+        // so any javascript.noProxyForDomains value threw on every request.
+        // CorsProxyRoutingTest in hellocodenameone runs with one set.
+        int len = doNotProxyList.length();
+        int i = 0;
+        while (i < len) {
+            while (i < len && doNotProxyList.charAt(i) <= ' ') {
+                i++;
+            }
+            int start = i;
+            while (i < len && doNotProxyList.charAt(i) > ' ') {
+                i++;
+            }
+            if (i > start && url.startsWith(doNotProxyList.substring(start, i))) {
                 return true;
             }
         }

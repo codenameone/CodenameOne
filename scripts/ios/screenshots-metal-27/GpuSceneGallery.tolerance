@@ -1,0 +1,4 @@
+# GPU 3D render with bloom: the Metal simulator varies up to 10 per channel
+# between runs over ~1.6% of the pixels; widen tolerance so noise does not fail.
+maxChannelDelta=12
+maxMismatchPercent=3.0

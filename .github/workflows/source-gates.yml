@@ -53,6 +53,14 @@ jobs:
         shell: bash
         run: scripts/gen-capability-index.py --check
 
+      # three.js parity of com.codename1.gpu.scene: every mapped symbol must
+      # exist, the count of done rows is a ratchet, and the skill's
+      # three-parity.md must match scripts/three-parity/mapping.tsv.
+      - name: three.js parity table is current
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-three-parity.py
+
       # The Android port's optional-package excludes live in three files; PR CI
       # builds with Maven only, so an Ant copy left behind breaks the cloud
       # builder at release (7.0.286). See scripts/check-android-port-excludes.py.

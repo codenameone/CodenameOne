@@ -103,6 +103,11 @@ rt_log "Apple TV simulators available:"; printf '%s\n' "$DEVLIST" | sed 's/^/  /
 rt_log "Using Apple TV simulator $TV_UDID (pref '$TV_MODEL_PREF')"
 xcrun simctl boot "$TV_UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$TV_UDID" -b 2>/dev/null || true
+# Pin the region: the picker goldens show formatted dates, and the simulator
+# otherwise takes the runner image's region, which changed under us once
+# (11/04/2026 became 4/11/26 with no change in the tree).
+xcrun simctl spawn "$TV_UDID" defaults write -g AppleLocale -string en_US 2>/dev/null || true
+xcrun simctl spawn "$TV_UDID" defaults write -g AppleLanguages -array en 2>/dev/null || true
 
 # --- Build the tvOS target --------------------------------------------------
 BUILD_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/cn1-tv-build-XXXXXX")"

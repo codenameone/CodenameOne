@@ -63,6 +63,12 @@ public final class Environment {
     private float cloudCover;
     private int version;
     private Texture environmentMap;
+    /// The most point or spot lights one draw shades.
+    public static final int MAX_LOCAL_LIGHTS = 4;
+    /// Floats per local light in `packLocalLights`: four vec4.
+    public static final int LOCAL_LIGHT_FLOATS = 16;
+    private final float[] localLights = new float[MAX_LOCAL_LIGHTS * LOCAL_LIGHT_FLOATS];
+    private int localLightCount;
 
     /// Turns fog on. A density of 0 turns it off.
     ///
@@ -319,12 +325,159 @@ public final class Environment {
         return version;
     }
 
+    /// Removes every point and spot light.
+    ///
+    /// #### Returns
+    ///
+    /// this environment
+    public Environment clearLocalLights() {
+        if (localLightCount != 0) {
+            localLightCount = 0;
+            version++;
+        }
+        return this;
+    }
+
+    /// Adds a point light: light from a point in every direction, falling off
+    /// as `1 / distance^decay` and, when `range` is above 0, smoothly to
+    /// nothing at `range` -- three.js's punctual light model. Lights beyond
+    /// `MAX_LOCAL_LIGHTS` are ignored. Point and spot lights shade lit
+    /// materials other than custom `ShaderMaterial`s and cast no shadows.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: world x
+    ///
+    /// - `y`: world y
+    ///
+    /// - `z`: world z
+    ///
+    /// - `rgb`: the colour, 0xRRGGBB
+    ///
+    /// - `intensity`: brightness; with decay 2, the brightness at one unit
+    ///
+    /// - `range`: the distance where the light ends, or 0 for none
+    ///
+    /// - `decay`: how fast it dims with distance; 2 is physical, 0 is none
+    ///
+    /// #### Returns
+    ///
+    /// true if the light was added
+    public boolean addPointLight(float x, float y, float z, int rgb, float intensity, float range, float decay) {
+        return addLocalLight(x, y, z, rgb, intensity, range, decay, 0f, -1f, 0f, -2f, -1f);
+    }
+
+    /// Adds a spot light: a point light limited to a cone around a direction,
+    /// full inside `innerAngle` and fading to nothing at `outerAngle`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: world x
+    ///
+    /// - `y`: world y
+    ///
+    /// - `z`: world z
+    ///
+    /// - `dirX`: the direction the cone points, x
+    ///
+    /// - `dirY`: direction y
+    ///
+    /// - `dirZ`: direction z
+    ///
+    /// - `rgb`: the colour, 0xRRGGBB
+    ///
+    /// - `intensity`: brightness
+    ///
+    /// - `range`: the distance where the light ends, or 0 for none
+    ///
+    /// - `decay`: how fast it dims with distance
+    ///
+    /// - `outerAngle`: half angle of the cone's edge, radians
+    ///
+    /// - `innerAngle`: half angle of the fully lit core, radians
+    ///
+    /// #### Returns
+    ///
+    /// true if the light was added
+    public boolean addSpotLight(float x, float y, float z, float dirX, float dirY, float dirZ, int rgb,
+            float intensity, float range, float decay, float outerAngle, float innerAngle) {
+        float len = (float) Math.sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ);
+        if (len == 0f) {
+            return false;
+        }
+        float cosOuter = (float) Math.cos(outerAngle);
+        // smoothstep is undefined when both edges meet
+        float cosInner = Math.max((float) Math.cos(Math.min(innerAngle, outerAngle)), cosOuter + 0.0001f);
+        return addLocalLight(x, y, z, rgb, intensity, range, decay, dirX / len, dirY / len, dirZ / len,
+                cosOuter, cosInner);
+    }
+
+    private boolean addLocalLight(float x, float y, float z, int rgb, float intensity, float range, float decay,
+            float dx, float dy, float dz, float cosOuter, float cosInner) {
+        if (localLightCount >= MAX_LOCAL_LIGHTS || intensity <= 0f) {
+            return false;
+        }
+        float[] l = localLights;
+        int o = localLightCount * LOCAL_LIGHT_FLOATS;
+        l[o] = x;
+        l[o + 1] = y;
+        l[o + 2] = z;
+        l[o + 3] = Math.max(0f, range);
+        l[o + 4] = ((rgb >> 16) & 0xff) / 255f * intensity;
+        l[o + 5] = ((rgb >> 8) & 0xff) / 255f * intensity;
+        l[o + 6] = (rgb & 0xff) / 255f * intensity;
+        l[o + 7] = Math.max(0f, decay);
+        l[o + 8] = dx;
+        l[o + 9] = dy;
+        l[o + 10] = dz;
+        l[o + 11] = cosOuter;
+        l[o + 12] = cosInner;
+        l[o + 13] = 0f;
+        l[o + 14] = 0f;
+        l[o + 15] = 0f;
+        if (localLightCount == 0) {
+            version++;
+        }
+        localLightCount++;
+        return true;
+    }
+
+    /// Returns how many point and spot lights are set.
+    ///
+    /// #### Returns
+    ///
+    /// the count, at most `MAX_LOCAL_LIGHTS`
+    public int getLocalLightCount() {
+        return localLightCount;
+    }
+
+    /// For a backend: writes every local light slot, `MAX_LOCAL_LIGHTS` times
+    /// `LOCAL_LIGHT_FLOATS` floats, as four vec4 per light: position and
+    /// range; colour times intensity and decay; spot direction and the cosine
+    /// of the outer angle; the cosine of the inner angle. Unused slots have no
+    /// colour and a cone that is never undefined, so they shade nothing and a
+    /// shader may always sum all of them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the destination
+    ///
+    /// - `offset`: where to start writing
+    public void packLocalLights(float[] out, int offset) {
+        int used = localLightCount * LOCAL_LIGHT_FLOATS;
+        System.arraycopy(localLights, 0, out, offset, used);
+        for (int i = used; i < localLights.length; i++) {
+            int lane = i % LOCAL_LIGHT_FLOATS;
+            out[offset + i] = lane == 11 ? -2f : lane == 12 ? -1f : 0f;
+        }
+    }
+
     /// Returns the part of the shader variant key that depends on this
     /// environment: whether fog, hemisphere lighting, tone mapping, the
     /// open sky and the environment map are on.
     /// Values such as the fog colour are uniforms and are not part of it.
     public String getShaderKey() {
         return (isFog() ? "F" : "f") + (hemisphere ? "H" : "h") + (toneMapping ? "T" : "t")
-                + (sky ? "K" : "k") + (environmentMap != null ? "E" : "");
+                + (sky ? "K" : "k") + (environmentMap != null ? "E" : "") + (localLightCount > 0 ? "P" : "");
     }
 }

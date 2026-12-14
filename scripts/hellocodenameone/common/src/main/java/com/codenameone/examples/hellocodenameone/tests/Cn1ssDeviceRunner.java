@@ -665,6 +665,8 @@ public final class Cn1ssDeviceRunner extends DeviceRunner {
             new GpuPostDepthScreenshotTest(),
             new GpuSkinningScreenshotTest(),
             new GpuPostPassScreenshotTest(),
+            new GpuSceneGalleryScreenshotTest(),
+            new GpuSceneToolsScreenshotTest(),
             // Keep this as the last portrait screenshot test; orientation changes can leak into subsequent screenshots.
             new OrientationLockScreenshotTest(),
             // Rotates under a native modal and restores portrait itself (#6080).
@@ -725,6 +727,9 @@ public final class Cn1ssDeviceRunner extends DeviceRunner {
             new StringFormatTest(),
             new ClipboardRoundTripTest(),
             new CurrencyApiTest(),
+            // Browser only: a cross-origin ConnectionRequest goes through the
+            // page's cn1-cors-proxy (the harness serves both and checks the hit).
+            new CorsProxyRoutingTest(),
             // The app's networking APIs against the CI's own backend
             // (scripts/hellocodenameone/backend), served by the same process that
             // receives these screenshots: Rest, the generated @RestClient,
@@ -933,6 +938,15 @@ public final class Cn1ssDeviceRunner extends DeviceRunner {
     }
 
     public void runSuite() {
+        if ("HTML5".equals(Display.getInstance().getPlatformName())) {
+            // The browser harness writes the CORS proxy URL a real build writes
+            // (CorsProxyRoutingTest), which proxies every cross-origin request.
+            // The CI backend sends its own CORS headers, and its tests assert on
+            // cookies, redirects and timeouts of a DIRECT connection, so it is
+            // exempted exactly as an app exempts its own CORS-enabled server.
+            Display.getInstance().setProperty("javascript.noProxyForDomains",
+                    com.codenameone.examples.hellocodenameone.tests.backend.BackendClientTest.baseUrl());
+        }
         CN.callSerially(() -> {
             Display.getInstance().addEdtErrorHandler(e -> {
                 log("CN1SS:ERR:exception caught in EDT " + e.getSource());

@@ -36,7 +36,10 @@ jobs:
     permissions:
       contents: read
     runs-on: xcode-27
-    timeout-minutes: 75
+    # 75 was 25 minutes over a normal night, not enough for a slow macOS host:
+    # 2026-12-12 ran the same "Setup workspace" in 47 minutes instead of 22 and
+    # was cancelled mid-build with nothing wrong.
+    timeout-minutes: 110
     env:
       GITHUB_TOKEN: ${{ secrets.CN1SS_GH_TOKEN }}
       GH_TOKEN: ${{ secrets.CN1SS_GH_TOKEN }}

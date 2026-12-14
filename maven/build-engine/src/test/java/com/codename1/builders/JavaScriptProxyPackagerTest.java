@@ -70,7 +70,7 @@ public class JavaScriptProxyPackagerTest {
         assertZipContains(output, "WEB-INF/classes/com/codename1/corsproxy/CORSProxy.class");
         assertZipContains(output, "worker.js");
         assertTrue(log.toString().contains("arbitrary HTTP(S) targets"));
-        assertTrue(readIndex().contains("/cn1-cors-proxy?_target="));
+        assertTrue(readProxyConfig().contains(JavaScriptProxyPackager.DEFAULT_PROXY_ASSIGNMENT));
     }
 
     @Test
@@ -110,7 +110,8 @@ public class JavaScriptProxyPackagerTest {
         request.putArgument("javascript.inject_proxy", "false");
 
         assertNull(packageProxy(request));
-        assertFalse(readIndex().contains("cn1CORSProxyURL"));
+        assertFalse(readIndex().contains(JavaScriptProxyPackager.PROXY_CONFIG_FILE));
+        assertFalse(new File(app, JavaScriptProxyPackager.PROXY_CONFIG_FILE).exists());
     }
 
     @Test
@@ -118,11 +119,11 @@ public class JavaScriptProxyPackagerTest {
         BuildRequest request = new BuildRequest();
         request.putArgument("javascript.proxy.url", "https://proxy.example/cn1?_target=");
         assertNull(packageProxy(request));
-        assertTrue(readIndex().contains("https://proxy.example/cn1?_target="));
+        assertTrue(readProxyConfig().contains("'https://proxy.example/cn1?_target='"));
     }
 
     @Test
-    public void replacesThePortTemplatePlaceholder() throws Exception {
+    public void loadsTheConfigBeforeThePlaceholderAndKeepsInlineBlocksIntact() throws Exception {
         Files.write(new File(app, "index.html").toPath(),
                 "<html><head><script>//INJECT-DEFAULT-PROXY\n"
                         .concat("//window.cn1CORSProxyURL='/example?_target=';</script></head></html>")
@@ -131,8 +132,12 @@ public class JavaScriptProxyPackagerTest {
         packageProxy(new BuildRequest());
 
         String index = readIndex();
-        assertTrue(index.contains("window.cn1CORSProxyURL='/cn1-cors-proxy?_target=';"));
-        assertFalse(index.contains("//INJECT-DEFAULT-PROXY"));
+        // The inline block is hashed into the CSP before this runs; it must not change.
+        assertTrue(index.contains("<script>//INJECT-DEFAULT-PROXY\n//window.cn1CORSProxyURL='/example?_target=';</script>"));
+        int tag = index.indexOf("<script src=\"cn1-cors-proxy-config.js\"></script>");
+        assertTrue("the config script tag is missing", tag >= 0);
+        assertTrue(tag < index.indexOf("<script>//INJECT-DEFAULT-PROXY"));
+        assertTrue(readProxyConfig().contains(JavaScriptProxyPackager.DEFAULT_PROXY_ASSIGNMENT));
     }
 
     @Test(expected = java.io.IOException.class)
@@ -169,6 +174,11 @@ public class JavaScriptProxyPackagerTest {
                         log.add(message);
                     }
                 }, new JavaScriptBuilder());
+    }
+
+    private String readProxyConfig() throws Exception {
+        return new String(Files.readAllBytes(new File(app, JavaScriptProxyPackager.PROXY_CONFIG_FILE).toPath()),
+                StandardCharsets.UTF_8);
     }
 
     private String readIndex() throws Exception {

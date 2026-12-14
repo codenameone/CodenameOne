@@ -34,7 +34,14 @@ derive_paths() {
             grep -E '^(distributionUrl|wrapperUrl)=' "$ROOT/$f" | cut -d= -f2-
         done
         grep -oE 'https://[^ "]*/maven2/org/apache/maven/apache-maven/[^ "]*' "$ROOT/scripts/setup-workspace.sh"
-    } | sed -E 's#^.*/maven2/##' | tr -d '\r' | sort -u
+    } | sed -E 's#^.*/maven2/##' | tr -d '\r' | while read -r p; do
+        echo "$p"
+        # mvnw downloads the .tar.gz instead of the .zip when unzip is missing, which
+        # is the case in Git Bash on the hosted Windows image: seed both.
+        case "$p" in
+            org/apache/maven/apache-maven/*-bin.zip) echo "${p%.zip}.tar.gz" ;;
+        esac
+    done | sort -u
 }
 
 paths=$(derive_paths)
@@ -52,7 +59,11 @@ done <<< "$paths"
 
 # Retried: Check workflows runs --verify on every PR, and one network blip must not
 # turn it red.
-served() { curl -fsSIL --retry 3 --retry-all-errors -o /dev/null "$R2_PUBLIC/$1" 2>/dev/null; }
+# The query string keeps the CDN out of it: the "already in R2?" probe of a missing
+# file made the edge cache its 404, and the Verify step right after the upload read
+# that cached 404 and failed a seed that had worked (run 49135647085). R2 ignores the
+# query, so this still asks the custom domain whether it serves the file.
+served() { curl -fsSIL --retry 3 --retry-all-errors -o /dev/null "$R2_PUBLIC/$1?probe=$$-$RANDOM" 2>/dev/null; }
 
 case "${1:-}" in
     --list) echo "$paths"; exit 0 ;;

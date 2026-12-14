@@ -117,6 +117,10 @@ public abstract class BackendAccess {
     /// Serves the management endpoints when the configuration turns them on.
     public abstract void management(Backend.Builder builder);
 
+    /// Serves the JavaScript client's CORS proxy when the configuration turns it
+    /// on. The only call that names it.
+    public abstract void corsProxy(Backend.Builder builder);
+
     /// Serves `document`, the OpenAPI document the build wrote, and a Swagger UI
     /// page for it; see [OpenApiDocs]. The only call that names them.
     public abstract void openApi(Backend.Builder builder, String document);

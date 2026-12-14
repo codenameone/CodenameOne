@@ -211,6 +211,35 @@ class ComputeReading(unittest.TestCase):
         self.assertLess(time.time() - started, 6.0)
 
 
+def _macho(code, data, cputype=0x0100000C):
+    """A thin 64-bit Mach-O: __TEXT,__text of `code` instruction bytes, __DATA,__data of `data`."""
+    import struct
+    def section(name, seg, size, flags):
+        return struct.pack("<16s16sQQIIIIIIII", name, seg, 0, size, 0, 0, 0, 0, flags, 0, 0, 0)
+    def segment(seg, sections):
+        body = b"".join(sections)
+        return struct.pack("<II16sQQQQiiII", 0x19, 72 + len(body), seg, 0, 0, 0, 0, 7, 5,
+                           len(sections), 0) + body
+    text = segment(b"__TEXT", [section(b"__text", b"__TEXT", code, 0x80000400),
+                               section(b"__const", b"__TEXT", data, 0)])
+    datas = segment(b"__DATA", [section(b"__data", b"__DATA", data, 0),
+                                section(b"__bss", b"__DATA", data, 0x1)])
+    header = struct.pack("<IiiIIIII", 0xFEEDFACF, cputype, 0, 2, 2, len(text) + len(datas), 0, 0)
+    return header + text + datas + b"\0" * (code + data)
+
+
+def _fat(*slices):
+    """A universal binary holding `slices` as (cputype, thin Mach-O) pairs."""
+    import struct
+    head = struct.pack(">II", 0xCAFEBABE, len(slices))
+    offset = 8 + 20 * len(slices)
+    table, bodies = b"", b""
+    for cputype, body in slices:
+        table += struct.pack(">iiIII", cputype, 0, offset + len(bodies), len(body), 0)
+        bodies += body
+    return head + table + bodies
+
+
 def _elf(text, rodata):
     """A minimal ELF64 with an executable .text and a non-executable .rodata."""
     import struct
@@ -275,6 +304,25 @@ class DesktopArtifacts(unittest.TestCase):
         # into .rodata; counting whole files reported the artwork as code.
         self._write("Bench", _elf(4000, 90000), executable=True)
         self.assertEqual(4000, platforms.LinuxAdapter(self.dir, self.dir).code_size("codenameone"))
+
+    def test_apple_bundle_counts_instruction_sections_of_every_macho(self):
+        # Whole files counted ParparVM's class tables and string pools (__DATA,
+        # __const) as code; only instruction sections are, as on Linux and Windows.
+        self._write("Runner.app/Runner", _macho(100, 9000), executable=True)
+        self._write("Runner.app/Frameworks/App.framework/App", _macho(5000, 40000))
+        self._write("Runner.app/Frameworks/Flutter.framework/Flutter", _macho(7000, 1000))
+        self._write("Runner.app/Info.plist", b"<plist/>")
+        self.assertEqual(12100, benchlib.macho_code_size(os.path.join(self.dir, "Runner.app")))
+
+    def test_a_universal_binary_counts_the_arm64_slice_only(self):
+        self._write("Bench.app/Bench", _fat((0x01000007, _macho(9000, 10)), (0x0100000C, _macho(4000, 10))))
+        self.assertEqual(4000, benchlib.macho_code_size(os.path.join(self.dir, "Bench.app")))
+
+    def test_a_java_class_file_is_not_a_universal_binary(self):
+        # 0xCAFEBABE is also a class file; its version field is no slice count.
+        self._write("Bench.app/A.class", b"\xca\xfe\xba\xbe\x00\x00\x00\x34" + b"\0" * 64)
+        self._write("Bench.app/Bench", _macho(300, 10))
+        self.assertEqual(300, benchlib.macho_code_size(os.path.join(self.dir, "Bench.app")))
 
     def test_linux_ambiguity_fails_loudly(self):
         self._write("one", _elf(10, 0), executable=True)
