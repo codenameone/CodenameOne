@@ -60,7 +60,8 @@ def text_response(code, body=""):
 
 
 def json_response(value, code=200, no_store=False):
-    r = Response(json.dumps(value, separators=(",", ":")), status=code, content_type="application/json")
+    r = Response(json.dumps(value, separators=(",", ":")), status=code,
+                 content_type="application/json; charset=utf-8")
     if no_store:
         r.headers["Cache-Control"] = "no-store"
     return r

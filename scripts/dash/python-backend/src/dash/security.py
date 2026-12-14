@@ -500,7 +500,7 @@ def revoke(s):
 
 @bp.route("/oauth2/jwks", methods=["GET"])
 def jwks():
-    return Response(jose.jwks_json(), status=200, mimetype="application/json")
+    return Response(jose.jwks_json(), status=200, content_type="application/json; charset=utf-8")
 
 
 @bp.route("/.well-known/oauth-authorization-server", methods=["GET"])

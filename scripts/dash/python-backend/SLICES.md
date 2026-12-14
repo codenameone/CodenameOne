@@ -141,31 +141,44 @@ The steps `test_forge.py` and `test_social.py` take through the services
 (slice b's note) still do; the routes are there now and `test_admin_socket.py`
 covers them.
 
-## Slice (d): the game socket, races, tickets, e2e, CI
+## Slice (d): done
 
-Java:
+Ported (every Java file has its snake_case twin):
 
-- `game/`: the rest of `GameSocket` (see slice c), `Rooms` (replacing the
-  stub), `RaceRoom`, `Seat`,
-  `Results` (which calls `progression.after_race`), `Challenges`,
-  `Messages`.
-- `GameEndpoint`'s history and challenge routes (the replay route is
-  already in, from slice (b)).
+- `game/`: `GameSocket` complete (ping, input, sync, voice, mute, emote,
+  chat, quick, host, join, go, cancel, leave, resume, spectate; 4401 for a
+  bad ticket, 1003 for a binary frame), `Rooms` (replacing the stub),
+  `RaceRoom`, `Seat`, `Results`, `Challenges`, `Messages`, `Protocol`.
+- `GameEndpoint`: `GET /api/races` and `POST /api/challenges`.
+- `rules.py` gained `Match` (the Java `Match` over `Run`, `Replay` and the
+  bots) and the replay helpers the rooms and tests read.
 
-Tests:
+The rooms are module state under one `threading.RLock`, which stands in for
+Java's `synchronized`; every call that touches the database opens its own
+session. The 50 ms ticker is a daemon thread that `main.py` starts
+(`rooms.start_ticker`), not `create_server`, so the tests stay single
+threaded and tick by hand (`rooms.tick(now)`, `rooms.fast_forward`). The
+socket test starts it itself. The race clock, catch-up (at most 30 steps a
+pass), the input stamp (now + `INPUT_DELAY`), the flood limit (16 a second)
+and the hashes (every 60 ticks, sent as unsigned hex) are the Java ones.
+Seeds are Java `long`s: `int.from_bytes(secrets.token_bytes(8), "big",
+signed=True)`.
 
-- `OnlineRaceTest` (6) and `GameSocketTest` (2), with `Runs.java`.
-- `ProgressTest.aRaceCountsTowardsQuestsAndExperience`, which needs
-  `Rooms`.
+Found by the ported tests: slice (b)'s `summaries` wrote the key `raceId`
+where `RaceSummaryDto` has `id`.
 
-Then the end-to-end run and CI:
+Tests: `OnlineRaceTest` (6), `GameSocketTest` (2) and
+`ProgressTest.aRaceCountsTowardsQuestsAndExperience` (so `ProgressTest` is
+3 of 3). Every `*Test.java` under `backend/src/test` now has a twin:
+Account, City, Forge, GameSocket, Moderation, OnlineRace, Progress, Scale,
+Scores, Shop, Social. None is left out. Counts: 59 pass on SQLite, on
+PostgreSQL 16 and on MySQL 8.4.
 
-- `run-python-e2e.sh --python-server`, copied from Ledge.
-- The `samples.yml` steps:
-  - "Run the Python server tests under CPython".
-  - "Run the Python edition against the Python server".
-  - "Run the Python server tests on ${{ matrix.database }}". Dash's Java
-    tests run on postgresql and mysql there. Use Lingo's step.
+`run-python-e2e.sh --python-server` builds the native server (the app kit's
+backend jar and the `dash-shared` jar in `CN1_PY_EXTRA_JARS`) and runs the
+Python edition's journey against it, shots in
+`target/python-e2e-pyserver-shots`. `samples.yml` has the CPython step, the
+postgresql and mysql steps and that run, each beside Dash's Java ones.
 
 ## Native build and smoke run, slice (b)
 
@@ -191,12 +204,32 @@ admin acting on themselves. `POST /api/game/ticket` then opened
 with 4401. The live `flag` message is held by `test_admin_socket.py` under
 CPython only: raising a flag natively needs a race, which is slice (d).
 
+## Native build and smoke run, slice (d)
+
+The same `build.sh` line builds the server with the rooms and the ticker.
+The native binary under `CN1_PROFILE=test` answers `/api/progress`,
+`/api/races`, `/api/daily`, `/api/leaderboard` and `POST /api/challenges`
+for the seeded player and for a new account.
+
 ## Transpiler gaps
 
-None found in slices (b) and (c).
+None found in the server (slices b to d).
 
-## Until slice (d)
-
-`scripts/python-template.py` copies this directory into Dash's Python
-edition whenever it exists. Until slice (d), that edition ships an
-incomplete server. Its client still runs against the Java server.
+Open, in the client's end-to-end run (not the server): the Python
+edition's journey (`run-python-e2e.sh`, with or without `--python-server`)
+stops at the first screen after sign in, "Timed out waiting for the chests
+(on home)". It fails the same way against the Java server, so it is not the
+Python server's. `GET /api/me`, `/api/social/spotlight` and `/api/progress`
+all answer 200 with the full body (1453 bytes for progress, the JSON of
+`ProgressDto`), yet the home form never shows `chests` or `spotlight`. The
+same run goes past home and on to the levels when a plain HTTP/1.0
+pass-through proxy (one connection a request, no keep-alive) sits between
+the simulator and the server. So the REST client of the transpiled
+Python edition loses a response on a kept-alive connection. Repro: start
+either server with `CN1_PROFILE=test` on 18099, run
+`run-python-e2e.sh --prebuilt` (or `--python-server --prebuilt`) and read
+`target/python-e2e*-shots/python-timed-out.png`. The last-seen failure with
+the proxy, further on, is `AttributeError: 'java_object' object has no
+attribute 'driver'` from `PythonJourneyTest.driveUntil`
+(`Py.getattr(view[0], "driver")` on the `track` peer's `cn1Python()`).
+`maven/python-runtime` and `maven/python-transpiler` were not touched.
