@@ -57,37 +57,50 @@ quest picks match the JDK's.
 
 Stubs a later slice replaces:
 
-- `social/referrals.played` does nothing. Slice (b) ports it.
 - `Shop.purchasesOf` is not ported. Slice (c) needs it for the admin
   view. It prints `Instant.toString()`, an ISO-8601 time, not epoch
   milliseconds.
 
-## Slice (b): forge, scores, social, push
+## Slice (b): done
 
-Java:
+Ported (every Java file has its snake_case twin):
 
 - `forge/`: `Forge`, `ForgeEndpoint`, `Levels`, `Scores`.
-- `social/`: `SocialEndpoint`, `Referrals` (replacing the stub),
-  `Crews`, `Promotion`, `Pipelines`, `Insights`, `Audience`.
-- `push/`: `PushDevices`, `GamePushes`.
-- `Services.pushSender` goes in `push/sender.py`, as in Lingo. Call it
-  from `create_app`.
+- `social/`: `SocialEndpoint`, `Referrals` (the stub is gone: `played`
+  pays the inviter), `Crews`, `Promotion`, `Pipelines`, `Insights`,
+  `Audience`.
+- `push/`: `PushDevices`, `GamePushes`, and `sender.py` for
+  `Services.pushSender`, which `create_app` calls so a misconfigured
+  provider is named at start-up.
 - `AccountEndpoint.registerPush` and `unregisterPush`.
-- `GameEndpoint`'s leaderboard, scores, ghost, daily and crews routes.
-- The repositories behind these.
+- `GameEndpoint`: leaderboard, scores, ghost, daily, the crews routes
+  and the replay route (a leaderboard run or a race), which `ScoresTest`
+  uses.
+- `DemoAccounts`: the FIELD runners' verified bot runs, the spotlight and
+  the two pipelines. `account/demo_history.py` is the whole of
+  `DemoHistory`: its races and its store purchases. `HistorySeeding` is
+  not left for slice (d).
+- `Pipelines.run_all` is the hourly `@Scheduled` job, registered in
+  `create_app` with `web.every`.
+- The repositories behind these are queries in the services.
 
-Demo data:
+The game rules stay Java. `rules.py` is the one module that imports the
+`shared` module under `java.`; the rest of the server sees plain Python
+values. Java's public fields are read and written only there. Seeds are
+Java `long`s, so arithmetic on them goes through `rules.wrap`.
 
-- `DemoAccounts.field()`: the FIELD runners' verified bot runs.
-- The spotlight and the two pipelines.
-- `DemoHistory`'s store purchases.
+Tests: `ForgeTest` (6), `ScoresTest` (4), `SocialTest` (5) and
+`CityTest` (1), with `runs.py` for `Runs.java`. Admin routes are slice
+(c), so the steps the Java tests take through them (`/api/admin/forge/*`,
+`/api/admin/promote/*`, `/api/admin/reports`, `/api/admin/query`,
+`/api/admin/pipelines`) call the services those routes call, through
+`api.service`. Slice (c) adds the routes and may put the HTTP steps back.
+The 403 checks on those routes belong to (c) too.
 
-The game rules are the `shared` module's Java (`rules/`, `rules/forge/`).
-Import them under `java.` through one facade module, like Ledge's
-`levels.py`. Put the `dash-shared` jar on `CN1_PY_EXTRA_JARS` and on the
-tests' class path (Ledge's `conftest.py`).
-
-Tests: `ForgeTest` (6), `ScoresTest` (4), `SocialTest` (5), `CityTest` (1).
+Run them with the `dash-shared` jar on `DASH_CLASSPATH` next to the core,
+backend and app-kit jars (`tests/conftest.py`). A test starts from a new
+database and seeds the field, which costs a few seconds; the suite takes
+minutes on a real database.
 
 ## Slice (c): admin and the admin channel
 
@@ -113,8 +126,8 @@ Java:
   `Results` (which calls `progression.after_race`), `Challenges`,
   `Messages`.
 - `AccountEndpoint.gameTicket`.
-- `GameEndpoint`'s history, replay and challenge routes.
-- `DemoHistory`'s races.
+- `GameEndpoint`'s history and challenge routes (the replay route is
+  already in, from slice (b)).
 
 Tests:
 
@@ -130,6 +143,22 @@ Then the end-to-end run and CI:
   - "Run the Python edition against the Python server".
   - "Run the Python server tests on ${{ matrix.database }}". Dash's Java
     tests run on postgresql and mysql there. Use Lingo's step.
+
+## Native build and smoke run, slice (b)
+
+`build.sh` builds the server natively. Push uses the app-kit senders, so
+`CN1_PY_EXTRA_JARS` must name the `cn1-app-kit-backend` jar as well as
+`dash-shared`, joined with a colon. Without it the build stops with "no
+Java class ...CloudPushSender".
+
+A smoke run of the native binary under `CN1_PROFILE=test` answered 200 on
+`/api/daily`, `/api/leaderboard`, `/api/scores`, `/api/ghost`,
+`/api/forge/packs`, `/api/crews` (GET and POST), `/api/social/friends`,
+`/api/social/spotlight`, `/api/social/invite` and `/api/account/push`.
+
+## Transpiler gaps
+
+None found in slice (b).
 
 ## Until slice (d)
 
