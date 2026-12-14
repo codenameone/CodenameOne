@@ -187,6 +187,20 @@ public final class PythonTranspiler {
     public static Map<String, String> transpile(Map<String, String> sources, String mainModule,
             List<java.io.File> classPath, Map<String, String> nativeModules, int virtualThreadStack,
             Set<String> libraries, List<String> deferred) {
+        return transpile(sources, mainModule, classPath, nativeModules, virtualThreadStack, libraries, deferred,
+                null);
+    }
+
+    /// As [#transpile(Map, String, List, Map, int, Set, List)], with
+    /// `javaNames`: the identifiers the project's own Java may look up by
+    /// name -- the string literals of its sources, its tests among them,
+    /// which are compiled only after the Python is transpiled and so are not
+    /// on the class path. A function or method of that name is kept in the
+    /// build as one the runtime looks up is, so that `Py.getattr(view,
+    /// "setBeforeTick")` in a test finds it. May be null.
+    public static Map<String, String> transpile(Map<String, String> sources, String mainModule,
+            List<java.io.File> classPath, Map<String, String> nativeModules, int virtualThreadStack,
+            Set<String> libraries, List<String> deferred, Set<String> javaNames) {
         if (virtualThreadStack <= 0) {
             throw new IllegalArgumentException("virtual thread stack must be positive: " + virtualThreadStack);
         }
@@ -445,6 +459,9 @@ public final class PythonTranspiler {
             // A Python override of a Java method is called by the generated
             // peer, by name, like the runtime's own lookups.
             runtimeNames.addAll(calledFromJava);
+            if (javaNames != null) {
+                runtimeNames.addAll(javaNames);
+            }
         }
         truncateDoomed(trees, nativeModules, runtimeNames);
         // Library mode (no main module): the application's own modules are
