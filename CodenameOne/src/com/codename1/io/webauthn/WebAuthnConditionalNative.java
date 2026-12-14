@@ -36,14 +36,20 @@ public interface WebAuthnConditionalNative extends WebAuthnNative {
     ///
     /// #### Returns
     ///
-    /// true when [#getPasskeyConditional(String)] can be called
+    /// true when [#getPasskeyConditional(int, String)] can be called
     boolean isConditionalSupported();
 
     /// Runs a conditional `navigator.credentials.get()` request. Blocks until the user chooses a
-    /// passkey from the suggestions, or until [#cancelConditional()] is called.
+    /// passkey from the suggestions, or until [#cancelConditional(int)] is called with the same id.
+    ///
+    /// Ids grow with every request. The provider must answer null at once, without starting a
+    /// native request, when this id was already cancelled (the cancel can arrive before the
+    /// request is installed) or when a request with a larger id has already started (a delayed
+    /// worker must not replace a newer request).
     ///
     /// #### Parameters
     ///
+    /// - `requestId`: identifies this request to [#cancelConditional(int)]
     /// - `requestOptionsJson`: a PublicKeyCredentialRequestOptionsJSON document
     ///
     /// #### Returns
@@ -53,9 +59,14 @@ public interface WebAuthnConditionalNative extends WebAuthnNative {
     /// #### Throws
     ///
     /// - `WebAuthnException`: when the request failed
-    String getPasskeyConditional(String requestOptionsJson) throws WebAuthnException;
+    String getPasskeyConditional(int requestId, String requestOptionsJson) throws WebAuthnException;
 
-    /// Ends a pending conditional request, which then answers null. Does nothing when none is
-    /// pending. Called from any thread.
-    void cancelConditional();
+    /// Ends the conditional request with this id, which then answers null, and makes a request
+    /// with this id or a smaller one that has not started yet answer null without starting. Never
+    /// ends a request with another id. Called from any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `requestId`: the id given to [#getPasskeyConditional(int, String)]
+    void cancelConditional(int requestId);
 }

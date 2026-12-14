@@ -234,9 +234,10 @@ public final class WebAuthnClient {
             return out;
         }
         final WebAuthnConditionalNative cp = (WebAuthnConditionalNative) p;
-        ConditionalResource out = new ConditionalResource(cp);
+        ConditionalResource out;
         ConditionalResource previous;
         synchronized (WebAuthnClient.class) {
+            out = new ConditionalResource(cp, ++conditionalIds);
             previous = pendingConditional;
             pendingConditional = out;
         }
@@ -248,6 +249,10 @@ public final class WebAuthnClient {
     }
 
     private static ConditionalResource pendingConditional;
+
+    /// The id of the newest conditional request. Ids let a provider tell a cancellation from the
+    /// request that replaced it, and refuse a request whose cancellation arrived first.
+    private static int conditionalIds;
 
     /// Ends a pending conditional request before a modal ceremony starts. A browser rejects a
     /// second `navigator.credentials.get()` while one is pending, and Android and iOS keep only
@@ -266,16 +271,18 @@ public final class WebAuthnClient {
     /// A pending conditional request; cancelling it ends the native request.
     private static final class ConditionalResource extends AsyncResource<PublicKeyCredential> {
         private final WebAuthnConditionalNative provider;
+        private final int id;
 
-        ConditionalResource(WebAuthnConditionalNative provider) {
+        ConditionalResource(WebAuthnConditionalNative provider, int id) {
             this.provider = provider;
+            this.id = id;
         }
 
         @Override
         public boolean cancel(boolean mayInterruptIfRunning) {
             boolean r = super.cancel(mayInterruptIfRunning);
             if (r) {
-                provider.cancelConditional();
+                provider.cancelConditional(id);
             }
             return r;
         }
@@ -296,7 +303,7 @@ public final class WebAuthnClient {
         @Override
         public void run() {
             try {
-                String responseJson = provider.getPasskeyConditional(optionsJson);
+                String responseJson = provider.getPasskeyConditional(out.id, optionsJson);
                 if (out.isDone()) {
                     return;
                 }

@@ -74,13 +74,13 @@ final class HTML5WebAuthn implements WebAuthnConditionalNative {
     /// editor input while the field being edited has `webauthn` in its `autocomplete`, which
     /// `HTML5Implementation` writes for a field hinted `AutofillHint.withPasskeys`.
     @Override
-    public String getPasskeyConditional(String requestOptionsJson) throws WebAuthnException {
-        return answer(nativeCeremony("conditional", requestOptionsJson));
+    public String getPasskeyConditional(int requestId, String requestOptionsJson) throws WebAuthnException {
+        return answer(nativeConditional(requestId, requestOptionsJson));
     }
 
     @Override
-    public void cancelConditional() {
-        nativeAbortConditional();
+    public void cancelConditional(int requestId) {
+        nativeAbortConditional(requestId);
     }
 
     /// Hands a sign-in to the browser's password manager, for `Display#commitAutofill()`.
@@ -133,8 +133,12 @@ final class HTML5WebAuthn implements WebAuthnConditionalNative {
     /// (`PublicKeyCredential.isConditionalMediationAvailable()`).
     static native boolean nativeConditionalSupported();
 
-    /// Aborts the pending conditional request, if any.
-    static native boolean nativeAbortConditional();
+    /// Starts a conditional request numbered `requestId`; answers like `nativeCeremony`.
+    static native byte[] nativeConditional(int requestId, String options);
+
+    /// Aborts the conditional request numbered `requestId`, and keeps a request with that number
+    /// or a smaller one that has not started yet from starting.
+    static native boolean nativeAbortConditional(int requestId);
 
     /// `navigator.credentials.store(new PasswordCredential(...))`; false where the browser has no
     /// `PasswordCredential`.

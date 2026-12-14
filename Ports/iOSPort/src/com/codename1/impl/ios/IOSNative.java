@@ -1195,8 +1195,9 @@ public class IOSNative {
     public native boolean webauthnConditionalSupported();
     // Blocks until the user picks a passkey from the QuickType bar; null when
     // cancelled (webauthnCancelConditional or a newer conditional request).
-    public native String webauthnGetConditional(String optionsJson);
-    public native void webauthnCancelConditional();
+    // requestId: WebAuthnClient's request number; a cancel ends only its own.
+    public native String webauthnGetConditional(int requestId, String optionsJson);
+    public native void webauthnCancelConditional(int requestId);
 
 
     

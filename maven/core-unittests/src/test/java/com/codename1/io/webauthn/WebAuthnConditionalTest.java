@@ -48,6 +48,8 @@ public class WebAuthnConditionalTest extends UITestBase {
         final CountDownLatch release = new CountDownLatch(1);
         final AtomicInteger cancels = new AtomicInteger();
         final CountDownLatch started = new CountDownLatch(1);
+        final java.util.List<Integer> startedIds = new java.util.concurrent.CopyOnWriteArrayList<Integer>();
+        final java.util.List<Integer> cancelledIds = new java.util.concurrent.CopyOnWriteArrayList<Integer>();
         volatile String answer;
         boolean conditional = true;
 
@@ -57,7 +59,8 @@ public class WebAuthnConditionalTest extends UITestBase {
         @Override public boolean isConditionalSupported() { return conditional; }
 
         @Override
-        public String getPasskeyConditional(String json) throws WebAuthnException {
+        public String getPasskeyConditional(int id, String json) throws WebAuthnException {
+            startedIds.add(id);
             started.countDown();
             try {
                 release.await(5, TimeUnit.SECONDS);
@@ -68,7 +71,8 @@ public class WebAuthnConditionalTest extends UITestBase {
         }
 
         @Override
-        public void cancelConditional() {
+        public void cancelConditional(int id) {
+            cancelledIds.add(id);
             cancels.incrementAndGet();
             release.countDown();
         }
@@ -120,6 +124,26 @@ public class WebAuthnConditionalTest extends UITestBase {
         assertEquals(1, first.cancels.get());
         assertFalse(b.isDone());
         b.cancel(false);
+    }
+
+    @Test
+    public void aCancellationNamesOnlyItsOwnRequest() throws Exception {
+        FakeProvider first = new FakeProvider();
+        WebAuthnClient.setProvider(first);
+        AsyncResource<PublicKeyCredential> a = WebAuthnClient.getInstance().getConditional(options());
+        assertTrue(first.started.await(5, TimeUnit.SECONDS));
+        FakeProvider second = new FakeProvider();
+        WebAuthnClient.setProvider(second);
+        AsyncResource<PublicKeyCredential> b = WebAuthnClient.getInstance().getConditional(options());
+        assertTrue(second.started.await(5, TimeUnit.SECONDS));
+        assertTrue(a.isCancelled());
+        // a's cancellation names a's id, so a provider holding b never ends b because of it
+        assertEquals(first.startedIds, first.cancelledIds);
+        assertTrue(second.cancelledIds.isEmpty());
+        assertTrue(second.startedIds.get(0) > first.startedIds.get(0));
+        assertFalse(b.isDone());
+        b.cancel(false);
+        assertEquals(second.startedIds, second.cancelledIds);
     }
 
     @Test

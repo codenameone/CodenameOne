@@ -271,6 +271,15 @@ static NSDictionary *cn1WebAuthnParse(NSString *jsonStr) {
 // thread answers null.
 static id g_cn1WebAuthnConditionalController = nil;
 
+// Main queue only. WebAuthnClient numbers its conditional requests in order
+// and a cancellation names one. A cancel can run before its request is
+// installed, and a delayed request after a newer one started; both requests
+// must then answer null without installing, and a cancel must never end a
+// request with another id.
+static int g_cn1WebAuthnConditionalId = 0;
+static int g_cn1WebAuthnCancelledThrough = 0;
+static int g_cn1WebAuthnNewestStarted = 0;
+
 // Main queue only. A modal request must not start while an autofill-assisted
 // one is pending, so the modal paths cancel it first; its waiter answers null.
 static void cn1WebAuthnCancelConditionalOnMain(void) {
@@ -407,6 +416,23 @@ static NSDictionary *cn1WebAuthnParseRequestOptions(NSString *optionsJson, NSStr
         *err = cn1WebAuthnErrorString(@"invalid_options", @"challenge must be base64url-encoded");
         return nil;
     }
+    // The builder sends string messages to these; a JSON null (NSNull) or a
+    // number would raise inside a main-queue block and end the app.
+    id uv = [opts objectForKey:@"userVerification"];
+    if (uv != nil && ![uv isKindOfClass:[NSString class]]) {
+        *err = cn1WebAuthnErrorString(@"invalid_options", @"userVerification must be a string");
+        return nil;
+    }
+    id allowList = [opts objectForKey:@"allowCredentials"];
+    if (allowList != nil && [allowList isKindOfClass:[NSArray class]]) {
+        for (id raw in (NSArray *)allowList) {
+            if ([raw isKindOfClass:[NSDictionary class]]
+                    && ![[(NSDictionary *)raw objectForKey:@"id"] isKindOfClass:[NSString class]]) {
+                *err = cn1WebAuthnErrorString(@"invalid_options", @"allowCredentials id must be a string");
+                return nil;
+            }
+        }
+    }
     return opts;
 }
 
@@ -456,7 +482,7 @@ static ASAuthorizationPlatformPublicKeyCredentialAssertionRequest *cn1WebAuthnAs
 // focused field whose textContentType is username. A cancelled conditional
 // request answers null rather than NotAllowedError.
 API_AVAILABLE(ios(16.0), macos(12.0), tvos(16.0))
-static JAVA_OBJECT cn1WebAuthnRunAssertion(CN1_THREAD_STATE_MULTI_ARG NSDictionary *opts, BOOL conditional) {
+static JAVA_OBJECT cn1WebAuthnRunAssertion(CN1_THREAD_STATE_MULTI_ARG NSDictionary *opts, BOOL conditional, int reqId) {
     __block NSString *finalResult = nil;
     __block NSString *finalErrCode = nil;
     __block NSString *finalErrMsg = nil;
@@ -494,6 +520,14 @@ static JAVA_OBJECT cn1WebAuthnRunAssertion(CN1_THREAD_STATE_MULTI_ARG NSDictiona
             // it is still the current one. A superseded controller is released
             // here instead: the system keeps it alive until its delegate
             // reports the cancel, and its waiter answers null.
+            if (reqId <= g_cn1WebAuthnCancelledThrough || reqId < g_cn1WebAuthnNewestStarted) {
+                del.cancelled = YES;
+                del.completion();
+                [controller release];
+                return;
+            }
+            g_cn1WebAuthnNewestStarted = reqId;
+            g_cn1WebAuthnConditionalId = reqId;
             id previous = g_cn1WebAuthnConditionalController;
             g_cn1WebAuthnConditionalController = controller;
             if (previous != nil) {
@@ -549,7 +583,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnGet___java_lang_String_R_ja
         if (opts == nil) {
             return fromNSString(CN1_THREAD_GET_STATE_PASS_ARG err);
         }
-        return cn1WebAuthnRunAssertion(CN1_THREAD_STATE_PASS_ARG opts, NO);
+        return cn1WebAuthnRunAssertion(CN1_THREAD_STATE_PASS_ARG opts, NO, 0);
     }
     return fromNSString(CN1_THREAD_GET_STATE_PASS_ARG
             cn1WebAuthnErrorString(@"not_supported", @"iOS 16+ / macOS 12+ required for passkeys"));
@@ -568,8 +602,8 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_webauthnConditionalSupported___R_b
     return JAVA_FALSE;
 }
 
-JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnGetConditional___java_lang_String_R_java_lang_String(
-        CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me, JAVA_OBJECT optionsJsonObj) {
+JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnGetConditional___int_java_lang_String_R_java_lang_String(
+        CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me, JAVA_INT requestId, JAVA_OBJECT optionsJsonObj) {
 #if TARGET_OS_IOS && !TARGET_OS_MACCATALYST
     if (@available(iOS 16.0, macOS 12.0, tvOS 16.0, *)) {
         NSString *err = nil;
@@ -578,22 +612,28 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnGetConditional___java_lang_
         if (opts == nil) {
             return fromNSString(CN1_THREAD_GET_STATE_PASS_ARG err);
         }
-        return cn1WebAuthnRunAssertion(CN1_THREAD_STATE_PASS_ARG opts, YES);
+        return cn1WebAuthnRunAssertion(CN1_THREAD_STATE_PASS_ARG opts, YES, requestId);
     }
 #endif
     return fromNSString(CN1_THREAD_GET_STATE_PASS_ARG
             cn1WebAuthnErrorString(@"not_supported", @"conditional passkey requests need iOS 16+"));
 }
 
-// Callable from any thread. Ordered after a get that was already started,
-// because both hop to the main queue: the start block runs first and this one
-// then finds its controller.
-void com_codename1_impl_ios_IOSNative_webauthnCancelConditional__(
-        CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me) {
+// Callable from any thread. Both this and the get hop to the main queue, so
+// they are ordered there: a cancel that runs first is remembered and the get
+// answers null without installing; one that runs after ends only the request
+// with this id.
+void com_codename1_impl_ios_IOSNative_webauthnCancelConditional___int(
+        CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me, JAVA_INT requestId) {
 #if TARGET_OS_IOS && !TARGET_OS_MACCATALYST
     if (@available(iOS 16.0, macOS 12.0, tvOS 16.0, *)) {
         dispatch_async(dispatch_get_main_queue(), ^{
-            cn1WebAuthnCancelConditionalOnMain();
+            if (requestId > g_cn1WebAuthnCancelledThrough) {
+                g_cn1WebAuthnCancelledThrough = requestId;
+            }
+            if (g_cn1WebAuthnConditionalId == requestId) {
+                cn1WebAuthnCancelConditionalOnMain();
+            }
         });
     }
 #endif
@@ -625,13 +665,13 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_webauthnConditionalSupported___R_b
     return JAVA_FALSE;
 }
 
-JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnGetConditional___java_lang_String_R_java_lang_String(
-        CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me, JAVA_OBJECT optionsJsonObj) {
+JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnGetConditional___int_java_lang_String_R_java_lang_String(
+        CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me, JAVA_INT requestId, JAVA_OBJECT optionsJsonObj) {
     return JAVA_NULL;
 }
 
-void com_codename1_impl_ios_IOSNative_webauthnCancelConditional__(
-        CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me) {
+void com_codename1_impl_ios_IOSNative_webauthnCancelConditional___int(
+        CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me, JAVA_INT requestId) {
 }
 
 #endif // CN1_INCLUDE_WEBAUTHN

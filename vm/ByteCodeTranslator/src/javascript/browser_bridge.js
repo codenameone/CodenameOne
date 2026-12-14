@@ -4524,15 +4524,30 @@
         return false;
       });
     }
-    // Ends the pending conditional request; its promise then rejects with AbortError, which the
-    // conditional op answers as cancelled.
+    // Ends the conditional request with this id; its promise then rejects with AbortError, which
+    // the conditional op answers as cancelled. Ids grow with every request, and a cancel can
+    // arrive before its request does, so the highest cancelled id is remembered and an older
+    // or equal request answers cancelled without starting. A request with another id is never
+    // ended here.
     if (op === 'abortConditional') {
+      var abortId = request.id | 0;
+      if (abortId > (global.__cn1WebAuthnCancelledThrough | 0)) {
+        global.__cn1WebAuthnCancelledThrough = abortId;
+      }
       var pending = global.__cn1WebAuthnConditional;
-      global.__cn1WebAuthnConditional = null;
-      if (pending) {
+      if (pending && global.__cn1WebAuthnConditionalId === abortId) {
+        global.__cn1WebAuthnConditional = null;
         pending.abort();
       }
       return true;
+    }
+    if (op === 'conditional') {
+      var startId = request.id | 0;
+      if (startId <= (global.__cn1WebAuthnCancelledThrough | 0)
+          || startId < (global.__cn1WebAuthnNewestStarted | 0)) {
+        return { status: 1, text: '' };
+      }
+      global.__cn1WebAuthnNewestStarted = startId;
     }
     // Commits a sign-in to the browser's password manager. A Codename One form is not an HTML
     // form, so the browser never sees a submit to offer saving on; the Credential Management
@@ -4595,6 +4610,7 @@
       }
       var controller = new global.AbortController();
       global.__cn1WebAuthnConditional = controller;
+      global.__cn1WebAuthnConditionalId = request.id | 0;
       ceremony = nav.credentials.get({ publicKey: publicKey, mediation: 'conditional', signal: controller.signal });
       ceremony = ceremony.then(function(credential) {
         if (global.__cn1WebAuthnConditional === controller) {

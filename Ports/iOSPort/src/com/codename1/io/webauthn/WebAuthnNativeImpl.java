@@ -72,16 +72,16 @@ public class WebAuthnNativeImpl implements WebAuthnConditionalNative {
     /**
      * Blocks until the user picks a passkey from the keyboard suggestions.
      * Never shows a sheet. Answers null when cancelled, either by
-     * {@link #cancelConditional()} or by a newer conditional request.
+     * {@link #cancelConditional(int)} or by a newer conditional request.
      */
-    public String getPasskeyConditional(String requestOptionsJson) throws WebAuthnException {
-        String r = IOSImplementation.nativeInstance.webauthnGetConditional(requestOptionsJson);
+    public String getPasskeyConditional(int requestId, String requestOptionsJson) throws WebAuthnException {
+        String r = IOSImplementation.nativeInstance.webauthnGetConditional(requestId, requestOptionsJson);
         return unwrap(r);
     }
 
     /** Callable from any thread; the native side hops to the main queue. */
-    public void cancelConditional() {
-        IOSImplementation.nativeInstance.webauthnCancelConditional();
+    public void cancelConditional(int requestId) {
+        IOSImplementation.nativeInstance.webauthnCancelConditional(requestId);
     }
 
     /**

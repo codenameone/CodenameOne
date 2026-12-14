@@ -1038,8 +1038,11 @@ static NSString *cn1NextAutofillHint = nil;
 static NSString *cn1NextCompanionHint = nil;
 static NSString *cn1NextCompanionText = nil;
 static UITextField *cn1AutofillCompanion = nil;
+// The purpose of the partner cn1AutofillCompanion stands in for (owned). Sent with every value,
+// so Java can give the value to the field with that purpose, never just to the newest partner.
+static NSString *cn1AutofillCompanionPurpose = nil;
 
-extern void com_codename1_impl_ios_IOSImplementation_autofillCompanionChanged___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT text);
+extern void com_codename1_impl_ios_IOSImplementation_autofillCompanionChanged___java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT text, JAVA_OBJECT purpose);
 
 /// The UITextContentType for an autofill purpose token, or nil for none. Shared with
 /// CN1TextInputView.m, which edits through the pure-editor path.
@@ -1126,7 +1129,9 @@ NSString *cn1TakeNextAutofillHint(void) {
         return;
     }
     NSString *text = field.text == nil ? @"" : field.text;
-    com_codename1_impl_ios_IOSImplementation_autofillCompanionChanged___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG text));
+    com_codename1_impl_ios_IOSImplementation_autofillCompanionChanged___java_lang_String_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG
+            fromNSString(CN1_THREAD_GET_STATE_PASS_ARG text),
+            cn1AutofillCompanionPurpose == nil ? JAVA_NULL : fromNSString(CN1_THREAD_GET_STATE_PASS_ARG cn1AutofillCompanionPurpose));
 }
 - (void)companionChangedNotification:(NSNotification *)note {
     [self companionChanged:(UITextField *)note.object];
@@ -1142,6 +1147,10 @@ static void cn1RemoveAutofillCompanion(void) {
     }
     UITextField *c = cn1AutofillCompanion;
     cn1AutofillCompanion = nil;
+#ifndef CN1_USE_ARC
+    [cn1AutofillCompanionPurpose release];
+#endif
+    cn1AutofillCompanionPurpose = nil;
     [[NSNotificationCenter defaultCenter] removeObserver:cn1AutofillCompanionTarget
                                                     name:UITextFieldTextDidChangeNotification object:c];
     [c removeTarget:cn1AutofillCompanionTarget action:NULL forControlEvents:UIControlEventAllEvents];
@@ -1178,6 +1187,7 @@ static void cn1AddAutofillCompanion(UIView *editing, NSString *purpose, NSString
                                                  name:UITextFieldTextDidChangeNotification object:c];
     [editing.superview insertSubview:c belowSubview:editing];
     cn1AutofillCompanion = c; // owns the +1 from alloc
+    cn1AutofillCompanionPurpose = [purpose copy]; // owned; released with the companion
 }
 
 /// Display.commitAutofill(): iOS offers to save a sign-in when a username and a password field

@@ -58,25 +58,25 @@ typedef HRESULT (WINAPI *cn1WaGetFn)(HWND, LPCWSTR, PCWEBAUTHN_CLIENT_DATA,
 typedef void (WINAPI *cn1WaFreeAttFn)(PWEBAUTHN_CREDENTIAL_ATTESTATION);
 typedef void (WINAPI *cn1WaFreeAsnFn)(PWEBAUTHN_ASSERTION);
 
-static volatile LONG cn1WaState; /* 0 unknown, 1 loaded, 2 unavailable */
+static int cn1WaState; /* 1 loaded, 2 unavailable; written once, in cn1WaInit */
 static DWORD cn1WaApiVersion;
 static cn1WaMakeFn cn1WaMake;
 static cn1WaGetFn cn1WaGet;
 static cn1WaFreeAttFn cn1WaFreeAtt;
 static cn1WaFreeAsnFn cn1WaFreeAsn;
+static INIT_ONCE cn1WaOnce = INIT_ONCE_STATIC_INIT;
 
-/* A race here loads the DLL twice, which LoadLibrary reference-counts, and
- * stores the same addresses twice: harmless, so no lock. */
-static int cn1WaLoad(void) {
+/* Runs once. InitOnceExecuteOnce publishes every store made here before any
+ * caller returns from it, so a thread that sees the state also sees the
+ * function pointers -- a plain or volatile flag does not order them on ARM64. */
+static BOOL CALLBACK cn1WaInit(PINIT_ONCE once, PVOID param, PVOID *context) {
     HMODULE dll;
     cn1WaVersionFn version;
-    if (cn1WaState != 0) {
-        return cn1WaState == 1;
-    }
+    (void) once; (void) param; (void) context;
+    cn1WaState = 2;
     dll = LoadLibraryW(L"webauthn.dll");
     if (dll == NULL) {
-        cn1WaState = 2;
-        return 0;
+        return TRUE;
     }
     version = (cn1WaVersionFn) (void*) GetProcAddress(dll, "WebAuthNGetApiVersionNumber");
     cn1WaMake = (cn1WaMakeFn) (void*) GetProcAddress(dll, "WebAuthNAuthenticatorMakeCredential");
@@ -85,11 +85,17 @@ static int cn1WaLoad(void) {
     cn1WaFreeAsn = (cn1WaFreeAsnFn) (void*) GetProcAddress(dll, "WebAuthNFreeAssertion");
     if (version == NULL || cn1WaMake == NULL || cn1WaGet == NULL
             || cn1WaFreeAtt == NULL || cn1WaFreeAsn == NULL) {
-        cn1WaState = 2;
-        return 0;
+        return TRUE;
     }
     cn1WaApiVersion = version();
-    cn1WaState = cn1WaApiVersion >= 1 ? 1 : 2;
+    if (cn1WaApiVersion >= 1) {
+        cn1WaState = 1;
+    }
+    return TRUE;
+}
+
+static int cn1WaLoad(void) {
+    InitOnceExecuteOnce(&cn1WaOnce, cn1WaInit, NULL, NULL);
     return cn1WaState == 1;
 }
 

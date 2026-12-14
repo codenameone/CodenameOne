@@ -1940,6 +1940,10 @@ public class IOSImplementation extends CodenameOneImplementation {
     /// the username being edited, or the reverse. Set and read on the EDT only.
     private static TextArea autofillCompanion;
 
+    /// The partner before `autofillCompanion`. iOS can write into the old native companion after
+    /// the EDT has moved on to the next field but before the main queue replaced it.
+    private static TextArea previousAutofillCompanion;
+
     /// Records, for the native editor about to open, what the field holds and -- for a sign-in
     /// field -- what its partner holds, so iOS can fill the pair (see
     /// `cn1SetEditingAutofill` in CodenameOne_GLViewController.m).
@@ -1949,6 +1953,9 @@ public class IOSImplementation extends CodenameOneImplementation {
         if (com.codename1.ui.AutofillHint.isCredential(hint)) {
             TextArea[] pair = com.codename1.impl.AutofillFields.credentials(field.getComponentForm());
             partner = pair[0] == field ? pair[1] : pair[1] == field ? pair[0] : null;
+        }
+        if (autofillCompanion != null) {
+            previousAutofillCompanion = autofillCompanion;
         }
         autofillCompanion = partner;
         if (partner == null) {
@@ -1962,12 +1969,16 @@ public class IOSImplementation extends CodenameOneImplementation {
     /// Called from native code (CodenameOne_GLViewController.m) on the main thread when iOS
     /// writes a value into the companion field -- the other half of a saved sign-in the user
     /// picked. Applied to the real field on the EDT.
-    static void autofillCompanionChanged(final String text) {
-        // The target is taken now, not when the runnable runs: by then editing may have moved
-        // to another field and autofillCompanion may name that field's partner, which would put
-        // a username into a password field. The companion view only exists while its edit is
-        // open, so the reference read here is the partner of the edit that produced the text.
-        final TextArea target = autofillCompanion;
+    ///
+    /// `purpose` is the purpose of the partner the companion stands in for. The target is the
+    /// field with that purpose, chosen among the current and the previous partner: when editing
+    /// moves from the username to the password, the EDT names the new partner before the main
+    /// queue replaces the old companion, and a value iOS writes in between belongs to the old
+    /// partner. Matching by `autofillCompanion` alone would put a username into the password
+    /// field. A value no partner claims is dropped.
+    static void autofillCompanionChanged(final String text, String purpose) {
+        final TextArea target = companionFor(purpose, autofillCompanion) != null
+                ? autofillCompanion : companionFor(purpose, previousAutofillCompanion);
         Display.getInstance().callSerially(new Runnable() {
             @Override
             public void run() {
@@ -1976,6 +1987,14 @@ public class IOSImplementation extends CodenameOneImplementation {
                 }
             }
         });
+    }
+
+    private static TextArea companionFor(String purpose, TextArea partner) {
+        if (purpose == null || partner == null) {
+            return null;
+        }
+        return purpose.equals(com.codename1.ui.AutofillHint.purpose(partner.getAutofillHint()))
+                ? partner : null;
     }
 
     @Override
