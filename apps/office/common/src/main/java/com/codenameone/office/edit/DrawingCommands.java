@@ -403,6 +403,7 @@ final class DrawingCommands {
     private void zoom(double z) {
         editor.getView().setZoom(z);
         editor.getView().repaint();
+        com.codenameone.office.ui.ZoomControl.refresh(editor.getView());
     }
 
     private void selectAll() {

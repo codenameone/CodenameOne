@@ -159,10 +159,20 @@ public final class ZoomControl {
 
     // the zoom button of the window shows the new zoom
     private void refresh() {
+        refresh(view);
+    }
+
+    /// Updates the window's zoom button after a view was zoomed some other way, such as an
+    /// editor's own Zoom In command.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the view that zoomed
+    public static void refresh(Component view) {
         com.codename1.ui.Form f = view.getComponentForm();
         Component b = f == null ? null : named(f, "zoomControl");
         if (b instanceof Button) {
-            ((Button) b).setText(label());
+            ((Button) b).setText(new ZoomControl(view).label());
             if (b.getParent() != null) {
                 b.getParent().revalidate();
             }

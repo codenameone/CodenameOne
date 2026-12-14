@@ -200,6 +200,12 @@ public final class OfficePreferences {
             return m == Appearance.LIGHT ? "light" : m == Appearance.DARK ? "dark" : "auto";
         }
 
+        // Restore default settings: Automatic, applied now rather than at the next start
+        @Override
+        public void reset() {
+            Appearance.setMode(Appearance.SYSTEM);
+        }
+
         @Override
         public void set(String value) {
             if ("light".equals(value)) {

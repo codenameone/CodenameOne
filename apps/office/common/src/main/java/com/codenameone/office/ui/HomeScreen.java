@@ -340,7 +340,12 @@ public final class HomeScreen {
         side.add(BorderLayout.NORTH, topPart);
 
         // Light, Dark and Automatic live in Settings, Appearance, as Pages and Keynote leave the
-        // look to the system's setting rather than a switch in the window
+        // look to the system's setting rather than a switch in the window; this row reaches
+        // Settings where there is no application menu (a phone, a tablet, a browser)
+        Button settings = Shell.button("Settings", FontImage.MATERIAL_SETTINGS, "NavItem",
+                e -> OfficePreferences.show(com.codename1.ui.Display.getInstance().getCurrent()));
+        settings.setName("home.settings");
+        side.add(BorderLayout.SOUTH, settings);
         side.setPreferredW(Shell.mm(44));
         return side;
     }

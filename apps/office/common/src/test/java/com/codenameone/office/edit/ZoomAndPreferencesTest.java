@@ -70,6 +70,35 @@ public class ZoomAndPreferencesTest {
         });
     }
 
+    /// The control every editor's status bar and View menu use zooms that editor's main view:
+    /// not a slide's notes, a thumbnail strip or an outline found first.
+    @Test
+    public void everyEditorZoomsItsOwnMainView() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            for (com.codenameone.office.model.PartKind kind : com.codenameone.office.model.PartKind.values()) {
+                com.codenameone.office.model.OfficeFile file = new com.codenameone.office.model.OfficeFile(kind, "Zoom");
+                PartEditor ed;
+                try {
+                    ed = PartEditors.open(kind, file.getRoot().getData(), file.getMarkup());
+                } catch (java.io.IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+                ZoomControl zoom = ZoomControl.find(ed.getComponent());
+                assertNotNull(zoom, kind + " zooms");
+                Class<?> want = kind == com.codenameone.office.model.PartKind.DOCUMENT
+                        ? com.codename1.wordprocessing.DocumentView.class
+                        : kind == com.codenameone.office.model.PartKind.SHEET ? DataGrid.class
+                        : kind == com.codenameone.office.model.PartKind.DECK
+                        ? com.codename1.presentation.SlideView.class : com.codename1.art.ArtView.class;
+                assertTrue(want.isInstance(zoom.getView()), kind + " zooms " + zoom.getView());
+                zoom.choose(4);
+                assertEquals("150%", zoom.label(), kind.toString());
+                zoom.actualSize();
+                assertEquals("100%", zoom.label(), kind.toString());
+            }
+        });
+    }
+
     @Test
     public void everyPresetAndActualSizeOnASheet() throws Throwable {
         DocCommandsTest.onEdt(() -> {

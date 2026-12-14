@@ -219,10 +219,16 @@ final class DeckCommands {
         set.add(new OfficeCommand("view.notes", "View", "Show", "Speaker notes", FontImage.MATERIAL_NOTES,
                 a -> showNotes(!notesShown)).on(() -> notesShown));
         set.add(new OfficeCommand("view.zoomIn", "View", "Zoom", "Zoom in", FontImage.MATERIAL_ZOOM_IN,
-                a -> view.setZoom(view.getZoom() * 1.25f))
+                a -> {
+                    view.setZoom(view.getZoom() * 1.25f);
+                    com.codenameone.office.ui.ZoomControl.refresh(view);
+                })
                 .enabledWhen(() -> view.getZoom() < 3.99f, "The slide is as large as it goes").keywords("bigger magnify"));
         set.add(new OfficeCommand("view.zoomOut", "View", "Zoom", "Zoom out", FontImage.MATERIAL_ZOOM_OUT,
-                a -> view.setZoom(view.getZoom() * 0.8f))
+                a -> {
+                    view.setZoom(view.getZoom() * 0.8f);
+                    com.codenameone.office.ui.ZoomControl.refresh(view);
+                })
                 .enabledWhen(() -> view.getZoom() > 0.26f, "The slide is as small as it goes").keywords("smaller fit"));
         new com.codenameone.office.ui.ZoomControl(view).register(set);
         set.add(new OfficeCommand("view.grid", "View", "Show", "Grid", FontImage.MATERIAL_GRID_ON,

@@ -1232,6 +1232,7 @@ final class DocTabs {
     private void zoom(float z) {
         view.setFitWidth(false);
         view.setZoom(Math.max(0.25f, Math.min(4, z)));
+        com.codenameone.office.ui.ZoomControl.refresh(view);
     }
 
     private void navigate() {
