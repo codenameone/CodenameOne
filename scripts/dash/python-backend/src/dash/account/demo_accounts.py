@@ -24,11 +24,12 @@ Anywhere else only the admin is made, and only when ``dash.admin.email`` and
 
 The field of runners on the boards, the spotlight and the two pipelines
 are here (slice b). What is added by the slice that ports what it seeds
-with (SLICES.md): the flag on TROUBLE (c), and the races of the month of
+with (SLICES.md): the races of the month of
 history behind the field (``DemoHistory``, d).
 """
 from dash import config, rules
 from dash.account import accounts, demo_history
+from dash.admin import flags
 from dash.forge import scores
 from dash.progress import progression
 from dash.social import pipelines, promotion
@@ -66,6 +67,7 @@ def seed(s):
     _field(s)
     if not accounts.exists(s, TROUBLE):
         _add(s, TROUBLE, "Sore Loser", False)
+        flags.auto(s, TROUBLE, "Left three races in a row", None)
     # A banner on the home screen from the start, so the spotlight the
     # console's Promote tab sets is there to be seen and changed.
     banner = promotion.spotlight(s)["text"]

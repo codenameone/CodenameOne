@@ -57,9 +57,7 @@ quest picks match the JDK's.
 
 Stubs a later slice replaces:
 
-- `Shop.purchasesOf` is not ported. Slice (c) needs it for the admin
-  view. It prints `Instant.toString()`, an ISO-8601 time, not epoch
-  milliseconds.
+- None left: `Shop.purchasesOf` is slice (c)'s, done.
 
 ## Slice (b): done
 
@@ -102,30 +100,55 @@ backend and app-kit jars (`tests/conftest.py`). A test starts from a new
 database and seeds the field, which costs a few seconds; the suite takes
 minutes on a real database.
 
-## Slice (c): admin and the admin channel
+## Slice (c): done
 
-Java:
+Ported (every Java file has its snake_case twin):
 
-- `admin/`: `AdminEndpoint`, `Moderation`, `Flags`, `AdminChannel`.
-- `Shop.purchasesOf` (see above).
-- `GameEndpoint.report`.
+- `admin/`: `AdminEndpoint` (all 22 routes of `/api/admin/**`, which
+  `@endpoint(auth="admin")` guards: 403 for a player, 401 for no token),
+  `Moderation` (with the `liftExpired` job, `web.every(60000, ...)`), `Flags`
+  and `AdminChannel`.
+- `Shop.purchases_of`, printing `Instant.toString()` (`clock.instant`).
+- `GameEndpoint.report` (`POST /api/reports`) and `GameEndpoint.summaries`.
 - `DemoAccounts`: the flag on TROUBLE.
+- `server.py` and `main.py`: FastAPI with the Flask application mounted
+  under it, served by uvicorn. `/ws/game` is the one socket.
 
-`AdminChannel` is a socket. Serve it the way PORTING.md's WebSockets
-section says: FastAPI with the Flask app mounted under it. Slice (d)
-needs the same server, so whichever of (c) and (d) lands first writes
-`server.py` and switches `main.py` to uvicorn.
+Slice (d) needs only to add to what is here:
 
-Tests: `ModerationTest` (4), `ScaleTest` (1, with `Scale.java`).
+- `game/game_socket.py` answers `ready`, `ping` and the error for text that
+  is not JSON, closes 4401 for a bad ticket and 1003 for a binary frame, and
+  registers an admin with `AdminChannel` (so the console gets
+  `{"type":"flag",...}` live). Its remaining messages are slice (d)'s.
+- `game/game_tickets.py` (`GameTickets`, with its sweep job) and
+  `POST /api/game/ticket` are in, because the socket cannot open without
+  them.
+- `game/rooms.py` is the stub the console reads (`online`, `live`, `kick`:
+  an empty server). Slice (d) replaces it with `Rooms`, which calls
+  `admin_channel.add` and `.remove` for an admin's socket in place of
+  `game_socket`'s direct calls, and `Flags.auto` from `Results`.
+- `sockets.py` is the `Connection` (a queue on the socket's event loop, so a
+  ticker thread or an HTTP route can send) every live feature shares.
+
+Tests: `ModerationTest` (4) and `ScaleTest` (1, counting statements and
+rows as Tells' does; `Scale.java`'s probe is the engine's event hooks).
+`test_admin_socket.py` adds what the Java tests reach by other means: the
+socket (ticket once, ping, binary frame, a flag reaching the connected
+admin and nobody else), the 403 on every console route, the report route
+(404, 400, 409) and `purchasesOf`'s text.
+
+The steps `test_forge.py` and `test_social.py` take through the services
+(slice b's note) still do; the routes are there now and `test_admin_socket.py`
+covers them.
 
 ## Slice (d): the game socket, races, tickets, e2e, CI
 
 Java:
 
-- `game/`: `GameSocket`, `GameTickets`, `Rooms`, `RaceRoom`, `Seat`,
+- `game/`: the rest of `GameSocket` (see slice c), `Rooms` (replacing the
+  stub), `RaceRoom`, `Seat`,
   `Results` (which calls `progression.after_race`), `Challenges`,
   `Messages`.
-- `AccountEndpoint.gameTicket`.
 - `GameEndpoint`'s history and challenge routes (the replay route is
   already in, from slice (b)).
 

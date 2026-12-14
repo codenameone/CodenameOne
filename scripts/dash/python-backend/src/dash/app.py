@@ -25,15 +25,16 @@ from flask import Flask
 
 from dash import db, jose, security, web
 from dash.account import account_endpoint, demo_accounts
+from dash.admin import admin_endpoint, moderation
 from dash.forge import forge, forge_endpoint
-from dash.game import game_endpoint
+from dash.game import game_endpoint, game_tickets
 from dash.progress import progress_endpoint
 from dash.push import sender
 from dash.shop import receipts, shop_endpoint
 from dash.social import pipelines, social_endpoint
 
 BLUEPRINTS = (security.bp, account_endpoint.bp, shop_endpoint.bp, progress_endpoint.bp, game_endpoint.bp,
-              forge_endpoint.bp, social_endpoint.bp)
+              forge_endpoint.bp, social_endpoint.bp, admin_endpoint.bp)
 
 _app = [None]
 
@@ -53,6 +54,8 @@ def create_app():
     for bp in BLUEPRINTS:
         app.register_blueprint(bp)
     web.every(pipelines.EVERY, pipelines.run_all)
+    web.every(60000, moderation.lift_expired)
+    web.every(60000, game_tickets.sweep)
     seed_official()
     seed_demo()
     _app[0] = app

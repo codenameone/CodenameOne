@@ -18,12 +18,12 @@
 [project]
 name = "dash-server"
 version = "1.0"
-description = "Dash's server in Python: Flask and SQLAlchemy (the game socket joins in slice d, on FastAPI)"
+description = "Dash's server in Python: Flask and SQLAlchemy, with the game socket on FastAPI"
 requires-python = ">=3.10"
-dependencies = ["flask", "sqlalchemy"]
+dependencies = ["flask", "sqlalchemy", "fastapi", "uvicorn", "a2wsgi"]
 
 [project.optional-dependencies]
-test = ["pytest", "JPype1"]
+test = ["pytest", "JPype1", "httpx"]
 
 [tool.codenameone]
 kind = "server"

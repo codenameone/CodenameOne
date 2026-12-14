@@ -17,6 +17,8 @@
 #
 """``Shop``: the wallet -- coins (earned by winning and by rewarded ads),
 gems (bought) and the cosmetic items they unlock."""
+from sqlalchemy import select
+
 from dash import clock, ids
 from dash.account import accounts, lists
 from dash.domain import Profile, StorePurchase
@@ -121,6 +123,14 @@ def ad_reward(s, username):
 def _grant(p, item_id):
     if not lists.contains(p.owned, item_id):
         p.owned = item_id if len(p.owned) == 0 else p.owned + "," + item_id
+
+
+def purchases_of(s, username):
+    """``Shop.purchasesOf``: the store, the product and when, newest first;
+    the time is ``Instant.toString()``."""
+    rows = s.scalars(select(StorePurchase).where(StorePurchase.username == username)
+                     .order_by(StorePurchase.created_at.desc(), StorePurchase.id.asc())).all()
+    return ["%s %s %s" % (p.store, p.sku, clock.instant(p.created_at)) for p in rows]
 
 
 def _profile(s, username):

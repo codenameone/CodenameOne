@@ -49,6 +49,18 @@ def week_of(millis):
     return (day - since_monday) * DAY
 
 
+def instant(millis):
+    """``Instant.toString()`` of an epoch millisecond: ISO-8601 in UTC, the
+    fraction only when there is one, in three digits."""
+    d = date(day_of(millis))
+    rest = millis - day_of(millis)
+    s = rest // 1000
+    out = "%sT%02d:%02d:%02d" % (d, s // 3600, s // 60 % 60, s % 60)
+    if rest % 1000:
+        out += ".%03d" % (rest % 1000)
+    return out + "Z"
+
+
 def date(millis):
     """``yyyy-mm-dd`` of the UTC day of ``millis``."""
     z = millis // DAY + 719468

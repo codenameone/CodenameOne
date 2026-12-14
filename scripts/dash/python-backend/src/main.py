@@ -17,7 +17,7 @@
 #
 """Dash's server, in Python: the entry point.
 
-``python src/main.py [port]`` under CPython (with the Java libraries on the
+``python src/main.py [port]`` under CPython (with uvicorn and the Java libraries on the
 class path, see tests/conftest.py), or the native binary
 ``scripts/python-backend/build.sh`` makes of this directory. The port is
 the argument, else ``CN1_SERVER_PORT``, else 8080; the profile is
@@ -25,12 +25,14 @@ the argument, else ``CN1_SERVER_PORT``, else 8080; the profile is
 """
 import sys
 
-from dash import config
-from dash.app import create_app
+import uvicorn
 
-app = create_app()
+from dash import config
+from dash.server import create_server
+
+app = create_server()
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(config.get("cn1.server.port", "8080"))
     print("Dash serving on port %d" % port)
-    app.run(host="0.0.0.0", port=port)
+    uvicorn.run(app, host="0.0.0.0", port=port)

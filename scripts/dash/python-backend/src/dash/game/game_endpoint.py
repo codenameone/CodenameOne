@@ -19,7 +19,7 @@
 
 The runner pick (slice a) and the leaderboards, scores, ghost, daily and
 crews (slice b) are ported, and a leaderboard run's or a race's replay;
-the challenges and reports are slice (d), see SLICES.md.
+the reports are slice (c); the challenges are slice (d), see SLICES.md.
 """
 from flask import Blueprint, request
 from sqlalchemy import select
@@ -30,6 +30,7 @@ from dash.domain import Profile, RaceRecord
 from dash.forge import levels, scores
 from dash.shop import catalog
 from dash.social import crews
+from dash.admin import flags
 from dash.web import Status, body, caller, endpoint, string
 
 bp = Blueprint("game", __name__)
@@ -154,3 +155,19 @@ def replay(s, id):
     return {"id": m.id, "level": m.level, "names": lists.split(m.names),
             "scores": [int(v) for v in lists.split(m.scores)], "replay": m.replay,
             "rulesVersion": m.rules_version, "endedAt": m.ended_at}
+
+
+def summaries(rows):
+    """``RaceSummaryDto`` of each ``RaceEntry``, its keys in the record's
+    order."""
+    return [{"raceId": e.race_id, "level": e.level, "place": e.place, "runners": e.runners, "score": e.score,
+             "trophyChange": e.trophy_change, "endedAt": e.ended_at, "ticks": e.ticks} for e in rows]
+
+
+@bp.route("/api/reports", methods=["POST"])
+@endpoint()
+def report(s):
+    b = body()
+    if b is None:
+        raise Status(400, "Nothing to report")
+    return flags.report(s, caller(), string(b, "raceId"), string(b, "player"), string(b, "reason"))
