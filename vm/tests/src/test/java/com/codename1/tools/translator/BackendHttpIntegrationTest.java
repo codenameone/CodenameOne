@@ -2635,7 +2635,82 @@ class BackendHttpIntegrationTest {
         // A streamed body (an event stream) used to be written on the
         // connection's turn, so the streams beside it waited for its writer to
         // finish -- issue 6456 again, for the life of the stream.
-        quickStreamsOvertake(port, "/drip?ms=3000", "/sleep?ms=200");
+        quickStreamsOvertake(port, "/drip?ms=3000&gate=g" + System.nanoTime(), "/sleep?ms=200");
+    }
+
+    @Test
+    void http2PeerResetOfARunningStreamSparesItsSiblings() throws Exception {
+        // A client resets stream 1 while its handler is still sleeping. When the
+        // handler returns, its response is for a stream nghttp2 has closed; if that
+        // submit were a connection error, stream 3 -- still running beside it --
+        // would be dropped with the connection. Stream 3 must be answered, and the
+        // connection must take a new stream after both.
+        Socket socket = new Socket();
+        socket.connect(new InetSocketAddress("127.0.0.1", port), 5000);
+        socket.setSoTimeout(20000);
+        try {
+            OutputStream out = socket.getOutputStream();
+            out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.write(frame(4, 0, 0, new byte[0]));
+            String[] paths = {"/sleep?ms=600", "/sleep?ms=1500"};
+            for (int each = 0 ; each < paths.length ; each++) {
+                ByteArrayOutputStream block = new ByteArrayOutputStream();
+                hpackLiteral(block, ":method", "GET");
+                hpackLiteral(block, ":path", paths[each]);
+                hpackLiteral(block, ":scheme", "http");
+                hpackLiteral(block, ":authority", "127.0.0.1");
+                out.write(frame(1, 0x05, 1 + 2 * each, block.toByteArray()));
+            }
+            out.flush();
+            Thread.sleep(200);
+            // RST_STREAM, CANCEL (0x8).
+            out.write(frame(3, 0, 1, new byte[] {0, 0, 0, 8}));
+            out.flush();
+
+            boolean followUpSent = false;
+            java.util.Map<Integer, Integer> statuses = new java.util.HashMap<Integer, Integer>();
+            InputStream in = socket.getInputStream();
+            while (true) {
+                byte[] header = readExactly(in, 9);
+                assertNotNull(header, "the connection closed: a reset stream took its siblings with it");
+                int length = ((header[0] & 0xff) << 16) | ((header[1] & 0xff) << 8)
+                        | (header[2] & 0xff);
+                int type = header[3] & 0xff;
+                int flags = header[4] & 0xff;
+                int streamId = ((header[5] & 0x7f) << 24) | ((header[6] & 0xff) << 16)
+                        | ((header[7] & 0xff) << 8) | (header[8] & 0xff);
+                byte[] payload = length == 0 ? new byte[0] : readExactly(in, length);
+                assertNotNull(payload, "the connection closed inside a frame");
+                if (type == 7) {
+                    fail("the server sent GOAWAY after a peer reset: "
+                            + new String(payload, StandardCharsets.UTF_8));
+                }
+                if (type == 3 && streamId != 1) {
+                    fail("stream " + streamId + " was reset after its sibling was");
+                }
+                if (type == 1 && !statuses.containsKey(Integer.valueOf(streamId))) {
+                    statuses.put(Integer.valueOf(streamId), Integer.valueOf(hpackStatus(payload)));
+                }
+                if ((type == 0 || type == 1) && (flags & 0x01) != 0 && streamId == 3) {
+                    assertEquals(Integer.valueOf(200), statuses.get(Integer.valueOf(3)));
+                    ByteArrayOutputStream block = new ByteArrayOutputStream();
+                    hpackLiteral(block, ":method", "GET");
+                    hpackLiteral(block, ":path", "/sleep?ms=0");
+                    hpackLiteral(block, ":scheme", "http");
+                    hpackLiteral(block, ":authority", "127.0.0.1");
+                    out.write(frame(1, 0x05, 5, block.toByteArray()));
+                    out.flush();
+                    followUpSent = true;
+                }
+                if ((type == 0 || type == 1) && (flags & 0x01) != 0 && streamId == 5) {
+                    assertTrue(followUpSent);
+                    assertEquals(Integer.valueOf(200), statuses.get(Integer.valueOf(5)));
+                    return;
+                }
+            }
+        } finally {
+            socket.close();
+        }
     }
 
     @Test
@@ -2695,7 +2770,10 @@ class BackendHttpIntegrationTest {
             long quickDone = -1;
             int quickAnswered = 0;
             int quickBeforeSlow = -1;
-            long slowFirstData = -1;
+            int releaseStream = 1 + 2 * (quick + 1);
+            boolean releaseSent = false;
+            String gate = slowPath.indexOf("gate=") >= 0
+                    ? slowPath.substring(slowPath.indexOf("gate=") + 5) : null;
             ByteArrayOutputStream slowBody = new ByteArrayOutputStream();
             java.util.Map<Integer, Integer> statuses = new java.util.HashMap<Integer, Integer>();
             InputStream in = socket.getInputStream();
@@ -2717,11 +2795,20 @@ class BackendHttpIntegrationTest {
                     fail("stream " + streamId + " was reset");
                 }
                 if (type == 0 && streamId == 1 && payload.length > 0) {
-                    if (slowFirstData < 0) {
-                        slowFirstData = System.currentTimeMillis() - start;
-                    }
                     // DATA padding is never sent by this server; the payload is body.
                     slowBody.write(payload);
+                    if (gate != null && !releaseSent && new String(slowBody.toByteArray(),
+                            StandardCharsets.UTF_8).startsWith("data: a\n\n")) {
+                        // The whole first event is here: open the writer's gate.
+                        ByteArrayOutputStream block = new ByteArrayOutputStream();
+                        hpackLiteral(block, ":method", "GET");
+                        hpackLiteral(block, ":path", "/drip-release?gate=" + gate);
+                        hpackLiteral(block, ":scheme", "http");
+                        hpackLiteral(block, ":authority", "127.0.0.1");
+                        out.write(frame(1, 0x05, releaseStream, block.toByteArray()));
+                        out.flush();
+                        releaseSent = true;
+                    }
                 }
                 if (type == 1 && !statuses.containsKey(Integer.valueOf(streamId))) {
                     statuses.put(Integer.valueOf(streamId), Integer.valueOf(hpackStatus(payload)));
@@ -2733,6 +2820,8 @@ class BackendHttpIntegrationTest {
                     if (streamId == 1) {
                         slowDone = now;
                         quickBeforeSlow = quickAnswered;
+                    } else if (streamId == releaseStream) {
+                        continue;
                     } else {
                         quickAnswered++;
                         quickDone = now;
@@ -2750,12 +2839,12 @@ class BackendHttpIntegrationTest {
                 assertEquals("data: a\n\ndata: b\n\n",
                         new String(slowBody.toByteArray(), StandardCharsets.UTF_8),
                         "the event stream's body");
-                // And the first event was flushed when written, not held until
-                // the writer returned: the writer pauses a whole second or more
-                // between the two.
-                assertTrue(slowFirstData >= 0 && slowFirstData < slowDone - 1000,
-                        "the first event arrived at " + slowFirstData
-                        + "ms, the stream ended at " + slowDone + "ms");
+                // The first event was flushed when written, not held until the
+                // writer returned: the writer would not write "b" until this
+                // client, holding the first event, released it -- the body
+                // comparison above fails with "timeout" otherwise. Ordering, not
+                // timing, so a descheduled reader cannot fail it.
+                assertTrue(releaseSent, "the first event never arrived on its own");
             }
         } finally {
             socket.close();

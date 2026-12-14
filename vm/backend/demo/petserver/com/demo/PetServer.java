@@ -44,6 +44,9 @@ import com.codename1.backend.Tls;
  * transport glue.
  */
 public class PetServer {
+    /// Gates /drip-release has opened; see /drip.
+    static final java.util.Set<String> DRIP_GATES = new java.util.HashSet<String>();
+
     public static void main(String[] args) throws Exception {
         Signals.installShutdownHandler();
         int port = envInt("CN1_PORT", 8080);
@@ -144,20 +147,47 @@ public class PetServer {
                         tcp.close();
                     }
                 }
+                if("/drip-release".equals(stripQuery(target))) {
+                    synchronized(DRIP_GATES) {
+                        DRIP_GATES.add(request.queryParam("gate"));
+                        DRIP_GATES.notifyAll();
+                    }
+                    return HttpServer.Response.text(200, "released");
+                }
                 if("/drip".equals(stripQuery(target))) {
                     String dripMs = request.queryParam("ms");
                     final long pause = dripMs == null ? 0 : Long.parseLong(dripMs);
+                    // With a gate the writer waits, after its first event, for the
+                    // client to call /drip-release -- which a client can only do once
+                    // it HAS that event. A server that held the event until the
+                    // writer returned therefore ends the stream with "timeout"
+                    // instead of "b", with no clock on the client side to misjudge.
+                    final String gate = request.queryParam("gate");
                     return HttpServer.Response.stream(200, "text/event-stream",
                             new HttpServer.BodyWriter() {
                         public void writeTo(java.io.OutputStream out) throws java.io.IOException {
                             out.write("data: a\n\n".getBytes("UTF-8"));
                             out.flush();
+                            boolean released = true;
                             try {
+                                if(gate != null) {
+                                    long end = System.currentTimeMillis() + 10000;
+                                    synchronized(DRIP_GATES) {
+                                        while(!DRIP_GATES.remove(gate)) {
+                                            long left = end - System.currentTimeMillis();
+                                            if(left <= 0) {
+                                                released = false;
+                                                break;
+                                            }
+                                            DRIP_GATES.wait(left);
+                                        }
+                                    }
+                                }
                                 Thread.sleep(pause);
                             } catch(InterruptedException err) {
                                 throw new java.io.InterruptedIOException("drip");
                             }
-                            out.write("data: b\n\n".getBytes("UTF-8"));
+                            out.write((released ? "data: b\n\n" : "data: timeout\n\n").getBytes("UTF-8"));
                         }
                     });
                 }

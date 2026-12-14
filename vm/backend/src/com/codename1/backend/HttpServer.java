@@ -2915,6 +2915,7 @@ public final class HttpServer {
         this.reactor = reactor;
         this.workers = workers;
         this.workerCount = workerCount;
+        this.http2ParallelismAtStart = http2StreamParallelismSetting;
         this.handler = handler;
         this.forwardedHeaders = handler instanceof Forwarding
                 ? ((Forwarding) handler).forwardedHeaders() : null;
@@ -8967,6 +8968,12 @@ public final class HttpServer {
     private static int http2StreamParallelismSetting =
             envInt("CN1_HTTP2_STREAM_PARALLELISM", 32);
 
+    /// [#http2StreamParallelismSetting] as it was when THIS server was made. The
+    /// turns read this, never the static: a second server configured later --
+    /// or one whose bind then failed -- must not change the limit of one that
+    /// is already serving.
+    private final int http2ParallelismAtStart;
+
     /// Sets [#http2StreamParallelismSetting] for the server about to start; a
     /// value below one (not configured) restores the default, so a setting
     /// never outlives the Backend that made it.
@@ -8981,7 +8988,7 @@ public final class HttpServer {
     /// must not let one connection take every worker from the others. At least
     /// one, which is the old serial behaviour.
     private int http2StreamParallelism() {
-        int limit = Math.max(1, http2StreamParallelismSetting);
+        int limit = Math.max(1, http2ParallelismAtStart);
         if (!virtualThreads) {
             limit = Math.min(limit, Math.max(1, workerCount / 2));
         }
@@ -9355,6 +9362,15 @@ public final class HttpServer {
         }
     }
 
+    /// Streamed-body writer threads alive in this process (pool mode). The
+    /// per-connection window bounds one connection's share, not the sum over
+    /// connections, and a thread the platform cannot create is not an exception
+    /// on ParparVM -- the runtime exits. Past the cap a stream is reset, as one
+    /// nothing can take is while shutting down, and the client may retry it.
+    private static final java.util.concurrent.atomic.AtomicInteger H2_BODY_WRITERS =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private static final int MAX_H2_BODY_WRITERS = 256;
+
     /// Starts a streamed body's writer. Never run on the turn: the writer waits
     /// for the turn to drain it, so running it here would wait on itself. Where
     /// nothing takes it (shutting down) the stream is reset instead.
@@ -9371,10 +9387,24 @@ public final class HttpServer {
             // would hold a second: two idle streams then starve a pool of four,
             // and a pool of one could never start the writer at all. Bounded by
             // the stream window per connection, like the turn itself.
-            Thread own = new Thread(pipe, "cn1-h2-body");
-            own.setDaemon(true);
-            own.start();
-            started = true;
+            if (H2_BODY_WRITERS.incrementAndGet() > MAX_H2_BODY_WRITERS) {
+                H2_BODY_WRITERS.decrementAndGet();
+                started = false;
+            } else {
+                final H2Pipe writer = pipe;
+                Thread own = new Thread(new Runnable() {
+                    public void run() {
+                        try {
+                            writer.run();
+                        } finally {
+                            H2_BODY_WRITERS.decrementAndGet();
+                        }
+                    }
+                }, "cn1-h2-body");
+                own.setDaemon(true);
+                own.start();
+                started = true;
+            }
         }
         if (!started && pipe.state.compareAndSet(0, 3)) {
             pipe.cancelled.set(true);
@@ -9956,6 +9986,18 @@ public final class HttpServer {
                 // connection, and is taken when a slot frees. Refusing it instead
                 // would turn a concurrency setting into a client-visible error;
                 // the session's own stream limit is what the peer is told.
+                //
+                // Over budget is re-judged on the LIVE figures every round, not
+                // latched: the turn outlives it while an event stream stays open,
+                // and a WINDOW_UPDATE that drains the large reply would otherwise
+                // leave every later request waiting on a pipe that may idle for
+                // hours. Only the admission is resumed; the parallelism and the
+                // session's stream limit still bound what is taken.
+                if (overBudget && h2.pendingBodyBytes() <= MAX_QUEUED_H2_BODY_BYTES
+                        && Http2.pendingBodyFiles() <= MAX_OPEN_H2_FILES
+                        && Http2.pendingBodyBytesAll() <= MAX_OPEN_H2_BODY_BYTES) {
+                    overBudget = false;
+                }
                 while (!overBudget && !peerGone && pendingGrpc == null
                         && window.size() + pipes.size() < parallelism
                         && (stream = h2.nextRequest()) != null) {
@@ -10273,11 +10315,25 @@ public final class HttpServer {
                             int pumped = pumpHttp2(fd, session, h2);
                             peerGone = pumped < 0;
                             quiet = pumped == 0;
-                            if (pumped > 0) {
-                                // The ACKs and WINDOW_UPDATEs the session owes for
-                                // what just arrived, and response bodies the peer's
-                                // window now lets out -- not after the slow handler.
-                                flushHttp2Turn(fd, session, h2);
+                            // The ACKs and WINDOW_UPDATEs the session owes for what
+                            // just arrived, response bodies the peer's window now
+                            // lets out -- and, every round rather than only after
+                            // input, a reply a short write left pending: a client
+                            // that resumes reading without sending a frame gives
+                            // the turn no input to retry on, and the reply would
+                            // wait for the sibling handler. Same stall deadline as
+                            // the pipes-only branch above.
+                            if (flushHttp2Turn(fd, session, h2)) {
+                                stalledSince = 0;
+                            } else {
+                                long mark = http2PendingMark(fd);
+                                long now = System.currentTimeMillis();
+                                if (stalledSince == 0 || mark != stalledMark) {
+                                    stalledSince = now;
+                                    stalledMark = mark;
+                                } else if (now - stalledSince > SOCKET_TIMEOUT_MILLIS) {
+                                    peerGone = true;
+                                }
                             }
                         }
                     }
@@ -10489,6 +10545,11 @@ public final class HttpServer {
                         // reserves and allocates in the same step natively, and
                         // answers false having taken nothing when the body would
                         // cross the ceiling.
+                        // No liveness check is needed for a stream the peer reset
+                        // while its handler ran: nghttp2 queues a response for a
+                        // closed stream and drops it at send time (STREAM_CLOSED,
+                        // not a session error), so the siblings are unaffected.
+                        // http2PeerResetOfARunningStreamSparesItsSiblings holds it.
                         if (!h2.respond(stream.getId(), response.status, contentType, extra,
                                 h2Body)) {
                             // Bodiless, because the reason for refusing is that there
