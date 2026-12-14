@@ -33,8 +33,9 @@ import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 
 /// The Administration area of a Quantum Office server: one place an administrator
-/// starts from, with the server's status at the top and each area explained before it
-/// is opened. Every section opens a screen backed by the server's own endpoints:
+/// starts from, with the server's status at the top, then for an administrator the
+/// [AdminDashboard] (health, storage, people), and each area explained before it is
+/// opened. Every section opens a screen backed by the server's own endpoints:
 /// groups, members and invites ([GroupsUi], `GroupsApi`), the server's name,
 /// registration, sign-in providers and storage ([ServerSettingsUi],
 /// `ServerSettingsApi`), API keys ([ApiKeysUi]) and the privacy audit ([PrivacyUi]).
@@ -95,6 +96,12 @@ public final class AdminCenter {
         out.add(st);
         if (!in) {
             return out;
+        }
+        if (admin && OfficeServer.adminApi() != null) {
+            Container dash = new Container(BoxLayout.y());
+            dash.setName("AdminDashboard");
+            out.add(dash);
+            AdminDashboard.load(dash, OfficeServer.adminApi());
         }
         out.add(section(FontImage.MATERIAL_GROUP, "Users, groups and invites",
                 "Organize people into groups and classes, see each member's role, and create invite "

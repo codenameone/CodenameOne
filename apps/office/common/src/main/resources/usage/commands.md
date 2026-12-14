@@ -1489,6 +1489,9 @@ Opens the audit log of who did what on the server. Only administrators can use i
 ## file.serverSettings
 Opens the administration settings of the Office server. Only administrators can use it.
 
+## file.administration
+Opens Administration: the server's health, storage per person, and the accounts an administrator can search, disable or promote, followed by groups, settings, audit and API keys. You need to be signed in to a Quantum Office server; the dashboards appear only for administrators.
+
 ## file.submit
 Submits the open file for approval or review in the workflow it belongs to. It tells you when the file is not part of a workflow.
 

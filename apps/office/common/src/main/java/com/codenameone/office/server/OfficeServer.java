@@ -98,6 +98,7 @@ public final class OfficeServer {
     private static ApiKeysApi apiKeys;
     private static com.codenameone.office.api.GroupsApi groups;
     private static ServerSettingsApi serverSettings;
+    private static com.codenameone.office.api.AdminApi adminApi;
     private static KeyApi keys;
     private static PolicyApi policy;
     private static PrivacyApi privacyApi;
@@ -238,6 +239,7 @@ public final class OfficeServer {
         apiKeys = RestClients.create(ApiKeysApi.class, base);
         groups = RestClients.create(com.codenameone.office.api.GroupsApi.class, base);
         serverSettings = RestClients.create(ServerSettingsApi.class, base);
+        adminApi = RestClients.create(com.codenameone.office.api.AdminApi.class, base);
         keys = RestClients.create(KeyApi.class, base);
         policy = RestClients.create(PolicyApi.class, base);
         privacyApi = RestClients.create(PrivacyApi.class, base);
@@ -396,6 +398,15 @@ public final class OfficeServer {
     /// the client, or `null` before [#connect]
     public static ServerSettingsApi serverSettings() {
         return serverSettings;
+    }
+
+    /// The administration client: health, storage and accounts.
+    ///
+    /// #### Returns
+    ///
+    /// the client, or `null` before [#connect]
+    public static com.codenameone.office.api.AdminApi adminApi() {
+        return adminApi;
     }
 
     /// The privacy, label, DLP and audit API.

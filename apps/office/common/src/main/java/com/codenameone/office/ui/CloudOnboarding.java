@@ -86,6 +86,38 @@ public final class CloudOnboarding {
     ///
     /// #### Parameters
     ///
+    /// Puts "Where documents live" and Administration in the Accounts section of
+    /// Settings, so both are found where people look for accounts. Safe to call twice.
+    public static void registerSettings() {
+        if (settingsRegistered) {
+            return;
+        }
+        settingsRegistered = true;
+        OfficePreferences.registerPane(OfficePreferences.ACCOUNTS, new com.codename1.settings.ActionSetting(
+                "office.accounts.cloud", "Where documents live...", () -> {
+                    if (opener != null) {
+                        opener.run();
+                    }
+                })
+                .setDescription("This device, your organization's server, or hosted Quantum Office"));
+        OfficePreferences.registerPane(OfficePreferences.ACCOUNTS, new com.codename1.settings.ActionSetting(
+                "office.accounts.admin", "Administration...", com.codenameone.office.server.AdminCenter::show)
+                .setDescription("Server health, storage and people, for a server you administer"));
+    }
+
+    private static boolean settingsRegistered;
+    private static Runnable opener;
+
+    /// What "Where documents live" in Settings runs: the app's own connect flow, which
+    /// owns the [Listener] that switches storage and signs in.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the flow, or `null` to leave the row inert
+    public static void setOpener(Runnable r) {
+        opener = r;
+    }
+
     /// - `c`: the connector, or null for the real one
     public static void use(Connector c) {
         connector = c != null ? c : new Connector() {

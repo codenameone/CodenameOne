@@ -219,6 +219,7 @@ public final class HostCommands {
                 .enabledWhen(com.codenameone.office.server.OfficeServer::isAdmin,
                         "Only an administrator of this server can open its settings")
                 .hide().keywords("admin administrator secret lti scim registration sign-in storage"));
+        com.codenameone.office.ui.CloudOnboarding.registerSettings();
         set.add(new OfficeCommand("file.administration", "File", "File", "Administration",
                 FontImage.MATERIAL_ADMIN_PANEL_SETTINGS, a -> com.codenameone.office.server.AdminCenter.show())
                 .enabledWhen(com.codenameone.office.server.OfficeServer::isSignedIn,

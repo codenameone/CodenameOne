@@ -221,6 +221,15 @@ public class RelayHub {
         }
     }
 
+    /// How many live editing connections the server holds, over every document.
+    public synchronized int connections() {
+        int n = 0;
+        for (List<WebSocketSession> open : byDocument.values()) {
+            n += open.size();
+        }
+        return n;
+    }
+
     /// How many connections the document has open.
     public synchronized int connections(String documentId) {
         List<WebSocketSession> open = byDocument.get(documentId);
