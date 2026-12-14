@@ -77,14 +77,18 @@ def check_configuration():
     simulated_for_profile(config.is_development())
 
 
-def _verdict(platform, token, rooted, attested):
+def _verdict(platform, token, nonce, rooted, attested):
     """``IntegrityVerifier.verify``: the simulated verifier on the dev and
-    test profiles, App Attest when ``bastion.appattest.app-id`` is set."""
+    test profiles; App Attest, anchored at Apple's root, for iOS when
+    ``bastion.appattest.app-id`` is set. The nonce is the device's public
+    key, so an attestation binds the key it was made for."""
+    simulated = simulated_for_profile(config.is_development())
     app_id = (config.get("bastion.appattest.app-id") or "").strip()
-    if app_id and platform == "ios":
-        from bastion.money import app_attest
-        return app_attest.verify(app_id, token, rooted, attested)
-    return simulated_for_profile(config.is_development())(platform, token, rooted, attested)
+    if not app_id:
+        return simulated(platform, token, rooted, attested)
+    from bastion.money import app_attest
+    production = str(config.get("bastion.appattest.production") or "false").strip().lower() == "true"
+    return app_attest.verifier(app_id, production, simulated).verify(platform, token, nonce, rooted, attested)
 
 
 def trusted(device):
@@ -131,7 +135,7 @@ def register(s, owner, req):
     if live >= MAX_DEVICES:
         raise ids.refused(409, "remove-device-before-adding-another", "Remove a device before adding another")
     platform = (req.get("platform") or "")[:20]
-    attested, rooted = _verdict(platform, req.get("integrityToken"), bool(req.get("rooted")),
+    attested, rooted = _verdict(platform, req.get("integrityToken"), req.get("publicKey"), bool(req.get("rooted")),
                                 bool(req.get("attested")))
     d = Device(id=ids.next_id(), owner=owner, public_key=req.get("publicKey"), platform=platform,
                rooted=1 if rooted else 0, attested=1 if attested else 0, revoked=0, created_at=clock.wall())
