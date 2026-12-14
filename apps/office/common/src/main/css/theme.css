@@ -28,6 +28,13 @@
 
 #Constants {
     includeNativeBool: true;
+    switchThumbScaleY: "1.25";
+    switchTrackScaleY: "1.4";
+    switchTrackScaleX: "2.3";
+    switchTrackOffOutlineWidthMM: "0";
+    switchTrackOnOutlineWidthMM: "0";
+    switchThumbInsetMM: "0.2";
+    switchThumbPaddingInt: 2;
     tintColor: "38000000";
 }
 
@@ -938,6 +945,132 @@ SettingsTabBar {
     border-bottom: 1px solid #e2e5ea;
     padding: 0 0 1mm 0;
     margin: 0 0 2mm 0;
+}
+
+/* the Settings window: each section's rows in one inset rounded panel, a hairline
+   between rows, the way System Settings and Keynote's Settings group them */
+SettingsGroup {
+    background-color: #f7f8fa;
+    border: 1px solid #e2e5ea;
+    border-radius: 2.4mm;
+    padding: 0;
+    margin: 0 0 2mm 0;
+}
+
+SettingsSeparator {
+    background-color: #e2e5ea;
+    padding: 1px 0 0 0;
+    margin: 0 3mm;
+}
+
+SettingsRow {
+    background-color: transparent;
+    padding: 2.2mm 3mm;
+    margin: 0;
+}
+
+SettingsTitle {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 0;
+    margin: 0;
+}
+
+SettingsDescription {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.0pt;
+    padding: 0.4mm 0 0 0;
+    margin: 0;
+}
+
+SettingsValue {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 0;
+    margin: 0;
+}
+
+SettingsAction {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 0;
+    margin: 0;
+    text-align: left;
+}
+
+SettingsVersion {
+    color: #8a919e;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.0pt;
+    padding: 2mm 0;
+    margin: 0;
+    text-align: center;
+}
+
+/* switches: the accent track with a white knob when on, a grey track with a
+   white knob when off, as AppKit draws NSSwitch */
+Switch {
+    color: #ffffff;
+    background-color: #c9cdd5;
+    padding: 0;
+    margin: 0;
+}
+
+Switch.selected {
+    color: #ffffff;
+    background-color: #4f5bd5;
+}
+
+Switch.disabled {
+    color: #f4f5f7;
+    background-color: #eceef2;
+}
+
+/* the title bar's Light / Dark / Automatic switch: an AppKit segmented control,
+   the chosen segment raised on a sunken track */
+AppearanceToggle {
+    background-color: #eceef2;
+    border: none;
+    border-radius: 2mm;
+    padding: 0.4mm;
+    margin: 0 1.5mm 0 2mm;
+}
+
+AppearanceSegment {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.6mm;
+    padding: 0.8mm 1.6mm;
+    margin: 0;
+    text-align: center;
+}
+
+AppearanceSegment.hover {
+    color: #1a1d23;
+}
+
+AppearanceSegmentSelected {
+    color: #3a45b8;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.6mm;
+    padding: 0.8mm 1.6mm;
+    margin: 0;
+    text-align: center;
 }
 
 CommandBar {
@@ -1937,6 +2070,60 @@ ScrollThumb {
 @media (prefers-color-scheme: dark) {
     SettingsTabBar {
         border-bottom: 1px solid #2a2f38;
+    }
+
+    AppearanceToggle {
+        background-color: #23272f;
+    }
+
+    AppearanceSegment {
+        color: #9aa1ad;
+    }
+
+    AppearanceSegment.hover {
+        color: #e8eaef;
+    }
+
+    AppearanceSegmentSelected {
+        color: #ffffff;
+        background-color: #3a404b;
+    }
+
+    SettingsGroup {
+        background-color: #20242c;
+        border: 1px solid #2c313a;
+        border-radius: 2.4mm;
+    }
+
+    SettingsSeparator {
+        background-color: #2c313a;
+    }
+
+    SettingsTitle, SettingsAction {
+        color: #e8eaef;
+    }
+
+    SettingsDescription, SettingsValue {
+        color: #9aa1ad;
+    }
+
+    SettingsVersion {
+        color: #6f7683;
+    }
+
+    Switch {
+        color: #e8eaef;
+        background-color: #3a404b;
+    }
+
+    Switch.selected {
+        color: #ffffff;
+        background-color: #6b74e8;
+    }
+
+    Switch.disabled {
+        color: #5a606b;
+        background-color: #2a2f38;
     }
 
     InspectorCheck {

@@ -69,7 +69,8 @@ import java.util.List;
 ///
 /// The panel styles itself with the UIIDs `SettingsGroupHeader`, `SettingsTitle`,
 /// `SettingsDescription`, `SettingsValue`, `SettingsAction`, `SettingsVersion`,
-/// `SettingsRow`, `SettingsTabBar`, `SettingsTab` and `SettingsTabSelected` when the theme
+/// `SettingsRow`, `SettingsGroup`, `SettingsSeparator`, `SettingsTabBar`, `SettingsTab` and
+/// `SettingsTabSelected` when the theme
 /// defines them, and with the theme's list text and tab styles otherwise. Section icons
 /// come from `Settings#setGroupIcon(String, char)`.
 public class SettingsPanel extends Container {
@@ -230,9 +231,11 @@ public class SettingsPanel extends Container {
         }
         List<Setting> all = Settings.getAll();
         if (sectioned) {
+            Container box = groupBox();
             for (Setting s : rowsOf(all, section, true)) {
-                list.add(row(s));
+                addRow(box, row(s));
             }
+            closeGroup(box);
             if (presentation == NAVIGATION) {
                 // the section's own page; the version stays with the list of sections
                 refreshLayout();
@@ -258,9 +261,11 @@ public class SettingsPanel extends Container {
                 if (g != null) {
                     list.add(groupHeader(g));
                 }
+                Container box = groupBox();
                 for (Setting s : rows) {
-                    list.add(row(s));
+                    addRow(box, row(s));
                 }
+                closeGroup(box);
             }
             if (anyAdvanced && !searching) {
                 final Switch sw = new Switch();
@@ -416,6 +421,35 @@ public class SettingsPanel extends Container {
         s.setPaddingUnit(Style.UNIT_TYPE_DIPS);
         s.setPadding(top, bottom, left, right);
         s.setMargin(0, 0, 0, 0);
+    }
+
+    /// The box a group's rows sit in when the theme defines `SettingsGroup`, the inset
+    /// rounded panel of a desktop settings window, or the list itself otherwise.
+    private Container groupBox() {
+        if (!themed("SettingsGroup")) {
+            return list;
+        }
+        Container box = new Container(BoxLayout.y());
+        box.setUIID("SettingsGroup");
+        return box;
+    }
+
+    /// Adds a row to a group, with a `SettingsSeparator` line above every row but the
+    /// first when the theme defines one.
+    private void addRow(Container box, Component row) {
+        if (box != list && box.getComponentCount() > 0 && themed("SettingsSeparator")) { //NOPMD CompareObjectsWithEquals - is it the list itself
+            // an empty container: its height is the theme's padding, a hairline
+            Container line = new Container();
+            line.setUIID("SettingsSeparator");
+            box.add(line);
+        }
+        box.add(row);
+    }
+
+    private void closeGroup(Container box) {
+        if (box != list && box.getComponentCount() > 0) { //NOPMD CompareObjectsWithEquals - is it the list itself
+            list.add(box);
+        }
     }
 
     private static Label groupHeader(String text) {

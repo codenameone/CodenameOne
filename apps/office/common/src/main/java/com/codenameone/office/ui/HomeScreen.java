@@ -192,7 +192,14 @@ public final class HomeScreen {
             pill.setPreferredW(Shell.mm(110));
         }
         Container top = new Container(new BorderLayout(), "HomeTop");
-        top.add(narrow ? BorderLayout.CENTER : BorderLayout.WEST, pill);
+        if (narrow) {
+            top.add(BorderLayout.CENTER, pill);
+        } else {
+            // the search takes the room the quick Light / Dark / Automatic switch leaves at the
+            // right; a fixed-width search on the west side ran under the switch
+            top.add(BorderLayout.CENTER, pill);
+            top.add(BorderLayout.EAST, new AppearanceToggle());
+        }
         if (!narrow && f.getToolbar() != null
                 && (!AppMenus.hasNativeMenuBar() || f.getToolbar().isWindowTitleBar())) {
             // where the form's bar shows (a browser, a tablet) the search is that bar, beside

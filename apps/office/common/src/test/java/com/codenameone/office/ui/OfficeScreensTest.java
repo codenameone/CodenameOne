@@ -274,6 +274,27 @@ public class OfficeScreensTest {
         }
     }
 
+    /// The title bar's Light / Dark / Automatic switch, on the home screen and over an editor.
+    @Test
+    public void theAppearanceSwitchInBothThemes() throws Exception {
+        for (boolean dark : new boolean[] {false, true}) {
+            String look = dark ? "dark" : "light";
+            shot("appearance-home-" + look, dark, () -> {
+                Form f = new Form("Office", new BorderLayout());
+                HomeScreen.build(f, new AppearanceToggleTest.NoHost(), new java.util.ArrayList<HomeScreen.Place>(),
+                        "device", "On My Mac", new java.util.ArrayList<com.codenameone.office.storage.FileEntry>(), null);
+                return f;
+            });
+            shot("appearance-editor-" + look, dark, () -> {
+                Form f = new Form("Screen", new BorderLayout());
+                PartEditor ed = editor(PartKind.DOCUMENT);
+                new EditorShell(f, PartKind.DOCUMENT, "Screen", ed.getComponent(),
+                        new java.util.ArrayList<com.codename1.ui.Component>(), new AppearanceToggleTest.EditorHost());
+                return f;
+            });
+        }
+    }
+
     /// The Settings window, every section, in both looks.
     @Test
     public void theSettingsWindowInBothThemes() throws Exception {

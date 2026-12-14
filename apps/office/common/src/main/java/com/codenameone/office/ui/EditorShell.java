@@ -225,7 +225,7 @@ public final class EditorShell {
             } else {
                 // a desktop window leaves by File > Done, Escape or the kind tile, as a
                 // Keynote window has no Done button of its own
-                east = new Container();
+                east = BoxLayout.encloseXCenter(new AppearanceToggle());
             }
         } else {
             Button ai = Shell.button("", FontImage.MATERIAL_AUTO_AWESOME, "BarIcon", e -> host.assistant());
@@ -247,7 +247,7 @@ public final class EditorShell {
                 mic.setFocusable(false);
                 east = BoxLayout.encloseXCenter(quickSlot, liveSlot, mic, ai, share);
             } else {
-                east = BoxLayout.encloseXCenter(quickSlot, liveSlot, ai, share);
+                east = BoxLayout.encloseXCenter(quickSlot, liveSlot, new AppearanceToggle(), ai, share);
             }
         }
         Container top = new Container(new BorderLayout(), narrow ? "TopBarNarrow" : "TopBar");

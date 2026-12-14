@@ -529,6 +529,16 @@ static void cn1ApplyMenuCommands(NSArray *rows) {
                 continue;
             }
         }
+        if (placeAtStart && target == appMenu && ((rowFlags >> 8) & 0xff) == 13) {
+            // Settings (role 13, which AppKit has no stock item for) is the first entry under
+            // About in every Mac application, whatever order the other application-menu
+            // commands arrived in.
+            NSValue *menuKey = [NSValue valueWithNonretainedObject:target];
+            NSNumber *seen = appended[menuKey];
+            [target insertItem:item atIndex:cn1AppMenuStart(target)];
+            appended[menuKey] = @((seen != nil ? seen.integerValue : 0) + 1);
+            continue;
+        }
         cn1AddMenuItem(target, item, placeAtStart, appended);
     }
     // The application's own items in the application menu are a group of their own,

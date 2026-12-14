@@ -122,6 +122,10 @@ public class Label extends Component implements IconHolder, TextHolder {
     private Font font;
     private char fontIcon;
     private float fontIconSize = -1;
+    private Font staticIconFont;
+    private char staticIcon;
+    private float staticIconSize = -1;
+    private Image staticIconImage;
     private String badgeText;
     private Component badgeStyleComponent;
     // workaround for potential infinite recursion situation https://github.com/codenameone/CodenameOne/commit/54a4092003b0ee5631c05250824a6466b84e757f#commitcomment-24244448
@@ -551,7 +555,20 @@ public class Label extends Component implements IconHolder, TextHolder {
             FontImage.setMaterialIcon(this, materialIcon, materialIconSize);
         } else if (fontIcon != 0) {
             FontImage.setFontIcon(this, font, fontIcon, fontIconSize);
+        } else if (staticIcon != 0 && getIcon() == staticIconImage) { //NOPMD CompareObjectsWithEquals - still the icon the static helper made
+            // set through FontImage.setMaterialIcon(label, ...): the icon was drawn in the old
+            // theme's colour, so a light/dark switch left it dark on dark
+            FontImage.setFontIcon(this, staticIconFont, staticIcon, staticIconSize);
         }
+    }
+
+    /// Remembers an icon `FontImage`'s static helpers drew for this label, so a theme
+    /// refresh redraws it in the new style's colours while it is still the label's icon.
+    void rememberStaticFontIcon(Font f, char c, float size) {
+        staticIconFont = f;
+        staticIcon = c;
+        staticIconSize = size;
+        staticIconImage = getIcon();
     }
 
     private void localize() {

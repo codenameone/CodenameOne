@@ -78,6 +78,8 @@ class NativeMenuConventionsTest extends UITestBase {
         assertEquals("Settings\u2026", mac.getLabel());
         assertEquals(',', mac.getShortcutKeyChar());
         assertEquals(Command.DESKTOP_SHORTCUT_MODIFIER_PRIMARY, mac.getShortcutModifiers());
+        // CN1MacChrome.m places role 13 first under About; the ordinal is wire format.
+        assertEquals(13, mac.getRoleOrdinal(), "the Mac port keys its Settings placement on 13");
 
         NativeMenuEncoder.Row win = only(role(Command.DESKTOP_ROLE_SETTINGS), NativeMenuConventions.WINDOWS);
         assertEquals("Tools", win.getHint());
