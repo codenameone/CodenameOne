@@ -2681,6 +2681,8 @@ class BackendHttpIntegrationTest {
             long slowDone = -1;
             long quickDone = -1;
             int quickAnswered = 0;
+            int quickBeforeSlow = -1;
+            java.util.Map<Integer, Integer> statuses = new java.util.HashMap<Integer, Integer>();
             InputStream in = socket.getInputStream();
             while (slowDone < 0 || quickAnswered < quick) {
                 byte[] header = readExactly(in, 9);
@@ -2696,17 +2698,28 @@ class BackendHttpIntegrationTest {
                 if (type == 7) {
                     fail("the server sent GOAWAY: " + new String(payload, StandardCharsets.UTF_8));
                 }
+                if (type == 3) {
+                    fail("stream " + streamId + " was reset");
+                }
+                if (type == 1 && !statuses.containsKey(Integer.valueOf(streamId))) {
+                    statuses.put(Integer.valueOf(streamId), Integer.valueOf(hpackStatus(payload)));
+                }
                 if ((type == 0 || type == 1) && (flags & 0x01) != 0 && streamId > 0) {
                     long now = System.currentTimeMillis() - start;
+                    Integer status = statuses.get(Integer.valueOf(streamId));
+                    assertEquals(Integer.valueOf(200), status, "stream " + streamId + " answered " + status);
                     if (streamId == 1) {
                         slowDone = now;
+                        quickBeforeSlow = quickAnswered;
                     } else {
                         quickAnswered++;
                         quickDone = now;
                     }
                 }
             }
-            assertTrue(quickDone < slowDone, "the quick streams ended at " + quickDone
+            // Frame order, not timestamps: two frames read in the same
+            // millisecond are still in the order the server sent them.
+            assertEquals(quick, quickBeforeSlow, "the quick streams ended at " + quickDone
                     + "ms, after the slow one at " + slowDone + "ms: served one after the other");
         } finally {
             socket.close();

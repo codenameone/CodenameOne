@@ -4856,6 +4856,13 @@ public final class HttpServer {
                     if (VirtualThread.descriptorOf(handle) < 0) {
                         advanceTask(me, handle);
                         tasks++;
+                    } else if (h2TurnAwaitingHandlers(handle)) {
+                        // An HTTP/2 turn whose handlers run as tasks: it is what
+                        // sends their replies, so it is resumed with them, or a
+                        // handler finishing inside the drain window would have
+                        // its answer dropped.
+                        advance(me, VirtualThread.descriptorOf(handle), handle);
+                        tasks++;
                     } else {
                         // A connection's: stop() reclaims those.
                         me.ringAdd(handle);
@@ -8960,12 +8967,13 @@ public final class HttpServer {
     private static int http2StreamParallelismSetting =
             envInt("CN1_HTTP2_STREAM_PARALLELISM", 32);
 
-    /// Sets [#http2StreamParallelismSetting]; a value below one is ignored.
+    /// Sets [#http2StreamParallelismSetting] for the server about to start; a
+    /// value below one (not configured) restores the default, so a setting
+    /// never outlives the Backend that made it.
     /// Called before a server starts, which publishes it to the turns.
     static void configureHttp2StreamParallelism(int streams) {
-        if (streams >= 1) {
-            http2StreamParallelismSetting = streams;
-        }
+        http2StreamParallelismSetting = streams >= 1 ? streams
+                : envInt("CN1_HTTP2_STREAM_PARALLELISM", 32);
     }
 
     /// [#http2StreamParallelismSetting], and in pool mode never more than half
@@ -9213,6 +9221,10 @@ public final class HttpServer {
             SERVING_FD.set(Integer.valueOf(fd));
             SERVING_H2.set(Boolean.TRUE);
             try {
+                // A Response is one request's: the server fills in its headers,
+                // file and spool as it sends it, and HTTP/1 clears the writer
+                // the same way once written. A handler returning one shared
+                // instance to many requests is not supported on any path.
                 BodyWriter writer = response.bodyWriter;
                 response.bodyWriter = null;
                 writer.writeTo(this);
@@ -9350,6 +9362,14 @@ public final class HttpServer {
         boolean started;
         if (virtualThreads) {
             started = submitVirtualTask(pipe, this);
+        } else if (workerCount < 2) {
+            // A pool of one: the turn holds the only worker, so the writer
+            // would never start. It gets a thread of its own, as a streamed
+            // body on such a server always had the turn's.
+            Thread own = new Thread(pipe, "cn1-h2-body");
+            own.setDaemon(true);
+            own.start();
+            started = true;
         } else {
             try {
                 workers.execute(pipe);
@@ -9432,6 +9452,14 @@ public final class HttpServer {
             if (pipe.settled() && (pipe.endSent || pipe.cancelled.get())) {
                 pipes.remove(each);
                 pipe.releaseOnce();
+            } else if (pipe.cancelled.get()) {
+                // Reset while its writer is parked between events: free the
+                // stream's slot now. Detached, the writer releases its request
+                // when it returns, as at connection teardown.
+                pipes.remove(each);
+                if (pipe.detach()) {
+                    pipe.releaseOnce();
+                }
             }
         }
     }
@@ -9553,9 +9581,22 @@ public final class HttpServer {
     private H2Wake newHttp2Wake(int fd) {
         long self = virtualThreads ? VirtualThread.current() : 0;
         if (self != 0 && vtHosts != null) {
-            return new H2Wake(ownerOf(fd), self);
+            H2Wake made = new H2Wake(ownerOf(fd), self);
+            h2Turns.put(Long.valueOf(self), made);
+            return made;
         }
         return new H2Wake(null, 0);
+    }
+
+    /// Virtual-thread turns by handle, for the stopping hosts: see
+    /// [#h2TurnAwaitingHandlers].
+    private final Map h2Turns = java.util.Collections.synchronizedMap(new java.util.HashMap());
+
+    /// True for an HTTP/2 turn with handlers still out, which a stopping host
+    /// resumes along with the tasks running them.
+    private boolean h2TurnAwaitingHandlers(long handle) {
+        H2Wake wake = (H2Wake) h2Turns.get(Long.valueOf(handle));
+        return wake != null && wake.outstanding.get() > 0;
     }
 
     /// Waits for a handler to finish or for the peer to send, at most `limit`
@@ -9575,8 +9616,9 @@ public final class HttpServer {
         if (wake.poller == null && !wake.pollerFailed) {
             int[] pipe = Reactor.createWakePipe();
             if (pipe != null) {
+                Reactor made = null;
                 try {
-                    Reactor made = Reactor.create();
+                    made = Reactor.create();
                     made.add(pipe[0], Reactor.READ);
                     wake.poller = made;
                     wake.readFd = pipe[0];
@@ -9586,6 +9628,9 @@ public final class HttpServer {
                     // byte, and waiting now would miss it.
                     return;
                 } catch (IOException failed) {
+                    if (made != null) {
+                        made.close();
+                    }
                     ServerSocket.closeFd(pipe[0]);
                     ServerSocket.closeFd(pipe[1]);
                 }
@@ -9652,6 +9697,9 @@ public final class HttpServer {
     private void closeHttp2Wake(H2Wake wake) {
         if (wake == null) {
             return;
+        }
+        if (wake.host != null) {
+            h2Turns.remove(Long.valueOf(wake.handle));
         }
         while (wake.outstanding.get() > 0) {
             if (virtualThreads && VirtualThread.current() != 0) {
@@ -9765,6 +9813,11 @@ public final class HttpServer {
                     }
                 }
             }
+            // Still in the window, so never submitted: its file or Closeable
+            // writer would otherwise stay open.
+            if (exchange.response != null) {
+                exchange.response.discard();
+            }
             exchange.request.release();
             inFlightRequests.decrementAndGet();
             Tracing.endServer(exchange.span, -1, exchange.escaped != null
@@ -9793,6 +9846,8 @@ public final class HttpServer {
         List window = new ArrayList();
         // Streamed bodies being written off the turn; see H2Pipe.
         List pipes = new ArrayList();
+        long stalledSince = 0;
+        long stalledMark = 0;
         H2Wake wake = null;
         try {
             Object existing = http2Sessions.get(Integer.valueOf(fd));
@@ -10119,7 +10174,11 @@ public final class HttpServer {
                 if (!pipes.isEmpty()) {
                     drainHttp2Pipes(pipes, h2, fd, session);
                 }
-                if (window.isEmpty() && !pipes.isEmpty()) {
+                // A deferred gRPC call is not held behind an event stream that
+                // may stay open for hours: it takes the branch below, which runs
+                // it on the turn as gRPC always has (its transport is the turn's
+                // own session); the pipes resume draining when it returns.
+                if (window.isEmpty() && !pipes.isEmpty() && pendingGrpc == null) {
                     // Only streamed bodies left: wait for their writers or for
                     // the peer's window, then go round and drain again.
                     if (peerGone) {
@@ -10132,8 +10191,24 @@ public final class HttpServer {
                     int pumped = pumpHttp2(fd, session, h2);
                     peerGone = pumped < 0;
                     quiet = pumped == 0;
-                    if (pumped > 0) {
-                        flushHttp2Turn(fd, session, h2);
+                    // Every round, not only after input: output a short write
+                    // left pending goes out once the client reads again, at most
+                    // a wait later, even while the writer is between events and
+                    // the client sends nothing. The pipe's stall deadline bounds
+                    // a client that never reads.
+                    if (flushHttp2Turn(fd, session, h2)) {
+                        stalledSince = 0;
+                    } else {
+                        long mark = http2PendingMark(fd);
+                        long now = System.currentTimeMillis();
+                        if (stalledSince == 0 || mark != stalledMark) {
+                            stalledSince = now;
+                            stalledMark = mark;
+                        } else if (now - stalledSince > SOCKET_TIMEOUT_MILLIS) {
+                            // Not one byte taken for a socket timeout: the same
+                            // deadline a stalled HTTP/1 download gets.
+                            peerGone = true;
+                        }
                     }
                     continue;
                 }
@@ -10141,9 +10216,13 @@ public final class HttpServer {
                     if (pendingGrpc != null && !peerGone) {
                         Http2.Stream grpc = pendingGrpc;
                         pendingGrpc = null;
-                        serveGrpc(fd, session, h2, grpc, pendingGrpcHeaders);
+                        // Reset while it waited: never enter the handler. Half
+                        // closed (1) still wants its reply.
+                        if (h2.remoteState(grpc.getId()) >= 0) {
+                            serveGrpc(fd, session, h2, grpc, pendingGrpcHeaders);
+                            requestsServed.incrementAndGet();
+                        }
                         pendingGrpcHeaders = null;
-                        requestsServed.incrementAndGet();
                         continue;
                     }
                     break;
@@ -10778,6 +10857,20 @@ public final class HttpServer {
     private static final class H2Pending {
         final List chunks = new ArrayList();
         int at;
+    }
+
+    /// Where the fd's pending output stands -- bytes left over -- so a turn
+    /// can tell a slow client from one that takes nothing at all.
+    private long http2PendingMark(int fd) {
+        H2Pending pending = (H2Pending) http2Pending.get(Integer.valueOf(fd));
+        if (pending == null) {
+            return 0;
+        }
+        long left = -pending.at;
+        for (Object chunk : pending.chunks) {
+            left += ((byte[]) chunk).length;
+        }
+        return left;
     }
 
     /// Writes what the socket takes now of the pending output and of whatever
