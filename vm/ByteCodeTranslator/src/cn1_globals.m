@@ -6574,7 +6574,23 @@ void codenameOneGCMark() {
                 // thread can also park once (lowMemoryMode / max-heap backpressure)
                 // and would otherwise satisfy useCoop with that stale SP forever,
                 // silently skipping the live region below it (missed roots -> UAF).
-                t->gcParkCaptured = JAVA_FALSE;
+                //
+                // Except a lightweight thread still inside a blocking wait
+                // (gcParkStable): it has not resumed since it captured, so the
+                // capture is exactly what a fresh one would be, and demanding a new
+                // one meant signal-stopping every idle thread on every cycle. A
+                // thread that resumes clears both flags before running Java, and
+                // while this cycle holds it, it cannot resume.
+                // -DCN1_GC_RESET_STABLE_PARKS restores the per-cycle reset (A/B).
+#ifndef CN1_GC_RESET_STABLE_PARKS
+                if(!(t->lightweightThread
+                        && (t->gcParkStable == CN1_PARK_STABLE_WAIT
+                            || (t->gcParkStable == CN1_PARK_STABLE_NATIVE
+                                && !__atomic_load_n(&cn1GcVirtualThreadsSeen, __ATOMIC_SEQ_CST)))))
+#endif
+                {
+                    t->gcParkCaptured = JAVA_FALSE;
+                }
 #endif
                 // wait for the thread to pause so we can traverse its stack but not for native threads where
                 // we don't have much control and who barely call into Java anyway

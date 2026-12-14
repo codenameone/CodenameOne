@@ -2334,6 +2334,22 @@ struct ThreadLocalData {
     jmp_buf      gcRegisterSnapshot;     // setjmp flushes callee-saved regs -> scanned
     void* volatile gcStackPointerAtPark; // SP-ish low bound captured at the park point
     volatile JAVA_BOOLEAN gcParkCaptured;// a fresh cooperative capture exists this cycle
+    // The capture belongs to a BLOCKING wait (Object.wait, Thread.sleep) that has not
+    // resumed: the thread sits in the kernel and its frames above the capture cannot
+    // change, so the capture stays valid across cycles until the wait returns, and the
+    // collector keeps it instead of demanding a fresh one (cn1GcScanThreadNativeStack).
+    // Without this, every idle pool worker was SIGUSR2-stopped on every cycle: a
+    // server with a worker pool and steady allocation woke every thread once per
+    // cycle and spun it in the stop handler, ~40% of one core with no traffic to speak
+    // of. Cleared, together with gcParkCaptured, before the wait returns to Java,
+    // and by every successful resume (cn1GcTryResumeActive).
+    //   CN1_PARK_STABLE_WAIT   Object.wait / Thread.sleep, in the wait's own frame.
+    //   CN1_PARK_STABLE_NATIVE a native blocking call (CN1_YIELD_THREAD: epoll, poll,
+    //                          read, accept, sqlite...). Kept across cycles only while
+    //                          no virtual thread exists: a carrier switches stacks
+    //                          inside such a window, and the per-cycle reset is what
+    //                          that path was proven with.
+    volatile JAVA_BOOLEAN gcParkStable;
     // signal-stop capture (async-signal-safe: handler only stores + spins).
     // GENERATION HANDSHAKE: request/stopped/release carry a per-thread generation
     // number (monotonic, GC-thread owned counter gcSigStopGen) instead of booleans,
@@ -2542,6 +2558,13 @@ static inline JAVA_BOOLEAN cn1GcTryResumeActive(struct ThreadLocalData* ts) {
     // (AMD EPYC 7763) where master measured 0.47-0.50x, its memory unchanged.
     __atomic_store_n(&ts->threadActive, JAVA_TRUE, __ATOMIC_SEQ_CST);
     if(!__atomic_load_n(&ts->threadBlockedByGC, __ATOMIC_SEQ_CST)) {
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+        // Running again, so a capture kept across cycles (gcParkStable) no longer
+        // describes this thread. The one choke point every resume passes, so no park
+        // site has to remember it. A plain store: only this thread writes it, and the
+        // collector reads it only while it holds the thread, which it cannot do now.
+        ts->gcParkStable = JAVA_FALSE;
+#endif
 #ifdef CN1_GC_VERIFY
         __atomic_fetch_add(&ts->gcVerifyResumes, 1, __ATOMIC_SEQ_CST);
 #endif
@@ -3467,7 +3490,14 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
  * looking it up: the same struct getThreadLocalData() answers for the running thread,
  * virtual or not, without its pthread_once, key read and virtual-thread lookup -- which
  * cost as much as sqlite3_step itself on a statement of one row. */
-#define CN1_YIELD_THREAD_TS(ts) do { struct ThreadLocalData* __cn1yts = (ts); CN1_GC_PARK_CAPTURE(__cn1yts); __cn1yts->threadActive = JAVA_FALSE; } while(0)
+#define CN1_PARK_STABLE_WAIT 2
+#define CN1_PARK_STABLE_NATIVE 1
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+#define CN1_GC_PARK_STABLE(ts, kind) do { (ts)->gcParkStable = (kind); } while(0)
+#else
+#define CN1_GC_PARK_STABLE(ts, kind) do { (void)(ts); } while(0)
+#endif
+#define CN1_YIELD_THREAD_TS(ts) do { struct ThreadLocalData* __cn1yts = (ts); CN1_GC_PARK_STABLE(__cn1yts, CN1_PARK_STABLE_NATIVE); CN1_GC_PARK_CAPTURE(__cn1yts); __cn1yts->threadActive = JAVA_FALSE; } while(0)
 #define CN1_YIELD_THREAD CN1_YIELD_THREAD_TS(getThreadLocalData())
 /* The capture is cleared through a macro of its own because gcParkCaptured only
  * EXISTS when conservative roots are compiled in. Referencing it unconditionally
@@ -3475,7 +3505,7 @@ extern JAVA_OBJECT cn1BibopFastNew(CODENAME_ONE_THREAD_STATE, int size, struct c
  * -- did not build at all, so the one measurement that isolates the conservative
  * scan's cost could not be taken. */
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
-#define CN1_GC_PARK_RELEASE(ts) do { (ts)->gcParkCaptured = JAVA_FALSE; } while(0)
+#define CN1_GC_PARK_RELEASE(ts) do { (ts)->gcParkStable = JAVA_FALSE; (ts)->gcParkCaptured = JAVA_FALSE; } while(0)
 #else
 #define CN1_GC_PARK_RELEASE(ts) do { (void)(ts); } while(0)
 #endif
@@ -5157,6 +5187,22 @@ extern void cn1GcInstallSignalHandler(void);
 // universal-stop handler.
 extern __thread struct ThreadLocalData* cn1TlsSelf;
 
+// The low bound of a park capture: the STACK POINTER, not the address of the marker
+// local. A local can sit above the frame's spill slots, and a capture kept across
+// cycles (gcParkStable) has to cover every slot the parked frame owns -- a value the
+// compiler spilled below the marker would otherwise be a root nobody scans. Lower is
+// only ever more conservative; the scanner still checks the bound against the stack.
+static inline void* cn1GcParkLowBound(void* marker) {
+    void* sp = marker;
+#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
+    __asm__ volatile("mov %0, sp" : "=r"(sp));
+#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
+    __asm__ volatile("movq %%rsp, %0" : "=r"(sp));
+    sp = (char*)sp - 128;   // the System V red zone
+#endif
+    return (char*)sp < (char*)marker ? sp : marker;
+}
+
 // Capture a parking mutator's native register file + native-stack low bound so the
 // concurrent GC can conservatively scan [sp, stackBase) for native-stack-held roots.
 // MUST be a macro so setjmp + the SP marker live in the PARKING frame itself: that
@@ -5168,7 +5214,7 @@ extern __thread struct ThreadLocalData* cn1TlsSelf;
 #define CN1_GC_PARK_CAPTURE(ts) do { \
         (void)CN1_TRY_SETJMP((ts)->gcRegisterSnapshot); \
         volatile void* cn1__sp = (void*)&cn1__sp; \
-        (ts)->gcStackPointerAtPark = (void*)cn1__sp; \
+        (ts)->gcStackPointerAtPark = cn1GcParkLowBound((void*)cn1__sp); \
         __atomic_thread_fence(__ATOMIC_RELEASE); \
         (ts)->gcParkCaptured = JAVA_TRUE; \
     } while(0)

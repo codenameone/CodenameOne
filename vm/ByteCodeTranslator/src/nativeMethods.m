@@ -4135,6 +4135,15 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
         cn1TracePinned("Object.wait on a virtual thread (blocks its host)");
     }
 #endif
+    // Park per the CN1_YIELD_THREAD contract, as sleepImpl does: capture first, then
+    // publish threadActive=FALSE. This wait had no capture, so the collector could only
+    // scan a waiting thread by signal-stopping it -- every cycle, for every idle worker
+    // of a pool. The capture is taken in THIS frame, which stays live through the wait,
+    // and is marked stable: see gcParkStable in cn1_globals.h.
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+    threadStateData->gcParkStable = CN1_PARK_STABLE_WAIT;
+#endif
+    CN1_GC_PARK_CAPTURE(threadStateData);
     threadStateData->threadActive = JAVA_FALSE;
 
     struct CN1ThreadData* data = (struct CN1ThreadData*)cn1MonitorDataGet(obj);
@@ -4214,6 +4223,12 @@ JAVA_VOID java_lang_Object_wait___long_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJEC
             pthread_cond_timedwait(&data->__codenameOneCondition, &data->__codenameOneMutex, &ts);
         }
     } while(!cn1GcTryResumeActive(threadStateData));
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+    // Active again: the capture describes a frame this thread is about to leave.
+    // Stable first, so a collector never sees a stable flag over a dropped capture.
+    threadStateData->gcParkStable = JAVA_FALSE;
+    threadStateData->gcParkCaptured = JAVA_FALSE;
+#endif
 
     __atomic_store_n(&threadStateData->waitingOn, JAVA_NULL, __ATOMIC_SEQ_CST);
 
@@ -4339,6 +4354,9 @@ JAVA_VOID java_lang_Thread_sleepImpl___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG
     // native stack cooperatively; on Windows there is NO signal-stop fallback,
     // so without the capture a sleeping thread's native-stack roots would go
     // unscanned for the cycle. No-op when conservative roots are off.
+#ifdef CN1_CONSERVATIVE_GC_ROOTS
+    threadStateData->gcParkStable = CN1_PARK_STABLE_WAIT;   // see gcParkStable in cn1_globals.h
+#endif
     CN1_GC_PARK_CAPTURE(threadStateData);
     threadStateData->threadActive = JAVA_FALSE;
     // usleep()/nanosleep() return EINTR when any signal lands, and POSIX never
@@ -4384,6 +4402,7 @@ JAVA_VOID java_lang_Thread_sleepImpl___long(CODENAME_ONE_THREAD_STATE, JAVA_LONG
 #ifdef CN1_CONSERVATIVE_GC_ROOTS
     // Mirror CN1_RESUME_THREAD: drop the capture so a stale SP can never
     // satisfy the scanner's cooperative path after this frame unwinds.
+    threadStateData->gcParkStable = JAVA_FALSE;
     threadStateData->gcParkCaptured = JAVA_FALSE;
 #endif
 }
