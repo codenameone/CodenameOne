@@ -8058,7 +8058,11 @@ public final class Emitter {
             if (t.indexOf('\n') >= 0 || !seen.add(t)) {
                 return null;
             }
-            joined.append(joined.length() == 0 ? "" : "\n").append(t);
+            // The separator goes by position, not by what was written: a
+            // leading "" key leaves the buffer empty, and testing its length
+            // dropped that key's newline, so {"": a, "k": b} took the shape
+            // of the keys ["k"] and its "" entry could never be found.
+            joined.append(seen.size() == 1 ? "" : "\n").append(t);
         }
         String key = joined.toString();
         String f = dictShapes.get(key);
