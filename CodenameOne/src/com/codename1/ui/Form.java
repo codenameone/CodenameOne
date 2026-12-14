@@ -4298,8 +4298,15 @@ public class Form extends Container implements TopLevelContainer {
         }
         Display d = Display.getInstance();
         int mods = 0;
-        if (d.isMetaKeyDown() || d.isControlKeyDown()) {
+        // the primary modifier is Command on Apple platforms and Control everywhere else; on a
+        // Mac, Control+W is an ordinary key (Emacs-style editing), never Close
+        String platform = d.getPlatformName();
+        boolean apple = "mac".equals(platform) || "ios".equals(platform);
+        if (apple ? d.isMetaKeyDown() : d.isControlKeyDown()) {
             mods |= Command.DESKTOP_SHORTCUT_MODIFIER_PRIMARY;
+        } else if (apple ? d.isControlKeyDown() : d.isMetaKeyDown()) {
+            // the other modifier names no shortcut on this platform
+            return false;
         }
         if (d.isShiftKeyDown()) {
             mods |= Command.DESKTOP_SHORTCUT_MODIFIER_SHIFT;

@@ -29,6 +29,10 @@ import com.codename1.ui.geom.Rectangle;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The desktop popup menu placement and the form keyboard shortcuts.
 class DesktopPopupAndShortcutTest extends UITestBase {
@@ -55,6 +59,7 @@ class DesktopPopupAndShortcutTest extends UITestBase {
     @EdtTest
     void keyboardShortcutRunsOnlyWithItsModifiers() {
         implementation.setDesktop(true);
+        implementation.setPlatformName("mac");
         Form f = new Form("Shortcuts");
         f.show();
         final int[] runs = new int[1];
@@ -80,5 +85,88 @@ class DesktopPopupAndShortcutTest extends UITestBase {
         assertEquals(1, runs[0]);
         implementation.setMetaKeyDown(false);
         implementation.setDesktop(false);
+        implementation.setPlatformName(null);
+    }
+
+    /// The primary modifier is Command on a Mac and Control elsewhere: Ctrl+W on a Mac is an
+    /// editing key and must not close, and Cmd (the Windows key) does nothing on Windows.
+    @EdtTest
+    void primaryModifierFollowsThePlatform() {
+        implementation.setDesktop(true);
+        Form f = new Form("Shortcuts");
+        f.show();
+        final int[] runs = new int[1];
+        Command close = new Command("Close") {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                runs[0]++;
+            }
+        };
+        close.setDesktopShortcut('W');
+        f.addKeyboardShortcut(close);
+        try {
+            implementation.setPlatformName("mac");
+            implementation.setControlKeyDown(true);
+            f.keyPressed('w');
+            assertEquals(0, runs[0], "Ctrl+W on a Mac is not Close");
+            implementation.setControlKeyDown(false);
+            implementation.setMetaKeyDown(true);
+            f.keyPressed('w');
+            assertEquals(1, runs[0], "Cmd+W on a Mac closes");
+            implementation.setPlatformName("win");
+            f.keyPressed('w');
+            assertEquals(1, runs[0], "the Windows key is not the primary modifier");
+            implementation.setMetaKeyDown(false);
+            implementation.setControlKeyDown(true);
+            f.keyPressed('w');
+            assertEquals(2, runs[0], "Ctrl+W on Windows closes");
+        } finally {
+            implementation.setControlKeyDown(false);
+            implementation.setMetaKeyDown(false);
+            implementation.setPlatformName(null);
+            implementation.setDesktop(false);
+        }
+    }
+    /// A desktop message box puts its buttons in a trailing row, never the phone theme's
+    /// edge-to-edge grid, and accents the default (Enter) button; Escape maps to cancel.
+    @EdtTest
+    void desktopDialogButtonsAreATrailingRowWithAnAccentedDefault() {
+        implementation.setDesktop(true);
+        java.util.Hashtable<String, Object> t = new java.util.Hashtable<String, Object>();
+        t.put("@dlgCommandGridBool", "true");
+        t.put("RaisedButton.bgColor", "3366ff");
+        com.codename1.ui.plaf.UIManager.getInstance().addThemeProps(t);
+        try {
+            Dialog d = new Dialog("Delete");
+            Command cancel = new Command("Cancel");
+            Command ok = new Command("Delete");
+            d.placeButtonCommands(new Command[] {cancel, ok});
+            d.setDefaultCommand(ok);
+            Container area = commandArea(d);
+            assertNotNull(area);
+            assertTrue(area.getLayout() instanceof com.codename1.ui.layouts.FlowLayout, "a row, not a grid");
+            assertEquals(Component.RIGHT, ((com.codename1.ui.layouts.FlowLayout) area.getLayout()).getAlign());
+            Button last = (Button) area.getComponentAt(1);
+            assertSame(ok, last.getCommand(), "the default button is rightmost");
+            assertEquals("RaisedButton", last.getUIID(), "the default button is accented");
+            assertNotEquals("RaisedButton", area.getComponentAt(0).getUIID());
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    private static Container commandArea(Container c) {
+        for (Component k : c) {
+            if (k instanceof Container) {
+                if ("DialogCommandArea".equals(k.getUIID())) {
+                    return (Container) k;
+                }
+                Container f = commandArea((Container) k);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
     }
 }

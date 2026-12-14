@@ -30,6 +30,7 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Image;
 import com.codename1.ui.Label;
@@ -38,8 +39,14 @@ import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.plaf.Border;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.plaf.UIManager;
+import com.codename1.ui.spinner.Picker;
 import com.codename1.ui.util.Resources;
 import com.codenameone.office.commands.Ask;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.commands.OfficeCommand;
+import com.codenameone.office.commands.ShortcutsDialog;
+import com.codenameone.office.commands.UsageHelp;
+import com.codenameone.office.model.PartKind;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.ArrayList;
@@ -51,7 +58,8 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Every kind of popup the app shows -- message, confirmation, text prompt, choice list,
-/// command dialog, anchored menu, toast -- painted light and dark into `journey.out`
+/// command dialog, anchored menu, toast, rename and title-path popovers, Get Info, the
+/// shortcuts editor, command help, a string picker -- painted light and dark into `journey.out`
 /// (`popup-audit`), and held to the same rules: no frame drawn inside the popup's own
 /// frame, room between the edge and the content, and no text cut short.
 @CodenameOneTest
@@ -104,9 +112,66 @@ public class PopupAuditTest {
                     new String[] {"Save", "Don't save"}));
             shoot(problems, "menu-" + mode, () -> Shell.popup(anchor[0], new String[] {"Arial", "Calibri", "Georgia"},
                     1, new Runnable[] {() -> { }, () -> { }, () -> { }}));
-            shoot(problems, "toast-" + mode, () -> ToastBar.showMessage("Saved to Documents", '', 4000));
+            shoot(problems, "toast-" + mode, () -> ToastBar.showMessage("Saved to Documents", '\uE2C7', 4000));
+            final OfficeCommand undo = new OfficeCommand("edit.undo", "Home", "Undo", "Undo",
+                    FontImage.MATERIAL_UNDO, a -> { });
+            final CommandSet set = new CommandSet();
+            set.add(undo);
+            final Button rename = fresh(dark);
+            shoot(problems, "rename-" + mode, () -> RenamePopover.show(rename, "Quarterly report", "Documents",
+                    n -> { }));
+            final Button title = fresh(dark);
+            shoot(problems, "titlepath-" + mode, () -> {
+                title.getComponentForm().setDocumentFile("/home/user/Documents/Reports/Quarterly report.docx");
+                TitlePathMenu.show(title);
+            });
+            fresh(dark);
+            List<String[]> rows = new ArrayList<String[]>();
+            rows.add(new String[] {"Kind", "Document"});
+            rows.add(new String[] {"Size", "48 KB"});
+            rows.add(new String[] {"Where", "/home/user/Documents"});
+            shoot(problems, "info-" + mode, () -> InfoPanel.show(PartKind.DOCUMENT, "Quarterly report.docx", rows,
+                    "/home/user/Documents/Quarterly report.docx"));
+            fresh(dark);
+            shoot(problems, "shortcuts-" + mode, () -> ShortcutsDialog.show(set));
+            fresh(dark);
+            shoot(problems, "usagehelp-" + mode, () -> UsageHelp.show(undo, set));
+            final Button pickerHost = fresh(dark);
+            final Picker[] picker = new Picker[1];
+            CN.callSeriallyAndWait(() -> {
+                picker[0] = new Picker();
+                picker[0].setType(Display.PICKER_TYPE_STRINGS);
+                picker[0].setStrings("Open", "In progress", "Done");
+                picker[0].setSelectedString("Open");
+                Container parent = pickerHost.getParent();
+                parent.add(picker[0]);
+                parent.getComponentForm().revalidate();
+            });
+            shoot(problems, "picker-" + mode, () -> {
+                picker[0].pressed();
+                picker[0].released();
+            });
+            fresh(dark);
         }
         assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    // a new document form, so a popover left in the previous form's layered pane does not
+    // show in the next shot; answers its toolbar button to anchor on
+    private static Button fresh(boolean dark) throws Exception {
+        final Button[] anchor = new Button[1];
+        CN.callSeriallyAndWait(() -> {
+            Appearance.setMode(dark ? Appearance.DARK : Appearance.LIGHT);
+            Form f = new Form("Document", new BorderLayout());
+            anchor[0] = new Button("Quarterly report", "Tool");
+            Container top = new Container(new FlowLayout(Component.CENTER));
+            top.add(anchor[0]);
+            f.add(BorderLayout.NORTH, top);
+            f.add(BorderLayout.CENTER, new Label("Body text"));
+            f.show();
+        });
+        Thread.sleep(300);
+        return anchor[0];
     }
 
     private static void shoot(List<String> problems, String name, Runnable show) throws Exception {
@@ -123,8 +188,10 @@ public class PopupAuditTest {
                     problems.add(name + ": " + cp.getUIID() + " draws a frame inside the popup");
                 }
                 Style ds = d.getDialogStyle();
-                if (ds.getPaddingTop() + cp.getStyle().getPaddingTop() == 0
-                        || ds.getPaddingLeft(false) + cp.getStyle().getPaddingLeft(false) == 0) {
+                // Get Info is a sheet whose header band is meant to bleed to the frame; its
+                // sections carry their own insets
+                if (!name.startsWith("info-") && (ds.getPaddingTop() + cp.getStyle().getPaddingTop() == 0
+                        || ds.getPaddingLeft(false) + cp.getStyle().getPaddingLeft(false) == 0)) {
                     problems.add(name + ": the content touches the popup's edge");
                 }
                 truncated(problems, name, d);

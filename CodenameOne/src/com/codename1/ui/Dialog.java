@@ -1845,10 +1845,67 @@ public class Dialog extends Form implements AbstractDialog {
     ///
     /// this method shouldn't be invoked externally, it should have been private
     public void placeButtonCommands(Command[] cmds) {
+        placeButtonCommandsImpl(cmds);
+        styleDefaultButton();
+    }
+
+    /// On a desktop, the button of the default command (the one Enter fires) is styled
+    /// `DialogDefaultButton` when the theme defines it and `RaisedButton` otherwise, the
+    /// way a native message box accents its default button.
+    private void styleDefaultButton() {
+        if (!Display.getInstance().isDesktop() || buttonCommands == null) {
+            return;
+        }
+        Command def = getDefaultCommand();
+        if (def == null) {
+            return;
+        }
+        Container area = findButtonArea();
+        if (area == null) {
+            return;
+        }
+        String uiid = getUIManager().isThemeStyleDefined("DialogDefaultButton") ? "DialogDefaultButton"
+                : getUIManager().isThemeStyleDefined("RaisedButton") ? "RaisedButton" : null;
+        if (uiid == null) {
+            return;
+        }
+        for (int i = 0; i < area.getComponentCount(); i++) {
+            Component c = area.getComponentAt(i);
+            if (c instanceof Button && ((Button) c).getCommand() == def) { //NOPMD CompareObjectsWithEquals
+                c.setUIID(uiid);
+            }
+        }
+    }
+
+    private Container findButtonArea() {
+        Container cp = super.getContentPane();
+        for (int i = 0; i < cp.getComponentCount(); i++) {
+            Component c = cp.getComponentAt(i);
+            if (c instanceof Container && "DialogCommandArea".equals(c.getUIID())) {
+                return (Container) c;
+            }
+        }
+        return null;
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public void setDefaultCommand(Command defaultCommand) {
+        super.setDefaultCommand(defaultCommand);
+        styleDefaultButton();
+    }
+
+    private void placeButtonCommandsImpl(Command[] cmds) {
         buttonCommands = cmds;
         Container buttonArea;
-        boolean commandGrid = getUIManager().isThemeConstant("dlgCommandGridBool", false);
-        if (commandGrid) {
+        // A desktop message box is a row of separate rounded buttons at the trailing edge,
+        // the default one rightmost and accented, never the phone theme's edge-to-edge
+        // button grid with hairline separators.
+        boolean desktop = Display.getInstance().isDesktop();
+        boolean commandGrid = !desktop && getUIManager().isThemeConstant("dlgCommandGridBool", false);
+        if (desktop) {
+            buttonArea = new Container(new FlowLayout(RIGHT));
+        } else if (commandGrid) {
             buttonArea = new Container(new GridLayout(1, cmds.length));
         } else {
             buttonArea = new Container(new FlowLayout(CENTER));
@@ -1871,7 +1928,7 @@ public class Dialog extends Form implements AbstractDialog {
                     Boolean.TRUE.equals(Display.getInstance().isDarkMode())
                             ? "dlgInvisibleButtonsDark" : "dlgInvisibleButtons",
                     getUIManager().getThemeConstant("dlgInvisibleButtons", null));
-            if (cmds.length > 3) {
+            if (cmds.length > 3 || desktop) {
                 lineColor = null;
             }
             int largest = Integer.parseInt(getUIManager().getThemeConstant("dlgCommandButtonSizeInt", "0"));
@@ -1882,7 +1939,7 @@ public class Dialog extends Form implements AbstractDialog {
                 }
 
                 // special case for dialog butons uppercase on Android
-                if (Button.isCapsTextDefault()) {
+                if (Button.isCapsTextDefault() && !desktop) {
                     b.setCapsText(true);
                 }
 

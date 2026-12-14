@@ -723,17 +723,20 @@ DocTitle.disabled {
     background-color: transparent;
 }
 
+/* The inset lives on the body, not the popover: the InteractionDialog's own padding was
+   lost in light mode (the Name label sat on the frame) while dark picked one up from the
+   native theme, so neither mode depends on it now. */
 RenamePopover {
     background-color: #ffffff;
     border: 1px solid #e2e5ea;
     border-radius: 2.5mm;
-    padding: 2.4mm 3mm 2.4mm 3mm;
+    padding: 0;
     margin: 0;
 }
 
 RenamePopoverBody {
     background-color: transparent;
-    padding: 0;
+    padding: 2.4mm 3mm 2.4mm 3mm;
     margin: 0;
 }
 
@@ -2197,6 +2200,27 @@ ScrollThumb {
     margin: 0 0.3mm;
 }
 
+/* ToastBar: a floating rounded HUD rather than the stock edge-to-edge black strip. The UIIDs
+   are ToastBar and ToastBarMessage (the "ToastBarComponent" in ToastBar's docs is the
+   class, not a UIID). The core default leaves transparency 200 and bgType NONE on ToastBar,
+   so both are restated here. */
+ToastBar {
+    background-color: #2d3038;
+    opacity: 1;
+    border: none;
+    border-radius: 1.5mm;
+    margin: 0 3mm 3mm 3mm;
+    padding: 1mm 2mm;
+}
+
+ToastBarMessage {
+    color: #ffffff;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+}
+
 @media (prefers-color-scheme: dark) {
     SettingsTabBar {
         border-bottom: 1px solid #2a2f38;
@@ -2473,6 +2497,26 @@ ScrollThumb {
         background-color: #2a2f38;
         border: 1px solid #2a2f38;
         border-radius: 1.2mm;
+    }
+
+    /* Dark: a lifted surface well above the window's near-black, with a hairline edge, so
+       the toast reads as elevated instead of a black strip on black. A dark style resolves
+       alone, so every property is restated. */
+    ToastBar {
+        background-color: #3a3e48;
+        opacity: 1;
+        border: 1px solid #5a606e;
+        border-radius: 1.5mm;
+        margin: 0 3mm 3mm 3mm;
+        padding: 1mm 2mm;
+    }
+
+    ToastBarMessage {
+        color: #f2f3f5;
+        background-color: transparent;
+        font-family: "native:MainRegular";
+        font-size: 8.0pt;
+        border: none;
     }
 
     /* The native theme defines a $DarkRaisedButton of its own, with a tonal image border
@@ -2812,6 +2856,14 @@ ScrollThumb {
         background-color: #1f232a;
         border: 1px solid #343a45;
         border-radius: 2.5mm;
+        padding: 0;
+        margin: 0;
+    }
+
+    RenamePopoverBody {
+        background-color: transparent;
+        padding: 2.4mm 3mm 2.4mm 3mm;
+        margin: 0;
     }
 
     RenameLabel {

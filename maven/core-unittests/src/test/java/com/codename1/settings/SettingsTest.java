@@ -85,6 +85,15 @@ class SettingsTest extends UITestBase {
             assertNotNull(down, "a down arrow");
             assertNotNull(field, "a field");
             assertEquals("14", field.getText());
+            // the arrows are one capsule, as NSStepper: the frame is the capsule's and the two
+            // halves draw none of their own
+            com.codename1.ui.Component capsule = named(panel, "settingsStepper.size.capsule");
+            assertNotNull(capsule, "the arrows share one capsule");
+            assertSame(capsule, up.getParent());
+            assertSame(capsule, down.getParent());
+            assertFalse(capsule.getStyle().getBorder().isEmptyBorder(), "the capsule is framed");
+            assertTrue(up.getStyle().getBorder().isEmptyBorder(), "the up half has no frame of its own");
+            assertTrue(down.getStyle().getBorder().isEmptyBorder(), "the down half has no frame of its own");
             ((SettingsPanel.Stepper) up.getParent().getParent()).step(1);
             assertEquals(15, size.get());
             assertEquals("15", field.getText());

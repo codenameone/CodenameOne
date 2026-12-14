@@ -850,7 +850,26 @@ public class SettingsPanel extends Container {
             String b = uiid("SettingsStepperButton", "Button");
             up = arrow(FontImage.MATERIAL_KEYBOARD_ARROW_UP, b, ".up", 1);
             down = arrow(FontImage.MATERIAL_KEYBOARD_ARROW_DOWN, b, ".down", -1);
+            // one capsule holding both halves, as NSStepper draws it, rather than two
+            // separate buttons stacked: the capsule carries the frame and the halves are flat
             Container arrows = new Container(new com.codename1.ui.layouts.GridLayout(2, 1));
+            String capsule = uiid("SettingsStepperCapsule", "Container");
+            arrows.setUIID(capsule);
+            arrows.setName("settingsStepper." + s.getKey() + ".capsule");
+            if (!themed("SettingsStepperCapsule")) {
+                Style cs = arrows.getAllStyles();
+                cs.setBorder(com.codename1.ui.plaf.RoundRectBorder.create()
+                        .cornerRadius(1.2f).strokeColor(0x8a8f99).strokeOpacity(160).stroke(1, false));
+                cs.setBgTransparency(0);
+                cs.setMarginUnit(Style.UNIT_TYPE_DIPS);
+                cs.setMargin(1, 1, 2, 0);
+                cs.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+                cs.setPadding(1, 1, 0, 0);
+            }
+            if (!themed("SettingsStepperButton")) {
+                flat(up);
+                flat(down);
+            }
             arrows.add(up).add(down);
             add(BorderLayout.CENTER, field);
             add(BorderLayout.EAST, arrows);
@@ -873,6 +892,14 @@ public class SettingsPanel extends Container {
                 }
             });
             return b;
+        }
+
+        // a half of the capsule: no frame or fill of its own, so the two halves read as one
+        // control
+        private static void flat(Button b) {
+            Style st = b.getAllStyles();
+            st.setBorder(com.codename1.ui.plaf.Border.createEmpty());
+            st.setBgTransparency(0);
         }
 
         /// Steps the value by `dir` steps, within the range.

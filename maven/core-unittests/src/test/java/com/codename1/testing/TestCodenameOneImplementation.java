@@ -699,6 +699,17 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         this.metaKeyDown = metaKeyDown;
     }
 
+    private boolean controlKeyDown;
+
+    @Override
+    public boolean isControlKeyDown() {
+        return controlKeyDown;
+    }
+
+    public void setControlKeyDown(boolean controlKeyDown) {
+        this.controlKeyDown = controlKeyDown;
+    }
+
     @Override
     public void setNativeCommands(java.util.Vector commands) {
         this.lastNativeCommands = commands;
@@ -1614,6 +1625,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         configuredDesktopTitleBarMode = null;
         shiftKeyDown = false;
         metaKeyDown = false;
+        controlKeyDown = false;
         nativeCommandsSupported = true;
         lastNativeCommands = null;
         lastTitleBarRegions = null;
