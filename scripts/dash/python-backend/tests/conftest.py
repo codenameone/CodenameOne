@@ -76,7 +76,7 @@ if os.environ.get("CN1_TEST_DATABASE_URL"):
     config.set_for_tests("cn1.datasource.url", os.environ["CN1_TEST_DATABASE_URL"])
 
 from dash import db, web  # noqa: E402
-from dash.app import create_app, seed_demo  # noqa: E402
+from dash.app import create_app, seed_demo, seed_official  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -88,6 +88,7 @@ def app():
 def fresh(app):
     db.reset_for_tests()
     web.reset_for_tests()
+    seed_official()
     seed_demo()
     yield
 

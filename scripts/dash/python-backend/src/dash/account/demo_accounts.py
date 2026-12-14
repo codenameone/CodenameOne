@@ -22,14 +22,16 @@ and an admin. The password of each is ``dash-demo``.
 Anywhere else only the admin is made, and only when ``dash.admin.email`` and
 ``dash.admin.password`` say who.
 
-What the Java class also seeds is added by the slice that ports what it
-seeds with (SLICES.md): the field of runners on the boards and the
-spotlight and pipelines (b), the flag on TROUBLE (c), and the month of race
-history behind the field (``DemoHistory``, b and d).
+The field of runners on the boards, the spotlight and the two pipelines
+are here (slice b). What is added by the slice that ports what it seeds
+with (SLICES.md): the flag on TROUBLE (c), and the races of the month of
+history behind the field (``DemoHistory``, d).
 """
-from dash import config
-from dash.account import accounts
+from dash import config, rules
+from dash.account import accounts, demo_history
+from dash.forge import scores
 from dash.progress import progression
+from dash.social import pipelines, promotion
 
 PLAYER = "player@dash.example"
 RIVAL = "rival@dash.example"
@@ -61,8 +63,56 @@ def seed(s):
     _add(s, PLAYER, "Riley", False)
     _add(s, RIVAL, "Morgan", False)
     _add(s, ADMIN, "Game Master", True)
+    _field(s)
     if not accounts.exists(s, TROUBLE):
         _add(s, TROUBLE, "Sore Loser", False)
+    # A banner on the home screen from the start, so the spotlight the
+    # console's Promote tab sets is there to be seen and changed.
+    banner = promotion.spotlight(s)["text"]
+    if banner is None or len(banner) == 0:
+        promotion.set_spotlight(s, ADMIN, {"text": "New: build your own levels in the Forge and share them",
+                                           "packId": "", "screen": "forge"})
+    # Two pipelines to start from: one brings lapsed players back, the
+    # other (off until someone turns it on) rewards a keen player who has
+    # never bought anything.
+    if not pipelines.listing(s):
+        pipelines.save(s, ADMIN, {"name": "Win back", "enabled": True,
+                                  "conditions": [{"field": "daysAway", "op": ">=", "value": 7},
+                                                 {"field": "races", "op": ">=", "value": 1}],
+                                  "action": pipelines.PUSH, "title": "Your runner misses you",
+                                  "body": "A new track is live. Come back for a race!", "screen": "race",
+                                  "amount": 0, "cooldownDays": 14})
+        pipelines.save(s, ADMIN, {"name": "Keen, never paid", "enabled": False,
+                                  "conditions": [{"field": "races", "op": ">=", "value": 10},
+                                                 {"field": "purchases", "op": "=", "value": 0}],
+                                  "action": pipelines.GEMS, "title": "A gift for you",
+                                  "body": "20 gems for your next crate. Thanks for playing!", "screen": "shop",
+                                  "amount": 20, "cooldownDays": 30})
+
+
+def _field(s):
+    """Runners already on the boards, so a leaderboard has a field to climb
+    from the first run. Their runs are the rules' own bot, played on this
+    week's seed and submitted like anyone's, so every score is a real,
+    verified run."""
+    week = scores.today() // 7
+    for i, row in enumerate(FIELD):
+        who = row[0]
+        if accounts.exists(s, who):
+            continue
+        _add(s, who, row[1], False)
+        skill = int(row[2])
+        for level in rules.game_levels():
+            seed = rules.weekly_seed(week, level.id)
+            _post(s, who, level, seed, skill, i)
+            if scores.DAILY_LEVEL == level.id:
+                _post(s, who, level, rules.daily_seed(scores.today()), skill, i)
+    demo_history.seed(s, FIELD)
+
+
+def _post(s, who, level, seed, skill, salt):
+    replay, played = rules.play_bot(level, seed, skill, salt)
+    scores.submit(s, who, level.id, replay, played)
 
 
 def _add(s, username, name, admin):

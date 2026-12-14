@@ -17,13 +17,12 @@
 #
 """``AccountEndpoint``: ``AccountApi``'s routes.
 
-``POST /api/game/ticket`` is the game socket's (slice d) and
-``POST /api/account/push`` with ``/api/account/push/remove`` are push's
-(slice b); see SLICES.md.
+``POST /api/game/ticket`` is the game socket's (slice d); see SLICES.md.
 """
 from flask import Blueprint
 
 from dash.account import accounts
+from dash.push import push_devices
 from dash.web import body, caller, endpoint, string
 
 bp = Blueprint("account", __name__)
@@ -49,3 +48,15 @@ def me(s):
 @endpoint()
 def save_profile(s):
     return accounts.rename(s, caller(), string(body(), "displayName"))
+
+
+@bp.route("/api/account/push", methods=["POST"])
+@endpoint()
+def register_push(s):
+    return push_devices.register(s, caller(), body())
+
+
+@bp.route("/api/account/push/remove", methods=["POST"])
+@endpoint()
+def unregister_push(s):
+    return push_devices.unregister(s, caller(), body())

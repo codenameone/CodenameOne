@@ -23,13 +23,17 @@ A later slice adds its endpoint modules to ``BLUEPRINTS`` and its
 """
 from flask import Flask
 
-from dash import db, jose, security
+from dash import db, jose, security, web
 from dash.account import account_endpoint, demo_accounts
+from dash.forge import forge, forge_endpoint
 from dash.game import game_endpoint
 from dash.progress import progress_endpoint
+from dash.push import sender
 from dash.shop import receipts, shop_endpoint
+from dash.social import pipelines, social_endpoint
 
-BLUEPRINTS = (security.bp, account_endpoint.bp, shop_endpoint.bp, progress_endpoint.bp, game_endpoint.bp)
+BLUEPRINTS = (security.bp, account_endpoint.bp, shop_endpoint.bp, progress_endpoint.bp, game_endpoint.bp,
+              forge_endpoint.bp, social_endpoint.bp)
 
 _app = [None]
 
@@ -42,12 +46,26 @@ def create_app():
     # that are wrong, says so now, as the Java one does.
     jose.check_configuration()
     receipts.validator()
+    # A push provider that is misconfigured says so now, as the Java one
+    # does; the app still starts, and every send is refused with the reason.
+    sender.sender()
     app = Flask(__name__)
     for bp in BLUEPRINTS:
         app.register_blueprint(bp)
+    web.every(pipelines.EVERY, pipelines.run_all)
+    seed_official()
     seed_demo()
     _app[0] = app
     return app
+
+
+def seed_official():
+    s = db.session()
+    try:
+        forge.seed_official(s)
+        s.commit()
+    finally:
+        s.close()
 
 
 def seed_demo():

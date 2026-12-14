@@ -124,3 +124,16 @@ def tokens(client, username, password):
 
 def token(client, username, password):
     return tokens(client, username, password)["access_token"]
+
+
+def service(fn):
+    """Calls ``fn(session)`` as an admin route's body would, and commits:
+    the console's routes are slice (c), so a test that needs an operator's
+    step takes it through the service the route calls."""
+    s = db.session()
+    try:
+        out = fn(s)
+        s.commit()
+        return out
+    finally:
+        s.close()
