@@ -731,6 +731,38 @@ class _SessionTx:
         return False
 
 
+class _SessionSavepoint:
+    """``Session.begin_nested()``: a SAVEPOINT. Leaving the block normally
+    flushes and releases it; an exception rolls the database back to it,
+    takes back what the session wrote since, and expires the rest, as
+    SQLAlchemy does."""
+
+    def __init__(self, session):
+        self.session = session
+        session.flush()
+        session._savepoints += 1
+        self.name = "sa_savepoint_%d" % session._savepoints
+        self.inserted = len(session._tx_inserted)
+        self.deleted = len(session._tx_deleted)
+        session.execute(_sa.text("SAVEPOINT " + self.name))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, t, v, tb):
+        s = self.session
+        if t is None:
+            s.flush()
+            s.execute(_sa.text("RELEASE SAVEPOINT " + self.name))
+            return False
+        s.execute(_sa.text("ROLLBACK TO SAVEPOINT " + self.name))
+        s._undo(s._tx_inserted[self.inserted:], s._tx_deleted[self.deleted:])
+        s._tx_inserted = s._tx_inserted[:self.inserted]
+        s._tx_deleted = s._tx_deleted[:self.deleted]
+        s.expire_all()
+        return False
+
+
 class Session:
     def __init__(self, bind=None, autoflush=True, expire_on_commit=True, **kw):
         self.bind = bind
@@ -743,6 +775,7 @@ class Session:
         self._tx_inserted = []
         self._tx_deleted = []
         self._orphans = []
+        self._savepoints = 0
 
     # -- plumbing
     def connection(self):
@@ -759,6 +792,9 @@ class Session:
 
     def begin(self):
         return _SessionTx(self)
+
+    def begin_nested(self):
+        return _SessionSavepoint(self)
 
     def close(self):
         if self._conn is not None:
@@ -1040,7 +1076,25 @@ class Session:
     def rollback(self):
         if self._conn is not None:
             self._conn.rollback()
-        for obj in self._tx_inserted:
+        self._undo(self._tx_inserted, self._tx_deleted)
+        for obj in self._new:
+            obj._sa_state.session = None
+        self._new = []
+        self._deleted = []
+        self._orphans = []
+        self._tx_inserted = []
+        self._tx_deleted = []
+        self.expire_all()
+
+    def _undo(self, inserted, deleted):
+        """Makes the objects ``inserted`` transient again and the ones
+        ``deleted`` persistent: their rows were rolled back."""
+        for obj in self._new:
+            obj._sa_state.session = None
+        self._new = []
+        self._deleted = []
+        self._orphans = []
+        for obj in inserted:
             m = type(obj).__sa_mapper__
             key = (m.identity_class, m._identity(obj))
             if self._identity.get(key) is obj:
@@ -1051,19 +1105,11 @@ class Session:
             for k, c, i in m.pk:
                 if c.autoincrement and isinstance(c.type, Integer):
                     obj._sa_v[i] = None
-        for obj in self._tx_deleted:
+        for obj in deleted:
             st = obj._sa_state
             st.persistent = True
             m = type(obj).__sa_mapper__
             self._identity[(m.identity_class, m._identity(obj))] = obj
-        for obj in self._new:
-            obj._sa_state.session = None
-        self._new = []
-        self._deleted = []
-        self._orphans = []
-        self._tx_inserted = []
-        self._tx_deleted = []
-        self.expire_all()
 
     def expire_all(self):
         for obj in list(self._identity.values()):
