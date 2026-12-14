@@ -241,4 +241,4 @@ template, and hold it with a test:
   database run (the hot wallet and the outside address otherwise carry
   balances over). It found that `SYS_CHAIN_TRANSIT` and
   `CRYPTO_OUT_FAILED` are 17 characters in a 16-character `kind` column;
-  the Python schema widens both, and the Java migration has the same bug.
+  the Python schema widens both, and the Java server has V10__wider_kind.
