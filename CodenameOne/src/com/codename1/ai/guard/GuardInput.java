@@ -20,12 +20,13 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.guard;
+package com.codename1.ai.guard;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /// The text a [GuardRule] is inspecting, and where it reports.
+@com.codename1.impl.SharedWithBackend
 public final class GuardInput {
     private String text;
     private final GuardSource source;

@@ -22,9 +22,9 @@
  */
 package com.codename1.backend.messaging.support;
 
-import com.codename1.backend.ai.guard.GuardResult;
-import com.codename1.backend.ai.guard.GuardSource;
-import com.codename1.backend.ai.guard.PromptGuard;
+import com.codename1.ai.guard.GuardResult;
+import com.codename1.ai.guard.GuardSource;
+import com.codename1.ai.guard.PromptGuard;
 import com.codename1.backend.log.Logger;
 import com.codename1.backend.mail.Mail;
 import com.codename1.backend.mail.MailSender;

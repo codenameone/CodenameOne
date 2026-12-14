@@ -20,46 +20,15 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.guard;
+package com.codename1.ai.guard;
 
-/// One thing a [GuardRule] noticed.
-public final class GuardFinding {
-    private final String rule;
-    private final String detail;
-    private final double score;
-
-    /// A finding.
-    ///
-    /// #### Parameters
-    ///
-    /// - `rule`: the rule's name
-    ///
-    /// - `detail`: what was seen, for a log; never the whole input
-    ///
-    /// - `score`: how suspicious, where 1.0 alone is enough to block
-    public GuardFinding(String rule, String detail, double score) {
-        this.rule = rule;
-        this.detail = detail;
-        this.score = score;
-    }
-
-    /// The rule's name.
-    public String getRule() {
-        return rule;
-    }
-
-    /// What was seen.
-    public String getDetail() {
-        return detail;
-    }
-
-    /// How suspicious it is.
-    public double getScore() {
-        return score;
-    }
-
-    @Override
-    public String toString() {
-        return rule + "(" + score + "): " + detail;
-    }
+/// What [PromptGuard] decided about one piece of text.
+@com.codename1.impl.SharedWithBackend
+public enum GuardVerdict {
+    /// Pass it on, framed as untrusted.
+    ALLOW,
+    /// Pass on the cleaned text in [GuardResult#getText()]; something was removed.
+    SANITIZE,
+    /// Do not send it to the model at all.
+    BLOCK
 }

@@ -23,6 +23,7 @@
 package com.codename1.components;
 
 import com.codename1.ai.ChatMessage;
+import com.codename1.ai.ChatMessageEntry;
 import com.codename1.ai.MessagePart;
 import com.codename1.ai.Role;
 import com.codename1.ai.TextPart;
@@ -215,7 +216,7 @@ public class ChatView extends Container {
     /// rather than stretching across the full chat surface, which is
     /// what makes a chat bubble actually look like a bubble.
     public ChatBubble addMessage(final ChatMessage message) {
-        return insert(message, -1);
+        return insert(new ChatMessageEntry(message), -1);
     }
 
     /// Appends any conversation entry -- a chat message or mail from a
@@ -612,13 +613,13 @@ public class ChatView extends Container {
     private Row materialize(int i) {
         ChatEntry message = history.get(i);
         Row row = new Row();
-        ChatBubble b = message instanceof ChatMessage
-                ? createBubble((ChatMessage) message) : createBubble(message);
+        ChatBubble b = message instanceof ChatMessageEntry
+                ? createBubble(((ChatMessageEntry) message).getMessage()) : createBubble(message);
         b.owner = this;
         row.bubble = b;
         Container line = new Container(new FlowLayout(alignmentFor(message)));
         line.setUIID("ChatBubbleRow");
-        if (message instanceof ChatMessage) {
+        if (message instanceof ChatMessageEntry) {
             line.add(b);
             row.component = line;
         } else {
@@ -742,7 +743,7 @@ public class ChatView extends Container {
                 || !sameDay(prev.getTimestamp(), e.getTimestamp()));
         row.day.setText(newDay ? dayLabel(e.getTimestamp()) : "");
         row.day.setHidden(!newDay);
-        boolean continues = !newDay && prev != null && !(prev instanceof ChatMessage)
+        boolean continues = !newDay && prev != null && !(prev instanceof ChatMessageEntry)
                 && prev.getDirection() == e.getDirection() && sameSender(prev, e)
                 && (e.getTimestamp() <= 0 || prev.getTimestamp() <= 0
                 || Math.abs(e.getTimestamp() - prev.getTimestamp()) < GROUP_GAP);
@@ -781,7 +782,7 @@ public class ChatView extends Container {
     private void quote(int i) {
         Row row = rows.get(i);
         ChatEntry e = history.get(i);
-        if (row == null || e.getReplyToId() == null || e instanceof ChatMessage) {
+        if (row == null || e.getReplyToId() == null || e instanceof ChatMessageEntry) {
             return;
         }
         int q = indexOfId(e.getReplyToId());
@@ -879,10 +880,10 @@ public class ChatView extends Container {
         if (i < 0) {
             return;
         }
-        if (!(history.get(i) instanceof ChatMessage)) {
+        if (!(history.get(i) instanceof ChatMessageEntry)) {
             return;
         }
-        ChatMessage existing = (ChatMessage) history.get(i);
+        ChatMessage existing = ((ChatMessageEntry) history.get(i)).getMessage();
         List<MessagePart> parts = existing.getParts();
         if (parts == null || parts.size() != 1 || !(parts.get(0) instanceof TextPart)) {
             return;
@@ -891,11 +892,12 @@ public class ChatView extends Container {
                 Arrays.<MessagePart>asList(new TextPart(text)),
                 existing.getToolCalls(), existing.getName(),
                 existing.getToolCallId());
-        history.set(i, replacement);
+        ChatMessageEntry entry = new ChatMessageEntry(replacement);
+        history.set(i, entry);
         // The bubble hands the same message out through getMessage(), so it has
         // to move too -- otherwise the two answers to "what does this bubble
         // say" disagree the moment anything streams into it.
-        bubble.setMessage(replacement);
+        bubble.setMessage(entry);
     }
 
     public void setTypingIndicatorVisible(final boolean v) {
@@ -986,8 +988,8 @@ public class ChatView extends Container {
     public List<ChatMessage> getHistory() {
         List<ChatMessage> out = new ArrayList<ChatMessage>();
         for (ChatEntry e : history) {
-            if (e instanceof ChatMessage) {
-                out.add((ChatMessage) e);
+            if (e instanceof ChatMessageEntry) {
+                out.add(((ChatMessageEntry) e).getMessage());
             }
         }
         return Collections.unmodifiableList(out);
@@ -1025,8 +1027,8 @@ public class ChatView extends Container {
     }
 
     private static int alignmentFor(ChatEntry e) {
-        if (e instanceof ChatMessage) {
-            return alignmentFor(((ChatMessage) e).getRole());
+        if (e instanceof ChatMessageEntry) {
+            return alignmentFor(((ChatMessageEntry) e).getMessage().getRole());
         }
         if (e.getDirection() == Direction.OUTGOING) {
             return Component.RIGHT;

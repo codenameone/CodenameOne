@@ -20,14 +20,13 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.guard;
-
-/// What [PromptGuard] decided about one piece of text.
-public enum GuardVerdict {
-    /// Pass it on, framed as untrusted.
-    ALLOW,
-    /// Pass on the cleaned text in [GuardResult#getText()]; something was removed.
-    SANITIZE,
-    /// Do not send it to the model at all.
-    BLOCK
-}
+/// Prompt-injection defences for server code that calls a language model.
+///
+/// [PromptGuard] is the entry point: it inspects untrusted text with a
+/// pipeline of [GuardRule]s ([GuardRules] holds the built-in ones), frames what
+/// passes inside delimiters the text cannot close, and checks the model's reply
+/// for a leaked canary, a repeated system prompt, links to hosts that are not
+/// allowed and strings shaped like credentials.
+///
+/// Server code: this package is not available in the app.
+package com.codename1.ai.guard;

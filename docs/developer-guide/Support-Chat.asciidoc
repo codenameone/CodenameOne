@@ -194,8 +194,8 @@ draws its built-in look, in darker colours while the device is in dark mode:
 
 Without a server URL the assistant runs in the app. It uses the model you
 configure. If you configure none, it uses the operating system's on-device
-model where the device has one. The assistant answers from a `SupportKnowledge`
-base of help articles, and it can call `SupportTool` functions the app
+model where the device has one. The assistant answers from help articles added with
+`article(...)`, or from a `KnowledgeBase` you pass to `knowledge(...)`, and it can call `SupportTool` functions the app
 exposes:
 
 [source,java]
@@ -203,8 +203,9 @@ exposes:
 include::../demos/common/src/main/java/com/codenameone/developerguide/support/SupportSnippets.java[tag=support-chat-device,indent=0]
 ----
 
-`SupportKnowledge` is a small lexical index (BM25) that needs no embedding
-model, so it also works offline with the on-device model. Each question sends
+`KnowledgeBase` is the same class a backend uses. Without an embedding
+endpoint it ranks lexically (BM25) and needs no model, so it also works
+offline with the on-device model. Each question sends
 only the passages that match it.
 
 A tool created with `readOnly` runs when the model calls it. A tool created

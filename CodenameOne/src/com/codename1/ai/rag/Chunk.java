@@ -20,9 +20,10 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.rag;
+package com.codename1.ai.rag;
 
 /// A passage of a knowledge-base document, the unit retrieval returns.
+@com.codename1.impl.SharedWithBackend
 public final class Chunk {
     private final String id;
     private final String documentId;

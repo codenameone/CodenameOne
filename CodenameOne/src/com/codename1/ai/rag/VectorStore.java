@@ -20,12 +20,26 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-/// Retrieval-augmented generation for server code.
+package com.codename1.ai.rag;
+
+import java.util.List;
+
+/// Where a [KnowledgeBase] keeps its passages.
 ///
-/// [KnowledgeBase] cuts documents into passages with a [Chunker], embeds them
-/// when an embedder is configured and keeps them in a [VectorStore]
-/// ([InMemoryVectorStore] is built in). Without an embedder it ranks passages
-/// lexically, so a small FAQ needs no model to be searchable.
-///
-/// Server code: this package is not available in the app.
-package com.codename1.backend.ai.rag;
+/// [InMemoryVectorStore] is the built-in one; it is a flat scan, which answers
+/// a few tens of thousands of passages in milliseconds. A store backed by a
+/// database or a vector index implements this interface.
+@com.codename1.impl.SharedWithBackend
+public interface VectorStore {
+    /// Adds or replaces passages.
+    void put(List<Chunk> chunks);
+
+    /// Removes every passage of a document.
+    void removeDocument(String documentId);
+
+    /// Every passage, for a lexical search when there are no vectors.
+    List<Chunk> all();
+
+    /// The `k` passages nearest to `vector` by cosine similarity.
+    List<ScoredChunk> nearest(float[] vector, int k);
+}

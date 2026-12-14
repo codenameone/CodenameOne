@@ -26,7 +26,6 @@ import com.codename1.ai.LlmClient;
 import com.codename1.messaging.support.SupportChat;
 import com.codename1.messaging.support.SupportConfig;
 import com.codename1.messaging.support.SupportInbox;
-import com.codename1.messaging.support.SupportKnowledge;
 import com.codename1.messaging.support.SupportLauncher;
 import com.codename1.messaging.support.SupportTool;
 import com.codename1.ui.Form;
@@ -102,10 +101,9 @@ final class SupportSnippets {
         // tag::support-chat-device[]
         // The model, if any: an app's own key for a provider, or LlmClient.ollama()
         LlmClient cloudModel = LlmClient.openai("your-api-key");
-        SupportKnowledge help = new SupportKnowledge();
-        help.add("Syncing notes",
+        String[] syncArticle = {"Syncing notes",
                 "Notes sync each time the app opens. Pull down on the list to sync now.",
-                "https://help.example.com/sync");
+                "https://help.example.com/sync"};
 
         SupportTool version = SupportTool.readOnly("app_version",
                 "The version of the app the user runs",
@@ -119,7 +117,7 @@ final class SupportSnippets {
 
         SupportConfig config = new SupportConfig("Acme Notes")
                 .assistant(cloudModel)
-                .knowledge(help)
+                .article(syncArticle[0], syncArticle[1], syncArticle[2])
                 .tool(version)
                 .tool(restore)
                 .supportEmail("support@example.com");

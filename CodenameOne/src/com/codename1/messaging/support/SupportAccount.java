@@ -22,6 +22,7 @@
  */
 package com.codename1.messaging.support;
 
+import com.codename1.ai.guard.PromptGuard;
 import com.codename1.ai.ChatMessage;
 import com.codename1.io.Log;
 import com.codename1.io.Preferences;
@@ -187,7 +188,9 @@ public class SupportAccount extends MessagingAccount {
         if (c == null) {
             String visitor = Preferences.get(PREF + "visitor", null);
             if (visitor == null) {
-                visitor = SupportBot.boundary() + SupportBot.boundary();
+                // 128 bits from SecureRandom: the id is the visitor's only credential
+                PromptGuard ids = new PromptGuard();
+                visitor = ids.newBoundary() + ids.newBoundary();
                 Preferences.set(PREF + "visitor", visitor);
             }
             String start = SupportJson.obj("visitorId", visitor, "name", config.getVisitorName(),

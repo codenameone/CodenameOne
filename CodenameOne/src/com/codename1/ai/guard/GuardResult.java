@@ -20,12 +20,13 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.guard;
+package com.codename1.ai.guard;
 
 import java.util.Collections;
 import java.util.List;
 
 /// The outcome of [PromptGuard#check(String, GuardSource)].
+@com.codename1.impl.SharedWithBackend
 public final class GuardResult {
     private final GuardVerdict verdict;
     private final String text;

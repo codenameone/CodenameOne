@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.guard;
+package com.codename1.ai.guard;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -67,6 +67,7 @@ import java.util.List;
 ///
 /// Nothing here is specific to support chat; any server code calling a model can
 /// use it.
+@com.codename1.impl.SharedWithBackend
 public final class PromptGuard {
     private static final String HEX = "0123456789abcdef";
     private final List<GuardRule> rules = new ArrayList<GuardRule>();

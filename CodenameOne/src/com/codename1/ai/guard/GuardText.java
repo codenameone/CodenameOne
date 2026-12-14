@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.guard;
+package com.codename1.ai.guard;
 
 /// Text normalisation shared by the rules.
 ///
@@ -28,6 +28,7 @@ package com.codename1.backend.ai.guard;
 /// letters, digit substitutions ("1gn0re") and spacing ("i g n o r e") do not
 /// hide a phrase. The fold is ASCII only and never uses `toLowerCase()`, whose
 /// result depends on the device locale.
+@com.codename1.impl.SharedWithBackend
 final class GuardText {
     private GuardText() {
     }

@@ -20,9 +20,8 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.guard;
+package com.codename1.ai.guard;
 
-import com.codename1.backend.Base64;
 
 /// The built-in [GuardRule]s.
 ///
@@ -31,6 +30,7 @@ import com.codename1.backend.Base64;
 /// obedient. The structural defences in [PromptGuard] -- framing untrusted
 /// text, the canary, the output checks, and confirming any tool that changes
 /// something -- are what limit the damage when a heuristic misses.
+@com.codename1.impl.SharedWithBackend
 public final class GuardRules {
     /// Phrases that try to replace the operator's instructions.
     static final String[] OVERRIDE = {
@@ -351,7 +351,11 @@ public final class GuardRules {
     private static String decode(String run) {
         byte[] bytes;
         try {
-            bytes = Base64.decode(run);
+            String padded = run;
+            while (padded.length() % 4 != 0) {
+                padded += "=";
+            }
+            bytes = com.codename1.impl.backend.StrictBase64.decode(padded);
         } catch (RuntimeException e) {
             return null;
         }

@@ -24,6 +24,7 @@ package com.codename1.ai;
 
 /// A plain-text fragment of a [ChatMessage].
 /// Text content within a multimodal {@link ChatMessage}.
+@com.codename1.impl.SharedWithBackend
 public final class TextPart extends MessagePart {
     private final String text;
 

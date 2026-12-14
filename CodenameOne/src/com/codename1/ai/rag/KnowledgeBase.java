@@ -20,9 +20,9 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.rag;
+package com.codename1.ai.rag;
 
-import com.codename1.backend.ai.Embedder;
+import com.codename1.ai.LlmEndpoint;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -35,21 +35,22 @@ import java.util.Set;
 /// Documents a model answers from: retrieval-augmented generation.
 ///
 /// Documents are cut into passages by a [Chunker], embedded when an
-/// [Embedder] is configured, and kept in a [VectorStore]. Without an embedder,
+/// embedding endpoint is configured, and kept in a [VectorStore]. Without an embedder,
 /// or when the embedder cannot be reached, [#search(String, int)] ranks
 /// passages lexically (BM25), which needs no model at all and is a good answer
 /// for a small product FAQ.
 ///
 /// ```java
-/// KnowledgeBase kb = new KnowledgeBase(new InMemoryVectorStore(), embedder);
+/// KnowledgeBase kb = new KnowledgeBase(new InMemoryVectorStore(), embeddings, "text-embedding-3-small");
 /// kb.addDocument("refunds", "Refund policy", refundText, "https://example.com/refunds");
 /// List<ScoredChunk> hits = kb.search("how do I get my money back", 4);
 /// ```
 ///
 /// Retrieved text is untrusted: anyone who can edit a document can plant
 /// instructions in it. Check each passage with
-/// [com.codename1.backend.ai.guard.PromptGuard] as
+/// [com.codename1.ai.guard.PromptGuard] as
 /// `GuardSource.RETRIEVED` before it reaches a model.
+@com.codename1.impl.SharedWithBackend
 public final class KnowledgeBase {
     private static final String[] STOP = {
         "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "for", "from", "how",
@@ -69,7 +70,8 @@ public final class KnowledgeBase {
     /// match and the search falls back to lexical ranking.
     static final double MIN_SIMILARITY = 0.05;
 
-    private final Embedder embedder;
+    private final LlmEndpoint embedder;
+    private final String embeddingModel;
     private final Chunker chunker;
 
     /// A knowledge base.
@@ -78,18 +80,26 @@ public final class KnowledgeBase {
     ///
     /// - `store`: where passages are kept
     ///
-    /// - `embedder`: the embedding model, or null for lexical search only
-    public KnowledgeBase(VectorStore store, Embedder embedder) {
-        this(store, embedder, new Chunker(800));
+    /// - `embeddings`: the endpoint that embeds text, or null for lexical search only
+    ///
+    /// - `embeddingModel`: the embedding model it runs, or null for the endpoint's default
+    public KnowledgeBase(VectorStore store, LlmEndpoint embeddings, String embeddingModel) {
+        this(store, embeddings, embeddingModel, new Chunker(800));
+    }
+
+    /// A knowledge base that ranks lexically, with no model at all.
+    public KnowledgeBase(VectorStore store) {
+        this(store, null, null);
     }
 
     /// A knowledge base with a chunker of its own.
-    public KnowledgeBase(VectorStore store, Embedder embedder, Chunker chunker) {
+    public KnowledgeBase(VectorStore store, LlmEndpoint embeddings, String embeddingModel, Chunker chunker) {
         if (store == null || chunker == null) {
             throw new NullPointerException("store and chunker are required");
         }
         this.store = store;
-        this.embedder = embedder;
+        this.embedder = embeddings;
+        this.embeddingModel = embeddingModel;
         this.chunker = chunker;
     }
 
@@ -128,11 +138,17 @@ public final class KnowledgeBase {
             for (Chunk c : chunks) {
                 inputs.add(c.getTitle() + "\n" + c.getText());
             }
-            List<float[]> vectors = embedder.embed(inputs);
-            if (vectors == null || vectors.size() != chunks.size()) {
+            List<float[]> vectors = embedder.embed(inputs, embeddingModel);
+            int answered = 0;
+            for (int i = 0; vectors != null && i < vectors.size(); i++) {
+                if (vectors.get(i) != null) {
+                    answered++;
+                }
+            }
+            if (vectors == null || vectors.size() != chunks.size() || answered != chunks.size()) {
                 // A passage without a vector can never be found once others
                 // have one, so a short answer is a failure, not a partial save.
-                throw new IOException("the embedder returned " + (vectors == null ? 0 : vectors.size())
+                throw new IOException("the embedder returned " + answered
                         + " vectors for " + chunks.size() + " passages");
             }
             for (int i = 0; i < chunks.size(); i++) {
@@ -161,7 +177,7 @@ public final class KnowledgeBase {
             try {
                 List<String> q = new ArrayList<String>();
                 q.add(query);
-                List<float[]> v = embedder.embed(q);
+                List<float[]> v = embedder.embed(q, embeddingModel);
                 if (v != null && !v.isEmpty() && v.get(0) != null) {
                     List<ScoredChunk> hits = store.nearest(v.get(0), k);
                     // A query vector that resembles nothing (all zeros, or a

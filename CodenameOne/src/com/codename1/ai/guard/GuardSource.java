@@ -20,13 +20,21 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-/// Prompt-injection defences for server code that calls a language model.
+package com.codename1.ai.guard;
+
+/// Where a piece of text came from, which decides how much it is trusted.
 ///
-/// [PromptGuard] is the entry point: it inspects untrusted text with a
-/// pipeline of [GuardRule]s ([GuardRules] holds the built-in ones), frames what
-/// passes inside delimiters the text cannot close, and checks the model's reply
-/// for a leaked canary, a repeated system prompt, links to hosts that are not
-/// allowed and strings shaped like credentials.
-///
-/// Server code: this package is not available in the app.
-package com.codename1.backend.ai.guard;
+/// None of these is trusted: only the operator's own system prompt is, and that
+/// never passes through the guard.
+@com.codename1.impl.SharedWithBackend
+public enum GuardSource {
+    /// Typed by the person being helped.
+    USER,
+    /// Retrieved from a knowledge base, a web page or a document; an attacker
+    /// who can edit those can plant instructions in them (indirect injection).
+    RETRIEVED,
+    /// Returned by a tool the model called.
+    TOOL_OUTPUT,
+    /// Written by the model, checked before it reaches the person.
+    MODEL_OUTPUT
+}

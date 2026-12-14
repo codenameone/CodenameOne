@@ -20,20 +20,27 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.guard;
+package com.codename1.ai.rag;
 
-/// Where a piece of text came from, which decides how much it is trusted.
-///
-/// None of these is trusted: only the operator's own system prompt is, and that
-/// never passes through the guard.
-public enum GuardSource {
-    /// Typed by the person being helped.
-    USER,
-    /// Retrieved from a knowledge base, a web page or a document; an attacker
-    /// who can edit those can plant instructions in them (indirect injection).
-    RETRIEVED,
-    /// Returned by a tool the model called.
-    TOOL_OUTPUT,
-    /// Written by the model, checked before it reaches the person.
-    MODEL_OUTPUT
+/// A [Chunk] with how well it matched a query.
+@com.codename1.impl.SharedWithBackend
+public final class ScoredChunk {
+    private final Chunk chunk;
+    private final double score;
+
+    /// A result.
+    public ScoredChunk(Chunk chunk, double score) {
+        this.chunk = chunk;
+        this.score = score;
+    }
+
+    /// The passage.
+    public Chunk getChunk() {
+        return chunk;
+    }
+
+    /// The match score; higher is better, comparable only within one search.
+    public double getScore() {
+        return score;
+    }
 }

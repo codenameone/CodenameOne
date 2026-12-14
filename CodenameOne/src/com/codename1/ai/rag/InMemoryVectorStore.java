@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.rag;
+package com.codename1.ai.rag;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 
 /// A [VectorStore] in memory, searched by a flat cosine scan.
+@com.codename1.impl.SharedWithBackend
 public final class InMemoryVectorStore implements VectorStore {
     private final Map<String, Chunk> chunks = new LinkedHashMap<String, Chunk>();
 

@@ -30,7 +30,7 @@
 /// an admin app using [SupportInbox], and the backend
 /// can run its own assistant over its own knowledge base. Without a server the
 /// chat is AI only and runs on the device: [SupportBot] answers from a
-/// [SupportKnowledge] base with the operating system's model when there is
+/// [com.codename1.ai.rag.KnowledgeBase] with the operating system's model when there is
 /// one, or with any `com.codename1.ai.LlmClient`, and can call the app's own
 /// [SupportTool]s.
 package com.codename1.messaging.support;

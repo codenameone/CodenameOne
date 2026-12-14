@@ -23,6 +23,8 @@
 package com.codename1.messaging.support;
 
 import com.codename1.ai.LlmClient;
+import com.codename1.ai.rag.InMemoryVectorStore;
+import com.codename1.ai.rag.KnowledgeBase;
 import com.codename1.util.SuccessCallback;
 
 import java.util.ArrayList;
@@ -40,7 +42,7 @@ import java.util.List;
 /// With `server` the backend owns the conversation, its assistant and its
 /// people. Without it the chat runs on the device: [#assistant(LlmClient)]
 /// (the operating system's model when none is given and the device has one),
-/// [#knowledge(SupportKnowledge)] and [#tool(SupportTool)] apply, and
+/// [#knowledge(KnowledgeBase)] and [#tool(SupportTool)] apply, and
 /// [#supportEmail(String)] is where a user who wants a person is sent.
 public final class SupportConfig {
     private final String appName;
@@ -51,7 +53,8 @@ public final class SupportConfig {
     private LlmClient assistant;
     private boolean useSystemModel = true;
     private String operatorPrompt;
-    private SupportKnowledge knowledge;
+    private KnowledgeBase knowledge;
+    private int articles;
     private final List<SupportTool> tools = new ArrayList<SupportTool>();
     private String supportEmail;
     private int pollMillis = 3000;
@@ -181,9 +184,32 @@ public final class SupportConfig {
         return this;
     }
 
-    /// Help content for an on-device assistant.
-    public SupportConfig knowledge(SupportKnowledge kb) {
+    /// Help content for an on-device assistant: the same [KnowledgeBase] a
+    /// backend uses, lexical (BM25) when it has no embedding endpoint, which
+    /// works offline with the on-device model.
+    public SupportConfig knowledge(KnowledgeBase kb) {
         knowledge = kb;
+        return this;
+    }
+
+    /// Adds a help article to the knowledge base, creating a lexical one in
+    /// memory if none is set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: shown to the model with each passage
+    /// - `text`: the article
+    /// - `url`: where the article lives, or null
+    public SupportConfig article(String title, String text, String url) {
+        if (knowledge == null) {
+            knowledge = new KnowledgeBase(new InMemoryVectorStore());
+        }
+        try {
+            knowledge.addDocument("article-" + (++articles), title, text, url);
+        } catch (java.io.IOException e) {
+            // only an embedding endpoint fails; a lexical base never does
+            throw new IllegalStateException("could not index " + title + ": " + e.getMessage());
+        }
         return this;
     }
 
@@ -257,7 +283,7 @@ public final class SupportConfig {
     }
 
     /// The knowledge base, or null.
-    public SupportKnowledge getKnowledge() {
+    public KnowledgeBase getKnowledge() {
         return knowledge;
     }
 

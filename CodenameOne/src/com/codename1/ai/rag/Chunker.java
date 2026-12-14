@@ -20,13 +20,14 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.rag;
+package com.codename1.ai.rag;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /// Cuts a document into passages of about `maxChars`, on paragraph and then
 /// sentence boundaries, so that a retrieved passage reads as whole sentences.
+@com.codename1.impl.SharedWithBackend
 public final class Chunker {
     private final int maxChars;
 

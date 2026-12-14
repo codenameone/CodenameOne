@@ -20,28 +20,47 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai;
+package com.codename1.ai.guard;
 
-import java.io.IOException;
-import java.util.List;
+/// One thing a [GuardRule] noticed.
+@com.codename1.impl.SharedWithBackend
+public final class GuardFinding {
+    private final String rule;
+    private final String detail;
+    private final double score;
 
-/// Turns text into vectors for retrieval.
-///
-/// [OpenAiCompatibleModel] implements it through the `/embeddings` endpoint,
-/// which local servers offer too.
-public interface Embedder {
-    /// Embeds each text.
+    /// A finding.
     ///
     /// #### Parameters
     ///
-    /// - `texts`: the inputs
+    /// - `rule`: the rule's name
     ///
-    /// #### Returns
+    /// - `detail`: what was seen, for a log; never the whole input
     ///
-    /// one vector per input, in the same order
-    ///
-    /// #### Throws
-    ///
-    /// - `IOException`: when the provider cannot be reached or refuses
-    List<float[]> embed(List<String> texts) throws IOException;
+    /// - `score`: how suspicious, where 1.0 alone is enough to block
+    public GuardFinding(String rule, String detail, double score) {
+        this.rule = rule;
+        this.detail = detail;
+        this.score = score;
+    }
+
+    /// The rule's name.
+    public String getRule() {
+        return rule;
+    }
+
+    /// What was seen.
+    public String getDetail() {
+        return detail;
+    }
+
+    /// How suspicious it is.
+    public double getScore() {
+        return score;
+    }
+
+    @Override
+    public String toString() {
+        return rule + "(" + score + "): " + detail;
+    }
 }

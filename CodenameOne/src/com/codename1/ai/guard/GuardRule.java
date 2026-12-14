@@ -20,25 +20,19 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.ai.rag;
+package com.codename1.ai.guard;
 
-import java.util.List;
-
-/// Where a [KnowledgeBase] keeps its passages.
+/// One check in a [PromptGuard] pipeline.
 ///
-/// [InMemoryVectorStore] is the built-in one; it is a flat scan, which answers
-/// a few tens of thousands of passages in milliseconds. A store backed by a
-/// database or a vector index implements this interface.
-public interface VectorStore {
-    /// Adds or replaces passages.
-    void put(List<Chunk> chunks);
-
-    /// Removes every passage of a document.
-    void removeDocument(String documentId);
-
-    /// Every passage, for a lexical search when there are no vectors.
-    List<Chunk> all();
-
-    /// The `k` passages nearest to `vector` by cosine similarity.
-    List<ScoredChunk> nearest(float[] vector, int k);
+/// A rule reads [GuardInput#getText()], may replace it with a cleaned version,
+/// and reports what it saw. Rules run in order, each on the previous rule's
+/// output, so a cleaning rule goes first.
+@com.codename1.impl.SharedWithBackend
+public interface GuardRule {
+    /// Inspects one input.
+    ///
+    /// #### Parameters
+    ///
+    /// - `input`: the text, its source, and where findings go
+    void apply(GuardInput input);
 }

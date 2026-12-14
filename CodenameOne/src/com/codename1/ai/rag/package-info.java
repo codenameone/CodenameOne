@@ -20,14 +20,12 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-/// Language models for server code.
+/// Retrieval-augmented generation for server code.
 ///
-/// [ChatModel] asks a model for a reply and [Embedder] turns text into vectors.
-/// [OpenAiCompatibleModel] speaks the protocol OpenAI, Gemini's compatible
-/// endpoint and local model servers (llama.cpp, Ollama, vLLM) share, which is
-/// how a model downloaded to the server is used; [AnthropicModel] speaks
-/// Claude's. The `guard` subpackage defends these calls against prompt
-/// injection and the `rag` subpackage retrieves knowledge for them.
+/// [KnowledgeBase] cuts documents into passages with a [Chunker], embeds them
+/// when an embedder is configured and keeps them in a [VectorStore]
+/// ([InMemoryVectorStore] is built in). Without an embedder it ranks passages
+/// lexically, so a small FAQ needs no model to be searchable.
 ///
 /// Server code: this package is not available in the app.
-package com.codename1.backend.ai;
+package com.codename1.ai.rag;

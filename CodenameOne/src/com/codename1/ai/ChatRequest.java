@@ -28,13 +28,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/// The full request to [LlmClient#chat(ChatRequest)] /
-/// [LlmClient#chatStream(ChatRequest, StreamingListener)]. Built via
+/// The full request to `LlmClient#chat(ChatRequest)` /
+/// `LlmClient#chatStream(ChatRequest, StreamingListener)`. Built via
 /// [#builder()]; immutable once constructed so the same request can be
 /// re-used across retries.
 ///
 /// Numeric tuning fields are boxed so a `null` means "don't send" --
 /// the provider's own default is used instead of one we picked.
+@com.codename1.impl.SharedWithBackend
 public final class ChatRequest {
     private final String model;
     private final List<ChatMessage> messages;
