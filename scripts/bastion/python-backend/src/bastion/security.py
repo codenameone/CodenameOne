@@ -374,6 +374,7 @@ def _with_session(fn):
     from bastion import db
 
     def run():
+        taken = db.begin_exclusive()
         s = db.session()
         try:
             r = fn(s)
@@ -387,6 +388,7 @@ def _with_session(fn):
             raise
         finally:
             s.close()
+            db.end_exclusive(taken)
 
     run.__name__ = fn.__name__
     return run

@@ -26,14 +26,23 @@ accepted once is spent -- the update that records it changes a row only
 when the step is newer, and that count is the decision. Recovery codes are
 ten of ``xxxxx-xxxxx`` from a 31-letter alphabet, stored hashed and spent by
 a delete whose count is the decision.
+
+As ``JdbcTotpRepository`` does, a secret is never stored as it is: each is
+sealed with AES-GCM under ``cn1.security.mfa.encryptionKey`` (32 bytes in
+base64), with the user name as associated data, so a copy of the table
+alone signs nobody in. Outside the dev and test profiles the key is
+required; on them a fixed, public development key stands in.
 """
+import base64
 import secrets
+import sys
 
 from sqlalchemy import delete, func, select, text
 
+from java.com.codename1.backend import Crypto
 from java.com.codename1.security import Base32, Otp
 
-from bastion import clock, ids
+from bastion import clock, config, ids
 from bastion.domain import RecoveryCode, TotpRow
 
 ISSUER = "Bastion"
@@ -44,8 +53,62 @@ ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 COUNT = 10
 
 
+ENCRYPTION_KEY = "cn1.security.mfa.encryptionKey"
+
+_key = [None]
+
+
 def _bytes(data):
     return bytes([b & 0xff for b in data])
+
+
+def encryption_key():
+    """The 32-byte sealing key; refuses to start without one outside the
+    development profiles, and refuses one that is not 32 bytes."""
+    if _key[0] is None:
+        encoded = (config.get(ENCRYPTION_KEY) or "").strip()
+        if not encoded:
+            if not config.is_development():
+                raise RuntimeError(ENCRYPTION_KEY + " is not set. The secrets of users' authenticator apps "
+                                   "are encrypted under it before they are stored; set it to 32 random bytes "
+                                   "in base64 (openssl rand -base64 32) and keep it out of the database.")
+            print("cn1: " + ENCRYPTION_KEY + " is not set; on this development profile authenticator "
+                  "secrets are sealed under a fixed, public key", file=sys.stderr)
+            _key[0] = _bytes(Crypto.sha256(b"cn1 development profile mfa key"))
+        else:
+            try:
+                decoded = base64.b64decode(encoded, validate=True)
+            except ValueError:
+                decoded = None
+            if decoded is None or len(decoded) != 32:
+                raise RuntimeError(ENCRYPTION_KEY + " must be 32 bytes in base64, and is "
+                                   + ("not base64" if decoded is None else "%d bytes" % len(decoded)))
+            _key[0] = decoded
+    return _key[0]
+
+
+def _seal(username, secret):
+    nonce = _bytes(Crypto.randomBytes(12))
+    sealed = _bytes(Crypto.aesGcmEncrypt(encryption_key(), nonce, username.encode("utf-8"), secret))
+    return base64.b64encode(sealed).decode("ascii"), base64.b64encode(nonce).decode("ascii")
+
+
+def _open(row):
+    """The row's secret, or None when it does not open under this key."""
+    try:
+        opened = Crypto.aesGcmDecrypt(encryption_key(), base64.b64decode(row.nonce),
+                                      row.username.encode("utf-8"), base64.b64decode(row.secret))
+    except Exception:  # noqa: BLE001 - a tampered row or another key opens nothing
+        return None
+    return None if opened is None else _bytes(opened)
+
+
+def _store(s, username, secret, confirmed):
+    sealed, nonce = _seal(username, secret)
+    s.execute(delete(TotpRow).where(TotpRow.username == username))
+    s.add(TotpRow(username=username, secret=sealed, nonce=nonce, confirmed=confirmed, last_used_step=-1,
+                  created_at=clock.wall()))
+    s.flush()
 
 
 class Totp:
@@ -54,10 +117,7 @@ class Totp:
         """``beginEnrollment``: a fresh secret, not yet confirmed; answers
         ``(secret in Base32, otpauth URI)``."""
         secret = secrets.token_bytes(20)
-        s.execute(delete(TotpRow).where(TotpRow.username == username))
-        s.add(TotpRow(username=username, secret=str(Base32.encode(secret)), confirmed=0, last_used_step=-1,
-                      created_at=clock.wall()))
-        s.flush()
+        _store(s, username, secret, 0)
         return str(Base32.encode(secret)), str(Otp.otpauthUri(ISSUER, username, secret, DIGITS, PERIOD, "SHA1"))
 
     @staticmethod
@@ -72,7 +132,7 @@ class Totp:
     @staticmethod
     def secret(s, username):
         row = Totp._row(s, username)
-        return None if row is None else _bytes(Base32.decode(row.secret))
+        return None if row is None else _open(row)
 
     @staticmethod
     def code_at(secret, millis):
@@ -103,7 +163,8 @@ class Totp:
         row = Totp._row(s, username)
         if row is None or row.confirmed:
             return False
-        step = Totp._matching_step(_bytes(Base32.decode(row.secret)), code)
+        secret = _open(row)
+        step = -1 if secret is None else Totp._matching_step(secret, code)
         if step < 0:
             return False
         done = s.execute(text("UPDATE mfa_totp SET confirmed = 1, last_used_step = :st WHERE username = :u "
@@ -117,7 +178,8 @@ class Totp:
         row = Totp._row(s, username)
         if row is None or not row.confirmed:
             return False
-        step = Totp._matching_step(_bytes(Base32.decode(row.secret)), code)
+        secret = _open(row)
+        step = -1 if secret is None else Totp._matching_step(secret, code)
         if step < 0:
             return False
         done = s.execute(text("UPDATE mfa_totp SET last_used_step = :st WHERE username = :u "
@@ -129,10 +191,7 @@ class Totp:
     @staticmethod
     def confirm_directly(s, username, secret_base32):
         """Stores a confirmed secret: the demo staff accounts'."""
-        s.execute(delete(TotpRow).where(TotpRow.username == username))
-        s.add(TotpRow(username=username, secret=secret_base32, confirmed=1, last_used_step=-1,
-                      created_at=clock.wall()))
-        s.flush()
+        _store(s, username, _bytes(Base32.decode(secret_base32)), 1)
 
 
 def _normalize(code):

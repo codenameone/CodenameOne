@@ -55,6 +55,28 @@ def decode(value):
         return None
 
 
+def simulated_for_profile(development):
+    """``SimulatedIntegrityVerifier.forProfile``: the verifier that trusts the
+    device's own claims, on a development profile only."""
+    if not development:
+        raise RuntimeError("SimulatedIntegrityVerifier trusts the device's own claims and runs only on a "
+                           "development profile. Declare an IntegrityVerifier that verifies Play Integrity / "
+                           "App Attest server side.")
+    return _simulated
+
+
+def _simulated(platform, token, rooted, attested):
+    has_token = token is not None and len(token) > 0
+    return bool(attested) and has_token and not rooted, bool(rooted)
+
+
+def check_configuration():
+    """``MoneyConfig.integrityVerifier`` at start-up: the simulated verifier
+    stands behind App Attest too (for Android), so production refuses to
+    start without a real one, as the Java server does."""
+    simulated_for_profile(config.is_development())
+
+
 def _verdict(platform, token, rooted, attested):
     """``IntegrityVerifier.verify``: the simulated verifier on the dev and
     test profiles, App Attest when ``bastion.appattest.app-id`` is set."""
@@ -62,8 +84,7 @@ def _verdict(platform, token, rooted, attested):
     if app_id and platform == "ios":
         from bastion.money import app_attest
         return app_attest.verify(app_id, token, rooted, attested)
-    has_token = token is not None and len(token) > 0
-    return bool(attested) and has_token and not rooted, bool(rooted)
+    return simulated_for_profile(config.is_development())(platform, token, rooted, attested)
 
 
 def trusted(device):

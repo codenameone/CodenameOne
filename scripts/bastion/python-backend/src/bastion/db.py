@@ -25,8 +25,9 @@ says to CPython's SQLAlchemy; Codename One's keeps one connection per
 engine anyway and accepts the same arguments.
 """
 import sys
+import threading
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -79,3 +80,53 @@ def reset_for_tests():
 
 def session():
     return Session(engine())
+
+
+# SQLite here is one shared connection (StaticPool), so two transactions on
+# two threads would interleave on it: a request's reads would see another's
+# uncommitted rows and both would pass a check (the account cap, the audit
+# chain's head) that only one should. SQLite's own lock serializes writers
+# on a file of its own; this does the same for the one connection.
+_sqlite = threading.Lock()
+
+
+def begin_exclusive():
+    """Takes the SQLite writer's turn; answers whether one was taken, to
+    hand to ``end_exclusive``. PostgreSQL and MySQL lock rows themselves."""
+    if engine().url.get_backend_name() != "sqlite":
+        return False
+    _sqlite.acquire()
+    return True
+
+
+def end_exclusive(taken):
+    if taken:
+        _sqlite.release()
+
+
+def isolation_level(query):
+    """``IsolationCheck.level``: MySQL's ``@@transaction_isolation``, or
+    ``@@tx_isolation`` on a server that knows only the old name (MariaDB)."""
+    try:
+        return query("SELECT @@transaction_isolation AS level")
+    except Exception:  # noqa: BLE001 - "unknown system variable", in each driver's words
+        return query("SELECT @@tx_isolation AS level")
+
+
+def check_isolation():
+    """``IsolationCheck.check``: refuses to start on a MySQL server at
+    REPEATABLE READ, its default. The ledger, the audit chain and the order
+    book serialize writers on one row and then read what the writer before
+    them committed; at REPEATABLE READ InnoDB answers from a snapshot older
+    than the lock. PostgreSQL reads committed by default; SQLite serializes."""
+    e = engine()
+    if e.dialect.name != "mysql":
+        return
+
+    def query(sql):
+        with e.connect() as c:
+            return c.execute(text(sql)).scalar()
+    level = isolation_level(query)
+    if str(level) != "READ-COMMITTED":
+        raise RuntimeError("Bastion needs MySQL at READ COMMITTED, and this server runs at %s: SET GLOBAL "
+                           "transaction_isolation = 'READ-COMMITTED' (see IsolationCheck)" % level)

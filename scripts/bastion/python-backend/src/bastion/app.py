@@ -20,7 +20,7 @@ hardened response headers, the scheduled chores, and the reference and
 demo data."""
 from flask import Flask
 
-from bastion import config, db, domain, jose, security, web
+from bastion import config, db, domain, jose, mfa, security, web
 from bastion.account import account_endpoint, demo
 from bastion.books import admin_endpoint, audit_trail_endpoint, books_endpoint
 from bastion.chain import chain
@@ -36,8 +36,12 @@ def create_app():
         return _app[0]
     # A server without a key to sign tokens with, or configured for a chain
     # node this edition does not run, says so now.
+    config.check_production_settings()
     jose.check_configuration()
     chain.check_configuration()
+    mfa.encryption_key()
+    devices.check_configuration()
+    db.check_isolation()
     app = Flask(__name__)
     for bp in (security.bp, account_endpoint.bp, banking_endpoint.bp, insights_endpoint.bp, exchange_endpoint.bp,
                books_endpoint.bp, admin_endpoint.bp, audit_trail_endpoint.bp):

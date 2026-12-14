@@ -390,11 +390,13 @@ class RefreshToken(Base):
 
 
 class TotpRow(Base):
-    """``cn1_mfa_totp``: an authenticator app's secret (Base32), whether its
-    first code was shown, and the last time step a code was accepted in."""
+    """``cn1_mfa_totp``: an authenticator app's secret, sealed with AES-GCM
+    (base64, with its base64 nonce), whether its first code was shown, and
+    the last time step a code was accepted in."""
     __tablename__ = "mfa_totp"
     username: Mapped[str] = mapped_column(String(190), primary_key=True)
-    secret: Mapped[str] = mapped_column(String(64))
+    secret: Mapped[str] = mapped_column(String(128))
+    nonce: Mapped[str] = mapped_column(String(32), default="")
     confirmed: Mapped[int] = mapped_column(SmallInteger, default=0)
     last_used_step: Mapped[int] = mapped_column(BigInteger, default=-1)
     created_at: Mapped[int] = mapped_column(BigInteger, default=0)

@@ -231,18 +231,12 @@ def together(calls):
 
 # -- calling the services directly, as the Java tests' @Autowired beans
 
-_sqlite = threading.Lock()
-
-
 def tx(call):
     """Runs ``call(session)`` in a transaction of its own, as a Java
     service method marked @Transactional: committed when it returns,
-    rolled back when it raises. SQLite in memory is one connection, so the
-    transactions of racing threads take turns, as SQLite's own lock makes
-    them on a file."""
-    shared = db.engine().url.get_backend_name() == "sqlite"
-    if shared:
-        _sqlite.acquire()
+    rolled back when it raises. On SQLite the transactions of racing threads
+    take turns, as the server's requests do (``db.begin_exclusive``)."""
+    taken = db.begin_exclusive()
     s = db.session()
     try:
         out = call(s)
@@ -253,5 +247,4 @@ def tx(call):
         raise
     finally:
         s.close()
-        if shared:
-            _sqlite.release()
+        db.end_exclusive(taken)

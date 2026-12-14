@@ -140,3 +140,32 @@ def set_for_tests(key, value):
         _overrides.pop(key, None)
     else:
         _overrides[key] = value
+
+
+def check_production(development, jwk_keys, mfa_key, rp_id, origins):
+    """``ProductionSettings.check``: outside the dev and test profiles the
+    server does not start on a value it ships with -- the signing keys, the
+    authenticator-secret key and the WebAuthn relying party."""
+    if development:
+        return
+
+    def blank(v):
+        return v is None or not v.strip()
+
+    def refuse(key):
+        raise RuntimeError("Set " + key + " for this deployment: outside the dev and test profiles Bastion "
+                           "does not start on the value it ships with.")
+    if blank(jwk_keys):
+        refuse("cn1.security.authorizationserver.jwk.keys")
+    if blank(mfa_key):
+        refuse("cn1.security.mfa.encryptionKey")
+    if blank(rp_id) or rp_id.strip() == "localhost":
+        refuse("bastion.webauthn.rp-id")
+    if blank(origins) or origins.strip() == "http://localhost:8080":
+        refuse("bastion.webauthn.origins")
+
+
+def check_production_settings():
+    check_production(is_development(), get("cn1.security.authorizationserver.jwk.keys"),
+                     get("cn1.security.mfa.encryptionKey"), get("bastion.webauthn.rp-id", "localhost"),
+                     get("bastion.webauthn.origins", "http://localhost:8080"))
