@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# Generates vm/backend/src/com/codename1/backend/support/SupportWebPages.java
+# Generates vm/backend/src/com/codename1/backend/messaging/support/SupportWebPages.java
 # from the widget's JavaScript and CSS in this directory, as Java string
 # constants (the backend serves no files from disk, and ParparVM builds have no
 # class path resources). Edit the .js/.css/.template files, then run:
-#   python3 vm/backend/support-web/gen.py vm/backend/src/com/codename1/backend/support/SupportWebPages.java
+#   python3 vm/backend/support-web/gen.py vm/backend/src/com/codename1/backend/messaging/support/SupportWebPages.java
 # Add --check after the path to fail when the Java file is stale.
 import sys,os
 d=os.path.dirname(os.path.abspath(__file__))

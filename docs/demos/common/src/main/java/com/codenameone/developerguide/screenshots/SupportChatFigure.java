@@ -23,8 +23,8 @@
 package com.codenameone.developerguide.screenshots;
 
 import com.codename1.io.Preferences;
-import com.codename1.support.SupportChat;
-import com.codename1.support.SupportConfig;
+import com.codename1.messaging.support.SupportChat;
+import com.codename1.messaging.support.SupportConfig;
 import com.codename1.ui.Form;
 
 /// The app's support chat on a conversation the assistant handed to a person.

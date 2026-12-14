@@ -11,7 +11,7 @@ One backend.
 The chat has three parts:
 
 * `SupportChat` in the app. It runs with a backend or without one.
-* The `com.codename1.backend.support` package on the server. It stores
+* The `com.codename1.backend.messaging.support` package on the server. It stores
   conversations, runs the server's assistant, sends email and push
   notifications, and serves the web widget.
 * `SupportInbox`, the team's message center. Put it in an admin build of the

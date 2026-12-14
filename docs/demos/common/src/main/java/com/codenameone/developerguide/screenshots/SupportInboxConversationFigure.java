@@ -22,7 +22,7 @@
  */
 package com.codenameone.developerguide.screenshots;
 
-import com.codename1.support.SupportInbox;
+import com.codename1.messaging.support.SupportInbox;
 import com.codename1.ui.Button;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;

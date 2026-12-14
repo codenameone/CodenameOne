@@ -23,12 +23,12 @@
 package com.codenameone.developerguide.support;
 
 import com.codename1.ai.LlmClient;
-import com.codename1.support.SupportChat;
-import com.codename1.support.SupportConfig;
-import com.codename1.support.SupportInbox;
-import com.codename1.support.SupportKnowledge;
-import com.codename1.support.SupportLauncher;
-import com.codename1.support.SupportTool;
+import com.codename1.messaging.support.SupportChat;
+import com.codename1.messaging.support.SupportConfig;
+import com.codename1.messaging.support.SupportInbox;
+import com.codename1.messaging.support.SupportKnowledge;
+import com.codename1.messaging.support.SupportLauncher;
+import com.codename1.messaging.support.SupportTool;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;

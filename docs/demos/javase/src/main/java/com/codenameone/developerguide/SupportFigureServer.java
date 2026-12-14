@@ -24,12 +24,12 @@ package com.codenameone.developerguide;
 
 import com.codename1.backend.Backend;
 import com.codename1.backend.Config;
-import com.codename1.backend.support.InMemorySupportStore;
-import com.codename1.backend.support.SupportConversation;
-import com.codename1.backend.support.SupportHandler;
-import com.codename1.backend.support.SupportMessage;
-import com.codename1.backend.support.SupportProactive;
-import com.codename1.backend.support.SupportService;
+import com.codename1.backend.messaging.support.InMemorySupportStore;
+import com.codename1.backend.messaging.support.SupportConversation;
+import com.codename1.backend.messaging.support.SupportHandler;
+import com.codename1.backend.messaging.support.SupportMessage;
+import com.codename1.backend.messaging.support.SupportProactive;
+import com.codename1.backend.messaging.support.SupportService;
 import com.codenameone.developerguide.screenshots.SupportFigureData;
 
 import java.io.File;

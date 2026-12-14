@@ -58,7 +58,7 @@ jobs:
       - name: Support widget pages match their sources
         if: ${{ !cancelled() }}
         shell: bash
-        run: python3 vm/backend/support-web/gen.py vm/backend/src/com/codename1/backend/support/SupportWebPages.java --check
+        run: python3 vm/backend/support-web/gen.py vm/backend/src/com/codename1/backend/messaging/support/SupportWebPages.java --check
 
       # three.js parity of com.codename1.gpu.scene: every mapped symbol must
       # exist, the count of done rows is a ratchet, and the skill's

@@ -171,7 +171,7 @@
     static classes would add a field per captured value and change nothing.
     -->
     <Match>
-        <Class name="~com\.codename1\.support\.Support(Chat|Inbox|InboxScreen)(\$.*)?" />
+        <Class name="~com\.codename1\.messaging\.support\.Support(Chat|Inbox|InboxScreen)(\$.*)?" />
         <Bug pattern="SIC_INNER_SHOULD_BE_STATIC_ANON" />
     </Match>
 

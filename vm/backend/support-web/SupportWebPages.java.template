@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.backend.support;
+package com.codename1.backend.messaging.support;
 
 import com.codename1.backend.HttpServer;
 import com.codename1.backend.Json;
@@ -37,7 +37,7 @@ import java.util.Map;
 ///
 /// It is a static shell with inline styles and scripts that talks to the
 /// visitor routes of [SupportHandler] with `fetch` and `EventSource`. Agents
-/// answer from the Codename One inbox (`com.codename1.support.SupportInbox`),
+/// answer from the Codename One inbox (`com.codename1.messaging.support.SupportInbox`),
 /// never from a browser page. Every value from a visitor or agent is
 /// put on the page as text by the scripts (never as markup), and the initial
 /// state the server embeds is JSON with `<`, `>` and `&` escaped, so no data
