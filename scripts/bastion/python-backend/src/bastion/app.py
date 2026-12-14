@@ -50,6 +50,7 @@ def create_app():
     # The Java server's @Scheduled jobs, run before a request once due.
     web.every(int(str(config.get("bastion.nonce.purge-ms") or "60000")), devices.purge_expired)
     web.every(int(str(config.get("bastion.market-maker.period-ms") or "15000")), demo.maker_tick)
+    web.every(int(str(config.get("bastion.chain.period-ms") or "15000")), chain.tick)
     seed()
     _app[0] = app
     return app
@@ -63,5 +64,6 @@ def seed():
         demo.seed(s)
         demo.maker_start(s)
         s.commit()
+        chain.start(s)
     finally:
         s.close()

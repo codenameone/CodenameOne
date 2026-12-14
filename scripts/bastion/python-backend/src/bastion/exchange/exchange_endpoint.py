@@ -184,7 +184,10 @@ def deposit_address(s, asset):
     devices.customer()
     if not chain.handles(asset):
         return {"live": False, "asset": asset, "address": "", "network": "", "chainId": 0, "confirmations": 0}
-    chain.check_configuration()
+    address = chain.deposit_address(s, devices.customer()).address
+    from java.com.codename1.crypto.evm import EvmAddress
+    return {"live": True, "asset": asset, "address": str(EvmAddress.parse(address).toChecksumString()),
+            "network": chain.network(), "chainId": chain.chain_id(), "confirmations": chain.confirmations()}
 
 
 @bp.route("/api/crypto/chain-transfers", methods=["GET"])

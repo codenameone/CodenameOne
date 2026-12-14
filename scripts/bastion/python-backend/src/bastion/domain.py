@@ -50,7 +50,7 @@ class LedgerAccount(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     owner: Mapped[str] = mapped_column(String(190))
     asset: Mapped[str] = mapped_column(String(12))
-    kind: Mapped[str] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(20))  # SYS_CHAIN_TRANSIT is 17; VARCHAR(16) refused it
     name: Mapped[str] = mapped_column(String(80))
     balance: Mapped[int] = mapped_column(BigInteger, default=0)
     frozen: Mapped[int] = mapped_column(SmallInteger, default=0)
@@ -63,7 +63,7 @@ class JournalEntry(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     idempotency_key: Mapped[str] = mapped_column(String(80))
     request_hash: Mapped[str] = mapped_column(String(64))
-    kind: Mapped[str] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(20))  # CRYPTO_OUT_FAILED is 17
     initiator: Mapped[str] = mapped_column(String(190))
     memo: Mapped[str] = mapped_column(String(140))
     created_at: Mapped[int] = mapped_column(BigInteger)

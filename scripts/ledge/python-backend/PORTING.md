@@ -228,3 +228,17 @@ template, and hold it with a test:
   ORM, not the app. The demo seed (a thousand posts in one session) went
   quadratic until a flush looked only at objects touched since
   `expire_all`; `sample` the process and read the main thread.
+- Bastion: `except SomeJavaException as e` used to bind a RuntimeError
+  holding only the message; it now binds the Java throwable, so a port can
+  read `getReason()` (WebAuthn) as the Java catch does.
+- Bastion: an idempotency key raced by two requests is a unique-key
+  failure at flush on PostgreSQL and MySQL. Retry inside the money or
+  exchange call, as the Java does, never the whole view: the view checks a
+  request signature whose nonce the first attempt already spent.
+- Bastion: chain mode (`bastion.chain.rpc-url`) drives the same Codename
+  One `EvmRpc`, `EvmTransaction` and `SeedSigner` the Java server calls.
+  The integration test needs a fresh geth dev node AND a fresh seed per
+  database run (the hot wallet and the outside address otherwise carry
+  balances over). It found that `SYS_CHAIN_TRANSIT` and
+  `CRYPTO_OUT_FAILED` are 17 characters in a 16-character `kind` column;
+  the Python schema widens both, and the Java migration has the same bug.
