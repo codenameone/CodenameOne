@@ -201,6 +201,48 @@ class SettingsTest extends UITestBase {
     }
 
     @EdtTest
+    void tabsShowOneSectionAndSwitchOnATap() {
+        Settings.setGroupIcon("Display", com.codename1.ui.FontImage.MATERIAL_PALETTE);
+        Settings.group("Display").bool("dark", "Dark mode", false);
+        Settings.group("Network").bool("cellular", "Use cellular data", true);
+        Settings.group("Expert").advanced().bool("trace", "Trace requests", false);
+        SettingsPanel panel = new SettingsPanel();
+        panel.setPresentation(SettingsPanel.TABS);
+        assertEquals("Display", panel.getSection(), "the first section is chosen");
+        assertNotNull(find(panel, "Dark mode"));
+        assertNull(find(panel, "Use cellular data"));
+        assertNull(find(panel, "Show advanced settings"), "a section is its own advanced gate");
+        com.codename1.ui.Button tab = (com.codename1.ui.Button) find(panel, "Expert");
+        assertNotNull(tab, "an advanced-only section still has a tab");
+        tab.released();
+        assertEquals("Expert", panel.getSection());
+        assertNotNull(find(panel, "Trace requests"));
+        assertNull(find(panel, "Dark mode"));
+        assertNotNull(((com.codename1.ui.Button) find(panel, "Display")).getIcon(), "the icon set for it");
+        panel.setFilter("cellular");
+        assertNotNull(find(panel, "Use cellular data"), "searching looks through every section");
+        Settings.setGroupIcon("Display", (char) 0);
+        assertEquals(0, Settings.getGroupIcon("Display"));
+    }
+
+    @EdtTest
+    void navigationOpensASectionAndBackReturnsToTheList() {
+        Settings.group("Display").bool("dark", "Dark mode", false);
+        Settings.group("Network").bool("cellular", "Use cellular data", true);
+        SettingsForm form = new SettingsForm(new Form());
+        form.getPanel().setPresentation(SettingsPanel.NAVIGATION);
+        assertNull(find(form, "Dark mode"), "the list of sections shows first");
+        ((com.codename1.ui.Button) find(form, "Network")).released();
+        assertEquals("Network", form.getPanel().getSection());
+        assertEquals("Network", form.getTitle());
+        assertNotNull(find(form, "Use cellular data"));
+        assertNull(find(form, "Dark mode"));
+        form.getBackCommand().actionPerformed(null);
+        assertNull(form.getPanel().getSection());
+        assertNotNull(find(form, "Display"));
+    }
+
+    @EdtTest
     void replacingASettingDetachesTheOldOne() {
         final int[] oldCalls = new int[1];
         BooleanSetting first = new BooleanSetting("replaced", "Replaced", false);

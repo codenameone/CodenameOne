@@ -36,8 +36,19 @@ import com.codename1.wordprocessing.DocumentView;
 /// their size. Chrome that belongs to the content (a spreadsheet's headers and sheet tabs)
 /// scales with it.
 public final class ZoomControl {
+    // the percentages the menu offers, as Pages lists them
+    private static final int[] PERCENTS = {50, 75, 100, 125, 150, 200};
     /// The percentages the menu offers, as Pages lists them.
-    public static final int[] PERCENTS = {50, 75, 100, 125, 150, 200};
+    ///
+    /// #### Returns
+    ///
+    /// a copy of them
+    public static int[] percents() {
+        int[] out = new int[PERCENTS.length];
+        System.arraycopy(PERCENTS, 0, out, 0, out.length);
+        return out;
+    }
+
     /// The label of the fit entry.
     public static final String FIT = "Fit";
     // one step of zoom in or out, the same in every editor
@@ -268,9 +279,18 @@ public final class ZoomControl {
             }
             Shell.popup(b, labels(), checked(), actions);
         });
+        // the one path every zoom takes to the button: a pinch, Cmd with the wheel, a page
+        // width fit, an editor's own Zoom In or a fit after a resize, all tell the view's
+        // zoom listeners, so the percentage shown is never stale
+        com.codename1.ui.events.ActionListener follow = e -> refresh();
         if (view instanceof DataGrid) {
-            // a pinch or Cmd with the wheel zooms the sheet without going through this control
-            ((DataGrid) view).addZoomListener(e -> refresh());
+            ((DataGrid) view).addZoomListener(follow);
+        } else if (view instanceof DocumentView) {
+            ((DocumentView) view).addZoomListener(follow);
+        } else if (view instanceof SlideView) {
+            ((SlideView) view).addZoomListener(follow);
+        } else if (view instanceof ArtView) {
+            ((ArtView) view).addZoomListener(follow);
         }
         return b;
     }

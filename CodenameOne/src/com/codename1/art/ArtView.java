@@ -22,6 +22,9 @@
  */
 package com.codename1.art;
 
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.util.EventDispatcher;
 import com.codename1.ui.Component;
 import com.codename1.ui.Display;
 import com.codename1.ui.Graphics;
@@ -73,6 +76,32 @@ public class ArtView extends Component implements ArtListener {
     private Runnable undoAction;
     private Runnable redoAction;
     private double zoom = 1;
+
+    private final EventDispatcher zoomListeners =
+            new EventDispatcher();
+
+    /// Adds a listener told after the zoom changed, by a command, a pinch or a fit; the
+    /// event's source is this view. A zoom control showing the percentage follows it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addZoomListener(ActionListener l) {
+        zoomListeners.addListener(l);
+    }
+
+    /// Removes a listener `addZoomListener` added.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeZoomListener(ActionListener l) {
+        zoomListeners.removeListener(l);
+    }
+
+    private void fireZoomChanged() {
+        zoomListeners.fireActionEvent(new ActionEvent(this));
+    }
     private double panX;
     private double panY;
     private boolean fitPending = true;
@@ -263,6 +292,7 @@ public class ArtView extends Component implements ArtListener {
         zoom = nz;
         fitPending = false;
         invalidateCache();
+        fireZoomChanged();
     }
 
     /// Pans the view.
@@ -293,6 +323,7 @@ public class ArtView extends Component implements ArtListener {
         panY = (h - d.getHeight() * zoom) / 2;
         fitPending = false;
         invalidateCache();
+        fireZoomChanged();
     }
 
     /// The transform from document coordinates to the view's pixels.

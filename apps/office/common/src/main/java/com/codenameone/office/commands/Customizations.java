@@ -77,6 +77,8 @@ public final class Customizations {
     ///
     /// - `set`: its commands
     public static void install(final Form form, final CommandSet set) {
+        // Settings reaches the window's commands through this, to redraw its bars live
+        form.putClientProperty(CommandSet.FORM_KEY, set);
         final Map<Integer, ActionListener> on = new HashMap<Integer, ActionListener>();
         Runnable sync = new Runnable() {
             @Override

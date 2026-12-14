@@ -444,6 +444,26 @@ TemplateCard.pressed {
     border: 1px solid #4f5bd5;
 }
 
+/* a card in a page of cards (cloud onboarding, administration): the page's side gutter
+   rather than edge to edge */
+PageCard {
+    background-color: #ffffff;
+    border: 1px solid #e2e5ea;
+    border-radius: 2.5mm;
+    padding: 2.5mm 3mm;
+    margin: 0 4mm 2mm 4mm;
+}
+
+/* a tile's big figure, inset like the label over it and the note under it */
+TileFigure {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 14.4pt;
+    padding: 1mm 0.5mm 0.5mm 0.5mm;
+    margin: 0;
+}
+
 ChoiceCard {
     background-color: #ffffff;
     border: 1px solid #e2e5ea;
@@ -2286,6 +2306,16 @@ ScrollThumb {
     TemplateCard.pressed {
         background-color: #22262e;
         border: 1px solid #8b93ff;
+    }
+
+    PageCard {
+        background-color: #171a20;
+        border: 1px solid #2a2f38;
+        border-radius: 2.5mm;
+    }
+
+    TileFigure {
+        color: #e8eaef;
     }
 
     ChoiceCard {

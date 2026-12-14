@@ -151,6 +151,12 @@ final class AutoCorrect implements DocumentView.TypingCorrector {
     @Override
     public String[] correct(String before) {
         int n = before.length();
+        if (n > 0 && com.codenameone.office.ui.OfficePreferences.smartQuotes()) {
+            String[] smart = smart(before);
+            if (smart.length == 2) {
+                return smart;
+            }
+        }
         if (n < 2 || !isBreak(before.charAt(n - 1))) {
             return NONE;
         }
@@ -173,6 +179,29 @@ final class AutoCorrect implements DocumentView.TypingCorrector {
             return NONE;
         }
         return new String[] {word + end, out + end};
+    }
+
+    // Settings, Editing, Use smart quotes and dashes: a straight quote typed becomes the
+    // opening or closing curly one by what precedes it, and a second hyphen a dash
+    static String[] smart(String before) {
+        int n = before.length();
+        char c = before.charAt(n - 1);
+        if (c == '"' || c == '\'') {
+            char prev = n > 1 ? before.charAt(n - 2) : ' ';
+            boolean open = prev == ' ' || prev == '\t' || prev == '(' || prev == '[' || prev == '\ufffc'
+                    || prev == (char) 0x201c || prev == (char) 0x2018 || n == 1;
+            char q;
+            if (c == '"') {
+                q = open ? (char) 0x201c : (char) 0x201d;
+            } else {
+                q = open ? (char) 0x2018 : (char) 0x2019;
+            }
+            return new String[] {String.valueOf(c), String.valueOf(q)};
+        }
+        if (c == '-' && n > 1 && before.charAt(n - 2) == '-') {
+            return new String[] {"--", String.valueOf((char) 0x2014)};
+        }
+        return NONE;
     }
 
     private static boolean sentenceStart(String before, int start) {

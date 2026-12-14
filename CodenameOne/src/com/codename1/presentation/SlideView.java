@@ -638,6 +638,32 @@ public class SlideView extends Container {
 
     // how far the slide is enlarged past fitting the canvas, and the slide point at the middle
     private float zoom = 1;
+
+    private final EventDispatcher zoomListeners =
+            new EventDispatcher();
+
+    /// Adds a listener told after the zoom changed, by a command, a pinch or a fit; the
+    /// event's source is this view. A zoom control showing the percentage follows it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addZoomListener(ActionListener l) {
+        zoomListeners.addListener(l);
+    }
+
+    /// Removes a listener `addZoomListener` added.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeZoomListener(ActionListener l) {
+        zoomListeners.removeListener(l);
+    }
+
+    private void fireZoomChanged() {
+        zoomListeners.fireActionEvent(new ActionEvent(this));
+    }
     private float viewX = -1;
     private float viewY = -1;
     // the snapping grid, in slide points; 0 when off
@@ -667,6 +693,7 @@ public class SlideView extends Container {
         viewX = e != null ? e.x + e.width / 2 : p.width / 2;
         viewY = e != null ? e.y + e.height / 2 : p.height / 2;
         canvas.repaint();
+        fireZoomChanged();
     }
 
     /// Moves the view over an enlarged slide.

@@ -232,6 +232,19 @@ final class DocViewModes {
     }
 
     /// A ruler over the page in inches, shading the margins.
+    // the points between two ticks of the ruler in a unit
+    static float tickPoints(String unit) {
+        if ("cm".equals(unit)) {
+            return 72f / 25.4f;
+        }
+        return "pt".equals(unit) ? 6 : 9;
+    }
+
+    // the ticks between two numbers of the ruler in a unit
+    static int ticksPerLabel(String unit) {
+        return "cm".equals(unit) || "pt".equals(unit) ? ("pt".equals(unit) ? 12 : 10) : 8;
+    }
+
     static final class Ruler extends Component {
         private final DocumentView view;
 
@@ -262,15 +275,21 @@ final class DocViewModes {
             int mr = Math.round(p.right * scale);
             g.fillRect(left + ml, getY() + 1, Math.max(0, pw - ml - mr), h - 2);
             g.setColor(0x5a6270);
-            // a tick every eighth of an inch from the left margin, tallest at each inch
-            float step = 9 * scale;
-            int count = (int) (p.width / 9);
-            for (int i = -(int) (p.left / 9); i <= count; i++) {
+            // ticks from the left margin in the unit Settings names: eighths of an inch, a
+            // number at each inch; millimetres, a number at each centimetre; or 6 points, a
+            // number every 72
+            String unit = com.codenameone.office.ui.OfficePreferences.units();
+            float minor = tickPoints(unit);
+            int major = ticksPerLabel(unit);
+            float step = minor * scale;
+            int count = (int) (p.width / minor);
+            for (int i = -(int) (p.left / minor); i <= count; i++) {
                 int x = left + ml + Math.round(i * step);
-                int t = i % 8 == 0 ? h / 2 : i % 4 == 0 ? h / 3 : h / 6;
+                int t = i % major == 0 ? h / 2 : i % (major / 2) == 0 ? h / 3 : h / 6;
                 g.drawLine(x, getY() + h - t, x, getY() + h - 1);
-                if (i % 8 == 0 && i > 0) {
-                    g.drawString(Integer.toString(i / 8), x + 2, getY());
+                if (i % major == 0 && i > 0) {
+                    int n = "pt".equals(unit) ? Math.round(i * minor) : i / major;
+                    g.drawString(Integer.toString(n), x + 2, getY());
                 }
             }
         }

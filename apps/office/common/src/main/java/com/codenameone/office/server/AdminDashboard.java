@@ -348,7 +348,7 @@ public final class AdminDashboard {
 
     private static Container card(String name, char icon, String title) {
         Container c = new Container(BoxLayout.y());
-        c.setUIID("ChoiceCard");
+        c.setUIID("PageCard");
         c.setName("Dashboard-" + name);
         Label t = new Label(title);
         t.setUIID("CardTitle");
@@ -361,7 +361,7 @@ public final class AdminDashboard {
         Label l = new Label(label);
         l.setUIID("FieldLabel");
         Label v = new Label(value);
-        v.setUIID("PageHeading");
+        v.setUIID("TileFigure");
         v.setName("Figure-" + label);
         SpanLabel n = new SpanLabel(note);
         n.setTextUIID("CardMeta");

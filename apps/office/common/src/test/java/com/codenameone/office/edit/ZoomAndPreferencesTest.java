@@ -109,9 +109,9 @@ public class ZoomAndPreferencesTest {
             ZoomControl zoom = new ZoomControl(grid);
             String[] labels = ZoomControl.labels();
             assertEquals("Fit", labels[labels.length - 1]);
-            for (int i = 0; i < ZoomControl.PERCENTS.length; i++) {
+            for (int i = 0; i < ZoomControl.percents().length; i++) {
                 zoom.choose(i);
-                assertEquals(ZoomControl.PERCENTS[i] / 100f, grid.getZoom(), 0.001f, labels[i]);
+                assertEquals(ZoomControl.percents()[i] / 100f, grid.getZoom(), 0.001f, labels[i]);
                 assertEquals(labels[i], zoom.label());
             }
             zoom.zoomIn();
@@ -169,6 +169,108 @@ public class ZoomAndPreferencesTest {
             // left registered: the section stays for the other tests, in any order
             assertNull(Settings.get("office.accounts.none"), "placeholder gone");
             assertEquals(OfficePreferences.ACCOUNTS, Settings.get("office.test.account").getGroup());
+        });
+    }
+
+    @Test
+    public void zoomButtonFollowsAZoomMadeOnTheViewItself() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            com.codename1.wordprocessing.DocumentView doc = new com.codename1.wordprocessing.DocumentView();
+            com.codename1.presentation.SlideView slides = new com.codename1.presentation.SlideView(new com.codename1.presentation.PresentationModel());
+            com.codename1.art.ArtView art = new com.codename1.art.ArtView();
+            for (com.codename1.ui.Component v : new com.codename1.ui.Component[] {doc, slides, art}) {
+                com.codename1.ui.Form f = new com.codename1.ui.Form(new com.codename1.ui.layouts.BorderLayout());
+                Button b = new ZoomControl(v).button();
+                f.add(com.codename1.ui.layouts.BorderLayout.CENTER, v).add(com.codename1.ui.layouts.BorderLayout.SOUTH, b);
+                // as a pinch, a page-width fit or an editor's own command zooms: not through the control
+                if (v == doc) {
+                    doc.setFitWidth(false);
+                    doc.setZoom(1.5f);
+                } else if (v == slides) {
+                    slides.setZoom(1.5f);
+                } else {
+                    art.setZoom(1.5);
+                }
+                assertEquals("150%", b.getText(), v.getClass().getName());
+            }
+            doc.setFitWidth(true);
+            assertEquals(ZoomControl.FIT, ((Button) doc.getComponentForm().getContentPane()
+                    .getComponentAt(1)).getText(), "page width fit");
+        });
+    }
+
+    @Test
+    public void smartQuotesDashesAndRulerUnits() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            boolean was = OfficePreferences.smartQuotes();
+            try {
+                Preferences.set(OfficePreferences.SMART_QUOTES_KEY, true);
+                AutoCorrect ac = new AutoCorrect();
+                assertEquals(String.valueOf((char) 0x201c), ac.correct("say \"")[1]);
+                assertEquals(String.valueOf((char) 0x201d), ac.correct("say \"hi\"")[1]);
+                assertEquals(String.valueOf((char) 0x2019), ac.correct("don'")[1]);
+                assertEquals(String.valueOf((char) 0x2014), ac.correct("a--")[1]);
+                Preferences.set(OfficePreferences.SMART_QUOTES_KEY, false);
+                assertEquals(0, ac.correct("say \"").length, "off leaves straight quotes");
+            } finally {
+                Preferences.set(OfficePreferences.SMART_QUOTES_KEY, was);
+            }
+            String units = OfficePreferences.units();
+            try {
+                OfficePreferences.install();
+                ((ChoiceSetting) Settings.get(OfficePreferences.UNITS_KEY)).set("cm");
+                assertEquals("cm", OfficePreferences.units());
+                assertEquals(72f / 25.4f, DocViewModes.tickPoints(OfficePreferences.units()), 0.001f);
+                assertEquals(10, DocViewModes.ticksPerLabel("cm"));
+                assertEquals(9f, DocViewModes.tickPoints("in"), 0.001f);
+            } finally {
+                Preferences.set(OfficePreferences.UNITS_KEY, units);
+            }
+        });
+    }
+
+    @Test
+    public void settingsWindowHasSectionTabsAndAppliesLive() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            OfficePreferences.install();
+            assertEquals("Theme", Settings.get("office.appearance").getTitle(), "no second Appearance row");
+            com.codename1.settings.SettingsPanel panel = new com.codename1.settings.SettingsPanel();
+            panel.setPresentation(com.codename1.settings.SettingsPanel.TABS);
+            List<String> sections = panel.sections();
+            for (String g : new String[] {OfficePreferences.GENERAL, OfficePreferences.APPEARANCE,
+                OfficePreferences.EDITING, OfficePreferences.ACCOUNTS, OfficePreferences.AI,
+                OfficePreferences.ADVANCED}) {
+                assertTrue(sections.contains(g), g);
+                assertTrue(Settings.getGroupIcon(g) != 0, "icon for " + g);
+            }
+            assertNotNull(Settings.get(OfficePreferences.SPELL_KEY));
+            assertNotNull(Settings.get(OfficePreferences.SMART_QUOTES_KEY));
+            // Toolbar icons only redraws the open window's bars at once
+            com.codename1.ui.Form owner = new com.codename1.ui.Form();
+            com.codenameone.office.commands.CommandSet set = new com.codenameone.office.commands.CommandSet();
+            final int[] fired = new int[1];
+            set.addChangeListener(() -> fired[0]++);
+            owner.putClientProperty(com.codenameone.office.commands.CommandSet.FORM_KEY, set);
+            owner.show();
+            OfficePreferences.show(owner);
+            com.codename1.settings.BooleanSetting icons = (com.codename1.settings.BooleanSetting)
+                    Settings.get(com.codenameone.office.commands.CommandBar.PREF_ICON_ONLY);
+            boolean was = icons.get();
+            icons.set(!was);
+            icons.set(was);
+            assertEquals(2, fired[0], "the bars rebuilt on each change");
+            // check spelling while typing switches the open document's underlining
+            com.codename1.wordprocessing.DocumentView doc = new com.codename1.wordprocessing.DocumentView();
+            owner.add(doc);
+            com.codename1.settings.BooleanSetting spell = (com.codename1.settings.BooleanSetting)
+                    Settings.get(OfficePreferences.SPELL_KEY);
+            spell.set(false);
+            assertNull(doc.getProofreader());
+            spell.set(true);
+            com.codename1.ui.Form cur = com.codename1.ui.Display.getInstance().getCurrent();
+            if (cur instanceof com.codename1.ui.Dialog) {
+                ((com.codename1.ui.Dialog) cur).dispose();
+            }
         });
     }
 }

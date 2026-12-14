@@ -17,6 +17,17 @@
     <Class name="com.codenameone.office.edit.Presenting"/>
     <Bug pattern="EI_EXPOSE_REP"/>
   </Match>
+  <!-- a zoom control works on the live view it was made for, and hands it back to the
+       editor that zooms it: a component, not state to copy -->
+  <Match>
+    <Class name="com.codenameone.office.ui.ZoomControl"/>
+    <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+  </Match>
+  <!-- Settings keeps the window it was opened over, the live form its changes apply to -->
+  <Match>
+    <Class name="com.codenameone.office.ui.OfficePreferences"/>
+    <Bug pattern="EI_EXPOSE_STATIC_REP2"/>
+  </Match>
   <!-- the tour hands out the live component its step points at, for the caller to use -->
   <Match>
     <Class name="com.codenameone.office.ui.TourPlayer"/>

@@ -270,7 +270,7 @@ public final class CloudOnboarding {
             com.codename1.ui.events.ActionListener onAction) {
         Container c = new Container(BoxLayout.y());
         c.setName("Choice-" + name);
-        c.setUIID("ChoiceCard");
+        c.setUIID("PageCard");
         Label t = new Label(title);
         t.setUIID("CardTitle");
         FontImage.setMaterialIcon(t, icon);

@@ -278,8 +278,32 @@ public class OfficeScreensTest {
     @Test
     public void theSettingsWindowInBothThemes() throws Exception {
         CN.callSeriallyAndWait(OfficePreferences::install);
-        shot("settings-light", false, () -> new com.codename1.settings.SettingsForm(null));
-        shot("settings-dark", true, () -> new com.codename1.settings.SettingsForm(null));
+        for (String section : new String[] {OfficePreferences.GENERAL, OfficePreferences.APPEARANCE,
+            OfficePreferences.EDITING}) {
+            shot("settings-" + section + "-light", false, () -> settingsWindow(section));
+            shot("settings-" + section + "-dark", true, () -> settingsWindow(section));
+        }
+        // a phone: the list of sections
+        shot("settings-phone-light", false, () -> {
+            com.codename1.settings.SettingsForm f = new com.codename1.settings.SettingsForm(null);
+            f.getPanel().setPresentation(com.codename1.settings.SettingsPanel.NAVIGATION);
+            return f;
+        });
+    }
+
+    // the desktop Settings window as it shows over a document window, on a form of its own
+    private static Form settingsWindow(String section) {
+        com.codename1.settings.SettingsPanel panel = OfficePreferences.windowPanel();
+        panel.setSection(section);
+        com.codename1.ui.Container window = new com.codename1.ui.Container(
+                new com.codename1.ui.layouts.BorderLayout(), "Dialog");
+        window.add(com.codename1.ui.layouts.BorderLayout.NORTH,
+                new com.codename1.ui.Label(section, "DialogTitle"));
+        window.add(com.codename1.ui.layouts.BorderLayout.CENTER, panel);
+        Form f = new Form(new com.codename1.ui.layouts.FlowLayout(com.codename1.ui.Component.CENTER,
+                com.codename1.ui.Component.CENTER));
+        f.add(window);
+        return f;
     }
 
     /// A saved file's card shows the top of its editor: a PNG in the card's shape

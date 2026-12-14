@@ -111,6 +111,32 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private DocumentOutline outline;
     private float zoom = 1;
     private boolean fitWidth = true;
+
+    private final EventDispatcher zoomListeners =
+            new EventDispatcher();
+
+    /// Adds a listener told after the zoom changed, by a command, a pinch or a fit; the
+    /// event's source is this view. A zoom control showing the percentage follows it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addZoomListener(ActionListener l) {
+        zoomListeners.addListener(l);
+    }
+
+    /// Removes a listener `addZoomListener` added.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeZoomListener(ActionListener l) {
+        zoomListeners.removeListener(l);
+    }
+
+    private void fireZoomChanged() {
+        zoomListeners.fireActionEvent(new ActionEvent(this));
+    }
     private boolean editable = true;
     private TextPosition caret;
     private TextPosition anchor;
@@ -531,6 +557,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         setShouldCalcPreferredSize(true);
         repaint();
         viewportMoved();
+        fireZoomChanged();
     }
 
     /// Whether a page wider than the view is shrunk to fit its width.
@@ -550,6 +577,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     public void setFitWidth(boolean value) {
         fitWidth = value;
         repaint();
+        fireZoomChanged();
     }
 
     /// Shows or hides table gridlines: dotted edges where cells have no border, on screen only.

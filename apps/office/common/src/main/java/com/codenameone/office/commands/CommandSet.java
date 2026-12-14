@@ -32,6 +32,8 @@ import java.util.Map;
 /// were first named, groups within a tab likewise. A contextual tab (Table, Picture) is
 /// shown only while its condition holds.
 public final class CommandSet {
+    /// The client property of an editor's form that holds its commands.
+    public static final String FORM_KEY = "office.commands";
     private final List<OfficeCommand> commands = new ArrayList<OfficeCommand>();
     private final Map<String, OfficeCommand> byId = new HashMap<String, OfficeCommand>();
     private final List<String> tabs = new ArrayList<String>();

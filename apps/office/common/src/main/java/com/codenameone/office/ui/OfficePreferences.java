@@ -30,7 +30,20 @@ import com.codename1.settings.DebugUnlock;
 import com.codename1.settings.IntSetting;
 import com.codename1.settings.Setting;
 import com.codename1.settings.Settings;
+import com.codename1.settings.SettingsForm;
+import com.codename1.settings.SettingsPanel;
+import com.codename1.spellcheck.Proofreader;
+import com.codename1.spellcheck.SpellChecker;
+import com.codename1.ui.CN;
+import com.codename1.ui.Command;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.wordprocessing.DocumentView;
 import com.codenameone.office.model.PartKind;
 
 /// Quantum Office's Settings window (App menu, Settings..., Cmd+,), built on
@@ -62,9 +75,18 @@ public final class OfficePreferences {
     /// Whether an open document saves itself after each change.
     public static final String AUTOSAVE_KEY = "office.autosave";
 
+    /// The unit rulers and the inspector's measurements are shown in: `in`, `cm` or `pt`.
+    public static final String UNITS_KEY = "office.units";
+    /// Whether the word processor underlines misspelled words as they are typed.
+    public static final String SPELL_KEY = "office.spellAsYouType";
+    /// Whether typing turns straight quotes into curly ones and two hyphens into a dash.
+    public static final String SMART_QUOTES_KEY = "office.smartQuotes";
+
     private static final String ACCOUNTS_PLACEHOLDER = "office.accounts.none";
     private static boolean installed;
     private static boolean accountsRegistered;
+    // the window the Settings window was opened over: live changes apply to it
+    private static Form owner;
 
     private OfficePreferences() {
     }
@@ -79,6 +101,12 @@ public final class OfficePreferences {
         Settings.setVersionText("Quantum Office");
         // nothing of the debug tier ships to people using the app
         Settings.setDebugUnlock(DebugUnlock.never());
+        Settings.setGroupIcon(GENERAL, FontImage.MATERIAL_SETTINGS);
+        Settings.setGroupIcon(APPEARANCE, FontImage.MATERIAL_PALETTE);
+        Settings.setGroupIcon(EDITING, FontImage.MATERIAL_EDIT);
+        Settings.setGroupIcon(ACCOUNTS, FontImage.MATERIAL_ACCOUNT_CIRCLE);
+        Settings.setGroupIcon(AI, FontImage.MATERIAL_AUTO_AWESOME);
+        Settings.setGroupIcon(ADVANCED, FontImage.MATERIAL_TUNE);
 
         ChoiceSetting kind = new ChoiceSetting(DEFAULT_KIND_KEY, "New document type",
                 PartKind.DOCUMENT.getId(), kindIds(), kindLabels());
@@ -92,14 +120,30 @@ public final class OfficePreferences {
                 .action("office.defaultApp.choose", "Default app...",
                         () -> com.codenameone.office.DefaultApps.showSettings());
 
+        BooleanSetting invert = new BooleanSetting("office.invertEditing", "Dark page while dark", false);
+        invert.setDescription("Shows pages, sheets, slides and drawings inverted when the app is dark; "
+                + "the file's colours do not change");
+        // each choice reaches the open window at once, as the Mac's Settings windows do
+        invert.addChangeListener(x -> redecorate());
+        BooleanSetting iconOnly = new BooleanSetting(com.codenameone.office.commands.CommandBar.PREF_ICON_ONLY,
+                "Toolbar icons only", false);
+        iconOnly.setDescription("Hides the names under the toolbar's icons");
+        iconOnly.addChangeListener(x -> refreshBars());
         Settings.group(APPEARANCE).setting(new AppearanceSetting())
                 .describe("Automatic follows the system's light or dark setting")
-                .bool("office.invertEditing", "Dark page while dark", false)
-                .describe("Shows pages, sheets, slides and drawings inverted when the app is dark; "
-                        + "the file's colours do not change")
-                .bool(com.codenameone.office.commands.CommandBar.PREF_ICON_ONLY, "Toolbar icons only", false);
+                .setting(invert).setting(iconOnly);
 
-        Settings.group(EDITING)
+        ChoiceSetting units = new ChoiceSetting(UNITS_KEY, "Ruler units", "in",
+                new String[] {"in", "cm", "pt"}, new String[] {"Inches", "Centimeters", "Points"});
+        units.setDescription("The rulers' scale");
+        units.addChangeListener(x -> repaintOwner());
+        BooleanSetting spell = new BooleanSetting(SPELL_KEY, "Check spelling while typing", true);
+        spell.setDescription("Underlines misspelled words in documents");
+        spell.addChangeListener(x -> respell(owner));
+        BooleanSetting smart = new BooleanSetting(SMART_QUOTES_KEY, "Use smart quotes and dashes", true);
+        smart.setDescription("Turns straight quotes into curly ones and two hyphens into a dash");
+
+        Settings.group(EDITING).setting(units).setting(spell).setting(smart)
                 .bool("office.autocorrect.capitalize", "Capitalize the first letter of sentences", true)
                 .bool(com.codenameone.office.edit.PresenterSettings.PREFIX + "nextProminent",
                         "Presenter: larger next slide", false)
@@ -152,7 +196,120 @@ public final class OfficePreferences {
     /// - `owner`: the form it returns to
     public static void show(Form owner) {
         install();
-        new com.codename1.settings.SettingsForm(owner).show();
+        OfficePreferences.owner = owner;
+        if (CN.isDesktop() && !HomeScreen.isNarrow()) {
+            showWindow();
+            return;
+        }
+        // a phone or tablet: the list of sections, each opening its own page
+        SettingsForm f = new SettingsForm(owner);
+        f.getPanel().setPresentation(SettingsPanel.NAVIGATION);
+        f.show();
+    }
+
+    // the desktop Settings window: a fixed width, a toolbar of section tabs, titled after
+    // the section shown, over the window it changes
+    private static void showWindow() {
+        final Dialog d = new Dialog(GENERAL, new BorderLayout());
+        d.setName("settingsWindow");
+        final SettingsPanel panel = windowPanel();
+        panel.addSectionListener(e -> {
+            d.setTitle(panel.getSection());
+            d.revalidate();
+        });
+        d.setTitle(panel.getSection());
+        d.add(BorderLayout.CENTER, panel);
+        d.setDisposeWhenPointerOutOfBounds(true);
+        d.setBackCommand(new Command("Close") {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                d.dispose();
+            }
+        });
+        d.showPacked(BorderLayout.CENTER, false);
+    }
+
+    // the Settings window's content: section tabs over a fixed size page
+    static SettingsPanel windowPanel() {
+        SettingsPanel panel = new SettingsPanel();
+        panel.setPresentation(SettingsPanel.TABS);
+        panel.setPreferredW(Shell.mm(130));
+        panel.setPreferredH(Shell.mm(110));
+        return panel;
+    }
+
+    /// The unit rulers show: `in`, `cm` or `pt`.
+    ///
+    /// #### Returns
+    ///
+    /// the unit
+    public static String units() {
+        String u = Preferences.get(UNITS_KEY, "in");
+        return "cm".equals(u) || "pt".equals(u) ? u : "in";
+    }
+
+    /// Whether typing turns straight quotes into curly ones and two hyphens into a dash.
+    ///
+    /// #### Returns
+    ///
+    /// true when it does
+    public static boolean smartQuotes() {
+        return Preferences.get(SMART_QUOTES_KEY, true);
+    }
+
+    /// Underlines misspellings in a document view as it is typed, or stops, as Check
+    /// spelling while typing says. A proofreader chosen for another language is kept.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the document view
+    public static void applySpelling(DocumentView view) {
+        if (!Preferences.get(SPELL_KEY, true)) {
+            view.setProofreader(null);
+            return;
+        }
+        if (view.getProofreader() == null) {
+            SpellChecker sc = SpellChecker.forLanguage(spellingLanguage());
+            if (sc != null) {
+                view.setProofreader(new Proofreader(sc, null));
+            }
+        }
+    }
+
+    private static String spellingLanguage() {
+        String l = com.codename1.l10n.L10NManager.getInstance().getLanguage();
+        return l == null || l.length() == 0 ? "en_US" : l;
+    }
+
+    private static void respell(Component c) {
+        if (c instanceof DocumentView) {
+            applySpelling((DocumentView) c);
+        } else if (c instanceof Container) {
+            for (Component k : (Container) c) {
+                respell(k);
+            }
+        }
+    }
+
+    private static void redecorate() {
+        if (owner != null) {
+            Appearance.decorate(owner.getContentPane());
+        }
+    }
+
+    private static void refreshBars() {
+        Object set = owner == null ? null : owner.getClientProperty(
+                com.codenameone.office.commands.CommandSet.FORM_KEY);
+        if (set instanceof com.codenameone.office.commands.CommandSet) {
+            ((com.codenameone.office.commands.CommandSet) set).fireChanged();
+            owner.revalidate();
+        }
+    }
+
+    private static void repaintOwner() {
+        if (owner != null) {
+            owner.repaint();
+        }
     }
 
     /// The kind of file File, New makes.
@@ -190,7 +347,7 @@ public final class OfficePreferences {
         private static final String[] VALUES = {"auto", "light", "dark"};
 
         AppearanceSetting() {
-            super("office.appearance", "Appearance", "auto", VALUES,
+            super("office.appearance", "Theme", "auto", VALUES,
                     new String[] {"Automatic", "Light", "Dark"});
         }
 

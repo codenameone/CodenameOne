@@ -196,6 +196,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         storage = new LocalStorageProvider();
         Appearance.apply();
         com.codenameone.office.ui.OfficePreferences.install();
+        // Settings, Accounts, "Where documents live..." opens the same server connection
+        com.codenameone.office.ui.CloudOnboarding.setOpener(this::connectToServer);
         // prompts open over the editor like the menus do, in the app's own look, rather
         // than as separate desktop windows styled apart from everything else
         Dialog.setDefaultNativeWindowMode(false);
@@ -1863,6 +1865,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         Appearance.decorate(editor.getComponent());
         DocumentView view = doc.documentView();
         if (view != null) {
+            // Settings, Editing, Check spelling while typing
+            com.codenameone.office.ui.OfficePreferences.applySpelling(view);
             // a phone has no keyboard shortcut to offer, and no room for a printed page: its
             // text reflows to the screen, as a phone's word processor shows it
             view.setHint(CN.isDesktop() ? "Start writing, or press " + (isMac() ? "Cmd" : "Ctrl")
