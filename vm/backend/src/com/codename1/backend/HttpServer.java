@@ -9371,6 +9371,25 @@ public final class HttpServer {
             new java.util.concurrent.atomic.AtomicInteger();
     private static final int MAX_H2_BODY_WRITERS = 256;
 
+    /// Runs one streamed body on a thread of its own and frees its slot under
+    /// `MAX_H2_BODY_WRITERS` when it ends, however it ends.
+    private static final class H2BodyWriter implements Runnable {
+        private final Runnable pipe;
+
+        H2BodyWriter(Runnable pipe) {
+            this.pipe = pipe;
+        }
+
+        @Override
+        public void run() {
+            try {
+                pipe.run();
+            } finally {
+                H2_BODY_WRITERS.decrementAndGet();
+            }
+        }
+    }
+
     /// Starts a streamed body's writer. Never run on the turn: the writer waits
     /// for the turn to drain it, so running it here would wait on itself. Where
     /// nothing takes it (shutting down) the stream is reset instead.
@@ -9391,16 +9410,7 @@ public final class HttpServer {
                 H2_BODY_WRITERS.decrementAndGet();
                 started = false;
             } else {
-                final H2Pipe writer = pipe;
-                Thread own = new Thread(new Runnable() {
-                    public void run() {
-                        try {
-                            writer.run();
-                        } finally {
-                            H2_BODY_WRITERS.decrementAndGet();
-                        }
-                    }
-                }, "cn1-h2-body");
+                Thread own = new Thread(new H2BodyWriter(pipe), "cn1-h2-body");
                 own.setDaemon(true);
                 boolean launched = false;
                 try {
