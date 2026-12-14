@@ -282,6 +282,10 @@ final class GuardText {
             c = 0x3C5;
         } else if (c == 0x38F) {
             c = 0x3C9;
+        } else if (c == 0x3AA) {
+            c = 0x3B9;
+        } else if (c == 0x3AB) {
+            c = 0x3C5;
         }
         int g = GREEK_TONOS_FROM.indexOf(c);
         if (g >= 0) {
