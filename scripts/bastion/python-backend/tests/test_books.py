@@ -275,7 +275,7 @@ def test_customers_get_their_chart_data(client):
 
 def test_an_unpriced_adjustment_waits_for_a_second_administrator():
     api.tx(lambda s: s.execute(text("INSERT INTO asset (code, name, kind, decimals, enabled) VALUES "
-                                    "('TSTU', 'Unpriced test coin', 'CRYPTO', 8, :t)"), {"t": True}))
+                                    "('TSTU', 'Unpriced test coin', 'CRYPTO', 8, :t)"), {"t": 1}))
     coin = api.tx(lambda s: ledger.open_account(s, "books-u1", "TSTU", ledger.WALLET, "Coins").id)
     # No market prices TSTU: the request cannot be valued, so it is not
     # known to be small, and waits.

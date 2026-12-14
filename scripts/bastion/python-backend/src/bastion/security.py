@@ -53,6 +53,7 @@ import secrets
 
 from flask import Blueprint, Response, g, has_request_context, redirect, request
 from sqlalchemy import delete, select, text
+from sqlalchemy.exc import IntegrityError
 
 from bastion import clock, config, ids, jose
 from bastion.audit import audit
@@ -291,8 +292,15 @@ def failed(s, username):
     window = config.get_int("bastion.lockout.window-seconds") * 1000
     lock = config.get_int("bastion.lockout.seconds") * 1000
     if s.get(LoginFailure, username) is None:
-        s.add(LoginFailure(username=username, failures=0, first_at=clock.wall(), locked_until=0))
-        s.flush()
+        # Two wrong passwords at once both find no row; the one that loses
+        # the insert counts on the winner's row, as SignInGuard does. The
+        # savepoint keeps the transaction usable after the refused insert.
+        try:
+            with s.begin_nested():
+                s.add(LoginFailure(username=username, failures=0, first_at=clock.wall(), locked_until=0))
+        except IntegrityError:
+            if s.get(LoginFailure, username) is None:
+                raise
     now = clock.wall()
     s.execute(text("UPDATE login_failure SET failures = 0, first_at = :now WHERE username = :u AND first_at < :cut"),
               {"now": now, "u": username, "cut": now - window})

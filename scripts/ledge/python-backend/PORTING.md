@@ -180,3 +180,28 @@ template, and hold it with a test:
   is a port of `java.util.Random` checked against the JDK bit for bit;
   Python's `random` would seed a different demo week than the Java
   server's.
+- Bastion: the native server died on import with `No module named
+  'bastion'`: CPython imports a directory without `__init__.py` as a
+  namespace package, the native build does not. Give every package,
+  the top one included, an `__init__.py`.
+- Bastion: `sqlalchemy.Index` was missing and a model's `__table_args__`
+  was dropped, so no index (and no unique one) was created. Indexes now
+  go with their table -- inline on MySQL, which has no `CREATE INDEX IF
+  NOT EXISTS` (conformance test `sqlalchemy_index`). `flask.has_request_context`
+  was missing too (`flask_request_context`).
+- Bastion: `Session.begin_nested()` (a savepoint: the demo seed and the
+  market maker keep going past one refused post) was missing (conformance
+  test `sqlalchemy_savepoint`).
+- Bastion: SQLite in the tests is one shared connection, so two requests
+  on two threads interleaved inside one transaction: both passed the
+  account cap, and two audit appends took the same sequence number. The
+  Java tests never saw this, because each request had its own connection
+  and SQLite's file lock. `db.begin_exclusive()` makes requests (and the
+  tests' `api.tx`) take turns on SQLite only; PostgreSQL and MySQL lock rows.
+- Bastion: MySQL must run at READ COMMITTED, as the Java server's
+  `IsolationCheck` demands; the CI service sets it, a local container needs
+  `--transaction-isolation=READ-COMMITTED`.
+- Bastion: CPython passes Python `bytes` straight to a Java `byte[]`
+  (`Crypto.aesGcmEncrypt`); keep authenticator secrets sealed as the Java
+  repository seals them, not in plain text, or a database dump differs
+  from the Java server's in what it gives away.
