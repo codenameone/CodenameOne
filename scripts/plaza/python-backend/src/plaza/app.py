@@ -17,7 +17,8 @@
 #
 """The Flask application: every endpoint module's blueprint, the scheduled
 chores, the web pages and the demo data of the development profiles."""
-from flask import Flask
+from flask import Flask, request
+from werkzeug.exceptions import HTTPException
 
 from plaza import db, jose, security, services
 from plaza.account import account_endpoint, demo_accounts
@@ -50,6 +51,7 @@ def create_app():
     app = Flask(__name__)
     for bp in BLUEPRINTS:
         app.register_blueprint(bp)
+    app.register_error_handler(HTTPException, _door)
     app.after_request(feed_caching.after_request)
     app.after_request(web_pages.after_request)
     web.every(60000, live_tickets.sweep)
@@ -57,6 +59,23 @@ def create_app():
     seed()
     _app[0] = app
     return app
+
+
+def _door(error):
+    """A path nothing serves is still behind the door, as the Java server's
+    ``anyRequest().authenticated()`` has it: a caller who may not ask is
+    told so (401 or 403) before being told there is nothing there."""
+    path = request.path
+    if error.code not in (404, 405) or path.startswith("/web") or path.startswith("/static/"):
+        return error
+    role = ("MODERATOR", "ADMIN") if path.startswith("/api/moderation/") else (
+        "ADMIN" if path.startswith("/api/admin/") else None)
+    s = db.session()
+    try:
+        refused = security.authenticate(s, role, False)
+    finally:
+        s.close()
+    return error if refused is None else refused
 
 
 def seed():

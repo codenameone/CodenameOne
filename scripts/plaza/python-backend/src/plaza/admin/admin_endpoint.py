@@ -52,7 +52,7 @@ def user(s, username):
 
 
 @bp.route("/api/admin/users/<username>/roles", methods=["POST"])
-@endpoint(auth="admin")
+@endpoint(auth="admin", body=True)
 def set_roles(s, username):
     b = body()
     out = accounts.set_roles(s, caller(), username, web.boolean(b, "moderator"), web.boolean(b, "admin"))
@@ -61,7 +61,7 @@ def set_roles(s, username):
 
 
 @bp.route("/api/admin/users/<username>/suspend", methods=["POST"])
-@endpoint(auth="admin")
+@endpoint(auth="admin", body=True)
 def suspend(s, username):
     b = body()
     out = accounts.suspend(s, caller(), username, web.boolean(b, "suspended"), web.string(b, "reason") or "")
@@ -71,7 +71,7 @@ def suspend(s, username):
 
 
 @bp.route("/api/admin/users/<username>/flag", methods=["POST"])
-@endpoint(auth="admin")
+@endpoint(auth="admin", body=True)
 def flag(s, username):
     b = body()
     return accounts.flag(s, caller(), username, web.boolean(b, "flagged"), web.string(b, "reason") or "")

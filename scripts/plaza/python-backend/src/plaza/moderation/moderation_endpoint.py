@@ -31,6 +31,6 @@ def reports(s):
 
 
 @bp.route("/api/moderation/<kind>/<id>", methods=["POST"])
-@endpoint(auth="moderator")
+@endpoint(auth="moderator", body=True)
 def act(s, kind, id):
     return report_queue.act(s, caller(), kind, id, body())

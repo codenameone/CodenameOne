@@ -263,7 +263,7 @@ def _run_chores(s):
             c[1](s)
 
 
-def endpoint(auth="user", limit=None):
+def endpoint(auth="user", limit=None, body=False):
     def wrap(view):
         def run(*args, **kwargs):
             from plaza import security
@@ -284,6 +284,8 @@ def endpoint(auth="user", limit=None):
                     over = limited(limit[0], limit[1], limit[2], limit[3])
                     if over is not None:
                         return over
+                if body and len(request.get_data()) == 0:
+                    return text_response(400, "Missing required request body")
                 _run_chores(s)
                 s.commit()
                 value = view(s, *args, **kwargs)

@@ -99,7 +99,7 @@ def comments(s, id):
 
 
 @bp.route("/api/posts", methods=["POST"])
-@endpoint()
+@endpoint(body=True)
 def publish(s):
     return posts.publish(s, caller(), body())
 
@@ -111,13 +111,13 @@ def remove(s, id):
 
 
 @bp.route("/api/posts/<id>/react", methods=["POST"])
-@endpoint()
+@endpoint(body=True)
 def react(s, id):
     return posts.react(s, caller(), id, body())
 
 
 @bp.route("/api/posts/<id>/comments", methods=["POST"])
-@endpoint()
+@endpoint(body=True)
 def comment(s, id):
     return posts.comment(s, caller(), id, body())
 
@@ -129,13 +129,13 @@ def remove_comment(s, id):
 
 
 @bp.route("/api/reports", methods=["POST"])
-@endpoint()
+@endpoint(body=True)
 def report(s):
     return posts.report(s, caller(), body())
 
 
 @bp.route("/api/media", methods=["POST"])
-@endpoint()
+@endpoint(body=True)
 def upload(s):
     return posts.upload(s, caller(), body())
 

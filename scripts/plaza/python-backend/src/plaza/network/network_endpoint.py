@@ -37,6 +37,6 @@ def get_presets(s):
 
 
 @bp.route("/api/admin/network", methods=["POST"])
-@endpoint(auth="admin")
+@endpoint(auth="admin", body=True)
 def publish(s):
     return network.publish(s, caller(), network.dto_of(body()))

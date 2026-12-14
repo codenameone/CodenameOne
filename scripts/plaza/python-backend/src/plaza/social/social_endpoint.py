@@ -86,7 +86,7 @@ def groups(s):
 
 
 @bp.route("/api/groups", methods=["POST"])
-@endpoint()
+@endpoint(body=True)
 def create_group(s):
     b = body()
     return social.create_group(s, caller(), None if b is None else web.string(b, "name"),

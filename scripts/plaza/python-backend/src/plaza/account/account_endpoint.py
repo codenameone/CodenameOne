@@ -28,7 +28,7 @@ bp = Blueprint("account", __name__)
 
 
 @bp.route("/api/account/register", methods=["POST"])
-@endpoint(auth=None, limit=("register", 20, 3600, "ip"))
+@endpoint(auth=None, limit=("register", 20, 3600, "ip"), body=True)
 def register(s):
     return accounts.register(s, body())
 
@@ -46,7 +46,7 @@ def start_phone_verification(s):
 
 
 @bp.route("/api/account/phone/verify", methods=["POST"])
-@endpoint(limit=("phone", 10, 600, "principal"))
+@endpoint(limit=("phone", 10, 600, "principal"), body=True)
 def verify_phone(s):
     ask = body()
     return phone_verification.verify(s, caller(), None if ask is None else web.string(ask, "code"))
@@ -65,7 +65,7 @@ def get_preferences(s):
 
 
 @bp.route("/api/account/preferences", methods=["PUT"])
-@endpoint()
+@endpoint(body=True)
 def save_preferences(s):
     return preferences.save(s, caller(), body())
 
@@ -77,13 +77,13 @@ def profile(s):
 
 
 @bp.route("/api/account/profile", methods=["PUT"])
-@endpoint()
+@endpoint(body=True)
 def save_profile(s):
     return accounts.save_profile(s, caller(), body())
 
 
 @bp.route("/api/account/password", methods=["POST"])
-@endpoint(limit=("password", 10, 3600, "principal"))
+@endpoint(limit=("password", 10, 3600, "principal"), body=True)
 def change_password(s):
     change = body()
     return accounts.change_password(s, caller(), None if change is None else web.string(change, "current"),
@@ -91,19 +91,19 @@ def change_password(s):
 
 
 @bp.route("/api/account/delete", methods=["POST"])
-@endpoint()
+@endpoint(body=True)
 def delete_account(s):
     closure = body()
     return accounts.close(s, caller(), None if closure is None else web.string(closure, "password"))
 
 
 @bp.route("/api/account/push", methods=["POST"])
-@endpoint()
+@endpoint(body=True)
 def register_push(s):
     return push_devices.register(s, caller(), body())
 
 
 @bp.route("/api/account/push/remove", methods=["POST"])
-@endpoint()
+@endpoint(body=True)
 def unregister_push(s):
     return push_devices.unregister(s, caller(), body())
