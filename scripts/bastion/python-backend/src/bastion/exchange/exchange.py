@@ -25,6 +25,7 @@ so orders in one market match one at a time. Prices are minor units of
 the quote per whole unit of the base; a limit price must lie within the
 collar around the index price. The taker pays the fee, rounded up.
 """
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy import func, select, text
 
 from bastion import clock, config, ids
@@ -129,6 +130,21 @@ def place(s, owner, key, r, limited=False):
         raise ids.refused(400, "send-idempotency-key-16-80", "Send an Idempotency-Key of 16 to 80 characters")
     if r is None:
         raise ids.refused(400, "send-order", "Send the order")
+    try:
+        out = _place_once(s, owner, key, r, limited)
+        s.flush()  # the unique index answers here, not at the commit
+        return out
+    except DBAPIError:
+        # Two copies of one order at once: the second lost on the (owner,
+        # client_key) index and rolled back whole. Asked again it finds the
+        # first (Exchange.place).
+        s.rollback()
+        if _by_key(s, owner, key) is not None:
+            return _place_once(s, owner, key, r, limited)
+        raise
+
+
+def _place_once(s, owner, key, r, limited):
     earlier = _by_key(s, owner, key)
     if earlier is not None:
         if earlier.market != r["market"] or earlier.side != r["side"] or earlier.type != r["type"] \

@@ -731,3 +731,58 @@ def test_paying_a_frozen_customer_does_not_say_frozen(client):
     assert paid.status_code == 409
     assert refused_as(paid, "payee-cannot-receive"), api.text(paid)
     assert a.balance(a.checking) == 50000
+
+
+
+def _meet_before(monkeypatch, module, name):
+    """Holds the first two calls of ``module.name`` until both arrive, so
+    two copies of a request have both looked for an earlier one and found
+    none: the race the retry exists for, every run."""
+    import threading
+    gate = threading.Barrier(2, timeout=10)
+    seen = []
+    real = getattr(module, name)
+
+    def met(*a, **k):
+        seen.append(1)
+        if len(seen) <= 2:
+            try:
+                gate.wait()
+            except threading.BrokenBarrierError:
+                pass  # SQLite takes turns, so the other copy never arrives
+        return real(*a, **k)
+
+    monkeypatch.setattr(module, name, met)
+
+
+def test_two_copies_of_one_deposit_at_once_move_money_once(client, monkeypatch):
+    # Money.move's retry: both copies find no entry; the one that loses the
+    # unique index rolls back and, asked again, answers the first receipt.
+    from bastion.money import money
+    c = Customer(client)
+    before = c.balance(c.checking)
+    k = key()
+    body = json.dumps({"amount": 1234, "memo": "twice"})
+    answers = []
+    _meet_before(monkeypatch, money.ledger, "post")
+    api.together([lambda: answers.append(c.keyed("/api/accounts/" + c.checking + "/deposit", body, k))] * 2)
+    assert [a.status_code for a in answers] == [200] * 2, [api.text(a) for a in answers]
+    assert len({api.parse(a)["entryId"] for a in answers}) == 1
+    assert c.balance(c.checking) == before + 1234
+    assert intact()
+
+
+def test_two_copies_of_one_order_at_once_place_it_once(client, monkeypatch):
+    # Exchange.place's retry, on the (owner, client_key) index.
+    from bastion.exchange import exchange
+    c = Customer(client)
+    c.deposit(c.checking, 2000000)
+    k = key()
+    body = json.dumps({"market": "BTC-USD", "side": "BUY", "type": "LIMIT", "price": 5500000,
+                       "quantity": 1000000, "budget": 0})
+    answers = []
+    _meet_before(monkeypatch, exchange, "_lock")
+    api.together([lambda: answers.append(c.signed("/api/exchange/orders", body, k))] * 2)
+    assert [a.status_code for a in answers] == [200] * 2, [api.text(a) for a in answers]
+    assert len({api.parse(a)["id"] for a in answers}) == 1
+    assert intact()

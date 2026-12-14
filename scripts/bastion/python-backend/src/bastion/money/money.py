@@ -24,6 +24,7 @@ An outgoing movement first holds the customer's profile row (a no-op
 update), so two concurrent payments by one customer queue and each sees
 the other's total.
 """
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy import func, select, text
 
 from bastion import clock, config, ids
@@ -227,6 +228,23 @@ def _move(s, m):
     if m.amount > ids.LONG_MAX:
         raise ids.refused(400, "amount-too-large", "That amount is too large")
     m.key = ledger.client_key(m.owner, m.key)
+    try:
+        out = _move_once(s, m)
+        s.flush()  # the unique index answers here, not at the commit
+        return out
+    except DBAPIError:
+        # Two copies of one request, sent together: both found no entry with
+        # the key, and the second failed on its unique index when the first
+        # committed. Its transaction rolled back whole. Asked again, it finds
+        # the first's entry and answers that receipt (Money.move).
+        s.rollback()
+        if m.key is not None and s.scalars(select(JournalEntry.id).where(
+                JournalEntry.idempotency_key == m.key).limit(1)).first() is not None:
+            return _move_once(s, m)
+        raise
+
+
+def _move_once(s, m):
     legs = [(m.frm.id, -m.amount), (m.to.id, m.amount)]
     memo = "" if m.memo is None else m.memo
     earlier = s.scalars(select(JournalEntry).where(JournalEntry.idempotency_key == m.key).limit(1)).first()
