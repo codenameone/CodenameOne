@@ -929,7 +929,10 @@ public final class JavaInteropGenerator {
         String conv = convert(elem, "x");
         StringBuilder sb = adapterCode;
         sb.append("    static boolean arrOk").append(id).append("(Object e) {\n");
-        sb.append("        if (").append(JB).append(".toJava(e) instanceof ").append(t).append(") {\n");
+        // None is a null array, as it is a null of any other reference type
+        // (an HKDF salt); arr<id> already converts it to null.
+        sb.append("        if (").append(JB).append(".isNone(e) || ").append(JB).append(".toJava(e) instanceof ")
+                .append(t).append(") {\n");
         sb.append("            return true;\n        }\n");
         sb.append("        if (!").append(JB).append(".isSequence(e)) {\n            return false;\n        }\n");
         sb.append("        int n = ").append(JB).append(".seqLen(e);\n");
