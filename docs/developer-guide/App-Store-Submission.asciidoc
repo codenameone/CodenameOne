@@ -171,7 +171,7 @@ someone.
 
 image::img/beta-tester-check-email.png[The page asking the tester to check their email,scaledwidth=40%]
 
-image::img/beta-tester-confirm.png[The confirmation page with its Confirm my email button,scaledwidth=40%]
+image::img/beta-tester-confirm.png[The confirmation page with its confirm button,scaledwidth=40%]
 
 ==== Reviewing requests
 
