@@ -1284,6 +1284,17 @@ public class BackendBeansTest {
     }
 
     @Test
+    public void aServerThatOnlyProxiesNeedsNoBean() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Plain", "package com.example;\npublic class Plain { }\n");
+        File classes = compile(s);
+        writeProperties(classes, "application.properties", "cn1.corsProxy.enabled=true\n");
+        assertNoErrors(process(classes));
+        assertTrue("cn1.corsProxy.enabled alone produced nothing runnable",
+                new File(classes, "BackendApplication.class").isFile());
+    }
+
+    @Test
     public void aClassNoCodecCanBeWrittenForIsABuildError() throws Exception {
         Map<String, String> s = new LinkedHashMap<String, String>();
         s.put("com.example.Page", PKG + "public class Page<T> { public List<T> items; }\n");
@@ -1384,6 +1395,28 @@ public class BackendBeansTest {
         assertNoErrors(process(classes, proc));
         assertTrue("a profile file without a base file was not read",
                 proc.generateBootstrap("com.example").contains("cn1Access.management(cn1Builder)"));
+    }
+
+    @Test
+    public void aPackagedServerLinksTheCorsProxyOnlyWhenAsked() throws Exception {
+        Map<String, String> plain = new LinkedHashMap<String, String>();
+        plain.put("com.example.Api", PKG
+                + "@RestController public class Api {\n"
+                + "    @GetMapping(\"/x\") public String x() { return \"x\"; }\n"
+                + "}\n");
+        RestControllerAnnotationProcessor proc = new RestControllerAnnotationProcessor();
+        proc.setDevTools(true);
+        File classes = compile(plain);
+        assertNoErrors(process(classes, proc));
+        assertFalse("not asked for, yet the entry point names the CORS proxy",
+                proc.generateBootstrap("com.example").contains("cn1Access.corsProxy("));
+
+        classes = compile(plain);
+        writeProperties(classes, "application.properties", "cn1.corsProxy.enabled=true\n");
+        proc = new RestControllerAnnotationProcessor();
+        proc.setDevTools(false);
+        assertNoErrors(process(classes, proc));
+        assertTrue(proc.generateBootstrap("com.example").contains("cn1Access.corsProxy(cn1Builder)"));
     }
 
     @Test

@@ -47,6 +47,17 @@ Useful when porting code from desktop Java and you want a quick "is this safe to
 
 For the full picture of what's supported and what isn't, see `references/java-api-subset.md`.
 
+### `ThreeToCn1.java`
+
+First-pass translation of a single-file three.js module into a `com.codename1.gpu.scene` class: names, option objects, typed locals, float literals, the animation loop and the renderer boilerplate. What needs a decision is marked `// TODO(three-port)` with the parity row behind it:
+
+```bash
+java tools/ThreeToCn1.java scene.js com.example.MyScene > common/src/main/java/com/example/MyScene.java
+# ThreeToCn1: 2 TODO(three-port) markers to resolve
+```
+
+Exits 0 with no TODOs left, 1 with some, 2 on a usage error. See `references/threejs-to-cn1.md`.
+
 ### `IsCssValid.java`
 
 Validates a `theme.css` file by running it through the Codename One CSS compiler. Reports `VALID` if the compiler produced a theme, `INVALID` plus the compiler's error message otherwise.

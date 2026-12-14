@@ -55,6 +55,11 @@ final class Access extends BackendAccess {
     }
 
     @Override
+    public void corsProxy(Backend.Builder builder) {
+        builder.corsProxy();
+    }
+
+    @Override
     public void openApi(Backend.Builder builder, String document) {
         builder.openApi(document);
     }

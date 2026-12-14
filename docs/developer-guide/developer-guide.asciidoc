@@ -304,6 +304,8 @@ include::Agentic-Media-Editing.asciidoc[]
 
 include::MCP-Headless-API.asciidoc[]
 
+include::BuildCloud-Console.asciidoc[]
+
 include::BuildCloud-MCP.asciidoc[]
 
 = Security and identity

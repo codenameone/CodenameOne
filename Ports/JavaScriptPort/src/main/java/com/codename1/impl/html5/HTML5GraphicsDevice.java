@@ -648,9 +648,29 @@ class HTML5GraphicsDevice extends GraphicsDevice {
     // Custom shading (Material.getShader()): the clock, the uniform array and
     // the material's own textures on units 2 and up -- 0 is the base texture,
     // 1 the shadow map.
+    // A built-in material's point and spot lights, in the slots a custom
+    // shader would use (Environment.packLocalLights).
+    private final float[] localLights = new float[Environment.MAX_LOCAL_LIGHTS * Environment.LOCAL_LIGHT_FLOATS];
+
+    private void applyLocalLights(ProgramEntry p) {
+        Environment env = getEnvironment();
+        if (env == null || env.getLocalLightCount() == 0) {
+            return;
+        }
+        env.packLocalLights(localLights, 0);
+        float[] v = localLights;
+        for (int i = 0; i < v.length / 4; i++) {
+            WebGLUniformLocation l = loc(p, CU_NAMES[i]);
+            if (l != null) {
+                gl.uniform4f(l, v[i * 4], v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3]);
+            }
+        }
+    }
+
     private void applyShader(ProgramEntry p, Material material) {
         ShaderMaterial sm = material.getEffectiveShader();
         if (sm == null) {
+            applyLocalLights(p);
             return;
         }
         uniform1(p, "u_time", getTime());
