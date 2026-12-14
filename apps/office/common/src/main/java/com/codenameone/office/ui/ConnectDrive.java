@@ -22,26 +22,42 @@
  */
 package com.codenameone.office.ui;
 
+import com.codename1.components.InfiniteProgress;
 import com.codename1.components.SpanLabel;
+import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
+import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
+import com.codename1.ui.Font;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
+import com.codename1.ui.Graphics;
 import com.codename1.ui.Label;
+import com.codename1.ui.Stroke;
 import com.codename1.ui.TextField;
+import com.codename1.ui.geom.GeneralPath;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.plaf.RoundBorder;
+import com.codename1.ui.plaf.UIManager;
+import com.codename1.ui.util.UITimer;
 import com.codenameone.office.storage.CloudAccounts;
 import com.codenameone.office.storage.SignInException;
+import com.codenameone.office.storage.SyncedFolders;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/// The guided connection to Google Drive or OneDrive. Nothing here ends at an error:
+/// The guided connection to Google Drive or OneDrive, as a centred step sheet on a desktop
+/// and the whole screen on a phone. Nothing here ends at an error:
 ///
+/// - Google Drive with no client id starts with installing Google Drive for desktop, whose
+///   synced folder needs no setup at all (see [SyncedFolders]); the sheet notices the
+///   folder appear by itself. Registering a client of one's own is folded under Advanced.
 /// - With a client id built in, it goes straight to the browser and waits there with a
 ///   screen that says what to do, can open the page again, start over or cancel.
 /// - With none, it walks the person through registering their own client in the
@@ -354,11 +370,31 @@ public final class ConnectDrive {
 
     // ---- the screens ----
 
+    /// Where Drive for desktop is downloaded.
+    public static final String DRIVE_DOWNLOAD = "https://www.google.com/drive/download/";
+
     private final CloudAccounts account;
     private final Provider provider;
     private final Runnable connected;
     private final Form form;
-    private final Container body = new Container(BoxLayout.y());
+    // a centred sheet on a desktop or tablet, the whole screen on a phone
+    private final boolean sheet;
+    private Form previous;
+    private final Container stepper = new Container(new FlowLayout(Component.CENTER));
+    private final Container body = new Container(BoxLayout.y()) {
+        @Override
+        protected Dimension calcPreferredSize() {
+            Dimension d = super.calcPreferredSize();
+            if (sheet) {
+                // the sheet grows with its content up to most of the window, then scrolls
+                int max = Display.getInstance().getDisplayHeight() * 17 / 20 - stepper.getPreferredH()
+                        - footer.getPreferredH();
+                return new Dimension(Math.min(d.getWidth(), sheetWidth()), Math.min(d.getHeight(), max));
+            }
+            return d;
+        }
+    };
+    private final Container footer = new Container(new FlowLayout(Component.RIGHT));
     private String pendingUrl;
     private int attempt;
 
@@ -366,82 +402,211 @@ public final class ConnectDrive {
         this.account = account;
         this.connected = connected;
         this.provider = provider(account.getKey(), account.redirectUri());
-        form = new Form("Connect " + provider.name, new BorderLayout());
-        form.setName("ConnectDrive");
-        if (form.getToolbar() == null) {
-            form.setToolbar(new com.codename1.ui.Toolbar());
-        }
+        sheet = Display.getInstance().getDisplayWidth() >= Display.getInstance().convertToPixels(110);
         body.setScrollableY(true);
         body.setName("ConnectBody");
-        form.add(BorderLayout.CENTER, body);
+        stepper.setName("Connect-stepper");
+        footer.setName("Connect-footer");
+        pad(stepper, 2.5f, 1);
+        pad(body, 0.5f, 4);
+        pad(footer, 1.5f, 3);
+        Container root = new Container(new BorderLayout());
+        root.add(BorderLayout.NORTH, stepper).add(BorderLayout.CENTER, body).add(BorderLayout.SOUTH, footer);
+        if (sheet) {
+            Dialog d = new Dialog(new BorderLayout());
+            d.setDisposeWhenPointerOutOfBounds(false);
+            d.getTitleArea().setVisible(false);
+            d.getTitleArea().setPreferredH(0);
+            d.add(BorderLayout.CENTER, root);
+            form = d;
+        } else {
+            form = new Form("Connect " + provider.name, new BorderLayout());
+            form.add(BorderLayout.CENTER, root);
+        }
+        form.setName("ConnectDrive");
     }
 
-    /// Opens the guided connection: straight to the browser when there is a client id,
-    /// the setup guide when there is none.
+    // padding in millimetres (the DIPS unit is millimetres)
+    private static void pad(Container c, float top, float side) {
+        com.codename1.ui.plaf.Style st = c.getAllStyles();
+        st.setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+        st.setPadding(top, top, side, side);
+    }
+
+    private static int sheetWidth() {
+        return Math.min(Display.getInstance().getDisplayWidth() * 9 / 10, Display.getInstance().convertToPixels(150));
+    }
+
+    /// Opens the guided connection. Google Drive with no client id starts with installing
+    /// Drive for desktop, which needs no setup at all, and keeps registering a client of
+    /// one's own as an advanced option; with a client id it goes straight to the browser.
     ///
     /// #### Parameters
     ///
     /// - `account`: the service
-    /// - `connected`: runs once signed in, when the person opens the drive
+    /// - `connected`: runs once connected, when the person opens the drive
     public static void show(CloudAccounts account, Runnable connected) {
-        final Form previous = CN.getCurrentForm();
         ConnectDrive c = new ConnectDrive(account, connected);
-        if (previous != null) {
-            c.form.getToolbar().setBackCommand("Back", e -> {
-                CloudAccounts.cancelSignIn();
-                previous.showBack();
-            });
-        }
+        c.previous = CN.getCurrentForm();
         if (account.isConfigured()) {
             c.signIn();
+        } else if (CloudLocations.GOOGLE.equals(account.getKey())) {
+            c.install();
         } else {
             c.intro();
         }
-        c.form.show();
+        c.present();
     }
 
-    private void reset(String name) {
+    private void present() {
+        if (form instanceof Dialog) {
+            ((Dialog) form).showPacked(BorderLayout.CENTER, false);
+        } else {
+            form.show();
+        }
+    }
+
+    private void close() {
+        attempt++;
+        CloudAccounts.cancelSignIn();
+        if (form instanceof Dialog) {
+            ((Dialog) form).dispose();
+        } else if (previous != null) {
+            previous.showBack();
+        }
+    }
+
+    private void finish() {
+        if (form instanceof Dialog) {
+            ((Dialog) form).dispose();
+        }
+        if (connected != null) {
+            connected.run();
+        } else if (!(form instanceof Dialog) && previous != null) {
+            previous.showBack();
+        }
+    }
+
+    // ---- the pieces every screen is made of ----
+
+    private static int accent() {
+        return UIManager.getInstance().getComponentStyle("RaisedButton").getBgColor();
+    }
+
+    private static Font font(boolean bold, float mm) {
+        if (!Font.isTrueTypeFileSupported()) {
+            return Font.getDefaultFont();
+        }
+        return Font.createTrueTypeFont(bold ? Font.NATIVE_MAIN_BOLD : Font.NATIVE_MAIN_REGULAR, mm);
+    }
+
+    // a new screen: the step it is in the stepper, a picture, a title and what it is for
+    private void reset(String name, String[] steps, int current, char icon, String title, String lead) {
         body.removeAll();
         body.setName(name);
+        footer.removeAll();
+        stepper(steps, current);
+        Container hero = new Container(BoxLayout.y());
+        if (icon != 0) {
+            hero.add(FlowLayout.encloseCenter(badge(icon)));
+        }
+        Label t = new Label(title);
+        t.setName("Connect-title");
+        t.getAllStyles().setFont(font(true, 4.6f));
+        t.getAllStyles().setAlignment(Component.CENTER);
+        hero.add(t);
+        if (lead != null) {
+            SpanLabel l = new SpanLabel(lead);
+            l.setName("Connect-lead");
+            // the theme's muted text, so it follows light and dark; only the size is set here
+            l.setTextUIID("CardMeta");
+            l.getTextAllStyles().setFont(font(false, 3.1f));
+            l.getTextAllStyles().setAlignment(Component.CENTER);
+            hero.add(l);
+        }
+        body.add(hero);
     }
 
-    private Label heading(String text) {
-        Label l = new Label(text);
-        l.setUIID("PageHeading");
-        body.add(gutter(l));
-        return l;
+    private static Label badge(char icon) {
+        Label b = new Label();
+        b.setName("Connect-illustration");
+        com.codename1.ui.plaf.Style st = b.getAllStyles();
+        st.setFgColor(accent());
+        st.setBorder(RoundBorder.create().color(accent()).opacity(36));
+        st.setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+        st.setBgTransparency(0);
+        st.setPadding(2.5f, 2.5f, 2.5f, 2.5f);
+        st.setMarginUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+        st.setMargin(1, 2, 0, 0);
+        b.setIcon(FontImage.createMaterial(icon, iconStyle(accent()), 8));
+        return b;
     }
 
-    // the cards' side margin, for what sits between them
-    private static <T extends com.codename1.ui.Component> T gutter(T c) {
-        com.codename1.ui.plaf.Style s = c.getAllStyles();
-        s.setMarginUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
-        s.setMarginLeft(4);
-        s.setMarginRight(4);
-        return c;
+    // a transparent icon in one colour: the all-styles proxy is write-only, so the icon is
+    // drawn from a style of its own
+    private static com.codename1.ui.plaf.Style iconStyle(int color) {
+        com.codename1.ui.plaf.Style is = new com.codename1.ui.plaf.Style();
+        is.setFgColor(color);
+        is.setBgTransparency(0);
+        return is;
     }
 
-    // the step badge's text starts where the heading's does: the badge's own side padding,
-    // for when it is a chip, would push it in past the heading under it
-    private static Label eyebrow(Label badge) {
-        gutter(badge);
-        com.codename1.ui.plaf.Style s = badge.getAllStyles();
-        s.setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
-        s.setPaddingLeft(0);
-        s.setPaddingRight(0);
-        return badge;
-    }
-
-    // a row of buttons under the cards: each button carries a half-millimetre margin, so the
-    // row is pulled in by that much for the first button's edge to line up with the cards
-    private static Container buttonRow(Container row) {
-        gutter(row);
-        row.getAllStyles().setMarginLeft(3.5f);
-        return row;
+    // numbered dots joined by lines: done steps are ticked, the current one filled
+    private void stepper(String[] steps, int current) {
+        stepper.removeAll();
+        if (steps == null) {
+            stepper.setHidden(true);
+            return;
+        }
+        stepper.setHidden(false);
+        boolean titles = sheet || steps.length <= 3;
+        for (int i = 0; i < steps.length; i++) {
+            if (i > 0) {
+                Label line = new Label();
+                com.codename1.ui.plaf.Style ls = line.getAllStyles();
+                ls.setBgColor(i <= current ? accent() : UIManager.getInstance().getComponentStyle("CardMeta").getFgColor());
+                ls.setBgTransparency(i <= current ? 255 : 90);
+                line.setPreferredW(Display.getInstance().convertToPixels(titles ? 8 : 3));
+                line.setPreferredH(Math.max(2, Display.getInstance().convertToPixels(0.4f)));
+                ls.setMarginUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+                ls.setMargin(2.6f, 0, 1, 1);
+                stepper.add(line);
+            }
+            Label dot = new Label(i < current ? "" : String.valueOf(i + 1));
+            dot.setName("Connect-dot-" + i);
+            com.codename1.ui.plaf.Style ds = dot.getAllStyles();
+            ds.setFont(font(true, 2.6f));
+            ds.setAlignment(Component.CENTER);
+            ds.setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+            ds.setBgTransparency(0);
+            ds.setPadding(1.2f, 1.2f, 1.8f, 1.8f);
+            int muted = UIManager.getInstance().getComponentStyle("CardMeta").getFgColor();
+            if (i <= current) {
+                ds.setBorder(RoundBorder.create().color(accent()));
+                ds.setFgColor(0xffffff);
+                if (i < current) {
+                    dot.setIcon(FontImage.createMaterial(FontImage.MATERIAL_CHECK, iconStyle(0xffffff), 2.6f));
+                }
+            } else {
+                ds.setBorder(RoundBorder.create().color(muted).opacity(0).strokeColor(muted).stroke(1, false));
+                ds.setFgColor(muted);
+            }
+            Container cell = new Container(BoxLayout.y());
+            cell.add(FlowLayout.encloseCenter(dot));
+            if (titles) {
+                Label name = new Label(steps[i], i == current ? "Label" : "CardMeta");
+                com.codename1.ui.plaf.Style ns = name.getAllStyles();
+                ns.setFont(font(i == current, 2.5f));
+                ns.setAlignment(Component.CENTER);
+                cell.add(name);
+            }
+            stepper.add(cell);
+        }
     }
 
     private SpanLabel text(Container into, String text) {
         SpanLabel s = new SpanLabel(text);
+        s.getTextAllStyles().setFont(font(false, 3f));
         into.add(s);
         return s;
     }
@@ -468,35 +633,188 @@ public final class ConnectDrive {
         return c;
     }
 
+    private Label cardTitle(Container c, String text, char icon) {
+        Label t = new Label(text);
+        t.setUIID("CardTitle");
+        if (icon != 0) {
+            FontImage.setMaterialIcon(t, icon);
+        }
+        c.add(t);
+        return t;
+    }
+
+    // the footer, right-aligned: Cancel first, then the way back, then the way on
+    private void buttons(Button... bs) {
+        footer.removeAll();
+        footer.add(secondary("Cancel", "Connect-close", this::close));
+        for (Button b : bs) {
+            if (b != null) {
+                footer.add(b);
+            }
+        }
+    }
+
+    private static Component find(Container c, String name) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            if (name.equals(c.getComponentAt(i).getName())) {
+                return c.getComponentAt(i);
+            }
+        }
+        return null;
+    }
+
     private void done() {
-        body.revalidate();
         body.scrollRectToVisible(0, 0, 1, 1, body);
+        if (form instanceof Dialog && form.isVisible()) {
+            ((Dialog) form).growOrShrink();
+        }
+        form.revalidate();
+    }
+
+    // ---- Google Drive for desktop: the way that needs no setup ----
+
+    private static final String[] INSTALL_STEPS = {"Install Drive", "Sign in to Drive", "Open your files"};
+
+    private static boolean driveFound() {
+        return !SyncedFolders.of(SyncedFolders.detect(), SyncedFolders.GOOGLE).isEmpty();
+    }
+
+    void install() {
+        // Google makes Drive for desktop for macOS and Windows only; office.os stands in for
+        // the platform where a test fakes another one
+        String os = CN.getProperty("office.os", null);
+        boolean linux = "linux".equals(os == null || os.length() == 0 ? CN.getPlatformName() : os);
+        reset("Connect-install", INSTALL_STEPS, 0, FontImage.MATERIAL_INSTALL_DESKTOP, "Connect Google Drive",
+                linux ? "Google has no Drive app for Linux. Connect through your own Google Cloud client below."
+                        : "Install Google Drive for desktop and your Drive appears in the sidebar. Quantum Office "
+                        + "opens and saves those files directly -- no accounts or keys to set up here.");
+        if (!linux) {
+            Container c = card();
+            cardTitle(c, "How it works", FontImage.MATERIAL_SYNC);
+            text(c, "Drive for desktop is Google's own app. It keeps your Drive in a folder on this computer"
+                    + " and uploads every change. Your Google Docs, Sheets and Slides show up too, and open in"
+                    + " the browser.");
+        }
+        advanced(linux);
+        buttons(linux ? null : primary("Download Drive for desktop", "Connect-download", () -> {
+            CN.execute(DRIVE_DOWNLOAD);
+            looking(false);
+        }), linux ? null : secondary("I've installed it", "Connect-recheck", () -> looking(true)));
+        done();
+    }
+
+    // registering a client of one's own: folded away unless it is the only way
+    private void advanced(boolean open) {
+        final Container fold = new Container(BoxLayout.y());
+        fold.setName("Connect-advanced-body");
+        fold.setHidden(!open);
+        Button toggle = new Button("Advanced: connect without the Google Drive app");
+        toggle.setName("Connect-advanced");
+        toggle.setUIID("CardMeta");
+        FontImage.setMaterialIcon(toggle, open ? FontImage.MATERIAL_EXPAND_LESS : FontImage.MATERIAL_EXPAND_MORE);
+        toggle.addActionListener(e -> {
+            fold.setHidden(!fold.isHidden());
+            FontImage.setMaterialIcon(toggle, fold.isHidden() ? FontImage.MATERIAL_EXPAND_MORE
+                    : FontImage.MATERIAL_EXPAND_LESS);
+            done();
+        });
+        text(fold, provider.why);
+        Container row = new Container(new FlowLayout());
+        row.add(secondary("Set up a client ID", "Connect-start", () -> step(0)));
+        row.add(secondary("I already have a client ID", "Connect-have-id", () -> step(provider.steps.size())));
+        fold.add(row);
+        body.add(toggle).add(fold);
+    }
+
+    // waiting for Drive's folder to appear; found at once when the person says it is installed
+    void looking(boolean checkNow) {
+        if (checkNow && driveFound()) {
+            found();
+            return;
+        }
+        reset("Connect-looking", INSTALL_STEPS, 1, FontImage.MATERIAL_ACCOUNT_CIRCLE, "Sign in to Drive for desktop",
+                "Open Drive for desktop once it is installed and sign in with your Google account. This window "
+                        + "notices your Drive folder by itself.");
+        Container c = card();
+        Container spin = new Container(new FlowLayout(Component.CENTER, Component.CENTER));
+        spin.add(new InfiniteProgress());
+        Label w = new Label("Looking for your Drive folder...");
+        w.setUIID("CardMeta");
+        spin.add(w);
+        c.add(spin);
+        if (checkNow) {
+            SpanLabel note = text(c, "Not found yet. Drive for desktop creates the folder after you sign in to it;"
+                    + " it can take a minute.");
+            note.setName("Connect-not-found");
+        }
+        final String mine = body.getName();
+        UITimer.timer(1500, true, form, () -> {
+            if (mine.equals(body.getName()) && driveFound()) {
+                found();
+            }
+        });
+        buttons(secondary("Back", "Connect-back", this::install),
+                secondary("Download again", "Connect-download", () -> CN.execute(DRIVE_DOWNLOAD)),
+                primary("I've installed it", "Connect-recheck", () -> looking(true)));
+        done();
+    }
+
+    void found() {
+        List<SyncedFolders.Folder> g = SyncedFolders.of(SyncedFolders.detect(), SyncedFolders.GOOGLE);
+        String who = g.isEmpty() ? null : g.get(0).getAccount();
+        reset("Connect-success", INSTALL_STEPS, 3, (char) 0, "Google Drive is ready",
+                (who != null ? who + "'s Drive" : "Your Drive") + " is in the sidebar under Locations. Files "
+                        + "you save there sync through Drive for desktop.");
+        body.addComponent(0, FlowLayout.encloseCenter(new CheckMark()));
+        Label acct = new Label(who != null ? who : "Google Drive");
+        acct.setName("Connect-account");
+        acct.setUIID("CardMeta");
+        acct.getAllStyles().setAlignment(Component.CENTER);
+        body.add(acct);
+        buttons(primary("Open Google Drive", "Connect-open", this::finish));
+        // nothing left to cancel
+        footer.removeComponent(find(footer, "Connect-close"));
+        done();
+    }
+
+    // ---- registering a client of one's own ----
+
+    private String[] setupSteps() {
+        String[] out = new String[provider.steps.size() + 2];
+        for (int i = 0; i < provider.steps.size(); i++) {
+            out[i] = "Step " + (i + 1);
+        }
+        out[provider.steps.size()] = "Client ID";
+        out[provider.steps.size() + 1] = "Sign in";
+        return out;
     }
 
     void intro() {
-        reset("Connect-intro");
-        heading("Connect " + provider.name);
+        reset("Connect-intro", null, 0, FontImage.MATERIAL_CLOUD_QUEUE, "Connect " + provider.name,
+                "Have the " + provider.name + " app? Its folder shows in the sidebar by itself, with no setup.");
         Container c = card();
-        Label t = new Label("Why a setup step?");
-        t.setUIID("CardTitle");
-        FontImage.setMaterialIcon(t, FontImage.MATERIAL_INFO_OUTLINE);
-        c.add(t);
+        cardTitle(c, "Why a setup step?", FontImage.MATERIAL_INFO_OUTLINE);
         text(c, provider.why);
         Container s = card();
-        Label t2 = new Label(provider.steps.size() + 1 + " short steps");
-        t2.setUIID("CardTitle");
-        s.add(t2);
+        cardTitle(s, provider.steps.size() + 1 + " short steps", FontImage.MATERIAL_CHECKLIST);
         StringBuilder list = new StringBuilder();
         for (int i = 0; i < provider.steps.size(); i++) {
             list.append(i + 1).append(". ").append(provider.steps.get(i).title).append('\n');
         }
         list.append(provider.steps.size() + 1).append(". Paste the client ID here and sign in");
         text(s, list.toString());
-        Container row = new Container(new FlowLayout());
-        row.add(primary("Start setup", "Connect-start", () -> step(0)));
-        row.add(secondary("I already have a client ID", "Connect-have-id", () -> step(provider.steps.size())));
-        s.add(row);
+        buttons(secondary("I already have a client ID", "Connect-have-id", () -> step(provider.steps.size())),
+                primary("Start setup", "Connect-start", () -> step(0)));
         done();
+    }
+
+    // the screen before the first setup step: Drive's install guide, or the intro
+    private void beforeSetup() {
+        if (CloudLocations.GOOGLE.equals(provider.key)) {
+            install();
+        } else {
+            intro();
+        }
     }
 
     void step(final int index) {
@@ -505,23 +823,18 @@ public final class ConnectDrive {
             return;
         }
         Step st = provider.steps.get(index);
-        reset("Connect-step-" + index);
-        Label badge = new Label("STEP " + (index + 1) + " OF " + (provider.steps.size() + 1));
-        badge.setUIID("ChoiceBadge");
-        body.add(eyebrow(badge));
-        heading(st.title);
+        reset("Connect-step-" + index, setupSteps(), index, FontImage.MATERIAL_SETTINGS, st.title, null);
         Container c = card();
         text(c, st.body);
         if (st.url != null) {
             final String url = st.url;
             Button open = primary(st.urlLabel, "Connect-open-console", () -> CN.execute(url));
+            FontImage.setMaterialIcon(open, FontImage.MATERIAL_OPEN_IN_NEW);
             c.add(FlowLayout.encloseIn(open));
         }
         if (st.values.length > 0) {
             Container v = card();
-            Label vt = new Label("Enter these values");
-            vt.setUIID("CardTitle");
-            v.add(vt);
+            cardTitle(v, "Enter these values", FontImage.MATERIAL_EDIT_NOTE);
             for (int i = 0; i + 1 < st.values.length; i += 2) {
                 Label name = new Label(st.values[i]);
                 name.setUIID("FieldLabel");
@@ -529,6 +842,7 @@ public final class ConnectDrive {
                 SpanLabel val = new SpanLabel(value);
                 Button copy = new Button("Copy");
                 copy.setName("Connect-copy-" + i / 2);
+                FontImage.setMaterialIcon(copy, FontImage.MATERIAL_CONTENT_COPY);
                 copy.addActionListener(e -> {
                     Display.getInstance().copyToClipboard(value);
                     copy.setText("Copied");
@@ -537,32 +851,25 @@ public final class ConnectDrive {
                 v.add(name).add(BorderLayout.centerEastWest(val, copy, null));
             }
         }
-        Container nav = new Container(new FlowLayout());
-        nav.add(secondary("Back", "Connect-back", () -> {
+        buttons(secondary("Back", "Connect-back", () -> {
             if (index == 0) {
-                intro();
+                beforeSetup();
             } else {
                 step(index - 1);
             }
-        }));
-        nav.add(primary("Done, next step", "Connect-next", () -> step(index + 1)));
-        body.add(buttonRow(nav));
+        }), primary("Continue", "Connect-next", () -> step(index + 1)));
         done();
     }
 
     void paste() {
-        int index = provider.steps.size();
-        reset("Connect-step-" + index);
-        Label badge = new Label("STEP " + (index + 1) + " OF " + (index + 1));
-        badge.setUIID("ChoiceBadge");
-        body.add(eyebrow(badge));
-        heading("Paste the client ID");
-        Container c = card();
-        text(c, provider.secret
+        final int index = provider.steps.size();
+        reset("Connect-step-" + index, setupSteps(), index, FontImage.MATERIAL_VPN_KEY, "Paste the client ID",
+                provider.secret
                 ? "Copy the Client ID and Client secret from the console and paste them here. They are "
                     + "kept on this computer only, the secret in its secure storage."
                 : "Paste the Application (client) ID from the registration's Overview page. It is kept on "
                     + "this computer only.");
+        final Container c = card();
         Label il = new Label("Client ID");
         il.setUIID("FieldLabel");
         final TextField id = new TextField(account.usesUserClient() ? account.clientId() : "",
@@ -597,10 +904,13 @@ public final class ConnectDrive {
         id.addDataChangedListener((type, i) -> check.run());
         secret.addDataChangedListener((type, i) -> check.run());
         check.run();
-        Container nav = new Container(new FlowLayout());
-        nav.add(secondary("Back", "Connect-back", () -> step(index - 1)));
-        nav.add(go);
-        body.add(buttonRow(nav));
+        buttons(secondary("Back", "Connect-back", () -> {
+            if (index == 0) {
+                beforeSetup();
+            } else {
+                step(index - 1);
+            }
+        }), go);
         done();
     }
 
@@ -632,20 +942,29 @@ public final class ConnectDrive {
         });
     }
 
+    private String[] signInSteps() {
+        return account.usesUserClient() ? setupSteps() : new String[] {"Sign in", "Allow access", "Done"};
+    }
+
+    private int signInIndex() {
+        return account.usesUserClient() ? provider.steps.size() + 1 : 0;
+    }
+
     void waiting() {
-        reset("Connect-waiting");
-        heading("Finish signing in in your browser");
+        String service = CloudLocations.MICROSOFT.equals(provider.key) ? "Microsoft" : "Google";
+        reset("Connect-waiting", signInSteps(), signInIndex(), FontImage.MATERIAL_OPEN_IN_BROWSER,
+                "Finish signing in in your browser",
+                "Your browser opened the " + provider.name + " sign-in page. Choose your account and allow access "
+                        + "to your files; this window continues by itself.");
         Container c = card();
-        Label t = new Label("Waiting for " + (CloudLocations.MICROSOFT.equals(provider.key) ? "Microsoft"
-                : "Google") + "...");
-        t.setUIID("CardTitle");
-        FontImage.setMaterialIcon(t, FontImage.MATERIAL_OPEN_IN_BROWSER);
-        c.add(t);
-        text(c, "Your browser opened the " + provider.name + " sign-in page. Choose your account and "
-                + "allow access to your files; the browser then says you can close it, and this window "
-                + "continues by itself.");
-        Container row = new Container(new FlowLayout());
-        row.add(primary("Open the browser again", "Connect-reopen", () -> {
+        Container spin = new Container(new FlowLayout(Component.CENTER, Component.CENTER));
+        spin.add(new InfiniteProgress());
+        Label t = new Label("Waiting for " + service + "...");
+        t.setUIID("CardMeta");
+        spin.add(t);
+        c.add(spin);
+        Container row = new Container(new FlowLayout(Component.CENTER));
+        row.add(secondary("Open the browser again", "Connect-reopen", () -> {
             if (pendingUrl != null) {
                 CN.execute(pendingUrl);
             }
@@ -654,13 +973,16 @@ public final class ConnectDrive {
             CloudAccounts.cancelSignIn();
             signIn();
         }));
-        row.add(secondary("Cancel", "Connect-cancel", () -> {
+        c.add(row);
+        browserErrors();
+        buttons();
+        // Cancel here stops the sign-in and says what happened, rather than closing
+        footer.removeAll();
+        footer.add(secondary("Cancel", "Connect-cancel", () -> {
             attempt++;
             CloudAccounts.cancelSignIn();
             failure(SignInException.Kind.CANCELLED, null);
         }));
-        c.add(row);
-        browserErrors();
         done();
     }
 
@@ -670,9 +992,7 @@ public final class ConnectDrive {
             return;
         }
         Container c = card();
-        Label t = new Label("Seeing an error in the browser?");
-        t.setUIID("CardTitle");
-        c.add(t);
+        cardTitle(c, "Seeing an error in the browser?", FontImage.MATERIAL_HELP_OUTLINE);
         for (String[] e : provider.browserErrors) {
             final int target = Integer.parseInt(e[1]);
             String label = target >= provider.steps.size() ? "Check the client ID"
@@ -689,39 +1009,28 @@ public final class ConnectDrive {
     }
 
     void success(String who) {
-        reset("Connect-success");
-        heading("Connected to " + provider.name);
-        Container c = card();
+        String[] steps = signInSteps();
+        reset("Connect-success", steps, steps.length, (char) 0, "Connected to " + provider.name,
+                provider.name + " is now in the sidebar under Locations. Open a file there to edit it; saving "
+                        + "writes it back to " + provider.name + ".");
+        body.addComponent(0, FlowLayout.encloseCenter(new CheckMark()));
         Label t = new Label(who != null ? who : "Signed in");
         t.setName("Connect-account");
-        t.setUIID("CardTitle");
-        FontImage.setMaterialIcon(t, FontImage.MATERIAL_CHECK_CIRCLE);
-        c.add(t);
-        text(c, provider.name + " is now in the sidebar under Locations. Open a file there to edit it; "
-                + "saving writes it back to " + provider.name + ".");
-        c.add(FlowLayout.encloseIn(primary("Open " + provider.name, "Connect-open", () -> {
-            if (connected != null) {
-                connected.run();
-            }
-        })));
+        t.setUIID("CardMeta");
+        t.getAllStyles().setAlignment(Component.CENTER);
+        body.add(t);
+        buttons(primary("Open " + provider.name, "Connect-open", this::finish));
+        // nothing left to cancel
+        footer.removeComponent(find(footer, "Connect-close"));
         done();
     }
 
     void failure(SignInException.Kind kind, String detail) {
         boolean own = account.usesUserClient();
         final String[] next = nextStep(provider.key, kind, own);
-        reset("Connect-failure");
-        heading(next[0]);
+        reset("Connect-failure", signInSteps(), signInIndex(), FontImage.MATERIAL_ERROR_OUTLINE, next[0], next[1]);
         Container c = card();
-        text(c, next[1]);
-        Container row = new Container(new FlowLayout());
-        row.add(primary(next[2], "Connect-next-step", () -> {
-            if ("retry".equals(next[3])) {
-                signIn();
-            } else {
-                step(Integer.parseInt(next[3].substring(5)));
-            }
-        }));
+        Container row = new Container(new FlowLayout(Component.CENTER));
         if (kind == SignInException.Kind.API_DISABLED && provider.steps.size() > 1
                 && provider.steps.get(1).url != null) {
             final String url = provider.steps.get(1).url;
@@ -731,15 +1040,109 @@ public final class ConnectDrive {
         if (own && !next[3].startsWith("step:")) {
             row.add(secondary("Check the setup", "Connect-setup", () -> step(0)));
         }
-        c.add(row);
+        if (CloudLocations.GOOGLE.equals(provider.key)) {
+            row.add(secondary("Use Drive for desktop instead", "Connect-install", this::install));
+        }
+        if (row.getComponentCount() > 0) {
+            c.add(row);
+        }
         if (detail != null && detail.length() > 0) {
             SpanLabel d = new SpanLabel("Details: " + detail);
             d.setTextUIID("CardMeta");
             c.add(d);
         }
+        if (c.getComponentCount() == 0) {
+            body.removeComponent(c);
+        }
         if (kind == SignInException.Kind.TIMEOUT) {
             browserErrors();
         }
+        buttons(primary(next[2], "Connect-next-step", () -> {
+            if ("retry".equals(next[3])) {
+                signIn();
+            } else {
+                step(Integer.parseInt(next[3].substring(5)));
+            }
+        }));
         done();
+    }
+
+    /// The success mark: a filled circle whose tick draws itself in.
+    static final class CheckMark extends Component {
+        private final long start = System.currentTimeMillis();
+        private static final int DURATION = 600;
+
+        CheckMark() {
+            setName("Connect-check");
+            getAllStyles().setMarginUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+            getAllStyles().setMargin(1, 2, 0, 0);
+            getAllStyles().setBgTransparency(0);
+        }
+
+        @Override
+        protected void initComponent() {
+            super.initComponent();
+            Form f = getComponentForm();
+            if (f != null) {
+                f.registerAnimated(this);
+            }
+        }
+
+        @Override
+        protected void deinitialize() {
+            Form f = getComponentForm();
+            if (f != null) {
+                f.deregisterAnimated(this);
+            }
+            super.deinitialize();
+        }
+
+        private float progress() {
+            return Math.min(1f, (System.currentTimeMillis() - start) / (float) DURATION);
+        }
+
+        @Override
+        public boolean animate() {
+            return progress() < 1f || super.animate();
+        }
+
+        @Override
+        protected Dimension calcPreferredSize() {
+            int s = Display.getInstance().convertToPixels(13);
+            return new Dimension(s, s);
+        }
+
+        @Override
+        public void paint(Graphics g) {
+            float p = progress();
+            // the circle pops in over the first half, the tick draws over the whole
+            float grow = Math.min(1f, p * 2f);
+            int full = Math.min(getWidth(), getHeight());
+            int d = Math.max(1, (int) (full * (0.7f + 0.3f * grow)));
+            int x = getX() + (getWidth() - d) / 2;
+            int y = getY() + (getHeight() - d) / 2;
+            g.setAntiAliased(true);
+            g.setColor(accent());
+            g.fillArc(x, y, d, d, 0, 360);
+            g.setColor(0xffffff);
+            float tick = Math.max(0f, (p - 0.3f) / 0.7f);
+            int cx = getX() + getWidth() / 2;
+            int cy = getY() + getHeight() / 2;
+            float u = full / 100f;
+            float[][] pts = {{-22 * u, 0}, {-6 * u, 16 * u}, {24 * u, -16 * u}};
+            float total = 2f;
+            float drawn = tick * total;
+            int w = Math.max(2, (int) (7 * u));
+            for (int i = 0; i < 2 && drawn > 0; i++) {
+                float f = Math.min(1f, drawn);
+                float ex = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f;
+                float ey = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f;
+                GeneralPath path = new GeneralPath();
+                path.moveTo(cx + pts[i][0], cy + pts[i][1]);
+                path.lineTo(cx + ex, cy + ey);
+                g.drawShape(path, new Stroke(w, Stroke.CAP_ROUND, Stroke.JOIN_ROUND, 1f));
+                drawn -= 1f;
+            }
+        }
     }
 }

@@ -130,6 +130,15 @@ public final class HomeScreen {
             location = true;
             return this;
         }
+
+        /// What `Host.useStorage` receives for this place.
+        ///
+        /// #### Returns
+        ///
+        /// the key
+        public String getKey() {
+            return key;
+        }
     }
 
     private HomeScreen() {

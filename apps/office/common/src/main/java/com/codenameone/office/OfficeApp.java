@@ -218,6 +218,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (acct != null && acct.isConfigured() && acct.isSignedIn()) {
             storage = acct.provider();
         }
+        com.codenameone.office.storage.SyncedFolderProvider synced = syncedProvider(chosen);
+        if (synced != null) {
+            storage = synced;
+        }
         if (SERVER.equals(chosen) && OfficeServer.isKnown()) {
             OfficeServer.restore(signedIn -> {
                 if (signedIn.booleanValue()) {
@@ -363,8 +367,29 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         return null;
     }
 
+    // the synced folder a place key names, while it is still on this device
+    private static com.codenameone.office.storage.SyncedFolderProvider syncedProvider(String key) {
+        if (key == null || !key.startsWith(com.codenameone.office.storage.SyncedFolders.KEY_PREFIX)) {
+            return null;
+        }
+        for (com.codenameone.office.storage.SyncedFolders.Folder f
+                : com.codenameone.office.storage.SyncedFolders.detect()) {
+            if (f.getKey().equals(key)) {
+                return new com.codenameone.office.storage.SyncedFolderProvider(f);
+            }
+        }
+        return null;
+    }
+
     /// Switches the file list to another place, signing in first when it needs it.
     private void useStorage(final String key) {
+        com.codenameone.office.storage.SyncedFolderProvider synced = syncedProvider(key);
+        if (synced != null) {
+            storage = synced;
+            com.codename1.io.Preferences.set("office.storage", key);
+            showFiles();
+            return;
+        }
         if (SERVER.equals(key)) {
             if (OfficeServer.isSignedIn()) {
                 storage = new ServerStorageProvider();
@@ -396,8 +421,86 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         } else {
             // never a dead end: the browser with a waiting screen when this copy has a client
             // id, else a guide that registers the person's own, then the browser
-            com.codenameone.office.ui.ConnectDrive.show(acct, switched);
+            // Google: the guide installs Drive for desktop first and opens its folder once it
+            // appears; signing in with a client of one's own is its Advanced fallback
+            com.codenameone.office.ui.ConnectDrive.show(acct,
+                    "google".equals(key) ? this::useDetectedOrSignedIn : switched);
         }
+    }
+
+    // a synced folder changed by another app -- the service's own, syncing -- lists again;
+    // the file names and sizes are compared, since the Mac ports report no modified times
+    private void watch(final Form f, final com.codenameone.office.storage.SyncedFolderProvider p) {
+        final String[] last = {p.signature()};
+        com.codename1.ui.util.UITimer.timer(3000, true, f, () -> {
+            if (storage != p || CN.getCurrentForm() != f) { //NOPMD CompareObjectsWithEquals - the same provider and form still showing
+                return;
+            }
+            String now = p.signature();
+            if (!now.equals(last[0])) {
+                last[0] = now;
+                showFiles();
+            }
+        });
+    }
+
+    // a Google Docs, Sheets or Slides shortcut: it points at a document that lives online.
+    // Never a dead end: it opens in the browser, or -- when this copy can reach the Drive
+    // API -- is converted to its office format and opened here
+    private void openGoogleNative(FileEntry fe, com.codenameone.office.storage.SyncedFolderProvider.GoogleNativeFile g) {
+        final CloudAccounts acct = CloudAccounts.google();
+        String app = com.codenameone.office.storage.SyncedFolderProvider.GoogleNativeFile.appName(g.getExtension());
+        Command browser = new Command("Open in browser");
+        Command here = new Command("Open a copy here");
+        boolean convert = acct.isConfigured() && g.getDocId() != null;
+        Command picked = convert
+                ? Dialog.show(fe.getTitle(), g.getMessage() + " Open it in Google " + app + ", or open an "
+                        + "editable copy here, converted through your Google account.", browser, here,
+                        new Command("Cancel"))
+                : Dialog.show(fe.getTitle(), g.getMessage() + " Open it in Google " + app + " in your browser. "
+                        + "To edit a copy here, use File > Download in Google " + app + " to save it in an office "
+                        + "format into this folder.", browser, new Command("Cancel"));
+        if (picked == browser) { //NOPMD CompareObjectsWithEquals - the command the dialog returned
+            CN.execute(g.getUrl());
+        } else if (picked == here) { //NOPMD CompareObjectsWithEquals - the command the dialog returned
+            final String docId = g.getDocId();
+            final String ext = "gsheet".equalsIgnoreCase(g.getExtension()) ? "xlsx"
+                    : "gslides".equalsIgnoreCase(g.getExtension()) ? "pptx" : "docx";
+            final String title = fe.getTitle();
+            Runnable convertIt = () -> {
+                try {
+                    StorageProvider gp = acct.provider();
+                    byte[] data = gp.load(docId);
+                    OfficeFile opened = Imports.read(title + "." + ext, data);
+                    SaveTarget back = new SaveTarget(gp, docId, opened.getRoot().getKind(), ext);
+                    targets.put(opened, back);
+                    open(null, opened);
+                } catch (IOException ex) {
+                    Dialog.show("Cannot open", ex.getMessage(), "OK", null);
+                }
+            };
+            if (acct.isSignedIn()) {
+                convertIt.run();
+            } else {
+                com.codenameone.office.ui.ConnectDrive.show(acct, convertIt);
+            }
+        }
+    }
+
+    // after the Drive guide: the synced folder it found, else the signed-in account
+    private void useDetectedOrSignedIn() {
+        List<com.codenameone.office.storage.SyncedFolders.Folder> g = com.codenameone.office.storage.SyncedFolders
+                .of(com.codenameone.office.storage.SyncedFolders.detect(), "google");
+        if (!g.isEmpty()) {
+            useStorage(g.get(0).getKey());
+            return;
+        }
+        CloudAccounts acct = CloudAccounts.google();
+        if (acct.isConfigured() && acct.isSignedIn()) {
+            storage = acct.provider();
+            com.codename1.io.Preferences.set("office.storage", "google");
+        }
+        showFiles();
     }
 
     // the sidebar's Add Account: the services a person can keep files in, each signing in
@@ -427,7 +530,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // always offered, configured or not: hidden until a deployment set a client id, the
         // clouds were a feature nobody could find; an unconfigured one says how to set it up
         places.addAll(com.codenameone.office.ui.CloudLocations.places(CloudAccounts.google().isSignedIn(),
-                CloudAccounts.microsoft().isSignedIn()));
+                CloudAccounts.microsoft().isSignedIn(), com.codenameone.office.storage.SyncedFolders.detect()));
         List<FileEntry> files = null;
         String error = null;
         try {
@@ -437,6 +540,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
         String key = storage instanceof LocalStorageProvider ? "local"
                 : com.codename1.io.Preferences.get("office.storage", "local");
+        if (storage instanceof com.codenameone.office.storage.SyncedFolderProvider) {
+            watch(f, (com.codenameone.office.storage.SyncedFolderProvider) storage);
+        }
         HomeScreen.build(f, new HomeScreen.Host() {
             @Override
             public void create(PartKind kind) {
@@ -460,6 +566,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             public void open(FileEntry fe) {
                 try {
                     String ext = fe.getFormat();
+                    if (storage instanceof com.codenameone.office.storage.SyncedFolderProvider
+                            && com.codenameone.office.storage.SyncedFolderProvider.isGoogleNative(ext)) {
+                        storage.load(fe.getId());
+                    }
                     // a deck in a file on this device opens with its clips left in that file
                     String local = ext == null ? null : storage.localPath(fe.getId());
                     OfficeFile deck = local == null ? null : Imports.readDeck(local);
@@ -491,6 +601,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                         targets.put(opened, back);
                         OfficeApp.this.open(null, opened);
                     }
+                } catch (com.codenameone.office.storage.SyncedFolderProvider.GoogleNativeFile g) {
+                    openGoogleNative(fe, g);
                 } catch (IOException ex) {
                     Dialog.show("Cannot open", ex.getMessage(), "OK", null);
                 }

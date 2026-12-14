@@ -52,13 +52,58 @@ public final class CloudLocations {
     ///
     /// the places, in order
     public static List<HomeScreen.Place> places(boolean googleSignedIn, boolean microsoftSignedIn) {
+        return places(googleSignedIn, microsoftSignedIn,
+                new ArrayList<com.codenameone.office.storage.SyncedFolders.Folder>());
+    }
+
+    /// The Locations section with the folders the services' desktop apps keep in sync. A
+    /// synced folder needs no sign-in, so it comes first and replaces its service's
+    /// sign-in entry; a service with neither keeps the entry, which for Google Drive opens
+    /// the guide that installs Drive for desktop.
+    ///
+    /// #### Parameters
+    ///
+    /// - `googleSignedIn`: whether a Google account is signed in
+    /// - `microsoftSignedIn`: whether a Microsoft account is signed in
+    /// - `synced`: the synced folders on this device
+    ///
+    /// #### Returns
+    ///
+    /// the places, in order
+    public static List<HomeScreen.Place> places(boolean googleSignedIn, boolean microsoftSignedIn,
+            List<com.codenameone.office.storage.SyncedFolders.Folder> synced) {
         List<HomeScreen.Place> out = new ArrayList<HomeScreen.Place>();
-        out.add(new HomeScreen.Place(GOOGLE, googleSignedIn ? "Google Drive" : "Google Drive (sign in)",
-                FontImage.MATERIAL_CLOUD).location());
-        out.add(new HomeScreen.Place(MICROSOFT, microsoftSignedIn ? "OneDrive" : "OneDrive (sign in)",
-                FontImage.MATERIAL_CLOUD_QUEUE).location());
+        boolean googleSynced = false;
+        boolean microsoftSynced = false;
+        for (com.codenameone.office.storage.SyncedFolders.Folder f : synced) {
+            googleSynced |= GOOGLE.equals(f.getService());
+            microsoftSynced |= MICROSOFT.equals(f.getService());
+            out.add(new HomeScreen.Place(f.getKey(), f.getLabel(), icon(f.getService())).location());
+        }
+        if (googleSignedIn || !googleSynced) {
+            out.add(new HomeScreen.Place(GOOGLE, googleSignedIn ? "Google Drive" : "Google Drive (set up)",
+                    FontImage.MATERIAL_CLOUD).location());
+        }
+        if (microsoftSignedIn || !microsoftSynced) {
+            out.add(new HomeScreen.Place(MICROSOFT, microsoftSignedIn ? "OneDrive" : "OneDrive (sign in)",
+                    FontImage.MATERIAL_CLOUD_QUEUE).location());
+        }
         out.add(new HomeScreen.Place(ADD_ACCOUNT, "Add Account...", FontImage.MATERIAL_PERSON_ADD).location());
         return out;
+    }
+
+    // the sidebar icon of a synced folder's service
+    static char icon(String service) {
+        if (GOOGLE.equals(service)) {
+            return FontImage.MATERIAL_ADD_TO_DRIVE;
+        }
+        if (MICROSOFT.equals(service)) {
+            return FontImage.MATERIAL_CLOUD_QUEUE;
+        }
+        if ("icloud".equals(service)) {
+            return FontImage.MATERIAL_CLOUD_CIRCLE;
+        }
+        return FontImage.MATERIAL_FOLDER_SHARED;
     }
 
     /// The service's name as a person knows it.

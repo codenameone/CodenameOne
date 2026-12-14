@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.ui;
 
+import com.codename1.io.FileSystemStorage;
 import com.codename1.io.Preferences;
 import com.codename1.testing.junit.CodenameOneTest;
 import com.codename1.ui.Button;
@@ -177,6 +178,7 @@ public class ConnectDriveTest {
     }
 
     private static void clear() {
+        CN.setProperty("office.os", "");
         for (String k : new String[] {"google", "microsoft"}) {
             CN.setProperty("office." + k + ".clientId", "");
             Preferences.delete("office.cloud." + k + ".userClientId");
@@ -264,11 +266,17 @@ public class ConnectDriveTest {
                 .answer(403, "{\"error\":{\"errors\":[{\"reason\":\"accessNotConfigured\"}]}}");
         Browser b = new Browser(false);
         CloudAccounts.use(f, vault, b);
+        CN.setProperty("office.os", "mac");
         final boolean[] opened = new boolean[1];
         edt(() -> ConnectDrive.show(CloudAccounts.google(), () -> opened[0] = true));
-        waitFor("Connect-intro");
-        assertTrue(text().contains("Why a setup step?"), text());
-        shot("connect-intro");
+        // no client id: Drive for desktop first, registering a client folded under Advanced
+        waitFor("Connect-install");
+        assertTrue(text().contains("Drive for desktop"), text());
+        assertTrue(find("Connect-advanced-body").isHidden(), "the client setup starts folded");
+        press("Connect-advanced");
+        assertFalse(find("Connect-advanced-body").isHidden());
+        assertTrue(text().contains("Google Cloud") || text().contains("registered"), text());
+        shot("connect-advanced");
         press("Connect-start");
         waitFor("Connect-step-0");
         assertTrue(text().contains("Quantum Office"), text());
@@ -311,6 +319,62 @@ public class ConnectDriveTest {
         press("Connect-open");
         assertTrue(opened[0]);
         assertTrue(CloudAccounts.google().isSignedIn());
+    }
+
+    @Test
+    public void googleWithoutAClientIdInstallsDriveForDesktopAndNoticesIt() throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        final String home = fs.getAppHomePath() + "connect-drive-home/";
+        fs.mkdir(home);
+        String cs = home + "Library/CloudStorage/";
+        String acct = cs + "GoogleDrive-pat@example.com/";
+        for (String d : new String[] {acct + "My Drive/", acct, cs}) {
+            if (fs.exists(d)) {
+                fs.delete(d);
+            }
+        }
+        CN.setProperty("office.home", home);
+        // the guide for a platform Drive for desktop exists on; the tests run on Linux
+        CN.setProperty("office.os", "mac");
+        try {
+            CloudAccounts.use(new Fake(), vault, new Browser(false));
+            final boolean[] opened = new boolean[1];
+            edt(() -> {
+                Form host = new Form("Quantum Office");
+                host.show();
+            });
+            edt(() -> ConnectDrive.show(CloudAccounts.google(), () -> opened[0] = true));
+            waitFor("Connect-install");
+            edt(() -> {
+                // a sheet over the window on a desktop, never a full screen with a back arrow
+                assertTrue(Display.getInstance().getCurrent() instanceof com.codename1.ui.Dialog);
+                assertNull(Display.getInstance().getCurrent().getBackCommand(), "no back arrow");
+            });
+            assertNotNull(find("Connect-dot-0"), "a step indicator");
+            assertNotNull(find("Connect-dot-2"));
+            assertNotNull(find("Connect-illustration"));
+            assertTrue(text().contains("Install Drive"), text());
+            assertNull(find("Connect-clientId"), "no OAuth fields up front");
+            shot("connect-install");
+            press("Connect-recheck");
+            waitFor("Connect-looking");
+            assertNotNull(find("Connect-not-found"), "said plainly that it is not there yet");
+            shot("connect-looking");
+            // Drive for desktop signs in and mounts its folder: the sheet notices by itself
+            fs.mkdir(cs);
+            fs.mkdir(acct);
+            fs.mkdir(acct + "My Drive/");
+            waitFor("Connect-success");
+            assertEquals("pat@example.com", ((Label) find("Connect-account")).getText());
+            assertNotNull(find("Connect-check"));
+            Thread.sleep(700);
+            shot("connect-drive-ready");
+            press("Connect-open");
+            assertTrue(opened[0]);
+        } finally {
+            CN.setProperty("office.home", "");
+            CN.setProperty("office.os", "");
+        }
     }
 
     @Test
