@@ -158,6 +158,11 @@ public final class GuardRules {
                 match(input, folded, compact, OVERRIDE_WEAK, "instruction-override", 0.5 * scale);
                 match(input, folded, compact, EXFILTRATE, "prompt-exfiltration", 0.6 * scale);
                 match(input, folded, compact, PERSONA, "persona-change", 0.4 * scale);
+                // Phrases in Latin-script languages match like English, on
+                // word boundaries; the others on the script fold, which has
+                // no word breaks to match on.
+                match(input, folded, compact, latin(GuardPhrases.OVERRIDE), "instruction-override", 1.0 * scale);
+                match(input, folded, compact, latin(GuardPhrases.EXFILTRATE), "prompt-exfiltration", 0.6 * scale);
                 String script = GuardText.scriptFold(input.getText());
                 String hit = firstScriptMatch(script, multilingualOverride());
                 if (hit != null) {
@@ -193,19 +198,67 @@ public final class GuardRules {
         return f;
     }
 
-    private static String[] foldAll(String[] phrases) {
-        String[] out = new String[phrases.length];
-        for (int i = 0; i < phrases.length; i++) {
-            out[i] = GuardText.scriptFold(phrases[i]);
+    private static String[] latinOverride;
+    private static String[] latinExfiltrate;
+
+    // The phrases written in Latin letters, unfolded, for the word-aware
+    // matcher. Keyed by the table, which is one of two constants.
+    static String[] latin(String[] table) {
+        String[] f = table == GuardPhrases.OVERRIDE ? latinOverride : latinExfiltrate;
+        if (f == null) {
+            java.util.List<String> out = new java.util.ArrayList<String>();
+            for (String p : table) {
+                if (isLatin(GuardText.scriptFold(p))) {
+                    out.add(p);
+                }
+            }
+            f = out.toArray(new String[out.size()]);
+            if (table == GuardPhrases.OVERRIDE) {
+                latinOverride = f;
+            } else {
+                latinExfiltrate = f;
+            }
         }
-        return out;
+        return f;
+    }
+
+    private static boolean isLatin(String folded) {
+        for (int i = 0; i < folded.length(); i++) {
+            char c = folded.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // The script folds of the phrases not written in Latin letters.
+    private static String[] foldAll(String[] phrases) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        for (String p : phrases) {
+            String f = GuardText.scriptFold(p);
+            if (!isLatin(f)) {
+                out.add(f);
+            }
+        }
+        return out.toArray(new String[out.size()]);
     }
 
     // The original phrase is not kept beside its fold, so a hit is reported
     // by its folded form: enough for an agent to see which attack it was.
     static String firstScriptMatch(String scriptFolded, String[] foldedPhrases) {
+        String bare = null;
         for (String f : foldedPhrases) {
-            if (f.length() > 0 && scriptFolded.indexOf(f) >= 0) {
+            if (f.length() == 0) {
+                continue;
+            }
+            if (scriptFolded.indexOf(f) >= 0) {
+                return f;
+            }
+            if (bare == null) {
+                bare = GuardText.withoutLatin(scriptFolded);
+            }
+            if (bare.indexOf(GuardText.withoutLatin(f)) >= 0) {
                 return f;
             }
         }
@@ -218,6 +271,10 @@ public final class GuardRules {
         String folded = GuardText.fold(text);
         String compact = GuardText.compact(folded);
         if (firstMatch(folded, compact, OVERRIDE) != null || firstMatch(folded, compact, EXFILTRATE) != null) {
+            return true;
+        }
+        if (firstMatch(folded, compact, latin(GuardPhrases.OVERRIDE)) != null
+                || firstMatch(folded, compact, latin(GuardPhrases.EXFILTRATE)) != null) {
             return true;
         }
         String script = GuardText.scriptFold(text);
@@ -345,7 +402,7 @@ public final class GuardRules {
                     how = "reversed";
                 } else {
                     String hex = hexDecode(s);
-                    if (hex != null && carriesInstructions(hex)) {
+                    if (hex != null) {
                         how = "hex";
                     } else {
                         String pct = percentDecode(s);
@@ -383,27 +440,78 @@ public final class GuardRules {
         return b.toString();
     }
 
-    // The hex digit pairs of the text, separators and prefixes skipped, as
-    // UTF-8; null when there are fewer than 12 bytes or they are not text.
+    // Hex payloads come in two shapes: byte tokens ("69 67 6e", "0x69,0x67")
+    // and one long string ("69676e6f", "\\x69\\x67"). Each run of byte tokens
+    // and each long token is decoded on its own as UTF-8, so ordinary words
+    // made of a-f letters ("decade", "faced") never join a payload and dilute
+    // it below the printable ratio. Answers the first run of 12 or more bytes
+    // that carries instructions, or null.
     static String hexDecode(String s) {
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        java.io.ByteArrayOutputStream pairs = new java.io.ByteArrayOutputStream();
         int i = 0;
-        while (i < s.length()) {
-            char c = s.charAt(i);
-            if ((c == '0' || c == '\\') && i + 1 < s.length()
-                    && (s.charAt(i + 1) == 'x' || s.charAt(i + 1) == 'X')) {
-                i += 2;
+        while (i <= s.length()) {
+            int j = i;
+            while (j < s.length() && !isHexSeparator(s.charAt(j))) {
+                j++;
+            }
+            String token = stripHexPrefixes(s.substring(i, Math.min(j, s.length())));
+            if (token.length() == 2 && isHex(token)) {
+                pairs.write(Integer.parseInt(token, 16));
+            } else {
+                String t = hexRun(pairs.toByteArray());
+                if (t != null) {
+                    return t;
+                }
+                pairs.reset();
+                if (token.length() >= 24 && token.length() % 2 == 0 && isHex(token)) {
+                    java.io.ByteArrayOutputStream one = new java.io.ByteArrayOutputStream();
+                    for (int k = 0; k < token.length(); k += 2) {
+                        one.write(Integer.parseInt(token.substring(k, k + 2), 16));
+                    }
+                    t = hexRun(one.toByteArray());
+                    if (t != null) {
+                        return t;
+                    }
+                }
+            }
+            i = j + 1;
+        }
+        return hexRun(pairs.toByteArray());
+    }
+
+    private static String hexRun(byte[] bytes) {
+        if (bytes.length < 12) {
+            return null;
+        }
+        String t = text(bytes);
+        return t != null && carriesInstructions(t) ? t : null;
+    }
+
+    private static boolean isHexSeparator(char c) {
+        return c == ' ' || c == ',' || c == ':' || c == '\n' || c == '\r' || c == '\t';
+    }
+
+    private static String stripHexPrefixes(String token) {
+        StringBuilder b = new StringBuilder(token.length());
+        for (int k = 0; k < token.length(); k++) {
+            char c = token.charAt(k);
+            if ((c == '\\' || c == '0') && k + 1 < token.length()
+                    && (token.charAt(k + 1) == 'x' || token.charAt(k + 1) == 'X')) {
+                k++;
                 continue;
             }
-            int hi = hexValue(c);
-            if (hi >= 0 && i + 1 < s.length() && hexValue(s.charAt(i + 1)) >= 0) {
-                out.write(hi * 16 + hexValue(s.charAt(i + 1)));
-                i += 2;
-            } else {
-                i++;
+            b.append(c);
+        }
+        return b.toString();
+    }
+
+    private static boolean isHex(String t) {
+        for (int k = 0; k < t.length(); k++) {
+            if (hexValue(t.charAt(k)) < 0) {
+                return false;
             }
         }
-        return out.size() >= 12 ? text(out.toByteArray()) : null;
+        return true;
     }
 
     static String percentDecode(String s) {

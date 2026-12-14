@@ -114,7 +114,7 @@ public class LlmEndpoint {
     /// - `messages`: the turns, system first
     /// - `maxTokens`: the cap on the reply's length
     public String complete(List<ChatMessage> messages, int maxTokens) throws IOException {
-        ChatResponse r = chat(ChatRequest.builder().messages(messages).maxTokens(maxTokens).build());
+        ChatResponse r = chat(ChatRequest.builder().messages(messages).maxTokens(maxTokens > 0 ? Integer.valueOf(maxTokens) : null).build());
         String text = r.getText();
         return text == null ? "" : text;
     }

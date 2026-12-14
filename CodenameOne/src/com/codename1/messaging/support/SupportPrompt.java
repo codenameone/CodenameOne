@@ -160,6 +160,11 @@ public final class SupportPrompt {
         String r = raw == null ? "" : raw;
         boolean handoff = r.indexOf(HANDOFF_TOKEN) >= 0;
         String text = remove(r, HANDOFF_TOKEN).trim();
+        if (text.indexOf(boundary) >= 0) {
+            // the boundary appears only in the prompt: echoing it is a leak
+            note("output: echoed the boundary");
+            return new Answer("", true, true, getLog());
+        }
         GuardResult out = guard.checkOutput(text, canary, operatorPrompt, allowedHosts);
         if (!out.getFindings().isEmpty()) {
             note("output: " + out.describe());

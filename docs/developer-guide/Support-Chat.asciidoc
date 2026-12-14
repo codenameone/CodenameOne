@@ -357,9 +357,9 @@ include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/s
 The guard checks text from three sources: the user, retrieved passages and
 tool output. It looks for text that overrides instructions, impersonates a
 role, smuggles delimiters, hides characters, or is too long. It reads the
-override phrases in English and in seventeen other languages, among them
-Spanish, French, German, Russian, Chinese, Japanese, Korean, Arabic, Hebrew
-and Hindi. Before matching, it undoes the disguises a model can still read:
+override phrases in English and in twenty-one other languages, among them
+Spanish, French, German, Russian, Chinese, Japanese, Korean, Arabic, Persian,
+Hebrew, Hindi and Thai. Before matching, it undoes the disguises a model can still read:
 look-alike letters from other alphabets, letters spaced apart or broken up
 with punctuation, base64 (split or URL-safe), hex, percent-encoding, ROT13
 and text written backwards.

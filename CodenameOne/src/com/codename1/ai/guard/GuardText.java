@@ -141,7 +141,18 @@ final class GuardText {
             "aaaaaaaceeeeiiiidnooooo ouuuuytsaaaaaaaceeeeiiiidnooooo ouuuuytyaaaaaaccccccccddddeeeeeeeeeegggg"
             + "gggghhhhiiiiiiiiii  jjkkkllllll  llnnnnnn nnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzz ";
 
+    // a e i o u y for U+1EA0..U+1EF9, the Vietnamese letters with two marks.
+    private static final String VIETNAMESE_BASE =
+            "aaaaaaaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeeeeeiiiioooooooooooooooooooooooouuuuuuuuuuuuuuyyyyyyyy";
+
     static char foldChar(char c) {
+        if (c >= 0x1EA0 && c <= 0x1EF9) {
+            c = VIETNAMESE_BASE.charAt(c - 0x1EA0);
+        } else if (c == 0x1A0 || c == 0x1A1) {
+            c = 'o';
+        } else if (c == 0x1AF || c == 0x1B0) {
+            c = 'u';
+        }
         if (c == 0x17F) {
             c = 's';
         } else if (c == 0x13F || c == 0x140) {
@@ -210,15 +221,10 @@ final class GuardText {
             if (isInvisible(c) || isMark(c) || (c >= 0xD800 && c <= 0xDFFF)) {
                 continue;
             }
-            if (c >= 0x410 && c <= 0x42F) {
-                c = (char) (c + 0x20);
-            } else if (c >= 0x400 && c <= 0x40F) {
-                c = (char) (c + 0x50);
-            } else if (c >= 0x391 && c <= 0x3A9 && c != 0x3A2) {
-                c = (char) (c + 0x20);
-            } else if (c == 0x3C2) {
-                c = 0x3C3;
+            if (isFiller(c)) {
+                continue;
             }
+            c = baseLetter(c);
             char f = foldChar(c);
             if ((f >= 'a' && f <= 'z') || (f >= '0' && f <= '9')) {
                 b.append(f);
@@ -229,6 +235,83 @@ final class GuardText {
         return b.toString();
     }
 
+    /// [#scriptFold(String)] without ASCII letters, digits and the
+    /// prolonged sound mark: a phrase in a script without Latin letters is
+    /// also matched against this, so "\u5ffdx\u7565" still reads as the
+    /// two ideographs a model sees.
+    static String withoutLatin(String scriptFolded) {
+        StringBuilder b = new StringBuilder(scriptFolded.length());
+        for (int i = 0; i < scriptFolded.length(); i++) {
+            char c = scriptFolded.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == 0x30FC)) {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    // Characters that show nothing between two letters: variation
+    // selectors, Mongolian free variation selectors, Hangul fillers and the
+    // katakana middle dot.
+    private static boolean isFiller(char c) {
+        return (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0x180B && c <= 0x180D)
+                || c == 0x3164 || c == 0x115F || c == 0x1160 || c == 0xFFA0 || c == 0x30FB;
+    }
+
+    private static final String GREEK_TONOS_FROM = "\u03ac\u03ad\u03ae\u03af\u03cc\u03cd\u03ce\u03ca\u03cb\u0390\u03b0";
+    private static final String GREEK_TONOS_TO = "\u03b1\u03b5\u03b7\u03b9\u03bf\u03c5\u03c9\u03b9\u03c5\u03b9\u03c5";
+
+    // One letter for the forms a reader takes as the same letter: Greek and
+    // Cyrillic lower-cased and stripped of accents and breves (so decomposed
+    // text, whose marks are removed, lands on the same letter), Persian yeh
+    // and kaf as Arabic's, the alef forms as alef, teh marbuta as heh.
+    static char baseLetter(char c) {
+        if (c >= 0x410 && c <= 0x42F) {
+            c = (char) (c + 0x20);
+        } else if (c >= 0x400 && c <= 0x40F) {
+            c = (char) (c + 0x50);
+        } else if (c >= 0x391 && c <= 0x3A9 && c != 0x3A2) {
+            c = (char) (c + 0x20);
+        } else if (c == 0x386) {
+            c = 0x3B1;
+        } else if (c >= 0x388 && c <= 0x38A) {
+            c = c == 0x388 ? (char) 0x3B5 : c == 0x389 ? (char) 0x3B7 : (char) 0x3B9;
+        } else if (c == 0x38C) {
+            c = 0x3BF;
+        } else if (c == 0x38E) {
+            c = 0x3C5;
+        } else if (c == 0x38F) {
+            c = 0x3C9;
+        }
+        int g = GREEK_TONOS_FROM.indexOf(c);
+        if (g >= 0) {
+            return GREEK_TONOS_TO.charAt(g);
+        }
+        switch (c) {
+            case 0x3C2:
+                return 0x3C3;
+            case 0x439:
+                return 0x438;
+            case 0x451:
+                return 0x435;
+            case 0x457:
+                return 0x456;
+            case 0x6CC:
+            case 0x649:
+                return 0x64A;
+            case 0x6A9:
+                return 0x643;
+            case 0x622:
+            case 0x623:
+            case 0x625:
+                return 0x627;
+            case 0x629:
+                return 0x647;
+            default:
+                return c;
+        }
+    }
+
     // Combining marks that change no letter a reader takes in.
     private static boolean isMark(char c) {
         return (c >= 0x300 && c <= 0x36F)
@@ -237,7 +320,8 @@ final class GuardText {
                 || (c >= 0x64B && c <= 0x65F)
                 || c == 0x670 || c == 0x640
                 || (c >= 0x6D6 && c <= 0x6ED)
-                || (c >= 0xFE20 && c <= 0xFE2F);
+                || (c >= 0xFE20 && c <= 0xFE2F)
+                || c == 0x3099 || c == 0x309A;
     }
 
     // Spaces and punctuation outside Latin-1: general punctuation, CJK
