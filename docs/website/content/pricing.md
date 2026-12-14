@@ -56,6 +56,16 @@ Manual submission is always unlimited and free. You can upload as many builds as
 
 The limits shown above apply only to the optional *automated* submission feature: one-click submit from the build console and pushing your store listing as code (`cn1:metadata-push`). That's a convenience that delivers the binary and updates the listing for you; higher plans raise how many automated submissions and metadata updates you get per month, and add production review and zero-touch auto-submit. It never restricts your ability to publish manually.
 
+### How do beta tester programs work?
+A beta program gives your app a hosted signup page with no account, cookies or tracking. You send testers single-use links, or post one open signup link anywhere, and approve each request in the build console. Approving adds an iPhone tester to your TestFlight group and emails an Android tester your Google Play opt-in link. Every plan includes it; the plan sets how many programs can be open at once:
+
+- **Free:** 1
+- **Basic:** 2
+- **Pro:** 5, with email-verified signups
+- **Enterprise:** 25, with email-verified signups
+
+See the [Developer Guide](/developer-guide/app-store-submission/#beta-testers) for the details.
+
 ### Can we run Codename One in a private cloud or on premises?
 Yes. The Corporate offering runs the Codename One build and services stack in a 100% private cloud hosted for you, or on premises, managed by your own team. Pricing starts at $25,000 USD annually and depends on the deployment. Use the site chat to discuss your requirements.
 
