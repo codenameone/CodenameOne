@@ -294,13 +294,26 @@ def failed(s, username):
     if s.get(LoginFailure, username) is None:
         # Two wrong passwords at once both find no row; the one that loses
         # the insert counts on the winner's row, as SignInGuard does. The
-        # savepoint keeps the transaction usable after the refused insert.
-        try:
-            with s.begin_nested():
-                s.add(LoginFailure(username=username, failures=0, first_at=clock.wall(), locked_until=0))
-        except IntegrityError:
-            if s.get(LoginFailure, username) is None:
-                raise
+        # row is made in a transaction of its own, as SignInGuard.create
+        # is: on MySQL a refused duplicate insert keeps a shared lock on the
+        # row, and two losers each holding one then deadlock on the UPDATEs
+        # below. SQLite takes turns (db.begin_exclusive), so one writer
+        # holds the file and a second session there would wait on itself.
+        from bastion import db
+        if db.engine().url.get_backend_name() == "sqlite":
+            s.add(LoginFailure(username=username, failures=0, first_at=clock.wall(), locked_until=0))
+            s.flush()
+        else:
+            own = db.session()
+            try:
+                own.add(LoginFailure(username=username, failures=0, first_at=clock.wall(), locked_until=0))
+                own.commit()
+            except IntegrityError:
+                own.rollback()
+                if s.get(LoginFailure, username) is None:
+                    raise
+            finally:
+                own.close()
     now = clock.wall()
     s.execute(text("UPDATE login_failure SET failures = 0, first_at = :now WHERE username = :u AND first_at < :cut"),
               {"now": now, "u": username, "cut": now - window})
