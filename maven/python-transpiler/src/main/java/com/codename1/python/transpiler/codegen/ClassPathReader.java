@@ -108,6 +108,8 @@ public final class ClassPathReader implements AutoCloseable {
     /// import instead of being bridged from the host JDK.
     private final boolean ownClassLibrary;
     private final Map<String, ClassInfo> cache = new HashMap<String, ClassInfo>();
+    /// The names in each class directory, read once, for [#exactName(File)].
+    private final Map<String, java.util.Set<String>> dirNames = new HashMap<String, java.util.Set<String>>();
     private FileSystem jrt;
     private ZipFile rtJar;
     private ZipFile ctSym;
@@ -286,11 +288,32 @@ public final class ClassPathReader implements AutoCloseable {
         return null;
     }
 
+    /// Whether `f` is spelled on disk the way it was asked for. A case
+    /// insensitive file system (macOS, Windows) answers `isFile` for
+    /// `CityRoute$LANDMARK.class` with `CityRoute$Landmark.class`, so a
+    /// constant read off a class that has a nested class of the same letters
+    /// was taken for that class, and the generated interop named a class
+    /// that does not exist. A jar's entries are matched exactly already.
+    private boolean exactName(File f) {
+        File dir = f.getParentFile();
+        String key = dir.getPath();
+        java.util.Set<String> names = dirNames.get(key);
+        if (names == null) {
+            names = new java.util.HashSet<String>();
+            String[] listed = dir.list();
+            if (listed != null) {
+                java.util.Collections.addAll(names, listed);
+            }
+            dirNames.put(key, names);
+        }
+        return names.contains(f.getName());
+    }
+
     private byte[] fromRoots(String path) throws IOException {
         for (Object r : roots) {
             if (r instanceof File) {
                 File f = new File((File) r, path);
-                if (f.isFile()) {
+                if (f.isFile() && exactName(f)) {
                     return Files.readAllBytes(f.toPath());
                 }
             } else {
