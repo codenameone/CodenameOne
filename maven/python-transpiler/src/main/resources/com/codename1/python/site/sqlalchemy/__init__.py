@@ -832,6 +832,36 @@ class ColumnCollection:
         return list(self._cols)
 
 
+class PrimaryKeyConstraint:
+    """Table.primary_key: SQLAlchemy answers a constraint, not a list.
+    Code reads its columns (``table.primary_key.columns``) and also iterates,
+    indexes and tests membership on it directly, so it answers both."""
+
+    def __init__(self, *cols):
+        self._list = list(cols)
+        self.columns = ColumnCollection()
+        for c in self._list:
+            self.columns._add(c)
+
+    def __iter__(self):
+        return iter(list(self._list))
+
+    def __len__(self):
+        return len(self._list)
+
+    def __getitem__(self, i):
+        return self._list[i]
+
+    def __contains__(self, col):
+        for c in self._list:
+            if c is col:
+                return True
+        return False
+
+    def __bool__(self):
+        return len(self._list) > 0
+
+
 class FromClause(ClauseElement):
     def join(self, right, onclause=None, isouter=False, full=False):
         return Join(self, _from_obj(right), onclause, isouter)
@@ -892,7 +922,7 @@ class Table(FromClause):
 
     @property
     def primary_key(self):
-        return [c for c in self.c if c.primary_key]
+        return PrimaryKeyConstraint(*[c for c in self.c if c.primary_key])
 
     @property
     def foreign_keys(self):
