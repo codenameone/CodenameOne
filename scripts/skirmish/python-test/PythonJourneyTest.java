@@ -174,9 +174,6 @@ public class PythonJourneyTest extends AbstractTest {
         waitForForm("pack");
         until(() -> has("mission-hold-the-ford"), 20000, "the campaign");
         shot("forge-pack");
-        click("mission-hold-the-ford");
-        until(() -> has("mission-next"), 30000, "the first line of the story");
-        shot("forge-mission-story");
         python(() -> Py.call(module("skirmish.forge.packeditor", "create"), "Frost Pass"));
         waitForForm("packEditor");
         shot("forge-editor");
@@ -193,6 +190,15 @@ public class PythonJourneyTest extends AbstractTest {
         click("mission-first-mission");
         waitForForm("missionEditor");
         shot("forge-mission-editor");
+        // The campaign's first mission and its story: last, because it is the
+        // step that needs a null array argument (see python/GAPS.md).
+        python(() -> Py.call(module("skirmish.forge.forgehome", "show")));
+        waitForForm("forge");
+        click("pack-" + Samples.OFFICIAL_ID);
+        waitForForm("pack");
+        click("mission-hold-the-ford");
+        until(() -> has("mission-next"), 30000, "the first line of the story");
+        shot("forge-mission-story");
     }
 
     private void online() {
