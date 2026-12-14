@@ -20,9 +20,7 @@ The sample servers port each Java test to one function of the same name in snake
 
 [source,bash]
 ----
-cd python-backend
-pip install -e ".[test]"
-python -m pytest -q
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=python-server-sh-test,indent=0]
 ----
 
 === Against each database
@@ -31,8 +29,7 @@ A test run uses an in-memory SQLite database unless `CN1_TEST_DATABASE_URL` name
 
 [source,bash]
 ----
-CN1_TEST_DATABASE_URL="postgres://cn1:secret@localhost:5432/cn1?sslmode=disable" \
-  python -m pytest -q
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=python-server-sh-test-db,indent=0]
 ----
 
 CI runs the same tests on PostgreSQL and MySQL. SQL that differs between databases, such as an index created inline, a `BLOB` that needs a size or text that comes back from a `text()` query, shows up only on the database that disagrees.

@@ -185,3 +185,14 @@ M2_REPO=$HOME/.m2/repository python -m pytest -q scripts/tells/python-backend/te
 python3 scripts/python-template.py tells target/tells-python
 cd target/tells-python
 # end::tells-sh-python-assemble[]
+
+# tag::python-server-sh-test[]
+cd python-backend
+pip install -e ".[test]"
+python -m pytest -q
+# end::python-server-sh-test[]
+
+# tag::python-server-sh-test-db[]
+CN1_TEST_DATABASE_URL="postgres://cn1:secret@localhost:5432/cn1?sslmode=disable" \
+  python -m pytest -q
+# end::python-server-sh-test-db[]

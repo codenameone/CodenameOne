@@ -6,7 +6,7 @@
 {{- $out := dict "java" "/java/" "python" "/python/" -}}
 {{- if eq $p "/java/" }}{{ $out = merge $out (dict "java" $p) }}{{ end -}}
 {{- if eq $p "/python/" }}{{ $out = merge $out (dict "python" $p) }}{{ end -}}
-{{- range site.Data.track_twins.pairs -}}
+{{- range hugo.Data.track_twins.pairs -}}
   {{- if strings.HasPrefix $p .java -}}
     {{- $out = merge $out (dict "java" $p) -}}
     {{- $c := printf "%s%s" .python (strings.TrimPrefix .java $p) -}}
