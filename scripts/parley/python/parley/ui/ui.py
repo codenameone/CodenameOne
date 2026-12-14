@@ -102,8 +102,7 @@ def home(name):
 def back(f, leave):
     """The title bar's back arrow, which goes to the form ``leave`` or runs it
     when it is a function."""
-    # Not isinstance(leave, Form): see GAPS.md.
-    if not callable(leave):
+    if isinstance(leave, Form):
         previous = leave
         leave = lambda: previous.showBack()
     window = CN.isDesktop() and f.getToolbar().getParent() is None
@@ -551,7 +550,7 @@ def clock(millis):
 def dayNumber(millis):
     at = Calendar.getInstance()
     at.setTime(Date(millis))
-    # Month and day of the month, not DAY_OF_YEAR: see GAPS.md.
+    # Month and day of the month: the device's Calendar has no DAY_OF_YEAR.
     return (at.get(Calendar.YEAR) * 16 + at.get(Calendar.MONTH)) * 32 + at.get(Calendar.DAY_OF_MONTH)
 
 
