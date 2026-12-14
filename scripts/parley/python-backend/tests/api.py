@@ -257,3 +257,35 @@ def await_message(client, username, device_id, sender):
                 return each
         time.sleep(0.1)
     return None
+
+
+# ---- push -----------------------------------------------------------------
+
+def pythonic(value):
+    """A Java value from the recording push sender, as Python data."""
+    import jpype
+    if value is None:
+        return None
+    if isinstance(value, jpype.JObject):
+        if isinstance(value, jpype.JClass("java.util.Map")):
+            return {str(k): pythonic(value.get(k)) for k in value.keySet()}
+        if isinstance(value, jpype.JClass("java.util.List")):
+            return [pythonic(v) for v in value]
+        if isinstance(value, jpype.JClass("java.lang.Boolean")):
+            return bool(value.booleanValue())
+        if isinstance(value, jpype.JClass("java.lang.Number")):
+            return value.doubleValue() if "Double" in str(value.getClass()) else int(value.longValue())
+    if isinstance(value, (bool, int, float)):
+        return value
+    return str(value)
+
+
+def pushes_to(token):
+    """What the recording sender was sent for the device ``token``: the
+    notifications' maps, oldest first."""
+    from parley.push import sender
+    return [pythonic(each.message()) for each in sender.sender().sentTo(token)]
+
+
+def register_push(client, username, token, platform):
+    ok(post(client, "/api/account/push", username, {"provider": "fcm", "token": token, "platform": platform}))

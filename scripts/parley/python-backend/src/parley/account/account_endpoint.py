@@ -23,7 +23,7 @@ from parley.account import accounts, phone_verification, preferences
 from parley.contact import contacts
 from parley.live import live_tickets
 from parley.push import push_devices
-from parley.web import body, caller, endpoint
+from parley.web import Status, body, caller, endpoint
 
 bp = Blueprint("account", __name__)
 
@@ -95,7 +95,10 @@ def change_password(s):
 @endpoint()
 def delete_account(s):
     closure = body()
-    return accounts.close(s, caller(), None if closure is None else web.string(closure, "password"))
+    if closure is None:
+        # The framework refuses a request with no body where one is read.
+        raise Status(400, "Required request body is missing")
+    return accounts.close(s, caller(), web.string(closure, "password"))
 
 
 @bp.route("/api/account/push", methods=["POST"])

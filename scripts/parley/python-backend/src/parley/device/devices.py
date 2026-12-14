@@ -185,7 +185,6 @@ def _claim(s, key):
     """Spends a one-time key: only the request whose delete removes the row
     gets it."""
     taken = s.execute(delete(OneTimePreKey).where(OneTimePreKey.id == key.id)).rowcount
-    s.expire(key)
     return taken == 1
 
 
