@@ -79,16 +79,56 @@ set -e
 
 # A green build is not enough: a run that found no test, or never reached
 # the runner, passes too. The simulator's runner prints how many passed.
-passed=$(sed -n 's/.*All tests passed\. Total \([0-9][0-9]*\) tests passed.*/\1/p' "$TESTLOG" | tail -1)
-if [ -z "$passed" ] || [ "$passed" -lt 1 ]; then
+passes() {
+  local passed
+  passed=$(sed -n 's/.*All tests passed\. Total \([0-9][0-9]*\) tests passed.*/\1/p' "$1" | tail -1)
+  [ -n "$passed" ] && [ "$passed" -ge 1 ]
+}
+if ! passes "$TESTLOG"; then
   echo "[plaza-python-e2e] the test runner did not report a passing test" >&2
   STATUS=1
 fi
 
+# The desktop pass, as run-e2e.sh's: the admin console in a desktop window
+# with the platform's desktop theme. Linux only, where xvfb gives the window
+# a display of its own.
+DESKTOP_SHOTS=""
+if [ "$STATUS" -eq 0 ] && [ "$(uname -s)" = "Linux" ]; then
+  PREFS="$HERE/target/python-e2e-desktop-prefs"
+  NODE="$PREFS/.java/.userPrefs/com/codename1/impl/javase"
+  rm -rf "$PREFS"
+  mkdir -p "$NODE"
+  cat >"$NODE/prefs.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE map SYSTEM "http://java.sun.com/dtd/preferences.dtd">
+<map MAP_XML_VERSION="1.0">
+  <entry key="desktopSkin" value="true"/>
+</map>
+XML
+  echo "[plaza-python-e2e] the desktop pass"
+  DESKTOPLOG="$HERE/target/python-e2e-desktop-test.log"
+  # The last two are the project's own build hints, which a test run started
+  # in common/target/cn1-reports does not find (see run-e2e.sh).
+  export JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -Dplaza.e2e.desktop=true -Djava.util.prefs.userRoot=$PREFS -Dcodename1.arg.nativeTheme=native -Dcodename1.arg.desktop.titleBar=native"
+  set +e
+  ${RUNNER[@]+"${RUNNER[@]}"} "$MVN" -B -f "$EDITION/pom.xml" -pl common -am -Dcodename1.platform=javase -Ptest verify \
+    2>&1 | tee "$DESKTOPLOG"
+  STATUS=${PIPESTATUS[0]}
+  set -e
+  if ! passes "$DESKTOPLOG"; then
+    echo "[plaza-python-e2e] the desktop pass did not report a passing test" >&2
+    STATUS=1
+  fi
+  DESKTOP_SHOTS="admin-desktop-dashboard admin-desktop-user settings-desktop feed-desktop"
+elif [ "$STATUS" -eq 0 ]; then
+  echo "[plaza-python-e2e] not on Linux: the desktop pass was skipped"
+fi
+
 echo "[plaza-python-e2e] screenshots: $(find "$SHOTS" -name '*.png' | wc -l | tr -d ' ') in $SHOTS"
 for shot in welcome register verify-phone analytics-consent feed-home feed-latest post compose people \
-    notifications profile circle settings settings-hebrew settings-dark member-home-dark settings-analytics \
-    moderator-reports admin-dashboard admin-trends admin-users admin-reason admin-user admin-network; do
+    groups notifications profile circle settings settings-hebrew settings-dark member-home-dark \
+    settings-analytics moderator-reports report admin-dashboard admin-trends admin-users admin-reason \
+    admin-user admin-network $DESKTOP_SHOTS; do
   if [ ! -f "$SHOTS/python-$shot.png" ]; then
     echo "[plaza-python-e2e] missing the $shot screenshot" >&2
     STATUS=1
