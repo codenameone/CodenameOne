@@ -179,6 +179,22 @@ include::Backend-MCP.asciidoc[only=jvm]
 
 include::Backend-Operations.asciidoc[only=jvm]
 
+include::Python-Backend.asciidoc[only=python]
+
+include::Python-Backend-Web.asciidoc[only=python]
+
+include::Python-Backend-Data.asciidoc[only=python]
+
+include::Python-Backend-Security.asciidoc[only=python]
+
+include::Python-Backend-Scheduling.asciidoc[only=python]
+
+include::Python-Backend-Testing.asciidoc[only=python]
+
+include::Python-Backend-Operations.asciidoc[only=python]
+
+include::Python-Backend-Java.asciidoc[only=python]
+
 include::Deployment.asciidoc[]
 
 include::Command-Line-Applications.asciidoc[]
@@ -191,9 +207,9 @@ include::Savor-Users-Guide.asciidoc[only=jvm]
 
 include::Savor-Implementors-Guide.asciidoc[only=jvm]
 
-include::Plaza-Users-Guide.asciidoc[only=jvm]
+include::Plaza-Users-Guide.asciidoc[]
 
-include::Plaza-Implementors-Guide.asciidoc[only=jvm]
+include::Plaza-Implementors-Guide.asciidoc[]
 
 include::Bazaar-Users-Guide.asciidoc[only=jvm]
 
@@ -204,47 +220,47 @@ include::Extending-Bazaar.asciidoc[only=jvm]
 include::Bazaar-Feature-Comparison.asciidoc[only=jvm]
 
 
-include::Skirmish-Implementors-Guide.asciidoc[only=jvm]
+include::Skirmish-Implementors-Guide.asciidoc[]
 
-include::Dash-Implementors-Guide.asciidoc[only=jvm]
+include::Dash-Implementors-Guide.asciidoc[]
 
 include::Splat-Implementors-Guide.asciidoc[only=jvm]
 
-include::Papercut-Implementors-Guide.asciidoc[only=jvm]
+include::Papercut-Implementors-Guide.asciidoc[]
 
-include::Ledge-Implementors-Guide.asciidoc[only=jvm]
+include::Ledge-Implementors-Guide.asciidoc[]
 
-include::Tells-Implementors-Guide.asciidoc[only=jvm]
+include::Tells-Implementors-Guide.asciidoc[]
 
 include::Brickyard-Implementors-Guide.asciidoc[only=jvm]
 
-include::Parley-Users-Guide.asciidoc[only=jvm]
+include::Parley-Users-Guide.asciidoc[]
 
-include::Parley-Implementors-Guide.asciidoc[only=jvm]
+include::Parley-Implementors-Guide.asciidoc[]
 
 include::Reel-Users-Guide.asciidoc[only=jvm]
 
 include::Reel-Implementors-Guide.asciidoc[only=jvm]
 
-include::Bastion-Users-Guide.asciidoc[only=jvm]
+include::Bastion-Users-Guide.asciidoc[]
 
-include::Bastion-Implementors-Guide.asciidoc[only=jvm]
+include::Bastion-Implementors-Guide.asciidoc[]
 
 include::Pulse-Users-Guide.asciidoc[only=jvm]
 
 include::Pulse-Implementors-Guide.asciidoc[only=jvm]
 
-include::Slate-Users-Guide.asciidoc[only=jvm]
+include::Slate-Users-Guide.asciidoc[]
 
-include::Slate-Implementors-Guide.asciidoc[only=jvm]
+include::Slate-Implementors-Guide.asciidoc[]
 
-include::Fieldline-Users-Guide.asciidoc[only=jvm]
+include::Fieldline-Users-Guide.asciidoc[]
 
-include::Fieldline-Implementors-Guide.asciidoc[only=jvm]
+include::Fieldline-Implementors-Guide.asciidoc[]
 
-include::Lingo-Users-Guide.asciidoc[only=jvm]
+include::Lingo-Users-Guide.asciidoc[]
 
-include::Lingo-Implementors-Guide.asciidoc[only=jvm]
+include::Lingo-Implementors-Guide.asciidoc[]
 
 = Device and platform services
 

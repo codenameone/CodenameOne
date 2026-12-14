@@ -1,0 +1,26 @@
+[[python-backend-java]]
+== Calling the Java backend's classes
+
+A Python server imports Java the way a Python app does, under the `java.` prefix: `from java.com.codename1.security import Base32, Otp` names the class `com.codename1.security.Otp` on the build's class path. <<_calling_codename_one_and_java_from_python,Calling Codename One and Java from Python>> describes how values and exceptions cross the boundary. On a server, three groups of classes are worth reaching for, because they are code you would otherwise write and keep correct yourself.
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_misc.py[tag=python-backend-java,indent=0]
+----
+
+=== What the sample servers import
+
+* *The backend's own classes.* `com.codename1.backend.Crypto` and `Web`, the HTTP client the stores' receipt checks use, and the JWT and key classes under `com.codename1.backend.security` that sign the sample servers' tokens. A server linked with the backend has them already.
+* *Shared Codename One code.* `com.codename1.security.Otp` and `Base32` are in core, and the client uses them too. The platformer's simulation, `com.codename1.gaming.platformer`, is what Ledge's server replays a run with.
+* *The template's `shared` module*, with the REST contract and the rules the app and the server both compute. It is Java on purpose. Python imports it, so a ruling made on the phone and the server's check of it are the same code. Name its jar in `CN1_PY_EXTRA_JARS` when you build. <<python-backend-operations>> shows the variable.
+* *The app kit's senders*, in the `cn1-app-kit-backend` jar, which deliver pushes. Add that jar the same way.
+
+Put every call into Java behind one facade module, as Ledge's `levels.py` does, that turns the Java results into plain Python values. The rest of the server then knows nothing about the boundary, and a test can replace the facade.
+
+=== Things to know
+
+* A Java member whose name is a Python keyword takes a trailing underscore: `JwsHeader.with_(...)`.
+* A Python class can implement a Java interface, as Lingo's `CertificateKeys` implements the PDF signer's `PdfSignatureProvider`. Under CPython, `javabridge` turns such a class into a JPype proxy as it's defined, so its body can't call `super()` or name `__class__`. The bridge says so, rather than failing somewhere inside Python.
+* Assigning a public Java field works natively and under JPype. A scheduler written in Java and driven from Python sets fields such as `job.windowStart`, and Fieldline keeps those calls in one facade, `field/scheduler.py`.
+* Java's `Random` isn't Python's. Fieldline seeds its demo week with `java.util.Random` semantics through a port in `field/java_random.py`, checked against the JDK bit for bit, because Python's `random` would seed a different week than the Java server's.
+* A Java string longer than 65,535 bytes in modified UTF-8 can't be a class-file constant. The transpiler builds such a literal at run time from parts that fit.

@@ -1,0 +1,41 @@
+[[python-backend-testing]]
+== Testing a Python server
+
+A server is tested at three depths, and each finds what the others can't.
+
+=== pytest under CPython
+
+The server's logic and routes run under CPython with pytest, through Flask's test client or FastAPI's `TestClient`. No Codename One build is involved, so the run takes seconds:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_misc.py[tag=python-backend-test,indent=0]
+----
+
+A server that imports Java classes, as the sample servers import their template's `shared` module and the backend's JWT classes, can't resolve `java.` under CPython. `scripts/python-backend/javabridge.py` fills that gap for tests and development: `javabridge.install(classpath)` starts a JVM in the test process with JPype (`pip install JPype1`) and answers every `java.<name>` import from it, so the tests run the real rules and not a copy. The sample servers' `tests/conftest.py` builds the class path from the template's built `shared` jar and the Codename One jars in the Maven repository, sets the `test` profile and builds the application once per session. Nothing in `javabridge.py` is part of the server; keep it out of the server's `src`.
+
+The JVM that JPype starts raises `SIGSEGV` itself, for null checks and safepoints, and handles it. pytest's `faulthandler` would take the signal first and abort the run, so the samples' `pyproject.toml` switches it off with `addopts = "-p no:faulthandler"`.
+
+The sample servers port each Java test to one function of the same name in snake_case, and write the same assertions. A helper file (`api.py`) registers players and mints a real access token for a test's requests, where the Java tests used Spring's test `jwt()`. Assert the order of a JSON body's keys once per type, because clients that parse by name hide a field that went missing.
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=ledge-sh-python-test,indent=0]
+----
+
+=== Against each database
+
+A test run uses an in-memory SQLite database unless `CN1_TEST_DATABASE_URL` names another. The samples whose Java tests run on the databases, Lingo and Fieldline, accept a PostgreSQL or MySQL URL:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=lingo-sh-python-test-db,indent=0]
+----
+
+CI runs the same tests on PostgreSQL and MySQL. SQL that differs between databases, such as an index created inline, a `BLOB` that needs a size or text that comes back from a `text()` query, shows up only on the database that disagrees.
+
+=== The native server
+
+CPython green says nothing about the packages the build carries in place of CPython's, so a server also needs a run of the build. `scripts/python-backend/e2e-test.sh` builds a sample server with `build.sh --jvm`, which stops before the native build and runs the same generated server code on a JVM in seconds, starts it and drives it over real sockets: HTTP routes, both kinds of middleware, WebSockets and streamed responses. With `--native` it builds each sample into a native executable with ParparVM and clang and runs the same checks, which takes over ten minutes. The templates' `run-python-e2e.sh --python-server` does that for a full app: it builds the server, starts it on the test profile and plays the app's journey in the simulator against it.
+
+When a run of the build finds a missing module or a runtime bug, fix it in the runtime and hold it with a test there, and never work around it in the application.

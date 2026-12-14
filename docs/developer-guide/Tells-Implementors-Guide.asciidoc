@@ -18,6 +18,137 @@ the accounts with <<ledge-implementors-guide,Ledge>> and
 <<papercut-implementors-guide,Papercut>>. This chapter shows where each part
 lives and what to change to make the game yours.
 
+[only=python]
+--
+[[tells-python-edition]]
+=== The Python edition
+
+The Python edition of Tells is the same project with its app and its server written in Python. The app is in `scripts/tells/python`, the server in `scripts/tells/python-backend`, and the Java edition's `shared` module, which holds the REST contract and what the app and the server both compute, stays Java: Python imports it under the `java.` prefix (`from java.com.codenameone.examples... import ...`), so the app, the server and the Java edition run the same code for the same rules. `scripts/python-template.py` assembles the edition from the Java project, with the Python app in place of the Java client. The Java server stays in the project, and it's the one the app builds and tests against by default.
+
+The rest of this chapter names Java classes, because that's where its explanations started. In the Python edition, read each backend class as the module of the same name in `python-backend`: the package tree is the Java one, with snake_case file names, so the two can be compared file by file.
+
+==== Running the Python edition
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=tells-sh-python-run,indent=0]
+----
+
+The first command assembles the edition, builds the Java server and runs the app's journey in the simulator against it. The second builds `python-backend` with `scripts/python-backend/build.sh` into one native executable, starts it on the test profile and runs the same journey against that, so the app can't tell the two servers apart. To work on the server in Python, run `python src/main.py [port]` in `python-backend` under CPython: the port is the argument, else `CN1_SERVER_PORT`, else 8080.
+
+==== The app's packages
+
+[cols="1,3",options="header"]
+|===
+| Package | What it holds
+
+| `tells.play`
+| the table: `tableview` draws it in 3D with `com.codename1.gaming`, `table` is the hand being played, and the drivers deal it locally or from the server.
+
+| `tells.trainer`
+| the camera feed and the analyzer that grades your face.
+
+| `tells.ui`
+| every other screen, ordinary widgets that `css/theme.css` dresses for a dark card room.
+
+| `tells.net`
+| the session, the REST clients generated from `shared` and the table socket.
+
+| `tells.engage`
+| the store, ads and push.
+
+| `tells.admin`
+| the console, for an account with the ADMIN role.
+
+|===
+
+==== The server's packages and modules
+
+[cols="1,3",options="header"]
+|===
+| Package or module | What it holds
+
+| `account/`
+| `account_endpoint`, `accounts`, `demo_accounts`, `lists`
+
+| `admin/`
+| `admin_endpoint`, `flags`, `moderation`
+
+| `app.py`
+| The Flask application: every endpoint module's blueprint, the scheduled chores, and the demo data of the dev and test profiles.
+
+| `clock.py`
+| `Clock`: the server's time in epoch milliseconds, which tests can move forward, and the day and week a moment falls in (UTC).
+
+| `config.py`
+| Settings: `application.properties` and its profiles, as Python.
+
+| `db.py`
+| The database: one engine for the process, a session per request.
+
+| `domain.py`
+| The tables: `domain` and `db/migration/V1__game.sql` of the Java server, as SQLAlchemy models.
+
+| `friends/`
+| `friends`
+
+| `ids.py`
+| `Ids` and `Roles`: random row ids and the digests rows are keyed by.
+
+| `jose.py`
+| The signing keys and the JWTs, from the Codename One backend the Java server signs with.
+
+| `progress/`
+| `achievements`
+
+| `push/`
+| `broadcasts`, `push_devices`
+
+| `rules.py`
+| The rules this server shares with the app, from the Java both run.
+
+| `run/`
+| `boards`, `daily_seeds`, `modes`, `run_endpoint`, `runs`
+
+| `security.py`
+| `SecurityConfig`: sign-in, the OAuth 2 authorization server the app signs in against, and the bearer tokens every `/api` call carries.
+
+| `server.py`
+| The server as it is served: a FastAPI application with the table socket on `/ws/table` and the Flask application (`tells.app`, every HTTP route) mounted under it.
+
+| `shop/`
+| `catalog`, `receipts`, `shop`, `shop_endpoint`
+
+| `table/`
+| `play_endpoint`, `royale_director`, `royale_game`, `seated`, `table_endpoint`, `table_hub`, `table_tickets`, `timing`
+
+| `text.py`
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it is wrong.
+
+| `web.py`
+| What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.
+
+|===
+
+==== Settings
+
+The Python server reads a setting from the environment first, spelled as the Java server's relaxed binding spells it, so `tells.iap.provider` is `TELLS_IAP_PROVIDER`. It then reads the defaults of the profile that `CN1_PROFILE` names, and then the base defaults. The `dev` and `test` profiles run on an in-memory database with the demo accounts and simulated providers. The database is `cn1.datasource.url`, or `DATABASE_URL` in production: a file path or `:memory:` for SQLite, or a PostgreSQL or MySQL URL. The setting names in this chapter are the Java server's; their values go in the environment instead of `application.properties`.
+
+==== Tests
+
+Each `@Test` of the Java server has a function of the same name in `python-backend/tests`, run by pytest over the same Java rules:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=tells-sh-python-test,indent=0]
+----
+
+
+The server's live socket needs a FastAPI application, so `python-backend/src/tells/server.py` serves a FastAPI application with the socket on it and the Flask application, which holds every HTTP route, mounted underneath. The tests drive it with FastAPI's `TestClient`. <<python-backend-websockets>> describes the pattern.
+
+--
+
+
 [[tells-launch]]
 === Running it
 
@@ -26,25 +157,34 @@ package and name when you pick the card game template. Start the server on the
 development profile, which keeps its database in memory, seeds the demo accounts
 and simulates purchases:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh-server,indent=0]
 ----
+--
 
 Then run the app in the simulator, from the project's directory:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh-simulator,indent=0]
 ----
+--
 
 To build the native iOS app on a Mac, generate the Xcode project, which lands under
 `ios/target`, then open it and run it on a simulator or a device from Xcode:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh-ios,indent=0]
 ----
+--
 
 The cash game, the trainer and the daily table play without a server; a guest's
 daily table is dealt from the date. You need one to sign in, put sessions on the boards, play online and shop. Four
@@ -252,10 +392,13 @@ painted by `play/Paint` at start-up and handed to the GPU as textures. The type 
 the platform's own. The two files that aren't painted at start-up, the icon and
 the sounds, are made by scripts that need nothing beyond Python and Pillow:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh-art,indent=0]
 ----
+--
 
 [[tells-reskin]]
 === Making it yours
@@ -277,10 +420,13 @@ include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh
 [[tells-tests]]
 === Tests
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh-tests,indent=0]
 ----
+--
 
 The first command runs the engine's and the server's tests: hand ranking, side
 pots, accounts, tickets and score bounds, boards, the shop, the royale and private
@@ -290,7 +436,10 @@ on the real server among them. It writes the screenshots in this chapter to
 `target/e2e-shots`. The desktop figures come from the same script with the
 simulator as a desktop:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/tells.sh[tag=tells-sh-desktop,indent=0]
 ----
+--

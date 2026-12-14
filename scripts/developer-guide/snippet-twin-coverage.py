@@ -38,9 +38,25 @@ def callouts(lines):
     return [m.group(1) for m in (CALLOUT.search(l) for l in lines) if m]
 
 
-def chapter_tags(path):
+def chapter_tags(path, lang_id):
+    """The Java snippets a chapter shows this language. A snippet inside an
+    [only=...] open block the language is not in is never rendered for it."""
     tags, java = [], False
+    pending = hidden = False
     for line in path.read_text(encoding="utf-8").splitlines():
+        if hidden:
+            hidden = line.strip() != "--"
+            continue
+        m = re.match(r"\[only=(?:\"([^\"]*)\"|([^\]\"]*))\]\s*$", line)
+        if m:
+            only = m.group(1) or m.group(2)
+            pending = not guide_languages.selected(only, lang_id)
+            continue
+        if pending:
+            pending = False
+            if line.strip() == "--":
+                hidden = True
+                continue
         if line.startswith("[source,java"):
             java = True
         elif java:
@@ -94,7 +110,7 @@ def main(argv):
     for chapter in sorted(list(GUIDE.glob("*.asciidoc")) + list(GUIDE.glob("*.adoc"))):
         if chapter.name in gated:
             continue
-        tags = chapter_tags(chapter)
+        tags = chapter_tags(chapter, lang_id)
         if not tags:
             continue
         missing = []

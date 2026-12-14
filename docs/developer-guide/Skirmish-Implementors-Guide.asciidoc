@@ -9,6 +9,140 @@ battle drawn over it, and the progression, store and moderation a live game need
 This chapter shows where each of those lives and what to change to make the game
 yours.
 
+[only=python]
+--
+[[skirmish-python-edition]]
+=== The Python edition
+
+The Python edition of Skirmish is the same project with its app and its server written in Python. The app is in `scripts/skirmish/python`, the server in `scripts/skirmish/python-backend`, and the Java edition's `shared` module, which holds the REST contract and what the app and the server both compute, stays Java: Python imports it under the `java.` prefix (`from java.com.codenameone.examples... import ...`), so the app, the server and the Java edition run the same code for the same rules. `scripts/python-template.py` assembles the edition from the Java project, with the Python app in place of the Java client. The Java server stays in the project, and it's the one the app builds and tests against by default.
+
+The rest of this chapter names Java classes, because that's where its explanations started. In the Python edition, read each backend class as the module of the same name in `python-backend`: the package tree is the Java one, with snake_case file names, so the two can be compared file by file.
+
+==== Running the Python edition
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=skirmish-sh-python-run,indent=0]
+----
+
+The first command assembles the edition, builds the Java server and runs the app's journey in the simulator against it. The second builds `python-backend` with `scripts/python-backend/build.sh` into one native executable, starts it on the test profile and runs the same journey against that, so the app can't tell the two servers apart. To work on the server in Python, run `python src/main.py [port]` in `python-backend` under CPython: the port is the argument, else `CN1_SERVER_PORT`, else 8080.
+
+==== The app's packages
+
+[cols="1,3",options="header"]
+|===
+| Package | What it holds
+
+| `skirmish.battle`
+| the arena, drawn with `com.codename1.gaming`, and the drivers that feed it: practice, online, replay, mission and tutorial.
+
+| `skirmish.ui`
+| every other screen, built from ordinary widgets that `theme.css` dresses as a game.
+
+| `skirmish.forge`
+| making and sharing packs of cards, arenas, missions and campaigns.
+
+| `skirmish.admin`
+| the operator's console.
+
+| `skirmish.engage`
+| analytics, ads, the store, pushes and invitations.
+
+| `skirmish.net`
+| the session, the REST clients generated from `shared` and the game socket.
+
+|===
+
+==== The server's packages and modules
+
+[cols="1,3",options="header"]
+|===
+| Package or module | What it holds
+
+| `account/`
+| `account_endpoint`, `accounts`, `demo_accounts`, `lists`
+
+| `admin/`
+| `admin_channel`, `admin_endpoint`, `flags`, `moderation`
+
+| `app.py`
+| The Flask application: every endpoint module's blueprint, the scheduled chores, and the demo data of the development profiles.
+
+| `clock.py`
+| `Clock`: the server's time in epoch milliseconds, which tests can move forward, and the day and week a moment falls in (UTC).
+
+| `config.py`
+| Settings: `application.properties` and its profiles, as Python.
+
+| `db.py`
+| The database: one engine for the process, a session per request.
+
+| `domain.py`
+| The tables: `domain` and `db/migration` of the Java server, as SQLAlchemy models, all of them.
+
+| `forge/`
+| `forge`, `forge_endpoint`
+
+| `game/`
+| `challenges`, `game_endpoint`, `game_socket`, `game_tickets`, `match_room`, `messages`, `protocol`, `results`, `rooms`, `seat`
+
+| `ids.py`
+| `Ids` and `Roles`: random row ids, the digests rows are keyed by, and the two roles. Every account is a PLAYER; an ADMIN also gets god mode.
+
+| `jose.py`
+| The signing keys and the JWTs, from the Codename One backend the Java server signs with.
+
+| `progress/`
+| `goals`, `progress_endpoint`, `progression`
+
+| `push/`
+| `game_pushes`, `push_devices`, `sender`
+
+| `rules.py`
+| The game's rules, from the Java the app and this server share.
+
+| `security.py`
+| `SecurityConfig`: sign-in, the OAuth 2 authorization server the app signs in against, and the bearer tokens every `/api` call carries.
+
+| `server.py`
+| The server as it is served: a FastAPI application with the game socket on `/ws/game` and the Flask application (`skirmish.app`, every HTTP route) mounted under it.
+
+| `shop/`
+| `catalog`, `receipts`, `shop`, `shop_endpoint`
+
+| `social/`
+| `audience`, `insights`, `pipelines`, `promotion`, `referrals`, `social_endpoint`
+
+| `sockets.py`
+| The socket connection every live feature shares.
+
+| `text.py`
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it is wrong.
+
+| `web.py`
+| What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.
+
+|===
+
+==== Settings
+
+The Python server reads a setting from the environment first, spelled as the Java server's relaxed binding spells it, so `skirmish.iap.provider` is `SKIRMISH_IAP_PROVIDER`. It then reads the defaults of the profile that `CN1_PROFILE` names, and then the base defaults. The `dev` and `test` profiles run on an in-memory database with the demo accounts and simulated providers. The database is `cn1.datasource.url`, or `DATABASE_URL` in production: a file path or `:memory:` for SQLite, or a PostgreSQL or MySQL URL. The setting names in this chapter are the Java server's; their values go in the environment instead of `application.properties`.
+
+==== Tests
+
+Each `@Test` of the Java server has a function of the same name in `python-backend/tests`, run by pytest over the same Java rules:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=skirmish-sh-python-test,indent=0]
+----
+
+
+The server's live socket needs a FastAPI application, so `python-backend/src/skirmish/server.py` serves a FastAPI application with the socket on it and the Flask application, which holds every HTTP route, mounted underneath. The tests drive it with FastAPI's `TestClient`. <<python-backend-websockets>> describes the pattern.
+
+--
+
+
 [[skirmish-launch]]
 === Running it
 
@@ -17,27 +151,36 @@ package and name. Start the server on the development profile, which keeps its
 database in memory, seeds the demo accounts and simulates purchases and push
 notifications:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/skirmish.sh[tag=skirmish-sh-server,indent=0]
 ----
+--
 
 Then run the app in the simulator, from the project's directory:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/skirmish.sh[tag=skirmish-sh-simulator,indent=0]
 ----
+--
 
 The app looks for the server at `http://localhost:8080/`; *Settings* changes the
 address, which is how a phone reaches a server on your computer. To build the native
 iOS app on a Mac, generate the Xcode project, which lands under `ios/target`,
 then open it and run it on a simulator or a device from Xcode:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/skirmish.sh[tag=skirmish-sh-ios,indent=0]
 ----
+--
 
 The development profile needs nothing installed, and four demo accounts exist, each
 with the password `skirmish-demo`:
@@ -197,10 +340,13 @@ Everything that decides a battle is in `Match.step`, and nothing else changes a
 match. It advances the game by one tick, a twentieth of a second, applying the
 cards played on that tick:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/shared/src/main/java/com/codenameone/examples/skirmish/rules/Match.java[tag=skirmish-step,indent=0]
 ----
+--
 
 Three rules keep every copy of a match identical:
 
@@ -223,10 +369,13 @@ gone its own way.
 
 A card is a row in `Cards`:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/shared/src/main/java/com/codenameone/examples/skirmish/rules/Cards.java[tag=skirmish-cards,indent=0]
 ----
+--
 
 Hit points and damage are whole numbers, ranges and radii are in thousandths of a
 tile, speed is thousandths of a tile per tick, and `hitTicks` is the time between
@@ -236,19 +385,25 @@ units it spawns and how long a building lasts.
 The look of a card on the field is a row in `Models`, the glTF character it uses,
 its height in tiles and its attack animation:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/battle/Models.java[tag=skirmish-unit-looks,indent=0]
 ----
+--
 
 The card's portrait in the hand and the deck is a PNG in
 `common/src/main/resources`, `card_<id>.png`. `PortraitStudio` renders a portrait
 from the card's model, so a new card gets art that matches the others:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/skirmish.sh[tag=skirmish-sh-portraits,indent=0]
 ----
+--
 
 Changing what any card does changes the outcome of recorded battles. Bump
 `RulesVersion.ID` with it: each replay records the version it was played under, and
@@ -261,19 +416,25 @@ An online battle is played in lockstep. Neither phone decides anything: each sen
 the card it wants to play, and the server's `MatchRoom` runs the match, stamps the
 play with the tick it takes effect on and sends it to both players:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/backend/src/main/java/com/codenameone/examples/skirmish/game/MatchRoom.java[tag=skirmish-room,indent=0]
 ----
+--
 
 The play is scheduled a few ticks ahead, so it reaches both phones before it's
 due, and each phone advances its own copy of the match only as far as the server
 has said. `OnlineDriver` is the client's half:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/battle/OnlineDriver.java[tag=skirmish-lockstep,indent=0]
 ----
+--
 
 A play that isn't legal is dropped by the rules, and a player who floods the room
 is flagged for the console. Practice against the bot and the replay viewer use the
@@ -288,10 +449,13 @@ down beside the fallen castle before the result screen appears:
 image::img/skirmish-finale-sweep.png["Halfway through the finishing camera sweep, the field seen from the side",scaledwidth=40%]
 image::img/skirmish-finale.png["The camera's final view, low beside the enemy castle",scaledwidth=40%]
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/battle/BattleView.java[tag=skirmish-finale,indent=0]
 ----
+--
 
 Particle effects and the camera are cosmetic: they read the match and never
 change it, so they can be changed without touching a replay.
@@ -303,10 +467,13 @@ Levels, experience, chests, daily quests and achievements are all decided on the
 server, after it has recorded a result. The app only shows what the server says
 was earned:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/backend/src/main/java/com/codenameone/examples/skirmish/progress/Progression.java[tag=skirmish-progression,indent=0]
 ----
+--
 
 The amounts and the quests are tables in that class, so balancing the economy is a
 change to one file.
@@ -340,25 +507,34 @@ The shop sells gems through the platform's store. The app's `Store` starts the
 purchase, and the server grants nothing until it has checked the receipt with Apple
 or Google:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/backend/src/main/java/com/codenameone/examples/skirmish/shop/ReceiptValidator.java[tag=skirmish-receipt-validator,indent=0]
 ----
+--
 
 The server picks the validator from its configuration:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/backend/src/main/java/com/codenameone/examples/skirmish/Services.java[tag=skirmish-receipt-choice,indent=0]
 ----
+--
 
 The product identifiers and the ad units are in `AppConfig`, and the server's
 `Catalog` names the same products. Replace both with your own before release:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/AppConfig.java[tag=skirmish-monetization-ids,indent=0]
 ----
+--
 
 === Ads
 
@@ -366,10 +542,13 @@ include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/sk
 after one. The units in `AppConfig` are Google's test units, which always fill and
 never pay:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/engage/Ads.java[tag=skirmish-ads,indent=0]
 ----
+--
 
 A rewarded video is only a request: the server pays the coins, up to three
 times a day.
@@ -379,15 +558,21 @@ times a day.
 The server tells a player when a chest is ready or a friend has challenged them.
 It sends through the Codename One push service once the app's push key is set:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/AppConfig.java[tag=skirmish-push-key,indent=0]
 ----
+--
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/backend/src/main/java/com/codenameone/examples/skirmish/Services.java[tag=skirmish-push-choice,indent=0]
 ----
+--
 
 `Telemetry` records what a game is measured by: sign-ups and sign-ins, every
 battle and its result, the cards played, deck changes, spending, purchases, ad
@@ -399,10 +584,13 @@ allows it in *Settings*.
 The console is part of the same app, shown only to an account with the admin role.
 The server flags players on its own, as well as on reports:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/backend/src/main/java/com/codenameone/examples/skirmish/admin/Flags.java[tag=skirmish-flags,indent=0]
 ----
+--
 
 Every action an operator takes goes through `Moderation`, which records it with its
 reason and removes a suspended or banned player from any battle they're in.
@@ -437,18 +625,24 @@ Growth uses what Codename One already has, and the game counts nothing of its
 own. An invitation link comes from `com.codename1.analytics.invite`. The app makes
 it, with a campaign, a channel and the player's code as its payload:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/engage/Friends.java[tag=skirmish-invite-share,indent=0]
 ----
+--
 
 The friend's app reads it back on its first start, whether the link opened the
 installed app or went through the store first:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/engage/Friends.java[tag=skirmish-invites,indent=0]
 ----
+--
 
 The *Friends* screen shows the player's invite code and what an invitation pays,
 and its *Invite friends* button opens the share sheet. A friend who opens the link
@@ -466,10 +660,13 @@ whom, and the rewards. A claim is refused for an account older than a week,
 for a player's own code and for a second code, and the inviter is paid once the
 friend has played a battle, for at most ten friends:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/backend/src/main/java/com/codenameone/examples/skirmish/social/Referrals.java[tag=skirmish-referrals,indent=0]
 ----
+--
 
 The *Promote* tab in the console is where the operator works. It opens the analytics
 console, and it sends Codename One push notifications to a segment of players:
@@ -478,10 +675,13 @@ invitation. A broadcast is counted before it's confirmed, the server sends at mo
 five a day, and each one carries a campaign name in its data, which the app
 reports when the notification is tapped:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/backend/src/main/java/com/codenameone/examples/skirmish/social/Promotion.java[tag=skirmish-promotion,indent=0]
 ----
+--
 
 The same tab sets the spotlight, a banner at the top of every player's home
 screen, and makes campaign links for adverts and posts: invite links without a
@@ -490,19 +690,25 @@ player's code, which reward nobody and attribute everyone they bring in.
 The store's rating prompt is Codename One's `AppReview`, asked after a win and
 only of a player who keeps coming back:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/Skirmish.java[tag=skirmish-app-review,indent=0]
 ----
+--
 
 image::img/skirmish-desktop-admin-overview.png["The admin console in a desktop window, with its tabs in a sidebar on the left and the overview's numbers beside them",scaledwidth=80%]
 
 On a desktop or a tablet, the console puts its tabs in a sidebar:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/admin/AdminConsole.java[tag=skirmish-admin-desktop,indent=0]
 ----
+--
 
 `run-e2e.sh` runs its tests a second time on Linux with the simulator as a
 desktop window, and that pass captures the console's tabs.
@@ -515,10 +721,13 @@ styles are a separate set of `Desk` UIIDs in the same `theme.css`: a light
 page, cards with thin borders, and one accent colour. Every form puts its labels
 in a right-aligned column of one width, so the fields start at the same place:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/admin/Desk.java[tag=skirmish-desk-field,indent=0]
 ----
+--
 
 The *Overview* tab draws its trends with Codename One's charts package: daily
 players and new accounts, battles, gems sold, the funnel from joining to
@@ -541,10 +750,13 @@ a push that opens a chosen screen, or gems. Each player is reached at most once
 per cool-down, and the server runs every enabled pipeline once an hour, on one
 server at a time:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/backend/src/main/java/com/codenameone/examples/skirmish/social/Pipelines.java[tag=skirmish-pipelines-schedule,indent=0]
 ----
+--
 
 image::img/skirmish-desktop-admin-pipelines.png["The Pipelines tab listing Win back, which is on, and Keen, never paid, which is off, each with its conditions, action, cool-down and players reached",scaledwidth=80%]
 
@@ -773,10 +985,13 @@ A pack comes from a stranger, so `Validator` checks every number in it before
 the server publishes it and before the app loads it. The limits keep a pack from
 stalling a phone, a server or the economy, not from being odd:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/shared/src/main/java/com/codenameone/examples/skirmish/rules/forge/Validator.java[tag=skirmish-forge-limits,indent=0]
 ----
+--
 
 An uploaded model is checked by `GlbInspector` on the server: the size, the
 `.glb` header, and caps on its nodes, meshes, joints, and animations. It's stored
@@ -791,18 +1006,24 @@ its content hash and the mission, so the server finds the exact version that was
 played, plays the player's commands again with `MissionRun.verify` and pays only
 for stars it saw won, and only once:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/backend/src/main/java/com/codenameone/examples/skirmish/forge/Forge.java[tag=skirmish-forge-result,indent=0]
 ----
+--
 
 The app's side starts the battle, fetches the pack's files first, and posts the
 result when it ends; a test play from the editor posts nothing:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/forge/MissionPlay.java[tag=skirmish-forge-play,indent=0]
 ----
+--
 
 ==== Shipping official content
 
@@ -821,7 +1042,10 @@ refusals, and the broadcast limits;
 `run-e2e.sh` drives the app through its screens in the simulator against a running
 server and takes the screenshots in this guide:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/skirmish.sh[tag=skirmish-sh-tests,indent=0]
 ----
+--

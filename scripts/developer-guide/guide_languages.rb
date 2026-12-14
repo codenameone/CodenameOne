@@ -92,7 +92,13 @@ module Cn1GuideLanguages
       if m && lines[i + 1]&.strip == '--'
         close = ((i + 2)...lines.size).find { |j| lines[j].strip == '--' }
         raise ArgumentError, "[only=#{m[1]}] block opened at line #{i + 1} is never closed" unless close
-        out.concat(lines[(i + 2)...close]) if selected?(m[1], id)
+        if selected?(m[1], id)
+          out.concat(lines[(i + 2)...close])
+        elsif out.last&.strip == '+'
+          # A block attached to a list item with a "+" takes the "+" with it,
+          # or the list item would end in a paragraph that reads "+".
+          out.pop
+        end
         i = close + 1
       elsif m
         raise ArgumentError, "[only=#{m[1]}] at line #{i + 1} must open a -- block: it applies to nothing else"

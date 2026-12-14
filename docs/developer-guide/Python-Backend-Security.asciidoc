@@ -1,0 +1,66 @@
+[[python-backend-security]]
+== Sessions and security
+
+The Java backend has a security framework: filter chains, method security and an authorization server that configure themselves. A Python server has no such framework. It has Flask's session, the request hooks and the backend's own Java security classes, and the sample servers build what they need from those. This chapter describes both.
+
+=== Sessions
+
+Flask's `session` is a signed cookie, and `flash` keeps messages in it for the next request. The server needs a secret key to sign the cookie:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_flask.py[tag=python-backend-flask-pages,indent=0]
+----
+
+The cookie uses Flask's own `itsdangerous` format, so a server built here and one running under CPython read each other's sessions when they share a secret key. `app.config["SESSION_COOKIE_NAME"]` renames the cookie, and `PERMANENT_SESSION_LIFETIME` sets how long a permanent session lasts, 31 days by default. Read the key from the environment, never from the source, and give every instance of a deployed server the same one.
+
+A session lives in the browser. A server that needs to end one on its side, or to list a person's sign-ins, keeps rows in its own tables, as the sample servers' sign-in does.
+
+=== API sign-in the way the samples do it
+
+The sample templates' apps sign in with the OAuth 2 authorization-code grant and PKCE, made without a browser, and every `/api` call carries a bearer token. Each Python server implements the Java server's authorization server in `security.py`:
+
+* `POST /login` takes the form fields `username` and `password` and answers a session cookie, or 401, or 429 past the per-minute limit.
+* `GET /oauth2/authorize` takes the session cookie, a `code_challenge` and the method `S256`, and redirects with a code.
+* `POST /oauth2/token` exchanges the code, with its verifier, or a refresh token. A refresh token is replaced every time it's used, and presenting one that was replaced revokes the whole grant.
+* `POST /oauth2/revoke` and `POST /logout` end it. `/oauth2/jwks`, `/userinfo` and `/.well-known/openid-configuration` answer as the Java server's do.
+
+Sessions, codes and refresh tokens are rows of the server's own tables. A password is stored with PBKDF2-SHA256 from `hashlib.pbkdf2_hmac`.
+
+The tokens are the Java server's, because the Python server signs with the same classes: `AuthorizationServerKeys`, `DefaultJwtEncoder` and `DefaultJwtDecoder` of the backend, imported under `java.`. A token is RS256 under the keys that `cn1.security.authorizationserver.jwk.keys` names, and a development profile with no key makes one at start-up.
+
+=== Guarding a view
+
+A view declares what it needs, and a decorator enforces it before the view runs. The sample servers' `@endpoint(auth=..., limit=...)` does for a view what the Java annotations did:
+
+* `auth=None` leaves the view open, `auth="player"` needs a valid bearer token of an enabled account and answers 401 otherwise, and `auth="admin"` also needs the `ADMIN` role and answers 403.
+* `limit=(requests, seconds, key)` answers 429 past the limit, counted per client address or per signed-in account.
+* The view gets a database session, and a `Status(code, reason)` raised anywhere in it becomes that status with the reason as a plain-text body.
+
+The pieces are small enough to write in a few lines of plain Flask. A rate limit is a hook that counts requests in a window per key:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_misc.py[tag=python-backend-limit,indent=0]
+----
+
+Behind a reverse proxy, the client address is the first entry of `X-Forwarded-For`, which the samples read. Trust that header only when the proxy sets it.
+
+=== Hardening responses
+
+The Java server sets security headers on its sign-in chain and its API. Bastion's server does the same in an `after_request` hook:
+
+[source,python]
+----
+include::../demos/common/src/main/python/developer_guide/backend_misc.py[tag=python-backend-headers,indent=0]
+----
+
+Bastion adds `Cache-Control: no-store` to the same paths, and `Strict-Transport-Security` when the request is secure.
+
+=== Second factors
+
+Bastion's server has the second factors the Java edition has. Authenticator-app codes and recovery codes are in `mfa.py`: the codes come from `com.codename1.security.Otp` and `Base32`, the classes the client uses too, so a code is six digits, spaces ignored, accepted one step either side of now, and a step whose code was accepted once is spent. Passkeys are in `webauthn.py`, which runs the registration and sign-in ceremonies the Java server mounts on its sign-in chain.
+
+=== What has no counterpart
+
+A Python server has no filter chain to configure, no method security annotations, no resource-server auto-configuration and no declarative CORS or CSRF setup. The pieces above are code in the application, which makes them easy to read and means you write each one deliberately. Use `CORSMiddleware` from FastAPI for CORS, and decide for each form whether it needs a token, as the Plaza web pages do.

@@ -9,6 +9,164 @@ This chapter covers what an appointment business changes: a slot engine that
 asks every party at once, rules about gaps, and calendars that are read and
 written in both directions.
 
+[only=python]
+--
+[[slate-python-edition]]
+=== The Python edition
+
+The Python edition of Slate is the same project with its app and its server written in Python. The app is in `scripts/slate/python`, the server in `scripts/slate/python-backend`, and the Java edition's `shared` module, which holds the REST contract and what the app and the server both compute, stays Java: Python imports it under the `java.` prefix (`from java.com.codenameone.examples... import ...`), so the app, the server and the Java edition run the same code for the same rules. `scripts/python-template.py` assembles the edition from the Java project, with the Python app in place of the Java client. The Java server stays in the project, and it's the one the app builds and tests against by default.
+
+The rest of this chapter names Java classes, because that's where its explanations started. In the Python edition, read each backend class as the module of the same name in `python-backend`: the package tree is the Java one, with snake_case file names, so the two can be compared file by file.
+
+==== Running the Python edition
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=slate-sh-python-run,indent=0]
+----
+
+The first command assembles the edition, builds the Java server and runs the app's journey in the simulator against it. The second builds `python-backend` with `scripts/python-backend/build.sh` into one native executable, starts it on the test profile and runs the same journey against that, so the app can't tell the two servers apart. To work on the server in Python, run `python src/main.py [port]` in `python-backend` under CPython: the port is the argument, else `CN1_SERVER_PORT`, else 8080.
+
+==== The app's packages
+
+[cols="1,3",options="header"]
+|===
+| Package | What it holds
+
+| `slate.net`
+| the session, and the typed clients generated from the contracts in `shared`. Nothing else builds a URL.
+
+| `slate.live`
+| the WebSocket the server pushes changes down.
+
+| `slate.notify`
+| push notifications, for a phone that is not looking.
+
+| `slate.ui`
+| sign-in, settings and the pieces every screen is built from.
+
+| `slate.client`
+| the services, the slot picker, holds, appointments and the waiting list.
+
+| `slate.calendar`
+| the phone's own calendars: busy times and added events.
+
+| `slate.provider`
+| the provider's schedule and calendars, and the owner's dashboard, catalogue and booking rules.
+
+| `slate.pay`
+| saved cards.
+
+|===
+
+==== The server's packages and modules
+
+[cols="1,3",options="header"]
+|===
+| Package or module | What it holds
+
+| `account/`
+| `account_cleanup`, `account_endpoint`, `accounts`, `demo_accounts`, `moderation`, `phone_verification`, `preferences`
+
+| `admin/`
+| `admin_endpoint`
+
+| `app.py`
+| The Flask application: every endpoint module's blueprint, the scheduled chores, and the demo data of the development profiles.
+
+| `booking/`
+| `availability`, `booking_endpoint`, `bookings`, `demo_business`, `queries`, `slot_engine`, `states`, `waitlists`
+
+| `catalog/`
+| `catalog`, `verticals`
+
+| `clock.py`
+| `Clock`: the server's time in epoch milliseconds, which tests can move forward, and the day and week a moment falls in (UTC).
+
+| `config.py`
+| Settings: `application.properties` and its profiles, as Python.
+
+| `days.py`
+| `Days`: days counted in UTC.
+
+| `db.py`
+| The database: one engine for the process, a session per request.
+
+| `domain.py`
+| The tables: `domain` and `db/migration` of the Java server (V2 to V5), as SQLAlchemy models.
+
+| `http_client.py`
+| `Web.request`: one outbound HTTP call, answering `Result(status, body)` whatever the status; `IOError` when nothing answered.
+
+| `ids.py`
+| `Ids` and `Roles`: random row ids, the digests rows are keyed by, and the three roles. Every account is a CLIENT; PROVIDER and OWNER are granted on top.
+
+| `jose.py`
+| The signing keys and the JWTs, from the Codename One backend the Java server signs with.
+
+| `live/`
+| `live_hub`, `live_socket`, `live_tickets`
+
+| `owner/`
+| `dashboard`, `owner_endpoint`
+
+| `pay/`
+| `misconfigured_payments`, `payment_endpoint`, `payment_provider`, `payments`, `simulated_payments`, `stripe_payments`
+
+| `provider/`
+| `provider_endpoint`, `schedules`
+
+| `push/`
+| `notifier`, `push_devices`, `sender`
+
+| `security.py`
+| `SecurityConfig`: sign-in, the OAuth 2 authorization server the app signs in against, and the bearer tokens every `/api` call carries.
+
+| `server.py`
+| The server as it is served: a FastAPI application with the live socket on `/ws/live` and the Flask application (`slate.app`, every HTTP route) mounted under it.
+
+| `services.py`
+| `Services`: the providers the settings pick -- text messages, payments and calendars (push is `slate.push.sender`). Each is made once, by the same rules as the Java server, and a provider whose settings are wrong is a `Misconfigured` one that logs the problem and refuses every call.
+
+| `sms/`
+| `senders`
+
+| `sockets.py`
+| The socket connection every live feature shares.
+
+| `sync/`
+| `calendar_links`, `calendar_sources`, `ics`, `ics_page`
+
+| `text.py`
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it is wrong.
+
+| `web.py`
+| What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.
+
+| `zones.py`
+| `java.time` for the parts the server reads: a `ZoneId`, a local date as its epoch day, and the conversions between a local clock and an instant.
+
+|===
+
+==== Settings
+
+The Python server reads a setting from the environment first, spelled as the Java server's relaxed binding spells it, so `slate.iap.provider` is `SLATE_IAP_PROVIDER`. It then reads the defaults of the profile that `CN1_PROFILE` names, and then the base defaults. The `dev` and `test` profiles run on an in-memory database with the demo accounts and simulated providers. The database is `cn1.datasource.url`, or `DATABASE_URL` in production: a file path or `:memory:` for SQLite, or a PostgreSQL or MySQL URL. The setting names in this chapter are the Java server's; their values go in the environment instead of `application.properties`.
+
+==== Tests
+
+Each `@Test` of the Java server has a function of the same name in `python-backend/tests`, run by pytest over the same Java rules:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=slate-sh-python-test,indent=0]
+----
+
+
+The server's live socket needs a FastAPI application, so `python-backend/src/slate/server.py` serves a FastAPI application with the socket on it and the Flask application, which holds every HTTP route, mounted underneath. The tests drive it with FastAPI's `TestClient`. <<python-backend-websockets>> describes the pattern.
+
+--
+
+
 [[slate-launch]]
 === Running it
 
@@ -16,17 +174,23 @@ The project is in `scripts/slate`. Start the server on the development profile,
 which seeds the demo salon and its accounts, simulates the cards and the online
 calendars:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/slate.sh[tag=slate-sh-server,indent=0]
 ----
+--
 
 Then run the app in the simulator:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/slate.sh[tag=slate-sh-simulator,indent=0]
 ----
+--
 
 === The modules
 
@@ -74,10 +238,13 @@ A salon books a stylist and a chair, a tutor a room, a clinic a practitioner and
 a treatment room. The rules and the screens are the same; only the words and the
 accent colour differ:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/catalog/Verticals.java[tag=slate-verticals,indent=0]
 ----
+--
 
 === The slot engine
 
@@ -89,18 +256,24 @@ travel time between locations, the client's gap between bookings and their
 bookings per day, and the shortest gap worth leaving on a provider's day. It reads
 nothing and writes nothing, which is what lets each rule be tested by itself:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/booking/SlotEngine.java[tag=slate-slot-engine,indent=0]
 ----
+--
 
 Starts are read off the business's local clock, so a day when the clocks go
 forward has no slot at a time that doesn't exist:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/booking/Availability.java[tag=slate-local-starts,indent=0]
 ----
+--
 
 === Never double booked
 
@@ -110,25 +283,34 @@ chair are refused by the database itself, however many clients tap at once. A
 client picking a start first holds it, in a transaction of its own, for the
 business's hold time:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/booking/Bookings.java[tag=slate-hold,indent=0]
 ----
+--
 
 Placing the booking asks the engine again for that one start, then writes the
 parties and claims their cells:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/booking/Bookings.java[tag=slate-place,indent=0]
 ----
+--
 
 A refused start says why, in words a client understands:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/booking/Bookings.java[tag=slate-reasons,indent=0]
 ----
+--
 
 The app's slot picker shows the server's starts and adds the one thing the server
 can't know: with the calendar check on, a start that clashes with the client's
@@ -138,17 +320,23 @@ calendar. That calendar is bounded at today and nowhere else. The horizon is a
 rule of the slot engine, which answers a day past it like any other refused
 day, with no starts and the reason:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/common/src/main/java/com/codenameone/examples/slate/client/BookForm.java[tag=slate-slot-picker,indent=0]
 ----
+--
 
 When a booking is given back, the first waiting client it fits is told:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/booking/Waitlists.java[tag=slate-waitlist-offer,indent=0]
 ----
+--
 
 === Rules an owner can try first
 
@@ -157,37 +345,52 @@ previews a day under draft rules before saving them. The business row is copied,
 the draft applied to the copy, and the engine explains every start for every
 provider:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/booking/Availability.java[tag=slate-preview,indent=0]
 ----
+--
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/common/src/main/java/com/codenameone/examples/slate/owner/PolicyForm.java[tag=slate-policy-preview,indent=0]
 ----
+--
 
 Saved rules are validated on the server:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/catalog/Catalog.java[tag=slate-policy-validation,indent=0]
 ----
+--
 
 === Hours and schedules
 
 A provider's week is shifts on the five-minute grid. Saving new hours never moves
 a booking already made: hours decide what's offered, not what was sold.
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/provider/Schedules.java[tag=slate-save-hours,indent=0]
 ----
+--
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/common/src/main/java/com/codenameone/examples/slate/provider/HoursForm.java[tag=slate-hours-form,indent=0]
 ----
+--
 
 Every date and time in the app is a `Picker`, and one theme constant,
 `pickerStyle: material`, makes each of them open the Material 3 calendar or clock
@@ -196,10 +399,13 @@ minute step, the first date, and a *Cancel* that puts the value back. The clock
 face also takes a typed time, which the step doesn't bind, so the field rounds
 what it's given:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/common/src/main/java/com/codenameone/examples/slate/provider/HoursForm.java[tag=slate-time-picker,indent=0]
 ----
+--
 
 The dialogs wear the brand through a few `PickerMaterial` styles. A style the
 theme names is the theme's whole style for it, so each rule states its font and
@@ -225,20 +431,29 @@ an appointment an event styled by its state -- and the scheduler supplies the
 scrolling, the pinned hours and names, the zoom and the layout of bookings that
 overlap:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/provider/Schedules.java[tag=slate-schedule,indent=0]
 ----
+--
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/common/src/main/java/com/codenameone/examples/slate/provider/ProviderForm.java[tag=slate-provider-timeline,indent=0]
 ----
+--
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/common/src/main/java/com/codenameone/examples/slate/ui/Timeline.java[tag=slate-timeline,indent=0]
 ----
+--
 
 === Calendars, both ways
 
@@ -250,66 +465,93 @@ four kinds of calendar and writes in two ways.
 reads the events of the calendars the provider chose and uploads only busy
 intervals, so the server never sees what an event is called.
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/common/src/main/java/com/codenameone/examples/slate/calendar/DeviceCalendar.java[tag=slate-device-calendar,indent=0]
 ----
+--
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/common/src/main/java/com/codenameone/examples/slate/provider/DeviceSync.java[tag=slate-device-busy,indent=0]
 ----
+--
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/sync/CalendarLinks.java[tag=slate-busy-upload,indent=0]
 ----
+--
 
 *Google and Microsoft calendars* are read by the server, with the refresh token
 the provider granted, so the schedule stays right while the phone is off. Slate
 asks for busy times only, never the events:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/sync/GoogleCalendar.java[tag=slate-google-freebusy,indent=0]
 ----
+--
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/sync/CalendarLinks.java[tag=slate-connect-calendar,indent=0]
 ----
+--
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/common/src/main/java/com/codenameone/examples/slate/provider/CalendarsForm.java[tag=slate-device-calendars,indent=0]
 ----
+--
 
 The development profile simulates both services. On a real deployment the choice
 is made from configuration:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/Services.java[tag=slate-calendar-choice,indent=0]
 ----
+--
 
 *A published ICS address* is fetched on a schedule, the same way.
 
 Writing goes the other way. Every provider has a calendar feed any calendar app
 can subscribe to, and every appointment has an `.ics` file a client can open:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/sync/Ics.java[tag=slate-ics-write,indent=0]
 ----
+--
 
 A client can also add a booking straight to their phone's calendar. The app keeps
 the ids of the events it wrote, so moving a booking moves its own event and a
 cancellation removes it:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/common/src/main/java/com/codenameone/examples/slate/calendar/DeviceCalendar.java[tag=slate-add-to-calendar,indent=0]
 ----
+--
 
 === Deposits
 
@@ -318,22 +560,31 @@ appointment (at once when booking is closer than that) and taken when a client
 cancels late or doesn't come. Payments go through the same `PaymentProvider` as
 the other samples:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/pay/PaymentProvider.java[tag=slate-payment-provider,indent=0]
 ----
+--
 
 === The owner's day
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/owner/Dashboard.java[tag=slate-dashboard,indent=0]
 ----
+--
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/common/src/main/java/com/codenameone/examples/slate/owner/OwnerForm.java[tag=slate-owner-dashboard,indent=0]
 ----
+--
 
 The staffing plan is the framework's <<scheduling-and-gantt,`Gantt`>> over a
 `ProjectModel` built from a week of the same schedules the board reads,
@@ -345,10 +596,13 @@ the resource load under the chart, `setLoadVisible(true)`, reads as
 utilization against a capacity of one. A listener refuses every drag, because
 hours are edited on the provider and not on the plan:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/common/src/main/java/com/codenameone/examples/slate/owner/StaffingForm.java[tag=slate-staffing,indent=0]
 ----
+--
 
 A business that books rooms or chairs can plan them the same way: make each
 resource a `ScheduleResource` with the number of them as its capacity, and
@@ -358,10 +612,13 @@ them to move.
 
 === Tests
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/slate.sh[tag=slate-sh-tests,indent=0]
 ----
+--
 
 The slot engine's rules are tested one at a time, against the engine alone, and
 again end to end through the booking service. `run-e2e.sh` starts the server and
@@ -374,10 +631,13 @@ MySQL. CI runs all them, in `.github/workflows/samples.yml`.
 * *Your business.* Replace `DemoBusiness` with your locations, services, people
   and resources, or create them from the owner's screens on an empty database:
 +
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/slate/backend/src/main/java/com/codenameone/examples/slate/booking/DemoBusiness.java[tag=slate-demo-business,indent=0]
 ----
+--
 * *Your vertical.* A row in `Verticals` and, for the demo, a set of services.
 * *Your brand.* Colors and shapes are in `common/src/main/css/theme.css`, text in
   `common/src/main/l10n`.

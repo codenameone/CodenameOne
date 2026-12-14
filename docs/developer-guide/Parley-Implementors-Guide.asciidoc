@@ -10,6 +10,164 @@ live channel, the operations console and hosting the app in a browser. This
 chapter covers what a messenger changes. For the parts the samples share, it
 points at the Wayline chapter, which is true of Parley with the names swapped.
 
+[only=python]
+--
+[[parley-python-edition]]
+=== The Python edition
+
+The Python edition of Parley is the same project with its app and its server written in Python. The app is in `scripts/parley/python`, the server in `scripts/parley/python-backend`, and the Java edition's `shared` module, which holds the REST contract and what the app and the server both compute, stays Java: Python imports it under the `java.` prefix (`from java.com.codenameone.examples... import ...`), so the app, the server and the Java edition run the same code for the same rules. `scripts/python-template.py` assembles the edition from the Java project, with the Python app in place of the Java client. The Java server stays in the project, and it's the one the app builds and tests against by default.
+
+The rest of this chapter names Java classes, because that's where its explanations started. In the Python edition, read each backend class as the module of the same name in `python-backend`: the package tree is the Java one, with snake_case file names, so the two can be compared file by file.
+
+==== Running the Python edition
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=parley-sh-python-run,indent=0]
+----
+
+The first command assembles the edition, builds the Java server and runs the app's journey in the simulator against it. The second builds `python-backend` with `scripts/python-backend/build.sh` into one native executable, starts it on the test profile and runs the same journey against that, so the app can't tell the two servers apart. To work on the server in Python, run `python src/main.py [port]` in `python-backend` under CPython: the port is the argument, else `CN1_SERVER_PORT`, else 8080.
+
+==== The app's packages
+
+[cols="1,3",options="header"]
+|===
+| Package | What it holds
+
+| `parley.crypto`
+| the end-to-end protocol: device keys, X3DH, the Double Ratchet, safety numbers, and the encrypted vault everything local lives in.
+
+| `parley.chat`
+| sending and receiving: the per-device fan-out, sync, receipts, typing, attachments and calls.
+
+| `parley.store`
+| the conversations and their history on this device.
+
+| `parley.net`
+| the session, and the typed clients generated from the contracts in the `shared` module. Nothing else in the app builds a URL.
+
+| `parley.live`
+| the WebSocket the server pushes envelopes and signalling down.
+
+| `parley.notify`
+| push notifications: content-free wake-ups.
+
+| `parley.ui`
+| the screens.
+
+| `parley.prefs`
+| what the user chose in Settings that stays on this device.
+
+| `parley.telemetry`
+| what is reported about how the app is used, once the user has agreed to it. Never what anybody wrote.
+
+|===
+
+==== The server's packages and modules
+
+[cols="1,3",options="header"]
+|===
+| Package or module | What it holds
+
+| `account/`
+| `account_cleanup`, `account_endpoint`, `accounts`, `demo_accounts`, `moderation`, `phone_verification`, `preferences`
+
+| `admin/`
+| `admin_endpoint`, `reports`, `statistics`
+
+| `app.py`
+| The Flask application: every endpoint module's blueprint, the scheduled chores, and the demo data of the development profile.
+
+| `b64.py`
+| `StrictBase64`: standard Base64, decoded only when it is well formed.
+
+| `bridge/`
+| `bridge_endpoint`, `bridges`, `signatures`, `telegram_bridge`, `whatsapp_cloud_bridge`
+
+| `call/`
+| `call_endpoint`, `calls`
+
+| `chat/`
+| `conversation_endpoint`, `conversations`, `demo_bot`, `fanout`, `media`, `message_endpoint`, `messages`, `photos`, `relays`
+
+| `clock.py`
+| `Clock`: the server's time in epoch milliseconds, which tests can move forward, and the day and week a moment falls in (UTC).
+
+| `config.py`
+| Settings: `application.properties` and its profiles, as Python.
+
+| `contact/`
+| `contact_endpoint`, `contacts`
+
+| `days.py`
+| `Days`: days counted in UTC.
+
+| `db.py`
+| The database: one engine for the process, a session per request.
+
+| `device/`
+| `device_endpoint`, `devices`
+
+| `domain.py`
+| The tables: `domain` and `db/migration` of the Java server (V1 to V4), as SQLAlchemy models.
+
+| `http_client.py`
+| `Web.request`: one outbound HTTP call, answering `Result(status, body)` whatever the status; `IOError` when nothing answered.
+
+| `ids.py`
+| `Ids` and `Roles`: random row ids, the digests rows are keyed by, and the two roles. Every account is a USER; ADMIN is granted on top.
+
+| `jose.py`
+| The signing keys and the JWTs, from the Codename One backend the Java server signs with.
+
+| `live/`
+| `live_hub`, `live_socket`, `live_tickets`
+
+| `push/`
+| `message_pushes`, `push_devices`, `sender`
+
+| `security.py`
+| `SecurityConfig`: sign-in, the OAuth 2 authorization server the app signs in against, and the bearer tokens every `/api` call carries.
+
+| `server.py`
+| The server as it is served: a FastAPI application with the live socket on `/ws/live` and the Flask application (`parley.app`, every HTTP route) mounted under it.
+
+| `services.py`
+| `Services`: the providers the settings pick -- text messages (push is `parley.push.sender`). Each is made once, by the same rules as the Java server, and a provider whose settings are wrong is a `Misconfigured` one that logs the problem and refuses every call.
+
+| `sms/`
+| `senders`
+
+| `sockets.py`
+| The socket connection every live feature shares.
+
+| `text.py`
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it is wrong.
+
+| `web.py`
+| What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.
+
+|===
+
+==== Settings
+
+The Python server reads a setting from the environment first, spelled as the Java server's relaxed binding spells it, so `parley.iap.provider` is `PARLEY_IAP_PROVIDER`. It then reads the defaults of the profile that `CN1_PROFILE` names, and then the base defaults. The `dev` and `test` profiles run on an in-memory database with the demo accounts and simulated providers. The database is `cn1.datasource.url`, or `DATABASE_URL` in production: a file path or `:memory:` for SQLite, or a PostgreSQL or MySQL URL. The setting names in this chapter are the Java server's; their values go in the environment instead of `application.properties`.
+
+==== Tests
+
+Each `@Test` of the Java server has a function of the same name in `python-backend/tests`, run by pytest over the same Java rules:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=parley-sh-python-test,indent=0]
+----
+
+
+The server's live socket needs a FastAPI application, so `python-backend/src/parley/server.py` serves a FastAPI application with the socket on it and the Flask application, which holds every HTTP route, mounted underneath. The tests drive it with FastAPI's `TestClient`. <<python-backend-websockets>> describes the pattern.
+
+--
+
+
 [[parley-launch]]
 === Running it
 
@@ -17,17 +175,23 @@ The project is in `scripts/parley`, and the Initializr generates it under your o
 package and name. Start the server on the development profile, which seeds the demo
 accounts and conversations and prints text messages on the console:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/parley.sh[tag=parley-sh-server,indent=0]
 ----
+--
 
 Then run the app in the simulator, from the project's directory:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/parley.sh[tag=parley-sh-simulator,indent=0]
 ----
+--
 
 `backend/server.sh run --web` builds the app for a browser as well and serves it at
 `http://localhost:8080/`. Running on a device, and the compiled server, work as
@@ -71,10 +235,13 @@ follow the domain:
 The server's rules are in one table, with the admin console behind the `admin`
 role and everything else behind a signed-in account:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/parley/backend/src/main/java/com/codenameone/examples/parley/SecurityConfig.java[tag=parley-api-rules,indent=0]
 ----
+--
 
 [[parley-protocol]]
 === The protocol
@@ -240,10 +407,13 @@ networks often doesn't, and needs a TURN server to relay the encrypted packets. 
 server doesn't run one. It hands each caller the addresses of yours, with a
 credential that expires, so nothing about the TURN server is kept in the app:
 
+[only=jvm]
+--
 [source,properties]
 ----
 include::../demos/common/src/main/snippets/developer-guide/parley.sh[tag=parley-sh-turn,indent=0]
 ----
+--
 
 `parley.ice.secret` is the secret shared with the TURN server -- coturn's
 `static-auth-secret`, with `use-auth-secret` on. `Calls.ice` builds the credential
@@ -262,10 +432,13 @@ Parley member writes goes out to the linked chat, and what's written there comes
 and is posted into the conversation. Each bridge is off until the server has its
 credentials:
 
+[only=jvm]
+--
 [source,properties]
 ----
 include::../demos/common/src/main/snippets/developer-guide/parley.sh[tag=parley-sh-bridges,indent=0]
 ----
+--
 
 * **Telegram:** a bot from BotFather. Its webhook is `/bridge/telegram/<secret>`,
   where the secret is a random string of 16 or more characters, and is also given to
@@ -314,10 +487,13 @@ what anyone said.
 
 === Tests
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/parley.sh[tag=parley-sh-tests,indent=0]
 ----
+--
 
 The backend tests run the server on the JVM and then compiled, against the
 envelope and device rules, the calls' states, the bridges and who may call what.

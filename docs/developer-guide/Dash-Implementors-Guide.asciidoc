@@ -16,6 +16,140 @@ Dash shares the module layout, the accounts and sign-in, push notifications and 
 operations console with <<skirmish-implementors-guide,Skirmish>>. This chapter shows
 where each part lives and what to change to make the game yours.
 
+[only=python]
+--
+[[dash-python-edition]]
+=== The Python edition
+
+The Python edition of Dash is the same project with its app and its server written in Python. The app is in `scripts/dash/python`, the server in `scripts/dash/python-backend`, and the Java edition's `shared` module, which holds the REST contract and what the app and the server both compute, stays Java: Python imports it under the `java.` prefix (`from java.com.codenameone.examples... import ...`), so the app, the server and the Java edition run the same code for the same rules. `scripts/python-template.py` assembles the edition from the Java project, with the Python app in place of the Java client. The Java server stays in the project, and it's the one the app builds and tests against by default.
+
+The rest of this chapter names Java classes, because that's where its explanations started. In the Python edition, read each backend class as the module of the same name in `python-backend`: the package tree is the Java one, with snake_case file names, so the two can be compared file by file.
+
+==== Running the Python edition
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=dash-sh-python-run,indent=0]
+----
+
+The first command assembles the edition, builds the Java server and runs the app's journey in the simulator against it. The second builds `python-backend` with `scripts/python-backend/build.sh` into one native executable, starts it on the test profile and runs the same journey against that, so the app can't tell the two servers apart. To work on the server in Python, run `python src/main.py [port]` in `python-backend` under CPython: the port is the argument, else `CN1_SERVER_PORT`, else 8080.
+
+==== The app's packages
+
+[cols="1,3",options="header"]
+|===
+| Package | What it holds
+
+| `dash.run`
+| the game on screen: the 3D view, the runners, the city, the drivers that step a solo run, a replay or a race, and the sounds.
+
+| `dash.ui`
+| every screen around a run: home, levels, scores, history, the shop, the lobby, friends and crews.
+
+| `dash.forge`
+| making and sharing packs of levels.
+
+| `dash.admin`
+| the console for players flagged, live races, reports, pipelines and promotion.
+
+| `dash.engage`
+| analytics, ads, the store, pushes and invitations.
+
+| `dash.net`
+| the session, the REST clients generated from `shared` and the game link races run over.
+
+|===
+
+==== The server's packages and modules
+
+[cols="1,3",options="header"]
+|===
+| Package or module | What it holds
+
+| `account/`
+| `account_endpoint`, `accounts`, `demo_accounts`, `demo_history`, `lists`
+
+| `admin/`
+| `admin_channel`, `admin_endpoint`, `flags`, `moderation`
+
+| `app.py`
+| The Flask application: every endpoint module's blueprint, the scheduled chores, and the demo data of the development profiles.
+
+| `clock.py`
+| `Clock`: the server's time in epoch milliseconds, which tests can move forward, and the day and week a moment falls in (UTC).
+
+| `config.py`
+| Settings: `application.properties` and its profiles, as Python.
+
+| `db.py`
+| The database: one engine for the process, a session per request.
+
+| `domain.py`
+| The tables: `domain` and `db/migration` of the Java server, as SQLAlchemy models, all of them -- the later slices of the port add services, never tables.
+
+| `forge/`
+| `forge`, `forge_endpoint`, `levels`, `scores`
+
+| `game/`
+| `challenges`, `game_endpoint`, `game_socket`, `game_tickets`, `messages`, `protocol`, `race_room`, `results`, `rooms`, `seat`
+
+| `ids.py`
+| `Ids` and `Roles`: random row ids, the digests rows are keyed by, and the two roles. Every account is a PLAYER; an ADMIN also gets god mode.
+
+| `jose.py`
+| The signing keys and the JWTs, from the Codename One backend the Java server signs with.
+
+| `progress/`
+| `goals`, `progress_endpoint`, `progression`
+
+| `push/`
+| `game_pushes`, `push_devices`, `sender`
+
+| `rules.py`
+| The game's rules, from the Java the app and this server share.
+
+| `security.py`
+| `SecurityConfig`: sign-in, the OAuth 2 authorization server the app signs in against, and the bearer tokens every `/api` call carries.
+
+| `server.py`
+| The server as it is served: a FastAPI application with the game socket on `/ws/game` and the Flask application (`dash.app`, every HTTP route) mounted under it.
+
+| `shop/`
+| `catalog`, `receipts`, `shop`, `shop_endpoint`
+
+| `social/`
+| `audience`, `crews`, `insights`, `pipelines`, `promotion`, `referrals`, `social_endpoint`
+
+| `sockets.py`
+| The socket connection every live feature shares.
+
+| `text.py`
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it is wrong.
+
+| `web.py`
+| What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.
+
+|===
+
+==== Settings
+
+The Python server reads a setting from the environment first, spelled as the Java server's relaxed binding spells it, so `dash.iap.provider` is `DASH_IAP_PROVIDER`. It then reads the defaults of the profile that `CN1_PROFILE` names, and then the base defaults. The `dev` and `test` profiles run on an in-memory database with the demo accounts and simulated providers. The database is `cn1.datasource.url`, or `DATABASE_URL` in production: a file path or `:memory:` for SQLite, or a PostgreSQL or MySQL URL. The setting names in this chapter are the Java server's; their values go in the environment instead of `application.properties`.
+
+==== Tests
+
+Each `@Test` of the Java server has a function of the same name in `python-backend/tests`, run by pytest over the same Java rules:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=dash-sh-python-test,indent=0]
+----
+
+
+The server's live socket needs a FastAPI application, so `python-backend/src/dash/server.py` serves a FastAPI application with the socket on it and the Flask application, which holds every HTTP route, mounted underneath. The tests drive it with FastAPI's `TestClient`. <<python-backend-websockets>> describes the pattern.
+
+--
+
+
 [[dash-launch]]
 === Running it
 
@@ -24,34 +158,46 @@ package and name. Start the server on the development profile, which keeps its
 database in memory, seeds the demo accounts and simulates purchases and push
 notifications:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/dash.sh[tag=dash-sh-server,indent=0]
 ----
+--
 
 Then run the app in the simulator:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/dash.sh[tag=dash-sh-simulator,indent=0]
 ----
+--
 
 The demo accounts are `player@`, `rival@`, `trouble@` and `admin@dash.example`, each
 with the password `dash-demo`. For the native iOS app, generate the Xcode project on a
 Mac and open it:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/dash.sh[tag=dash-sh-ios,indent=0]
 ----
+--
 
 The tests run in three layers: the rules on their own, the server with whole races
 over its rooms, and the app in the simulator against a real server:
 
+[only=jvm]
+--
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/dash.sh[tag=dash-sh-tests,indent=0]
 ----
+--
 
 [[dash-what-it-does]]
 === What the sample does
@@ -142,10 +288,13 @@ obstacles and pickups placed along it, a procedural tail built from chunks that 
 harder with distance, the coach's lines, and *camera cues*. Here is the official level
 that starts as a side-scroller and becomes a 3D runner:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/shared/src/main/java/com/codenameone/examples/dash/rules/Content.java[tag=dash-causeway,indent=0]
 ----
+--
 
 The cues never reach the simulation. A runner always has a lane, a height and a
 distance, and a hurdle is cleared the same way whether the player sees it from the
@@ -153,27 +302,36 @@ side or from behind. The camera is the renderer's business: `RunView` reads the 
 under the runner, eases between the two framings, and leaves the rules alone. Because
 of that, a level can change its view anywhere without changing who wins.
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/common/src/main/java/com/codenameone/examples/dash/run/RunView.java[tag=dash-camera-blend,indent=0]
 ----
+--
 
 The view runs the rules on a fixed tick of 60 per second, whatever the frame rate,
 and draws between ticks by interpolating. A slow phone drops frames, never ticks, so
 the run stays the same run:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/common/src/main/java/com/codenameone/examples/dash/run/RunView.java[tag=dash-fixed-tick,indent=0]
 ----
+--
 
 Gestures and keys become the four input bits in one place, and the same bits reach
 every kind of run -- solo, race, replay and playtest -- through a `Driver`:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/common/src/main/java/com/codenameone/examples/dash/run/RunView.java[tag=dash-controls,indent=0]
 ----
+--
 
 [[dash-referee]]
 === The server is the referee
@@ -184,28 +342,37 @@ level, plays the log through the same rules, and reads the score off its own
 simulation. A score that was typed in, or a log edited to dodge an obstacle the
 player hit, simply doesn't reproduce:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/backend/src/main/java/com/codenameone/examples/dash/forge/Forge.java[tag=dash-forge-result,indent=0]
 ----
+--
 
 The verified run is then entered on every board it qualifies for. The endless
 stretch of a level is built from the seed, so no board takes a seed the app picked
 for itself: `all` takes only the seeds the server hands out, and `week` and `day`
 count only the board's own seed, so everyone is running the same track there:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/backend/src/main/java/com/codenameone/examples/dash/forge/Scores.java[tag=dash-scores,indent=0]
 ----
+--
 
 A better score on the `all` board tells the friends whose best it just passed, and
 only them, with a push that opens that level's board:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/backend/src/main/java/com/codenameone/examples/dash/forge/Scores.java[tag=dash-beaten-push,indent=0]
 ----
+--
 
 [[dash-races]]
 === Races in lockstep
@@ -216,29 +383,38 @@ tick's inputs to every seat. A phone only advances when it has the server's tick
 they all see the same race, and the server's copy is the one that decides the
 places:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/backend/src/main/java/com/codenameone/examples/dash/game/RaceRoom.java[tag=dash-race-room,indent=0]
 ----
+--
 
 On the phone, `RaceDriver` is the other half. It also sends a hash of its state every
 second. A phone whose hash disagrees with the server's is sent the race's log to catch
 up, and one that keeps disagreeing is flagged for a moderator -- a modified client
 can't stay in a race unnoticed:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/common/src/main/java/com/codenameone/examples/dash/run/RaceDriver.java[tag=dash-lockstep,indent=0]
 ----
+--
 
 Voice is peer to peer. The game's own socket carries the offers, answers and ICE
 candidates, and Codename One's WebRTC API connects each pair of players in the party
 directly; the server never carries audio:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/common/src/main/java/com/codenameone/examples/dash/run/Voice.java[tag=dash-voice,indent=0]
 ----
+--
 
 A mesh suits a party of four. For larger groups, put a media server (an SFU) behind
 the same signalling messages; the client code above doesn't change.
@@ -250,18 +426,24 @@ The editor draws the level as a strip: distance runs left to right, one row per 
 an all-lanes row on top, and the camera cues as flags along the bottom. Tapping a cell
 puts the selected piece there:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/common/src/main/java/com/codenameone/examples/dash/forge/TrackTimeline.java[tag=dash-timeline,indent=0]
 ----
+--
 
 The palette is every piece the pack can place -- the game's own and the pack's custom
 obstacles and pickups -- plus one tool per camera mode and an eraser:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/common/src/main/java/com/codenameone/examples/dash/forge/LevelEditor.java[tag=dash-level-palette,indent=0]
 ----
+--
 
 *Playtest* runs the draft as a player would, on the same rules, and is never
 submitted. Publishing runs the validator the server runs too, and that includes
@@ -282,10 +464,13 @@ platform, and the route comes from `Routing`. `CityForm` reduces the route to
 streets and turns (`CityForm.toRoute`), reading each turn off the geometry where
 two streets meet, and hands the result to the rules as a `CityRoute`:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/shared/src/test/java/com/codenameone/examples/dash/rules/CityRouteTest.java[tag=dash-city-route,indent=0]
 ----
+--
 
 `level()` is deterministic, so the server needs no map. A city run's result
 carries the encoded route next to its replay; the server builds the same level
@@ -311,10 +496,13 @@ most twelve, and adds them to the `CityRoute`. They're part of the route the ser
 receives, so they're part of the level and its hash, and the server places the
 same boards:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/shared/src/test/java/com/codenameone/examples/dash/rules/CityRouteTest.java[tag=dash-city-landmark,indent=0]
 ----
+--
 
 The public Overpass server is shared and rate limited. A game with players points
 `Landmarks.setSource` at an Overpass instance of its own, or at any other source of
@@ -358,10 +546,13 @@ The operator's side is in the admin console:
   player's home screen (*spotlight*), which can open a level, the shop or the
   editor.
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/backend/src/main/java/com/codenameone/examples/dash/social/Pipelines.java[tag=dash-pipelines-schedule,indent=0]
 ----
+--
 
 On a phone the console is a list of pages; on a desktop or a tablet it's a sidebar
 and a page, and the *Promote* tab is shown:
@@ -388,10 +579,13 @@ Published packs, reports and automatic flags -- a run that doesn't re-simulate, 
 race hash that disagrees -- land in the admin console. A moderator can hide, restore
 or promote a pack, look at its files, and act on a player:
 
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/backend/src/main/java/com/codenameone/examples/dash/admin/Moderation.java[tag=dash-moderation,indent=0]
 ----
+--
 
 The console also lists every race being run, and any of them can be watched live
 from the same lobby a player uses to spectate.
@@ -411,10 +605,13 @@ from the same lobby a player uses to spectate.
   for the menus. Both take their colours from an `Outfit`, so a new runner is one
   line:
 +
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/common/src/main/java/com/codenameone/examples/dash/run/Outfit.java[tag=dash-outfits,indent=0]
 ----
+--
 * *The track*: `Theme` holds each level theme's sky, light, surface, rails and
   skyline, and paints the textures it needs at startup.
 * *The look*: every colour is a variable at the top of `theme.css`:
@@ -427,15 +624,21 @@ include::../../scripts/dash/common/src/main/css/theme.css[tag=dash-palette,inden
   `AppConfig`, the receipt validator is chosen in `Services`, and the push key is
   read the same way:
 +
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/common/src/main/java/com/codenameone/examples/dash/AppConfig.java[tag=dash-monetization-ids,indent=0]
 ----
+--
 +
+[only=jvm]
+--
 [source,java,role=cn1-no-try]
 ----
 include::../../scripts/dash/backend/src/main/java/com/codenameone/examples/dash/Services.java[tag=dash-receipt-choice,indent=0]
 ----
+--
 
 The engagement tools -- campaign links, invitations, the home screen spotlight,
 pushes to an audience and scheduled pipelines -- are the ones

@@ -209,7 +209,11 @@ class Walker:
                 # (docs/developer-guide/languages.json); a misspelt id or trait
                 # would drop it from every edition without a word.
                 try:
-                    guide_languages.selected(only, guide_languages.ids()[0])
+                    if not guide_languages.selected(only, guide_languages.ids()[0]):
+                        # Not in the source edition this check renders: the
+                        # title is required where the chapter is rendered, so
+                        # it is held to the level checks only, as a conditional.
+                        self.conditional.add((path.parent / target_raw).resolve())
                 except ValueError as err:
                     self.errors.append(f"{path.name}:{index + 1}: {err}")
             if "{" in target_raw:

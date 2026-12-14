@@ -5,8 +5,17 @@ Fieldline is a sample app with a server behind it, for any contractor that sends
 people to customers' sites: HVAC, electrical, plumbing, elevators, solar, fire
 safety, and inspection teams. A scheduling engine plans every technician's day
 around skills, working hours, time off and travel. Technicians work the day from
-their phone. Dispatchers see the whole crew and move work between people. The app
-and the server are one Maven project, written in Java on both sides.
+their phone. Dispatchers see the whole crew and move work between people.
+
+[only=jvm]
+--
+The app and the server are one Maven project, written in Java on both sides.
+--
+
+[only=python]
+--
+The app and the server are one project, written in Python on both sides over a Java module, `shared`, that holds the contract and the rules they share.
+--
 
 This chapter is the user's guide: what each kind of user sees and can do.
 <<fieldline-implementors-guide>> is the other half. It explains how the project is
@@ -39,17 +48,45 @@ Start the server on the development profile. It needs
 nothing installed: the database is in memory, push notifications are printed on
 the console, and the assistant answers from rules built into the server:
 
+[only=jvm]
+--
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/fieldline.sh[tag=fieldline-sh-server,indent=0]
+----
+--
+
+Then run the app in the simulator, from another terminal:
+
+[only=jvm]
+--
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/fieldline.sh[tag=fieldline-sh-simulator,indent=0]
+----
+--
+
+[only=python]
+--
+The Python edition is the same project with the app written in Python. Assemble it into a directory of its own, then start the server and the simulator in that directory. The server there is the Java one, so the commands are the Java edition's:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=fieldline-sh-python-assemble,indent=0]
+----
+
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/fieldline.sh[tag=fieldline-sh-server,indent=0]
 ----
 
-Then run the app in the simulator, from another terminal:
-
 [source,bash]
 ----
 include::../demos/common/src/main/snippets/developer-guide/fieldline.sh[tag=fieldline-sh-simulator,indent=0]
 ----
+
+The server written in Python is built into one native executable and started on the test profile by `scripts/fieldline/run-python-e2e.sh --python-server`, which runs the app against it.
+--
 
 The demo is a contractor with a crew of twelve based in Portland and a planned
 working week of jobs. Every demo account has the password `fieldline-demo`:
