@@ -306,18 +306,37 @@ public final class Ask {
         if (answers != null) {
             return answers.choice(title, labels);
         }
-        Command[] cmds = new Command[labels.length + 1];
-        for (int i = 0; i < labels.length; i++) {
-            cmds[i] = new Command(labels[i]);
+        // laid out as every other question here is -- the message, then the answers on the
+        // right, the first one raised -- rather than Dialog.show's full-width button grid,
+        // whose cells ran into the window's edges and lost their contrast in the dark
+        final Dialog d = new Dialog(title, new com.codename1.ui.layouts.BorderLayout());
+        final int[] answer = {-1};
+        d.add(com.codename1.ui.layouts.BorderLayout.CENTER, message(text));
+        Container row = new Container(new com.codename1.ui.layouts.FlowLayout(Component.RIGHT));
+        Button cancel = new Button("Cancel", "Button");
+        cancel.addActionListener(e -> d.dispose());
+        row.add(cancel);
+        for (int i = labels.length - 1; i >= 0; i--) {
+            final int n = i;
+            Button b = new Button(labels[i], i == 0 ? "RaisedButton" : "Button");
+            b.addActionListener(e -> {
+                answer[0] = n;
+                d.dispose();
+            });
+            row.add(b);
         }
-        cmds[labels.length] = new Command("Cancel");
-        Command c = Dialog.show(title, text, cmds);
-        for (int i = 0; i < labels.length; i++) {
-            if (c == cmds[i]) { //NOPMD CompareObjectsWithEquals - the command the dialog returned
-                return i;
+        d.add(com.codename1.ui.layouts.BorderLayout.SOUTH, row);
+        d.setBackCommand(new Command("Cancel") {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent e) {
+                d.dispose();
             }
-        }
-        return -1;
+        });
+        int width = Math.min(com.codename1.ui.CN.getDisplayWidth() - com.codename1.ui.CN.convertToPixels(8),
+                com.codename1.ui.CN.convertToPixels(110));
+        d.getContentPane().setPreferredW(width);
+        d.showPacked(com.codename1.ui.layouts.BorderLayout.CENTER, true);
+        return answer[0];
     }
 
     private static Component message(String text) {

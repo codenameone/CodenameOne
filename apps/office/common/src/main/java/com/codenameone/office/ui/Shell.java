@@ -162,6 +162,7 @@ public final class Shell {
         d.getContentPane().setUIID("Container");
         d.setLayout(BoxLayout.y());
         d.setDisposeWhenPointerOutOfBounds(true);
+        Button current = null;
         for (int i = 0; i < labels.length; i++) {
             final int n = i;
             Button b = button(labels[i], i == checked ? FontImage.MATERIAL_CHECK : 0, i == checked
@@ -171,8 +172,17 @@ public final class Shell {
                     });
             b.setFocusable(false);
             d.add(b);
+            if (i == checked) {
+                current = b;
+            }
         }
-        d.showPopupDialog(anchor);
+        if (current != null && com.codename1.ui.CN.isDesktop()) {
+            // a choice with a current value opens as a desktop popup button's menu does:
+            // over the button, the current item on the button's value
+            d.showPopupMenu(anchor, current);
+        } else {
+            d.showPopupDialog(anchor);
+        }
     }
 
     /// A toolbar button that leaves the keyboard focus where it is, so the caret stays in
