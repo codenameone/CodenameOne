@@ -152,7 +152,8 @@ public class GeneratorModel {
     static final String PLAZA_SINCE = BAZAAR_SINCE;
 
     /// The first release a template can be generated against.
-    static String templateSince(Template template) {
+    static String templateSince(Template edition) {
+        Template template = edition.base();
         return template == Template.BASTION ? BASTION_SINCE
                 : template == Template.REEL ? REEL_SINCE
                 : template == Template.SPLAT ? SPLAT_SINCE
@@ -222,7 +223,8 @@ public class GeneratorModel {
 
     /// The brand colour `template` ships with: the one its icon is painted with
     /// when the developer keeps the template's own scheme.
-    public static int brandOf(Template template) {
+    public static int brandOf(Template edition) {
+        Template template = edition.base();
         if (template == Template.PARLEY) {
             return PARLEY_BRAND;
         }
@@ -894,6 +896,12 @@ public class GeneratorModel {
             copyZipEntriesToMap(template.MODULES_ZIP, mergedEntries, ZipEntryType.TEMPLATE_MODULES);
         }
         copyZipEntriesToMap(template.CSS, mergedEntries, ZipEntryType.TEMPLATE_CSS);
+        if (template.isPythonEdition()) {
+            // The edition keeps its Java template's resources and drops the Java client, which
+            // the Python sources replace (scripts/python-template.py).
+            copyZipEntriesToMap(template.BASE.SOURCE_ZIP, mergedEntries, ZipEntryType.TEMPLATE_SOURCE, "java/");
+            copyZipEntriesToMap(template.EXTRA_ZIP, mergedEntries, ZipEntryType.TEMPLATE_MODULES);
+        }
         copyZipEntriesToMap(template.SOURCE_ZIP, mergedEntries, ZipEntryType.TEMPLATE_SOURCE);
         addLocalizationEntries(mergedEntries);
         addLauncherTelemetry(mergedEntries);
@@ -1542,10 +1550,16 @@ public class GeneratorModel {
     }
 
     private void copyZipEntriesToMap(String zipResource, Map<String, byte[]> mergedEntries, ZipEntryType zipType) throws IOException {
+        copyZipEntriesToMap(zipResource, mergedEntries, zipType, null);
+    }
+
+    /// Copies a zip's entries, leaving out those under `skipPrefix` when it is not null.
+    private void copyZipEntriesToMap(String zipResource, Map<String, byte[]> mergedEntries, ZipEntryType zipType,
+                                     String skipPrefix) throws IOException {
         try(ZipInputStream zis = new ZipInputStream(getResourceAsStream(zipResource))) {
             ZipEntry entry = zis.getNextEntry();
             while (entry != null) {
-                if (!entry.isDirectory()) {
+                if (!entry.isDirectory() && (skipPrefix == null || !entry.getName().startsWith(skipPrefix))) {
                     // The win/ module is the native win32 target, shipped for every Java
                     // version. (The retired UWP module that once lived here used to be
                     // stripped for Java 17 -- that strip is gone now that win/ is win32.)
@@ -2187,6 +2201,7 @@ public class GeneratorModel {
     }
 
     private String buildReadmeMarkdown() {
+        Template template = this.template.base();
         StringBuilder out = new StringBuilder();
         out.append("# Codename One Project\n\n");
         if (includesPlatformModules()) {
@@ -2195,7 +2210,11 @@ public class GeneratorModel {
             out.append("This is a Maven project for a Codename One app. The app lives in `common/`, and every ")
                     .append("platform is built from it: there is no per-platform module until you add one.\n");
         }
-        out.append("You can write the app in Java and/or Kotlin, and build for Android, iOS, desktop, and web.\n\n")
+        out.append(this.template.isPythonEdition()
+                        ? "The app is written in Python (`common/src/main/python`) and transpiled to Java at build time; "
+                        + "`python-backend/` is the same server written in Python. "
+                        + "You can build for Android, iOS, desktop, and web.\n\n"
+                        : "You can write the app in Java and/or Kotlin, and build for Android, iOS, desktop, and web.\n\n")
                 .append("## Getting Started\n\n");
 
         out.append("Use JDK ").append(options.javaVersion == ProjectOptions.JavaVersion.JAVA_17 ? "17" : "8")
@@ -3405,6 +3424,7 @@ public class GeneratorModel {
         return path.endsWith(".xml")
                 || path.endsWith(".properties")
                 || path.endsWith(".java")
+                || path.endsWith(".py")
                 || path.endsWith(".kt")
                 || path.endsWith(".json")
                 || path.endsWith(".launch")

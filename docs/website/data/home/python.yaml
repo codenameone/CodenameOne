@@ -14,7 +14,7 @@ hero:
   title_em: Compiled to native.
   lead: Write Python with the packages you know. Ship native apps for phones and desktops, JavaScript for the web, and Flask or FastAPI servers as one executable. No interpreter ships inside. Open source and free.
   ctas:
-  # The Initializr creates Python projects too (its "Python" template).
+  # The Initializr creates Python projects too (its "Python" choices, an empty app or a complete app with its server).
   - label: Create a Python project
     href: /initializr/
     event: python-home-primary-project
@@ -48,7 +48,7 @@ sections:
     eyebrow: Apps and templates in Python
     title: Start with an application. Make it yours.
     text:
-    - Create a project from a template with <code>cn1 new --template</code>, run it in the simulator and change it. Every template is Python you can read in an afternoon.
+    - Create a project from any of eleven templates with <code>cn1 new --template</code>, or choose one in the Initializr. Each is an app and its server, and the app is Python you can read in an afternoon.
     ctas:
     - label: Create a Python project
       href: /initializr/
@@ -58,16 +58,116 @@ sections:
       event: python-home-demos
       variant: secondary
   items:
-  - href: /python/demos/
+  - href: /python/demos/#ledge
     event: python-home-ledge
-    label: Explore Ledge, the full-stack platformer written in Python
+    label: Explore Ledge, the Python edition of the platformer template
     img: /python/img/ledge-python-level.png
     alt: Ledge's Python edition running its first level
     width: 419
     height: 909
     eyebrow: Full-stack platformer
     title: Ledge
-    text: A platform game with accounts, leaderboards, a shop and an admin console. The whole app is Python; the server and its REST contract are Java.
+    text: A platform game with accounts, leaderboards, a shop and an admin console, a level editor and replay-verified scores. The app and its server are Python; the deterministic rules both run are the shared Java module.
+  - href: /python/demos/#skirmish
+    event: python-home-skirmish
+    label: Explore Skirmish, the Python edition of the multiplayer strategy template
+    img: /developer-guide/img/skirmish-battle.png
+    alt: Skirmish live battle screen, from the Java edition
+    width: 420
+    height: 909
+    eyebrow: Multiplayer strategy
+    title: Skirmish
+    text: Online battles, replays and progression. The app and its server are Python, with the card rules in the shared Java module and a moderation console.
+  - href: /python/demos/#dash
+    event: python-home-dash
+    label: Explore Dash, the Python edition of the endless runner game template
+    img: /developer-guide/img/dash-party-chat.png
+    alt: Dash multiplayer city run with voice chat, from the Java edition
+    width: 1125
+    height: 2436
+    eyebrow: Endless runner game
+    title: Dash
+    text: A 3D runner with voice-chat races, real-map city runs and server-verified leaderboards, the app and its server in Python.
+  - href: /python/demos/#papercut
+    event: python-home-papercut
+    label: Explore Papercut, the Python edition of the twin-stick arena shooter template
+    img: /developer-guide/img/papercut-arena.png
+    alt: Papercut arena, from the Java edition
+    width: 1218
+    height: 562
+    eyebrow: Twin-stick arena shooter
+    title: Papercut
+    text: A cut-paper arena shooter on a notebook page with honest leaderboards, a daily sheet, a shop and an admin console, the app and its server in Python.
+  - href: /python/demos/#tells
+    event: python-home-tells
+    label: Explore Tells, the Python edition of the poker battle royale template
+    img: /developer-guide/img/tells-table.png
+    alt: Tells Texas Hold'em table with six players, from the Java edition
+    width: 506
+    height: 1096
+    eyebrow: Poker battle royale
+    title: Tells
+    text: A Texas Hold’em game with a 3D table, camera-based poker-face trainer, accounts, the wallet and private tables, the app and its server in Python.
+  - href: /python/demos/#parley
+    event: python-home-parley
+    label: Explore Parley, the Python edition of the private messaging template
+    img: /developer-guide/img/parley-chats.png
+    alt: Parley conversations screen, from the Java edition
+    width: 419
+    height: 909
+    eyebrow: Private messaging
+    title: Parley
+    text: Chats, groups, voice and video calls and an administration console, the app and its server in Python.
+  - href: /python/demos/#bastion
+    event: python-home-bastion
+    label: Explore Bastion, the Python edition of the virtual banking template
+    img: /developer-guide/img/bastion-dashboard.png
+    alt: Bastion account balances and dashboard, from the Java edition
+    width: 420
+    height: 860
+    eyebrow: Virtual banking
+    title: Bastion
+    text: Customer accounts, transfers and a staff console over a double-entry ledger, the app and its server in Python. Money and markets are simulated.
+  - href: /python/demos/#slate
+    event: python-home-slate
+    label: Explore Slate, the Python edition of the appointment booking template
+    img: /developer-guide/img/slate-book-slots.png
+    alt: Slate booking time slots, from the Java edition
+    width: 1125
+    height: 2436
+    eyebrow: Appointment booking
+    title: Slate
+    text: Client, provider and owner apps with scheduling, deposits, waitlists and calendars synced both ways, the app and its server in Python.
+  - href: /python/demos/#fieldline
+    event: python-home-fieldline
+    label: Explore Fieldline, the Python edition of the field service and inspections template
+    img: /developer-guide/img/fieldline-today.png
+    alt: Fieldline technician route for today, from the Java edition
+    width: 1080
+    height: 1920
+    eyebrow: Field service and inspections
+    title: Fieldline
+    text: Technician and dispatch apps whose scheduling engine plans the crew around skills, hours, time off and travel. The app and its server are Python.
+  - href: /python/demos/#lingo
+    event: python-home-lingo
+    label: Explore Lingo, the Python edition of the language learning template
+    img: /developer-guide/img/lingo-today.png
+    alt: Lingo learner home with the streak, daily goal and next course, from the Java edition
+    width: 562
+    height: 1217
+    eyebrow: Language learning
+    title: Lingo
+    text: An AI language tutor with pronunciation scoring, community courses, live classes and verifiable PDF certificates, the app and its server in Python.
+  - href: /python/demos/#plaza
+    event: python-home-plaza
+    label: Explore Plaza, the Python edition of the social network template
+    img: /developer-guide/img/plaza-feed-latest.png
+    alt: Plaza microblog feed with a level bar, a live notice and a photo post, from the Java edition
+    width: 563
+    height: 1218
+    eyebrow: Social network
+    title: Plaza
+    text: A social network an admin configures as a microblog, friends feed, pin board or forum. The app is Python; its CDN-friendly server is the Java template’s.
 - kind: stories
   id: python-stack
   intro:

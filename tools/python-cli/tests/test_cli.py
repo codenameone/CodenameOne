@@ -26,7 +26,7 @@ import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from codenameone import cli, download, jdk, project  # noqa: E402
+from codenameone import cli, download, fullstack, jdk, project  # noqa: E402
 
 
 def read(path):
@@ -65,6 +65,51 @@ class NewProjectTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             open(os.path.join(tmp, "x"), "w").close()
             self.assertEqual(1, cli.main(["new", "app", "--directory", tmp]))
+
+
+class FullStackTemplateTest(unittest.TestCase):
+    def test_the_choices_are_the_editions_scripts_python_template_assembles(self):
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts",
+                              "python-template.py")
+        if not os.path.isfile(script):
+            self.skipTest("not in the repository")
+        found = {}
+        exec(compile(read(script), script, "exec"), {"__name__": "python_template", "__file__": script}, found)
+        self.assertEqual(sorted(found["EDITIONS"]), sorted(fullstack.TEMPLATES))
+
+    def test_list_templates_names_every_choice(self):
+        out = io.StringIO()
+        real, sys.stdout = sys.stdout, out
+        try:
+            self.assertEqual(0, cli.main(["new", "--list-templates"]))
+        finally:
+            sys.stdout = real
+        for name in fullstack.TEMPLATES:
+            self.assertIn(name, out.getvalue())
+        self.assertIn("Python app + Python server", out.getvalue())
+
+    def test_an_unknown_template_is_refused_before_anything_is_fetched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(1, cli.main(["new", "x", "--template", "nope", "--directory", os.path.join(tmp, "x")]))
+
+    def test_the_generator_is_asked_for_the_python_edition(self):
+        calls = []
+        real = fullstack.create
+        fullstack.create = lambda *a, **k: calls.append(a) or os.makedirs(a[3])
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                target = os.path.join(tmp, "my-ledge")
+                self.assertEqual(0, cli.main(["new", "my-ledge", "--template", "ledge", "--package", "com.acme.mine",
+                                              "--directory", target]))
+        finally:
+            fullstack.create = real
+        self.assertEqual([("ledge", "MyLedge", "com.acme.mine", target)], calls)
+
+    def test_the_command_names_the_edition_and_the_maven_layout(self):
+        cmd = fullstack.command("/jdk", ["a.jar", "b.jar"], "ledge", "MyLedge", "com.acme.mine", "out")
+        self.assertIn("LEDGE_PYTHON", cmd)
+        self.assertEqual("maven", cmd[cmd.index("--build") + 1])
+        self.assertEqual("a.jar" + os.pathsep + "b.jar", cmd[cmd.index("-cp") + 1])
 
 
 class ProjectTest(unittest.TestCase):

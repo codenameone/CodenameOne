@@ -1,16 +1,128 @@
 ---
 title: "Python Demos"
-description: "Codename One apps written in Python: run them in the simulator and build it for iOS, Android, desktop and the web."
+description: "The Codename One full-stack templates, written in Python: eleven apps, most with a Python server, to run in the simulator and build for iOS, Android, desktop and the web."
 track: "python"
 ---
 
-The Codename One templates, written in Python: each app and its server.
+The Codename One templates, written in Python: each is an app and its server. Where a template has a server
+written in Python it is full-stack, a Python app and a Flask or FastAPI server; the rules both halves run (a game's
+simulation, a ledger's invariants) stay in the template's shared Java module, so the contract between the two is
+checked by the compiler. Create any of them from the [Initializr](/initializr/) (choose
+"Complete app with its server (Python)"), or from a terminal:
 
-## Ledge: a full-stack game
+```bash
+cn1 new --list-templates
+cn1 new mygame --template ledge
+```
 
-Ledge is a platform game with accounts, leaderboards, a shop and an admin
-console. Its Python edition keeps the server and the REST contract in Java
-and writes the whole app in Python, so it is a Maven project rather than a
-`cn1 new` one. The sources are in
-[`scripts/ledge/python`](https://github.com/codenameone/CodenameOne/tree/master/scripts/ledge/python)
-in the Codename One repository.
+Each is a Maven project: start the server with `./run-server.sh`, then the app with `./run.sh`.
+
+## Ledge: a full-stack platformer {#ledge}
+
+A platform game with accounts, leaderboards, a shop and an admin console, a level editor and replay-verified scores. The app and its server are Python; the deterministic rules both run are the shared Java module.
+
+*Full-stack: Python app + Flask/FastAPI server.*
+
+![Ledge's Python edition running its first level](/python/img/ledge-python-level.png)
+
+[The Java edition of Ledge](/developer-guide/ledge-implementors-guide/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/ledge/python) · [Python server](https://github.com/codenameone/CodenameOne/tree/master/scripts/ledge/python-backend)
+
+## Skirmish: multiplayer strategy {#skirmish}
+
+Online battles, replays and progression. The app and its server are Python, with the card rules in the shared Java module and a moderation console.
+
+*Full-stack: Python app + Flask/FastAPI server.*
+
+![Skirmish live battle screen, from the Java edition](/developer-guide/img/skirmish-battle.png)
+
+[The Java edition of Skirmish](/skirmish/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/skirmish/python) · [Python server](https://github.com/codenameone/CodenameOne/tree/master/scripts/skirmish/python-backend)
+
+## Dash: endless runner game {#dash}
+
+A 3D runner with voice-chat races, real-map city runs and server-verified leaderboards, the app and its server in Python.
+
+*Full-stack: Python app + Flask/FastAPI server.*
+
+![Dash multiplayer city run with voice chat, from the Java edition](/developer-guide/img/dash-party-chat.png)
+
+[The Java edition of Dash](/dash/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/dash/python) · [Python server](https://github.com/codenameone/CodenameOne/tree/master/scripts/dash/python-backend)
+
+## Papercut: twin-stick arena shooter {#papercut}
+
+A cut-paper arena shooter on a notebook page with honest leaderboards, a daily sheet, a shop and an admin console, the app and its server in Python.
+
+*Full-stack: Python app + Flask/FastAPI server.*
+
+![Papercut arena, from the Java edition](/developer-guide/img/papercut-arena.png)
+
+[The Java edition of Papercut](/papercut/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/papercut/python) · [Python server](https://github.com/codenameone/CodenameOne/tree/master/scripts/papercut/python-backend)
+
+## Tells: poker battle royale {#tells}
+
+A Texas Hold’em game with a 3D table, camera-based poker-face trainer, accounts, the wallet and private tables, the app and its server in Python.
+
+*Full-stack: Python app + Flask/FastAPI server.*
+
+![Tells Texas Hold'em table with six players, from the Java edition](/developer-guide/img/tells-table.png)
+
+[The Java edition of Tells](/developer-guide/tells-implementors-guide/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/tells/python) · [Python server](https://github.com/codenameone/CodenameOne/tree/master/scripts/tells/python-backend)
+
+## Parley: private messaging {#parley}
+
+Chats, groups, voice and video calls and an administration console, the app and its server in Python.
+
+*Full-stack: Python app + Flask/FastAPI server.*
+
+![Parley conversations screen, from the Java edition](/developer-guide/img/parley-chats.png)
+
+[The Java edition of Parley](/parley/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/parley/python) · [Python server](https://github.com/codenameone/CodenameOne/tree/master/scripts/parley/python-backend)
+
+## Bastion: virtual banking {#bastion}
+
+Customer accounts, transfers and a staff console over a double-entry ledger, the app and its server in Python. Money and markets are simulated.
+
+*Full-stack: Python app + Flask/FastAPI server.*
+
+![Bastion account balances and dashboard, from the Java edition](/developer-guide/img/bastion-dashboard.png)
+
+[The Java edition of Bastion](/bastion/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/bastion/python) · [Python server](https://github.com/codenameone/CodenameOne/tree/master/scripts/bastion/python-backend)
+
+## Slate: appointment booking {#slate}
+
+Client, provider and owner apps with scheduling, deposits, waitlists and calendars synced both ways, the app and its server in Python.
+
+*Full-stack: Python app + Flask/FastAPI server.*
+
+![Slate booking time slots, from the Java edition](/developer-guide/img/slate-book-slots.png)
+
+[The Java edition of Slate](/slate/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/slate/python) · [Python server](https://github.com/codenameone/CodenameOne/tree/master/scripts/slate/python-backend)
+
+## Fieldline: field service and inspections {#fieldline}
+
+Technician and dispatch apps whose scheduling engine plans the crew around skills, hours, time off and travel. The app and its server are Python.
+
+*Full-stack: Python app + Flask/FastAPI server.*
+
+![Fieldline technician route for today, from the Java edition](/developer-guide/img/fieldline-today.png)
+
+[The Java edition of Fieldline](/fieldline/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/fieldline/python) · [Python server](https://github.com/codenameone/CodenameOne/tree/master/scripts/fieldline/python-backend)
+
+## Lingo: language learning {#lingo}
+
+An AI language tutor with pronunciation scoring, community courses, live classes and verifiable PDF certificates, the app and its server in Python.
+
+*Full-stack: Python app + Flask/FastAPI server.*
+
+![Lingo learner home with the streak, daily goal and next course, from the Java edition](/developer-guide/img/lingo-today.png)
+
+[The Java edition of Lingo](/developer-guide/lingo-users-guide/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/lingo/python) · [Python server](https://github.com/codenameone/CodenameOne/tree/master/scripts/lingo/python-backend)
+
+## Plaza: social network {#plaza}
+
+A social network an admin configures as a microblog, friends feed, pin board or forum. The app is Python; its CDN-friendly server is the Java template’s.
+
+*Python app + the template’s Java server.*
+
+![Plaza microblog feed with a level bar, a live notice and a photo post, from the Java edition](/developer-guide/img/plaza-feed-latest.png)
+
+[The Java edition of Plaza](/developer-guide/plaza-users-guide/) · [Python sources](https://github.com/codenameone/CodenameOne/tree/master/scripts/plaza/python)

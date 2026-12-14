@@ -30,7 +30,7 @@ import re
 import shutil
 import sys
 
-from . import download, gradle, home, jdk, project
+from . import download, fullstack, gradle, home, jdk, project
 from ._version import CODENAMEONE_VERSION
 
 # target -> (cloud task, local task or None, release task or None)
@@ -110,7 +110,14 @@ def run_tasks(tasks, args, properties=None, resolve_dependencies=True):
 
 
 def cmd_new(args):
+    if args.list_templates:
+        print(fullstack.describe())
+        return 0
+    if not args.name:
+        raise project.ProjectError("cn1 new needs a project name (or --list-templates)")
     name = args.name
+    if args.template:
+        fullstack.check(args.template)
     target = os.path.abspath(args.directory or name)
     if os.path.exists(target) and os.listdir(target):
         raise project.ProjectError("%s already exists and is not empty" % target)
@@ -121,6 +128,8 @@ def cmd_new(args):
     package = args.package or "com.example." + project.identifier(os.path.basename(name))
     if not project.valid_package(package):
         raise project.ProjectError("%r is not a valid Java package name" % package)
+    if args.template:
+        return _new_full_stack(args, target, package)
     values = {
         "__NAME__": os.path.basename(name),
         "__PACKAGE__": package,
@@ -144,6 +153,22 @@ def cmd_new(args):
     else:
         print("  cn1 run -- World     # run it on this JVM")
         print("  cn1 build            # build the native executable")
+    return 0
+
+
+def _new_full_stack(args, target, package):
+    """The Python edition of a full-stack template: an app, its server and the contract they share."""
+    fullstack.create(args.template, project.class_name(os.path.basename(args.name)), package, target,
+                     quiet=args.quiet)
+    print("Created %s" % target)
+    print("")
+    shown = os.path.relpath(target)
+    print("  cd %s" % (target if shown.startswith("..") else shown))
+    print("  ./run-server.sh      # the server (run-server.bat on Windows)")
+    print("  ./run.sh             # the app, in the simulator, in a second terminal")
+    if os.path.isdir(os.path.join(target, "python-backend")):
+        print("")
+        print("  python-backend/ is the same server written in Python; see its PORTING.md.")
     return 0
 
 
@@ -310,7 +335,10 @@ def build_parser():
     sub.required = True
 
     s = sub.add_parser("new", parents=[common], help="create a project")
-    s.add_argument("name")
+    s.add_argument("name", nargs="?")
+    s.add_argument("--template", metavar="NAME",
+                   help="a complete app with its server, written in Python: " + ", ".join(sorted(fullstack.TEMPLATES)))
+    s.add_argument("--list-templates", action="store_true", help="list the --template choices")
     s.add_argument("--package", help="the Java package of the app id, com.example.<name> by default")
     s.add_argument("--directory", help="where to create it, ./<name> by default")
     s.add_argument("--kind", choices=project.KINDS, default="app",

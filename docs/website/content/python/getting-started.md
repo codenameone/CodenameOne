@@ -25,8 +25,8 @@ cn1 run
 
 `cn1 run` opens the simulator and reloads `css/theme.css` as you save it.
 `cn1 new --kind server` creates a Flask project and `cn1 new --kind cli` an
-`argparse` one; `cn1 new --template <demo>` starts from any of the
-[demos](/python/demos/).
+`argparse` one. `cn1 new --template <demo>` starts from a complete app with its
+server, any of the [demos](/python/demos/); `cn1 new --list-templates` names them.
 
 ## Build for a device
 

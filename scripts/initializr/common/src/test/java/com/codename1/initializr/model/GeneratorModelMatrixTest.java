@@ -430,11 +430,41 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 "platform modules", "A backend-only project with every platform module makes no sense");
     }
 
+    /// A Python edition is its Java template with the app in Python: the Python module and the
+    /// Python server are in, the Java client is not, and the pom transpiles.
+    private void assertPythonEdition(Template edition, Map<String, byte[]> entries, String packageName,
+                                     String label) throws IOException {
+        assertTrue(entries.containsKey("common/src/main/python/main.py"), label + "the Python main module is in");
+        assertTrue(entries.containsKey("common/src/main/css/theme.css"), label + "the stylesheet is the Java template's");
+        boolean server = false;
+        for (String path : entries.keySet()) {
+            server |= path.startsWith("python-backend/");
+        }
+        assertTrue(server || edition == Template.PLAZA_PYTHON,
+                label + "the Python server is in");
+        int javaFiles = 0;
+        for (String path : entries.keySet()) {
+            if (path.startsWith("common/src/main/java/") && path.endsWith(".java")) {
+                javaFiles++;
+            }
+        }
+        assertTrue(javaFiles == 1, label + "the Python edition keeps only the entry class of the Java client, not " + javaFiles);
+        assertContains(getText(entries, "common/pom.xml"), "<goal>transpile-python</goal>",
+                label + "the pom transpiles the Python sources");
+        assertContains(getText(entries, "common/codenameone_settings.properties"), "codename1.python.mainModule=main",
+                label + "the settings name the main module");
+        assertContains(getText(entries, "README.md"), "written in Python", label + "the README says the app is Python");
+    }
+
     /// What a full-stack template adds to an app with a backend: the contract
     /// module both halves compile against, the template's own server in place of
     /// the generic one, and nothing left that still carries the template's name.
-    private void assertFullStackProject(Template template, Map<String, byte[]> entries, byte[] zipData,
+    private void assertFullStackProject(Template edition, Map<String, byte[]> entries, byte[] zipData,
                                         String packageName, String mainClassName, String label) throws IOException {
+        Template template = edition.base();
+        if (edition.isPythonEdition()) {
+            assertPythonEdition(edition, entries, packageName, label);
+        }
         boolean rides = template == Template.WAYLINE;
         boolean bank = template == Template.BASTION;
         boolean game = template == Template.SKIRMISH || template == Template.DASH || template == Template.SPLAT

@@ -213,7 +213,36 @@ public enum Template {
             "com.codenameone.examples.plaza", "Plaza", "/plaza-preview.jpg",
             "The social network template is an app, a server and the contract module they share; "
                     + "an Initializr Gradle project is a single project.",
-            new String[0], "/plaza-modules.zip", "/plaza-settings.properties");
+            new String[0], "/plaza-modules.zip", "/plaza-settings.properties"),
+    // The Python editions of the full-stack templates above: the same project with the app
+    // written in Python, as scripts/python-template.py assembles it from scripts/<name>.
+    // Everything the edition shares with its Java template (the stylesheet, the resources,
+    // `shared`, `backend`) is read from that template; what is its own is a <name>-python-src.zip
+    // (the entry class and src/main/python), a pom and settings with the Python profile, and a
+    // <name>-python-extra.zip (python-backend and the journey test). All four come from
+    // `scripts/sync-initializr-template.py <name> --python`.
+    BASTION_PYTHON(BASTION, "/bastion-python-src.zip", "/bastion-python-pom.xml", "/bastion-python-settings.properties",
+            "/bastion-python-extra.zip"),
+    DASH_PYTHON(DASH, "/dash-python-src.zip", "/dash-python-pom.xml", "/dash-python-settings.properties",
+            "/dash-python-extra.zip"),
+    FIELDLINE_PYTHON(FIELDLINE, "/fieldline-python-src.zip", "/fieldline-python-pom.xml", "/fieldline-python-settings.properties",
+            "/fieldline-python-extra.zip"),
+    LEDGE_PYTHON(LEDGE, "/ledge-python-src.zip", "/ledge-python-pom.xml", "/ledge-python-settings.properties",
+            "/ledge-python-extra.zip"),
+    LINGO_PYTHON(LINGO, "/lingo-python-src.zip", "/lingo-python-pom.xml", "/lingo-python-settings.properties",
+            "/lingo-python-extra.zip"),
+    PAPERCUT_PYTHON(PAPERCUT, "/papercut-python-src.zip", "/papercut-python-pom.xml", "/papercut-python-settings.properties",
+            "/papercut-python-extra.zip"),
+    PARLEY_PYTHON(PARLEY, "/parley-python-src.zip", "/parley-python-pom.xml", "/parley-python-settings.properties",
+            "/parley-python-extra.zip"),
+    PLAZA_PYTHON(PLAZA, "/plaza-python-src.zip", "/plaza-python-pom.xml", "/plaza-python-settings.properties",
+            "/plaza-python-extra.zip"),
+    SKIRMISH_PYTHON(SKIRMISH, "/skirmish-python-src.zip", "/skirmish-python-pom.xml", "/skirmish-python-settings.properties",
+            "/skirmish-python-extra.zip"),
+    SLATE_PYTHON(SLATE, "/slate-python-src.zip", "/slate-python-pom.xml", "/slate-python-settings.properties",
+            "/slate-python-extra.zip"),
+    TELLS_PYTHON(TELLS, "/tells-python-src.zip", "/tells-python-pom.xml", "/tells-python-settings.properties",
+            "/tells-python-extra.zip");
 
     /// The resource holding the picture shown for a template that has no live
     /// preview, or null for one that has.
@@ -236,6 +265,11 @@ public enum Template {
     /// Build hints the template's application needs on top of a plain project's
     /// `codenameone_settings.properties`, or null.
     public final String SETTINGS;
+    /// For a Python edition, the Java template it is the edition of; null for every other.
+    public final Template BASE;
+    /// For a Python edition, a zip of the files it adds to the project root: the Python
+    /// server and the journey test. Null for every other.
+    public final String EXTRA_ZIP;
 
     Template(boolean isKotlin, String sourceZip, String css, String pomXml, String sourcePackage, String sourceMainClass,
              String imageName, String gradleUnsupportedReason, String[] gradleDependencies) {
@@ -256,6 +290,35 @@ public enum Template {
         GRADLE_DEPENDENCIES = gradleDependencies;
         MODULES_ZIP = modulesZip;
         SETTINGS = settings;
+        BASE = null;
+        EXTRA_ZIP = null;
+    }
+
+    /// A Python edition of `base`: what it shares with the Java template is the base's.
+    Template(Template base, String sourceZip, String pomXml, String settings, String extraZip) {
+        IS_KOTLIN = false;
+        SOURCE_ZIP = sourceZip;
+        CSS = base.CSS;
+        POM_XML = pomXml;
+        SOURCE_PACKAGE = base.SOURCE_PACKAGE;
+        SOURCE_MAIN_CLASS = base.SOURCE_MAIN_CLASS;
+        IMAGE_NAME = base.IMAGE_NAME;
+        GRADLE_UNSUPPORTED_REASON = base.GRADLE_UNSUPPORTED_REASON;
+        GRADLE_DEPENDENCIES = base.GRADLE_DEPENDENCIES;
+        MODULES_ZIP = base.MODULES_ZIP;
+        SETTINGS = settings;
+        BASE = base;
+        EXTRA_ZIP = extraZip;
+    }
+
+    /// The Java template this one is a Python edition of, or the template itself.
+    public Template base() {
+        return BASE == null ? this : BASE;
+    }
+
+    /// Whether this is the Python edition of a full-stack template.
+    public boolean isPythonEdition() {
+        return BASE != null;
     }
 
 
@@ -268,8 +331,9 @@ public enum Template {
     /// Whether the developer can choose a colour scheme for the template: false for
     /// one whose look is art and not a palette its stylesheet declares.
     public boolean hasColorScheme() {
-        return this != SKIRMISH && this != DASH && this != SPLAT && this != PAPERCUT && this != LEDGE
-                && this != TELLS;
+        Template t = base();
+        return t != SKIRMISH && t != DASH && t != SPLAT && t != PAPERCUT && t != LEDGE
+                && t != TELLS;
     }
 
     /// Whether the project is a Python one: `cn1 new`'s layout, no Maven or Gradle.

@@ -501,12 +501,29 @@ public class Initializr extends Lifecycle {
             }
             addTemplateChoice(complete, group, app, templateTitle(app), selectedTemplate, onSelectionChanged);
         }
+        Template[] pythonApps = {Template.LEDGE_PYTHON, Template.SKIRMISH_PYTHON, Template.DASH_PYTHON,
+            Template.PAPERCUT_PYTHON, Template.TELLS_PYTHON, Template.PARLEY_PYTHON, Template.BASTION_PYTHON,
+            Template.SLATE_PYTHON, Template.FIELDLINE_PYTHON, Template.LINGO_PYTHON, Template.PLAZA_PYTHON};
+        int pythonOffered = 0;
+        for (Template app : pythonApps) {
+            if (GeneratorModel.isTemplateOffered(app)) {
+                pythonOffered++;
+            }
+        }
+        Container python = new Container(new GridLayout((pythonOffered + 1) / 2, 2));
+        python.setUIID("InitializrChoicesGrid");
+        for (Template app : pythonApps) {
+            if (GeneratorModel.isTemplateOffered(app)) {
+                addTemplateChoice(python, group, app, templateTitle(app), selectedTemplate, onSelectionChanged);
+            }
+        }
         SpanLabel hint = new SpanLabel("A complete app is the app, its server and the API module they share, "
                 + "with demo accounts. Start the server with run-server, then the app with run.");
         hint.setUIID("InitializrTip");
         hint.setTextUIID("InitializrTip");
         return BoxLayout.encloseY(labeledField("Empty app", empty),
-                labeledField("Complete app with its server (Java)", complete), hint);
+                labeledField("Complete app with its server (Java)", complete),
+                labeledField("Complete app with its server (Python)", python), hint);
     }
 
     private void addTemplateChoice(Container parent, ButtonGroup group, final Template template, String label,
@@ -526,7 +543,8 @@ public class Initializr extends Lifecycle {
     }
 
     /// What a full-stack template is, in a few words.
-    static String templateTitle(Template template) {
+    static String templateTitle(Template edition) {
+        Template template = edition.base();
         return template == Template.SAVOR ? "Food delivery" : template == Template.SKIRMISH ? "Card battle game"
                 : template == Template.DASH ? "Endless runner"
                 : template == Template.SPLAT ? "Paintball shooter"
