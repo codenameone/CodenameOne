@@ -29,13 +29,14 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/// Files in the user's Google Drive, through the Drive v3 REST API. The suite's files
-/// carry their own MIME type, so the list shows them and nothing else of the user's;
-/// the `drive.file` scope is enough, which is the one Google grants without a security
-/// review because it reaches only files this app created or the user opened with it.
+/// Files in the user's Google Drive, through the Drive v3 REST API, called straight from
+/// the device with the token [CloudAccounts] obtained there. The list shows the suite's
+/// files, office documents, and Google Docs, Sheets and Slides, which are exported to and
+/// imported from DOCX, XLSX and PPTX. Listing the person's existing files needs the full
+/// `drive` scope ([#SCOPE]); `drive.file` reaches only what this app created or opened.
 public final class GoogleDriveProvider extends CloudProvider {
-    /// The OAuth scope to ask for.
-    public static final String SCOPE = "https://www.googleapis.com/auth/drive.file";
+    /// The OAuth scope asked for by default: full Drive, so existing Docs can be browsed.
+    public static final String SCOPE = "https://www.googleapis.com/auth/drive";
     /// The MIME type the suite's files are stored with.
     public static final String MIME = "application/vnd.codenameone.office";
     private static final String API = "https://www.googleapis.com/drive/v3/files";

@@ -22,48 +22,115 @@
  */
 package com.codenameone.office.storage;
 
-import com.codename1.io.AccessToken;
-import com.codename1.io.Oauth2;
-import com.codename1.io.Preferences;
-import com.codename1.ui.CN;
 
-/// Signing in to Google and Microsoft with OAuth 2, and the providers that use the
-/// result. The client ids are the deployment's own, set as app properties
-/// (`office.google.clientId`, `office.microsoft.clientId`, `office.oauth.redirect`), so a
-/// self-hosted build registers its own apps and nothing is compiled in. Tokens are kept
-/// in `Preferences` and refreshed when they expire.
+import com.codename1.io.Preferences;
+import com.codename1.security.SecureStorage;
+import com.codename1.ui.CN;
+import com.codename1.util.SuccessCallback;
+
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+
+/// Google Drive and OneDrive accounts, signed in to from this device alone.
 ///
-/// The same names are declared as build hints (`codename1.arg.office.google.clientId`
-/// and so on); this class reads them as app properties, and nothing stamps a hint into
-/// the device's properties yet. Both services are used as public clients: `Oauth2`
-/// sends a PKCE challenge with every authorization and no client secret exists
-/// anywhere, so all Drive and Graph traffic, including the encrypted shared editing in
-/// `com.codenameone.office.sync.drive`, goes from the device straight to the service.
-/// Register the Google client as the iOS or Android type, which take PKCE without a
-/// secret but need a custom-scheme redirect (`office.oauth.redirect`), not
-/// `http://localhost`; Google's Desktop and Web types demand a secret at the token
-/// endpoint.
+/// The sign-in is OAuth 2.0 for installed apps with PKCE ([InstalledAppAuth]): the
+/// provider's page opens in the system browser, the answer comes back to a loopback port
+/// on a desktop or the app's scheme on a phone ([RedirectCatcher]), and the code is
+/// exchanged at the provider straight from the device. Every Drive and Graph call after
+/// that goes from the device to the service too. No Office server is involved, so a
+/// person can open their own Drive with nothing deployed, exactly as a browser would.
+///
+/// The client ids are the app's own properties, set from the build hints
+/// `codename1.arg.office.google.clientId` and `codename1.arg.office.microsoft.clientId`
+/// (and `office.google.clientSecret` for Google's Desktop client type, whose "secret" Google
+/// documents as not confidential for an installed app). An Office server can still
+/// advertise ids for devices that were built without them, but only as a fallback:
+/// what the build says wins.
+///
+/// The refresh token is kept in the platform's secure storage (the keychain, the
+/// Android keystore); the access token lives in memory only. Where the platform has no
+/// secure storage nothing is written down, and the person signs in again next launch.
+/// Only a "connected" marker, which holds no secret, is kept in `Preferences`.
 public final class CloudAccounts implements CloudProvider.TokenSource {
     private static final String GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
     private static final String GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
     private static final String MS_AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
     private static final String MS_TOKEN = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
 
+    /// Where tokens are kept; secure storage on a device, a map in tests.
+    public interface Vault {
+        /// Reads a value.
+        ///
+        /// #### Parameters
+        ///
+        /// - `key`: the key
+        ///
+        /// #### Returns
+        ///
+        /// the value, or null
+        String get(String key);
+
+        /// Writes a value, or removes it when `value` is null.
+        ///
+        /// #### Parameters
+        ///
+        /// - `key`: the key
+        /// - `value`: the value, or null
+        void set(String key, String value);
+    }
+
+    // the device's secure storage; a platform without one keeps nothing
+    private static final class Secure implements Vault {
+        @Override
+        public String get(String key) {
+            return SecureStorage.getInstance().get(key);
+        }
+
+        @Override
+        public void set(String key, String value) {
+            if (value == null) {
+                SecureStorage.getInstance().remove(key);
+            } else {
+                SecureStorage.getInstance().set(key, value);
+            }
+        }
+    }
+
+    // access tokens in memory, per service; EDT and the sign-in worker both reach it
+    private static final Map<String, InstalledAppAuth.Tokens> LIVE = new HashMap<String, InstalledAppAuth.Tokens>();
+    private static Http http = new Http.Network();
+    private static Vault vault = new Secure();
+    private static RedirectCatcher catcher;
+
     private final String key;
     private final String authUrl;
     private final String tokenUrl;
-    private final String scope;
 
-    private CloudAccounts(String key, String authUrl, String tokenUrl, String scope) {
+    private CloudAccounts(String key, String authUrl, String tokenUrl) {
         this.key = key;
         this.authUrl = authUrl;
         this.tokenUrl = tokenUrl;
-        this.scope = scope;
+        // tokens once lived in plain Preferences; never leave one behind there
+        Preferences.delete(pref("token"));
+        Preferences.delete(pref("refresh"));
+        Preferences.delete(pref("expires"));
     }
 
-    // read each time, not once: an Office server signed in to later may advertise it
-    private String clientId() {
-        return com.codenameone.office.server.OfficeConfig.get("office." + key + ".clientId");
+    /// Replaces the network, the token vault and the redirect catcher; for tests.
+    ///
+    /// #### Parameters
+    ///
+    /// - `h`: the network, or null for the real one
+    /// - `v`: the vault, or null for secure storage
+    /// - `c`: the redirect catcher, or null for the device's own
+    public static void use(Http h, Vault v, RedirectCatcher c) {
+        http = h == null ? new Http.Network() : h;
+        vault = v == null ? new Secure() : v;
+        catcher = c;
+        synchronized (LIVE) {
+            LIVE.clear();
+        }
     }
 
     /// The Google account.
@@ -72,7 +139,7 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
     ///
     /// the account
     public static CloudAccounts google() {
-        return new CloudAccounts("google", GOOGLE_AUTH, GOOGLE_TOKEN, GoogleDriveProvider.SCOPE);
+        return new CloudAccounts("google", GOOGLE_AUTH, GOOGLE_TOKEN);
     }
 
     /// The Microsoft account.
@@ -81,80 +148,173 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
     ///
     /// the account
     public static CloudAccounts microsoft() {
-        return new CloudAccounts("microsoft", MS_AUTH, MS_TOKEN, OneDriveProvider.SCOPE);
+        return new CloudAccounts("microsoft", MS_AUTH, MS_TOKEN);
     }
 
-    /// Whether this deployment configured a client id for the service.
+    /// The client id: the build's own, else what a signed-in Office server advertised.
+    ///
+    /// #### Returns
+    ///
+    /// the id, or null when this build has none
+    public String clientId() {
+        String own = CN.getProperty("office." + key + ".clientId", null);
+        if (own != null && own.length() > 0) {
+            return own;
+        }
+        return com.codenameone.office.server.OfficeConfig.get("office." + key + ".clientId");
+    }
+
+    /// The build hint that sets this service's client id, for messages.
+    ///
+    /// #### Returns
+    ///
+    /// the hint name
+    public String hintName() {
+        return "codename1.arg.office." + key + ".clientId";
+    }
+
+    /// The scopes asked for. Google's default is full Drive access, because the narrow
+    /// `drive.file` scope sees only files this app created or opened, so browsing and
+    /// searching the person's existing Docs would show nothing. Full Drive access is a
+    /// restricted scope: an unverified client works for the test users listed in its own
+    /// Google Cloud project, which is what a personal or self-hosted build is.
+    /// `office.google.scope` narrows it.
+    ///
+    /// #### Returns
+    ///
+    /// the space separated scopes
+    public String scope() {
+        if ("google".equals(key)) {
+            return CN.getProperty("office.google.scope", GoogleDriveProvider.SCOPE);
+        }
+        return OneDriveProvider.SCOPE;
+    }
+
+    /// Whether this build has a client id for the service.
     ///
     /// #### Returns
     ///
     /// true when sign-in is possible
     public boolean isConfigured() {
-        String clientId = clientId();
-        return clientId != null && clientId.length() > 0;
+        String id = clientId();
+        return id != null && id.length() > 0;
     }
 
-    /// Whether a token is stored.
+    /// Whether this device is connected to the service.
     ///
     /// #### Returns
     ///
     /// true when signed in
     public boolean isSignedIn() {
-        return Preferences.get(pref("token"), null) != null;
+        if (live() != null) {
+            return true;
+        }
+        return Preferences.get(pref("connected"), false) && vault.get(pref("refresh")) != null;
     }
 
-    /// Opens the service's sign-in page and stores the token it grants.
+    /// The flow this account signs in with.
+    ///
+    /// #### Returns
+    ///
+    /// the flow
+    InstalledAppAuth auth() {
+        String secret = "google".equals(key) ? CN.getProperty("office.google.clientSecret", null) : null;
+        if ("google".equals(key)) {
+            // offline + consent: Google grants a refresh token only when asked for both
+            return new InstalledAppAuth(authUrl, tokenUrl, clientId(), secret, scope(),
+                    "access_type", "offline", "prompt", "consent");
+        }
+        return new InstalledAppAuth(authUrl, tokenUrl, clientId(), null, scope(), "prompt", "select_account");
+    }
+
+    /// Opens the provider's page in the system browser and stores what it grants.
+    ///
+    /// #### Parameters
+    ///
+    /// - `done`: runs on the EDT once signed in
+    /// - `failed`: runs on the EDT with a message a person can act on, or null
+    public void signIn(final Runnable done, final SuccessCallback<String> failed) {
+        if (!isConfigured()) {
+            if (failed != null) {
+                failed.onSucess("This build has no client id for " + label() + ". Set the build hint "
+                        + hintName() + " to an OAuth client registered for installed apps.");
+            }
+            return;
+        }
+        final RedirectCatcher c = catcher != null ? catcher : RedirectCatcher.forDevice();
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String err = null;
+                try {
+                    InstalledAppAuth a = auth();
+                    InstalledAppAuth.Pending p = a.begin(c.redirectUri());
+                    String back = c.await(p.getUrl());
+                    remember(a.finish(p, back, http));
+                } catch (IOException ex) {
+                    err = ex.getMessage();
+                }
+                final String error = err;
+                CN.callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (error == null) {
+                            Preferences.set(pref("connected"), true);
+                            if (done != null) {
+                                done.run();
+                            }
+                        } else if (failed != null) {
+                            failed.onSucess(error);
+                        }
+                    }
+                });
+            }
+        }, "office-" + key + "-signin");
+        t.start();
+    }
+
+    /// Signs in, showing a failure in a dialog.
     ///
     /// #### Parameters
     ///
     /// - `done`: runs on the EDT once signed in
     public void signIn(final Runnable done) {
-        Oauth2 o = oauth();
-        o.showAuthentication(e -> {
-            Object src = e.getSource();
-            if (src instanceof AccessToken) {
-                store((AccessToken) src);
-                if (done != null) {
-                    done.run();
-                }
-            } else if (src instanceof String) {
-                Preferences.set(pref("token"), (String) src);
-                if (done != null) {
-                    done.run();
-                }
+        signIn(done, new SuccessCallback<String>() {
+            @Override
+            public void onSucess(String why) {
+                com.codename1.ui.Dialog.show(label() + " sign-in failed", why, "OK", null);
             }
         });
     }
 
-    /// Forgets the stored token.
+    /// Forgets this device's tokens for the service.
     public void signOut() {
-        Preferences.delete(pref("token"));
-        Preferences.delete(pref("refresh"));
-        Preferences.delete(pref("expires"));
+        synchronized (LIVE) {
+            LIVE.remove(key);
+        }
+        vault.set(pref("refresh"), null);
+        Preferences.delete(pref("connected"));
     }
 
     @Override
     public String token() {
-        String t = Preferences.get(pref("token"), null);
-        long expires = Preferences.get(pref("expires"), 0L);
-        String refresh = Preferences.get(pref("refresh"), null);
-        if (t != null && expires > 0 && System.currentTimeMillis() > expires - 60000L && refresh != null) {
-            AccessToken fresh;
-            try {
-                // blocks through invokeAndBlock, so the EDT keeps painting. Held as an
-                // Object and tested: a cast inside this try would rely on a
-                // ClassCastException ParparVM never throws.
-                Object got = oauth().refreshToken(refresh).get();
-                fresh = got instanceof AccessToken ? (AccessToken) got : null;
-            } catch (RuntimeException ex) { //NOPMD AvoidCatchingGenericException - AsyncResource reports failure as AsyncExecutionException; the stale token then fails with the service's own 401
-                fresh = null;
-            }
-            if (fresh != null && fresh.getToken() != null) {
-                store(fresh);
-                return fresh.getToken();
-            }
+        InstalledAppAuth.Tokens t = live();
+        boolean stale = t == null || t.getExpiresAt() > 0 && System.currentTimeMillis() > t.getExpiresAt() - 60000L;
+        if (!stale) {
+            return t.getAccess();
         }
-        return t;
+        String refresh = t != null && t.getRefresh() != null ? t.getRefresh() : vault.get(pref("refresh"));
+        if (refresh == null || !isConfigured()) {
+            return t == null ? null : t.getAccess();
+        }
+        try {
+            InstalledAppAuth.Tokens fresh = auth().refresh(refresh, http);
+            remember(fresh);
+            return fresh.getAccess();
+        } catch (IOException ex) {
+            // the old token then fails with the service's own 401, which the UI reports
+            return t == null ? null : t.getAccess();
+        }
     }
 
     /// A provider over this account.
@@ -163,22 +323,25 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
     ///
     /// Google Drive or OneDrive
     public StorageProvider provider() {
-        Http h = new Http.Network();
-        return "google".equals(key) ? new GoogleDriveProvider(h, this) : new OneDriveProvider(h, this);
+        return "google".equals(key) ? new GoogleDriveProvider(http, this) : new OneDriveProvider(http, this);
     }
 
-    private Oauth2 oauth() {
-        String redirect = CN.getProperty("office.oauth.redirect", "http://localhost");
-        return new Oauth2(authUrl, clientId(), redirect, scope, tokenUrl, null);
+    private String label() {
+        return "google".equals(key) ? "Google Drive" : "OneDrive";
     }
 
-    private void store(AccessToken a) {
-        Preferences.set(pref("token"), a.getToken());
-        if (a.getRefreshToken() != null) {
-            Preferences.set(pref("refresh"), a.getRefreshToken());
+    private InstalledAppAuth.Tokens live() {
+        synchronized (LIVE) {
+            return LIVE.get(key);
         }
-        if (a.getExpiryDate() != null) {
-            Preferences.set(pref("expires"), a.getExpiryDate().getTime());
+    }
+
+    private void remember(InstalledAppAuth.Tokens t) {
+        synchronized (LIVE) {
+            LIVE.put(key, t);
+        }
+        if (t.getRefresh() != null) {
+            vault.set(pref("refresh"), t.getRefresh());
         }
     }
 

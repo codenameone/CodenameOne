@@ -107,7 +107,9 @@ public final class CloudLocations {
                 + "1. Press Continue: your browser opens the " + name + " sign-in page.\n"
                 + "2. Sign in with your " + account + " and allow access to your files.\n"
                 + "3. Come back here: your " + name + " files are listed. Pick one to open it.\n\n"
-                + "Only a sign-in token is kept, on this device."};
+                + "This goes straight from this device to " + name + ", the way a browser does: no "
+                + "Quantum Office server is involved. Only a sign-in token is kept, in this "
+                + "device's secure storage."};
     }
 
     /// What is said when this copy of the app has no sign-in registered with the service.
@@ -123,10 +125,11 @@ public final class CloudLocations {
         String name = serviceName(key);
         String console = GOOGLE.equals(key) ? "the Google Cloud console" : "the Microsoft Entra admin center";
         return new String[] {name + " is not set up",
-            "This copy of Quantum Office has no " + name + " sign-in registered yet, so it cannot "
-                + "reach your files there.\n\n"
-                + "Your administrator registers the app in " + console + " and sets its client id as "
-                + "office." + key + ".clientId in the Quantum Office server's settings. Until then, "
-                + "download the file from " + name + " and open it with File > Open."};
+            "This copy of Quantum Office has no " + name + " client id, so it cannot sign in "
+                + "there.\n\n"
+                + "Register an OAuth client for an installed (desktop or mobile) app in " + console
+                + ", then build Quantum Office with the build hint codename1.arg.office." + key
+                + ".clientId set to its id. Sign-in then runs on this device alone; no server is "
+                + "needed. Until then, download the file from " + name + " and open it with File > Open."};
     }
 }

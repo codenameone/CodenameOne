@@ -113,10 +113,21 @@ final class BuildHintsGeneral {
                 .group(HintGroup.GENERAL)
                 .type(HintType.STRING)
                 .platform("general")
-                .doc("The OAuth client id Codename One Office signs in to Google Drive with. "
-                        + "Register a public client (PKCE, no client secret) in the Google Cloud "
-                        + "console; the app reads it as the app property of the same name, which "
-                        + "the builders do not stamp from this hint yet."));
+                .doc("The OAuth client id Codename One Office signs in to Google Drive with, "
+                        + "on the device alone (installed-app flow with PKCE, system browser, "
+                        + "loopback redirect on a desktop). Register a Desktop or iOS/Android "
+                        + "client in the Google Cloud console; the app reads it as the app "
+                        + "property of the same name, ahead of any id an Office server "
+                        + "advertises."));
+
+        h.add(new Hint("office.google.clientSecret")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The secret Google issues with a Desktop-type OAuth client. Google "
+                        + "documents it as not confidential for an installed app and sends it "
+                        + "with every token request; leave it unset for an iOS or Android "
+                        + "client, which needs none."));
 
         h.add(new Hint("office.microsoft.clientId")
                 .group(HintGroup.GENERAL)
