@@ -208,6 +208,20 @@ class SupportChatTest extends UITestBase {
         }
     }
 
+    /// The fake desk answers every request, so it must not outlive the test:
+    /// left installed it answered later test classes' requests too.
+    private final java.util.List<SupportInbox> shown = new java.util.ArrayList<SupportInbox>();
+
+    @org.junit.jupiter.api.AfterEach
+    void removeTheDesk() {
+        // a shown desk keeps polling; stop it before the next test class runs
+        for (SupportInbox inbox : shown) {
+            inbox.disconnect().get();
+        }
+        shown.clear();
+        implementation.setNetworkMockHandler(null);
+    }
+
     private FakeDesk desk() {
         Preferences.delete("cn1support.conversation." + SERVER);
         FakeDesk d = new FakeDesk();
@@ -242,6 +256,8 @@ class SupportChatTest extends UITestBase {
         v.getInput().getSendButton().released();
         until(() -> has(v, "still broken"));
         until(() -> has(v, "Try signing out and in"));
+        // a connected account keeps polling; stop it before the next test
+        a.disconnect().get();
     }
 
     @FormTest
@@ -262,6 +278,7 @@ class SupportChatTest extends UITestBase {
                 n++;
             }
         }
+        a.disconnect().get();
         assertEquals(1, n);
     }
 
@@ -500,7 +517,9 @@ class SupportChatTest extends UITestBase {
         synchronized (d) {
             d.add("visitor", null, "help");
         }
-        final com.codename1.ui.Form f = SupportInbox.show(SERVER, "agent-token-0123456789abcdef");
+        final SupportInbox inbox = new SupportInbox(SERVER, "agent-token-0123456789abcdef");
+        shown.add(inbox);
+        final com.codename1.ui.Form f = SupportInbox.show(inbox);
         until(() -> button(f.getContentPane(), "Ada") != null);
         com.codename1.ui.layouts.BorderLayout bl =
                 (com.codename1.ui.layouts.BorderLayout) f.getContentPane().getLayout();
@@ -522,7 +541,9 @@ class SupportChatTest extends UITestBase {
         synchronized (d) {
             d.add("visitor", null, "help");
         }
-        final com.codename1.ui.Form f = SupportInbox.show(SERVER, "agent-token-0123456789abcdef");
+        final SupportInbox inbox = new SupportInbox(SERVER, "agent-token-0123456789abcdef");
+        shown.add(inbox);
+        final com.codename1.ui.Form f = SupportInbox.show(inbox);
         until(() -> button(f.getContentPane(), "Ada") != null);
         assertNull(((com.codename1.ui.layouts.BorderLayout) f.getContentPane().getLayout()).getWest());
         com.codename1.ui.Button row = button(f.getContentPane(), "Ada");
@@ -681,7 +702,9 @@ class SupportChatTest extends UITestBase {
         synchronized (d) {
             d.add("visitor", null, "help");
         }
-        final com.codename1.ui.Form f = SupportInbox.show(SERVER, "wrong-token");
+        final SupportInbox inbox = new SupportInbox(SERVER, "wrong-token");
+        shown.add(inbox);
+        final com.codename1.ui.Form f = SupportInbox.show(inbox);
         until(() -> named(f.getContentPane(), "retry") != null);
         com.codename1.ui.TextField field = field(named(f.getContentPane(), "inboxError"));
         assertNotNull(field, "a rejected token can be replaced");
@@ -700,7 +723,9 @@ class SupportChatTest extends UITestBase {
         synchronized (d) {
             d.add("visitor", null, "help");
         }
-        final com.codename1.ui.Form f = SupportInbox.show(SERVER, "agent-token-0123456789abcdef");
+        final SupportInbox inbox = new SupportInbox(SERVER, "agent-token-0123456789abcdef");
+        shown.add(inbox);
+        final com.codename1.ui.Form f = SupportInbox.show(inbox);
         until(() -> button(f.getContentPane(), "Ada") != null);
         com.codename1.ui.layouts.BorderLayout bl =
                 (com.codename1.ui.layouts.BorderLayout) f.getContentPane().getLayout();

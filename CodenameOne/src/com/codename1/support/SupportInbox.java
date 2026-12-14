@@ -977,7 +977,24 @@ public class SupportInbox extends MessagingAccount {
     /// Shows the inbox: the conversation list with its views, search and the
     /// assistant switch, and the conversation with the team's actions, the
     /// visitor's details and their live draft for the one tapped.
+    ///
+    /// The inbox it creates keeps polling for the life of the app. To stop it,
+    /// for example when the agent leaves the desk, create the inbox yourself and
+    /// show it with [#show(SupportInbox)], then call `disconnect()` on it.
     public static Form show(String server, String agentToken) {
         return SupportInboxScreen.show(new SupportInbox(server, agentToken));
+    }
+
+    /// Shows the desk over an inbox you created, so you can `disconnect()` it
+    /// when the agent leaves:
+    ///
+    /// ```java
+    /// SupportInbox inbox = new SupportInbox("https://api.example.com/support", "agent-token");
+    /// SupportInbox.show(inbox);
+    /// // when the agent leaves the desk
+    /// inbox.disconnect();
+    /// ```
+    public static Form show(SupportInbox inbox) {
+        return SupportInboxScreen.show(inbox);
     }
 }

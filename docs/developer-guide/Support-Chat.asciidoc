@@ -693,6 +693,9 @@ A typical app wires the parts like this:
 . The website adds the widget tag to its pages and lists its origin in
   `setFrameAncestors`; `setLoginUrl` points at the site's own sign-in page.
 . The admin build of the app opens `SupportInbox` with the agent's session
-  token once they sign in; accounts with the support role get in.
+  token once they sign in; accounts with the support role get in. The desk
+  keeps polling until its inbox is disconnected, so an app that lets the agent
+  leave it creates the `SupportInbox`, shows it with `SupportInbox.show(inbox)`
+  and calls `disconnect()` when they go.
 . The team adds office hours, proactive rules and saved replies, and reads
   the Insights figures and the app's analytics to see how support is doing.
