@@ -54,3 +54,6 @@ def stop():
 
 def destroy():
     pass
+
+
+main()

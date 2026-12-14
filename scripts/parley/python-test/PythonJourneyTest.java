@@ -25,7 +25,7 @@ import com.codename1.io.FileSystemStorage;
 import com.codename1.io.JSONParser;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.Util;
-import com.codename1.io.rest.RequestAuthorizer;
+import com.codename1.io.RequestAuthorizer;
 import com.codename1.testing.AbstractTest;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
@@ -86,7 +86,14 @@ public class PythonJourneyTest extends AbstractTest {
         com.codename1.io.Storage.getInstance().clearStorage();
         com.codename1.io.Storage.getInstance().clearCache();
         com.codename1.io.Preferences.clearAll();
-        CN.callSeriallyAndWait(() -> com.codename1.generated.python.PythonModules.runMain());
+        CN.callSeriallyAndWait(() -> {
+            try {
+                com.codename1.generated.python.PythonModules.runMain();
+            } catch (Throwable err) {
+                err.printStackTrace();
+                throw new RuntimeException(err);
+            }
+        });
         waitForForm("Welcome");
         waitFor(800);
         shot("welcome");
@@ -454,10 +461,11 @@ public class PythonJourneyTest extends AbstractTest {
         final Command[] found = new Command[1];
         CN.callSeriallyAndWait(() -> {
             Form form = Display.getInstance().getCurrent();
-            for (int i = 0; form != null && i < form.getCommandCount(); i++) {
-                Command each = form.getCommand(i);
-                if (name.equals(each.getCommandName())) {
-                    found[0] = each;
+            if (form != null && form.getToolbar() != null) {
+                for (Command each : form.getToolbar().getOverflowCommands()) {
+                    if (name.equals(each.getCommandName())) {
+                        found[0] = each;
+                    }
                 }
             }
         });
