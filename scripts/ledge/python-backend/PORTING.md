@@ -205,3 +205,16 @@ template, and hold it with a test:
   (`Crypto.aesGcmEncrypt`); keep authenticator secrets sealed as the Java
   repository seals them, not in plain text, or a database dump differs
   from the Java server's in what it gives away.
+- Bastion: a Java method split into separate `@Transactional` calls
+  (SignInGuard's `create` then `countOne`) must stay separate transactions.
+  Folded into one, two refused duplicate inserts each kept a shared row
+  lock on MySQL and deadlocked on the UPDATE that followed.
+- Bastion: `from flask import request` inside a function used to stay the
+  bare proxy natively (no attributes, a 500 on every request through it);
+  the build now lowers each function scope. A native 500 logs
+  `Exception on <path> [<method>]` as Flask does -- read the server log
+  before guessing.
+- Bastion: a native start that is far slower than CPython is the runtime's
+  ORM, not the app. The demo seed (a thousand posts in one session) went
+  quadratic until a flush looked only at objects touched since
+  `expire_all`; `sample` the process and read the main thread.
