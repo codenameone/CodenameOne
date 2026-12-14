@@ -1215,6 +1215,32 @@ public final class JavaInteropGenerator {
         }
         dispatch(body, "@Override\n    public Object createPeer(int base, Object self, Object[] args)", "base",
                 "base, self, args", cases, "null");
+        // isinstance/issubclass of a Python subclass against an imported Java
+        // class: answered from the class hierarchy at build time, since the
+        // device has no Class.isAssignableFrom.
+        List<String[]> extendsCases = new ArrayList<String[]>();
+        for (Map.Entry<String, Integer> e : peers.entrySet()) {
+            Set<String> seen = new LinkedHashSet<String>();
+            List<String> todo = new ArrayList<String>();
+            todo.add(e.getKey());
+            while (!todo.isEmpty()) {
+                String c = todo.remove(todo.size() - 1);
+                if (seen.add(c)) {
+                    todo.addAll(supertypes(c));
+                }
+            }
+            StringBuilder test = new StringBuilder();
+            for (String c : seen) {
+                Integer id = imported.get(c);
+                if (id != null) {
+                    test.append(test.length() == 0 ? "" : " || ").append("cls == ").append(id);
+                }
+            }
+            extendsCases.add(new String[] {String.valueOf(e.getValue()),
+                    "return " + (test.length() == 0 ? "false" : test) + ";"});
+        }
+        dispatch(body, "@Override\n    public boolean peerExtends(int base, int cls)", "base", "base, cls",
+                extendsCases, "false");
     }
 
     /// `cn1Has` and `cn1Call` of a peer: the protected instance methods of

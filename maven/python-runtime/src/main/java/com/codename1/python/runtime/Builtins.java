@@ -1574,6 +1574,9 @@ public final class Builtins {
             }
             return false;
         }
+        if (t instanceof PyJavaClass) {
+            return ((PyJavaClass) t).isSubclass((PyType) c);
+        }
         if (!(t instanceof PyType)) {
             Object check = Py.typeOf(t).lookup("__subclasscheck__");
             if (check == null) {

@@ -306,6 +306,13 @@ public abstract class JavaBridge {
         return null;
     }
 
+    /// Whether Java base `base` (a peer number, as [#createPeer] takes) is
+    /// imported class `cls` or extends or implements it; the generated
+    /// bridge overrides it from the class hierarchy it read at build time.
+    public boolean peerExtends(int base, int cls) {
+        return false;
+    }
+
     /// `super().name` in a Python class extending a Java class: the next call
     /// of `name` on the peer runs the Java superclass's method.
     public static void superCall(Object peer, String name) {

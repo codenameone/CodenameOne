@@ -110,7 +110,20 @@ public final class PyJavaClass extends PyObject {
     }
 
     boolean isInstance(Object o) {
-        return o instanceof PyJavaObject && bridge.isInstance(id, ((PyJavaObject) o).value);
+        if (o instanceof PyJavaObject) {
+            return bridge.isInstance(id, ((PyJavaObject) o).value);
+        }
+        // An instance of a Python class extending a Java class is an
+        // instance of that class, its superclasses and its interfaces.
+        return o instanceof PyInstance && isSubclass(Py.typeOf(o));
+    }
+
+    /// `issubclass(c, this)`: true when Python class `c` extends a Java
+    /// class that is or extends this one. Its Java base is the `_cn1_base`
+    /// number of the peer stub the transpiler put in its bases.
+    boolean isSubclass(PyType c) {
+        Object base = c.lookup("_cn1_base");
+        return base != null && JavaBridge.isInt(base) && bridge.peerExtends((int) JavaBridge.asLong(base), id);
     }
 
     @Override
