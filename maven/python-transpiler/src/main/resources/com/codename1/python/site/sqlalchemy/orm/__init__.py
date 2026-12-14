@@ -159,6 +159,9 @@ class _ColumnAttr:
 
     def __set__(self, obj, value):
         obj._sa_v[self.idx] = value
+        st = obj._sa_state
+        if st.session is not None and st.persistent:
+            st.session._touch(obj)
 
 
 def _sa_col(idx, key, pytype, optional, spec):
@@ -383,6 +386,7 @@ class RelationshipProperty:
         st = obj._sa_state
         if st.session is not None and st.persistent:
             value = st.session._lazy_load(obj, self)
+            st.session._touch(obj)
         elif self.uselist:
             value = InstrumentedList(obj, self)
         else:
@@ -392,6 +396,9 @@ class RelationshipProperty:
 
     def __set__(self, obj, value):
         self._setup()
+        st = obj._sa_state
+        if st.session is not None and st.persistent:
+            st.session._touch(obj)
         if self.uselist:
             lst = InstrumentedList(obj, self)
             if self.direction == _MANYTOMANY:
@@ -597,6 +604,8 @@ class Mapper:
             st.session = session
             st.persistent = True
             session._identity[key] = obj
+        if session is not None:
+            session._active[key] = obj
         return obj
 
 
@@ -770,6 +779,13 @@ class Session:
         self.expire_on_commit = expire_on_commit
         self._conn = None
         self._identity = {}
+        # The objects of the identity map a flush must look at: everything
+        # but those expire_all left untouched since. An expired object holds
+        # no values, so it has nothing to write until it is loaded or
+        # assigned (_touch). Without this every flush walked every object
+        # the session ever loaded, and a long session (a seed posting a
+        # thousand entries) went quadratic.
+        self._active = {}
         self._new = []
         self._deleted = []
         self._tx_inserted = []
@@ -806,8 +822,15 @@ class Session:
         for obj in list(self._identity.values()) + self._new:
             obj._sa_state.session = None
         self._identity = {}
+        self._active = {}
         self._new = []
         self._deleted = []
+
+    def _touch(self, obj):
+        m = type(obj).__sa_mapper__
+        key = (m.identity_class, m._identity(obj))
+        if self._identity.get(key) is obj:
+            self._active[key] = obj
 
     def expunge(self, obj):
         st = obj._sa_state
@@ -816,6 +839,7 @@ class Session:
         for k in list(self._identity):
             if self._identity[k] is obj:
                 del self._identity[k]
+                self._active.pop(k, None)
 
     # -- unit of work
     def add(self, obj, _warn=True):
@@ -913,7 +937,7 @@ class Session:
             if other is not None and _peek(x, other.idx) is not None:
                 continue
             self.delete(x)
-        for obj in list(self._identity.values()):
+        for obj in list(self._active.values()):
             if not self._is_deleted(obj):
                 self._cascade(obj)
         for obj in list(self._new):
@@ -932,7 +956,7 @@ class Session:
             self._insert(conn, obj)
             self._sync(obj)
         live = []
-        for obj in list(self._identity.values()):
+        for obj in list(self._active.values()):
             if self._is_deleted(obj):
                 continue
             live.append(obj)
@@ -961,6 +985,7 @@ class Session:
             key = (m.identity_class, m._identity(obj))
             if key in self._identity:
                 del self._identity[key]
+            self._active.pop(key, None)
             obj._sa_state.persistent = False
             self._tx_deleted.append(obj)
 
@@ -1041,7 +1066,9 @@ class Session:
             st.snapshot[i] = sv[i]
         st.persistent = True
         st.session = self
-        self._identity[(m.identity_class, m._identity(obj))] = obj
+        key = (m.identity_class, m._identity(obj))
+        self._identity[key] = obj
+        self._active[key] = obj
         self._tx_inserted.append(obj)
 
     def _update(self, conn, obj):
@@ -1099,6 +1126,7 @@ class Session:
             key = (m.identity_class, m._identity(obj))
             if self._identity.get(key) is obj:
                 del self._identity[key]
+                self._active.pop(key, None)
             st = obj._sa_state
             st.persistent = False
             st.session = None
@@ -1109,11 +1137,14 @@ class Session:
             st = obj._sa_state
             st.persistent = True
             m = type(obj).__sa_mapper__
-            self._identity[(m.identity_class, m._identity(obj))] = obj
+            key = (m.identity_class, m._identity(obj))
+            self._identity[key] = obj
+            self._active[key] = obj
 
     def expire_all(self):
         for obj in list(self._identity.values()):
             self.expire(obj)
+        self._active = {}
 
     def expire(self, obj, attribute_names=None):
         m = type(obj).__sa_mapper__
@@ -1143,6 +1174,7 @@ class Session:
             i = m.attrs[j][2]
             sv[i] = row[j]
             st.snapshot[i] = row[j]
+        self._touch(obj)
 
     def _lazy_load(self, obj, rel):
         m = type(obj).__sa_mapper__
