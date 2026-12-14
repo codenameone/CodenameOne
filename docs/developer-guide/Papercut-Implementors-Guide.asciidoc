@@ -70,7 +70,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | The Flask application: every endpoint module's blueprint, the scheduled chores, and the demo data of the dev and test profiles.
 
 | `bounds.py`
-| What a submitted run can honestly claim: `ScoreBounds`, from the Java the app and this server share.
+| What a submitted run can claim: `ScoreBounds`, from the Java the app and this server share.
 
 | `clock.py`
 | `Clock`: the server's time in epoch milliseconds, which tests can move forward, and the day and week a moment falls in (UTC).
@@ -109,7 +109,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | `catalog`, `receipts`, `shop`, `shop_endpoint`
 
 | `text.py`
-| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it is wrong.
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it's wrong.
 
 | `web.py`
 | What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.

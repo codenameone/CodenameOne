@@ -5,14 +5,14 @@ The Java backend runs `@Scheduled` methods from a scheduler it starts. A Python 
 
 === Chores before a request
 
-A job that can wait for the next request, such as expiring holds or closing a day's board, is a function the server runs when it is due. The sample servers register it with `web.every(millis, chore)`, and their `@endpoint` decorator runs every chore whose interval has passed before it runs the view:
+A job that can wait for the next request, such as expiring holds or closing a day's board, is a function the server runs when it's due. The sample servers register it with `web.every(millis, chore)`, and their `@endpoint` decorator runs every chore whose interval has passed before it runs the view:
 
 [source,python]
 ----
 include::../demos/common/src/main/python/developer_guide/backend_misc.py[tag=python-backend-chores,indent=0]
 ----
 
-A chore runs on the request that finds it due, with that request's database session, so it needs no thread and no lock of its own. The cost is that a server nobody calls runs nothing. That is right for housekeeping and wrong for a job whose time matters.
+A chore runs on the request that finds it due, with that request's database session, so it needs no thread and no lock of its own. The cost is that a server nobody calls runs nothing. That's right for housekeeping and wrong for a job whose time matters.
 
 === A ticker thread
 

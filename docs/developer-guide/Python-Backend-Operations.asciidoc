@@ -5,7 +5,7 @@
 
 The sample servers read a setting from the environment first, then from the defaults of the profile that `CN1_PROFILE` names, and then from their base defaults. A key is spelled in the environment the way the Java server's relaxed binding spells it: dots and dashes become underscores and the letters become capitals, so `cn1.datasource.url` is `CN1_DATASOURCE_URL` and `ledge.iap.provider` is `LEDGE_IAP_PROVIDER`. The database URL also reads `DATABASE_URL`. The `dev` and `test` profiles run on an in-memory database with the demo accounts and simulated providers, where the demo data and the fake providers are allowed. No other profile creates demo data.
 
-That is `config.py` in each sample, a short module that you can copy.
+That's `config.py` in each sample, a short module that you can copy.
 
 The port is the argument the server was started with, else `CN1_SERVER_PORT`, else 8080.
 

@@ -78,7 +78,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | The database: one engine for the process, a session per request.
 
 | `domain.py`
-| The tables: `domain` and `db/migration` of the Java server, as SQLAlchemy models, all of them.
+| The tables: `domain` and `db/migration` of the Java server, as SQLAlchemy models, all them.
 
 | `forge/`
 | `forge`, `forge_endpoint`
@@ -105,7 +105,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | `SecurityConfig`: sign-in, the OAuth 2 authorization server the app signs in against, and the bearer tokens every `/api` call carries.
 
 | `server.py`
-| The server as it is served: a FastAPI application with the game socket on `/ws/game` and the Flask application (`skirmish.app`, every HTTP route) mounted under it.
+| The server as it's served: a FastAPI application with the game socket on `/ws/game` and the Flask application (`skirmish.app`, every HTTP route) mounted under it.
 
 | `shop/`
 | `catalog`, `receipts`, `shop`, `shop_endpoint`
@@ -117,7 +117,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | The socket connection every live feature shares.
 
 | `text.py`
-| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it is wrong.
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it's wrong.
 
 | `web.py`
 | What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.

@@ -104,10 +104,10 @@ The first command assembles the edition, builds the Java server and runs the app
 | `SecurityConfig`: sign-in, the OAuth 2 authorization server the app signs in against, and the bearer tokens every `/api` call carries.
 
 | `server.py`
-| The server as it is served: a FastAPI application with the live-class socket on `/ws/live` and the Flask application (`fieldline.app`, every HTTP route) mounted under it.
+| The server as it's served: a FastAPI application with the live-class socket on `/ws/live` and the Flask application (`fieldline.app`, every HTTP route) mounted under it.
 
 | `text.py`
-| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it is wrong.
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it's wrong.
 
 | `web.py`
 | What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.

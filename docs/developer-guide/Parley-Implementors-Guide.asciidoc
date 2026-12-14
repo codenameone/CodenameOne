@@ -59,7 +59,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | what the user chose in Settings that stays on this device.
 
 | `parley.telemetry`
-| what is reported about how the app is used, once the user has agreed to it. Never what anybody wrote.
+| what's reported about how the app is used, once the user has agreed to it. Never what anybody wrote.
 
 |===
 
@@ -79,7 +79,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | The Flask application: every endpoint module's blueprint, the scheduled chores, and the demo data of the development profile.
 
 | `b64.py`
-| `StrictBase64`: standard Base64, decoded only when it is well formed.
+| `StrictBase64`: standard Base64, decoded only when it's well formed.
 
 | `bridge/`
 | `bridge_endpoint`, `bridges`, `signatures`, `telegram_bridge`, `whatsapp_cloud_bridge`
@@ -130,7 +130,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | `SecurityConfig`: sign-in, the OAuth 2 authorization server the app signs in against, and the bearer tokens every `/api` call carries.
 
 | `server.py`
-| The server as it is served: a FastAPI application with the live socket on `/ws/live` and the Flask application (`parley.app`, every HTTP route) mounted under it.
+| The server as it's served: a FastAPI application with the live socket on `/ws/live` and the Flask application (`parley.app`, every HTTP route) mounted under it.
 
 | `services.py`
 | `Services`: the providers the settings pick -- text messages (push is `parley.push.sender`). Each is made once, by the same rules as the Java server, and a provider whose settings are wrong is a `Misconfigured` one that logs the problem and refuses every call.
@@ -142,7 +142,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | The socket connection every live feature shares.
 
 | `text.py`
-| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it is wrong.
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it's wrong.
 
 | `web.py`
 | What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.

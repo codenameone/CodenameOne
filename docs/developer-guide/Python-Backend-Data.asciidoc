@@ -65,7 +65,7 @@ A server creates its tables when it starts, with `Base.metadata.create_all(engin
 
 Nothing in the build runs a migration tool, so a new column or an index added to a model doesn't reach a database that already has the table. Apply such a change with `text()` or the database's own tools before you deploy the code that needs it.
 
-Indexes belong in the model's `__table_args__` and are created with their table. MySQL has no `CREATE INDEX IF NOT EXISTS`, so there they are created inline in the table's definition.
+Indexes belong in the model's `__table_args__` and are created with their table. MySQL has no `CREATE INDEX IF NOT EXISTS`, so there they're created inline in the table's definition.
 
 === Per-database details
 

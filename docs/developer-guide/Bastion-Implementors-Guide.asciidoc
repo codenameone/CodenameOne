@@ -28,7 +28,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | Package | What it holds
 
 | `bastion.security`
-| the keys, the lock, the device's signing key, what keeps the screen and the clipboard quiet, and the Security Center's read of all of it.
+| the keys, the lock, the device's signing key, what keeps the screen and the clipboard quiet, and the Security Center's read of all it.
 
 | `bastion.net`
 | the guard every request passes, the session, and the REST clients generated from `shared`.

@@ -40,7 +40,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | the WebSocket the server pushes changes down.
 
 | `slate.notify`
-| push notifications, for a phone that is not looking.
+| push notifications, for a phone that's not looking.
 
 | `slate.ui`
 | sign-in, settings and the pieces every screen is built from.
@@ -123,7 +123,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | `SecurityConfig`: sign-in, the OAuth 2 authorization server the app signs in against, and the bearer tokens every `/api` call carries.
 
 | `server.py`
-| The server as it is served: a FastAPI application with the live socket on `/ws/live` and the Flask application (`slate.app`, every HTTP route) mounted under it.
+| The server as it's served: a FastAPI application with the live socket on `/ws/live` and the Flask application (`slate.app`, every HTTP route) mounted under it.
 
 | `services.py`
 | `Services`: the providers the settings pick -- text messages, payments and calendars (push is `slate.push.sender`). Each is made once, by the same rules as the Java server, and a provider whose settings are wrong is a `Misconfigured` one that logs the problem and refuses every call.
@@ -138,7 +138,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | `calendar_links`, `calendar_sources`, `ics`, `ics_page`
 
 | `text.py`
-| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it is wrong.
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it's wrong.
 
 | `web.py`
 | What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.

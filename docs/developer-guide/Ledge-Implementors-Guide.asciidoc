@@ -42,7 +42,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | Package | What it holds
 
 | `ledge.play`
-| the game on screen: `LedgeView` is a `com.codename1.gaming.platformer.view.PlatformView` over the core simulation, `ledgeart` maps the generated art onto it, and the HUD and sound sit beside them. The rules are not here: they are the core `com.codename1.gaming.platformer` package, which the server runs too.
+| the game on screen: `LedgeView` is a `com.codename1.gaming.platformer.view.PlatformView` over the core simulation, `ledgeart` maps the generated art onto it, and the HUD and sound sit beside them. The rules aren't here: they're the core `com.codename1.gaming.platformer` package, which the server runs too.
 
 | `ledge.ui`
 | every other screen, ordinary widgets that `css/theme.css` dresses as the game.
@@ -116,7 +116,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | `catalog`, `receipts`, `shop`, `shop_endpoint`
 
 | `text.py`
-| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it is wrong.
+| `com.codename1.appkit.server.Text`: checking the text a request carries, with the reasons the app shows when it's wrong.
 
 | `web.py`
 | What every endpoint shares: the error that becomes a status, the JSON body in and out, the caller, rate limits and the transaction.

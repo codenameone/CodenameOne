@@ -63,4 +63,4 @@ Bastion's server has the second factors the Java edition has. Authenticator-app 
 
 === What has no counterpart
 
-A Python server has no filter chain to configure, no method security annotations, no resource-server auto-configuration and no declarative CORS or CSRF setup. The pieces above are code in the application, which makes them easy to read and means you write each one deliberately. Use `CORSMiddleware` from FastAPI for CORS, and decide for each form whether it needs a token, as the Plaza web pages do.
+A Python server has no filter chain to configure, no method security annotations, no resource-server configuration that sets itself up and no declarative CORS or CSRF setup. The pieces above are code in the application, which makes them easy to read. Use `CORSMiddleware` from FastAPI for CORS, and decide for each form whether it needs a token, as the Plaza web pages do.
