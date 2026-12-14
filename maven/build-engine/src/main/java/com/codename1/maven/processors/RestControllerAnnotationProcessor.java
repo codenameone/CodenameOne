@@ -1961,7 +1961,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
         if (controllers.isEmpty() && webSockets.isEmpty() && !beans.hasJobs()
                 && !beans.hasListeners() && !beans.hasTools() && !beans.hasManaged()
                 && !beans.hasGraphQL() && !beans.hasGrpc() && !settings.management
-                && !staticFiles) {
+                && !settings.corsProxy && !staticFiles) {
             // NOTHING LEFT, so a marker from an earlier build has to go. Maven
             // keeps target/classes across a build without clean, and returning
             // early without this left the marker naming a bootstrap that still
@@ -2012,6 +2012,12 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 ? controllers.values().iterator().next().packageName
                 : !webSockets.isEmpty() ? webSockets.values().iterator().next().packageName
                 : beans.entryPackage;
+        if (entryPackage == null) {
+            // A server built from settings alone (cn1.corsProxy.enabled,
+            // cn1.static.root) with no bean to borrow a package from: the
+            // entry point goes in the default package rather than failing.
+            entryPackage = "";
+        }
         String bootstrap = qualify(entryPackage, "BackendApplication");
         // A class of this name already in that package would be OVERWRITTEN in the
         // output directory by the one compiled below -- silently, because the
@@ -4031,6 +4037,11 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             // a build that asked: a packaged server that did not has neither.
             sb.append("        cn1Access.openApi(cn1Builder, ").append(openApiHolder)
               .append(".document());\n");
+        }
+        if (settings != null && settings.corsProxy) {
+            // The ONLY call that names the CORS proxy, so a server that did not
+            // ask for it links none of it.
+            sb.append("        cn1Access.corsProxy(cn1Builder);\n");
         }
         if (devTools || (settings != null && settings.management)) {
             // The ONLY call that names the management endpoints, so a packaged

@@ -137,7 +137,7 @@ NOTE: The HTTP standard does support cross-origin requests in the browser via th
 
 NOTE: In the browser a request runs as one synchronous `XMLHttpRequest`, which reports no progress until it ends. The connection and read timeouts of a `ConnectionRequest` therefore bound the whole request: their sum is a deadline, not an idle limit, so a long download needs a timeout that covers the whole transfer.
 
-A ParparVM JavaScript build generates a same-origin proxy wrapper by default and configures the application to use `/cn1-cors-proxy?_target=`. Select its platform with the `javascript.proxy.target` build hint:
+A ParparVM JavaScript build generates a same-origin proxy wrapper by default and configures the application to use `cn1-cors-proxy?_target=` beside its `index.html`, so a WAR deployed under a context path such as `/myapp/` reaches `/myapp/cn1-cors-proxy`. Select its platform with the `javascript.proxy.target` build hint:
 
 [cols="1,3",options="header"]
 |===
@@ -167,6 +167,9 @@ A ParparVM JavaScript build generates a same-origin proxy wrapper by default and
 |`none`
 |Don't generate a proxy deployment bundle.
 |===
+
+A Codename One backend that serves the web build can be the proxy itself. Put `cn1.corsProxy.enabled=true` in the backend module's `application.properties` and the server answers `cn1-cors-proxy` beside the web build, under `cn1.webapp.path`, with the same protocol as the generated wrapper. List the hosts it may reach in `cn1.corsProxy.allowedTargets`: origins such as `https://api.example.com`, host names, and `*.example.com` patterns. Without that list the server forwards to any public host, refuses loopback, private and link-local addresses, and logs a warning at start-up. Set the list before the server faces the Internet.
+
 
 Restrict a generated proxy before deploying it publicly. Set `javascript.proxy.allowedTargets` to a comma-separated list of allowed origins, host names, or wildcard subdomains. For example:
 

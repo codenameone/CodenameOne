@@ -1957,6 +1957,8 @@ public final class Backend {
         private BackendApplication application;
         private MetricReader metricReader;
         private OwnRoute managementRoute;
+        /// Whether the build linked the JavaScript client's CORS proxy; see [#corsProxy].
+        private boolean corsProxy;
         private OwnRoute mcpRoute;
         /// The build's OpenAPI document, when it linked the docs; see [#openApi].
         private String openApiDocument;
@@ -2235,6 +2237,16 @@ public final class Backend {
             return this;
         }
 
+        /// Serves the same-origin proxy the JavaScript client reaches hosts without
+        /// CORS headers through, when the configuration turns it on; see
+        /// [CorsProxyRoute]. Like [#management], the generated entry point calls
+        /// this only for a build that asked, so a server without it links none of
+        /// the route.
+        Builder corsProxy() {
+            this.corsProxy = true;
+            return this;
+        }
+
         /// Serves `document`, the OpenAPI document the build wrote from the route
         /// table, and a Swagger UI page for it, unless the configuration turns them
         /// off; see [com.codename1.impl.backend.OpenApiDocs]. Like [#management],
@@ -2359,7 +2371,8 @@ public final class Backend {
             BuildTimeSettings.require(config, managementRoute != null || testApplication,
                     mcpRoute != null || testApplication,
                     openApiDocument != null || testApplication,
-                    tracer != null || metricReader != null || testApplication);
+                    tracer != null || metricReader != null || testApplication,
+                    corsProxy || testApplication);
             // The codecs were written for one null policy; Map values follow the
             // same one at run time, and a configuration that asks for the other
             // would give one response two policies.
@@ -2525,6 +2538,21 @@ public final class Backend {
                 // the list, and a catch-all one would otherwise answer
                 // /manage/health or a managed operation's path first.
                 routers.add(relay != null ? 1 : 0, management);
+            }
+            // Ahead of the application's routers too, for the same reason: the
+            // web build's catch-all would otherwise answer cn1-cors-proxy with
+            // index.html.
+            CorsProxyRoute proxyRoute = !corsProxy
+                    || BuildTimeSettings.leftOut(config, BuildTimeSettings.CORS_PROXY) ? null
+                    : CorsProxyRoute.fromConfig(config);
+            if (proxyRoute != null) {
+                routers.add(relay != null ? 1 : 0, proxyRoute);
+                if (proxyRoute.isOpen() && !quiet) {
+                    System.out.println("cn1: the CORS proxy at " + proxyRoute.path()
+                            + " forwards to any public host; set "
+                            + CorsProxyRoute.ALLOWED_TARGETS + " before serving it to the "
+                            + "Internet");
+                }
             }
             // This server's executors, which the threads building and serving
             // it carry; Tasks explains why they are not the process's.
