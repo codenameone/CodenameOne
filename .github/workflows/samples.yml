@@ -744,6 +744,15 @@ jobs:
         path: scripts/slate/backend/target/surefire-reports/**
         if-no-files-found: warn
         retention-days: 14
+    - name: 'slate: Run the Python server tests under CPython'
+      working-directory: scripts/slate
+      run: |
+        python3 -m venv "$RUNNER_TEMP/slate-py"
+        "$RUNNER_TEMP/slate-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/slate-py/bin/python" -m pytest -q python-backend/tests
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') }}
     - name: 'splat: Run the server tests on the JVM and compiled'
       working-directory: scripts/splat
       run: |
@@ -1313,6 +1322,21 @@ jobs:
         fi
         scripts/ci/sample-server-tests-on-database.sh scripts/slate \
           -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
+    - name: 'slate: Run the Python server tests on ${{ matrix.database }}'
+      working-directory: scripts/slate
+      run: |
+        if [ "${{ matrix.database }}" = mysql ]; then
+          export CN1_TEST_DATABASE_URL="mysql://cn1:secret@127.0.0.1:3306/cn1?sslmode=disable"
+        else
+          export CN1_TEST_DATABASE_URL="postgres://cn1:secret@localhost:5432/cn1?sslmode=disable"
+        fi
+        python3 -m venv "$RUNNER_TEMP/slate-py"
+        "$RUNNER_TEMP/slate-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
+          psycopg2-binary PyMySQL cryptography
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/slate-py/bin/python" -m pytest -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
@@ -2051,6 +2075,13 @@ jobs:
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/slate/run-python-e2e.sh --prebuilt
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') }}
+    - name: 'slate: Run the Python edition against the Python server'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/slate/run-python-e2e.sh --python-server
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') }}
     - name: 'slate: Upload the Python edition captures'
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' slate ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
@@ -2060,6 +2091,9 @@ jobs:
           scripts/slate/target/python-e2e-shots/**
           scripts/slate/target/python-e2e-server.log
           scripts/slate/target/python-e2e-test.log
+          scripts/slate/target/python-e2e-pyserver-shots/**
+          scripts/slate/target/python-e2e-pyserver.log
+          scripts/slate/target/python-e2e-pyserver-test.log
         if-no-files-found: warn
         retention-days: 14
     - name: 'splat: Build a project generated from the Initializr template'
