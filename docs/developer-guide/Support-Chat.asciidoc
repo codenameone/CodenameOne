@@ -328,10 +328,14 @@ an uploaded page can't run in your domain.
 
 ==== The model
 
-`OpenAiCompatibleModel` works with OpenAI, with Gemini through Gemini's
-compatible endpoint, and with any local model server. `AnthropicModel` works
-with Claude. To keep conversations on your own hardware, download a model
-and serve it with a local model server:
+The server talks to a model through `LlmEndpoint`
+(`com.codename1.ai`), which shares its request and reply handling with the
+app's `LlmClient`. It speaks the OpenAI-compatible chat API, which OpenAI,
+Anthropic, Gemini and local model servers all offer; the
+`OPENAI_URL`, `ANTHROPIC_URL`, `GEMINI_URL` and `OLLAMA_URL` constants name
+their endpoints, and the API key goes in a header of the `WebRpcTransport`.
+To keep conversations on your own hardware, download a model and serve it
+with a local model server:
 
 [source,java,role=cn1-no-try]
 ----
@@ -341,8 +345,9 @@ include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/s
 === Prompt injection
 
 Anyone can type into a support widget. `PromptGuard`
-(`com.codename1.backend.ai.guard`) is the server's defense, and you can use it
-around any model call:
+(`com.codename1.ai.guard`) is the defense. The same class runs in the app's
+on-device assistant and on the server, and you can use it around any model
+call:
 
 [source,java,role=cn1-no-try]
 ----
@@ -351,8 +356,28 @@ include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/s
 
 The guard checks text from three sources: the user, retrieved passages and
 tool output. It looks for text that overrides instructions, impersonates a
-role, smuggles delimiters, hides characters, carries encoded payloads, or is
-too long. It answers with a `GuardResult`: allow, sanitize or block, with the
+role, smuggles delimiters, hides characters, or is too long. It reads the
+override phrases in English and in seventeen other languages, among them
+Spanish, French, German, Russian, Chinese, Japanese, Korean, Arabic, Hebrew
+and Hindi. Before matching, it undoes the disguises a model can still read:
+look-alike letters from other alphabets, letters spaced apart or broken up
+with punctuation, base64 (split or URL-safe), hex, percent-encoding, ROT13
+and text written backwards.
+
+A phrase list only catches the phrasings it holds. A model reads any
+language and any paraphrase, so for those, add a classifier: a second model
+that judges each text before the assistant sees it. Use a small, fast model
+on an endpoint of its own:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-guard-classifier,indent=0]
+----
+
+The classifier costs one model call per message it judges. It skips very
+short texts and remembers recent verdicts, because the conversation history
+is checked again on every turn. When the judge can't be reached, the
+message passes and the built-in rules decide alone. It answers with a `GuardResult`: allow, sanitize or block, with the
 findings. The assistant also checks its own reply. The reply must not leak the
 system prompt or a canary planted in it. It must not link to hosts outside
 `setAllowedHosts`, and it must not contain anything that looks like a

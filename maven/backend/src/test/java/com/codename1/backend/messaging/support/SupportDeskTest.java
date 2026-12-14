@@ -269,7 +269,7 @@ class SupportDeskTest {
     // ------------------------------------------------------------------ rag
 
     @Test
-    void lexicalSearchFindsTheRightPassageWithoutAnEmbedder() throws IOException {
+    void lexicalSearchFindsTheRightPassageWithoutAnEmbeddingModel() throws IOException {
         KnowledgeBase kb = new KnowledgeBase(new InMemoryVectorStore());
         kb.addDocument("sync", "Syncing", "To sync your notes open Settings and tap Sync now."
                 + " Sync needs a network connection.", "https://docs.acme.example/sync");

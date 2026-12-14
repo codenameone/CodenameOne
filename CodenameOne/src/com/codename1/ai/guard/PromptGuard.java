@@ -79,14 +79,20 @@ public final class PromptGuard {
     }
 
     /// The built-in rules: invisible characters, an 8000 character bound,
-    /// instruction override, role spoofing and encoded payloads.
+    /// instruction override in English and seventeen other languages, role
+    /// spoofing, encoded payloads (base64, split or URL-safe), obfuscated
+    /// payloads (ROT13, reversed, hex, percent-encoding) and words mixing
+    /// scripts. They need no model; add [GuardRules#classifier(com.codename1.ai.LlmEndpoint)]
+    /// for the paraphrases and languages a phrase list cannot cover.
     public static PromptGuard defaults() {
         return new PromptGuard()
                 .addRule(GuardRules.invisibleCharacters())
                 .addRule(GuardRules.maxLength(8000))
                 .addRule(GuardRules.instructionOverride())
                 .addRule(GuardRules.roleSpoofing())
-                .addRule(GuardRules.encodedPayload());
+                .addRule(GuardRules.encodedPayload())
+                .addRule(GuardRules.obfuscatedPayload())
+                .addRule(GuardRules.mixedScripts());
     }
 
     /// Appends a rule; rules run in the order they were added.

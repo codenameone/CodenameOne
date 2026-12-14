@@ -23,8 +23,8 @@
 /// Retrieval-augmented generation for server code.
 ///
 /// [KnowledgeBase] cuts documents into passages with a [Chunker], embeds them
-/// when an embedder is configured and keeps them in a [VectorStore]
-/// ([InMemoryVectorStore] is built in). Without an embedder it ranks passages
+/// when an embedding endpoint is configured and keeps them in a [VectorStore]
+/// ([InMemoryVectorStore] is built in). Without one it ranks passages
 /// lexically, so a small FAQ needs no model to be searchable.
 ///
 /// Server code: this package is not available in the app.

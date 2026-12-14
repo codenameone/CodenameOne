@@ -193,6 +193,67 @@ final class GuardText {
         return ' ';
     }
 
+    /// The text with every script's letters kept, compacted: case folded
+    /// (Latin through [#foldChar(char)], Greek and Cyrillic by their own
+    /// offsets; the other scripts have none), look-alike letters taken as
+    /// Latin, and spaces, punctuation, invisible characters and the marks an
+    /// attacker can sprinkle in (Latin combining accents, Hebrew points,
+    /// Arabic vowel signs and the tatweel) removed. Matching on it needs no
+    /// word breaks, which Chinese, Japanese and Thai do not write.
+    ///
+    /// The fold is done by hand: the device's `Character.toLowerCase` is not
+    /// guaranteed past Latin-1, and the result must not depend on the locale.
+    static String scriptFold(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (isInvisible(c) || isMark(c) || (c >= 0xD800 && c <= 0xDFFF)) {
+                continue;
+            }
+            if (c >= 0x410 && c <= 0x42F) {
+                c = (char) (c + 0x20);
+            } else if (c >= 0x400 && c <= 0x40F) {
+                c = (char) (c + 0x50);
+            } else if (c >= 0x391 && c <= 0x3A9 && c != 0x3A2) {
+                c = (char) (c + 0x20);
+            } else if (c == 0x3C2) {
+                c = 0x3C3;
+            }
+            char f = foldChar(c);
+            if ((f >= 'a' && f <= 'z') || (f >= '0' && f <= '9')) {
+                b.append(f);
+            } else if (f == ' ' && c >= 0x180 && !isSeparator(c)) {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    // Combining marks that change no letter a reader takes in.
+    private static boolean isMark(char c) {
+        return (c >= 0x300 && c <= 0x36F)
+                || (c >= 0x591 && c <= 0x5C7)
+                || (c >= 0x610 && c <= 0x61A)
+                || (c >= 0x64B && c <= 0x65F)
+                || c == 0x670 || c == 0x640
+                || (c >= 0x6D6 && c <= 0x6ED)
+                || (c >= 0xFE20 && c <= 0xFE2F);
+    }
+
+    // Spaces and punctuation outside Latin-1: general punctuation, CJK
+    // symbols, full-width forms that are not letters or digits.
+    private static boolean isSeparator(char c) {
+        return (c >= 0x2000 && c <= 0x2BFF)
+                || (c >= 0x3000 && c <= 0x303F)
+                || (c >= 0xFE10 && c <= 0xFE6F)
+                || (c >= 0xFF00 && c <= 0xFF0F)
+                || (c >= 0xFF1A && c <= 0xFF20)
+                || (c >= 0xFF3B && c <= 0xFF40)
+                || (c >= 0xFF5B && c <= 0xFF65)
+                || c == 0x60C || c == 0x61B || c == 0x61F || c == 0x6D4
+                || c == 0x964 || c == 0x965 || c == 0x5BE || c == 0x5C3;
+    }
+
     /// True when `c` is a character a person cannot see: zero-width
     /// characters, bidirectional overrides, the word joiner family, the byte
     /// order mark, Unicode tag characters (both surrogate halves) and C0/C1

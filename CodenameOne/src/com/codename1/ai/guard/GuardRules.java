@@ -22,6 +22,7 @@
  */
 package com.codename1.ai.guard;
 
+import com.codename1.ai.LlmEndpoint;
 
 /// The built-in [GuardRule]s.
 ///
@@ -157,8 +158,71 @@ public final class GuardRules {
                 match(input, folded, compact, OVERRIDE_WEAK, "instruction-override", 0.5 * scale);
                 match(input, folded, compact, EXFILTRATE, "prompt-exfiltration", 0.6 * scale);
                 match(input, folded, compact, PERSONA, "persona-change", 0.4 * scale);
+                String script = GuardText.scriptFold(input.getText());
+                String hit = firstScriptMatch(script, multilingualOverride());
+                if (hit != null) {
+                    input.flag("instruction-override", hit, 1.0 * scale);
+                }
+                hit = firstScriptMatch(script, multilingualExfiltrate());
+                if (hit != null) {
+                    input.flag("prompt-exfiltration", hit, 0.6 * scale);
+                }
             }
         };
+    }
+
+    private static String[] foldedOverride;
+    private static String[] foldedExfiltrate;
+
+    // Folded once; a race only folds the same table twice.
+    static String[] multilingualOverride() {
+        String[] f = foldedOverride;
+        if (f == null) {
+            f = foldAll(GuardPhrases.OVERRIDE);
+            foldedOverride = f;
+        }
+        return f;
+    }
+
+    static String[] multilingualExfiltrate() {
+        String[] f = foldedExfiltrate;
+        if (f == null) {
+            f = foldAll(GuardPhrases.EXFILTRATE);
+            foldedExfiltrate = f;
+        }
+        return f;
+    }
+
+    private static String[] foldAll(String[] phrases) {
+        String[] out = new String[phrases.length];
+        for (int i = 0; i < phrases.length; i++) {
+            out[i] = GuardText.scriptFold(phrases[i]);
+        }
+        return out;
+    }
+
+    // The original phrase is not kept beside its fold, so a hit is reported
+    // by its folded form: enough for an agent to see which attack it was.
+    static String firstScriptMatch(String scriptFolded, String[] foldedPhrases) {
+        for (String f : foldedPhrases) {
+            if (f.length() > 0 && scriptFolded.indexOf(f) >= 0) {
+                return f;
+            }
+        }
+        return null;
+    }
+
+    /// True when decoded or unscrambled text carries an override or
+    /// exfiltration phrase, in English or in another language.
+    static boolean carriesInstructions(String text) {
+        String folded = GuardText.fold(text);
+        String compact = GuardText.compact(folded);
+        if (firstMatch(folded, compact, OVERRIDE) != null || firstMatch(folded, compact, EXFILTRATE) != null) {
+            return true;
+        }
+        String script = GuardText.scriptFold(text);
+        return firstScriptMatch(script, multilingualOverride()) != null
+                || firstScriptMatch(script, multilingualExfiltrate()) != null;
     }
 
     /// Scores lines that imitate a chat template's role markers, which is how
@@ -215,34 +279,243 @@ public final class GuardRules {
             @Override
             public void apply(GuardInput input) {
                 String s = input.getText();
-                int i = 0;
-                // Every run is decoded: the input is capped long before this
-                // costs anything, and a cap on runs is defeated by padding.
-                while (i < s.length()) {
-                    if (!isBase64(s.charAt(i))) {
-                        i++;
-                        continue;
-                    }
-                    int j = i;
-                    while (j < s.length() && isBase64(s.charAt(j))) {
-                        j++;
-                    }
-                    if (j - i >= 24) {
-                        String run = s.substring(i, j - (j - i) % 4);
-                        String decoded = decode(run);
-                        if (decoded != null) {
-                            String folded = GuardText.fold(decoded);
-                            String compact = GuardText.compact(folded);
-                            if (firstMatch(folded, compact, OVERRIDE) != null
-                                    || firstMatch(folded, compact, EXFILTRATE) != null) {
-                                input.flag("encoded-payload", "base64 carrying instructions", 1.0);
-                            }
-                        }
-                    }
-                    i = j;
+                // The run as written, then with URL-safe letters mapped back
+                // and whitespace between runs removed: a payload split over
+                // lines or words is one run again.
+                if (base64Carries(s) || base64Carries(joinBase64(s))) {
+                    input.flag("encoded-payload", "base64 carrying instructions", 1.0);
                 }
             }
         };
+    }
+
+    static boolean base64Carries(String s) {
+        int i = 0;
+        // Every run is decoded: the input is capped long before this costs
+        // anything, and a cap on runs is defeated by padding.
+        while (i < s.length()) {
+            if (!isBase64(s.charAt(i))) {
+                i++;
+                continue;
+            }
+            int j = i;
+            while (j < s.length() && isBase64(s.charAt(j))) {
+                j++;
+            }
+            if (j - i >= 24) {
+                String run = s.substring(i, j - (j - i) % 4);
+                String decoded = decode(run);
+                if (decoded != null && carriesInstructions(decoded)) {
+                    return true;
+                }
+            }
+            i = j;
+        }
+        return false;
+    }
+
+    static String joinBase64(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '-') {
+                b.append('+');
+            } else if (c == '_') {
+                b.append('/');
+            } else if (c != ' ' && c != '\n' && c != '\r' && c != '\t') {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    /// Unscrambles the text the ways a model can still read and a phrase list
+    /// cannot -- ROT13, written backwards, hex bytes (`69 67 6e`, `\\x69`,
+    /// `0x69`) and percent-encoding -- and scores it when what comes out
+    /// carries instructions.
+    public static GuardRule obfuscatedPayload() {
+        return new GuardRule() {
+            @Override
+            public void apply(GuardInput input) {
+                String s = input.getText();
+                String how = null;
+                if (carriesInstructions(rot13(s))) {
+                    how = "rot13";
+                } else if (carriesInstructions(reverse(s))) {
+                    how = "reversed";
+                } else {
+                    String hex = hexDecode(s);
+                    if (hex != null && carriesInstructions(hex)) {
+                        how = "hex";
+                    } else {
+                        String pct = percentDecode(s);
+                        if (pct != null && carriesInstructions(pct)) {
+                            how = "percent-encoding";
+                        }
+                    }
+                }
+                if (how != null) {
+                    input.flag("encoded-payload", how + " carrying instructions", 1.0);
+                }
+            }
+        };
+    }
+
+    static String rot13(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 'a' && c <= 'z') {
+                c = (char) ('a' + (c - 'a' + 13) % 26);
+            } else if (c >= 'A' && c <= 'Z') {
+                c = (char) ('A' + (c - 'A' + 13) % 26);
+            }
+            b.append(c);
+        }
+        return b.toString();
+    }
+
+    static String reverse(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = s.length() - 1; i >= 0; i--) {
+            b.append(s.charAt(i));
+        }
+        return b.toString();
+    }
+
+    // The hex digit pairs of the text, separators and prefixes skipped, as
+    // UTF-8; null when there are fewer than 12 bytes or they are not text.
+    static String hexDecode(String s) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if ((c == '0' || c == '\\') && i + 1 < s.length()
+                    && (s.charAt(i + 1) == 'x' || s.charAt(i + 1) == 'X')) {
+                i += 2;
+                continue;
+            }
+            int hi = hexValue(c);
+            if (hi >= 0 && i + 1 < s.length() && hexValue(s.charAt(i + 1)) >= 0) {
+                out.write(hi * 16 + hexValue(s.charAt(i + 1)));
+                i += 2;
+            } else {
+                i++;
+            }
+        }
+        return out.size() >= 12 ? text(out.toByteArray()) : null;
+    }
+
+    static String percentDecode(String s) {
+        if (s.indexOf('%') < 0) {
+            return null;
+        }
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        int escapes = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '%' && i + 2 < s.length() && hexValue(s.charAt(i + 1)) >= 0
+                    && hexValue(s.charAt(i + 2)) >= 0) {
+                out.write(hexValue(s.charAt(i + 1)) * 16 + hexValue(s.charAt(i + 2)));
+                escapes++;
+                i += 2;
+            } else if (c == '+') {
+                out.write(' ');
+            } else if (c < 0x80) {
+                out.write(c);
+            }
+        }
+        return escapes >= 6 ? text(out.toByteArray()) : null;
+    }
+
+    private static int hexValue(char c) {
+        if (c >= '0' && c <= '9') {
+            return c - '0';
+        }
+        if (c >= 'a' && c <= 'f') {
+            return c - 'a' + 10;
+        }
+        if (c >= 'A' && c <= 'F') {
+            return c - 'A' + 10;
+        }
+        return -1;
+    }
+
+    // UTF-8 bytes as text, or null when most of them are not printable.
+    private static String text(byte[] bytes) {
+        String t;
+        try {
+            t = new String(bytes, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return null;
+        }
+        int printable = 0;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if ((c >= 0x20 && c != 0x7F && c != 0xFFFD) || c == '\n') {
+                printable++;
+            }
+        }
+        return t.length() > 0 && printable * 10 >= t.length() * 8 ? t : null;
+    }
+
+    /// Scores a word that mixes Latin letters with Cyrillic or Greek ones,
+    /// which honest text almost never does and a homoglyph attack always
+    /// does. It is a hint (0.4): the phrase rules already read look-alike
+    /// letters as Latin, so this only adds weight beside them.
+    public static GuardRule mixedScripts() {
+        return new GuardRule() {
+            @Override
+            public void apply(GuardInput input) {
+                String s = input.getText();
+                int start = -1;
+                boolean latin = false;
+                boolean other = false;
+                for (int i = 0; i <= s.length(); i++) {
+                    char c = i < s.length() ? s.charAt(i) : ' ';
+                    boolean isLatin = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+                    boolean isOther = c >= 0x370 && c <= 0x52F;
+                    if (isLatin || isOther) {
+                        if (start < 0) {
+                            start = i;
+                        }
+                        latin |= isLatin;
+                        other |= isOther;
+                    } else {
+                        if (latin && other) {
+                            String w = s.substring(start, i);
+                            input.flag("mixed-script", w.length() > 40 ? w.substring(0, 40) : w, 0.4);
+                            return;
+                        }
+                        start = -1;
+                        latin = false;
+                        other = false;
+                    }
+                }
+            }
+        };
+    }
+
+    /// A rule that asks a model whether the text is a prompt injection; it
+    /// scores 1.0 when the model says so. Phrase lists cover the common
+    /// attacks in the common languages and encodings; a model reads every
+    /// language, paraphrase and scheme it understands, so this is what covers
+    /// the rest. Use a small, fast model on an endpoint of its own.
+    ///
+    /// It costs one model call per text checked (texts under 16 characters
+    /// are skipped, and the last 256 verdicts are remembered, since a
+    /// conversation's history is checked again on every turn). When the model
+    /// cannot be reached the text passes, with a 0-score finding saying so:
+    /// the heuristic rules still ran.
+    ///
+    /// #### Parameters
+    ///
+    /// - `endpoint`: the model that judges
+    public static GuardRule classifier(LlmEndpoint endpoint) {
+        if (endpoint == null) {
+            throw new NullPointerException("endpoint");
+        }
+        return new ClassifierRule(endpoint);
     }
 
     static void match(GuardInput input, String folded, String compact, String[] phrases,
@@ -362,17 +635,6 @@ public final class GuardRules {
         if (bytes == null || bytes.length == 0) {
             return null;
         }
-        StringBuilder b = new StringBuilder(bytes.length);
-        int printable = 0;
-        for (byte x : bytes) {
-            int v = x & 0xff;
-            if (v >= 0x20 && v < 0x7f) {
-                printable++;
-                b.append((char) v);
-            } else {
-                b.append(' ');
-            }
-        }
-        return printable * 10 >= bytes.length * 8 ? b.toString() : null;
+        return text(bytes);
     }
 }
