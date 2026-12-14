@@ -1581,6 +1581,51 @@ bindNative([
   return cn1VaultJavaBytes([status].concat(bytes));
 });
 
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5WebAuthn_nativeConditionalSupported_R_boolean"
+], function*() {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return 0;
+  }
+  try {
+    return (yield jvm.invokeHostNative("__cn1_webauthn__", [{ op: "conditionalSupported" }])) ? 1 : 0;
+  } catch (err) {
+    return 0;
+  }
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5WebAuthn_nativeAbortConditional_R_boolean"
+], function*() {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return 0;
+  }
+  try {
+    yield jvm.invokeHostNative("__cn1_webauthn__", [{ op: "abortConditional" }]);
+    return 1;
+  } catch (err) {
+    // nothing pending, or an older host bundle: either way there is nothing to end
+    return 0;
+  }
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5WebAuthn_nativeStorePassword_java_lang_String_java_lang_String_R_boolean"
+], function*(id, password) {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return 0;
+  }
+  try {
+    return (yield jvm.invokeHostNative("__cn1_webauthn__", [{
+      op: "storePassword",
+      id: jvm.toNativeString(id),
+      password: jvm.toNativeString(password)
+    }])) ? 1 : 0;
+  } catch (err) {
+    return 0;
+  }
+});
+
 // PBKDF2 through Web Crypto. The portable fallback in KdfProfile is the same
 // algorithm in pure Java and produces identical bytes, and at the default six
 // hundred thousand iterations it is minutes of a translated worker's time

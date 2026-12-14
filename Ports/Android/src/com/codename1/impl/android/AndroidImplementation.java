@@ -381,6 +381,20 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         });
     }
 
+    /// Ends the platform autofill session for the form, reporting its fields' final values first
+    /// so a password manager offers to save what was submitted. Android 8 (API 26) and newer.
+    @Override
+    public void commitAutofill(com.codename1.ui.Form form) {
+        AndroidAutofill.finish(form, true);
+    }
+
+    /// Cancels the platform autofill session, so nothing typed into the form is offered for
+    /// saving. Android 8 (API 26) and newer.
+    @Override
+    public void cancelAutofill(com.codename1.ui.Form form) {
+        AndroidAutofill.finish(form, false);
+    }
+
     static com.codename1.ui.TextInputConfig currentInputConfig() {
         return activeInputConfig;
     }
@@ -402,24 +416,20 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         return activeInputClient != null;
     }
 
-    /// The Android autofill hint for a one-time code, spelled out rather than referenced as
-    /// `View.AUTOFILL_HINT_SMS_OTP` because the constant is newer than the SDK this port
-    /// compiles against. The string is the contract: it is what an autofill service matches on.
-    private static final String AUTOFILL_HINT_SMS_OTP = "smsOTPCode";
-
     /// What the platform may fill into the currently bound field, or null when it is not a field
     /// the platform can fill.
     ///
-    /// Only the one-time code is offered. The rendering surface is a single view standing in for
-    /// whichever field is being edited, so claiming a hint puts the whole surface forward as that
-    /// kind of field -- true only while the code field holds the session, which is why the hint is
-    /// applied when a session starts and dropped when it ends.
+    /// The field's own autofill hint, mapped by `AndroidAutofill#androidHints(String)`. The
+    /// rendering surface is a single view standing in for whichever field is being edited, so
+    /// claiming a hint puts the whole surface forward as that kind of field -- true only while that
+    /// field holds the session, which is why the hint is applied when a session starts and dropped
+    /// when it ends.
     private static String[] editorAutofillHints() {
         com.codename1.ui.TextInputConfig cfg = activeInputConfig;
-        if (cfg != null && (cfg.getConstraint() & com.codename1.ui.TextArea.ONE_TIME_CODE) != 0) {
-            return new String[]{AUTOFILL_HINT_SMS_OTP};
+        if (cfg == null) {
+            return null;
         }
-        return null;
+        return AndroidAutofill.androidHints(cfg.getAutofillHint());
     }
 
     /// Puts the surface forward as an autofillable field, or withdraws it, to match the field the
@@ -439,8 +449,11 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
                         .getSystemService(android.view.autofill.AutofillManager.class);
         String[] hints = sessionActive ? editorAutofillHints() : null;
         if (hints == null) {
-            v.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
             v.setAutofillHints((String[]) null);
+            // still important while the surface describes the form's hinted fields as virtual
+            // children (AndroidAutofill); a leaf view marked unimportant is dropped from the
+            // structure together with them
+            AndroidAutofill.updateSurfaceImportance(v);
             if (afm != null) {
                 afm.notifyViewExited(v);
             }
@@ -667,6 +680,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
 
     @Override
     public Object startTextInput(com.codename1.ui.TextInputClient client, com.codename1.ui.TextInputConfig config) {
+        AndroidAutofill.refresh(getCurrentForm());
         activeInputClient = client;
         activeInputConfig = config;
         activeInputState = client.getEditingState();
@@ -16457,6 +16471,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             stopEditing(true);
         }
         super.setCurrentForm(f);
+        AndroidAutofill.formShown(f);
         if (isNativeTitle() &&  !(f instanceof Dialog)) {
             getActivity().runOnUiThread(new SetCurrentFormImpl(getActivity(), f));
         }

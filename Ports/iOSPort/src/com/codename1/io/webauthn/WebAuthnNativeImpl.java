@@ -39,7 +39,7 @@ import com.codename1.impl.ios.IOSImplementation;
  * AuthenticationResponseJSON document with all binary fields base64url-encoded,
  * matching the format every WebAuthn server library expects.
  */
-public class WebAuthnNativeImpl implements WebAuthnNative {
+public class WebAuthnNativeImpl implements WebAuthnConditionalNative {
 
     /** Invoked from the generated app stub at startup. */
     public static void init() {
@@ -58,6 +58,30 @@ public class WebAuthnNativeImpl implements WebAuthnNative {
     public String getPasskey(String optionsJson) throws WebAuthnException {
         String r = IOSImplementation.nativeInstance.webauthnGet(optionsJson);
         return unwrap(r);
+    }
+
+    /**
+     * True on iOS 16+, where {@code performAutoFillAssistedRequests} offers
+     * passkeys in the QuickType bar of a username field. False on the native
+     * macOS port and tvOS, which share this class but have no such API.
+     */
+    public boolean isConditionalSupported() {
+        return IOSImplementation.nativeInstance.webauthnConditionalSupported();
+    }
+
+    /**
+     * Blocks until the user picks a passkey from the keyboard suggestions.
+     * Never shows a sheet. Answers null when cancelled, either by
+     * {@link #cancelConditional()} or by a newer conditional request.
+     */
+    public String getPasskeyConditional(String requestOptionsJson) throws WebAuthnException {
+        String r = IOSImplementation.nativeInstance.webauthnGetConditional(requestOptionsJson);
+        return unwrap(r);
+    }
+
+    /** Callable from any thread; the native side hops to the main queue. */
+    public void cancelConditional() {
+        IOSImplementation.nativeInstance.webauthnCancelConditional();
     }
 
     /**

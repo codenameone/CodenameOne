@@ -753,6 +753,26 @@ public abstract class CodenameOneImplementation {
         }
     }
 
+    /// Tells the platform's autofill that the current form was submitted successfully, so it can
+    /// offer to save what was typed into its credential and address fields. The default does
+    /// nothing; see `com.codename1.ui.Display#commitAutofill()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the form that was submitted
+    public void commitAutofill(Form form) {
+    }
+
+    /// Tells the platform's autofill that the current form was abandoned, so nothing typed into it
+    /// is offered for saving. The default does nothing; see
+    /// `com.codename1.ui.Display#cancelAutofill()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the form that was abandoned
+    public void cancelAutofill(Form form) {
+    }
+
     public String getAppArg() {
         return appArg;
     }

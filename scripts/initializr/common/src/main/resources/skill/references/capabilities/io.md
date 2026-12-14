@@ -160,9 +160,10 @@ UsbDeviceListener |  | com.codename1.io.usb.UsbDeviceListener | Callback for USB
 UsbLink |  | com.codename1.io.link.UsbLink | A USB device's bulk endpoints: a USB receipt printer, or a USB CDC device -- many payment terminals -- whose serial line settings do not matter. | 
 UsbPlatform |  | com.codename1.io.usb.UsbPlatform | Platform-supplied implementation of the USB host APIs. | 
 Util | utilities, copy stream, read input stream to bytes, url encode, download url to file | com.codename1.io.Util | Various utility methods used for HTTP/IO operations | 
-WebAuthnClient | passkeys, WebAuthn, FIDO2, passwordless login | com.codename1.io.webauthn.WebAuthnClient | Modern WebAuthn / passkey client. | 
+WebAuthnClient | passkeys, WebAuthn, FIDO2, passwordless login, Credential Manager, ASAuthorizationPlatformPublicKeyCredentialProvider, navigator.credentials, Windows Hello, simulator passkey | com.codename1.io.webauthn.WebAuthnClient | Modern WebAuthn / passkey client. | 
+WebAuthnConditionalNative |  | com.codename1.io.webauthn.WebAuthnConditionalNative | Optional extension of WebAuthnNative for a provider that can offer passkeys in the platform's autofill suggestions -- the W3C mediation: "conditional" request. | 
 WebAuthnException |  | com.codename1.io.webauthn.WebAuthnException | Thrown for failures during a WebAuthn / passkey ceremony driven by WebAuthnClient. | 
-WebAuthnNative |  | com.codename1.io.webauthn.WebAuthnNative | Service-provider interface that WebAuthnClient uses to dispatch a passkey ceremony through the OS's public-key credential API (ASAuthorizationPlatformPublicKeyCredentialProvider on iOS 16+, androidx.credentials.Creden... | 
+WebAuthnNative |  | com.codename1.io.webauthn.WebAuthnNative | Service-provider interface that WebAuthnClient uses to dispatch a passkey ceremony through the OS's public-key credential API (ASAuthorizationPlatformPublicKeyCredentialProvider on iOS 16+ and macOS, androidx.credenti... | 
 WebServiceProxyCall |  | com.codename1.io.WebServiceProxyCall | Utility class used by the webservice proxy code to invoke server code | 
 WebSocket | WebSocket, socket.io (raw), ws, OkHttp WebSocket, URLSessionWebSocketTask, realtime connection | com.codename1.io.WebSocket | Client-side WebSocket. | 
 WebSocketState |  | com.codename1.io.WebSocketState | Lifecycle state of a WebSocket. | 

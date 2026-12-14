@@ -23,6 +23,7 @@
 package com.codename1.io.webauthn;
 
 import android.app.Activity;
+import android.view.View;
 
 /// The passkey ceremonies over androidx.credentials, implemented by
 /// `com.codename1.impl.android.credentials.CredentialManagerPasskeys`. The builder
@@ -99,4 +100,14 @@ public interface PasskeyBackend {
     /// - `activity`: the current activity
     /// - `result`: receives null once cleared
     void clearRestore(Activity activity, Result result);
+
+    /// Attaches a conditional (autofill) passkey request to `view`, so the
+    /// keyboard's suggestions and the autofill dropdown offer the app's
+    /// passkeys while it is focused (Android 15, API 35, and later; the
+    /// androidx call does nothing below that). `result` receives the
+    /// AuthenticationResponseJSON when the user picks one. Main thread only.
+    void attachPending(View view, String optionsJson, Result result);
+
+    /// Removes whatever request [#attachPending] put on `view`. Main thread only.
+    void detachPending(View view);
 }

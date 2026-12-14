@@ -2664,6 +2664,33 @@ public final class Display extends CN1Constants {
         transitionDelay = transitionD;
     }
 
+    /// Tells the platform that the current form was submitted successfully -- the sign-in was
+    /// accepted, the account was created, the address was used -- so a password manager can
+    /// offer to save what was typed into the form's hinted fields (see
+    /// `TextArea#setAutofillHint(String)`).
+    ///
+    /// Call it after the server has accepted the values, never before: a platform that saves a
+    /// password the server rejected offers the wrong one next time. Android commits its autofill
+    /// session, iOS offers to save the username and password through its Passwords app, and a
+    /// browser stores the credential where it supports the Credential Management API. Elsewhere it
+    /// does nothing.
+    public void commitAutofill() {
+        Form f = getCurrent();
+        if (f != null) {
+            impl.commitAutofill(f);
+        }
+    }
+
+    /// Tells the platform that the current form was abandoned, so nothing typed into it is
+    /// offered for saving. A form that is simply left needs no call; this is for a sign-in that
+    /// failed and will not be retried with the same values.
+    public void cancelAutofill() {
+        Form f = getCurrent();
+        if (f != null) {
+            impl.cancelAutofill(f);
+        }
+    }
+
     /// Fires the native in place text editing logic, normally you wouldn't invoke this API directly and instead
     /// use an API like `com.codename1.ui.TextArea#startEditingAsync()`, `com.codename1.ui.TextArea#startEditing()`
     /// or `com.codename1.ui.Form#setEditOnShow(com.codename1.ui.TextArea)`.
