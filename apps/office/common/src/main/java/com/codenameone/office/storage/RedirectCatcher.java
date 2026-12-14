@@ -65,6 +65,12 @@ public abstract class RedirectCatcher {
     /// - `IOException`: when the sign-in was cancelled or timed out
     public abstract String await(String authUrl) throws IOException;
 
+    /// Gives up a sign-in that is waiting in [#await(String)], which then throws a
+    /// cancelled [SignInException] and frees what it listened on. Does nothing when no
+    /// sign-in is waiting or the platform's own sheet owns the wait.
+    public void cancel() {
+    }
+
     /// The catcher for this device: loopback on a desktop that can listen, the app's
     /// redirect scheme otherwise.
     ///
@@ -114,7 +120,8 @@ public abstract class RedirectCatcher {
             try {
                 return SystemBrowser.authenticate(authUrl, uri).get();
             } catch (RuntimeException ex) { //NOPMD AvoidCatchingGenericException - AsyncResource reports a cancelled sheet as AsyncExecutionException
-                throw new IOException("Sign-in was cancelled or the browser could not open.", ex);
+                throw new SignInException(SignInException.Kind.CANCELLED,
+                        "Sign-in was cancelled or the browser could not open.", ex);
             }
         }
     }
@@ -126,6 +133,9 @@ public abstract class RedirectCatcher {
         private static final Object LOCK = new Object();
         private static String received;
         private static boolean waiting;
+        // each await is a generation; a cancel, or a newer await, ends the older one
+        private static int generation;
+        private static int cancelledUpTo;
 
         private final int port;
 
@@ -140,39 +150,67 @@ public abstract class RedirectCatcher {
 
         @Override
         public String await(String authUrl) throws IOException {
+            int mine;
             synchronized (LOCK) {
                 received = null;
                 waiting = true;
+                mine = ++generation;
+                LOCK.notifyAll();
             }
+            final int me = mine;
             Socket.StopListening stop;
-            try {
-                stop = Socket.listenLoopback(port, Conn.class);
-            } catch (IllegalStateException ex) {
-                throw new IOException("This device cannot receive the sign-in on 127.0.0.1:" + port + ".", ex);
+            // a sign-in just cancelled frees the port a moment later
+            stop = null;
+            IllegalStateException busy = null;
+            for (int tries = 0; stop == null && tries < 10; tries++) {
+                try {
+                    stop = Socket.listenLoopback(port, Conn.class);
+                } catch (IllegalStateException ex) {
+                    busy = ex;
+                    com.codename1.io.Util.sleep(200);
+                }
+            }
+            if (stop == null) {
+                IllegalStateException ex = busy;
+                throw new SignInException(SignInException.Kind.PORT_BUSY,
+                        "This device cannot receive the sign-in on 127.0.0.1:" + port + ".", ex);
             }
             try {
                 CN.execute(authUrl);
                 long deadline = System.currentTimeMillis() + 5L * 60000L;
                 synchronized (LOCK) {
-                    while (received == null) {
+                    while (received == null && cancelledUpTo < me && generation == me) {
                         long left = deadline - System.currentTimeMillis();
                         if (left <= 0) {
-                            throw new IOException("Sign-in timed out: the browser did not come back "
+                            throw new SignInException(SignInException.Kind.TIMEOUT, "Sign-in timed out: the browser did not come back "
                                     + "within five minutes.");
                         }
                         try {
                             LOCK.wait(left);
                         } catch (InterruptedException ex) {
-                            throw new IOException("Sign-in was interrupted.", ex);
+                            throw new SignInException(SignInException.Kind.CANCELLED, "Sign-in was interrupted.", ex);
                         }
+                    }
+                    if (received == null) {
+                        throw new SignInException(SignInException.Kind.CANCELLED, "Sign-in was cancelled.");
                     }
                     return received;
                 }
             } finally {
                 synchronized (LOCK) {
-                    waiting = false;
+                    if (generation == me) {
+                        waiting = false;
+                    }
                 }
                 stop.stop();
+            }
+        }
+
+        @Override
+        public void cancel() {
+            synchronized (LOCK) {
+                cancelledUpTo = generation;
+                LOCK.notifyAll();
             }
         }
 

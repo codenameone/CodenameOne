@@ -124,7 +124,16 @@ public abstract class CloudProvider implements StorageProvider {
             if (r.getStatus() == 412) {
                 throw new RevisionConflictException(msg);
             }
-            throw new CloudException(r.getStatus(), msg);
+            byte[] err = r.getBody();
+            String text = null;
+            if (err != null && err.length > 0) {
+                try {
+                    text = new String(err, 0, Math.min(err.length, 4096), "UTF-8");
+                } catch (java.io.UnsupportedEncodingException ignore) {
+                    text = null;
+                }
+            }
+            throw new CloudException(r.getStatus(), msg, text);
         }
         return r.getBody();
     }

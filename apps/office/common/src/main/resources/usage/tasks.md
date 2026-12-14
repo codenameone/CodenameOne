@@ -15,6 +15,11 @@ To join a session someone invited you to, open the Google Drive or OneDrive file
 
 After restarting the app, the person who started a session gets back into it from the same file: choose Share and then Rejoin your session. The app opens a new editor from the session's latest document, with the same people invited.
 
+## task.connectDrive
+To open files in Google Drive or OneDrive, choose the service under Locations in the sidebar, Connect Google Drive or Connect OneDrive in the File menu, or the service in Settings, Accounts. When your copy of the app comes with a registration, your browser opens the sign-in page at once; choose your account and allow access, and the app continues by itself. If you closed the browser, choose Open the browser again, or Start over.
+
+When it has none, the app walks you through registering your own, which Google and Microsoft require of every app that opens your files. For Google that is a project in the Google Cloud console with the Google Drive API turned on, a consent screen with you added as a test user, and an OAuth client of type Desktop app; for Microsoft it is an app registration for personal and work accounts with a mobile and desktop redirect URI of http://localhost. Each step opens the right page of the console and lists the exact values to enter, with Copy buttons. Paste the client ID, and for Google the client secret, and choose Connect. The registration stays on this computer, the secret in its secure storage, and sign-in goes straight to the service with no server in between. If something goes wrong, the app says what happened and offers the step that fixes it; if the browser shows an error instead, the waiting screen lists the common ones with the step for each.
+
 ## task.saveToFolder
 On Google Drive or OneDrive, Save a copy asks where to put the copy. Tap a folder to open it, Up to go back, or type a name and choose New folder to create one inside the folder you are in; Save here writes the copy there.
 

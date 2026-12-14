@@ -28,6 +28,7 @@ import java.io.IOException;
 public class CloudException extends IOException {
     private static final long serialVersionUID = 1L;
     private final int status;
+    private final String body;
 
     /// An error.
     ///
@@ -36,8 +37,30 @@ public class CloudException extends IOException {
     /// - `status`: the HTTP status
     /// - `message`: what was asked and what came back
     public CloudException(int status, String message) {
+        this(status, message, null);
+    }
+
+    /// An error with the service's own answer, which names causes such as an API that
+    /// is not enabled.
+    ///
+    /// #### Parameters
+    ///
+    /// - `status`: the HTTP status
+    /// - `message`: what was asked and what came back
+    /// - `body`: the service's error body, or null
+    public CloudException(int status, String message, String body) {
         super(message);
         this.status = status;
+        this.body = body;
+    }
+
+    /// The service's error body.
+    ///
+    /// #### Returns
+    ///
+    /// the body, or null when none was kept
+    public String getBody() {
+        return body;
     }
 
     /// The HTTP status.

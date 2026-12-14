@@ -198,12 +198,14 @@ public final class InstalledAppAuth {
     ///   exchange failed; the message says which in words a person can act on
     public Tokens finish(Pending p, String redirectUrl, Http http) throws IOException {
         if (redirectUrl == null) {
-            throw new IOException("Sign-in was cancelled.");
+            throw new SignInException(SignInException.Kind.CANCELLED, "Sign-in was cancelled.");
         }
         Map<String, String> q = query(redirectUrl);
         if (q.get("error") != null) {
             String d = q.get("error_description");
-            throw new IOException("The provider refused the sign-in: " + q.get("error")
+            SignInException.Kind k = "access_denied".equals(q.get("error")) ? SignInException.Kind.DENIED
+                    : SignInException.Kind.BAD_CLIENT;
+            throw new SignInException(k, "The provider refused the sign-in: " + q.get("error")
                     + (d == null ? "" : " (" + d + ")"));
         }
         if (!p.state.equals(q.get("state"))) {
@@ -263,7 +265,10 @@ public final class InstalledAppAuth {
         if (!r.ok()) {
             Object err = m.get("error");
             Object d = m.get("error_description");
-            throw new IOException("The token endpoint refused the request (HTTP " + r.getStatus()
+            boolean client = "invalid_client".equals(err) || "unauthorized_client".equals(err)
+                    || r.getStatus() == 401;
+            throw new SignInException(client ? SignInException.Kind.BAD_CLIENT : SignInException.Kind.FAILED,
+                    "The token endpoint refused the request (HTTP " + r.getStatus()
                     + (err == null ? "" : ", " + err) + (d == null ? "" : ": " + d) + ").");
         }
         Object access = m.get("access_token");

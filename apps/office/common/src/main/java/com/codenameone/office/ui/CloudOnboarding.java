@@ -101,12 +101,34 @@ public final class CloudOnboarding {
                 })
                 .setDescription("This device, your organization's server, or hosted Quantum Office"));
         OfficePreferences.registerPane(OfficePreferences.ACCOUNTS, new com.codename1.settings.ActionSetting(
+                "office.accounts.google", "Google Drive...", () -> openDrive(CloudLocations.GOOGLE))
+                .setDescription("Connect your Drive; a short guide sets it up if needed"));
+        OfficePreferences.registerPane(OfficePreferences.ACCOUNTS, new com.codename1.settings.ActionSetting(
+                "office.accounts.microsoft", "OneDrive...", () -> openDrive(CloudLocations.MICROSOFT))
+                .setDescription("Connect your OneDrive; a short guide sets it up if needed"));
+        OfficePreferences.registerPane(OfficePreferences.ACCOUNTS, new com.codename1.settings.ActionSetting(
                 "office.accounts.admin", "Administration...", com.codenameone.office.server.AdminCenter::show)
                 .setDescription("Server health, storage and people, for a server you administer"));
     }
 
     private static boolean settingsRegistered;
     private static Runnable opener;
+    private static com.codename1.util.SuccessCallback<String> driveOpener;
+
+    /// What the Settings rows for Google Drive and OneDrive run: the app's guided connection.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: called with `google` or `microsoft`, or `null` to leave the rows inert
+    public static void setDriveOpener(com.codename1.util.SuccessCallback<String> r) {
+        driveOpener = r;
+    }
+
+    private static void openDrive(String key) {
+        if (driveOpener != null) {
+            driveOpener.onSucess(key);
+        }
+    }
 
     /// What "Where documents live" in Settings runs: the app's own connect flow, which
     /// owns the [Listener] that switches storage and signs in.
@@ -253,17 +275,11 @@ public final class CloudOnboarding {
 
     private static void addDrive(Container drives, final String key, String name, CloudAccounts acct,
             final Listener l) {
-        if (acct.isConfigured()) {
-            Button b = new Button((acct.isSignedIn() ? "Open " : "Connect ") + name);
-            b.setName("Drive-" + key);
-            b.addActionListener(e -> l.cloudDrive(key));
-            drives.add(b);
-        } else {
-            SpanLabel why = new SpanLabel(name + " is not available in this build: it needs the build "
-                    + "hint " + acct.hintName() + ".");
-            why.setName("Drive-" + key + "-missing");
-            drives.add(why);
-        }
+        // always a button: without a built-in client id the connection is a guided setup
+        Button b = new Button((acct.isConfigured() && acct.isSignedIn() ? "Open " : "Connect ") + name);
+        b.setName("Drive-" + key);
+        b.addActionListener(e -> l.cloudDrive(key));
+        drives.add(b);
     }
 
     private static Container card(char icon, String title, String body, String action, String name,

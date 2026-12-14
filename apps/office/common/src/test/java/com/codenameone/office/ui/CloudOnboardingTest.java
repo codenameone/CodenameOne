@@ -85,15 +85,32 @@ public class CloudOnboardingTest {
     }
 
     @Test
-    public void aDriveWithoutAClientIdNamesTheHint() throws Exception {
+    public void aDriveWithoutAClientIdIsStillOneClickAway() throws Exception {
         final Container[] p = new Container[1];
-        com.codenameone.office.UserInput.onEdt(() -> p[0] = CloudOnboarding.panel(listener(new boolean[1])));
-        SpanLabel why = (SpanLabel) find(p[0], "Drive-google-missing");
-        assertNotNull(why);
-        assertTrue(why.getText().contains("codename1.arg.office.google.clientId"), why.getText());
-        CN.setProperty("office.google.clientId", "x.apps.example");
-        com.codenameone.office.UserInput.onEdt(() -> p[0] = CloudOnboarding.panel(listener(new boolean[1])));
-        assertNotNull(find(p[0], "Drive-google"));
+        final boolean[] chosen = new boolean[1];
+        com.codenameone.office.UserInput.onEdt(() -> p[0] = CloudOnboarding.panel(new CloudOnboarding.Listener() {
+            @Override
+            public void localOnly() {
+            }
+
+            @Override
+            public void connected() {
+            }
+
+            @Override
+            public void cloudDrive(String key) {
+                chosen[0] = "google".equals(key);
+            }
+        }));
+        // no build hint in sight: the button leads to the guided setup
+        Button b = (Button) find(p[0], "Drive-google");
+        assertNotNull(b);
+        assertEquals("Connect Google Drive", b.getText());
+        com.codenameone.office.UserInput.onEdt(() -> {
+            b.pressed();
+            b.released();
+        });
+        assertTrue(chosen[0]);
     }
 
     @Test

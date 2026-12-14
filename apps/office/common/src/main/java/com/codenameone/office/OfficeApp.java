@@ -198,6 +198,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         com.codenameone.office.ui.OfficePreferences.install();
         // Settings, Accounts, "Where documents live..." opens the same server connection
         com.codenameone.office.ui.CloudOnboarding.setOpener(this::connectToServer);
+        com.codenameone.office.ui.CloudOnboarding.setDriveOpener(this::useStorage);
         // prompts open over the editor like the menus do, in the app's own look, rather
         // than as separate desktop windows styled apart from everything else
         Dialog.setDefaultNativeWindowMode(false);
@@ -379,11 +380,6 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             return;
         }
         final CloudAccounts acct = account(key);
-        if (acct != null && !acct.isConfigured()) {
-            String[] why = com.codenameone.office.ui.CloudLocations.notConfigured(key);
-            Dialog.show(why[0], why[1], "OK", null);
-            return;
-        }
         if (acct == null) {
             storage = new LocalStorageProvider();
             com.codename1.io.Preferences.set("office.storage", "local");
@@ -395,14 +391,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             com.codename1.io.Preferences.set("office.storage", key);
             showFiles();
         };
-        if (acct.isSignedIn()) {
+        if (acct.isConfigured() && acct.isSignedIn()) {
             switched.run();
         } else {
-            // the first time, what happens next: the browser, the account, the way back
-            String[] guide = com.codenameone.office.ui.CloudLocations.signInGuide(key);
-            if (Dialog.show(guide[0], guide[1], "Continue", "Cancel")) {
-                acct.signIn(switched);
-            }
+            // never a dead end: the browser with a waiting screen when this copy has a client
+            // id, else a guide that registers the person's own, then the browser
+            com.codenameone.office.ui.ConnectDrive.show(acct, switched);
         }
     }
 
@@ -815,6 +809,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                             AppMenus.CMD | (doc.editor.getKind() == PartKind.DOCUMENT ? 0 : AppMenus.ALT));
         } else {
             m.item("Connect to Server...", this::connectToServer);
+            m.item("Connect Google Drive...", () -> useStorage(com.codenameone.office.ui.CloudLocations.GOOGLE));
+            m.item("Connect OneDrive...", () -> useStorage(com.codenameone.office.ui.CloudLocations.MICROSOFT));
         }
     }
 

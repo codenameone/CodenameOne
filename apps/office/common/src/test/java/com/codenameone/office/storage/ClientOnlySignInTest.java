@@ -165,7 +165,10 @@ public class ClientOnlySignInTest {
 
     @Test
     public void signInKeepsTokensInTheVaultNeverInPreferences() throws Exception {
-        Fake f = new Fake().answer(200, "{\"access_token\":\"ACC\",\"refresh_token\":\"REF\",\"expires_in\":1}");
+        // the token, then the account the service names (which also proves the API is on)
+        Fake f = new Fake().answer(200, "{\"access_token\":\"ACC\",\"refresh_token\":\"REF\",\"expires_in\":1}")
+                .answer(200, "{\"access_token\":\"ACC2\",\"expires_in\":3600}")
+                .answer(200, "{\"user\":{\"emailAddress\":\"pat@example.com\"}}");
         MapVault v = new MapVault();
         Browser b = new Browser();
         CloudAccounts.use(f, v, b);
@@ -183,13 +186,13 @@ public class ClientOnlySignInTest {
         assertTrue(g.isSignedIn());
 
         // expires_in of one second is inside the leeway: the next call refreshes
-        f.answer(200, "{\"access_token\":\"ACC2\",\"expires_in\":3600}");
+        // (the account check right after sign-in already did, so it is not asked again)
         assertEquals("ACC2", g.token());
         Map<String, String> form = InstalledAppAuth.query("?" + f.bodies.get(1));
         assertEquals("refresh_token", form.get("grant_type"));
         assertEquals("REF", form.get("refresh_token"));
         assertEquals("ACC2", g.token(), "fresh token is reused without another call");
-        assertEquals(2, f.calls.size());
+        assertEquals(3, f.calls.size());
 
         g.signOut();
         assertFalse(g.isSignedIn());
@@ -217,7 +220,8 @@ public class ClientOnlySignInTest {
         assertFalse(CloudAccounts.google().isConfigured());
         final String[] err = new String[1];
         CloudAccounts.google().signIn(null, s -> err[0] = s);
-        assertTrue(err[0].contains("codename1.arg.office.google.clientId"), err[0]);
+        // no build hint to rebuild with: the guided setup takes it from here
+        assertTrue(err[0].contains("client id"), err[0]);
     }
 
     @Test

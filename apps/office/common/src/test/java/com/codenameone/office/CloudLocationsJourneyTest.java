@@ -39,6 +39,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -90,20 +91,52 @@ public class CloudLocationsJourneyTest {
     }
 
     @Test
-    public void aCloudThatIsNotSetUpSaysHow() throws Exception {
+    public void aCloudThatIsNotSetUpWalksThroughTheSetup() throws Exception {
         Preferences.delete("office.advertised.office.google.clientId");
-        String text = menuDialog("File/Open from Google Drive...");
-        assertTrue(text.contains("office.google.clientId"), text);
+        String text = menuForm("File/Open from Google Drive...", "Connect-intro");
+        assertTrue(text.contains("Why a setup step?"), text);
+        assertTrue(text.contains("Turn on the Google Drive API"), text);
+        assertFalse(text.contains("codename1.arg"), "no build hint is named: " + text);
     }
 
     @Test
-    public void theFirstSignInIsExplained() throws Exception {
-        // a deployment that registered the app with Google
+    public void theFirstSignInWaitsForTheBrowser() throws Exception {
+        // a deployment that registered the app with Google; the browser is a fake that waits
         Preferences.set("office.advertised.office.google.clientId", "test-client");
+        com.codenameone.office.storage.CloudAccounts.use(null, null,
+                new com.codenameone.office.storage.RedirectCatcher() {
+                    private boolean gone;
+
+                    @Override
+                    public String redirectUri() {
+                        return "http://127.0.0.1:47811/";
+                    }
+
+                    @Override
+                    public synchronized String await(String url) throws java.io.IOException {
+                        long end = System.currentTimeMillis() + 10000;
+                        while (!gone && System.currentTimeMillis() < end) {
+                            try {
+                                wait(50);
+                            } catch (InterruptedException ex) {
+                                break;
+                            }
+                        }
+                        throw new java.io.IOException("cancelled");
+                    }
+
+                    @Override
+                    public synchronized void cancel() {
+                        gone = true;
+                        notifyAll();
+                    }
+                });
         try {
-            String text = menuDialog("File/Open from Google Drive...");
-            assertTrue(text.contains("browser opens the Google Drive sign-in page"), text);
+            String text = menuForm("File/Open from Google Drive...", "Connect-waiting");
+            assertTrue(text.contains("Finish signing in in your browser"), text);
         } finally {
+            com.codenameone.office.storage.CloudAccounts.cancelSignIn();
+            com.codenameone.office.storage.CloudAccounts.use(null, null, null);
             Preferences.delete("office.advertised.office.google.clientId");
         }
     }
@@ -133,12 +166,15 @@ public class CloudLocationsJourneyTest {
     }
 
     // runs a menu entry that shows a dialog, and answers the dialog's text once it is closed
-    private static String menuDialog(final String path) throws Exception {
+    // runs a menu path that opens the guided connection and returns its text once `body` shows
+    private static String menuForm(final String path, final String body) throws Exception {
         CN.callSerially(() -> AppMenus.of(Display.getInstance().getCurrent()).invoke(path));
-        UserInput.settle();
-        Form shown = Display.getInstance().getCurrent();
-        assertTrue(shown instanceof Dialog, path + " shows a dialog, not " + shown);
-        StringBuilder text = new StringBuilder(((Dialog) shown).getTitle()).append('\n');
+        long end = System.currentTimeMillis() + 10000;
+        while (named(body) == null && System.currentTimeMillis() < end) {
+            UserInput.settle();
+        }
+        assertNotNull(named(body), path + " shows " + body);
+        StringBuilder text = new StringBuilder();
         for (Component c : UserInput.shown()) {
             if (c instanceof TextArea) {
                 text.append(((TextArea) c).getText()).append('\n');
@@ -146,7 +182,7 @@ public class CloudLocationsJourneyTest {
                 text.append(((Label) c).getText()).append('\n');
             }
         }
-        UserInput.onEdt(CloudLocationsJourneyTest::dismiss);
+        UserInput.onEdt(() -> app.showFiles());
         UserInput.settle();
         return text.toString();
     }
