@@ -251,7 +251,11 @@ public class PythonJourneyTest extends AbstractTest {
         press("Request adjustment");
         waitFor(4000);
         press("Show as a T-account");
-        until(() -> onScreen("Total debits"), 30000, "the T-account");
+        // The closing balance is the last line the T-account adds: the test
+        // thread reads the tree while the EDT builds it, so waiting on an
+        // earlier line shot the page before its layout ran.
+        until(() -> onScreen("Closing balance"), 30000, "the T-account");
+        waitFor(1000);
         shot("console-t-account");
         section("Evidence");
         press("CSV");
