@@ -221,6 +221,7 @@ public class Form extends Container implements TopLevelContainer {
     private boolean themeTintColorKnown;
     /// Listeners for key release events
     private HashMap<Integer, ArrayList<ActionListener>> keyListeners;
+    private ArrayList<Command> keyboardShortcuts;
     /// Listeners for game key release events
     private HashMap<Integer, ArrayList<ActionListener>> gameKeyListeners;
     /// Indicates whether focus should cycle within the form
@@ -4222,6 +4223,9 @@ public class Form extends Container implements TopLevelContainer {
         if (!Display.getInstance().isDesktop()) {
             return false;
         }
+        if (runKeyboardShortcut(keyCode)) {
+            return true;
+        }
         if (keyCode == KEY_TAB) {
             // Known limitation, on the two ParparVM desktop ports: this is not reached while a
             // native text editor holds the keystroke. The Win32 EDIT control answers
@@ -4246,6 +4250,78 @@ public class Form extends Container implements TopLevelContainer {
             // Not consumed -- no back command to run. Fall through so the existing MenuBar
             // path keeps whatever it did before, including minimizeOnBack.
             return false;
+        }
+        return false;
+    }
+
+    /// Binds a command to the keyboard while this form or dialog is showing, through the
+    /// accelerator set with `Command#setDesktopShortcut(char, int)`: Cmd+W on a Mac and
+    /// Ctrl+W elsewhere for `setDesktopShortcut('W')`. It is how a window that has no menu
+    /// bar of its own -- a Settings window, an inspector, any dialog -- answers the
+    /// shortcuts a desktop user expects of it, closing on Cmd+W above all.
+    ///
+    /// The command runs when the key is pressed with exactly the modifiers it asks for; the
+    /// keystroke then goes no further. Only desktops deliver modifiers, so elsewhere the
+    /// binding does nothing. A command already on the platform's menu bar needs no binding:
+    /// the menu answers its accelerator itself.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cmd`: a command with a desktop shortcut
+    public void addKeyboardShortcut(Command cmd) {
+        if (keyboardShortcuts == null) {
+            keyboardShortcuts = new ArrayList<Command>();
+        }
+        if (!keyboardShortcuts.contains(cmd)) {
+            keyboardShortcuts.add(cmd);
+        }
+        // tells a desktop port to hand this form Ctrl and Cmd combinations it would otherwise
+        // keep for itself
+        putClientProperty("cn1$shortcutKeys", Boolean.TRUE);
+    }
+
+    /// Removes a binding made with `#addKeyboardShortcut(Command)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cmd`: the command to unbind
+    public void removeKeyboardShortcut(Command cmd) {
+        if (keyboardShortcuts != null) {
+            keyboardShortcuts.remove(cmd);
+        }
+    }
+
+    // runs the keyboard shortcut the key and the modifiers held name, if one is bound
+    private boolean runKeyboardShortcut(int keyCode) {
+        if (keyboardShortcuts == null || keyCode <= 0 || keyCode > 0xffff) {
+            return false;
+        }
+        Display d = Display.getInstance();
+        int mods = 0;
+        if (d.isMetaKeyDown() || d.isControlKeyDown()) {
+            mods |= Command.DESKTOP_SHORTCUT_MODIFIER_PRIMARY;
+        }
+        if (d.isShiftKeyDown()) {
+            mods |= Command.DESKTOP_SHORTCUT_MODIFIER_SHIFT;
+        }
+        if (d.isAltKeyDown()) {
+            mods |= Command.DESKTOP_SHORTCUT_MODIFIER_ALT;
+        }
+        if (mods == 0) {
+            // a bare letter is typing, never a shortcut
+            return false;
+        }
+        int key = Character.toUpperCase((char) keyCode);
+        for (int i = 0; i < keyboardShortcuts.size(); i++) {
+            Command c = keyboardShortcuts.get(i);
+            if (c.getDesktopShortcutKeyChar() == key && c.getDesktopShortcutModifiers() == mods && c.isEnabled()) {
+                ActionEvent ev = new ActionEvent(c, ActionEvent.Type.KeyPress, keyCode);
+                c.actionPerformed(ev);
+                if (!ev.isConsumed()) {
+                    actionCommandImpl(c, ev);
+                }
+                return true;
+            }
         }
         return false;
     }

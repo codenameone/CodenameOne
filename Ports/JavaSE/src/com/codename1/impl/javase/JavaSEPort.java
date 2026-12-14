@@ -5867,7 +5867,14 @@ public class JavaSEPort extends CodenameOneImplementation {
         private boolean isShortcutKeysFocused() {
             com.codename1.ui.TopLevelContainer f = canvasTopLevel();
             com.codename1.ui.Component c = f == null ? null : f.getFocused();
-            return c != null && c.getClientProperty("cn1$shortcutKeys") != null;
+            if (c != null && c.getClientProperty("cn1$shortcutKeys") != null) {
+                return true;
+            }
+            // a form or dialog with keyboard shortcuts (Form.addKeyboardShortcut) takes them
+            // whatever holds the focus
+            com.codename1.ui.Form cur = com.codename1.ui.Display.getInstance().getCurrent();
+            return f != null && f.asContainer().getClientProperty("cn1$shortcutKeys") != null
+                    || cur != null && cur.getClientProperty("cn1$shortcutKeys") != null;
         }
 
         // any component that takes text itself (the word processor's page as well as the code

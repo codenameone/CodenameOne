@@ -236,6 +236,27 @@ public class SettingsWindowSizingTest {
                 if (menu.getDialogStyle().getPaddingTop() == 0 && ps.getPaddingTop() == 0) {
                     problem[0] = "the menu's items touch its edge";
                 }
+                // an NSPopUpButton's menu: over the button, the checked item on its value,
+                // right edges flush, inside the window
+                Component cur0 = find(menu, "settingsChoiceItem." + OfficePreferences.DEFAULT_KIND_KEY + "."
+                        + com.codename1.io.Preferences.get(OfficePreferences.DEFAULT_KIND_KEY, com.codenameone.office.model.PartKind.DOCUMENT.getId()));
+                Button v = value[0];
+                int vMid = v.getAbsoluteY() + v.getHeight() / 2;
+                if (cur0 == null) {
+                    problem[0] = "no item for the current value";
+                } else if (Math.abs(cur0.getAbsoluteY() + cur0.getHeight() / 2 - vMid) > v.getHeight() / 2) {
+                    problem[0] = "the current item is " + (cur0.getAbsoluteY() + cur0.getHeight() / 2 - vMid)
+                            + "px off the button's middle";
+                }
+                Container mp = menu.getContentPane();
+                int menuRight = mp.getAbsoluteX() + mp.getWidth() + menu.getDialogStyle().getPaddingRight(false);
+                if (Math.abs(menuRight - (v.getAbsoluteX() + v.getWidth())) > px(8)) {
+                    problem[0] = "the menu's right edge " + menuRight + " is not the button's "
+                            + (v.getAbsoluteX() + v.getWidth());
+                }
+                if (mp.getAbsoluteY() < 0 || mp.getAbsoluteY() + mp.getHeight() > Display.getInstance().getDisplayHeight()) {
+                    problem[0] = "the menu leaves the window";
+                }
                 Image screen = Image.createImage(Display.getInstance().getDisplayWidth(),
                         Display.getInstance().getDisplayHeight(), 0xff000000);
                 cur.paintComponent(screen.getGraphics(), true);
@@ -244,6 +265,74 @@ public class SettingsWindowSizingTest {
             });
             Thread.sleep(300);
             CN.callSeriallyAndWait(() -> win[0].dispose());
+            Thread.sleep(300);
+            assertTrue(problem[0] == null, String.valueOf(problem[0]));
+        }
+    }
+
+    /// Cmd+W (Ctrl+W off a Mac) closes the Settings window, as Window > Close does any
+    /// desktop window.
+    @Test
+    public void commandWClosesTheWindow() throws Exception {
+        assumeTrue(Display.getInstance().isDesktop(), "the shortcut is the desktop's");
+        final Dialog[] win = new Dialog[1];
+        CN.callSeriallyAndWait(() -> {
+            new Form("Under", new BorderLayout()).show();
+            win[0] = OfficePreferences.buildWindow();
+        });
+        CN.callSerially(() -> win[0].showPacked(BorderLayout.CENTER, false));
+        Thread.sleep(500);
+        CN.callSeriallyAndWait(() -> assertTrue(Display.getInstance().getCurrent() == win[0], "the window is up"));
+        // the port reads the modifiers from the last AWT input event
+        java.lang.reflect.Field f = com.codename1.impl.javase.JavaSEPort.class.getDeclaredField("lastInputEvent");
+        f.setAccessible(true);
+        java.awt.Canvas src = new java.awt.Canvas();
+        int mod = OfficePreferences.isMac() ? java.awt.event.InputEvent.META_DOWN_MASK
+                : java.awt.event.InputEvent.CTRL_DOWN_MASK;
+        f.set(com.codename1.impl.javase.JavaSEPort.instance, new java.awt.event.KeyEvent(src,
+                java.awt.event.KeyEvent.KEY_PRESSED, 0, mod, java.awt.event.KeyEvent.VK_W, 'w'));
+        try {
+            CN.callSeriallyAndWait(() -> win[0].keyPressed('w'));
+            Thread.sleep(500);
+            CN.callSeriallyAndWait(() -> assertTrue(Display.getInstance().getCurrent() != win[0],
+                    "Cmd+W left the Settings window open"));
+        } finally {
+            f.set(com.codename1.impl.javase.JavaSEPort.instance, null);
+            CN.callSeriallyAndWait(() -> {
+                if (win[0].isVisible()) {
+                    win[0].dispose();
+                }
+            });
+        }
+    }
+
+    /// The whole numbers are steppers on a desktop: a field with arrows, no picker.
+    @Test
+    public void numbersAreSteppers() throws Exception {
+        assumeTrue(Display.getInstance().isDesktop(), "the stepper is the desktop's");
+        for (boolean dark : new boolean[] {false, true}) {
+            final Dialog[] win = new Dialog[1];
+            CN.callSeriallyAndWait(() -> {
+                Appearance.setMode(dark ? Appearance.DARK : Appearance.LIGHT);
+                new Form("Under", new BorderLayout()).show();
+                win[0] = OfficePreferences.buildWindow();
+                panelOf(win[0]).setSection(OfficePreferences.GENERAL);
+            });
+            CN.callSerially(() -> win[0].showPacked(BorderLayout.CENTER, false));
+            Thread.sleep(500);
+            final String[] problem = new String[1];
+            CN.callSeriallyAndWait(() -> {
+                String k = "settingsStepper." + OfficePreferences.RECENT_COUNT_KEY;
+                if (find(win[0], k + ".field") == null || find(win[0], k + ".up") == null
+                        || find(win[0], k + ".down") == null) {
+                    problem[0] = "Recent files to list has no stepper";
+                }
+                Image screen = Image.createImage(Display.getInstance().getDisplayWidth(),
+                        Display.getInstance().getDisplayHeight(), 0xff000000);
+                win[0].paintComponent(screen.getGraphics(), true);
+                save("settings-stepper" + (dark ? "-dark" : "-light"), screen);
+                win[0].dispose();
+            });
             Thread.sleep(300);
             assertTrue(problem[0] == null, String.valueOf(problem[0]));
         }

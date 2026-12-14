@@ -715,6 +715,7 @@ public class SettingsPanel extends Container {
         menu.setDisposeWhenPointerOutOfBounds(true);
         String item = uiid("SettingsChoiceItem", "MenuItem");
         int selected = s.getSelectedIndex();
+        Button current = null;
         for (int i = 0; i < s.getChoiceCount(); i++) {
             final int index = i;
             Button b = new Button(s.getChoiceLabel(i), item);
@@ -736,8 +737,12 @@ public class SettingsPanel extends Container {
                 }
             });
             menu.add(b);
+            if (i == selected) {
+                current = b;
+            }
         }
-        menu.showPopupDialog(value);
+        // over the button, the current choice on its value, as a desktop popup button opens
+        menu.showPopupMenu(value, current);
     }
 
     // every choice a segment of one row, the chosen one in the selected style: a desktop
@@ -778,6 +783,9 @@ public class SettingsPanel extends Container {
     private static Component intControl(final IntSetting s) {
         // In long: an unbounded int setting spans the whole int range.
         long span = ((long) s.getMax() - (long) s.getMin()) / s.getStep() + 1;
+        if (Display.getInstance().isDesktop()) {
+            return new Stepper(s);
+        }
         if (span <= 1000) {
             int count = (int) span;
             final Picker p = new Picker();
@@ -801,6 +809,104 @@ public class SettingsPanel extends Container {
             return p;
         }
         return new EditValue(s, TextArea.NUMERIC);
+    }
+
+    /// A desktop number: a field to type it in and arrows beside it that step it by the
+    /// setting's step, as a macOS `NSStepper` beside its field. The field takes the
+    /// typed value on Enter or when it loses focus, clamped to the range and snapped to the
+    /// step; anything that is not a number puts the stored value back. The parts are named
+    /// `settingsStepper.<key>`, with `.field`, `.up` and `.down` after it, and styled
+    /// `SettingsStepperField` and `SettingsStepperButton` when the theme has them.
+    static final class Stepper extends Container {
+        private final IntSetting setting;
+        private final TextField field;
+        private final Button up;
+        private final Button down;
+
+        Stepper(IntSetting s) {
+            super(new BorderLayout());
+            setting = s;
+            setName("settingsStepper." + s.getKey());
+            field = new TextField(String.valueOf(s.get()), "", 4, TextArea.NUMERIC);
+            field.setName("settingsStepper." + s.getKey() + ".field");
+            field.setUIID(uiid("SettingsStepperField", "TextField"));
+            field.setAlignment(Component.RIGHT);
+            field.setDoneListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+                    commit();
+                }
+            });
+            field.addFocusListener(new com.codename1.ui.events.FocusListener() {
+                @Override
+                public void focusGained(Component cmp) {
+                }
+
+                @Override
+                public void focusLost(Component cmp) {
+                    commit();
+                }
+            });
+            String b = uiid("SettingsStepperButton", "Button");
+            up = arrow(FontImage.MATERIAL_KEYBOARD_ARROW_UP, b, ".up", 1);
+            down = arrow(FontImage.MATERIAL_KEYBOARD_ARROW_DOWN, b, ".down", -1);
+            Container arrows = new Container(new com.codename1.ui.layouts.GridLayout(2, 1));
+            arrows.add(up).add(down);
+            add(BorderLayout.CENTER, field);
+            add(BorderLayout.EAST, arrows);
+            refresh();
+        }
+
+        private Button arrow(char icon, String uiid, String suffix, final int dir) {
+            Button b = new Button("", uiid);
+            b.setName("settingsStepper." + setting.getKey() + suffix);
+            FontImage.setMaterialIcon(b, icon, 2.2f);
+            Style st = b.getAllStyles();
+            st.setPaddingUnit(Style.UNIT_TYPE_DIPS);
+            st.setPadding(0, 0, 1, 1);
+            st.setMargin(0, 0, 0, 0);
+            b.setAccessibilityText(dir > 0 ? "Increase" : "Decrease");
+            b.addActionListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+                    step(dir);
+                }
+            });
+            return b;
+        }
+
+        /// Steps the value by `dir` steps, within the range.
+        void step(int dir) {
+            long v = (long) setting.get() + (long) dir * setting.getStep();
+            setting.set((int) Math.max(setting.getMin(), Math.min(setting.getMax(), v)));
+            refresh();
+        }
+
+        /// Takes the value typed into the field.
+        void commit() {
+            String t = field.getText().trim();
+            long v;
+            try {
+                v = Long.parseLong(t);
+            } catch (NumberFormatException e) {
+                refresh();
+                return;
+            }
+            v = Math.max(setting.getMin(), Math.min(setting.getMax(), v));
+            long off = (v - setting.getMin()) % setting.getStep();
+            setting.set((int) (v - off));
+            refresh();
+        }
+
+        private void refresh() {
+            int v = setting.get();
+            String t = String.valueOf(v);
+            if (!t.equals(field.getText())) {
+                field.setText(t);
+            }
+            up.setEnabled(v < setting.getMax());
+            down.setEnabled(v > setting.getMin());
+        }
     }
 
     private static Component doubleControl(final DoubleSetting s) {

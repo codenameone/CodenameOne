@@ -688,6 +688,17 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
     private boolean shiftKeyDown;
 
+    private boolean metaKeyDown;
+
+    @Override
+    public boolean isMetaKeyDown() {
+        return metaKeyDown;
+    }
+
+    public void setMetaKeyDown(boolean metaKeyDown) {
+        this.metaKeyDown = metaKeyDown;
+    }
+
     @Override
     public void setNativeCommands(java.util.Vector commands) {
         this.lastNativeCommands = commands;
@@ -1602,6 +1613,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         desktopTitleBarMode = "toolbar";
         configuredDesktopTitleBarMode = null;
         shiftKeyDown = false;
+        metaKeyDown = false;
         nativeCommandsSupported = true;
         lastNativeCommands = null;
         lastTitleBarRegions = null;

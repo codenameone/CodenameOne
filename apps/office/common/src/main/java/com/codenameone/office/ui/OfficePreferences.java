@@ -267,6 +267,16 @@ public final class OfficePreferences {
         }
         d.add(BorderLayout.SOUTH, foot);
         d.addKeyListener(27, e -> close.run());
+        // Window > Close: Cmd+W on a Mac, Ctrl+W elsewhere, as every desktop window answers
+        Command closeWindow = new Command("Close") {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                close.run();
+            }
+        };
+        closeWindow.setDesktopMenu("Window");
+        closeWindow.setDesktopShortcut('W');
+        d.addKeyboardShortcut(closeWindow);
         d.setBackCommand(new Command("Close") {
             @Override
             public void actionPerformed(ActionEvent e) {

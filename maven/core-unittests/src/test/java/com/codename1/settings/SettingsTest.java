@@ -66,6 +66,55 @@ class SettingsTest extends UITestBase {
         Settings.setDebugUnlock(DebugUnlock.tapSequence(7));
     }
 
+    /// On a desktop a number is a field with arrows beside it, not a picker: the arrows
+    /// step within the range and a typed value is clamped.
+    @EdtTest
+    void desktopIntegerIsAStepper() {
+        implementation.setDesktop(true);
+        try {
+            IntSetting size = new IntSetting("size", "Size", 14, 10, 16);
+            Settings.add(size);
+            SettingsPanel panel = new SettingsPanel();
+            com.codename1.ui.Form f = new com.codename1.ui.Form("S", new com.codename1.ui.layouts.BorderLayout());
+            f.add(com.codename1.ui.layouts.BorderLayout.CENTER, panel);
+            f.show();
+            com.codename1.ui.Button up = (com.codename1.ui.Button) named(panel, "settingsStepper.size.up");
+            com.codename1.ui.Button down = (com.codename1.ui.Button) named(panel, "settingsStepper.size.down");
+            com.codename1.ui.TextField field = (com.codename1.ui.TextField) named(panel, "settingsStepper.size.field");
+            assertNotNull(up, "an up arrow");
+            assertNotNull(down, "a down arrow");
+            assertNotNull(field, "a field");
+            assertEquals("14", field.getText());
+            ((SettingsPanel.Stepper) up.getParent().getParent()).step(1);
+            assertEquals(15, size.get());
+            assertEquals("15", field.getText());
+            field.setText("99");
+            ((SettingsPanel.Stepper) field.getParent()).commit();
+            assertEquals(16, size.get(), "clamped to the maximum");
+            assertFalse(up.isEnabled(), "no step past the maximum");
+            field.setText("x");
+            ((SettingsPanel.Stepper) field.getParent()).commit();
+            assertEquals("16", field.getText(), "not a number puts the value back");
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    private static com.codename1.ui.Component named(com.codename1.ui.Container c, String name) {
+        for (com.codename1.ui.Component k : c) {
+            if (name.equals(k.getName())) {
+                return k;
+            }
+            if (k instanceof com.codename1.ui.Container) {
+                com.codename1.ui.Component f = named((com.codename1.ui.Container) k, name);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
     @EdtTest
     void valuesPersistThroughPreferences() {
         BooleanSetting dark = new BooleanSetting("dark", "Dark", false);

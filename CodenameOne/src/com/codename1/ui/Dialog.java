@@ -3440,6 +3440,99 @@ public class Dialog extends Form implements AbstractDialog {
     /// #### Returns
     ///
     /// the command the user triggered, if any
+    /// Shows this dialog as a desktop popup menu for `anchor`, the way a macOS
+    /// `NSPopUpButton` or a Windows combo box opens one: over the anchor, with `current` --
+    /// the item for the value the anchor shows -- lined up with the anchor's text and the
+    /// menu's right edge on the anchor's. When the menu would not fit the window there, it
+    /// drops below the anchor instead, and it is always kept inside the window, scrolling
+    /// when it is taller than the window. A click outside it or Escape dismisses it.
+    ///
+    /// The items are expected to be in the content pane, top to bottom.
+    ///
+    /// #### Parameters
+    ///
+    /// - `anchor`: the button the menu belongs to
+    ///
+    /// - `current`: the item to align with the anchor, or null to open below it
+    ///
+    /// #### Returns
+    ///
+    /// the command picked, if the items are commands
+    public Command showPopupMenu(Component anchor, Component current) {
+        if ("Dialog".equals(getDialogUIID())) {
+            setDialogUIID("PopupDialog");
+            getContentPane().setUIID("PopupContentPane");
+        }
+        disposeWhenPointerOutOfBounds = true;
+        disposeOnRotation = true;
+        Command back = null;
+        if (getBackCommand() == null) {
+            back = new Command("Back");
+            setBackCommand(back);
+        }
+        if (getTitle() == null || getTitle().length() == 0) {
+            getTitleArea().setVisible(false);
+            getTitleArea().setPreferredSize(new Dimension(0, 0));
+        }
+        inferHost(anchor.getTopLevelContainer());
+        revalidate();
+        Rectangle a = anchor.getSelectedRect();
+        a.setX(a.getX() - anchor.getScrollX());
+        a.setY(a.getY() - anchor.getScrollY());
+        Style ds = getDialogStyle();
+        Container cp = getContentPane();
+        int w = cp.getPreferredW() + ds.getHorizontalPadding();
+        int h = cp.getPreferredH() + ds.getVerticalPadding();
+        int availW = hostWidth();
+        int availH = hostHeight();
+        int[] pos = popupMenuPosition(a, w, h, availW, availH, currentOffset(cp, current, ds));
+        Command result = show(pos[1], availH - pos[3] - pos[1], pos[0], availW - pos[2] - pos[0], false, true);
+        return result == back ? null : result; //NOPMD CompareObjectsWithEquals
+    }
+
+    // where the middle of `current` lies below the top of the menu, or -1
+    private static int currentOffset(Container cp, Component current, Style ds) {
+        if (current == null || current.getParent() != cp) { //NOPMD CompareObjectsWithEquals
+            return -1;
+        }
+        int y = ds.getPaddingTop() + cp.getStyle().getPaddingTop() + cp.getStyle().getMarginTop();
+        for (Component c : cp) {
+            if (c == current) { //NOPMD CompareObjectsWithEquals
+                return y + c.getOuterPreferredH() / 2;
+            }
+            y += c.getOuterPreferredH();
+        }
+        return -1;
+    }
+
+    /// Places a popup menu of `w` by `h` for the anchor `a` in an area of `availW` by
+    /// `availH`: over the anchor with the point `offset` below its top on the anchor's middle
+    /// and its right edge on the anchor's, otherwise below the anchor, inside the area.
+    ///
+    /// #### Returns
+    ///
+    /// x, y, width and height
+    static int[] popupMenuPosition(Rectangle a, int w, int h, int availW, int availH, int offset) {
+        w = Math.min(w, availW);
+        h = Math.min(h, availH);
+        int x = a.getX() + a.getWidth() - w;
+        x = Math.max(0, Math.min(x, availW - w));
+        int y = -1;
+        if (offset >= 0) {
+            y = a.getY() + a.getHeight() / 2 - offset;
+            if (y < 0 || y + h > availH) {
+                y = -1;
+            }
+        }
+        if (y < 0) {
+            y = a.getY() + a.getHeight();
+            if (y + h > availH) {
+                y = Math.max(0, availH - h);
+            }
+        }
+        return new int[] {x, y, w, h};
+    }
+
     private Command showPopupDialogImpl(Rectangle rect) {
         if ("Dialog".equals(getDialogUIID())) {
             setDialogUIID("PopupDialog");
