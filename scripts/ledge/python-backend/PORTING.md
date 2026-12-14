@@ -100,7 +100,11 @@ scripts/<t>/run-python-e2e.sh --python-server     # Ledge's; copy it
 `scripts/python-template.py` copies `python-backend/` into the edition when
 the template has one. In `.github/workflows/samples.yml` add the two steps
 Ledge has: "Run the Python server tests under CPython" and "Run the Python
-edition against the Python server".
+edition against the Python server", and for a template whose Java tests run
+on the databases, "Run the Python server tests on ${{ matrix.database }}"
+(Lingo's and Fieldline's: `CN1_TEST_DATABASE_URL` and the two drivers).
+A template whose server calls its `shared` module installs it first
+(`mvn -pl shared install`), in CI and in `run-python-e2e.sh`.
 
 ## WebSockets
 
@@ -164,3 +168,15 @@ template, and hold it with a test:
 - Lingo: `LargeBinary(length)` and `TypeEngine.compile(dialect)` were
   missing; MySQL's plain `BLOB` holds 64 KB, so a sized column is
   `BLOB(n)` there (conformance test `sqlalchemy_blob_sizes`).
+- Fieldline: the scheduler is the shared module's Java, and the planner
+  sets its public fields (`job.windowStart = ...`). Assigning a public Java
+  field worked under JPype and failed natively; the bridge now writes
+  fields (conformance test `java_interop_fields`). Keep the calls in one
+  facade (`field/scheduler.py`) that reads plain Python values back out.
+- Fieldline: SQLAlchemy's `Double`, MySQL's `LONGTEXT` and
+  `TypeEngine.with_variant` were missing (conformance test
+  `sqlalchemy_double_longtext`).
+- Fieldline: Java's `Random` seeds the demo week, so `field/java_random.py`
+  is a port of `java.util.Random` checked against the JDK bit for bit;
+  Python's `random` would seed a different demo week than the Java
+  server's.

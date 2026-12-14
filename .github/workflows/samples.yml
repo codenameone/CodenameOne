@@ -360,6 +360,17 @@ jobs:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') }}
+    - name: 'fieldline: Run the Python server tests under CPython'
+      working-directory: scripts/fieldline
+      run: |
+        mvn -B -q -Dcodename1.platform=backend -pl shared install -DskipTests \
+          -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+        python3 -m venv "$RUNNER_TEMP/fieldline-py"
+        "$RUNNER_TEMP/fieldline-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/fieldline-py/bin/python" -m pytest -q python-backend/tests
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') }}
     - name: 'lingo: Run the server tests on the JVM and compiled'
       working-directory: scripts/lingo
       run: |
@@ -1016,6 +1027,23 @@ jobs:
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
+    - name: 'fieldline: Run the Python server tests on ${{ matrix.database }}'
+      working-directory: scripts/fieldline
+      run: |
+        if [ "${{ matrix.database }}" = mysql ]; then
+          export CN1_TEST_DATABASE_URL="mysql://cn1:secret@127.0.0.1:3306/cn1?sslmode=disable"
+        else
+          export CN1_TEST_DATABASE_URL="postgres://cn1:secret@localhost:5432/cn1?sslmode=disable"
+        fi
+        mvn -B -q -Dcodename1.platform=backend -pl shared install -DskipTests \
+          -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+        python3 -m venv "$RUNNER_TEMP/fieldline-py"
+        "$RUNNER_TEMP/fieldline-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
+          psycopg2-binary PyMySQL cryptography
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/fieldline-py/bin/python" -m pytest -q python-backend/tests
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
     - name: 'lingo: Run the server tests on ${{ matrix.database }}'
       run: |
         if [ "${{ matrix.database }}" = mysql ]; then
@@ -1491,6 +1519,13 @@ jobs:
         export JAVA_HOME="${JAVA_HOME_17}"
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/fieldline/run-python-e2e.sh --prebuilt
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') }}
+    - name: 'fieldline: Run the Python edition against the Python server'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/fieldline/run-python-e2e.sh --python-server
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') }}
     - name: 'fieldline: Upload the Python edition captures'
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' fieldline ') && (!cancelled()) }}

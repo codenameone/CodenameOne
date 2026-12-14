@@ -9,7 +9,17 @@
 # the phone or tablet the simulator shows (the console on a wide one).
 # The screenshots land in target/python-e2e-shots.
 #
-#   run-python-e2e.sh [--prebuilt]
+#   run-python-e2e.sh [--prebuilt] [--python-server]
+#
+# --python-server runs the journey against the server written in Python
+# (python-backend/: Flask and SQLAlchemy, the live channel on FastAPI)
+# instead of the Java one: scripts/python-backend/build.sh compiles the
+# server to a native binary with the app kit's backend jar and the
+# scheduler (the shared module's jar) linked in, and the binary serves with
+# the test profile. The transpiler runs on JAVA17_HOME (else JAVA_HOME) and
+# the native build on JDK_8_HOME. Screenshots go to
+# target/python-e2e-pyserver-shots. With --prebuilt it reuses
+# target/fieldline-python-server.
 #
 # Needs codenameone-python-runtime, codenameone-python-transpiler and
 # java-runtime installed in the Maven repository the build reads, beside what
@@ -25,25 +35,49 @@ TESTLOG="$HERE/target/python-e2e-test.log"
 SHOTS="$HERE/target/python-e2e-shots"
 EDITION="$HERE/target/python-edition"
 BUILD=1
+PYSERVER=0
+PYBIN="$HERE/target/fieldline-python-server"
 for arg in "$@"; do
   case "$arg" in
     --prebuilt) BUILD=0 ;;
+    --python-server) PYSERVER=1 ;;
     *) echo "[fieldline-python-e2e] unknown option: $arg" >&2; exit 2 ;;
   esac
 done
+if [ "$PYSERVER" = 1 ]; then
+  LOG="$HERE/target/python-e2e-pyserver.log"
+  TESTLOG="$HERE/target/python-e2e-pyserver-test.log"
+  SHOTS="$HERE/target/python-e2e-pyserver-shots"
+fi
 
 mkdir -p "$HERE/target"
 rm -rf "$SHOTS" "$EDITION"
 mkdir -p "$SHOTS"
 python3 "$ROOT/scripts/python-template.py" fieldline "$EDITION"
 
-if [ "$BUILD" = 1 ]; then
-  "$HERE/backend/server.sh" build --jvm
+if [ "$PYSERVER" = 1 ]; then
+  if [ "$BUILD" = 1 ]; then
+    REPO="$("$MVN" -B -q -f "$HERE/pom.xml" help:evaluate -Dexpression=settings.localRepository -DforceStdout)"
+    # The scheduler is the shared module, which the server calls as Java.
+    JAVA_HOME="${JAVA17_HOME:-$JAVA_HOME}" "$MVN" -B -q -f "$HERE/pom.xml" -Dcodename1.platform=backend \
+      -pl shared install -DskipTests
+    # build.sh runs the transpiler on JDK 17 and the native build on JDK 8.
+    # The app kit's push senders are what the server sends with.
+    CN1_PY_EXTRA_JARS="$REPO/com/codenameone/cn1-app-kit-backend/8.0-SNAPSHOT/cn1-app-kit-backend-8.0-SNAPSHOT.jar:$HERE/shared/target/fieldline-shared-1.0-SNAPSHOT.jar" \
+      JAVA17_HOME="${JAVA17_HOME:-$JAVA_HOME}" JAVA_HOME="${JDK_8_HOME:-$JAVA_HOME}" \
+      "$ROOT/scripts/python-backend/build.sh" "$HERE/python-backend" "$PYBIN" "$REPO"
+  fi
+  echo "[fieldline-python-e2e] starting the Python server on port $PORT"
+  CN1_PROFILE=test CN1_SERVER_PORT="$PORT" "$PYBIN" "$PORT" >"$LOG" 2>&1 &
+  SERVER_PID=$!
+else
+  if [ "$BUILD" = 1 ]; then
+    "$HERE/backend/server.sh" build --jvm
+  fi
+  echo "[fieldline-python-e2e] starting the server on port $PORT"
+  CN1_PROFILE=test "$HERE/backend/server.sh" run --jvm --prebuilt --port "$PORT" >"$LOG" 2>&1 &
+  SERVER_PID=$!
 fi
-
-echo "[fieldline-python-e2e] starting the server on port $PORT"
-CN1_PROFILE=test "$HERE/backend/server.sh" run --jvm --prebuilt --port "$PORT" >"$LOG" 2>&1 &
-SERVER_PID=$!
 cleanup() {
   kill "$SERVER_PID" >/dev/null 2>&1 || true
   wait "$SERVER_PID" 2>/dev/null || true
