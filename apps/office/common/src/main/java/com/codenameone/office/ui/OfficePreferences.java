@@ -35,6 +35,7 @@ import com.codename1.settings.SettingsForm;
 import com.codename1.settings.SettingsPanel;
 import com.codename1.spellcheck.Proofreader;
 import com.codename1.spellcheck.SpellChecker;
+import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Command;
 import com.codename1.ui.Component;
@@ -42,6 +43,7 @@ import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
+import com.codename1.ui.Label;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.wordprocessing.DocumentView;
@@ -208,36 +210,80 @@ public final class OfficePreferences {
         f.show();
     }
 
-    // the desktop Settings window: a fixed width, a toolbar of section tabs, titled after
-    // the section shown, over the window it changes
+    // the desktop Settings window: a toolbar of section tabs, titled after the section shown,
+    // over the window it changes
     private static void showWindow() {
-        final Dialog d = new Dialog(GENERAL, new BorderLayout());
+        buildWindow().showPacked(BorderLayout.CENTER, false);
+    }
+
+    /// The desktop Settings window, not yet shown. It is sized by its content
+    /// (`SettingsPanel`'s `TABS` presentation): as wide as the widest section, as tall as
+    /// the one shown, re-packed on every tab change the way a macOS Settings window
+    /// resizes, and never taller than the screen leaves room for (`SettingsPanel#setFitArea`), where
+    /// the section scrolls.
+    ///
+    /// A change applies the moment it is made, as on macOS, so there is no OK or Cancel:
+    /// the window closes from the close button in its title bar, Escape or Done, and the
+    /// line at its foot says nothing needs saving. It does not close on a click outside
+    /// it -- a stray click must not dismiss a window someone is working in.
+    static Dialog buildWindow() {
+        final Dialog d = new Dialog(new BorderLayout());
         d.setName("settingsWindow");
-        // the title centred over the window, as a macOS preferences window has it
-        d.getTitleComponent().setAlignment(Component.CENTER);
+        // the window draws its own title bar: the section's name centred, as a macOS
+        // Settings window has it, and a close button beside it
+        d.getTitleComponent().setHidden(true);
+        final Label title = new Label("", "DialogTitle");
+        title.setName("settingsTitle");
+        title.setAlignment(Component.CENTER);
         final SettingsPanel panel = windowPanel();
         panel.addSectionListener(e -> {
-            d.setTitle(panel.getSection());
-            d.revalidate();
+            title.setText(panel.getSection());
+            if (d.isVisible()) {
+                d.growOrShrink();
+            }
         });
-        d.setTitle(panel.getSection());
+        title.setText(panel.getSection());
+        Runnable close = d::dispose;
+        Button x = new Button("", "SettingsWindowClose");
+        x.setName("settingsClose");
+        FontImage.setMaterialIcon(x, FontImage.MATERIAL_CLOSE, 3);
+        x.addActionListener(e -> close.run());
+        Container bar = new Container(new BorderLayout(BorderLayout.CENTER_BEHAVIOR_CENTER_ABSOLUTE));
+        bar.add(BorderLayout.CENTER, title);
+        // where the platform puts a window's close button: left on a Mac, right elsewhere
+        bar.add(isMac() ? BorderLayout.WEST : BorderLayout.EAST, x);
+        d.add(BorderLayout.NORTH, bar);
         d.add(BorderLayout.CENTER, panel);
-        d.setDisposeWhenPointerOutOfBounds(true);
+        Label note = new Label("Changes are saved as you make them.", "SettingsFootnote");
+        note.setName("settingsFootnote");
+        Container foot = new Container(new BorderLayout(), "SettingsFooter");
+        foot.add(BorderLayout.CENTER, note);
+        if (!isMac()) {
+            // Windows, Linux and touch keep a button to finish with; a Mac window has only its close box
+            Button done = new Button("Done", "DialogButton");
+            done.setName("settingsDone");
+            done.addActionListener(e -> close.run());
+            foot.add(BorderLayout.EAST, done);
+        }
+        d.add(BorderLayout.SOUTH, foot);
+        d.addKeyListener(27, e -> close.run());
         d.setBackCommand(new Command("Close") {
             @Override
             public void actionPerformed(ActionEvent e) {
-                d.dispose();
+                close.run();
             }
         });
-        d.showPacked(BorderLayout.CENTER, false);
+        return d;
     }
 
-    // the Settings window's content: section tabs over a fixed size page
+    static boolean isMac() {
+        return CN.getProperty("os.name", "").regionMatches(true, 0, "mac", 0, 3);
+    }
+
+    // the Settings window's content: section tabs over the section, sized by its content
     static SettingsPanel windowPanel() {
         SettingsPanel panel = new SettingsPanel();
         panel.setPresentation(SettingsPanel.TABS);
-        panel.setPreferredW(Shell.mm(130));
-        panel.setPreferredH(Shell.mm(110));
         return panel;
     }
 

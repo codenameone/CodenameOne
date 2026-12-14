@@ -182,7 +182,64 @@ PopupDialog {
     background-color: #ffffff;
     border: 1px solid #e2e5ea;
     border-radius: 2.5mm;
+    padding: 1.2mm;
+    margin: 0;
+    box-shadow: 0 0.6mm 3mm rgba(0,0,0,0.22);
+}
+
+/* a popup's inner pane: the rounded PopupDialog is the only frame, so the native
+   theme's square, bordered content pane must not show inside it -- in every
+   direction the popup can open */
+PopupContentPane, PopupContentPaneDownwards, PopupContentPaneUpwards, PopupContentPaneLeft, PopupContentPaneRight {
+    color: #1a1d23;
+    background-color: transparent;
+    border: none;
+    padding: 0.4mm;
+    margin: 0;
+}
+
+PopupDialogTitle {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 8.0pt;
+    border: none;
+    padding: 1mm 3mm 1.4mm 3mm;
+    margin: 0;
+}
+
+/* the Settings window's close button, in its own title bar */
+SettingsWindowClose {
+    color: #5f6673;
+    background-color: transparent;
+    border: none;
+    border-radius: 1.2mm;
     padding: 1mm;
+    margin: 0;
+}
+
+SettingsWindowClose.hover {
+    background-color: #eef0f4;
+}
+
+SettingsWindowClose.pressed {
+    background-color: #e3e6ec;
+}
+
+SettingsFooter {
+    background-color: transparent;
+    border: none;
+    padding: 2mm 1mm 0 1mm;
+    margin: 0;
+}
+
+SettingsFootnote {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    border: none;
+    padding: 1mm 0;
     margin: 0;
 }
 
@@ -2466,6 +2523,32 @@ ScrollThumb {
         background-color: #171a20;
         border: 1px solid #2a2f38;
         border-radius: 2.5mm;
+    }
+
+    PopupContentPane, PopupContentPaneDownwards, PopupContentPaneUpwards, PopupContentPaneLeft, PopupContentPaneRight {
+        color: #e8eaef;
+        background-color: transparent;
+        border: none;
+    }
+
+    PopupDialogTitle {
+        color: #e8eaef;
+    }
+
+    SettingsWindowClose {
+        color: #a0a7b4;
+    }
+
+    SettingsWindowClose.hover {
+        background-color: #22262e;
+    }
+
+    SettingsWindowClose.pressed {
+        background-color: #2a2f38;
+    }
+
+    SettingsFootnote {
+        color: #a0a7b4;
     }
 
     CommandPalette {

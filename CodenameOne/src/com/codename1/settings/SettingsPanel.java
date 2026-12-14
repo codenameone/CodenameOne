@@ -32,11 +32,13 @@ import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
 import com.codename1.ui.Font;
 import com.codename1.ui.FontImage;
+import com.codename1.ui.Image;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
@@ -73,7 +75,15 @@ import java.util.List;
 /// `SettingsRow`, `SettingsGroup`, `SettingsSeparator`, `SettingsTabBar`, `SettingsTab` and
 /// `SettingsTabSelected` when the theme
 /// defines them, and with the theme's list text and tab styles otherwise. Section icons
-/// come from `Settings#setGroupIcon(String, char)`.
+/// come from `Settings#setGroupIcon(String, char)`. On a desktop a choice opens a
+/// popup menu of its options, the current one checked, in `SettingsChoiceItem` (the
+/// theme's `MenuItem` otherwise); elsewhere it opens a picker.
+///
+/// In `TABS` the panel sizes itself from its content, as a desktop Settings window does:
+/// as wide as its widest section, as tall as the section shown, and never larger than
+/// the area set with `#setFitArea(int, int)` -- the display by default -- in which case
+/// the section scrolls. A window holding it re-packs when the section changes
+/// (`Dialog#growOrShrink()`), so it resizes from tab to tab.
 public class SettingsPanel extends Container {
     /// Every section in one scrolling list.
     public static final int LIST = 0;
@@ -90,6 +100,10 @@ public class SettingsPanel extends Container {
     private int versionTaps;
     private int presentation;
     private String section;
+    private int fitWidth;
+    private int fitHeight;
+    private int widest = -1;
+    private boolean measuring;
 
     /// Creates the panel in the `LIST` presentation.
     public SettingsPanel() {
@@ -211,6 +225,7 @@ public class SettingsPanel extends Container {
     /// Rebuilds the panel from the registry, for after settings were added or the unlock
     /// state changed.
     public final void rebuild() {
+        widest = -1;
         list.removeAll();
         boolean searching = filter.length() > 0;
         boolean sectioned = presentation != LIST && !searching;
@@ -297,9 +312,78 @@ public class SettingsPanel extends Container {
     }
 
     private void refreshLayout() {
+        setShouldCalcPreferredSize(true);
         if (isInitialized()) {
             revalidate();
         }
+    }
+
+    /// Sets the area the `TABS` presentation sizes itself to fit, for a panel in a window
+    /// smaller than the display. It takes at most nine tenths of the width, and the height
+    /// less a fifth of it or 30mm, whichever is more, leaving room for the window's own
+    /// title bar, footer and edges.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: the width in pixels, or 0 for the display's
+    /// - `height`: the height in pixels, or 0 for the display's
+    public void setFitArea(int width, int height) {
+        fitWidth = width;
+        fitHeight = height;
+        setShouldCalcPreferredSize(true);
+    }
+
+    /// The `TABS` presentation is as wide as its widest section and as tall as the one shown,
+    /// within the fit area; the other presentations fill what they are given.
+    @Override
+    protected Dimension calcPreferredSize() {
+        if (presentation != TABS || filter.length() > 0) {
+            return super.calcPreferredSize();
+        }
+        Display d = Display.getInstance();
+        int maxW = (fitWidth > 0 ? fitWidth : d.getDisplayWidth()) * 9 / 10;
+        int areaH = fitHeight > 0 ? fitHeight : d.getDisplayHeight();
+        // a fifth of the height, and never less than 30mm, stays for the window's title
+        // bar, footer and edges: on a short screen a fraction alone leaves too little
+        int maxH = areaH - Math.max(areaH / 5, d.convertToPixels(30));
+        Style ls = list.getStyle();
+        int w = Math.max(tabBar.getOuterPreferredW(),
+                widestSection() + ls.getHorizontalPadding() + ls.getHorizontalMargins());
+        w = Math.min(w, maxW);
+        // lay the section out at that width first: a wrapped description's height depends on it
+        list.setWidth(w - ls.getHorizontalMargins());
+        list.setHeight(maxH);
+        list.layoutContainer();
+        list.setShouldCalcPreferredSize(true);
+        int h = tabBar.getOuterPreferredH() + list.getOuterPreferredH();
+        Style st = getStyle();
+        return new Dimension(w + st.getHorizontalPadding(), Math.min(h, maxH) + st.getVerticalPadding());
+    }
+
+    // the width of the widest section's rows, descriptions left out since they wrap
+    private int widestSection() {
+        if (widest >= 0) {
+            return widest;
+        }
+        int w = 0;
+        List<Setting> all = Settings.getAll();
+        measuring = true;
+        try {
+            for (String g : sections()) {
+                Container probe = new Container(BoxLayout.y());
+                if (themed("SettingsGroup")) {
+                    probe.setUIID("SettingsGroup");
+                }
+                for (Setting s : rowsOf(all, g, true)) {
+                    probe.add(row(s));
+                }
+                w = Math.max(w, probe.getOuterPreferredW());
+            }
+        } finally {
+            measuring = false;
+        }
+        widest = w;
+        return w;
     }
 
     // one tab per section: the icon over the name, the chosen one in the selected style
@@ -482,7 +566,7 @@ public class SettingsPanel extends Container {
             }
             text.add(title);
         }
-        if (description != null && description.length() > 0) {
+        if (description != null && description.length() > 0 && !measuring) {
             SpanLabel d = new SpanLabel(description);
             d.setTextUIID(uiid("SettingsDescription", "MultiLine2"));
             if (!themed("SettingsDescription")) {
@@ -585,6 +669,9 @@ public class SettingsPanel extends Container {
         if (s.getPresentation() == ChoiceSetting.SEGMENTED) {
             return segmentedControl(s);
         }
+        if (Display.getInstance().isDesktop()) {
+            return choiceMenu(s);
+        }
         final Picker p = new Picker();
         p.setType(Display.PICKER_TYPE_STRINGS);
         String[] labels = new String[s.getChoiceCount()];
@@ -604,6 +691,53 @@ public class SettingsPanel extends Container {
             }
         });
         return p;
+    }
+
+    // a desktop popup button: the value with up and down chevrons, opening a menu of the
+    // choices with a check on the current one, as a macOS or Windows popup button does
+    private static Component choiceMenu(final ChoiceSetting s) {
+        final Button b = new Button(s.getChoiceLabel(Math.max(0, s.getSelectedIndex())));
+        b.setName("settingsChoice." + s.getKey());
+        styleValue(b);
+        b.setMaterialIcon(FontImage.MATERIAL_UNFOLD_MORE);
+        b.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                showChoiceMenu(s, b);
+            }
+        });
+        return b;
+    }
+
+    private static void showChoiceMenu(final ChoiceSetting s, final Button value) {
+        final Dialog menu = new Dialog(BoxLayout.y());
+        menu.setName("settingsChoiceMenu." + s.getKey());
+        menu.setDisposeWhenPointerOutOfBounds(true);
+        String item = uiid("SettingsChoiceItem", "MenuItem");
+        int selected = s.getSelectedIndex();
+        for (int i = 0; i < s.getChoiceCount(); i++) {
+            final int index = i;
+            Button b = new Button(s.getChoiceLabel(i), item);
+            b.setName("settingsChoiceItem." + s.getKey() + "." + s.getChoiceValue(i));
+            // every row keeps the check's room so the labels line up; only the current one shows it
+            FontImage check = FontImage.createMaterial(FontImage.MATERIAL_CHECK, b.getUnselectedStyle());
+            b.setIcon(i == selected ? check : Image.createImage(check.getWidth(), check.getHeight(), 0));
+            b.setGap(Display.getInstance().convertToPixels(1));
+            b.addActionListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+                    menu.dispose();
+                    s.set(s.getChoiceValue(index));
+                    value.setText(s.getChoiceLabel(index));
+                    Container p = value.getParent();
+                    if (p != null) {
+                        p.revalidate();
+                    }
+                }
+            });
+            menu.add(b);
+        }
+        menu.showPopupDialog(value);
     }
 
     // every choice a segment of one row, the chosen one in the selected style: a desktop
