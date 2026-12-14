@@ -10,7 +10,9 @@ _ALARM_MINUTES = 60
 
 
 def resumed():
-    if not devicecalendar.canWrite():
+    # The lifecycle can report the app in front before the first screen has
+    # connected the clients.
+    if api.appointments() is None or not devicecalendar.canWrite():
         return
     api.appointments().upcoming(Net.to(_reconcile, lambda status, message: None))
 

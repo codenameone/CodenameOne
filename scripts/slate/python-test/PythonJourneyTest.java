@@ -92,7 +92,7 @@ public class PythonJourneyTest extends AbstractTest {
         until(() -> text("error").length() > 0, 20000, "the wrong-code error");
         type("code", code);
         click("submit");
-        waitForForm("Client");
+        home("Client");
         signOut();
     }
 
@@ -235,14 +235,24 @@ public class PythonJourneyTest extends AbstractTest {
         return v < 10 ? "0" + v : String.valueOf(v);
     }
 
-    private void signIn(String email, String home) {
+    private void signIn(String email, String name) {
         waitForForm("Welcome");
         click("signIn");
         waitForForm("SignIn");
         type("email", email);
         type("password", PASSWORD);
         click("submit");
-        waitForForm(home);
+        home(name);
+    }
+
+    // The first sign-in on a device asks whether usage may be reported; the
+    // answer is no, as the Java edition's tests give it.
+    private void home(String name) {
+        until(() -> isForm(name) || findByName("consentNo") != null, 30000, "the " + name + " screen");
+        if (findByName("consentNo") != null) {
+            click("consentNo");
+        }
+        waitForForm(name);
     }
 
     private void signOut() {

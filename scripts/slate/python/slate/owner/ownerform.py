@@ -113,7 +113,7 @@ class OwnerForm(livechannel.Adapter):
         second.stat(str(d.cancelled()), "Cancelled", "stat-cancelled")
         page.add(second)
         ui.section(page, "Bookings a day")
-        days = [float(v.intValue()) for v in d.bookedByDay()]
+        days = [float(v) for v in d.bookedByDay()]
         page.add(Chart.of("Sv", "chart-booked", days, lang.tr("{0} days ago", str(len(days) - 1)),
                           lang.tr("Today")))
         t = trend(days)
