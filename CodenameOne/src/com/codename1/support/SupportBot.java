@@ -67,7 +67,6 @@ public class SupportBot {
 
     private final SupportConfig config;
     private final LlmClient client;
-    private static final java.util.Random RANDOM = new java.util.Random();
     private Confirmer confirmer = new DialogConfirmer();
 
     /// Asks with a dialog on the EDT.
@@ -249,7 +248,12 @@ public class SupportBot {
 
     static String boundary() {
         StringBuilder b = new StringBuilder("ref");
-        long r = RANDOM.nextLong();
+        // the boundary must be unguessable or injected text could close it
+        byte[] rb = com.codename1.security.SecureRandom.bytes(8);
+        long r = 0;
+        for (int i = 0; i < rb.length; i++) {
+            r = (r << 8) | (rb[i] & 0xffL);
+        }
         // 12 letters of 5 bits each: 60 of the long's 64 random bits.
         for (int i = 0; i < 12; i++) {
             b.append(BOUNDARY_LETTERS.charAt((int) ((r >>> (i * 5)) & 31)));

@@ -343,9 +343,15 @@ public class SupportHandler implements HttpServer.Handler {
             }
             String al = request.getHeader("Accept-Language");
             if (al != null) {
-                for (String part : al.split(",")) {
+                // no String.split on the device class library (vm/JavaAPI)
+                int start = 0;
+                while (start <= al.length()) {
+                    int comma = al.indexOf(',', start);
+                    int end = comma < 0 ? al.length() : comma;
+                    String part = al.substring(start, end);
                     int semi = part.indexOf(';');
                     wanted.add(semi >= 0 ? part.substring(0, semi) : part);
+                    start = end + 1;
                 }
             }
         }

@@ -62,6 +62,15 @@
           <artifactId>codenameone-javase</artifactId>
           <scope>provided</scope>
       </dependency>
+      <!-- SupportFigureServer (the Support Chat figures' seeded desk) is
+           compiled in every build of this module, so the backend is needed
+           here and not only in the screenshot profile. -->
+      <dependency>
+          <groupId>com.codenameone</groupId>
+          <artifactId>codenameone-backend</artifactId>
+          <version>${cn1.version}</version>
+          <scope>provided</scope>
+      </dependency>
 
   </dependencies>
   
