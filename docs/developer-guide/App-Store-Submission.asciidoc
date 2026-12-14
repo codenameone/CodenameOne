@@ -132,6 +132,8 @@ Choose *New program* and fill in:
 * *Google Play opt-in link* -- for Android testers, the testing link of your
   closed or open track (`https://play.google.com/apps/testing/...`).
 
+image::img/beta-console-editor.png[The program editor with the store fields and the Who can sign up options,scaledwidth=90%]
+
 Every plan includes beta programs. What differs is how many may be open at
 once: one on Free, two on Basic, five on Pro and 25 on Enterprise. Closing a
 program frees its slot.
@@ -148,6 +150,12 @@ There are two kinds of link, and a program can use both:
   link* replaces it when it leaks somewhere you didn't intend; the old one stops
   working at once.
 
+image::img/beta-console-send-links.png[Send links after creating ten single-use links,scaledwidth=90%]
+
+The tester opens the link on any device and fills in a short form:
+
+image::img/beta-tester-signup.png[The signup page a tester sees on a phone,scaledwidth=40%]
+
 A coding agent can do the same through the BuildCloud MCP server (see
 <<buildcloud-mcp>>): the program, link and review endpoints are under
 `/api/v2/console/beta` in `list_api_endpoints`.
@@ -161,6 +169,10 @@ hours. Opening the confirmation link shows a button rather than confirming
 directly, so a mail scanner that follows links can't confirm an address for
 someone.
 
+image::img/beta-tester-check-email.png[The page asking the tester to check their email,scaledwidth=40%]
+
+image::img/beta-tester-confirm.png[The confirmation page with its Confirm my email button,scaledwidth=40%]
+
 ==== Reviewing requests
 
 Requests wait under *Pending*. For each one you can:
@@ -173,6 +185,12 @@ Requests wait under *Pending*. For each one you can:
 * *Remove* -- deletes the request entirely, for a tester who asks to be forgotten.
 
 *Export approved* downloads the approved testers as CSV.
+
+image::img/beta-console-programs.png[The Beta testers page with pending requests and their Approve and Decline and Block buttons,scaledwidth=90%]
+
+Without verification the tester sees this as soon as they submit, and after confirming with it:
+
+image::img/beta-tester-thanks.png[The page thanking the tester for their request,scaledwidth=40%]
 
 NOTE: Google Play's API can't add one person to a testing track; tracks take
 testers from email lists or Google Groups you manage in the Play Console. That's
