@@ -136,6 +136,7 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         validateLingoGate();
         validatePlazaGate();
         validateTellsGate();
+        validatePythonEditionGate();
         validateBazaarGate();
         validateCommandLineProject();
         validatePythonProject();
@@ -525,8 +526,11 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 label + "the server keeps its migrations");
         assertNotNull(entries.get("backend/src/test/java/" + packagePath + (arena || platformer || poker ? "/RunTest.java" : game ? "/GameSocketTest.java" : rides ? "/RideFlowTest.java" : chat ? "/MessagingTest.java" : bank ? "/LedgerTest.java" : video ? "/PlaybackTest.java" : studio ? "/StudioTest.java" : field ? "/FieldTest.java" : lingo ? "/LearningTest.java" : plaza ? "/FeedFlowTest.java" : shop ? "/AccountTest.java" : booking ? "/booking/BookingFlowTest.java" : "/OrderFlowTest.java")),
                 label + "the server keeps its tests");
-        assertNotNull(entries.get("common/src/main/java/" + packagePath + (game ? "/ui/HomeForm.java" : rides ? "/rider/RiderForm.java" : chat ? "/ui/ChatForm.java" : bank ? "/ui/HomeForm.java" : video ? "/ui/WelcomeForm.java" : studio ? "/member/MemberForm.java" : field ? "/field/TodayForm.java" : lingo ? "/learn/LearnHome.java" : plaza ? "/feed/FeedForm.java" : shop ? "/shop/CheckoutForm.java" : booking ? "/client/ClientForm.java" : "/customer/CustomerForm.java")),
-                label + "the app's screens move to the project's package");
+        // A Python edition has no Java screens: its Python sources are checked in assertPythonEdition.
+        if (!edition.isPythonEdition()) {
+            assertNotNull(entries.get("common/src/main/java/" + packagePath + (game ? "/ui/HomeForm.java" : rides ? "/rider/RiderForm.java" : chat ? "/ui/ChatForm.java" : bank ? "/ui/HomeForm.java" : video ? "/ui/WelcomeForm.java" : studio ? "/member/MemberForm.java" : field ? "/field/TodayForm.java" : lingo ? "/learn/LearnHome.java" : plaza ? "/feed/FeedForm.java" : shop ? "/shop/CheckoutForm.java" : booking ? "/client/ClientForm.java" : "/customer/CustomerForm.java")),
+                    label + "the app's screens move to the project's package");
+        }
         if (!game) {
             assertNotNull(entries.get("common/src/main/l10n/Bundle.properties"), label + "the app keeps its bundle");
         }
@@ -602,14 +606,22 @@ public class GeneratorModelMatrixTest extends AbstractTest {
             if (GeneratorModel.isAgentSkillPath(path)) {
                 continue;
             }
-            assertFalse(path.indexOf(lower) >= 0 || path.indexOf(name) >= 0,
+            // A Python edition's package is its module name (`ledge/ui/...`, `import ledge.net`),
+            // spelled in lower case in every import and directory, and the generator leaves
+            // lower case alone (only the capitalised name and the package are the project's).
+            // Renaming the directories without the imports would break the app, so the lower
+            // case name stays throughout the Python trees; the capitalised name must still go.
+            boolean pythonModule = edition.isPythonEdition()
+                    && (path.startsWith("python-backend/") || path.contains("/src/main/python/")
+                    || path.contains("/src/test/python/"));
+            assertFalse((!pythonModule && path.indexOf(lower) >= 0) || path.indexOf(name) >= 0,
                     label + "the template's name is still in the path " + path);
             if (path.endsWith(".png") || path.endsWith(".jar") || path.endsWith(".res") || path.endsWith(".ttf")
                     || path.endsWith(".glb")) {
                 continue;
             }
             String text = StringUtil.newString(entry.getValue());
-            assertFalse(text.indexOf(lower) >= 0 || text.indexOf(name) >= 0 || text.indexOf(upper) >= 0,
+            assertFalse(text.indexOf(name) >= 0 || (!pythonModule && (text.indexOf(lower) >= 0 || text.indexOf(upper) >= 0)),
                     label + "the template's name is still in " + path);
             assertFalse(text.indexOf("myappname") >= 0 || text.indexOf("MyAppName") >= 0
                             || text.indexOf("MYAPPNAME") >= 0,
@@ -794,6 +806,23 @@ public class GeneratorModelMatrixTest extends AbstractTest {
         assertEqual(Boolean.valueOf(GeneratorModel.isVersionAtLeast(GeneratorModel.cn1PluginVersion(),
                 GeneratorModel.TELLS_SINCE)), Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.TELLS)),
                 "The page offers Tells from its gate on");
+    }
+
+    /// A Python edition ships from the first release that publishes the Python runtime: below
+    /// it the edition is refused, and the page lists it only from there on.
+    private void validatePythonEditionGate() throws Exception {
+        assertRefused(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, Template.LEDGE_PYTHON, "OldPython",
+                "com.acme.oldpython", ProjectOptions.defaults().forFullStack(), GeneratorModel.LEDGE_SINCE),
+                GeneratorModel.PYTHON_EDITION_SINCE, "A Python edition is not generated before the Python runtime");
+        assertEqual(Boolean.valueOf(GeneratorModel.isVersionAtLeast(GeneratorModel.cn1PluginVersion(),
+                GeneratorModel.PYTHON_EDITION_SINCE)), Boolean.valueOf(GeneratorModel.isTemplateOffered(Template.LEDGE_PYTHON)),
+                "The page offers the Python editions from their gate on");
+        for (Template template : Template.values()) {
+            if (template.isPythonEdition()) {
+                assertTrue(template.base().isFullStack() && template.BASE.MODULES_ZIP.equals(template.MODULES_ZIP),
+                        template + " is the Python edition of a full-stack template");
+            }
+        }
     }
 
     /// The commerce template ships from its own gate: below it it is refused,

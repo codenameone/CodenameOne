@@ -151,8 +151,17 @@ public class GeneratorModel {
     /// the template is neither offered nor generated.
     static final String PLAZA_SINCE = BAZAAR_SINCE;
 
+    /// The first release a Python edition can be generated against: one that publishes the
+    /// Python runtime and the `transpile-python` goal its pom binds. The releases the
+    /// Initializr pins before it do not, so an edition generated against one fails its
+    /// first build.
+    static final String PYTHON_EDITION_SINCE = "8.0";
+
     /// The first release a template can be generated against.
     static String templateSince(Template edition) {
+        if (edition.isPythonEdition()) {
+            return PYTHON_EDITION_SINCE;
+        }
         Template template = edition.base();
         return template == Template.BASTION ? BASTION_SINCE
                 : template == Template.REEL ? REEL_SINCE
@@ -3425,6 +3434,7 @@ public class GeneratorModel {
                 || path.endsWith(".properties")
                 || path.endsWith(".java")
                 || path.endsWith(".py")
+                || path.endsWith(".toml")
                 || path.endsWith(".kt")
                 || path.endsWith(".json")
                 || path.endsWith(".launch")

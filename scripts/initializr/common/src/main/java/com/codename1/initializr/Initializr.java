@@ -510,7 +510,7 @@ public class Initializr extends Lifecycle {
                 pythonOffered++;
             }
         }
-        Container python = new Container(new GridLayout((pythonOffered + 1) / 2, 2));
+        Container python = new Container(new GridLayout(Math.max(1, (pythonOffered + 1) / 2), 2));
         python.setUIID("InitializrChoicesGrid");
         for (Template app : pythonApps) {
             if (GeneratorModel.isTemplateOffered(app)) {
@@ -521,6 +521,10 @@ public class Initializr extends Lifecycle {
                 + "with demo accounts. Start the server with run-server, then the app with run.");
         hint.setUIID("InitializrTip");
         hint.setTextUIID("InitializrTip");
+        if (pythonOffered == 0) {
+            return BoxLayout.encloseY(labeledField("Empty app", empty),
+                    labeledField("Complete app with its server (Java)", complete), hint);
+        }
         return BoxLayout.encloseY(labeledField("Empty app", empty),
                 labeledField("Complete app with its server (Java)", complete),
                 labeledField("Complete app with its server (Python)", python), hint);
