@@ -38,6 +38,7 @@ class ScrollSurfaceParentDragTest extends UITestBase {
     private static final class Surface extends ScrollSurface {
         private final int cw;
         private final int ch;
+        int hovers;
 
         Surface(int cw, int ch) {
             this.cw = cw;
@@ -63,6 +64,11 @@ class ScrollSurfaceParentDragTest extends UITestBase {
         }
 
         @Override
+        protected void hoverAt(int x, int y) {
+            hovers++;
+        }
+
+        @Override
         protected Dimension calcPreferredSize() {
             return new Dimension(200, ch);
         }
@@ -84,11 +90,14 @@ class ScrollSurfaceParentDragTest extends UITestBase {
     private static void drag(Component c, int dx, int dy) {
         int x = c.getAbsoluteX() + 50;
         int y = c.getAbsoluteY() + 200;
-        c.pointerPressed(x, y);
+        // Through the form, as a port delivers it: once a parent takes the
+        // drag the form routes the rest to it.
+        Form f = c.getComponentForm();
+        f.pointerPressed(x, y);
         for (int i = 1; i <= 5; i++) {
-            c.pointerDragged(x + dx * i / 5, y + dy * i / 5);
+            f.pointerDragged(x + dx * i / 5, y + dy * i / 5);
         }
-        c.pointerReleased(x + dx, y + dy);
+        f.pointerReleased(x + dx, y + dy);
     }
 
     @FormTest
@@ -108,5 +117,25 @@ class ScrollSurfaceParentDragTest extends UITestBase {
         drag(s, -150, 0);
         assertTrue(s.getOffsetX() > 0, "the surface should pan, was " + s.getOffsetX());
         assertEquals(0, page.getScrollY());
+    }
+
+    @FormTest
+    void dragThroughTheFormScrollsThePageAndHoverResumes() {
+        Surface s = new Surface(5000, 800);
+        Container page = page(s);
+        Form form = s.getComponentForm();
+        int x = s.getAbsoluteX() + 50;
+        int y = s.getAbsoluteY() + 200;
+        // As a port delivers it: every event to the form, which routes it.
+        form.pointerPressed(x, y);
+        for (int i = 1; i <= 5; i++) {
+            form.pointerDragged(x, y - 30 * i);
+        }
+        form.pointerReleased(x, y - 150);
+        assertTrue(page.getScrollY() > 0, "the page should scroll, was " + page.getScrollY());
+        // The form released the page, not the surface; the surface must not
+        // be left pressed, which would swallow every later hover.
+        s.pointerHover(new int[]{x}, new int[]{s.getAbsoluteY() + 10});
+        assertEquals(1, s.hovers);
     }
 }

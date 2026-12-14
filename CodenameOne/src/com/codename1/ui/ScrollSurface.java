@@ -994,6 +994,15 @@ public abstract class ScrollSurface extends Component {
             if (parent != null && !(parent instanceof TopLevelContainer)) {
                 parent.pointerDragged(x, y);
             }
+            Container root = TopLevelSupport.rootOf(this);
+            Component owner = root != null ? root.getDraggedComponent() : null;
+            if (owner != null && owner != this) { //NOPMD CompareObjectsWithEquals - identity
+                // The scrollable took the drag: the form sends it the rest and
+                // the release, never this surface. End the press here, or it
+                // stays "pressed" and ignores hover from then on.
+                pressed = false;
+                gesture = NONE;
+            }
         } else if (gesture == EDIT) {
             lastX = lx;
             lastY = ly;
