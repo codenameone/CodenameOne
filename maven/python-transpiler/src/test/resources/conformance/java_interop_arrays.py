@@ -12,4 +12,11 @@ print(Arrays.toString(("a", "b", None)))
 print(Arrays.deepToString([[1, "x"], [2.5, None]]))
 print(Arrays.equals([1, 2, 3], [1, 2, 3]), Arrays.equals([1, 2], [2, 1]))
 print(Arrays.toString([]))
+# None is a null array, as it is null for any other reference parameter.
+print(Arrays.deepToString(None))
+print(Arrays.toString(None), Arrays.equals(None, None), Arrays.equals([1], None))
+# An overload taking a non-array reference is still preferred:
+# valueOf(Object) answers "null" where valueOf(char[]) would throw.
+from java.java.lang import String as JString
+print(JString.valueOf(None))
 

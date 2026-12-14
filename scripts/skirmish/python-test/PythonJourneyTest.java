@@ -190,8 +190,8 @@ public class PythonJourneyTest extends AbstractTest {
         click("mission-first-mission");
         waitForForm("missionEditor");
         shot("forge-mission-editor");
-        // The campaign's first mission and its story: last, because it is the
-        // step that needs a null array argument (see python/GAPS.md).
+        // The campaign's first mission and its story. The mission fixes the
+        // deck, so MissionRun is given None for its String[] argument.
         python(() -> Py.call(module("skirmish.forge.forgehome", "show")));
         waitForForm("forge");
         click("pack-" + Samples.OFFICIAL_ID);

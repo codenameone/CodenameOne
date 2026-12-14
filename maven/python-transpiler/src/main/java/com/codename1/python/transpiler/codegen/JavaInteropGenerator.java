@@ -1039,7 +1039,31 @@ public final class JavaInteropGenerator {
                 emitCall(sb, m, params(m.desc), recv, name, ind, ctor, true);
             }
         }
+        // None is a null array, as it is null for any other reference
+        // parameter. It is tried last, so an overload taking a non-array
+        // reference wins (String.valueOf(None) is "null", not the char[]
+        // overload's NullPointerException), and a varargs parameter keeps
+        // spreading None into one null element.
+        for (Member m : sorted) {
+            List<String> ps = params(m.desc);
+            int last = m.is(ClassPathReader.VARARGS) ? ps.size() - 1 : ps.size();
+            boolean array = false;
+            for (int i = 0; i < last; i++) {
+                array |= ps.get(i).startsWith("[");
+            }
+            if (array) {
+                noneArrays = true;
+                try {
+                    emitCall(sb, m, ps, recv, name, ind, ctor, false);
+                } finally {
+                    noneArrays = false;
+                }
+            }
+        }
     }
+
+    /// True while emitting the overload pass that lets None stand for an array.
+    private boolean noneArrays;
 
     private String owner(Member m, String named) {
         String d = declaredIn.get(m);
@@ -1058,6 +1082,10 @@ public final class JavaInteropGenerator {
         cond.append(spread ? "args.length >= " + fixed : "args.length == " + n);
         for (int i = 0; i < fixed; i++) {
             String c = check(ps.get(i), "args[" + i + "]");
+            boolean trailingVarargs = i == n - 1 && m.is(ClassPathReader.VARARGS);
+            if (noneArrays && ps.get(i).startsWith("[") && !trailingVarargs) {
+                c = "(" + JB + ".isNone(args[" + i + "]) || " + c + ")";
+            }
             if (!"true".equals(c)) {
                 cond.append(" && ").append(c);
             }
