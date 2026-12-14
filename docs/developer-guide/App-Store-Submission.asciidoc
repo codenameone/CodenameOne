@@ -145,7 +145,7 @@ There are two kinds of link, and a program can use both:
   newsletter tool; the console shows them once.
 * *Open signup page* gives the program one link you can post anywhere: a website,
   a social post, a QR code at an event. Anyone who opens it can ask to join. *New
-  link* replaces it when it leaks somewhere you did not intend; the old one stops
+  link* replaces it when it leaks somewhere you didn't intend; the old one stops
   working at once.
 
 A coding agent can do the same through the BuildCloud MCP server (see
@@ -158,7 +158,7 @@ On Pro and Enterprise, *Verify email addresses* sends each tester a confirmation
 email. Their request reaches you only after they click it, which removes typos and
 addresses someone else typed in. An unconfirmed request is deleted after 48
 hours. Opening the confirmation link shows a button rather than confirming
-directly, so a mail scanner that follows links cannot confirm an address for
+directly, so a mail scanner that follows links can't confirm an address for
 someone.
 
 ==== Reviewing requests
@@ -174,8 +174,8 @@ Requests wait under *Pending*. For each one you can:
 
 *Export approved* downloads the approved testers as CSV.
 
-NOTE: Google Play's API cannot add one person to a testing track; tracks take
-testers from email lists or Google Groups you manage in the Play Console. That is
+NOTE: Google Play's API can't add one person to a testing track; tracks take
+testers from email lists or Google Groups you manage in the Play Console. That's
 why an approved Android tester gets an email with the opt-in link instead. Use a
 track whose testers list is open to them, such as a Google Group they can join,
 or an open testing track.
