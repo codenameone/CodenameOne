@@ -347,6 +347,21 @@ public class WindowShellTest {
     }
 
     @Test
+    public void settingsReachesTheMacMenuBar() {
+        // AppKit has no stock Settings item: a Settings command limited to win/linux/web
+        // left the native Mac app with no Settings anywhere in its menu bar
+        assertFalse(AppMenus.macKeepsItsOwn(com.codename1.ui.Command.DESKTOP_ROLE_SETTINGS));
+        assertTrue(AppMenus.macKeepsItsOwn(com.codename1.ui.Command.DESKTOP_ROLE_QUIT));
+        Form f = open(PartKind.DOCUMENT, "Mac settings");
+        for (int i = 0; i < f.getCommandCount(); i++) {
+            com.codename1.ui.Command c = f.getCommand(i);
+            if (com.codename1.ui.Command.DESKTOP_ROLE_SETTINGS.equals(c.getDesktopRole())) {
+                assertTrue(c.isDesktopPlatform("mac"), "Settings is published to the Mac");
+            }
+        }
+    }
+
+    @Test
     public void theDocumentMenusHaveTheStandardItemsAndRunThem() {
         Form f = open(PartKind.DOCUMENT, "Menus");
         AppMenus m = AppMenus.of(f);

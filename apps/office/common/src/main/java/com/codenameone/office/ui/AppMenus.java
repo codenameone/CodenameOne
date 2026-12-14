@@ -513,7 +513,9 @@ public final class AppMenus {
             c.setDesktopMenu(i.path);
             if (i.role != null) {
                 c.setDesktopRole(i.role);
-                c.setDesktopPlatforms("win", "linux", "web");
+                if (macKeepsItsOwn(i.role)) {
+                    c.setDesktopPlatforms("win", "linux", "web");
+                }
             }
             if (i.key != 0) {
                 c.setDesktopShortcut(i.key, toFramework(i.modifiers));
@@ -535,6 +537,36 @@ public final class AppMenus {
             // a menu button beside the traffic lights would offer them a second time
             menuButton.setHidden(true);
         }
+    }
+
+    // the roles AppKit's stock menu bar already has an item for (CN1MacChrome.m,
+    // cn1StockActionForRole): there the stock item stays and reaches the focused component.
+    // Every other role -- Settings first -- has no stock item on the Mac, so leaving the
+    // command off the Mac left the menu with no Settings at all.
+    private static final String[] MAC_STOCK = {
+        Command.DESKTOP_ROLE_ABOUT, Command.DESKTOP_ROLE_HIDE_APP, Command.DESKTOP_ROLE_QUIT,
+        Command.DESKTOP_ROLE_UNDO, Command.DESKTOP_ROLE_REDO, Command.DESKTOP_ROLE_CUT,
+        Command.DESKTOP_ROLE_COPY, Command.DESKTOP_ROLE_PASTE, Command.DESKTOP_ROLE_SELECT_ALL,
+        Command.DESKTOP_ROLE_MINIMIZE, Command.DESKTOP_ROLE_ZOOM, Command.DESKTOP_ROLE_FULL_SCREEN
+    };
+
+    /// Whether the Mac's own menu bar has a stock item for `role`, which then stands in for
+    /// the application's command there. False for Settings, which AppKit does not supply.
+    ///
+    /// #### Parameters
+    ///
+    /// - `role`: a `Command.DESKTOP_ROLE_*`
+    ///
+    /// #### Returns
+    ///
+    /// true when the command is left off the Mac
+    public static boolean macKeepsItsOwn(String role) {
+        for (String r : MAC_STOCK) {
+            if (r.equals(role)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // what a phone's side menu leaves out: the window and application chores a phone does
