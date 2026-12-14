@@ -215,21 +215,13 @@ for the seeded player and for a new account.
 
 None found in the server (slices b to d).
 
-Open, in the client's end-to-end run (not the server): the Python
-edition's journey (`run-python-e2e.sh`, with or without `--python-server`)
-stops at the first screen after sign in, "Timed out waiting for the chests
-(on home)". It fails the same way against the Java server, so it is not the
-Python server's. `GET /api/me`, `/api/social/spotlight` and `/api/progress`
-all answer 200 with the full body (1453 bytes for progress, the JSON of
-`ProgressDto`), yet the home form never shows `chests` or `spotlight`. The
-same run goes past home and on to the levels when a plain HTTP/1.0
-pass-through proxy (one connection a request, no keep-alive) sits between
-the simulator and the server. So the REST client of the transpiled
-Python edition loses a response on a kept-alive connection. Repro: start
-either server with `CN1_PROFILE=test` on 18099, run
-`run-python-e2e.sh --prebuilt` (or `--python-server --prebuilt`) and read
-`target/python-e2e*-shots/python-timed-out.png`. The last-seen failure with
-the proxy, further on, is `AttributeError: 'java_object' object has no
-attribute 'driver'` from `PythonJourneyTest.driveUntil`
-(`Py.getattr(view[0], "driver")` on the `track` peer's `cn1Python()`).
-`maven/python-runtime` and `maven/python-transpiler` were not touched.
+The client's journey first stopped at home ("Timed out waiting for the
+chests") and then at `no attribute 'driver'`, against the Java server as well
+as the Python one. Both were stale `codenameone-python-transpiler` jars in the
+local repository, not the server: `is` on Java objects and test-named
+functions kept by the transpiler are fixed in the tree. Install
+`python-runtime`, `python-transpiler`, `build-engine` and
+`codenameone-maven-plugin` before running the e2e.
+
+e2e result: `run-python-e2e.sh --python-server` and the Java-server run both
+pass with 30 screenshots (the desktop pass is Linux only).
