@@ -1673,6 +1673,15 @@ def _select_autoescape(name):
     return name.lower().endswith((".html", ".htm", ".xml", ".xhtml", ".svg"))
 
 
+def has_request_context():
+    """Whether a request is being handled: ``request`` can be read."""
+    return bool(_stack)
+
+
+def has_app_context():
+    return bool(_stack)
+
+
 def _current_app():
     if not _stack:
         raise RuntimeError("Working outside of application context.")

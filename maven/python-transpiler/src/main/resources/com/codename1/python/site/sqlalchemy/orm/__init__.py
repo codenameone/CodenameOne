@@ -5,7 +5,7 @@ There is no metaclass and nothing is looked up by a computed name. The build
 (``SqlAlchemyLowering``) rewrites every module-level mapped class: each column and
 relationship becomes a descriptor naming its key and its slot number literally
 (``_sa_col``/``_sa_rel``), the class gets literal tables (``__cn1_sa_cols__``,
-``__cn1_sa_rels__``, ``__cn1_sa_parent__``, ``__cn1_sa_table__``, ``__cn1_sa_args__``,
+``__cn1_sa_rels__``, ``__cn1_sa_parent__``, ``__cn1_sa_table__``, ``__cn1_sa_args__``, ``__cn1_sa_targs__``,
 ``__cn1_sa_nslots__``), a keyword-only ``__init__`` storing each column's slot literally
 (unless the user wrote one) and a keyword hook ``__cn1_sa_kw__``, ``back_populates`` pairs are
 linked with ``_sa_pair`` and the class is mapped by ``M.__cn1_sa_map__()`` right after
@@ -615,9 +615,17 @@ def _map_class(cls):
     margs = cls.__cn1_sa_args__
     args = dict(margs) if margs is not None else {}
     tablename = cls.__cn1_sa_table__
+    # __table_args__ is a tuple of schema items, optionally ending in a
+    # dict of table keywords; the items (Index, ...) go to the Table.
+    targs = cls.__cn1_sa_targs__
+    extra = []
+    if isinstance(targs, dict):
+        targs = None
+    if targs is not None:
+        extra = [a for a in targs if not isinstance(a, dict)]
     inherit_cols = []
     if parent is None:
-        table = Table(tablename, cls.metadata, *[c for k, c, i in attrs])
+        table = Table(tablename, cls.metadata, *([c for k, c, i in attrs] + extra))
         all_attrs = attrs
         all_rels = rels
     else:
@@ -631,7 +639,7 @@ def _map_class(cls):
                 table.c._add(c)
             all_attrs = parent.attrs + attrs
         else:
-            table = Table(tablename, cls.metadata, *[c for k, c, i in attrs])
+            table = Table(tablename, cls.metadata, *([c for k, c, i in attrs] + extra))
             pkeys = [k for k, c, i in parent.attrs]
             for k, c, i in attrs:
                 for pk_, pc, pi in parent.attrs:
@@ -662,6 +670,7 @@ class DeclarativeBase:
     __cn1_sa_parent__ = None
     __cn1_sa_table__ = None
     __cn1_sa_args__ = None
+    __cn1_sa_targs__ = None
     __cn1_sa_nslots__ = 0
 
     def __init__(self, **kw):

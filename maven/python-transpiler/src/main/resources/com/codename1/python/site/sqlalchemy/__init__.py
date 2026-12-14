@@ -840,16 +840,53 @@ class FromClause(ClauseElement):
         return Join(self, _from_obj(right), onclause, True)
 
 
+class Index:
+    """``Index(name, *columns, unique=False)``: columns by name or as
+    ``Column``s, given to a ``Table`` (or a model's ``__table_args__``) and
+    created with it."""
+
+    def __init__(self, name, *expressions, **kw):
+        self.name = name
+        self.expressions = list(expressions)
+        self.unique = kw.get("unique", False)
+        self.table = None
+
+    def _column_names(self):
+        return [e if isinstance(e, str) else e.name for e in self.expressions]
+
+    def _ddl(self, d):
+        cols = ", ".join(d.quote(n) for n in self._column_names())
+        return "%sINDEX %s" % ("UNIQUE " if self.unique else "", d.quote(self.name)), cols
+
+    def create(self, bind, checkfirst=True):
+        with bind.begin() as conn:
+            _active.append(conn.engine.dialect)
+            try:
+                for sql in self.table._index_sql([self]):
+                    conn._run(sql, ())
+            finally:
+                _active.pop()
+
+
+def _inline_indexes(d):
+    # MySQL has no CREATE INDEX IF NOT EXISTS; its CREATE TABLE takes them inline.
+    return d.name in ("mysql", "mariadb")
+
+
 class Table(FromClause):
     def __init__(self, name, metadata, *args, **kw):
         self.name = name
         self.metadata = metadata
         self.c = self.columns = ColumnCollection()
         self.constraints = []
+        self.indexes = []
         for a in args:
             if isinstance(a, Column):
                 a.table = self
                 self.c._add(a)
+            elif isinstance(a, Index):
+                a.table = self
+                self.indexes.append(a)
         metadata.tables[name] = self
         metadata._order.append(self)
 
@@ -897,11 +934,34 @@ class Table(FromClause):
                 if fk.ondelete:
                     s += " ON DELETE " + fk.ondelete
                 parts.append(s)
+        if _inline_indexes(d):
+            for ix in self.indexes:
+                head, cols = ix._ddl(d)
+                parts.append("%s (%s)" % (head, cols))
         return "CREATE TABLE IF NOT EXISTS %s (\n\t%s\n)" % (q(self.name), ", \n\t".join(parts))
+
+    def _index_sql(self, indexes):
+        """The statements that create ``indexes`` after the table, where
+        the dialect does not take them inside its CREATE TABLE."""
+        d = _active[-1]
+        if _inline_indexes(d):
+            return []
+        out = []
+        for ix in indexes:
+            head, cols = ix._ddl(d)
+            out.append("CREATE %s ON %s (%s)" % (head.replace("INDEX", "INDEX IF NOT EXISTS", 1),
+                                                 d.quote(self.name), cols))
+        return out
 
     def create(self, bind, checkfirst=True):
         with bind.begin() as conn:
-            conn._run(self._create_sql(), ())
+            _active.append(conn.engine.dialect)
+            try:
+                conn._run(self._create_sql(), ())
+                for sql in self._index_sql(self.indexes):
+                    conn._run(sql, ())
+            finally:
+                _active.pop()
 
     def drop(self, bind, checkfirst=True):
         with bind.begin() as conn:
@@ -999,6 +1059,8 @@ class MetaData:
                 for t in self.sorted_tables:
                     if tables is None or t in tables:
                         conn._run(t._create_sql(), ())
+                        for sql in t._index_sql(t.indexes):
+                            conn._run(sql, ())
             finally:
                 _active.pop()
 
