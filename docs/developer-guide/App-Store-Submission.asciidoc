@@ -144,7 +144,9 @@ There are two kinds of link, and a program can use both:
 
 * *Send links* mints single-use links, up to 500 at a time. Each signs up one
   tester and then stops working. Copy them into your own email, chat or
-  newsletter tool; the console shows them once.
+  newsletter tool; the console shows them once. Every link carries its own 256-bit random
+  token, so a tester can't work out another tester's link from their own, and
+  the server keeps only a hash of it.
 * *Open signup page* gives the program one link you can post anywhere: a website,
   a social post, a QR code at an event. Anyone who opens it can ask to join. *New
   link* replaces it when it leaks somewhere you didn't intend; the old one stops
