@@ -38,9 +38,11 @@ import java.util.List;
 /// header on that transport:
 ///
 /// ```java
-/// import com.codename1.backend.WebRpcTransport;
+/// import com.codename1.crypto.rpc.NetworkTransport;
+/// import com.codename1.crypto.rpc.RpcTransport;
 ///
-/// RpcTransport t = new WebRpcTransport().header("Authorization", "Bearer " + key);
+/// String key = "sk-...";
+/// RpcTransport t = new NetworkTransport().header("Authorization", "Bearer " + key);
 /// LlmEndpoint model = new LlmEndpoint(t, LlmEndpoint.ANTHROPIC_URL, "claude-sonnet-5-5");
 /// ChatResponse r = model.chat(ChatRequest.builder()
 ///         .addMessage(ChatMessage.user("Hello"))
@@ -140,7 +142,7 @@ public class LlmEndpoint {
     public List<float[]> embed(List<String> texts, String embeddingModel) throws IOException {
         EmbeddingResponse r = embed(EmbeddingRequest.builder().model(embeddingModel).inputs(texts).build());
         List<float[]> out = new ArrayList<float[]>(texts.size());
-        for (int i = 0; i < texts.size(); i++) {
+        for (int i = 0; i < texts.size(); i++) { // NOPMD ForLoopCanBeForeach - fills one slot per text
             out.add(null);
         }
         for (Embedding e : r.getData()) {
@@ -163,7 +165,7 @@ public class LlmEndpoint {
             Object data = e.getData();
             LlmException mapped = OpenAiProtocol.errorOrNull(e.getCode(),
                     data == null ? null : data.toString().getBytes("UTF-8"));
-            throw mapped != null ? mapped : e;
+            throw mapped != null ? mapped : e; // NOPMD PreserveStackTrace - mapped is the same reply, typed
         }
         byte[] data = reply.getBytes("UTF-8");
         LlmException envelope = OpenAiProtocol.errorOrNull(200, data);

@@ -46,6 +46,7 @@ import java.util.Set;
 ///
 /// LlmEndpoint embeddings = new LlmEndpoint(new NetworkTransport(), LlmEndpoint.OPENAI_URL, "text-embedding-3-small");
 /// KnowledgeBase kb = new KnowledgeBase(new InMemoryVectorStore(), embeddings, "text-embedding-3-small");
+/// String refundText = "Refunds are issued within 14 days of purchase.";
 /// kb.addDocument("refunds", "Refund policy", refundText, "https://example.com/refunds");
 /// List<ScoredChunk> hits = kb.search("how do I get my money back", 4);
 /// ```
@@ -144,8 +145,8 @@ public final class KnowledgeBase {
             }
             List<float[]> vectors = embedder.embed(inputs, embeddingModel);
             int answered = 0;
-            for (int i = 0; i < vectors.size(); i++) {
-                if (vectors.get(i) != null) {
+            for (float[] vector : vectors) {
+                if (vector != null) {
                     answered++;
                 }
             }

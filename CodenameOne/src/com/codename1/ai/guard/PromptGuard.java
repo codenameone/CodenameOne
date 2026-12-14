@@ -52,11 +52,22 @@ import java.util.List;
 ///    one that matters most.
 ///
 /// ```java
+/// import com.codename1.ai.ChatMessage;
+/// import com.codename1.ai.LlmEndpoint;
+/// import com.codename1.crypto.rpc.NetworkTransport;
+/// import java.io.IOException;
+/// import java.util.ArrayList;
+/// import java.util.Arrays;
+/// import java.util.List;
+///
+/// String operatorPrompt = "You answer questions about our app.";
 /// String userText = "How do I reset my password?";
+/// List<String> allowedHosts = Arrays.asList("example.com");
+/// LlmEndpoint endpoint = new LlmEndpoint(new NetworkTransport(), LlmEndpoint.OPENAI_URL, "gpt-6-luna");
 /// PromptGuard guard = PromptGuard.defaults();
 /// GuardResult in = guard.check(userText, GuardSource.USER);
 /// if (!in.isAllowed()) {
-///     return "I can't help with that request.";
+///     throw new IOException("blocked: " + in.describe());
 /// }
 /// String boundary = guard.newBoundary();
 /// String canary = guard.newCanary();
@@ -64,7 +75,7 @@ import java.util.List;
 /// List<ChatMessage> turns = new ArrayList<ChatMessage>();
 /// turns.add(ChatMessage.system(system));
 /// turns.add(ChatMessage.user(guard.frame(in.getText(), GuardSource.USER, boundary)));
-/// String reply = endpoint.complete(turns, 512); // an LlmEndpoint
+/// String reply = endpoint.complete(turns, 512);
 /// GuardResult out = guard.checkOutput(reply, canary, operatorPrompt, allowedHosts);
 /// ```
 ///

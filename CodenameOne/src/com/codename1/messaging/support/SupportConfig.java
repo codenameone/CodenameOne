@@ -208,7 +208,7 @@ public final class SupportConfig {
             knowledge.addDocument("article-" + (++articles), title, text, url);
         } catch (java.io.IOException e) {
             // only an embedding endpoint fails; a lexical base never does
-            throw new IllegalStateException("could not index " + title + ": " + e.getMessage());
+            throw new IllegalStateException("could not index " + title + ": " + e.getMessage()); // NOPMD PreserveStackTrace - CLDC has no cause constructor
         }
         return this;
     }
