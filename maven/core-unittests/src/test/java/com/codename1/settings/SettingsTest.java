@@ -226,6 +226,33 @@ class SettingsTest extends UITestBase {
     }
 
     @EdtTest
+    void segmentedChoiceIsOneRowOfSegmentsPickedWithOneTap() {
+        ChoiceSetting theme = new ChoiceSetting("theme", "Theme", "auto",
+                new String[] {"light", "dark", "auto"}, new String[] {"Light", "Dark", "Automatic"});
+        assertEquals(ChoiceSetting.PICKER, theme.getPresentation(), "a picker unless asked otherwise");
+        assertSame(theme, theme.setPresentation(ChoiceSetting.SEGMENTED));
+        Settings.add(theme);
+        SettingsPanel panel = new SettingsPanel();
+        com.codename1.ui.Button dark = (com.codename1.ui.Button) find(panel, "Dark");
+        com.codename1.ui.Button auto = (com.codename1.ui.Button) find(panel, "Automatic");
+        assertNotNull(dark, "every choice is a segment on the screen");
+        assertNotNull(find(panel, "Light"));
+        assertFalse(dark instanceof com.codename1.ui.spinner.Picker, "a segment, not a picker");
+        assertSame(dark.getParent(), auto.getParent(), "the segments share one track");
+        assertNotEquals(dark.getUIID(), auto.getUIID(), "the chosen segment is styled apart");
+        dark.released();
+        assertEquals("dark", theme.get(), "one tap stores the choice");
+        assertEquals(auto.getUIID(), ((com.codename1.ui.Button) find(panel, "Light")).getUIID());
+        assertNotEquals(dark.getUIID(), auto.getUIID(), "the mark moved to the tapped segment");
+        try {
+            theme.setPresentation(7);
+            fail("an unknown presentation is refused");
+        } catch (IllegalArgumentException expected) {
+            // refused
+        }
+    }
+
+    @EdtTest
     void navigationOpensASectionAndBackReturnsToTheList() {
         Settings.group("Display").bool("dark", "Dark mode", false);
         Settings.group("Network").bool("cellular", "Use cellular data", true);

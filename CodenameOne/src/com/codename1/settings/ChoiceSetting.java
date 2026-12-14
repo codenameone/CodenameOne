@@ -27,7 +27,18 @@ import com.codename1.io.Preferences;
 /// One value out of a fixed list, shown as a picker. The stored value is the
 /// choice's value string; the picker shows its label.
 public class ChoiceSetting extends Setting {
+    /// Shown as a picker that opens a list of the choices; the default, and the one that
+    /// suits any number of choices.
+    public static final int PICKER = 0;
+
+    /// Shown as a segmented control: every choice a segment of one row, the chosen one
+    /// marked, picked with one tap. Suits two to four short labels, such as a
+    /// Light / Dark / Automatic theme switch. The settings screen styles it with the
+    /// UIIDs `SettingsSegmented`, `SettingsSegment` and `SettingsSegmentSelected`.
+    public static final int SEGMENTED = 1;
+
     private final String[] values;
+    private int presentation = PICKER;
     private final String[] labels;
     private final String defaultValue;
 
@@ -56,6 +67,32 @@ public class ChoiceSetting extends Setting {
         this.values = copy(values);
         this.labels = labels == null ? copy(values) : copy(labels);
         this.defaultValue = indexOf(defaultValue) < 0 ? values[0] : defaultValue;
+    }
+
+    /// How the settings screen shows the choices.
+    ///
+    /// #### Parameters
+    ///
+    /// - `presentation`: `PICKER` or `SEGMENTED`
+    ///
+    /// #### Returns
+    ///
+    /// this setting
+    public ChoiceSetting setPresentation(int presentation) {
+        if (presentation != PICKER && presentation != SEGMENTED) {
+            throw new IllegalArgumentException("Unknown presentation " + presentation);
+        }
+        this.presentation = presentation;
+        return this;
+    }
+
+    /// How the settings screen shows the choices.
+    ///
+    /// #### Returns
+    ///
+    /// `PICKER` or `SEGMENTED`
+    public int getPresentation() {
+        return presentation;
     }
 
     private static String[] copy(String[] a) {

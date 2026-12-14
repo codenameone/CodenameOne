@@ -1129,6 +1129,46 @@ public final class Display extends CN1Constants {
         this.darkMode = darkMode;
     }
 
+    /// Re-resolves the installed theme and restyles every form on screen: the current one
+    /// and, when that is a dialog or another modal form, each form shown under it, down
+    /// to the first. Call it after a change that alters which styles apply, such as
+    /// `setDarkMode`, so the switch shows at once instead of only on forms created
+    /// afterwards. Restyling only the current form leaves the form under a dialog in the
+    /// old look, and it is visible around the dialog.
+    ///
+    /// Must be called on the EDT.
+    public void refreshTheme() {
+        UIManager.getInstance().refreshTheme();
+        ArrayList<Form> stack = new ArrayList<Form>();
+        Form f = getCurrent();
+        while (f != null && !containsForm(stack, f)) {
+            stack.add(f);
+            f = f.getPreviousForm();
+        }
+        // the bottom form first: a modal form's backdrop is drawn from the one under it,
+        // and a blurred backdrop is a snapshot, so that one must already be restyled
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            Form form = stack.get(i);
+            form.refreshTheme();
+            Form under = form.getPreviousForm();
+            if (under != null) {
+                // restyling replaced the style that carried the backdrop painter
+                form.initDialogBgPainter(form.getStyle().getBgPainter(), under);
+            }
+            form.revalidate();
+            form.repaint();
+        }
+    }
+
+    private static boolean containsForm(java.util.List<Form> forms, Form f) {
+        for (Form x : forms) {
+            if (x == f) { //NOPMD CompareObjectsWithEquals - identity: a form appears once
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Internal platform snapshot used by native-theme inheritance.
     public com.codename1.impl.NativeThemeSettings getNativeThemeSettings() {
         return impl.getNativeThemeSettings();

@@ -850,6 +850,17 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     private void viewMenu(AppMenus m, final OpenDoc doc) {
         m.menu("View");
+        // Light, Dark or Automatic in every window's menus, the file list's and a part's too:
+        // the same choice as Settings and the title-bar switch, and the way a phone, whose bar
+        // has no room for the switch, reaches it from its side menu
+        m.submenu("Appearance")
+                .radio("appearance", "Light", () -> Appearance.getMode() == Appearance.LIGHT,
+                        () -> Appearance.setMode(Appearance.LIGHT))
+                .radio("appearance", "Dark", () -> Appearance.getMode() == Appearance.DARK,
+                        () -> Appearance.setMode(Appearance.DARK))
+                .radio("appearance", "Automatic", () -> Appearance.getMode() == Appearance.SYSTEM,
+                        () -> Appearance.setMode(Appearance.SYSTEM))
+                .end();
         if (doc != null) {
             m.command(doc.commands, CommentCommands.VIEW, "Comments",
                     (char) 0, 0);
@@ -2218,6 +2229,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         m.menu("Edit")
                 .item("Undo", 'z', AppMenus.CMD, () -> sub.undo())
                 .item("Redo", 'z', AppMenus.CMD | AppMenus.SHIFT, () -> sub.redo());
+        // a part's window has its own View menu for the look, as every other window does
+        viewMenu(m, null);
         helpMenu(m, null, f, null);
         m.install(f);
         f.addKeyListener(27, e -> done.run());

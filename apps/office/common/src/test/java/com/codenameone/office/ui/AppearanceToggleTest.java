@@ -86,6 +86,31 @@ public class AppearanceToggleTest {
             new EditorShell(editor, PartKind.DOCUMENT, "Doc", ed.getComponent(),
                     new ArrayList<Component>(), new AppearanceToggleTest.EditorHost());
             check(editor);
+            underADialog();
+        }
+    }
+
+    // Settings is a dialog over the window: switching the look there must restyle the window
+    // under it too, not only the dialog, or the old look shows around the dialog
+    private static void underADialog() {
+        final int[] refreshes = {0};
+        Form base = new Form("Base", new BorderLayout()) {
+            @Override
+            public void refreshTheme(boolean merge) {
+                refreshes[0]++;
+                super.refreshTheme(merge);
+            }
+        };
+        base.show();
+        com.codename1.ui.Dialog d = new com.codename1.ui.Dialog("Settings");
+        d.showModeless();
+        try {
+            refreshes[0] = 0;
+            Appearance.setMode(Appearance.DARK);
+            org.junit.jupiter.api.Assertions.assertTrue(refreshes[0] > 0, "the form under the dialog kept the old look");
+        } finally {
+            d.dispose();
+            Appearance.setMode(Appearance.LIGHT);
         }
     }
 

@@ -947,6 +947,79 @@ SettingsTabBar {
     margin: 0 0 2mm 0;
 }
 
+/* the Settings window's section tabs: a macOS toolbar tab, icon over name, no box until
+   hovered; the chosen one tinted with the accent on a soft rounded highlight */
+SettingsTab {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.6mm;
+    padding: 1mm 2.4mm 0.8mm 2.4mm;
+    margin: 0 0.6mm;
+    text-align: center;
+}
+
+SettingsTab.hover {
+    background-color: #eceef2;
+    color: #1a1d23;
+}
+
+SettingsTab.pressed {
+    background-color: #e3e6ec;
+}
+
+SettingsTabSelected {
+    color: #3a45b8;
+    background-color: #e8eaf6;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.6mm;
+    padding: 1mm 2.4mm 0.8mm 2.4mm;
+    margin: 0 0.6mm;
+    text-align: center;
+}
+
+/* a choice shown as segments (Settings, Appearance, Theme): the AppKit segmented control,
+   the chosen segment raised on a sunken track, as the title bar's switch */
+SettingsSegmented {
+    background-color: #eceef2;
+    border: none;
+    border-radius: 2mm;
+    padding: 0.4mm;
+    margin: 0;
+}
+
+SettingsSegment {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.6mm;
+    padding: 0.8mm 2.4mm;
+    margin: 0;
+    text-align: center;
+}
+
+SettingsSegment.hover {
+    color: #1a1d23;
+}
+
+SettingsSegmentSelected {
+    color: #3a45b8;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.6mm;
+    padding: 0.8mm 2.4mm;
+    margin: 0;
+    text-align: center;
+}
+
 /* the Settings window: each section's rows in one inset rounded panel, a hairline
    between rows, the way System Settings and Keynote's Settings group them */
 SettingsGroup {
@@ -2085,6 +2158,41 @@ ScrollThumb {
     }
 
     AppearanceSegmentSelected {
+        color: #ffffff;
+        background-color: #3a404b;
+    }
+
+    SettingsTab {
+        color: #9aa1ad;
+    }
+
+    SettingsTab.hover {
+        background-color: #2a2e36;
+        color: #e8eaef;
+    }
+
+    SettingsTab.pressed {
+        background-color: #323742;
+    }
+
+    SettingsTabSelected {
+        color: #9fa8ff;
+        background-color: #2c3140;
+    }
+
+    SettingsSegmented {
+        background-color: #23272f;
+    }
+
+    SettingsSegment {
+        color: #9aa1ad;
+    }
+
+    SettingsSegment.hover {
+        color: #e8eaef;
+    }
+
+    SettingsSegmentSelected {
         color: #ffffff;
         background-color: #3a404b;
     }

@@ -150,6 +150,11 @@ public class ZoomAndPreferencesTest {
                 Preferences.set("office.appearance", Appearance.DARK);
                 ChoiceSetting look = (ChoiceSetting) Settings.get("office.appearance");
                 assertEquals("Dark", look.getValueAsString());
+                // one segmented control, in the order System Settings shows them
+                assertEquals(ChoiceSetting.SEGMENTED, look.getPresentation());
+                assertEquals("Light", look.getChoiceLabel(0));
+                assertEquals("Dark", look.getChoiceLabel(1));
+                assertEquals("Automatic", look.getChoiceLabel(2));
                 look.set("auto");
                 assertEquals(Appearance.SYSTEM, Preferences.get("office.appearance", -1));
                 assertEquals("Automatic", look.getValueAsString());

@@ -1206,6 +1206,12 @@ public class CN extends CN1Constants {
         Display.INSTANCE.setDarkMode(darkMode);
     }
 
+    /// Re-resolves the installed theme and restyles every form on screen, including the
+    /// forms under a dialog. See `Display.refreshTheme()`.
+    public static void refreshTheme() {
+        Display.INSTANCE.refreshTheme();
+    }
+
     /// Opens the device gallery to pick an image or a video.
     ///
     /// The method returns immediately and the response is sent asynchronously

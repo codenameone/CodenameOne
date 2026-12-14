@@ -35,7 +35,6 @@ import com.codename1.ui.Painter;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.painter.PainterChain;
 import com.codename1.ui.plaf.Style;
-import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.wordprocessing.DocumentView;
 
@@ -86,14 +85,10 @@ public final class Appearance {
     public static void setMode(int mode) {
         Preferences.set(MODE_KEY, mode);
         apply();
-        // the dark styles are chosen when the theme is installed: re-resolve them
-        // and repaint what is on screen, or the switch shows only after a restart
-        UIManager.getInstance().refreshTheme();
-        Form current = CN.getCurrentForm();
-        if (current != null) {
-            current.refreshTheme();
-            current.revalidate();
-        }
+        // the dark styles are chosen when the theme is installed: re-resolve them and
+        // restyle every form on screen, the one under an open dialog (Settings) included,
+        // or the switch shows only after a restart
+        CN.refreshTheme();
     }
 
     /// Whether the app is showing dark now: dark mode, or the system's mode while it is dark.

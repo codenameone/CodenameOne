@@ -51,6 +51,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -313,6 +314,14 @@ public class DocumentJourneyTest {
         edit(kind);
         t = shot(s + "-02-edited");
         assertTrue(t.contains("Edited"), "an edit says so: " + t);
+
+        // View > Appearance reaches the look from every editor's menus, synced with Settings
+        int look = com.codenameone.office.ui.Appearance.getMode();
+        menu("View/Appearance/Dark");
+        assertEquals(com.codenameone.office.ui.Appearance.DARK, com.codenameone.office.ui.Appearance.getMode());
+        menu("View/Appearance/Light");
+        assertEquals(com.codenameone.office.ui.Appearance.LIGHT, com.codenameone.office.ui.Appearance.getMode());
+        UserInput.onEdt(() -> com.codenameone.office.ui.Appearance.setMode(look));
 
         menu("File/Save");
         answer(s + "-03-save", "Save", "Continue", ".pptx", ".docx", ".xlsx", "OK");

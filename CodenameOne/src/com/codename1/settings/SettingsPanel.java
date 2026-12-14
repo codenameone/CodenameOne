@@ -40,6 +40,7 @@ import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.GridLayout;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.spinner.Picker;
@@ -581,6 +582,9 @@ public class SettingsPanel extends Container {
     }
 
     private static Component choiceControl(final ChoiceSetting s) {
+        if (s.getPresentation() == ChoiceSetting.SEGMENTED) {
+            return segmentedControl(s);
+        }
         final Picker p = new Picker();
         p.setType(Display.PICKER_TYPE_STRINGS);
         String[] labels = new String[s.getChoiceCount()];
@@ -600,6 +604,41 @@ public class SettingsPanel extends Container {
             }
         });
         return p;
+    }
+
+    // every choice a segment of one row, the chosen one in the selected style: a desktop
+    // segmented control, picked with one click rather than through a list
+    private static Component segmentedControl(final ChoiceSetting s) {
+        final int n = s.getChoiceCount();
+        final Container track = new Container(new GridLayout(1, n));
+        track.setUIID(uiid("SettingsSegmented", "Container"));
+        track.setName("settingsSegmented." + s.getKey());
+        final Button[] segments = new Button[n];
+        for (int i = 0; i < n; i++) {
+            final int index = i;
+            Button b = new Button(s.getChoiceLabel(i));
+            b.setName("settingsSegment." + s.getKey() + "." + s.getChoiceValue(i));
+            b.addActionListener(new ActionListener() {
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+                    s.set(s.getChoiceValue(index));
+                    markSegments(segments, s.getSelectedIndex());
+                    track.repaint();
+                }
+            });
+            segments[i] = b;
+            track.add(b);
+        }
+        markSegments(segments, s.getSelectedIndex());
+        return track;
+    }
+
+    private static void markSegments(Button[] segments, int selected) {
+        for (int i = 0; i < segments.length; i++) {
+            boolean on = i == selected;
+            segments[i].setUIID(on ? uiid("SettingsSegmentSelected", "ToggleButton")
+                    : uiid("SettingsSegment", "Button"));
+        }
     }
 
     private static Component intControl(final IntSetting s) {

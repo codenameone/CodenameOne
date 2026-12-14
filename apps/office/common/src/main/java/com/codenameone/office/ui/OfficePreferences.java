@@ -347,11 +347,13 @@ public final class OfficePreferences {
     /// Light, Dark or Automatic, kept as the number `Appearance` always stored so a choice made
     /// before this screen existed still reads.
     static final class AppearanceSetting extends ChoiceSetting {
-        private static final String[] VALUES = {"auto", "light", "dark"};
+        // in the order macOS System Settings shows them, as one segmented control
+        private static final String[] VALUES = {"light", "dark", "auto"};
 
         AppearanceSetting() {
             super("office.appearance", "Theme", "auto", VALUES,
-                    new String[] {"Automatic", "Light", "Dark"});
+                    new String[] {"Light", "Dark", "Automatic"});
+            setPresentation(SEGMENTED);
         }
 
         @Override

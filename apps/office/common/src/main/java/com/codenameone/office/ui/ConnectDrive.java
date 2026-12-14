@@ -421,6 +421,25 @@ public final class ConnectDrive {
         return c;
     }
 
+    // the step badge's text starts where the heading's does: the badge's own side padding,
+    // for when it is a chip, would push it in past the heading under it
+    private static Label eyebrow(Label badge) {
+        gutter(badge);
+        com.codename1.ui.plaf.Style s = badge.getAllStyles();
+        s.setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+        s.setPaddingLeft(0);
+        s.setPaddingRight(0);
+        return badge;
+    }
+
+    // a row of buttons under the cards: each button carries a half-millimetre margin, so the
+    // row is pulled in by that much for the first button's edge to line up with the cards
+    private static Container buttonRow(Container row) {
+        gutter(row);
+        row.getAllStyles().setMarginLeft(3.5f);
+        return row;
+    }
+
     private SpanLabel text(Container into, String text) {
         SpanLabel s = new SpanLabel(text);
         into.add(s);
@@ -489,7 +508,7 @@ public final class ConnectDrive {
         reset("Connect-step-" + index);
         Label badge = new Label("STEP " + (index + 1) + " OF " + (provider.steps.size() + 1));
         badge.setUIID("ChoiceBadge");
-        body.add(gutter(badge));
+        body.add(eyebrow(badge));
         heading(st.title);
         Container c = card();
         text(c, st.body);
@@ -527,7 +546,7 @@ public final class ConnectDrive {
             }
         }));
         nav.add(primary("Done, next step", "Connect-next", () -> step(index + 1)));
-        body.add(gutter(nav));
+        body.add(buttonRow(nav));
         done();
     }
 
@@ -536,7 +555,7 @@ public final class ConnectDrive {
         reset("Connect-step-" + index);
         Label badge = new Label("STEP " + (index + 1) + " OF " + (index + 1));
         badge.setUIID("ChoiceBadge");
-        body.add(gutter(badge));
+        body.add(eyebrow(badge));
         heading("Paste the client ID");
         Container c = card();
         text(c, provider.secret
@@ -581,7 +600,7 @@ public final class ConnectDrive {
         Container nav = new Container(new FlowLayout());
         nav.add(secondary("Back", "Connect-back", () -> step(index - 1)));
         nav.add(go);
-        body.add(gutter(nav));
+        body.add(buttonRow(nav));
         done();
     }
 
