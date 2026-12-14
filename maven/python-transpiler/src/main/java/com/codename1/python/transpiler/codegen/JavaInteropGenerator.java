@@ -31,6 +31,7 @@ import com.codename1.python.transpiler.parser.Parser;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -300,6 +301,8 @@ public final class JavaInteropGenerator {
             for (Node n : all(e.getValue())) {
                 if (n instanceof Node.ClassDef) {
                     List<Node.Expr> bs = ((Node.ClassDef) n).bases;
+                    List<Integer> at = new ArrayList<Integer>();
+                    List<String> found = new ArrayList<String>();
                     for (int i = 0; i < bs.size(); i++) {
                         Node.Expr b = bs.get(i);
                         String internal = javaBase(b);
@@ -313,17 +316,29 @@ public final class JavaInteropGenerator {
                             if (!imported.containsKey(internal)) {
                                 imported.put(internal, imported.size());
                             }
-                            Integer id = peers.get(internal);
-                            if (id == null) {
-                                id = peers.size();
-                                peers.put(internal, id);
-                            }
-                            Node.Name stub = new Node.Name(PEER + id);
-                            stub.line = b.line;
-                            bs.set(i, stub);
-                            bases.add(internal);
+                            at.add(i);
+                            found.add(internal);
                         }
                     }
+                    if (found.isEmpty()) {
+                        continue;
+                    }
+                    // Several Java bases (a Painter that is also an Animation)
+                    // make ONE peer that is all of them: the object Java is
+                    // handed must be every type the Python class claims.
+                    String key = peerKey(found, e.getKey(), n.line);
+                    Integer id = peers.get(key);
+                    if (id == null) {
+                        id = peers.size();
+                        peers.put(key, id);
+                    }
+                    Node.Name stub = new Node.Name(PEER + id);
+                    stub.line = bs.get(at.get(0)).line;
+                    bs.set(at.get(0), stub);
+                    for (int k = at.size() - 1; k > 0; k--) {
+                        bs.remove((int) at.get(k));
+                    }
+                    bases.add(key);
                 }
             }
             if (!bases.isEmpty()) {
@@ -351,6 +366,74 @@ public final class JavaInteropGenerator {
     /// The prefix of the Python class standing between a Python class and the
     /// Java class it extends.
     private static final String PEER = "_cn1_peer";
+
+    /// The key of the peer of a class with Java bases `found`: the Java class
+    /// first (there may be one), then the interfaces in declaration order,
+    /// joined by `+`, which no internal name contains.
+    private String peerKey(List<String> found, String path, int line) {
+        String cls = null;
+        List<String> ifaces = new ArrayList<String>();
+        for (String f : found) {
+            if (cp.find(f).is(ClassPathReader.INTERFACE)) {
+                if (!ifaces.contains(f)) {
+                    ifaces.add(f);
+                }
+            } else if (cls == null) {
+                cls = f;
+            } else {
+                throw new PythonSyntaxError(path, line, 0, "a Python class cannot extend two Java classes ("
+                        + simple(cls) + ", " + simple(f) + ")");
+            }
+        }
+        StringBuilder k = new StringBuilder(cls == null ? "" : cls);
+        for (String i : ifaces) {
+            k.append(k.length() == 0 ? "" : "+").append(i);
+        }
+        return k.toString();
+    }
+
+    /// The Java types a peer key names, its class (if any) first.
+    private static List<String> peerParts(String key) {
+        return Arrays.asList(key.split("\\+"));
+    }
+
+    /// The type whose `super` reaches non-abstract method `m` from a peer of
+    /// `key`: null for the Java class's (plain `super.`), else the
+    /// interface among the parts whose hierarchy has it as a default method.
+    private String superOwner(String key, Member m) {
+        List<String> parts = peerParts(key);
+        String first = parts.get(0);
+        boolean iface = cp.find(first).is(ClassPathReader.INTERFACE);
+        if (!iface && hasConcrete(first, m, new HashSet<String>())) {
+            return null;
+        }
+        for (String p : parts) {
+            if (cp.find(p).is(ClassPathReader.INTERFACE) && hasConcrete(p, m, new HashSet<String>())) {
+                return p;
+            }
+        }
+        return iface ? first : null;
+    }
+
+    /// Whether `c` or a type above it (Object aside) implements `m`.
+    private boolean hasConcrete(String c, Member m, Set<String> seen) {
+        ClassInfo i = cp.find(c);
+        if (i == null || "java/lang/Object".equals(c) || !seen.add(c)) {
+            return false;
+        }
+        for (Member x : i.methods) {
+            if (x.name.equals(m.name) && x.desc.equals(m.desc) && !x.is(ClassPathReader.ABSTRACT)
+                    && !x.is(ClassPathReader.STATIC)) {
+                return true;
+            }
+        }
+        for (String s : supertypes(c)) {
+            if (hasConcrete(s, m, seen)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /// Why Java class `internal` cannot be a Python class's base, or null.
     private String unextendable(String internal) {
@@ -403,18 +486,20 @@ public final class JavaInteropGenerator {
         // Classes before interfaces: an interface's abstract method is
         // implemented by any class method of the same signature.
         List<String> ifaces = new ArrayList<String>();
-        for (String cur = base; cur != null;) {
-            ClassInfo i = cp.find(cur);
-            if (i == null) {
-                break;
+        for (String root : peerParts(base)) {
+            for (String cur = root; cur != null;) {
+                ClassInfo i = cp.find(cur);
+                if (i == null) {
+                    break;
+                }
+                if (i.is(ClassPathReader.INTERFACE)) {
+                    ifaces.add(cur);
+                    break;
+                }
+                work.add(cur);
+                ifaces.addAll(i.interfaces);
+                cur = i.superName;
             }
-            if (i.is(ClassPathReader.INTERFACE)) {
-                ifaces.add(cur);
-                break;
-            }
-            work.add(cur);
-            ifaces.addAll(i.interfaces);
-            cur = i.superName;
         }
         if (!work.contains("java/lang/Object")) {
             // An interface's peer extends Object too, whose public methods
@@ -1172,13 +1257,19 @@ public final class JavaInteropGenerator {
         }
         List<String[]> cases = new ArrayList<String[]>();
         for (Map.Entry<String, Integer> e : peers.entrySet()) {
-            String base = e.getKey();
+            String key = e.getKey();
+            List<String> parts = peerParts(key);
+            String base = parts.get(0);
             int id = e.getValue();
             String cls = "Peer" + id;
             boolean iface = cp.find(base).is(ClassPathReader.INTERFACE);
             String bt = javaType("L" + base + ";");
             body.append("    static final class ").append(cls).append(iface ? " implements " : " extends ").append(bt)
-                    .append(iface ? ", " : " implements ").append(RT).append("PyPeer {\n");
+                    .append(iface ? ", " : " implements ");
+            for (int k = 1; k < parts.size(); k++) {
+                body.append(javaType("L" + parts.get(k) + ";")).append(", ");
+            }
+            body.append(RT).append("PyPeer {\n");
             body.append("        private final Object py;\n        private String sup;\n        private Thread supThread;\n\n");
             List<Member> ctors = iface ? new ArrayList<Member>() : ctorsOf(base);
             if (iface) {
@@ -1196,8 +1287,8 @@ public final class JavaInteropGenerator {
             }
             body.append("        @Override\n        public Object cn1Python() {\n            return py;\n        }\n\n");
             body.append("        @Override\n        public void cn1Super(String name) {\n            sup = name;\n            supThread = Thread.currentThread();\n        }\n\n");
-            for (Member m : peerMethods(base)) {
-                emitOverride(body, m, iface, base);
+            for (Member m : peerMethods(key)) {
+                emitOverride(body, m, superOwner(key, m));
             }
             emitProtectedCalls(body, base, iface);
             body.append("    }\n\n");
@@ -1302,7 +1393,8 @@ public final class JavaInteropGenerator {
 
     /// The override of `m` in a peer: the Python method of the same name when
     /// the Python class defines one, else the Java superclass's.
-    private void emitOverride(StringBuilder body, Member m, boolean iface, String base) {
+    private void emitOverride(StringBuilder body, Member m, String owner) {
+        boolean iface = owner != null;
         List<String> ps = params(m.desc);
         String ret = returnType(m.desc);
         boolean abs = m.is(ClassPathReader.ABSTRACT);
@@ -1339,7 +1431,7 @@ public final class JavaInteropGenerator {
             body.append("                throw ").append(RT).append("Py.error(").append(RT).append("Py.NOT_IMPLEMENTED_ERROR, ")
                     .append(q(m.name + " is abstract and the Python class does not define it")).append(");\n");
         } else {
-            String sup = (iface ? javaType("L" + base + ";") + ".super." : "super.") + m.name + "(" + args + ")";
+            String sup = (iface ? javaType("L" + owner + ";") + ".super." : "super.") + m.name + "(" + args + ")";
             body.append("                int g = ").append(gil).append(".release();\n");
             body.append("                try {\n");
             body.append("                    ").append("V".equals(ret) ? sup + ";\n                    return;\n" : "return " + sup + ";\n");
@@ -1384,7 +1476,10 @@ public final class JavaInteropGenerator {
     /// The Java bases of Python classes and every class above them.
     private Set<String> peerAncestors() {
         Set<String> r = new HashSet<String>();
-        List<String> todo = new ArrayList<String>(peers.keySet());
+        List<String> todo = new ArrayList<String>();
+        for (String k : peers.keySet()) {
+            todo.addAll(peerParts(k));
+        }
         while (!todo.isEmpty()) {
             String c = todo.remove(todo.size() - 1);
             if (r.add(c)) {

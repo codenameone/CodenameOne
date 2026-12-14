@@ -81,7 +81,7 @@ class CircleForm:
         rings.setRingGap(_SIDE * 2.2)
         self._graph.arrange(rings, True)
         if self._pending == 0:
-            UITimer.timer(520, False, self._form, lambda: self._graph.fitToView())
+            UITimer.timer(520, False, self._form, self._graph.fitToView)
 
     def _person(self, username, displayName, origin):
         """Adds a face; answers whether it was new."""

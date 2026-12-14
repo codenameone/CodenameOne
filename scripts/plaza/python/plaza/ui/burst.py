@@ -18,23 +18,10 @@ def _now():
     return int(time.time() * 1000)
 
 
-class _Tick(Animation):
-    """The Java original is one class that is a Painter and an Animation; a
-    Python class can be only one Java interface (GAPS.md), so the clock is an
-    object of its own."""
+class Burst(Painter, Animation):
+    """The glass pane that draws the burst and the animation that drives it:
+    one object, as in the Java original."""
 
-    def __init__(self, burst):
-        super().__init__()
-        self._burst = burst
-
-    def animate(self):
-        return self._burst.step()
-
-    def paint(self, g):
-        pass
-
-
-class Burst(Painter):
     def __init__(self, form, icon, color, cx, cy, count, hero):
         super().__init__()
         self._form = form
@@ -46,7 +33,6 @@ class Burst(Painter):
         self._hero = hero
         self._start = _now()
         self._finished = False
-        self.tick = _Tick(self)
         self._dx = []
         self._dy = []
         self._spin = []
@@ -61,12 +47,12 @@ class Burst(Painter):
         self._small = material.derive(Display.getInstance().convertToPixels(4.0 if hero else 2.4), Font.STYLE_PLAIN)
         self._big = material.derive(Display.getInstance().convertToPixels(22.0 if hero else 5.0), Font.STYLE_PLAIN)
 
-    def step(self):
+    def animate(self):
         if self._finished:
             return False
         if _now() - self._start >= _DURATION:
             self._finished = True
-            self._form.deregisterAnimated(self.tick)
+            self._form.deregisterAnimated(self)
             if self._form.getGlassPane() is self:
                 self._form.setGlassPane(self._previous)
         self._form.repaint()
@@ -114,7 +100,7 @@ class Burst(Painter):
 
 def _start(burst):
     burst._form.setGlassPane(burst)
-    burst._form.registerAnimated(burst.tick)
+    burst._form.registerAnimated(burst)
     burst._form.repaint()
 
 

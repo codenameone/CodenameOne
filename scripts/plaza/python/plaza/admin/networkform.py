@@ -25,11 +25,6 @@ _ORDERINGS = ["LATEST", "TOP", "HOT"]
 _ORDERING_NAMES = ["Latest", "Top", "Hot"]
 
 
-def _target(to, fallback) -> Container:
-    """Where a row goes: the container asked for, else the editor."""
-    return fallback if to is None else to
-
-
 def _parse(text):
     out = 0
     for c in text[:9]:
@@ -312,7 +307,7 @@ class NetworkForm:
         CN.callSerially(self._rebuild)
 
     def _text(self, caption, name, value, setter, to=None):
-        to = _target(to, self._editor)
+        to = self._editor if to is None else to
         to.add(ui.label(caption, "PzLabel"))
         to.add(self._field(name, value, TextArea.ANY, setter))
 
@@ -330,7 +325,7 @@ class NetworkForm:
         return f
 
     def _number(self, caption, name, value, setter, to=None):
-        to = _target(to, self._editor)
+        to = self._editor if to is None else to
         to.add(ui.label(caption, "PzLabel"))
         to.add(self._field(name, str(value), TextArea.NUMERIC, lambda text: setter(_parse(text))))
 
@@ -352,7 +347,7 @@ class NetworkForm:
         self._editor.add(line)
 
     def _toggle(self, title, detail, name, value, setter, to=None):
-        to = _target(to, self._editor)
+        to = self._editor if to is None else to
 
         def flipped(on):
             setter(on)
