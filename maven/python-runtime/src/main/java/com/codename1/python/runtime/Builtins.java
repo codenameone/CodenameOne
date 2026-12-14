@@ -1214,7 +1214,7 @@ public final class Builtins {
             if (Double.isInfinite(d)) {
                 throw Py.overflowError("cannot convert float infinity to integer");
             }
-            if (Math.abs(d) < 9.2e18) {
+            if (d > -9.2e18 && d < 9.2e18) {
                 return PyInt.of((long) d);
             }
             return Py.mul(PyInt.parse(Formatting.fixed(Math.abs(d), 0), 10), PyInt.of(d < 0 ? -1 : 1));
