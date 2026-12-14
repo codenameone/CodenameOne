@@ -23,6 +23,7 @@
 package com.codenameone.office.ui;
 
 import com.codename1.io.Preferences;
+import com.codename1.l10n.L10NManager;
 import com.codename1.settings.ActionSetting;
 import com.codename1.settings.BooleanSetting;
 import com.codename1.settings.ChoiceSetting;
@@ -212,6 +213,8 @@ public final class OfficePreferences {
     private static void showWindow() {
         final Dialog d = new Dialog(GENERAL, new BorderLayout());
         d.setName("settingsWindow");
+        // the title centred over the window, as a macOS preferences window has it
+        d.getTitleComponent().setAlignment(Component.CENTER);
         final SettingsPanel panel = windowPanel();
         panel.addSectionListener(e -> {
             d.setTitle(panel.getSection());
@@ -277,7 +280,7 @@ public final class OfficePreferences {
     }
 
     private static String spellingLanguage() {
-        String l = com.codename1.l10n.L10NManager.getInstance().getLanguage();
+        String l = L10NManager.getInstance().getLanguage();
         return l == null || l.length() == 0 ? "en_US" : l;
     }
 

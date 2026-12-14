@@ -81,12 +81,14 @@ class RelaySocketTest {
         documents.share(alice, id, carol, Documents.READER);
 
         Tcp a = join(alice, id, "owner");
+        // alice hears she is alone before bob joins: her hello and bob's join race, and the
+        // server answering hers after bob is in lists him (seen once in a full gate run)
+        readFrame(a);
+        assertEquals(SYNCED, text());
+        readFrame(a);
+        assertEquals("{\"type\":\"peers\",\"users\":[]}", text());
         Tcp b = join(bob, id, "editor");
         try {
-            readFrame(a);
-            assertEquals(SYNCED, text());
-            readFrame(a);
-            assertEquals("{\"type\":\"peers\",\"users\":[]}", text());
             readFrame(b);
             assertEquals(SYNCED, text());
             // the newcomer hears who is here, the others hear of the newcomer

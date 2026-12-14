@@ -1,0 +1,16 @@
+# The only tests the office.yml test pass may skip, and why. scripts/check-test-skips.py
+# fails the build on a skipped test not listed here, on a listed one whose reason (the
+# assumption's message) differs, and on a report with no tests. Each line is
+#   <class>#<method> | <the assumption message the test skips with>
+# A skip is listed only when the test cannot run on the CI runner by construction; a test
+# that needs a service the job can start is given one instead (LiveServerTest gets the
+# dev server, started by the job before the tests run).
+
+# The Linux JDK's font rasterizer draws no CBDT (bitmap colour) glyphs, which is the only
+# colour emoji font a Linux runner has; on macOS and Windows these run.
+com.codenameone.office.ui.EmojiColorTest#documentEmojiDrawInColour | this JDK draws no colour emoji font
+com.codenameone.office.ui.EmojiColorTest#drawStringDrawsEachEmojiInColour | this JDK draws no colour emoji font
+
+# A real Keynote deck is a customer-sized file that is not in the repository; the test runs
+# where one is mounted at /deck (or named by -Dpresenter.deck).
+com.codenameone.office.PresenterDisplayTest#aRealDeckOnThePresenterDisplay | no real deck mounted

@@ -163,7 +163,10 @@ public class ZoomAndPreferencesTest {
     public void accountsPaneReplacesItsPlaceholder() throws Throwable {
         DocCommandsTest.onEdt(() -> {
             OfficePreferences.install();
-            assertNotNull(Settings.get("office.accounts.none"));
+            // the placeholder is there until the first pane registers, and the suite
+            // shares one JVM: an earlier test (one that opens the server, whose rows go
+            // in Accounts) may already have replaced it. Either way, after a registration
+            // it is gone and the new row is in the section.
             OfficePreferences.registerPane(OfficePreferences.ACCOUNTS,
                     new TextSetting("office.test.account", "Test account", ""));
             // left registered: the section stays for the other tests, in any order

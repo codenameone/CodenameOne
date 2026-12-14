@@ -932,6 +932,14 @@ ToolLabel.pressed {
     background-color: #e3e6ec;
 }
 
+/* the Settings window's section tabs, set off from the page under them */
+SettingsTabBar {
+    background-color: transparent;
+    border-bottom: 1px solid #e2e5ea;
+    padding: 0 0 1mm 0;
+    margin: 0 0 2mm 0;
+}
+
 CommandBar {
     background-color: #ffffff;
     border-bottom: 1px solid #e2e5ea;
@@ -1927,6 +1935,10 @@ ScrollThumb {
 }
 
 @media (prefers-color-scheme: dark) {
+    SettingsTabBar {
+        border-bottom: 1px solid #2a2f38;
+    }
+
     InspectorCheck {
         color: #b4bac5;
     }

@@ -271,12 +271,29 @@ jobs:
         run: |
           env -u DISPLAY -u WAYLAND_DISPLAY \
             mvn -B verify -DskipTests -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+          # LiveServerTest signs in and syncs against a running server: the dev profile's,
+          # started here and stopped after the tests.
+          # (server.sh runs $MVN as one word, so the repository goes in MAVEN_OPTS)
+          MAVEN_OPTS="-Dmaven.repo.local=$GITHUB_WORKSPACE/.m2-repo" CN1_PROFILE=dev \
+            backend/server.sh run --port 8080 > "$RUNNER_TEMP/office-server.log" 2>&1 &
+          server=$!
+          for i in $(seq 1 600); do
+            curl -s -o /dev/null http://localhost:8080/ && break
+            kill -0 "$server" 2>/dev/null || { cat "$RUNNER_TEMP/office-server.log"; exit 1; }
+            sleep 1
+          done
+          curl -s -o /dev/null http://localhost:8080/ \
+            || { cat "$RUNNER_TEMP/office-server.log"; exit 1; }
+          status=0
           xvfb-run -a -s "-screen 0 1280x1024x24" \
-            mvn -B verify -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
-          if grep -lE ' (tests="0"|skipped="[1-9])' common/target/surefire-reports/TEST-*.xml; then
-            echo "app tests were skipped; they need the display" >&2
-            exit 1
-          fi
+            mvn -B verify -Doffice.liveServer=default \
+            -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo" || status=$?
+          kill "$server" || true
+          [ "$status" = 0 ] || exit "$status"
+          # a skipped test fails the step unless environment-skips.txt names it, with
+          # the reason it skips for
+          python3 scripts/check-test-skips.py common/target/surefire-reports \
+            common/src/test/environment-skips.txt
           mvn -B -Dcodename1.platform=backend -pl shared,backend -am verify \
             -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
         env:

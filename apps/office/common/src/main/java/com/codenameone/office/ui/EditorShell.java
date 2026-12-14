@@ -29,6 +29,7 @@ import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
+import com.codename1.ui.events.PointerEvent;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.office.model.PartKind;
@@ -177,7 +178,7 @@ public final class EditorShell {
         title.setTooltip("Rename");
         title.setAccessibilityText("Rename " + fileTitle);
         title.addActionListener(e -> {
-            com.codename1.ui.events.PointerEvent pe = CN.getCurrentPointerEvent();
+            PointerEvent pe = CN.getCurrentPointerEvent();
             if (pe.isSecondaryButton()) {
                 // a right click is the context menu's, below; its release is not a rename
                 return;
@@ -289,7 +290,7 @@ public final class EditorShell {
         Component zoomButton = zoom == null ? null : zoom.button();
         if (!narrow) {
             status.add(BorderLayout.EAST, zoomButton == null ? hint
-                    : com.codename1.ui.layouts.BoxLayout.encloseX(hint, zoomButton));
+                    : BoxLayout.encloseX(hint, zoomButton));
         } else if (zoomButton != null) {
             status.add(BorderLayout.EAST, zoomButton);
         }

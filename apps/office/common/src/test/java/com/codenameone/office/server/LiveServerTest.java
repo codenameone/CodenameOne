@@ -38,7 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// Connect to Server, sign in and a save that reads back, against a running Office server: the
 /// one [OfficeServer#DEFAULT_SERVER] names, or `-Doffice.liveServer=<origin>` from a container
 /// that reaches it under another name. Skipped unless that property is set, since it needs a
-/// server started with `CN1_PROFILE=dev backend/server.sh run` (its demo account signs in).
+/// server started with `CN1_PROFILE=dev backend/server.sh run` (its demo account signs in);
+/// office.yml starts one and sets it, so in CI it always runs.
 @CodenameOneTest
 public class LiveServerTest {
     @Test

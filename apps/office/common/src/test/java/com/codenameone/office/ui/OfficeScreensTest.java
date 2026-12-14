@@ -297,8 +297,10 @@ public class OfficeScreensTest {
         panel.setSection(section);
         com.codename1.ui.Container window = new com.codename1.ui.Container(
                 new com.codename1.ui.layouts.BorderLayout(), "Dialog");
-        window.add(com.codename1.ui.layouts.BorderLayout.NORTH,
-                new com.codename1.ui.Label(section, "DialogTitle"));
+        // centred, as showWindow sets the dialog's own title
+        com.codename1.ui.Label title = new com.codename1.ui.Label(section, "DialogTitle");
+        title.setAlignment(com.codename1.ui.Component.CENTER);
+        window.add(com.codename1.ui.layouts.BorderLayout.NORTH, title);
         window.add(com.codename1.ui.layouts.BorderLayout.CENTER, panel);
         Form f = new Form(new com.codename1.ui.layouts.FlowLayout(com.codename1.ui.Component.CENTER,
                 com.codename1.ui.Component.CENTER));
