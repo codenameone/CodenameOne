@@ -179,9 +179,21 @@ A smoke run of the native binary under `CN1_PROFILE=test` answered 200 on
 `/api/forge/packs`, `/api/crews` (GET and POST), `/api/social/friends`,
 `/api/social/spotlight`, `/api/social/invite` and `/api/account/push`.
 
+## Native build and smoke run, slice (c)
+
+The same `build.sh` line builds the server with the socket (FastAPI with
+Flask mounted, served by uvicorn: the transpiler bridges it as it does
+Tells'). A smoke run of the binary under `CN1_PROFILE=test` answered 200 on
+all eleven console GETs and `POST /api/admin/query`, 403 for a player and
+401 for no token on `/api/admin/stats`, 200 on a WARN action and 400 on an
+admin acting on themselves. `POST /api/game/ticket` then opened
+`/ws/game`: `ready`, then `pong` for a `ping`, and a bad ticket closed
+with 4401. The live `flag` message is held by `test_admin_socket.py` under
+CPython only: raising a flag natively needs a race, which is slice (d).
+
 ## Transpiler gaps
 
-None found in slice (b).
+None found in slices (b) and (c).
 
 ## Until slice (d)
 
