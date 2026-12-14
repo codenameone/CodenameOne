@@ -86,13 +86,52 @@ if [ -z "$passed" ] || [ "$passed" -lt 1 ]; then
 fi
 
 echo "[dash-python-e2e] screenshots: $(find "$SHOTS" -name '*.png' | wc -l | tr -d ' ') in $SHOTS"
-for shot in signin register home levels run scores city-route shop friends runner leaders achievements history \
-    crews forge-home forge-pack party settings admin-overview race; do
+for shot in signin register home levels run-side run-chase run-result scores shop friends runner leaders \
+    achievements history crews party settings city-route city-run city-result forge-home forge-pack forge-editor \
+    forge-level-editor forge-playtest admin-overview admin-promote admin-flags admin-player race; do
   if [ ! -f "$SHOTS/python-$shot.png" ]; then
     echo "[dash-python-e2e] missing the $shot screenshot" >&2
     STATUS=1
   fi
 done
+
+# The second pass, as run-e2e.sh's: the simulator as a desktop window, where
+# the admin console is a side bar and a page. The simulator is a desktop when
+# its "desktopSkin" preference says so, and Java keeps preferences in files
+# of this run's own only on Linux; elsewhere the pass is skipped with a word.
+if [ "$STATUS" -eq 0 ] && [ "$(uname -s)" = "Linux" ]; then
+  PREFS="$HERE/target/python-e2e-desktop-prefs"
+  NODE="$PREFS/.java/.userPrefs/com/codename1/impl/javase"
+  rm -rf "$PREFS"
+  mkdir -p "$NODE"
+  cat >"$NODE/prefs.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE map SYSTEM "http://java.sun.com/dtd/preferences.dtd">
+<map MAP_XML_VERSION="1.0">
+  <entry key="desktopSkin" value="true"/>
+</map>
+XML
+  echo "[dash-python-e2e] the desktop pass"
+  export JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -Ddash.e2e.desktop=true -Djava.util.prefs.userRoot=$PREFS -Dcodename1.arg.desktop.titleBar=native"
+  set +e
+  ${RUNNER[@]+"${RUNNER[@]}"} "$MVN" -B -f "$EDITION/pom.xml" -pl common -am -Dcodename1.platform=javase -Ptest verify \
+    2>&1 | tee "$TESTLOG.desktop"
+  STATUS=${PIPESTATUS[0]}
+  set -e
+  passed=$(sed -n 's/.*All tests passed\. Total \([0-9][0-9]*\) tests passed.*/\1/p' "$TESTLOG.desktop" | tail -1)
+  if [ -z "$passed" ] || [ "$passed" -lt 1 ]; then
+    echo "[dash-python-e2e] the desktop pass did not report a passing test" >&2
+    STATUS=1
+  fi
+  for shot in desktop-admin-overview desktop-admin-query desktop-admin-pipelines desktop-admin-promote; do
+    if [ ! -f "$SHOTS/python-$shot.png" ]; then
+      echo "[dash-python-e2e] missing the $shot screenshot" >&2
+      STATUS=1
+    fi
+  done
+elif [ "$STATUS" -eq 0 ]; then
+  echo "[dash-python-e2e] not on Linux: the desktop pass was skipped"
+fi
 if [ "$STATUS" -ne 0 ]; then
   echo "[dash-python-e2e] failed; the end of the server's log:" >&2
   tail -n 60 "$LOG" >&2 || true

@@ -5,7 +5,7 @@ import math
 
 from java.com.codename1.components import SpanLabel
 from java.com.codename1.maps import LatLng, MapView, MarkerOptions
-from java.com.codename1.maps.routing import RouteCallback, RouteRequest, Routing, TravelMode
+from java.com.codename1.maps.routing import Route, RouteCallback, RouteLeg, RouteRequest, RouteStep, Routing, TravelMode
 from java.com.codename1.ui import CN, Container, FontImage, Form, Label
 from java.com.codename1.ui.layouts import BorderLayout, BoxLayout, FlowLayout, LayeredLayout
 from java.com.codenameone.examples.dash.rules import CityRoute
@@ -197,9 +197,13 @@ def _near(pts, metres, total):
     return pts[-1]
 
 
-def toRoute(r):
+def toRoute(r: Route):
+    # The routing API's lists are raw: what Java reads with a cast, these
+    # annotations name, so the bridge answers the members of each.
     steps = []
+    leg: RouteLeg
     for leg in r.getLegs():
+        s: RouteStep
         for s in leg.getSteps():
             if s.getDistanceMeters() >= 1:
                 steps.append(s)
