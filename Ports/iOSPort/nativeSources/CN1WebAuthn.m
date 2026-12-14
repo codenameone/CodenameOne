@@ -275,7 +275,7 @@ static id g_cn1WebAuthnConditionalController = nil;
 // and a cancellation names one. A cancel can run before its request is
 // installed, and a delayed request after a newer one started; both requests
 // must then answer null without installing, and a cancel must never end a
-// request with another id.
+// newer request than the one it names.
 static int g_cn1WebAuthnConditionalId = 0;
 static int g_cn1WebAuthnCancelledThrough = 0;
 static int g_cn1WebAuthnNewestStarted = 0;
@@ -621,8 +621,8 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnGetConditional___int_java_l
 
 // Callable from any thread. Both this and the get hop to the main queue, so
 // they are ordered there: a cancel that runs first is remembered and the get
-// answers null without installing; one that runs after ends only the request
-// with this id.
+// answers null without installing; one that runs after ends the pending
+// request when its id is this one or older, never a newer one.
 void com_codename1_impl_ios_IOSNative_webauthnCancelConditional___int(
         CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me, JAVA_INT requestId) {
 #if TARGET_OS_IOS && !TARGET_OS_MACCATALYST
@@ -631,7 +631,7 @@ void com_codename1_impl_ios_IOSNative_webauthnCancelConditional___int(
             if (requestId > g_cn1WebAuthnCancelledThrough) {
                 g_cn1WebAuthnCancelledThrough = requestId;
             }
-            if (g_cn1WebAuthnConditionalId == requestId) {
+            if (g_cn1WebAuthnConditionalId <= requestId) {
                 cn1WebAuthnCancelConditionalOnMain();
             }
         });

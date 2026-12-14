@@ -462,23 +462,36 @@ final class AndroidAutofill {
                 continue;
             }
             any = true;
-            Display.getInstance().callSerially(new ApplyValue(n.field, value.getTextValue().toString()));
+            Display.getInstance().callSerially(new ApplyValue(n.field, n.id, value.getTextValue().toString()));
         }
         return any;
     }
 
     private static final class ApplyValue implements Runnable {
         private final TextArea field;
+        private final int id;
         private final String text;
 
-        ApplyValue(TextArea field, String text) {
+        ApplyValue(TextArea field, int id, String text) {
             this.field = field;
+            this.id = id;
             this.text = text;
         }
 
         public void run() {
             // The field may have left the screen between the fill and this hop to the EDT.
             if (field.getComponentForm() == null || !field.isEditable()) {
+                return;
+            }
+            // The fill answered the snapshot it was resolved against. The form can have changed
+            // or the field opted out before this ran, so it is applied only while the current
+            // snapshot still describes this field under the same id, on the form that is showing.
+            Node now = nodeFor(field);
+            if (now == null || now.id != id
+                    || field.getComponentForm() != Display.getInstance().getCurrent()
+                    || !field.isEnabled() || !field.isVisible()
+                    || !AutofillFields.isFillable(field.getAutofillHint())
+                    || androidHints(field.getAutofillHint()) == null) {
                 return;
             }
             // TextArea.setText reaches the native editor too when this field is the one being

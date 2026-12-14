@@ -278,13 +278,42 @@ public final class WebAuthnClient {
             this.id = id;
         }
 
+        /// Guards `settled`. A cancel and a result race (the form closes as the user picks a
+        /// passkey); whichever claims the request first wins, so a cancelled request never then
+        /// reports a credential to a sign-in flow that has left. Callbacks run outside it.
+        private final Object monitor = new Object();
+        private boolean settled;
+
+        private boolean claim() {
+            synchronized (monitor) {
+                if (settled) {
+                    return false;
+                }
+                settled = true;
+                return true;
+            }
+        }
+
         @Override
         public boolean cancel(boolean mayInterruptIfRunning) {
-            boolean r = super.cancel(mayInterruptIfRunning);
-            if (r) {
-                provider.cancelConditional(id);
+            if (!claim()) {
+                return false;
             }
+            boolean r = super.cancel(mayInterruptIfRunning);
+            provider.cancelConditional(id);
             return r;
+        }
+
+        void publish(PublicKeyCredential credential) {
+            if (claim()) {
+                complete(credential);
+            }
+        }
+
+        void fail(Throwable t) {
+            if (claim()) {
+                error(t);
+            }
         }
     }
 
@@ -304,23 +333,16 @@ public final class WebAuthnClient {
         public void run() {
             try {
                 String responseJson = provider.getPasskeyConditional(out.id, optionsJson);
-                if (out.isDone()) {
-                    return;
-                }
                 if (responseJson == null) {
                     out.cancel(false);
                     return;
                 }
-                out.complete(PublicKeyCredential.fromJson(responseJson));
+                out.publish(PublicKeyCredential.fromJson(responseJson));
             } catch (WebAuthnException wae) {
-                if (!out.isDone()) {
-                    out.error(wae);
-                }
+                out.fail(wae);
             } catch (Throwable t) {
-                if (!out.isDone()) {
-                    out.error(new WebAuthnException(WebAuthnException.TRANSPORT_ERROR,
-                            "Native conditional passkey get failed: " + t.getMessage(), t));
-                }
+                out.fail(new WebAuthnException(WebAuthnException.TRANSPORT_ERROR,
+                        "Native conditional passkey get failed: " + t.getMessage(), t));
             } finally {
                 synchronized (WebAuthnClient.class) {
                     if (pendingConditional == out) { //NOPMD CompareObjectsWithEquals - identity: only this request clears itself

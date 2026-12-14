@@ -101,6 +101,27 @@ public class WebAuthnConditionalTest extends UITestBase {
     }
 
     @Test
+    public void aCancelThatWinsDropsALateCredential() throws Exception {
+        FakeProvider p = new FakeProvider();
+        p.answer = RESPONSE;
+        WebAuthnClient.setProvider(p);
+        final AtomicInteger successes = new AtomicInteger();
+        AsyncResource<PublicKeyCredential> r = WebAuthnClient.getInstance().getConditional(options());
+        r.ready(new com.codename1.util.SuccessCallback<PublicKeyCredential>() {
+            @Override
+            public void onSucess(PublicKeyCredential value) {
+                successes.incrementAndGet();
+            }
+        });
+        assertTrue(p.started.await(5, TimeUnit.SECONDS));
+        // the provider answers a credential as the form closes and cancels the request
+        assertTrue(r.cancel(false));
+        Thread.sleep(200);
+        assertTrue(r.isCancelled());
+        assertEquals(0, successes.get());
+    }
+
+    @Test
     public void cancelReachesTheProvider() throws Exception {
         FakeProvider p = new FakeProvider();
         WebAuthnClient.setProvider(p);

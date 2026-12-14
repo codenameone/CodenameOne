@@ -9737,7 +9737,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
      */
     static final String GENERATED_IMPORT_NAMES =
             "|AbstractDialog|AbstractEditorComponent|AccessibilityColorVisionDeficiency|Accordion|ActionEvent|"
-            + "AnimationManager|AutoCompleteTextComponent|AutoCompleteTextField|Bind|BindAttr|Bindable|"
+            + "AnimationManager|AutoCompleteTextComponent|AutoCompleteTextField|AutofillHint|Bind|BindAttr|Bindable|"
             + "Binders|Binding|BlockingDisallowedException|BooleanProperty|BorderLayout|BoxLayout|"
             + "BrowserComponent|BrowserWindow|Button|ButtonGroup|ByteProperty|CN|CN1Constants|CSSColor|"
             + "Calendar|CharProperty|CheckBox|ClipboardContent|ClipboardDataProvider|CodeCompletion|"

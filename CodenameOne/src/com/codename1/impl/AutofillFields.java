@@ -95,45 +95,94 @@ public final class AutofillFields {
         return p != null && !AutofillHint.OFF.equals(p) && !"on".equals(p);
     }
 
-    /// The credential fields of the form: a username and the password beside it. Either may be
-    /// null. On a form with both a current and a new password the new one is returned, since
-    /// that is the password to save.
+    /// The sign-in pair of a form: its account-name field and its password field, either of them
+    /// null when there is none. Used for the save signal, which must never hand a password
+    /// manager one account's name with another account's password, so a form holding more than
+    /// one account's fields answers no pair at all (see `pairOf(List)`).
     ///
     /// #### Parameters
     ///
-    /// - `form`: the form
+    /// - `form`: the form, or null
     ///
     /// #### Returns
     ///
-    /// a two element array, username first
+    /// a two-element array: the account-name field and the password field
     public static TextArea[] credentials(Form form) {
-        TextArea user = null;
-        TextArea pass = null;
-        for (TextArea ta : of(form)) {
-            String p = AutofillHint.purpose(ta.getAutofillHint());
-            if (user == null && AutofillHint.USERNAME.equals(p)) {
-                user = ta;
-            } else if (AutofillHint.NEW_PASSWORD.equals(p)) {
-                // A change-password form has both; the new one is what gets saved, so it wins
-                // over a current-password field wherever either appears.
-                if (pass == null || !AutofillHint.NEW_PASSWORD.equals(
-                        AutofillHint.purpose(pass.getAutofillHint()))) {
-                    pass = ta;
+        return pairOf(of(form));
+    }
+
+    /// The sign-in pair `field` belongs to. Walks up from the field's container to the form and
+    /// answers the pair of the smallest container whose fields make one unambiguous pair
+    /// containing `field`, so on a form with a sign-in and a sign-up group each field pairs with
+    /// its own group's partner. Answers two nulls when there is none.
+    ///
+    /// #### Parameters
+    ///
+    /// - `field`: the field being edited
+    ///
+    /// #### Returns
+    ///
+    /// a two-element array: the account-name field and the password field
+    public static TextArea[] credentialsOf(TextArea field) {
+        Form form = field == null ? null : field.getComponentForm();
+        if (form != null) {
+            Container stop = form.getContentPane();
+            for (Container c = field.getParent(); c != null; c = c.getParent()) {
+                List<TextArea> fields = new ArrayList<TextArea>();
+                collect(c, fields);
+                TextArea[] pair = pairOf(fields);
+                if (pair[0] != null && pair[1] != null && (pair[0] == field || pair[1] == field)) { //NOPMD CompareObjectsWithEquals - identity of the edited field
+                    return pair;
                 }
-            } else if (pass == null && AutofillHint.CURRENT_PASSWORD.equals(p)) {
-                pass = ta;
-            }
-        }
-        if (user == null) {
-            // An email or phone field is the account name of a form with no username field.
-            for (TextArea ta : of(form)) {
-                String p = AutofillHint.purpose(ta.getAutofillHint());
-                if (AutofillHint.EMAIL.equals(p) || AutofillHint.PHONE.equals(p)) {
-                    user = ta;
+                if (c == stop) { //NOPMD CompareObjectsWithEquals - identity: the content pane ends the walk
                     break;
                 }
             }
         }
-        return new TextArea[]{user, pass};
+        return new TextArea[]{null, null};
+    }
+
+    /// One account's name and password among `fields`, or nulls where that is not unambiguous:
+    /// more than one username field, more than one email or phone standing in for it, or more
+    /// than one current-password field with no new password. Several new-password fields are one
+    /// account's new password and its confirmation, and a new password wins over the current one
+    /// on a change-password form.
+    private static TextArea[] pairOf(List<TextArea> fields) {
+        TextArea user = null;
+        TextArea alias = null;
+        TextArea current = null;
+        TextArea fresh = null;
+        int users = 0;
+        int aliases = 0;
+        int currents = 0;
+        for (TextArea ta : fields) {
+            String p = AutofillHint.purpose(ta.getAutofillHint());
+            if (AutofillHint.USERNAME.equals(p)) {
+                users++;
+                if (user == null) {
+                    user = ta;
+                }
+            } else if (AutofillHint.EMAIL.equals(p) || AutofillHint.PHONE.equals(p)) {
+                aliases++;
+                if (alias == null) {
+                    alias = ta;
+                }
+            } else if (AutofillHint.NEW_PASSWORD.equals(p)) {
+                if (fresh == null) {
+                    fresh = ta;
+                }
+            } else if (AutofillHint.CURRENT_PASSWORD.equals(p)) {
+                currents++;
+                if (current == null) {
+                    current = ta;
+                }
+            }
+        }
+        TextArea name = users > 1 ? null : users == 1 ? user : aliases == 1 ? alias : null;
+        TextArea pass = fresh != null ? fresh : currents == 1 ? current : null;
+        if (users > 1 || (users == 0 && aliases > 1) || (fresh == null && currents > 1)) {
+            return new TextArea[]{null, null};
+        }
+        return new TextArea[]{name, pass};
     }
 }

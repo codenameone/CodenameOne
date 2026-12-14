@@ -1936,12 +1936,15 @@ public class IOSImplementation extends CodenameOneImplementation {
         return true;
     }
 
-    /// The field iOS fills through the companion of the field being edited: the password beside
-    /// the username being edited, or the reverse. Set and read on the EDT only.
+    /// The editing sessions that opened a native companion, newest last: the edited field and
+    /// its partner, the field iOS fills through the companion. EDT only. Two are kept because iOS
+    /// can still write into the old companion after the EDT has started the next edit and before
+    /// the main queue replaced it; such a value belongs to the old session's partner.
+    private static int autofillSession;
+    private static TextArea autofillEditor;
     private static TextArea autofillCompanion;
-
-    /// The partner before `autofillCompanion`. iOS can write into the old native companion after
-    /// the EDT has moved on to the next field but before the main queue replaced it.
+    private static int previousAutofillSession;
+    private static TextArea previousAutofillEditor;
     private static TextArea previousAutofillCompanion;
 
     /// Records, for the native editor about to open, what the field holds and -- for a sign-in
@@ -1951,50 +1954,58 @@ public class IOSImplementation extends CodenameOneImplementation {
         String hint = com.codename1.ui.AutofillHint.purpose(field.getAutofillHint());
         TextArea partner = null;
         if (com.codename1.ui.AutofillHint.isCredential(hint)) {
-            TextArea[] pair = com.codename1.impl.AutofillFields.credentials(field.getComponentForm());
+            TextArea[] pair = com.codename1.impl.AutofillFields.credentialsOf(field);
             partner = pair[0] == field ? pair[1] : pair[1] == field ? pair[0] : null;
         }
-        if (autofillCompanion != null) {
-            previousAutofillCompanion = autofillCompanion;
-        }
-        autofillCompanion = partner;
         if (partner == null) {
-            nativeInstance.setEditingAutofill(hint, null, null);
-        } else {
-            nativeInstance.setEditingAutofill(hint,
-                    com.codename1.ui.AutofillHint.purpose(partner.getAutofillHint()), partner.getText());
+            nativeInstance.setEditingAutofill(hint, null, null, 0);
+            return;
         }
+        previousAutofillSession = autofillSession;
+        previousAutofillEditor = autofillEditor;
+        previousAutofillCompanion = autofillCompanion;
+        autofillSession = autofillSession == Integer.MAX_VALUE ? 1 : autofillSession + 1;
+        autofillEditor = field;
+        autofillCompanion = partner;
+        nativeInstance.setEditingAutofill(hint,
+                com.codename1.ui.AutofillHint.purpose(partner.getAutofillHint()), partner.getText(),
+                autofillSession);
     }
 
     /// Called from native code (CodenameOne_GLViewController.m) on the main thread when iOS
     /// writes a value into the companion field -- the other half of a saved sign-in the user
-    /// picked. Applied to the real field on the EDT.
-    ///
-    /// `purpose` is the purpose of the partner the companion stands in for. The target is the
-    /// field with that purpose, chosen among the current and the previous partner: when editing
-    /// moves from the username to the password, the EDT names the new partner before the main
-    /// queue replaces the old companion, and a value iOS writes in between belongs to the old
-    /// partner. Matching by `autofillCompanion` alone would put a username into the password
-    /// field. A value no partner claims is dropped.
-    static void autofillCompanionChanged(final String text, String purpose) {
-        final TextArea target = companionFor(purpose, autofillCompanion) != null
-                ? autofillCompanion : companionFor(purpose, previousAutofillCompanion);
+    /// picked. Applied on the EDT to the partner of the session whose companion produced it,
+    /// and only while that partner is still the edited field's partner; a value whose session
+    /// is no longer known is dropped.
+    static void autofillCompanionChanged(final String text, final int session) {
+        if (text == null || session == 0) {
+            return;
+        }
         Display.getInstance().callSerially(new Runnable() {
             @Override
             public void run() {
-                if (target != null && text != null && !text.equals(target.getText())) {
-                    target.setText(text);
+                TextArea editor;
+                TextArea target;
+                if (session == autofillSession) {
+                    editor = autofillEditor;
+                    target = autofillCompanion;
+                } else if (session == previousAutofillSession) {
+                    editor = previousAutofillEditor;
+                    target = previousAutofillCompanion;
+                } else {
+                    return;
                 }
+                if (editor == null || target == null || target.getComponentForm() == null
+                        || !target.isEditable() || text.equals(target.getText())) {
+                    return;
+                }
+                TextArea[] pair = com.codename1.impl.AutofillFields.credentialsOf(editor);
+                if (pair[0] != target && pair[1] != target) {
+                    return;
+                }
+                target.setText(text);
             }
         });
-    }
-
-    private static TextArea companionFor(String purpose, TextArea partner) {
-        if (purpose == null || partner == null) {
-            return null;
-        }
-        return purpose.equals(com.codename1.ui.AutofillHint.purpose(partner.getAutofillHint()))
-                ? partner : null;
     }
 
     @Override
@@ -2021,7 +2032,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         boolean autoCap = config == null || config.isAutoCapitalize();
         boolean multiline = config == null || config.isMultiline();
         nativeInstance.setEditingAutofill(config != null
-                ? com.codename1.ui.AutofillHint.purpose(config.getAutofillHint()) : null, null, null);
+                ? com.codename1.ui.AutofillHint.purpose(config.getAutofillHint()) : null, null, null, 0);
         nativeInstance.startTextInput(constraint, autoCorrect, autoCap, multiline,
                 st.getText(), st.getSelectionAnchor(), st.getSelectionFocus(),
                 config != null ? config.getActionType() : com.codename1.ui.TextInputConfig.ACTION_DEFAULT, captureId);

@@ -67,6 +67,12 @@ import java.util.Map;
 final class JavaSESimulatorPasskeys implements WebAuthnNative {
     private static final String STORE = "CN1SimulatorPasskeys";
     private static final SecureRandom RANDOM = new SecureRandom();
+
+    /// Guards every read-modify-write of the stored list. Ceremonies overlap and the approval
+    /// dialog waits for the developer, so a ceremony re-reads the list under this lock after
+    /// approval rather than writing back the copy it read before: a stale copy would drop a
+    /// passkey another ceremony enrolled meanwhile.
+    private static final Object STORE_LOCK = new Object();
     private static final Base64.Encoder B64 = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder B64D = Base64.getUrlDecoder();
 
@@ -149,8 +155,11 @@ final class JavaSESimulatorPasskeys implements WebAuthnNative {
             rec.put("userName", userName);
             rec.put("key", B64.encodeToString(kp.getPrivate().getEncoded()));
             rec.put("counter", "0");
-            stored.add(rec);
-            save(stored);
+            synchronized (STORE_LOCK) {
+                List<Map<String, Object>> current = load();
+                current.add(rec);
+                save(current);
+            }
 
             StringBuilder sb = new StringBuilder();
             sb.append("{\"id\":").append(q(id)).append(",\"rawId\":").append(q(id))
@@ -200,9 +209,25 @@ final class JavaSESimulatorPasskeys implements WebAuthnNative {
             return null;
         }
         try {
-            int counter = Integer.parseInt(String.valueOf(chosen.get("counter"))) + 1;
-            chosen.put("counter", String.valueOf(counter));
-            save(stored);
+            int counter;
+            synchronized (STORE_LOCK) {
+                List<Map<String, Object>> current = load();
+                Map<String, Object> rec = null;
+                for (Map<String, Object> c : current) {
+                    if (String.valueOf(chosen.get("id")).equals(c.get("id"))
+                            && rpId.equals(c.get("rpId"))) {
+                        rec = c;
+                        break;
+                    }
+                }
+                if (rec == null) {
+                    // removed while the developer was choosing
+                    return null;
+                }
+                counter = Integer.parseInt(String.valueOf(rec.get("counter"))) + 1;
+                rec.put("counter", String.valueOf(counter));
+                save(current);
+            }
             byte[] clientData = clientData("webauthn.get", challenge, rpId);
             byte[] authData = authenticatorData(rpId, 0x05, counter, null);
             PrivateKey key = KeyFactory.getInstance("EC").generatePrivate(

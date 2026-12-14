@@ -424,6 +424,11 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     /// claiming a hint puts the whole surface forward as that kind of field -- true only while that
     /// field holds the session, which is why the hint is applied when a session starts and dropped
     /// when it ends.
+    /// The client whose hints the surface carries right now. UI thread only: set together with the
+    /// hints in `updateEditorAutofill`, so a fill arriving there belongs to this client and to no
+    /// other, even when the EDT has already bound the next field.
+    private static com.codename1.ui.TextInputClient advertisedAutofillClient;
+
     private static String[] editorAutofillHints() {
         com.codename1.ui.TextInputConfig cfg = activeInputConfig;
         if (cfg == null) {
@@ -447,8 +452,10 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         android.view.autofill.AutofillManager afm =
                 (android.view.autofill.AutofillManager) v.getContext()
                         .getSystemService(android.view.autofill.AutofillManager.class);
-        String[] hints = sessionActive ? editorAutofillHints() : null;
+        com.codename1.ui.TextInputClient client = activeInputClient;
+        String[] hints = sessionActive && client != null ? editorAutofillHints() : null;
         if (hints == null) {
+            advertisedAutofillClient = null;
             v.setAutofillHints((String[]) null);
             // still important while the surface describes the form's hinted fields as virtual
             // children (AndroidAutofill); a leaf view marked unimportant is dropped from the
@@ -459,6 +466,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             }
             return;
         }
+        advertisedAutofillClient = client;
         v.setAutofillHints(hints);
         v.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_YES);
         if (afm != null) {
@@ -490,7 +498,8 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         // else. A fill delivered in that gap would otherwise land a code in whatever the user
         // tapped into. Asking what the CURRENT session advertises closes it: the answer is
         // read from the same field the identity check below uses.
-        if (editorAutofillHints() == null) {
+        if (editorAutofillHints() == null || client != advertisedAutofillClient) {
+            // The value answers the field the surface advertised, which is not the one bound now.
             return false;
         }
         com.codename1.ui.Display.getInstance().callSerially(

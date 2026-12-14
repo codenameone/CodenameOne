@@ -61,9 +61,9 @@ public interface WebAuthnConditionalNative extends WebAuthnNative {
     /// - `WebAuthnException`: when the request failed
     String getPasskeyConditional(int requestId, String requestOptionsJson) throws WebAuthnException;
 
-    /// Ends the conditional request with this id, which then answers null, and makes a request
-    /// with this id or a smaller one that has not started yet answer null without starting. Never
-    /// ends a request with another id. Called from any thread.
+    /// Ends the pending conditional request when its id is this one or smaller, which then answers
+    /// null, and makes a request with this id or a smaller one that has not started yet answer null
+    /// without starting. Never ends a request with a larger id. Called from any thread.
     ///
     /// #### Parameters
     ///

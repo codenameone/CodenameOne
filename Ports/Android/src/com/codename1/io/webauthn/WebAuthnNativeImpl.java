@@ -198,9 +198,9 @@ public class WebAuthnNativeImpl implements WebAuthnConditionalNative, RestoreCre
                 cancelledThrough = requestId;
             }
             c = CONDITIONAL.get();
-            if (c == null || c.id != requestId) {
+            if (c == null || c.id > requestId) {
                 // Not installed yet (it will see cancelledThrough), or
-                // already replaced by a newer request this must not end.
+                // a newer request, which an older cancel must not end.
                 return;
             }
             CONDITIONAL.set(null);

@@ -119,4 +119,32 @@ public class AutofillHintTest extends UITestBase {
         form.show();
         assertSame(fresh, AutofillFields.credentials(form)[1]);
     }
+
+    @Test
+    public void twoAccountsOnOneFormArePairedWithinTheirOwnGroup() {
+        Form form = new Form("Accounts", BoxLayout.y());
+        Container a = new Container(BoxLayout.y());
+        TextField userA = new TextField();
+        userA.setAutofillHint(AutofillHint.USERNAME);
+        TextField passA = new TextField();
+        passA.setAutofillHint(AutofillHint.CURRENT_PASSWORD);
+        a.addAll(userA, passA);
+        Container b = new Container(BoxLayout.y());
+        TextField userB = new TextField();
+        userB.setAutofillHint(AutofillHint.USERNAME);
+        TextField passB = new TextField();
+        passB.setAutofillHint(AutofillHint.NEW_PASSWORD);
+        b.addAll(userB, passB);
+        form.addAll(a, b);
+        form.show();
+        // the save signal never joins one account's name to another's password
+        TextArea[] whole = AutofillFields.credentials(form);
+        assertNull(whole[0]);
+        assertNull(whole[1]);
+        // editing pairs each field with its own group's partner
+        assertSame(passA, AutofillFields.credentialsOf(userA)[1]);
+        assertSame(userA, AutofillFields.credentialsOf(passA)[0]);
+        assertSame(passB, AutofillFields.credentialsOf(userB)[1]);
+        assertSame(userB, AutofillFields.credentialsOf(passB)[0]);
+    }
 }

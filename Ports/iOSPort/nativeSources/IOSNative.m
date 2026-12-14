@@ -1668,16 +1668,17 @@ NSString* toNSString(JAVA_OBJECT str) {
 #endif
 
 #if !TARGET_OS_OSX && !TARGET_OS_WATCH
-extern void cn1SetEditingAutofill(NSString *hint, NSString *companionHint, NSString *companionText);
+extern void cn1SetEditingAutofill(NSString *hint, NSString *companionHint, NSString *companionText, int session);
 extern void cn1CommitAutofillCredentials(NSString *user, NSString *password, BOOL newPassword);
 #endif
 
-void com_codename1_impl_ios_IOSNative_setEditingAutofill___java_lang_String_java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT hint, JAVA_OBJECT companionHint, JAVA_OBJECT companionText) {
+void com_codename1_impl_ios_IOSNative_setEditingAutofill___java_lang_String_java_lang_String_java_lang_String_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT hint, JAVA_OBJECT companionHint, JAVA_OBJECT companionText, JAVA_INT session) {
 #if !TARGET_OS_OSX && !TARGET_OS_WATCH
     POOL_BEGIN();
     cn1SetEditingAutofill(hint == JAVA_NULL ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG hint),
                           companionHint == JAVA_NULL ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG companionHint),
-                          companionText == JAVA_NULL ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG companionText));
+                          companionText == JAVA_NULL ? nil : toNSString(CN1_THREAD_STATE_PASS_ARG companionText),
+                          session);
     POOL_END();
 #endif
 }

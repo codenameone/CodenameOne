@@ -1037,12 +1037,13 @@ __attribute__((unused)) static BOOL cn1EditToolbarAllowed(BOOL showToolbar, BOOL
 static NSString *cn1NextAutofillHint = nil;
 static NSString *cn1NextCompanionHint = nil;
 static NSString *cn1NextCompanionText = nil;
+static int cn1NextCompanionSession = 0;
 static UITextField *cn1AutofillCompanion = nil;
-// The purpose of the partner cn1AutofillCompanion stands in for (owned). Sent with every value,
-// so Java can give the value to the field with that purpose, never just to the newest partner.
-static NSString *cn1AutofillCompanionPurpose = nil;
+// The Java editing session cn1AutofillCompanion belongs to. Sent with every value, so Java gives
+// it to that session's partner, never to the partner of an edit that started since.
+static int cn1AutofillCompanionSession = 0;
 
-extern void com_codename1_impl_ios_IOSImplementation_autofillCompanionChanged___java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT text, JAVA_OBJECT purpose);
+extern void com_codename1_impl_ios_IOSImplementation_autofillCompanionChanged___java_lang_String_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT text, JAVA_INT session);
 
 /// The UITextContentType for an autofill purpose token, or nil for none. Shared with
 /// CN1TextInputView.m, which edits through the pure-editor path.
@@ -1089,7 +1090,8 @@ static BOOL cn1IsPasswordPurpose(NSString *purpose) {
     return [purpose isEqualToString:@"current-password"] || [purpose isEqualToString:@"new-password"];
 }
 
-void cn1SetEditingAutofill(NSString *hint, NSString *companionHint, NSString *companionText) {
+void cn1SetEditingAutofill(NSString *hint, NSString *companionHint, NSString *companionText, int session) {
+    cn1NextCompanionSession = session;
     // Owned copies (MRC): the strings handed in are autoreleased into the caller's pool.
     NSString *h = [hint copy];
     NSString *ch = [companionHint copy];
@@ -1129,9 +1131,8 @@ NSString *cn1TakeNextAutofillHint(void) {
         return;
     }
     NSString *text = field.text == nil ? @"" : field.text;
-    com_codename1_impl_ios_IOSImplementation_autofillCompanionChanged___java_lang_String_java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG
-            fromNSString(CN1_THREAD_GET_STATE_PASS_ARG text),
-            cn1AutofillCompanionPurpose == nil ? JAVA_NULL : fromNSString(CN1_THREAD_GET_STATE_PASS_ARG cn1AutofillCompanionPurpose));
+    com_codename1_impl_ios_IOSImplementation_autofillCompanionChanged___java_lang_String_int(CN1_THREAD_GET_STATE_PASS_ARG
+            fromNSString(CN1_THREAD_GET_STATE_PASS_ARG text), cn1AutofillCompanionSession);
 }
 - (void)companionChangedNotification:(NSNotification *)note {
     [self companionChanged:(UITextField *)note.object];
@@ -1147,10 +1148,7 @@ static void cn1RemoveAutofillCompanion(void) {
     }
     UITextField *c = cn1AutofillCompanion;
     cn1AutofillCompanion = nil;
-#ifndef CN1_USE_ARC
-    [cn1AutofillCompanionPurpose release];
-#endif
-    cn1AutofillCompanionPurpose = nil;
+    cn1AutofillCompanionSession = 0;
     [[NSNotificationCenter defaultCenter] removeObserver:cn1AutofillCompanionTarget
                                                     name:UITextFieldTextDidChangeNotification object:c];
     [c removeTarget:cn1AutofillCompanionTarget action:NULL forControlEvents:UIControlEventAllEvents];
@@ -1163,7 +1161,7 @@ static void cn1RemoveAutofillCompanion(void) {
 /// Main thread. Puts the companion for the partner field beside the field being edited. It must
 /// be in the window and not hidden for iOS to fill it, so it is a single point at almost zero
 /// opacity rather than a hidden view, and it takes no touches.
-static void cn1AddAutofillCompanion(UIView *editing, NSString *purpose, NSString *text) {
+static void cn1AddAutofillCompanion(UIView *editing, NSString *purpose, NSString *text, int session) {
     cn1RemoveAutofillCompanion();
     NSString *type = cn1TextContentTypeForAutofillHint(purpose);
     if (type == nil || editing.superview == nil) {
@@ -1187,7 +1185,7 @@ static void cn1AddAutofillCompanion(UIView *editing, NSString *purpose, NSString
                                                  name:UITextFieldTextDidChangeNotification object:c];
     [editing.superview insertSubview:c belowSubview:editing];
     cn1AutofillCompanion = c; // owns the +1 from alloc
-    cn1AutofillCompanionPurpose = [purpose copy]; // owned; released with the companion
+    cn1AutofillCompanionSession = session;
 }
 
 /// Display.commitAutofill(): iOS offers to save a sign-in when a username and a password field
@@ -1262,6 +1260,8 @@ void Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl
     NSString *cn1EditHint = cn1NextAutofillHint;
     NSString *cn1EditCompanionHint = cn1NextCompanionHint;
     NSString *cn1EditCompanionText = cn1NextCompanionText;
+    int cn1EditCompanionSession = cn1NextCompanionSession;
+    cn1NextCompanionSession = 0;
     cn1NextAutofillHint = nil;
     cn1NextCompanionHint = nil;
     cn1NextCompanionText = nil;
@@ -1747,7 +1747,7 @@ void Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl
         }
         [editHost addSubview:editingComponent];
         if (cn1EditCompanionHint != nil) {
-            cn1AddAutofillCompanion(editingComponent, cn1EditCompanionHint, cn1EditCompanionText);
+            cn1AddAutofillCompanion(editingComponent, cn1EditCompanionHint, cn1EditCompanionText, cn1EditCompanionSession);
         }
         [editingComponent becomeFirstResponder];
         [editHost resignFirstResponder];
