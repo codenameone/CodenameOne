@@ -352,6 +352,10 @@ class IOSGraphicsDevice extends GraphicsDevice {
         for (int i = 132 + n; i < UNIFORM_FLOATS; i++) {
             uniforms[i] = 0.0f;
         }
+        // a built-in material's point and spot lights ride in the same slots
+        if (sm == null && getEnvironment().getLocalLightCount() > 0) {
+            getEnvironment().packLocalLights(uniforms, 132);
+        }
     }
 
     // binds the material's custom textures on Metal slots 2 and up for the
