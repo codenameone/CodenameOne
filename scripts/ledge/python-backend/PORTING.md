@@ -106,6 +106,16 @@ on the databases, "Run the Python server tests on ${{ matrix.database }}"
 A template whose server calls its `shared` module installs it first
 (`mvn -pl shared install`), in CI and in `run-python-e2e.sh`.
 
+A template whose server runs races or any server-clocked work on a thread
+(Dash's rooms) keeps that state in module variables under a
+`threading.RLock`, opens a `db.session()` per call that touches the
+database, and starts its ticker thread from `main.py`, never from
+`create_server`: the tests then tick by hand and stay single threaded.
+`run-python-e2e.sh --python-server` for a template with a `shared` module and
+push senders bakes both jars into `CN1_PY_EXTRA_JARS` (the app kit's
+`cn1-app-kit-backend` jar, then the shared jar, colon separated). Send JSON as
+`application/json; charset=utf-8`, as the Java server does.
+
 ## WebSockets
 
 Flask has no sockets. A server with a `@ServerEndpoint` (Tells' `/ws/table`)

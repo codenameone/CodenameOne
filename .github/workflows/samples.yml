@@ -361,6 +361,17 @@ jobs:
         path: scripts/dash/backend/target/surefire-reports/**
         if-no-files-found: warn
         retention-days: 14
+    - name: 'dash: Run the Python server tests under CPython'
+      working-directory: scripts/dash
+      run: |
+        mvn -B -q -Dcodename1.platform=backend -pl shared install -DskipTests \
+          -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+        python3 -m venv "$RUNNER_TEMP/dash-py"
+        "$RUNNER_TEMP/dash-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/dash-py/bin/python" -m pytest -q python-backend/tests
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
     - name: 'fieldline: Run the server tests on the JVM and compiled'
       working-directory: scripts/fieldline
       run: |
@@ -1034,6 +1045,23 @@ jobs:
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
+    - name: 'dash: Run the Python server tests on ${{ matrix.database }}'
+      working-directory: scripts/dash
+      run: |
+        if [ "${{ matrix.database }}" = mysql ]; then
+          export CN1_TEST_DATABASE_URL="mysql://cn1:secret@127.0.0.1:3306/cn1?sslmode=disable"
+        else
+          export CN1_TEST_DATABASE_URL="postgres://cn1:secret@localhost:5432/cn1?sslmode=disable"
+        fi
+        mvn -B -q -Dcodename1.platform=backend -pl shared install -DskipTests \
+          -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+        python3 -m venv "$RUNNER_TEMP/dash-py"
+        "$RUNNER_TEMP/dash-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
+          psycopg2-binary PyMySQL cryptography
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/dash-py/bin/python" -m pytest -q python-backend/tests
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
     - name: 'dash: Upload the test reports'
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') && (always()) }}
       uses: actions/upload-artifact@v7
@@ -1501,6 +1529,21 @@ jobs:
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/dash/run-python-e2e.sh --prebuilt
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
+    - name: 'dash: Install the Python runtime and transpiler'
+      run: |
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        cd maven
+        bash ../scripts/ci/retry.sh mvn -B -pl java-runtime,python-runtime,python-transpiler -am install \
+            -DskipTests -Dmaven.javadoc.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
+    - name: 'dash: Run the Python edition against the Python server'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/dash/run-python-e2e.sh --python-server
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') }}
     - name: 'dash: Upload the Python edition captures'
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' dash ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
@@ -1510,6 +1553,9 @@ jobs:
           scripts/dash/target/python-e2e-shots/**
           scripts/dash/target/python-e2e-server.log
           scripts/dash/target/python-e2e-test.log
+          scripts/dash/target/python-e2e-pyserver-shots/**
+          scripts/dash/target/python-e2e-pyserver.log
+          scripts/dash/target/python-e2e-pyserver-test.log
         if-no-files-found: warn
         retention-days: 14
     - name: 'fieldline: Build a project generated from the Initializr template'
