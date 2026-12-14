@@ -15,7 +15,12 @@ cn1 new --list-templates
 cn1 new mygame --template ledge
 ```
 
-Each is a Maven project: start the server with `./run-server.sh`, then the app with `./run.sh`.
+Each project holds an app and its server, started separately. From the project directory, `./run.sh` runs the
+app in the simulator. A template with a Python server keeps it in `python-backend`: run `cd python-backend`
+and then `cn1 run`, which serves it on `http://localhost:8080`, and `python -m pytest -q` there runs its tests
+(`pip install -e ".[test]"` first). `./run-server.sh` starts the template's Java server instead, which is the
+one the app is built and tested against. [The Python getting-started guide](/python/getting-started/) covers
+`cn1 run` and `cn1 build` for each target.
 
 ## Ledge: a full-stack platformer {#ledge}
 

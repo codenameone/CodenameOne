@@ -179,9 +179,11 @@ url = "/initializr/"
 weight = 31
 
 [[menu.main]]
+identifier = "tools-playground"
 parent = "tools"
 name = "Playground"
 url = "/playground/"
+params = { track = "java" }
 weight = 32
 
 [[menu.main]]
@@ -190,10 +192,23 @@ name = "Skin Designer"
 url = "/skindesigner/"
 weight = 33
 
+# Demos has one entry per track, each with its own identifier: Hugo keys a
+# menu entry by identifier, which defaults to the name, so two entries named
+# "Demos" would be one.
 [[menu.main]]
+identifier = "java-demos"
 parent = "tools"
 name = "Demos"
 url = "/demos/"
+params = { track = "java" }
+weight = 34
+
+[[menu.main]]
+identifier = "python-demos"
+parent = "tools"
+name = "Demos"
+url = "/python/demos/"
+params = { track = "python" }
 weight = 34
 
 [[menu.main]]

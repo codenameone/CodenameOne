@@ -12,7 +12,7 @@ include::../demos/common/src/main/python/developer_guide/backend_misc.py[tag=pyt
 
 * *The backend's own classes.* `com.codename1.backend.Crypto` and `Web`, the HTTP client the stores' receipt checks use, and the JWT and key classes under `com.codename1.backend.security` that sign the sample servers' tokens. A server linked with the backend has them already.
 * *Shared Codename One code.* `com.codename1.security.Otp` and `Base32` are in core, and the client uses them too. The platformer's simulation, `com.codename1.gaming.platformer`, is what Ledge's server replays a run with.
-* *The template's `shared` module*, with the REST contract and the rules the app and the server both compute. It's Java on purpose. Python imports it, so a ruling made on the phone and the server's check of it are the same code. Name its jar in `CN1_PY_EXTRA_JARS` when you build. <<python-backend-operations>> shows the variable.
+* *The template's `shared` module*, with the REST contract and the rules the app and the server both compute. It's Java on purpose. Python imports it, so a ruling made on the phone and the server's check of it are the same code. A template's own build links its jar into the server executable.
 * *The app kit's senders*, in the `cn1-app-kit-backend` jar, which deliver pushes. Add that jar the same way.
 
 Put every call into Java behind one wrapper module, as Ledge's `levels.py` does, that turns the Java results into plain Python values. The rest of the server then knows nothing about the boundary, and a test can replace the wrapper.

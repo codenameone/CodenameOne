@@ -11,11 +11,11 @@ The port is the argument the server was started with, else `CN1_SERVER_PORT`, el
 
 === Building the executable
 
-`cn1 build` compiles a server project into one native executable in `dist`. A server that's not a `cn1` project, such as a sample template's, builds with `scripts/python-backend/build.sh <directory with src/main.py> <executable>`, which needs `JAVA17_HOME` for the generated code, a JDK 8 for the backend build, and clang. The Java libraries a server imports, such as its template's `shared` jar and the app kit's `cn1-app-kit-backend` jar, are named in `CN1_PY_EXTRA_JARS`, separated by colons, and are linked into the executable:
+`cn1 build` compiles a server project into one native executable in `dist`, named after the project, with no JVM or Python to install beside it:
 
 [source,bash]
 ----
-include::../demos/common/src/main/snippets/developer-guide/python-templates.sh[tag=ledge-sh-python-run,indent=0]
+include::../demos/common/src/main/snippets/developer-guide/python-getting-started.sh[tag=build-server,indent=0]
 ----
 
 The executable is built for the machine it was built on. It links the system's OpenSSL and nghttp2, so the server it runs on needs those libraries, and <<deployment,Deployment>> covers packaging it in a container or as a service.

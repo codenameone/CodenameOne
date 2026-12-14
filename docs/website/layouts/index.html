@@ -1,3 +1,14 @@
 {{- define "main" -}}
+{{- /* The generic home serves both language tracks. Java and Kotlin is the
+       page a visitor with no remembered track sees, and what a crawler
+       indexes; cn1-lang.js shows the Python home instead for a visitor whose
+       track is Python (the same data/home/<track>.yaml pages as /java/ and
+       /python/). The Python copy's ids are prefixed so the page keeps unique
+       anchors. */ -}}
+<div data-cn1-lang-show="java">
 {{ partial "home/page.html" "java" }}
+</div>
+<div data-cn1-lang-show="python" hidden>
+{{ partial "home/page.html" "python" | replaceRE ` id="` ` id="py-` | safeHTML }}
+</div>
 {{- end -}}

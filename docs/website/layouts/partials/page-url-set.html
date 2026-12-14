@@ -1,0 +1,5 @@
+{{- /* Every page's URL as a key, so the track switch can ask whether a
+       counterpart exists. Built once per site through partialCached. */ -}}
+{{- $set := dict -}}
+{{- range site.AllPages }}{{ $set = merge $set (dict .RelPermalink true) }}{{ end -}}
+{{- return $set -}}

@@ -94,7 +94,10 @@
             </ul>
         </div>
         <div class="cn1-lang-switch" role="group" aria-label="Language">
-            <a href="/java/" data-cn1-lang="java">Java</a><a href="/python/" data-cn1-lang="python">Python</a>
+            {{- /* The page's counterpart in each track, decided at build time
+                   (partials/track-twin.html); the track home when none. */ -}}
+            {{- $twin := partial "track-twin.html" . -}}
+            <a href="{{ $twin.java }}" data-cn1-lang="java">Java</a><a href="{{ $twin.python }}" data-cn1-lang="python">Python</a>
         </div>
         <div class="cn1-theme-controls">
             <button class="cn1-theme-toggle-btn" type="button" data-cn1-theme-toggle accesskey="t" aria-label="Switch color theme">
