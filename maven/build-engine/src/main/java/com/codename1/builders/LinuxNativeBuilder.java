@@ -871,6 +871,8 @@ public class LinuxNativeBuilder extends Executor {
         // The commerce switch, endpoint and signing key, which CommerceManager reads through
         // Display.getProperty and nothing else puts there.
         src.append(CommerceBuildHints.stubProperties(request));
+        // Hints the application lists in appProperties (AppPropertyHints).
+        src.append(AppPropertyHints.stubProperties(request));
         // And the database compatibility switch, before the lifecycle below starts, so it is in
         // force by the time anything opens a database.
         src.append(databaseLegacyStubProperty(request, usesDatabase));

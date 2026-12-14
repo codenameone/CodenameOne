@@ -109,6 +109,18 @@ final class BuildHintsGeneral {
                         + "the service signs with its own key; a response that fails the check "
                         + "is ignored and the app falls back to the store's receipts."));
 
+        h.add(new Hint("appProperties")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("A comma separated list of build hint names the builders copy into the "
+                        + "application's properties, read at run time with "
+                        + "`CN.getProperty(name, default)`, for example "
+                        + "`office.google.clientId,office.microsoft.clientId`. Only listed hints "
+                        + "are copied, so passwords and other build secrets never reach the "
+                        + "binary; a listed hint the build does not set is skipped, and a name "
+                        + "with anything but letters, digits, `.`, `_` or `-` fails the build."));
+
         h.add(new Hint("office.google.clientId")
                 .group(HintGroup.GENERAL)
                 .type(HintType.STRING)
@@ -136,7 +148,7 @@ final class BuildHintsGeneral {
                 .doc("The Microsoft Entra application id Codename One Office signs in to "
                         + "OneDrive and SharePoint with, registered as a public client (PKCE, no "
                         + "client secret); read as the app property of the same name, which the "
-                        + "builders do not stamp from this hint yet."));
+                        + "builders stamp when `appProperties` lists it."));
 
         h.add(new Hint("office.oauth.redirect")
                 .group(HintGroup.GENERAL)
