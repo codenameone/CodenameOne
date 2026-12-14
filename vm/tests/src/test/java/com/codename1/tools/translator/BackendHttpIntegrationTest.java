@@ -292,6 +292,19 @@ class BackendHttpIntegrationTest {
         run.environment().put("CN1_STATIC_ROOT", staticRoot.toString());
         run.environment().put("CN1_HTTP_TIMEOUT_MS", "2000");
         run.environment().put("CN1_WORKERS", "1");
+        // Virtual threads, set rather than inherited from the suite's
+        // environment: the busy server stands for a one-core host running
+        // them, and a pool of one with a one-stream window would serve the
+        // slow stream first, correctly, and fail the test. Where the context
+        // switch is not compiled in (VirtualThread.supported()) the server is
+        // not started and its test is skipped.
+        String arch = System.getProperty("os.arch", "");
+        boolean vtHost = !System.getProperty("os.name", "").startsWith("Windows")
+                && ("aarch64".equals(arch) || "amd64".equals(arch) || "x86_64".equals(arch));
+        if (!vtHost) {
+            return;
+        }
+        run.environment().put("CN1_HTTP_POLL_MODE", "3");
         run.redirectErrorStream(true);
         run.redirectOutput(work.resolve("busy-server.log").toFile());
         busyServer = run.start();
@@ -2682,6 +2695,8 @@ class BackendHttpIntegrationTest {
             long quickDone = -1;
             int quickAnswered = 0;
             int quickBeforeSlow = -1;
+            long slowFirstData = -1;
+            ByteArrayOutputStream slowBody = new ByteArrayOutputStream();
             java.util.Map<Integer, Integer> statuses = new java.util.HashMap<Integer, Integer>();
             InputStream in = socket.getInputStream();
             while (slowDone < 0 || quickAnswered < quick) {
@@ -2700,6 +2715,13 @@ class BackendHttpIntegrationTest {
                 }
                 if (type == 3) {
                     fail("stream " + streamId + " was reset");
+                }
+                if (type == 0 && streamId == 1 && payload.length > 0) {
+                    if (slowFirstData < 0) {
+                        slowFirstData = System.currentTimeMillis() - start;
+                    }
+                    // DATA padding is never sent by this server; the payload is body.
+                    slowBody.write(payload);
                 }
                 if (type == 1 && !statuses.containsKey(Integer.valueOf(streamId))) {
                     statuses.put(Integer.valueOf(streamId), Integer.valueOf(hpackStatus(payload)));
@@ -2721,6 +2743,20 @@ class BackendHttpIntegrationTest {
             // millisecond are still in the order the server sent them.
             assertEquals(quick, quickBeforeSlow, "the quick streams ended at " + quickDone
                     + "ms, after the slow one at " + slowDone + "ms: served one after the other");
+            if (slowPath.startsWith("/drip")) {
+                // The streamed body itself, whole: a 200 with an empty END_STREAM
+                // would pass the ordering above. Compared as one string, since
+                // an event may span DATA frames or share one.
+                assertEquals("data: a\n\ndata: b\n\n",
+                        new String(slowBody.toByteArray(), StandardCharsets.UTF_8),
+                        "the event stream's body");
+                // And the first event was flushed when written, not held until
+                // the writer returned: the writer pauses a whole second or more
+                // between the two.
+                assertTrue(slowFirstData >= 0 && slowFirstData < slowDone - 1000,
+                        "the first event arrived at " + slowFirstData
+                        + "ms, the stream ended at " + slowDone + "ms");
+            }
         } finally {
             socket.close();
         }
@@ -2811,7 +2847,8 @@ class BackendHttpIntegrationTest {
         // upload. Over HTTP/1.1 the same body is a 413, so it must be here too,
         // as a status the client reads rather than a bare reset.
         assertEquals(413, h2Upload(port, "/echo", "text/plain", 9 * 1024 * 1024),
-                "a body past the limit must be answered 413");
+                "a body past the limit must be answered 413; the stream ended by "
+                + lastH2UploadEnd);
         // The control: under the limit it is still served, whole.
         assertEquals(200, h2Upload(port, "/echo", "text/plain", 3 * 1000 * 1000),
                 "a body under the limit must still be served");
@@ -2822,8 +2859,22 @@ class BackendHttpIntegrationTest {
      * control windows, and returns the response's :status (-1 when the stream
      * ended without one). Stops sending once the server has answered.
      */
+    /** The 32-bit error code at `at` in a RST_STREAM or GOAWAY payload, or -1. */
+    private static long errorCode(byte[] payload, int at) {
+        if (payload.length < at + 4) {
+            return -1;
+        }
+        return ((payload[at] & 0xffL) << 24) | ((payload[at + 1] & 0xff) << 16)
+                | ((payload[at + 2] & 0xff) << 8) | (payload[at + 3] & 0xff);
+    }
+
+    /** How the last h2Upload's stream ended, for a failure message. */
+    private volatile String lastH2UploadEnd = "nothing yet";
+
     private int h2Upload(int onPort, String path, String contentType, int size)
             throws Exception {
+        lastH2UploadEnd = "the client's deadline";
+        final java.util.concurrent.atomic.AtomicLong sentSoFar = new java.util.concurrent.atomic.AtomicLong();
         final Socket socket = new Socket();
         socket.connect(new InetSocketAddress("127.0.0.1", onPort), 5000);
         socket.setSoTimeout(30000);
@@ -2882,11 +2933,16 @@ class BackendHttpIntegrationTest {
                                     windows[stream == 0 ? 0 : 1] += inc;
                                 } else if (type == 1 && stream == 1 && payload.length > 0) {
                                     result[0] = hpackStatus(payload);
+                                    lastH2UploadEnd = "HEADERS :status " + result[0];
                                     if ((flags & 1) != 0) {
                                         result[1] = 1;
                                     }
                                 } else if ((type == 0 && stream == 1 && (flags & 1) != 0)
                                         || (type == 3 && stream == 1) || type == 7) {
+                                    lastH2UploadEnd = (type == 0 ? "END_STREAM on DATA"
+                                            : type == 3 ? "RST_STREAM, error " + errorCode(payload, 0)
+                                            : "GOAWAY, error " + errorCode(payload, 4))
+                                            + ", after " + sentSoFar.get() + " bytes sent";
                                     result[1] = 1;
                                 }
                                 lock.notifyAll();
@@ -2897,8 +2953,14 @@ class BackendHttpIntegrationTest {
                         }
                     } catch (IOException ended) {
                         // the socket closed; whatever was seen is the answer
+                        lastH2UploadEnd = "the socket failing (" + ended + "), after "
+                                + sentSoFar.get() + " bytes sent";
                     } finally {
                         synchronized (lock) {
+                            if (result[0] < 0 && lastH2UploadEnd.startsWith("the client")) {
+                                lastH2UploadEnd = "the socket closing, after "
+                                        + sentSoFar.get() + " bytes sent";
+                            }
                             result[1] = 1;
                             lock.notifyAll();
                         }
@@ -2931,6 +2993,7 @@ class BackendHttpIntegrationTest {
                     out.flush();
                 }
                 sent += n;
+                sentSoFar.set(sent);
             }
             synchronized (lock) {
                 while (result[1] == 0 && System.currentTimeMillis() < deadline) {
