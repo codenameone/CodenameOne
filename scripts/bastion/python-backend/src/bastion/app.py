@@ -20,7 +20,7 @@ hardened response headers, the scheduled chores, and the reference and
 demo data."""
 from flask import Flask
 
-from bastion import config, db, domain, jose, mfa, security, web
+from bastion import config, db, domain, jose, mfa, security, web, webauthn
 from bastion.account import account_endpoint, demo
 from bastion.books import admin_endpoint, audit_trail_endpoint, books_endpoint
 from bastion.chain import chain
@@ -44,7 +44,7 @@ def create_app():
     db.check_isolation()
     app = Flask(__name__)
     for bp in (security.bp, account_endpoint.bp, banking_endpoint.bp, insights_endpoint.bp, exchange_endpoint.bp,
-               books_endpoint.bp, admin_endpoint.bp, audit_trail_endpoint.bp):
+               books_endpoint.bp, admin_endpoint.bp, audit_trail_endpoint.bp, webauthn.bp):
         app.register_blueprint(bp)
     app.after_request(security.hardened)
     # The Java server's @Scheduled jobs, run before a request once due.

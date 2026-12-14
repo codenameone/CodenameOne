@@ -394,11 +394,11 @@ def _session(s):
 def _with_session(fn):
     from bastion import db
 
-    def run():
+    def run(**kw):
         taken = db.begin_exclusive()
         s = db.session()
         try:
-            r = fn(s)
+            r = fn(s, **kw)
             s.commit()
             return r
         except Status as e:
@@ -445,6 +445,40 @@ def _new_session(s, username, pending, amr):
 def _with_cookie(r, token):
     r.set_cookie(SESSION_COOKIE, token, path="/", httponly=True, samesite="Lax")
     return r
+
+
+# The names the passkey ceremonies (bastion.webauthn) share with this chain.
+def with_session(fn):
+    return _with_session(fn)
+
+
+def same_origin_refusal():
+    return _same_origin_refusal()
+
+
+def new_cookie_token():
+    """A session cookie for a ceremony started by nobody signed in yet."""
+    return secrets.token_urlsafe(32)
+
+
+def with_cookie(r, token):
+    return _with_cookie(r, token)
+
+
+def new_session(s, username, pending, amr):
+    return _new_session(s, username, pending, amr)
+
+
+def session_of(s):
+    return _session(s)
+
+
+def signin_limit(name):
+    """``SecurityConfig``'s per-route sign-in limit, one limiter per rule."""
+    limiter = _limiter(name, config.get_int("bastion.signin.per-minute"), 60)
+    if not limiter.allow(client_address()):
+        return _too_many(limiter.retry_after(client_address()))
+    return None
 
 
 def signed_in(s, username, how, token):

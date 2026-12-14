@@ -28,7 +28,7 @@ head) insert are written by ``seed_reference_rows``.
 them in the backend's security tables, which a Python server has no reason
 to imitate.
 """
-from sqlalchemy import BigInteger, Index, Integer, SmallInteger, String
+from sqlalchemy import BigInteger, Index, Integer, SmallInteger, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -410,15 +410,45 @@ class RecoveryCode(Base):
 
 
 class Passkey(Base):
-    """A WebAuthn credential: its id, its public key, the signature count."""
+    """A WebAuthn credential (``cn1_webauthn_credential``): its id, whose
+    it is, its COSE public key and algorithm, the signature count and the
+    flags ``WebAuthnRelyingPartyOperations`` keeps. Binary values are
+    base64url, as the Java repository stores them."""
     __tablename__ = "passkey"
     id: Mapped[str] = mapped_column(String(255), primary_key=True)
     username: Mapped[str] = mapped_column(String(190), index=True)
+    user_id: Mapped[str] = mapped_column(String(64), default="", index=True)
     label: Mapped[str] = mapped_column(String(80), default="")
+    algorithm: Mapped[int] = mapped_column(BigInteger, default=-7)
     public_key: Mapped[str] = mapped_column(String(1000))
     sign_count: Mapped[int] = mapped_column(BigInteger, default=0)
+    uv_initialized: Mapped[int] = mapped_column(SmallInteger, default=0)
+    backup_eligible: Mapped[int] = mapped_column(SmallInteger, default=0)
+    backup_state: Mapped[int] = mapped_column(SmallInteger, default=0)
+    transports: Mapped[str] = mapped_column(String(200), default="")
+    attestation_object: Mapped[str] = mapped_column(Text, default="")
+    attestation_client_data: Mapped[str] = mapped_column(Text, default="")
     created: Mapped[int] = mapped_column(BigInteger, default=0)
     last_used: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class PasskeyUser(Base):
+    """``cn1_webauthn_user``: the random 32-byte handle (base64url) a
+    user's passkeys carry instead of their name."""
+    __tablename__ = "passkey_user"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    username: Mapped[str] = mapped_column(String(190), unique=True)
+    display_name: Mapped[str] = mapped_column(String(190), default="")
+
+
+class WebAuthnCeremony(Base):
+    """A ceremony's options waiting for their answer, in the slot of the
+    session cookie that started it (the Java server's session attribute):
+    ``id`` is the cookie digest and the kind, ``auth`` or ``register``."""
+    __tablename__ = "webauthn_ceremony"
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    options: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 ASSETS = (("USD", "US Dollar", "FIAT", 2), ("EUR", "Euro", "FIAT", 2),
