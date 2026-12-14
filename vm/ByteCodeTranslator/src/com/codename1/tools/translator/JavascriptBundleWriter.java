@@ -2229,6 +2229,9 @@ final class JavascriptBundleWriter {
         Util.copyIfPresent(new File(webApp, "manifest.json"), new File(outputDirectory, "manifest.json"), none);
         Util.copyIfPresent(new File(webApp, "sw.js"), new File(outputDirectory, "sw.js"), none);
         Util.copyIfPresent(new File(webApp, "port.js"), new File(outputDirectory, "port.js"), none);
+        // SystemBrowser's popup sign-in redirects here (HTML5SystemBrowser).
+        Util.copyIfPresent(new File(webApp, "oauth-redirect.html"), new File(outputDirectory, "oauth-redirect.html"), none);
+        Util.copyIfPresent(new File(webApp, "oauth-redirect.js"), new File(outputDirectory, "oauth-redirect.js"), none);
     }
 
     private static File locateJavaScriptPortWebApp() {

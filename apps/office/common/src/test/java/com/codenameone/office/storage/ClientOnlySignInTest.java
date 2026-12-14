@@ -229,6 +229,23 @@ public class ClientOnlySignInTest {
     }
 
     @Test
+    public void aWebBuildRedirectsToThePortsOwnPage() {
+        String page = "https://office.example.com/oauth-redirect.html";
+        CN.setProperty(com.codename1.io.oidc.SystemBrowser.PLATFORM_REDIRECT_PROPERTY, page);
+        try {
+            CN.setProperty("office.oauth.redirect", "");
+            assertEquals(page, RedirectCatcher.forDevice().redirectUri());
+            CN.setProperty("office.oauth.redirect", "http://localhost");
+            assertEquals(page, RedirectCatcher.forDevice().redirectUri(), "the loopback default means nothing on the web");
+            CN.setProperty("office.oauth.redirect", "com.example.app:/cb");
+            assertEquals("com.example.app:/cb", RedirectCatcher.forDevice().redirectUri());
+        } finally {
+            CN.setProperty(com.codename1.io.oidc.SystemBrowser.PLATFORM_REDIRECT_PROPERTY, "");
+            CN.setProperty("office.oauth.redirect", "");
+        }
+    }
+
+    @Test
     public void legacyPlaintextTokensAreWipedOnFirstUse() {
         Preferences.set("office.cloud.microsoft.token", "old");
         Preferences.set("office.cloud.microsoft.refresh", "old");

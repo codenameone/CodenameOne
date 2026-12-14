@@ -38,6 +38,10 @@ import java.io.OutputStream;
 /// or Microsoft session already lives, and nothing leaves the machine. On a phone it
 /// is the app's own redirect scheme through [SystemBrowser], which uses
 /// `ASWebAuthenticationSession` on iOS and Custom Tabs on Android.
+/// In a browser it is the JavaScript port's own `oauth-redirect.html`
+/// ([SystemBrowser#getPlatformRedirectUri()]): the sign-in opens in a popup and that page
+/// hands the redirect back. Register that URI as a Google "Web application" client and
+/// on Microsoft's "Single-page application" platform.
 public abstract class RedirectCatcher {
     /// The redirect URI to register with the provider and send in the request.
     ///
@@ -69,6 +73,14 @@ public abstract class RedirectCatcher {
     /// the catcher
     public static RedirectCatcher forDevice() {
         String custom = CN.getProperty("office.oauth.redirect", null);
+        boolean defaultRedirect = custom == null || custom.length() == 0
+                || custom.startsWith("http://127.0.0.1") || custom.startsWith("http://localhost");
+        // A web build: the port's own redirect page answers the popup it opens, and the
+        // build's loopback default means nothing in a browser.
+        String platform = SystemBrowser.getPlatformRedirectUri();
+        if (platform != null && defaultRedirect) {
+            return new Scheme(platform);
+        }
         if ((custom == null || custom.length() == 0 || custom.startsWith("http://127.0.0.1")
                 || custom.startsWith("http://localhost")) && CN.isDesktop()
                 && Socket.isLoopbackServerSocketSupported()) {
@@ -102,7 +114,7 @@ public abstract class RedirectCatcher {
             try {
                 return SystemBrowser.authenticate(authUrl, uri).get();
             } catch (RuntimeException ex) { //NOPMD AvoidCatchingGenericException - AsyncResource reports a cancelled sheet as AsyncExecutionException
-                throw new IOException("Sign-in was cancelled or the browser could not open.");
+                throw new IOException("Sign-in was cancelled or the browser could not open.", ex);
             }
         }
     }
@@ -136,7 +148,7 @@ public abstract class RedirectCatcher {
             try {
                 stop = Socket.listenLoopback(port, Conn.class);
             } catch (IllegalStateException ex) {
-                throw new IOException("This device cannot receive the sign-in on 127.0.0.1:" + port + ".");
+                throw new IOException("This device cannot receive the sign-in on 127.0.0.1:" + port + ".", ex);
             }
             try {
                 CN.execute(authUrl);
@@ -151,7 +163,7 @@ public abstract class RedirectCatcher {
                         try {
                             LOCK.wait(left);
                         } catch (InterruptedException ex) {
-                            throw new IOException("Sign-in was interrupted.");
+                            throw new IOException("Sign-in was interrupted.", ex);
                         }
                     }
                     return received;

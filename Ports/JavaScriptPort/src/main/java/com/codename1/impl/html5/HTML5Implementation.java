@@ -5293,6 +5293,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         // Passkeys through the page's navigator.credentials.
         HTML5WebAuthn.install();
+        // OAuth sign-in in a popup, answered by the oauth-redirect.html page.
+        HTML5SystemBrowser.install();
         // Set the locale
         installBeforeUnload();
         
@@ -5435,6 +5437,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
         // Query params like ?sample= / ?code= / ?css= (share + deep links) live
         // on the host page URL, which the bridge forwards to the worker on START
         // (see browser_bridge.js / worker.js __cn1LocationHref). Prefer that.
+        if (com.codename1.io.oidc.SystemBrowser.PLATFORM_REDIRECT_PROPERTY.equals(key)) {
+            String r = HTML5SystemBrowser.redirectUri(mainLocationHref());
+            return r != null ? r : defaultValue;
+        }
         if ("browser.window.location.href".equals(key)) {
             String h = mainLocationHref();
             return (h != null && h.length() > 0) ? h : ((WindowLocation)Window.current().getLocation()).getHref();

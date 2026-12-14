@@ -1581,6 +1581,45 @@ bindNative([
   return cn1VaultJavaBytes([status].concat(bytes));
 });
 
+// --------------------------------------------------------------------------
+// com.codename1.impl.html5.HTML5SystemBrowser -- SystemBrowser's OAuth sign-in
+// in a popup, run by the page (the worker has no window.open) through the
+// __cn1_oauth_popup__ host bridge in browser_bridge.js. The reply is a status
+// byte (0 redirect, 1 cancelled or timed out, 2 failed, 3 popup blocked and a
+// listener armed for the next tap) followed by the UTF-8 text.
+// --------------------------------------------------------------------------
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5SystemBrowser_nativeSupported_R_boolean"
+], function*() {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return 0;
+  }
+  try {
+    return (yield jvm.invokeHostNative("__cn1_oauth_popup__", [{ op: "supported" }])) ? 1 : 0;
+  } catch (err) {
+    return 0;
+  }
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5SystemBrowser_nativePopup_java_lang_String_java_lang_String_int_R_byte_1ARRAY"
+], function*(op, url, timeoutMs) {
+  let reply;
+  try {
+    reply = yield jvm.invokeHostNative("__cn1_oauth_popup__", [{
+      op: jvm.toNativeString(op),
+      url: jvm.toNativeString(url),
+      timeoutMs: timeoutMs | 0
+    }]);
+  } catch (err) {
+    reply = { status: 2, text: String(err && err.message || err) };
+  }
+  const status = reply && typeof reply.status === "number" ? reply.status : 2;
+  const bytes = Array.from(new TextEncoder().encode(String(reply && reply.text || "")));
+  return cn1VaultJavaBytes([status].concat(bytes));
+});
+
 // PBKDF2 through Web Crypto. The portable fallback in KdfProfile is the same
 // algorithm in pure Java and produces identical bytes, and at the default six
 // hundred thousand iterations it is minutes of a translated worker's time
