@@ -140,6 +140,7 @@ file.audit	yes
 file.serverSettings	yes
 file.submit	yes
 chart.area	yes
+file.administration	yes
 chart.bubble	yes
 chart.combo	yes
 chart.histogram	yes

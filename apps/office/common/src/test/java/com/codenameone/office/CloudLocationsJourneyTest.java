@@ -113,13 +113,23 @@ public class CloudLocationsJourneyTest {
         assertEquals("http://localhost:8080", OfficeServer.DEFAULT_SERVER);
         CN.callSerially(() -> AppMenus.of(Display.getInstance().getCurrent()).invoke("File/Connect to Server..."));
         UserInput.settle();
+        // the guided onboarding: each choice explained, the hosted one naming our server
         boolean offered = false;
+        boolean explained = false;
         for (Component c : UserInput.shown()) {
-            offered |= c instanceof TextArea && OfficeServer.DEFAULT_SERVER.equals(((TextArea) c).getText());
+            if (c instanceof TextArea) {
+                String t = ((TextArea) c).getText();
+                offered |= t != null && t.contains(OfficeServer.DEFAULT_SERVER);
+                explained |= t != null && t.contains("Your administrator runs Quantum Office");
+            }
         }
-        UserInput.onEdt(CloudLocationsJourneyTest::dismiss);
+        UserInput.onEdt(() -> {
+            dismiss();
+            app.showFiles();
+        });
         UserInput.settle();
-        assertTrue(offered, "the server field holds our server");
+        assertTrue(offered, "the hosted choice names our server");
+        assertTrue(explained, "the organization choice says what a server is");
     }
 
     // runs a menu entry that shows a dialog, and answers the dialog's text once it is closed

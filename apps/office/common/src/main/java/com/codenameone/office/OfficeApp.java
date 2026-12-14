@@ -285,18 +285,29 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
     }
 
-    // host name, then the account: the server decides who may open what
+    // the guided choice: this device, an organization's server or the hosted one, each
+    // explained, with the address tested before sign-in is asked for
     private void connectToServer() {
-        // our cloud server unless the person names their own
-        final com.codename1.ui.TextField host = new com.codename1.ui.TextField(OfficeServer.DEFAULT_SERVER,
-                "office.example.com");
-        Command connect = new Command("Connect");
-        if (Dialog.show("Connect to server", host, connect, new Command("Cancel")) != connect) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
-            return;
-        }
-        String named = host.getText().trim();
-        OfficeServer.connect(named.length() == 0 ? OfficeServer.DEFAULT_SERVER : named, this::signInToServer,
-                (status, message) -> Dialog.show("Cannot connect", message, "OK", null));
+        final Form back = CN.getCurrentForm();
+        com.codenameone.office.ui.CloudOnboarding.show(new com.codenameone.office.ui.CloudOnboarding.Listener() {
+            @Override
+            public void localOnly() {
+                useStorage("local");
+            }
+
+            @Override
+            public void connected() {
+                if (back != null) {
+                    back.showBack();
+                }
+                signInToServer();
+            }
+
+            @Override
+            public void cloudDrive(String key) {
+                useStorage(key);
+            }
+        });
     }
 
     private void signInToServer() {

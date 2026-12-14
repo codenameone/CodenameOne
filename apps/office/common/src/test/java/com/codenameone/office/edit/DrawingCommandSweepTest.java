@@ -57,7 +57,7 @@ public class DrawingCommandSweepTest {
     /// their screens are tested where they live.
     private static final Set<String> SKIPPED = new HashSet<String>(Arrays.asList(
             "tools.search", "tools.macros", "file.apiKeys", "file.groups", "file.joinGroup", "file.label",
-            "file.audit", "file.serverSettings", "file.approvals", "file.submit", "file.startApproval",
+            "file.audit", "file.serverSettings", "file.administration", "file.approvals", "file.submit", "file.startApproval",
             // print to the machine's real printer on the JavaSE port: a test never prints
             "file.print", "file.printMarkup",
             // switches the app's theme for every test that follows

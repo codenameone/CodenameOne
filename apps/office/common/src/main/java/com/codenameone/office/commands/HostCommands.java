@@ -219,6 +219,11 @@ public final class HostCommands {
                 .enabledWhen(com.codenameone.office.server.OfficeServer::isAdmin,
                         "Only an administrator of this server can open its settings")
                 .hide().keywords("admin administrator secret lti scim registration sign-in storage"));
+        set.add(new OfficeCommand("file.administration", "File", "File", "Administration",
+                FontImage.MATERIAL_ADMIN_PANEL_SETTINGS, a -> com.codenameone.office.server.AdminCenter.show())
+                .enabledWhen(com.codenameone.office.server.OfficeServer::isSignedIn,
+                        "Sign in to a Quantum Office server to administer it")
+                .hide().keywords("admin administration users groups invites roles storage server status"));
         set.add(new OfficeCommand("file.submit", "File", "File", "Submit", FontImage.MATERIAL_SEND, a -> {
             com.codenameone.office.workflow.ApprovalsUi.Doc d = host.approvalDoc();
             if (d == null) {

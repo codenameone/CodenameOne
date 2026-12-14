@@ -113,6 +113,7 @@ file.audit	yes
 file.serverSettings	yes
 file.submit	yes
 edit.findNext	yes
+file.administration	yes
 edit.findPrevious	yes
 edit.replaceAll	yes
 insert.comment	yes
