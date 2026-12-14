@@ -26,12 +26,12 @@ class Meter(Component):
         g.fillRect(0, 0, int(120 * self.fraction), 24)
 
 
+# Painted before it is added to the form: under a parent that was never laid
+# out, paintComponent clips to that parent's zero size and a real port (the
+# native run) paints nothing.
 m = Meter(0.5)
 pref = m.getPreferredSize()
 print(pref.getWidth(), pref.getHeight(), "pref" in calls)
-form = Form("Meter", BorderLayout())
-form.add(BorderLayout.CENTER, m)
-print(form.getContentPane().getComponentAt(0) is m)
 img = Image.createImage(120, 24, 0)
 m.setWidth(120)
 m.setHeight(24)
@@ -40,4 +40,7 @@ rgb = img.getRGB()
 print("paint" in calls, (rgb[10] & 0xffffff) == 0x2e7d32, (rgb[100] & 0xffffff) == 0x2e7d32, len(rgb))
 rgb[0] = 0x123456
 print(rgb[0], rgb[-1] == rgb[len(rgb) - 1], sum(1 for p in rgb if p & 0xffffff == 0x2e7d32) > 0)
+form = Form("Meter", BorderLayout())
+form.add(BorderLayout.CENTER, m)
+print(form.getContentPane().getComponentAt(0) is m)
 print(m.fraction, m.getWidth())

@@ -64,6 +64,13 @@ MARK="@@CN1CONF@@"
     for p in $progs; do
         echo "        com.codename1.python.runtime.Py.setArgv(\"$p\", args);"
         echo "        run(\"$p\", () -> com.codename1.generated.python.py_$p.exec(\"__main__\"));"
+        case "$p" in lifecycle_*)
+            # As ConformanceTest does: the entry class calls the main module's
+            # hooks after it ran, and one it does not define answers false.
+            for h in stop destroy pause; do
+                echo "        System.out.println(\"$h defined: \" + com.codename1.generated.python.PythonModules.callMain(\"$h\"));"
+            done;;
+        esac
     done
     echo "        System.out.print(\"\\n$MARK end\\n\");"
     echo "        System.exit(0);"
@@ -79,8 +86,12 @@ if ! PY_MAIN="" PY_SOURCES="$STAGE" PY_EXTRA_FILES="$extra" PY_DRIVER="$STAGE/Py
     exit 1
 fi
 got="$HERE/target/$K/output.txt"
-(cd "$HERE/target/$K/src" && CN1_DISPLAY=headless "../$K" > "$got" 2>&1) || true
-python3 - "$CONF" "$got" "$MARK" $progs <<'PY'
+# stdout alone is compared, as ConformanceTest compares it: what a program
+# reports on stderr (a Flask 500's cause, a failing lifecycle hook) is kept
+# apart, and its tail printed when a program differs.
+errs="$HERE/target/$K/stderr.txt"
+(cd "$HERE/target/$K/src" && CN1_DISPLAY=headless "../$K" > "$got" 2> "$errs") || true
+if python3 - "$CONF" "$got" "$MARK" $progs <<'PY'
 import difflib, sys
 conf, got, mark, progs = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 text = open(got, encoding="utf-8", errors="replace").read()
@@ -111,3 +122,6 @@ for p in progs:
         failed = True
 sys.exit(1 if failed else 0)
 PY
+then :; else
+    echo "--- stderr (tail)"; tail -20 "$errs"; exit 1
+fi
