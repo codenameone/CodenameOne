@@ -379,6 +379,19 @@ class ColumnElement(ClauseElement):
     def __invert__(self):
         return not_(self)
 
+    # a & b, a | b: SQLAlchemy's spelling of and_(a, b) and or_(a, b).
+    def __and__(self, other):
+        return and_(self, other)
+
+    def __rand__(self, other):
+        return and_(other, self)
+
+    def __or__(self, other):
+        return or_(self, other)
+
+    def __ror__(self, other):
+        return or_(other, self)
+
     def in_(self, values):
         if isinstance(values, (Select, CompoundSelect, ScalarSelect)):
             return InExpression(self, [_SubqueryList(values)], False)
