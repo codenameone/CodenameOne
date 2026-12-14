@@ -580,6 +580,15 @@ jobs:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
+    - name: 'parley: Run the Python server tests under CPython'
+      working-directory: scripts/parley
+      run: |
+        python3 -m venv "$RUNNER_TEMP/parley-py"
+        "$RUNNER_TEMP/parley-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/parley-py/bin/python" -m pytest -q python-backend/tests
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
     - name: 'parley: Check that both runners reported'
       working-directory: scripts/parley/backend/target/surefire-reports
       run: |
@@ -1231,6 +1240,21 @@ jobs:
         fi
         scripts/ci/sample-server-tests-on-database.sh scripts/parley \
           -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
+    - name: 'parley: Run the Python server tests on ${{ matrix.database }}'
+      working-directory: scripts/parley
+      run: |
+        if [ "${{ matrix.database }}" = mysql ]; then
+          export CN1_TEST_DATABASE_URL="mysql://cn1:secret@127.0.0.1:3306/cn1?sslmode=disable"
+        else
+          export CN1_TEST_DATABASE_URL="postgres://cn1:secret@localhost:5432/cn1?sslmode=disable"
+        fi
+        python3 -m venv "$RUNNER_TEMP/parley-py"
+        "$RUNNER_TEMP/parley-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
+          psycopg2-binary PyMySQL cryptography
+        M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/parley-py/bin/python" -m pytest -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
@@ -1983,6 +2007,13 @@ jobs:
         export PATH="${JAVA_HOME_17}/bin:$PATH"
         scripts/parley/run-python-e2e.sh --prebuilt
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
+    - name: 'parley: Run the Python edition against the Python server'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/parley/run-python-e2e.sh --python-server
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
     - name: 'parley: Upload the Python edition captures'
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') && (!cancelled()) }}
       uses: actions/upload-artifact@v7
@@ -1991,6 +2022,10 @@ jobs:
         path: |
           scripts/parley/target/python-e2e-shots/**
           scripts/parley/target/python-e2e-server.log
+          scripts/parley/target/python-e2e-test.log
+          scripts/parley/target/python-e2e-pyserver-shots/**
+          scripts/parley/target/python-e2e-pyserver.log
+          scripts/parley/target/python-e2e-pyserver-test.log
     - name: 'pulse: Build a project generated from the Initializr template'
       run: |
         export JDK_8_HOME="${JAVA_HOME_8}"
