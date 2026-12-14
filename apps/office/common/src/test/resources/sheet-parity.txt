@@ -80,6 +80,8 @@ view.gridlines	yes
 view.formulas	yes
 view.zoomIn	yes
 view.zoomOut	yes
+view.zoom100	yes
+view.zoom	yes
 sheet.new	yes
 sheet.delete	yes
 sheet.rename	yes
@@ -138,9 +140,9 @@ file.joinGroup	yes
 file.label	yes
 file.audit	yes
 file.serverSettings	yes
+file.administration	yes
 file.submit	yes
 chart.area	yes
-file.administration	yes
 chart.bubble	yes
 chart.combo	yes
 chart.histogram	yes

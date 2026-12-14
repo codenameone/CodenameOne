@@ -339,40 +339,10 @@ public final class HomeScreen {
         }
         side.add(BorderLayout.NORTH, topPart);
 
-        Container bottom = new Container(BoxLayout.y());
-        final Button mode = Shell.button(modeLabel(), modeIcon(), "NavItem", null);
-        mode.addActionListener(e -> {
-            int next = (Appearance.getMode() + 1) % 3;
-            Appearance.setMode(next);
-            mode.setText(modeLabel());
-            mode.setMaterialIcon(modeIcon(), 3.6f);
-        });
-        bottom.add(mode);
-        side.add(BorderLayout.SOUTH, bottom);
+        // Light, Dark and Automatic live in Settings, Appearance, as Pages and Keynote leave the
+        // look to the system's setting rather than a switch in the window
         side.setPreferredW(Shell.mm(44));
         return side;
-    }
-
-    private static String modeLabel() {
-        switch (Appearance.getMode()) {
-            case Appearance.LIGHT:
-                return "Light";
-            case Appearance.DARK:
-                return "Dark";
-            default:
-                return "Match system";
-        }
-    }
-
-    private static char modeIcon() {
-        switch (Appearance.getMode()) {
-            case Appearance.LIGHT:
-                return FontImage.MATERIAL_LIGHT_MODE;
-            case Appearance.DARK:
-                return FontImage.MATERIAL_DARK_MODE;
-            default:
-                return FontImage.MATERIAL_BRIGHTNESS_AUTO;
-        }
     }
 
     private static Component templateCard(PartKind k, final Runnable action) {

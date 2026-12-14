@@ -274,6 +274,14 @@ public class OfficeScreensTest {
         }
     }
 
+    /// The Settings window, every section, in both looks.
+    @Test
+    public void theSettingsWindowInBothThemes() throws Exception {
+        CN.callSeriallyAndWait(OfficePreferences::install);
+        shot("settings-light", false, () -> new com.codename1.settings.SettingsForm(null));
+        shot("settings-dark", true, () -> new com.codename1.settings.SettingsForm(null));
+    }
+
     /// A saved file's card shows the top of its editor: a PNG in the card's shape
     /// that decodes and is not one flat colour.
     @Test

@@ -276,7 +276,8 @@ final class DrawingCommands {
         set.bindChord(new KeyChord(KeyChord.CTRL | KeyChord.SHIFT, 'G'), "art.ungroup");
         set.bindChord(new KeyChord(KeyChord.CTRL, 'D'), "art.duplicate");
         set.bindChord(new KeyChord(KeyChord.CTRL, 'A'), "art.selectAll");
-        set.bindChord(new KeyChord(KeyChord.CTRL, '0'), "art.fit");
+        // Cmd+0 is Actual Size in every editor's View menu; Cmd+9 fits, as there
+        set.bindChord(new KeyChord(KeyChord.CTRL, '9'), "art.fit");
         set.bindChord(new KeyChord(KeyChord.CTRL, ']'), "art.forward");
         set.bindChord(new KeyChord(KeyChord.CTRL, '['), "art.backward");
     }

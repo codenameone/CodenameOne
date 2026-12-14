@@ -148,7 +148,7 @@ public final class UsageDocs {
     ///
     /// a fresh array of `settings.*` ids
     public static String[] settings() {
-        return new String[] {"settings.appearance", "settings.darkPage", "settings.zoom",
+        return new String[] {"settings.window", "settings.appearance", "settings.darkPage", "settings.zoom",
             "settings.assistant", "settings.assistant.builtIn", "settings.assistant.download",
             "settings.assistant.server", "settings.server", "settings.server.name",
             "settings.server.registration", "settings.server.providers", "settings.server.storage",

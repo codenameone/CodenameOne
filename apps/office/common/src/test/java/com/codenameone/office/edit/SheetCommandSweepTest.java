@@ -139,6 +139,9 @@ public class SheetCommandSweepTest {
         if ("edit.redo".equals(id)) {
             x.sheet.setCellValue(3, 0, "x");
             x.ed.undo();
+        } else if ("view.zoom100".equals(id) || "view.zoom".equals(id)) {
+            // Actual Size and the menu's Fit return a zoomed sheet to 100%
+            x.set.run("view.zoomIn", null);
         } else if ("view.unfreeze".equals(id)) {
             x.set.run("view.freezeColumns", null);
         } else if ("cell.format.0".equals(id)) {

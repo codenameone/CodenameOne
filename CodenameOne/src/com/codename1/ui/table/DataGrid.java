@@ -230,6 +230,7 @@ public class DataGrid extends ScrollSurface {
     private final GridCell cell = new GridCell();
     private final EventDispatcher selectionListeners = new EventDispatcher();
     private final EventDispatcher actionListeners = new EventDispatcher();
+    private final EventDispatcher zoomListeners = new EventDispatcher();
 
     /// A grid with no data.
     public DataGrid() {
@@ -1315,6 +1316,27 @@ public class DataGrid extends ScrollSurface {
             }
         }
         repaint();
+        zoomListeners.fireActionEvent(new ActionEvent(this));
+    }
+
+    /// Adds a listener told after the zoom changed, whether by `setZoom`, a pinch or
+    /// Ctrl/Cmd with the mouse wheel; the event's source is this grid. Chrome that
+    /// belongs to the sheet, such as a strip of sheet tabs, follows the zoom with it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addZoomListener(ActionListener l) {
+        zoomListeners.addListener(l);
+    }
+
+    /// Removes a listener `addZoomListener` added.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeZoomListener(ActionListener l) {
+        zoomListeners.removeListener(l);
     }
 
     // A length in millimetres, in pixels at the current zoom.

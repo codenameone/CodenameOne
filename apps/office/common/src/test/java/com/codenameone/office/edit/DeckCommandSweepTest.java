@@ -104,6 +104,10 @@ public class DeckCommandSweepTest {
 
     /// What a command needs first so that running it can show.
     private static void prepare(Fixture x, String id) {
+        if ("view.zoom100".equals(id) || "view.zoom".equals(id)) {
+            // Actual Size and the menu's Fit return a zoomed slide to its whole-slide size
+            x.view.setZoom(2f);
+        }
         if ("slide.master".equals(id)) {
             // a slide that looks unlike the rest, for the master to spread
             int at = x.view.getSlideIndex();

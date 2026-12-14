@@ -89,6 +89,8 @@ view.grid	yes
 view.guides	yes
 view.zoomIn	yes
 view.zoomOut	yes
+view.zoom100	yes
+view.zoom	yes
 view.notes	yes
 view.format	yes
 view.animate	yes
@@ -111,9 +113,9 @@ file.joinGroup	yes
 file.label	yes
 file.audit	yes
 file.serverSettings	yes
+file.administration	yes
 file.submit	yes
 edit.findNext	yes
-file.administration	yes
 edit.findPrevious	yes
 edit.replaceAll	yes
 insert.comment	yes

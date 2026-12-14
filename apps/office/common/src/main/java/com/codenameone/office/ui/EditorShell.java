@@ -283,8 +283,15 @@ public final class EditorShell {
             status.add(BorderLayout.CENTER, com.codenameone.office.server.PrivacyUi.badge(serverId,
                     host.ownsServerDocument()));
         }
+        // the zoom, at the right of the status bar as Pages puts it under the page; it zooms the
+        // content and nothing else
+        ZoomControl zoom = ZoomControl.find(editor);
+        Component zoomButton = zoom == null ? null : zoom.button();
         if (!narrow) {
-            status.add(BorderLayout.EAST, hint);
+            status.add(BorderLayout.EAST, zoomButton == null ? hint
+                    : com.codename1.ui.layouts.BoxLayout.encloseX(hint, zoomButton));
+        } else if (zoomButton != null) {
+            status.add(BorderLayout.EAST, zoomButton);
         }
 
         // A Mac window in the custom title-bar mode has no title of its own: the toolbar is the

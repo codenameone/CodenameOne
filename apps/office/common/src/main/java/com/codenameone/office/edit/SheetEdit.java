@@ -107,6 +107,7 @@ public final class SheetEdit {
         set.add(new OfficeCommand("view.zoomOut", "View", "Zoom", "Zoom out",
                 FontImage.MATERIAL_ZOOM_OUT, a -> zoom(0.8f))
                 .enabledWhen(() -> grid.getZoom() > 0.26f, "The sheet is as small as it goes").keywords("smaller"));
+        new com.codenameone.office.ui.ZoomControl(grid).register(set);
         set.add(new OfficeCommand("view.gridlines", "View", "Show", "Gridlines",
                 FontImage.MATERIAL_GRID_ON, a -> view(true)).on(() -> sheet().isGridLinesShown())
                 .keywords("grid lines borders"));

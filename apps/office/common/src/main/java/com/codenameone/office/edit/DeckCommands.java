@@ -224,6 +224,7 @@ final class DeckCommands {
         set.add(new OfficeCommand("view.zoomOut", "View", "Zoom", "Zoom out", FontImage.MATERIAL_ZOOM_OUT,
                 a -> view.setZoom(view.getZoom() * 0.8f))
                 .enabledWhen(() -> view.getZoom() > 0.26f, "The slide is as small as it goes").keywords("smaller fit"));
+        new com.codenameone.office.ui.ZoomControl(view).register(set);
         set.add(new OfficeCommand("view.grid", "View", "Show", "Grid", FontImage.MATERIAL_GRID_ON,
                 a -> view.setGrid(view.getGrid() > 0 ? 0 : 18)).on(() -> view.getGrid() > 0)
                 .keywords("snap align"));

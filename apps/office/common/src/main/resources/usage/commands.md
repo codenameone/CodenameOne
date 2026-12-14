@@ -1042,13 +1042,13 @@ Makes the document larger on screen so small text is easier to read. It changes 
 Makes the document smaller on screen so more of the page fits. It changes only the view.
 
 ## view.zoom100
-Resets the view to actual size, with no enlargement or reduction.
+Resets the view to actual size, with no enlargement or reduction. View, Actual Size (Cmd+0) does the same in every editor; on a slide, actual size is the whole slide in view.
 
 ## view.pageWidth
 Scales the view so the whole width of the page fits the window, the most comfortable size for reading and typing on a small screen.
 
 ## view.zoom
-Asks for a percentage and magnifies or shrinks the view to it. Only the view changes; the printed size of the document stays the same.
+Offers 50%, 75%, 100%, 125%, 150%, 200% and Fit, or takes a percentage (25 to 400) or fit on the command line, and magnifies or shrinks the view to it. Only the view changes; the printed size of the document stays the same. The zoom button at the right of the status bar opens the same menu in every editor, and a spreadsheet's sheet tabs grow and shrink with the sheet.
 
 ## view.navigationPane
 Shows or hides a side panel with the document's headings, for jumping around a long document.

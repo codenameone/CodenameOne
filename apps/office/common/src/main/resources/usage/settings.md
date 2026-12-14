@@ -3,17 +3,20 @@
 One section per settings screen or option; `UsageDocs.settings()` lists them and the gate in
 `UsageGuideTest` fails on a missing or filler entry.
 
+## settings.window
+Settings, in the Quantum Office menu (Command and comma on a Mac), opens one window with every choice the app remembers, in sections: General (what File, New makes, how many recent files to list, saving automatically, the default app), Appearance, Editing (capitalizing sentences and the presenter display), Accounts (cloud and server accounts), AI (the assistant's model and cloud search) and Advanced (restoring the defaults). The search field filters every section at once.
+
 ## settings.appearance
-The View menu's Light, Dark and Match System choices set the look of the whole application. Match System follows the operating system and changes with it; the choice is remembered between runs.
+Appearance, in Settings, chooses Light, Dark or Automatic for the whole application. Automatic follows the operating system and changes with it; the choice is remembered between runs.
 
 ## settings.darkPage
-Dark Page While Dark, in the View menu, shows the page, slide or drawing you edit with its colours inverted and hues kept, so a white page turns dark while red text stays red. It is off by default and has no effect on spreadsheets, whose grid already follows the theme.
+Dark Page While Dark, in the View menu and in Settings, Appearance, shows the page, slide or drawing you edit with its colours inverted and hues kept, so a white page turns dark while red text stays red. It is off by default and has no effect on spreadsheets, whose grid already follows the theme.
 
 ## settings.zoom
-Zoom In, Zoom Out and Fit Width in the View menu change how large the page is shown, without changing the document. The shortcuts are Command or Control with the plus, minus and zero keys.
+Every editor has the same zoom: the percentage at the right of the status bar opens 50%, 75%, 100%, 125%, 150%, 200% and Fit, and the View menu has Actual Size (Command or Control and zero), Zoom In, Zoom Out, Zoom to Fit (Command or Control and nine) and the same percentages. Only the content grows: a spreadsheet's headers and sheet tabs with it, the toolbar, inspector and status bar never.
 
 ## settings.assistant
-Assistant Settings, in the Office menu, picks where the writing assistant runs. Nothing leaves the computer unless you choose a server; press Done to close the screen.
+Model and endpoint, in Settings, AI, picks where the writing assistant runs. Nothing leaves the computer unless you choose a server; press Done to close the screen.
 
 ## settings.assistant.builtIn
 The card for this computer's built-in model uses the model the operating system provides. It is private and free, and its quality depends on the operating system.

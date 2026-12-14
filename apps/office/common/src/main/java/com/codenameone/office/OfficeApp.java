@@ -49,7 +49,6 @@ import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.ai.AiPanel;
 import com.codenameone.office.ai.AiSettings;
-import com.codenameone.office.ai.AiSetup;
 import com.codenameone.office.edit.EditorTools;
 import com.codenameone.office.script.OfficeScripting;
 import com.codenameone.office.script.ScriptConsole;
@@ -196,6 +195,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         fitWindow();
         storage = new LocalStorageProvider();
         Appearance.apply();
+        com.codenameone.office.ui.OfficePreferences.install();
         // prompts open over the editor like the menus do, in the app's own look, rather
         // than as separate desktop windows styled apart from everything else
         Dialog.setDefaultNativeWindowMode(false);
@@ -723,7 +723,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         m.menu("Quantum Office")
                 .system("About Quantum Office", Command.DESKTOP_ROLE_ABOUT, (char) 0, 0, () -> about())
                 .separator()
-                .system("Settings...", Command.DESKTOP_ROLE_SETTINGS, ',', AppMenus.CMD, () -> AiSetup.show(f))
+                .system("Settings...", Command.DESKTOP_ROLE_SETTINGS, ',', AppMenus.CMD,
+                        () -> com.codenameone.office.ui.OfficePreferences.show(f))
                 .item("Default App...", () -> DefaultApps.showSettings())
                 .separator()
                 .system("Hide Quantum Office", Command.DESKTOP_ROLE_HIDE_APP, 'h', AppMenus.CMD,
@@ -741,7 +742,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     private void fileMenu(AppMenus m, final OpenDoc doc) {
         m.menu("File").submenu("New");
         for (final PartKind k : PartKind.values()) {
-            char key = k == PartKind.DOCUMENT ? 'n' : (char) 0;
+            // Cmd+N makes the kind Settings, General names
+            char key = k == com.codenameone.office.ui.OfficePreferences.defaultKind() ? 'n' : (char) 0;
             m.item(k.getLabel(), key, AppMenus.CMD, () -> newFile(k));
         }
         m.end()
@@ -752,9 +754,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 .item(com.codenameone.office.ui.CloudLocations.openTitle(com.codenameone.office.ui.CloudLocations.MICROSOFT),
                         () -> useStorage(com.codenameone.office.ui.CloudLocations.MICROSOFT));
         final List<String> recent = deviceStorage().recentPaths();
-        if (!recent.isEmpty()) {
+        final int recentCount = com.codenameone.office.ui.OfficePreferences.recentCount();
+        if (!recent.isEmpty() && recentCount > 0) {
             m.submenu("Open Recent");
-            for (int i = 0; i < Math.min(10, recent.size()); i++) {
+            for (int i = 0; i < Math.min(recentCount, recent.size()); i++) {
                 final String path = recent.get(i);
                 m.item(path.substring(path.lastIndexOf('/') + 1), () -> {
                     String problem = openPath(path);
@@ -848,31 +851,23 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     }
 
     private void viewMenu(AppMenus m, final OpenDoc doc) {
-        m.menu("View")
-                .radio("appearance", "Light", () -> Appearance.getMode() == Appearance.LIGHT,
-                        () -> Appearance.setMode(Appearance.LIGHT))
-                .radio("appearance", "Dark", () -> Appearance.getMode() == Appearance.DARK,
-                        () -> Appearance.setMode(Appearance.DARK))
-                .radio("appearance", "Match System", () -> Appearance.getMode() == Appearance.SYSTEM,
-                        () -> Appearance.setMode(Appearance.SYSTEM));
+        m.menu("View");
         if (doc != null) {
-            m.separator().command(doc.commands, CommentCommands.VIEW, "Comments",
+            m.command(doc.commands, CommentCommands.VIEW, "Comments",
                     (char) 0, 0);
+            // Pages' "Use Dark Background for Documents": the look itself (Light, Dark or
+            // Automatic) is in Settings, Appearance, as the Mac keeps it in System Settings
             m.separator()
                     .toggle("Dark Page While Dark", Appearance::isInvertEditing, () -> {
                         Appearance.setInvertEditing(!Appearance.isInvertEditing());
                         Appearance.decorate(doc.editor.getComponent());
                     });
-            final DocumentView view = doc.documentView();
-            if (view != null) {
-                m.separator()
-                        .item("Actual Size", '0', AppMenus.CMD, () -> {
-                            view.setFitWidth(false);
-                            view.setZoom(1f);
-                        })
-                        .item("Zoom In", '=', AppMenus.CMD, () -> zoom(view, 1.1f))
-                        .item("Zoom Out", '-', AppMenus.CMD, () -> zoom(view, 1 / 1.1f))
-                        .item("Zoom to Fit Width", '9', AppMenus.CMD, () -> view.setFitWidth(true));
+            // the same zoom entries in every editor, over whichever view it shows
+            final com.codenameone.office.ui.ZoomControl zoom =
+                    com.codenameone.office.ui.ZoomControl.find(doc.editor.getComponent());
+            if (zoom != null) {
+                m.separator();
+                zoom.menu(m);
             } else {
                 m.separator()
                         .command(doc.commands, "view.zoomIn", "Zoom In", '=', AppMenus.CMD)
@@ -911,11 +906,6 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                                 () -> pane.setMode(com.codenameone.office.edit.MarkupPane.Mode.SOURCE));
             }
         }
-    }
-
-    private static void zoom(DocumentView view, float by) {
-        view.setFitWidth(false);
-        view.setZoom(Math.max(0.3f, Math.min(4f, view.getZoom() * by)));
     }
 
     // Help: on the Mac, AppKit puts its search field at the top of this menu, and it searches

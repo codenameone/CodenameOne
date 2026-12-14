@@ -631,6 +631,12 @@ public final class PartEditors {
             tabs.setScrollableX(true);
             buildTabs();
             workbook.addLayoutListener(new TabsFollow(this));
+            // the tabs are the sheet's own chrome, as its row and column headers are, so they
+            // grow and shrink with the sheet's zoom; the toolbar and inspector do not
+            grid.addZoomListener(e -> {
+                buildTabs();
+                root.revalidate();
+            });
         }
 
         // the sheets were added, removed, renamed or moved: the tabs say so, and a grid whose
@@ -703,9 +709,11 @@ public final class PartEditors {
                     // the tab's own color, as a band under its name
                     b.getAllStyles().setBorder(Border.createUnderlineBorder(0.8f, tab.getTabColor()));
                 }
+                float zoom = grid.getZoom();
                 if (tab.isProtected()) {
-                    FontImage.setMaterialIcon(b, FontImage.MATERIAL_LOCK, 2.6f);
+                    FontImage.setMaterialIcon(b, FontImage.MATERIAL_LOCK, 2.6f * zoom);
                 }
+                zoomTab(b, zoom);
                 tabs.add(b);
             }
             if (workbook.getSheetCount() > 1) {
@@ -715,6 +723,23 @@ public final class PartEditors {
             } else if (tabs.getParent() != null) {
                 root.removeComponent(tabs);
             }
+        }
+
+        // a tab's name at the sheet's zoom; a bitmap font cannot scale and stays as it is
+        private static void zoomTab(com.codename1.ui.Button b, float zoom) {
+            if (Math.abs(zoom - 1f) < 0.01f) {
+                return;
+            }
+            com.codename1.ui.Font f = b.getUnselectedStyle().getFont();
+            if (f == null || !f.isTTFNativeFont()) {
+                return;
+            }
+            b.getAllStyles().setFont(f.derive(f.getPixelSize() * zoom, f.getStyle()));
+        }
+
+        /// The sheet tabs under the grid, empty while the workbook has one sheet.
+        Container getTabs() {
+            return tabs;
         }
 
         Workbook getWorkbook() {
