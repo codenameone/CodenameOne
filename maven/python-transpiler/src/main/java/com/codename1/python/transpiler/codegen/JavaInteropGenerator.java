@@ -1461,12 +1461,12 @@ public final class JavaInteropGenerator {
     /// and the one it waits for deadlock. Names alone decide it, so a
     /// method of one of these names elsewhere merely gives the lock up for
     /// the call -- correct, and cheap next to a wait.
-    private static final Set<String> BLOCKING = new HashSet<String>(java.util.Arrays.asList(
+    private static final Set<String> BLOCKING = new HashSet<String>(Arrays.asList(
             "join", "sleep", "wait", "await", "invokeAndBlock", "callSeriallyAndWait", "addToQueueAndWait",
             "take", "acquire", "lockInterruptibly", "invokeAll", "invokeAny", "awaitTermination"));
 
     /// Codename One calls that can run a modal loop (see [#blocking]).
-    private static final Set<String> MODAL = new HashSet<String>(java.util.Arrays.asList(
+    private static final Set<String> MODAL = new HashSet<String>(Arrays.asList(
             "show", "showMessage", "showPacked", "showStretched", "showDialog"));
 
     /// Set while emitting calls that give up the lock whatever their name:
