@@ -359,7 +359,7 @@ tool output. It looks for text that overrides instructions, impersonates a
 role, smuggles delimiters, hides characters, or is too long. It reads the
 override phrases in English and in twenty-one other languages, among them
 Spanish, French, German, Russian, Chinese, Japanese, Korean, Arabic, Persian,
-Hebrew, Hindi and Thai. Before matching, it undoes the disguises a model can still read:
+Hebrew, Hindi, and Thai. Before matching, it undoes the disguises a model can still read:
 look-alike letters from other alphabets, letters spaced apart or broken up
 with punctuation, base64 (split or URL-safe), hex, percent-encoding, ROT13
 and text written backwards.
@@ -374,8 +374,8 @@ on an endpoint of its own:
 include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/support/SupportServer.java[tag=support-guard-classifier,indent=0]
 ----
 
-The classifier costs one model call per message it judges. It skips very
-short texts and remembers recent verdicts, because the conversation history
+The classifier costs one model call per message it judges. It skips short
+texts and remembers recent verdicts, because the conversation history
 is checked again on every turn. When the judge can't be reached, the
 message passes and the built-in rules decide alone. It answers with a `GuardResult`: allow, sanitize or block, with the
 findings. The assistant also checks its own reply. The reply must not leak the

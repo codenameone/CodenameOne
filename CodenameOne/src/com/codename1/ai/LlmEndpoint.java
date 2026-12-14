@@ -38,6 +38,8 @@ import java.util.List;
 /// header on that transport:
 ///
 /// ```java
+/// import com.codename1.backend.WebRpcTransport;
+///
 /// RpcTransport t = new WebRpcTransport().header("Authorization", "Bearer " + key);
 /// LlmEndpoint model = new LlmEndpoint(t, LlmEndpoint.ANTHROPIC_URL, "claude-sonnet-5-5");
 /// ChatResponse r = model.chat(ChatRequest.builder()
@@ -115,8 +117,7 @@ public class LlmEndpoint {
     /// - `maxTokens`: the cap on the reply's length
     public String complete(List<ChatMessage> messages, int maxTokens) throws IOException {
         ChatResponse r = chat(ChatRequest.builder().messages(messages).maxTokens(maxTokens > 0 ? Integer.valueOf(maxTokens) : null).build());
-        String text = r.getText();
-        return text == null ? "" : text;
+        return r.getText();
     }
 
     /// Embeds texts.

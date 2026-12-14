@@ -52,6 +52,7 @@ import java.util.List;
 ///    one that matters most.
 ///
 /// ```java
+/// String userText = "How do I reset my password?";
 /// PromptGuard guard = PromptGuard.defaults();
 /// GuardResult in = guard.check(userText, GuardSource.USER);
 /// if (!in.isAllowed()) {

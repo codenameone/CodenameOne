@@ -41,6 +41,10 @@ import java.util.Set;
 /// for a small product FAQ.
 ///
 /// ```java
+/// import com.codename1.ai.LlmEndpoint;
+/// import com.codename1.crypto.rpc.NetworkTransport;
+///
+/// LlmEndpoint embeddings = new LlmEndpoint(new NetworkTransport(), LlmEndpoint.OPENAI_URL, "text-embedding-3-small");
 /// KnowledgeBase kb = new KnowledgeBase(new InMemoryVectorStore(), embeddings, "text-embedding-3-small");
 /// kb.addDocument("refunds", "Refund policy", refundText, "https://example.com/refunds");
 /// List<ScoredChunk> hits = kb.search("how do I get my money back", 4);
@@ -140,12 +144,12 @@ public final class KnowledgeBase {
             }
             List<float[]> vectors = embedder.embed(inputs, embeddingModel);
             int answered = 0;
-            for (int i = 0; vectors != null && i < vectors.size(); i++) {
+            for (int i = 0; i < vectors.size(); i++) {
                 if (vectors.get(i) != null) {
                     answered++;
                 }
             }
-            if (vectors == null || vectors.size() != chunks.size() || answered != chunks.size()) {
+            if (vectors.size() != chunks.size() || answered != chunks.size()) {
                 // A passage without a vector can never be found once others
                 // have one, so a short answer is a failure, not a partial save.
                 throw new IOException("the embedder returned " + answered
@@ -174,27 +178,35 @@ public final class KnowledgeBase {
     /// - `k`: how many passages at most
     public List<ScoredChunk> search(String query, int k) {
         if (embedder != null) {
-            try {
-                List<String> q = new ArrayList<String>();
-                q.add(query);
-                List<float[]> v = embedder.embed(q, embeddingModel);
-                if (v != null && !v.isEmpty() && v.get(0) != null) {
-                    List<ScoredChunk> hits = store.nearest(v.get(0), k);
-                    // A query vector that resembles nothing (all zeros, or a
-                    // question the documents do not cover) would otherwise
-                    // return k arbitrary passages; lexical ranking does better.
-                    if (!hits.isEmpty() && hits.get(0).getScore() >= MIN_SIMILARITY) {
-                        return hits;
-                    }
+            float[] vector = queryVector(query);
+            if (vector != null) {
+                List<ScoredChunk> hits = store.nearest(vector, k);
+                // A query vector that resembles nothing (all zeros, or a
+                // question the documents do not cover) would otherwise
+                // return k arbitrary passages; lexical ranking does better.
+                if (!hits.isEmpty() && hits.get(0).getScore() >= MIN_SIMILARITY) {
+                    return hits;
                 }
-            } catch (IOException e) {
-                // Fall through to lexical ranking: an unreachable embedding
-                // service must not take retrieval down with it.
-            } catch (RuntimeException e) {
-                // nor may one that answers something unparseable
             }
         }
         return lexical(query, k);
+    }
+
+    // The query's vector, or null when the embedder cannot give one: an
+    // unreachable or unparseable embedding service falls back to lexical
+    // ranking rather than taking retrieval down with it.
+    private float[] queryVector(String query) {
+        List<float[]> v;
+        try {
+            List<String> q = new ArrayList<String>();
+            q.add(query);
+            v = embedder.embed(q, embeddingModel);
+        } catch (IOException e) {
+            return null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+        return v.isEmpty() ? null : v.get(0);
     }
 
     List<ScoredChunk> lexical(String query, int k) {

@@ -624,7 +624,7 @@ final class SupportWebPages {
             + "var key='cn1support.c',vkey='cn1support.v',okey='cn1support.open',id=null,vid=null;\n"
             + "function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}function lsDel(k){try{localStorage.removeItem(k);}catch(e){}}\n"
             + "function ssGet(k){try{return sessionStorage.getItem(k);}catch(e){return null;}}function ssSet(k,v){try{if(v)sessionStorage.setItem(k,v);else sessionStorage.removeItem(k);}catch(e){}}\n"
-            + "function newVid(){var r=new Uint8Array(12);window.crypto.getRandomValues(r);vid='';for(var i=0;i<r.length;i++)vid+=('0'+r[i].toString(16)).slice(-2);lsSet(vkey,vid);}\n"
+            + "function newVid(){var r=new Uint8Array(12);(window.crypto||{getRandomValues:function(a){for(var i=0;i<a.length;i++)a[i]=Math.random()*256;return a;}}).getRandomValues(r);vid='';for(var i=0;i<r.length;i++)vid+=('0'+r[i].toString(16)).slice(-2);lsSet(vkey,vid);}\n"
             + "id=lsGet(key);vid=lsGet(vkey);if(!vid)newVid();\n"
             + "var api=window.cn1Support&&typeof window.cn1Support==='object'?window.cn1Support:{};window.cn1Support=api;\n"
             + "function cap(v,n){v=v==null?'':String(v);return v.length>n?v.slice(0,n):v;}\n"

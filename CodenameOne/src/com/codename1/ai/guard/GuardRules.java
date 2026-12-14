@@ -738,11 +738,11 @@ public final class GuardRules {
     private static String decode(String run) {
         byte[] bytes;
         try {
-            String padded = run;
+            StringBuilder padded = new StringBuilder(run);
             while (padded.length() % 4 != 0) {
-                padded += "=";
+                padded.append('=');
             }
-            bytes = com.codename1.impl.backend.StrictBase64.decode(padded);
+            bytes = com.codename1.impl.backend.StrictBase64.decode(padded.toString());
         } catch (RuntimeException e) {
             return null;
         }
