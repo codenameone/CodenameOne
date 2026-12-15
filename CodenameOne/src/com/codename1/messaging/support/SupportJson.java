@@ -240,7 +240,7 @@ final class SupportJson {
         }
         com.codename1.io.FileSystemStorage fs = com.codename1.io.FileSystemStorage.getInstance();
         String path = fs.getAppHomePath() + "support-" + safe;
-        java.io.OutputStream out = null;
+        java.io.OutputStream out = null; // NOPMD CloseResource - closed by Util.cleanup below
         try {
             out = fs.openOutputStream(path);
             out.write(data);

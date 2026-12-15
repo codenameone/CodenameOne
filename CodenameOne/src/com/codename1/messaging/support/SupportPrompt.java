@@ -87,7 +87,7 @@ public final class SupportPrompt {
     /// True when the text asks for a person.
     public static boolean asksForHuman(String text) {
         String t = " " + asciiLower(text) + " ";
-        if (t.trim().equals("human") || t.trim().equals("human please")) {
+        if ("human".equals(t.trim()) || "human please".equals(t.trim())) {
             return true;
         }
         for (String p : ASK_FOR_HUMAN) {
