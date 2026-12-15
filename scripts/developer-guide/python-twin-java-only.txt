@@ -1,27 +1,7 @@
 # <tag> <reason>: snippets the Python guide shows as Java on purpose.
-graphics-java-060 java.util.Calendar is not on the twin class path
-graphics-java-061 java.util.Calendar is not on the twin class path
-graphics-java-070 declares a Java interface
-animations-java-002 declares a Java interface
-the-components-of-codename-one-java-164 passes Java arrays; a Python list reaches Java as a java.util.List
-the-components-of-codename-one-java-170 declares a Java interface
-the-components-of-codename-one-java-072 passes Java arrays; a Python list reaches Java as a java.util.List
-audio-waveform passes a Java short[]; a Python list reaches Java as a java.util.List
-paginator passes Java arrays; a Python list reaches Java as a java.util.List
-io-java-106 subclasses a Java class
-io-java-004 a path relative to the calling class's package has no Python form
-io-java-134 maps JSON onto a Java class by its Class (fetchAsMapped); a Python class has no Java Class
-io-java-134-call maps JSON onto a Java class by its Class (fetchAsMapped); a Python class has no Java Class
-io-java-135 maps JSON onto a Java class by its Class (fetchAsMappedList); a Python class has no Java Class
-io-java-142 registers a class by its Class (Util.register); a Python class has no Java Class
-io-java-143 declares a Java interface
-io-java-149 Socket.listen instantiates a listener from its Class; a Python class has no Java Class
-io-java-088 declares Properties typed by Class literals of the snippet's own Java classes
-io-java-172 uses the Contact model of io-java-088, which stays Java
 smsListener is Android port code, written in Java
 walletBridgeActivity is Android port code, written in Java
 androidPermissionPromptCallback is Android port code, written in Java
-miscellaneous-features-java-046 needs the Class of a Java class the snippet defines
 nativeLookup needs the Class of a Java class the snippet defines
 myNativeInterface declares a Java interface (a native interface is declared in Java)
 jsPrintMethod declares a Java interface (a native interface is declared in Java)
@@ -48,45 +28,9 @@ nativeCallbackString declares Java static methods native code calls back
 nativeCallbackReturn declares Java static methods native code calls back
 fireMapChangeEvent declares Java static methods native code calls back
 nativeCallbackUsage declares Java static methods native code calls back
-background-transfer implements a multi-method Java interface
-monetization-java-035 implements a multi-method Java interface
-monetization-java-036 implements a multi-method Java interface
-annotation-sqlite-orm-java-001 declares an annotated Java entity, record or repository
-existing-schema-entity declares an annotated Java entity, record or repository
-record-entity-note declares an annotated Java entity, record or repository
-record-entity-customer declares an annotated Java entity, record or repository
-record-entity-purchase declares an annotated Java entity, record or repository
-record-entity-line declares an annotated Java entity, record or repository
-record-embeddable-geo declares an annotated Java entity, record or repository
-record-embeddable-address declares an annotated Java entity, record or repository
-record-entity-venue declares an annotated Java entity, record or repository
-generated-repository declares an annotated Java entity, record or repository
-managed-orm-unit-of-work needs the Class of a Java class the snippet defines
-managed-orm-builder-query needs the Class of a Java class the snippet defines
-managed-orm-jpql-query needs the Class of a Java class the snippet defines
-record-save needs the Class of a Java class the snippet defines
-record-read needs the Class of a Java class the snippet defines
-record-move needs the Class of a Java class the snippet defines
-record-venue needs the Class of a Java class the snippet defines
-repository-unit-of-work needs the Class of a Java class the snippet defines
-desktop-windows-java-013 needs the Class of a Java class the snippet defines
-monetization-java-005 uses a Java synchronized block, which Python has no form of
-grid-sheet-resource needs the Class of a Java class the snippet defines
-grid-formatter-use uses Java classes declared in a Java-only snippet
-grid-group uses Java classes declared in a Java-only snippet
-grid-editing uses Java classes declared in a Java-only snippet
-grid-million-use uses Java classes declared in a Java-only snippet
-grid-tree-use uses Java classes declared in a Java-only snippet
-platformer-add-ability uses Java classes declared in a Java-only snippet
 performance-java-011 declares an annotated Java class
 performance-java-fused is about a Java volatile field, which Python has no form of
-maven-creating-cn1libs-java-004 subclasses a Java class
-app-otel-relay subclasses a Java class
-app-otel-direct subclasses a Java class
 appendix-goal-generate-graphql-java-003 implements a multi-method Java interface
-push-feedback-backend is Java server code or a generated Java client interface
-push-notifications-java-spring is Java server code or a generated Java client interface
-push-notifications-java-microprofile is Java server code or a generated Java client interface
 appendix-goal-generate-graphql-java-001 is Java server code or a generated Java client interface
 appendix-goal-generate-graphql-java-002 is Java server code or a generated Java client interface
 appendix-goal-generate-grpc-java-001 is Java server code or a generated Java client interface
@@ -94,42 +38,12 @@ appendix-goal-generate-grpc-java-002 is Java server code or a generated Java cli
 appendix-goal-generate-openapi-java-001 is Java server code or a generated Java client interface
 appendix-goal-generate-openapi-java-002 is Java server code or a generated Java client interface
 appendix-goal-generate-openapi-java-003 is Java server code or a generated Java client interface
-notifications-and-background-execution-java-004 needs the Class of a Java class the snippet defines
-component-selector-java-001 calls the $ method, which is not a Python identifier
-component-selector-java-002 calls the $ method, which is not a Python identifier
-component-selector-java-003 calls the $ method, which is not a Python identifier
-component-selector-java-005 calls the $ method, which is not a Python identifier
-component-selector-java-006 calls the $ method, which is not a Python identifier
-component-selector-java-007 calls the $ method, which is not a Python identifier
-process-version fills a Java byte array in place
-python-interop-java-001 shows the Java side of Java-Python interop
-python-interop-java-002 shows the Java side of Java-Python interop
-python-interop-java-003 shows the Java side of Java-Python interop
-deep-links-routing-java-001 subclasses a Java class
-deep-links-routing-java-002 subclasses a Java class
-game-builder-java-003 subclasses a Java class
-backend-discovery implements a multi-method Java interface
 annotation-component-binding-java-001 declares annotated Java classes
-annotation-component-binding-java-002 declares annotated Java classes
 annotation-component-binding-java-003 declares annotated Java classes
-annotation-json-xml-mapping-java-001 declares annotated Java classes
-annotation-json-xml-mapping-java-002 declares annotated Java classes
-annotation-json-xml-mapping-java-003 declares annotated Java classes
-settings-annotations declares annotated Java classes
 buildHintAnnotations declares annotated Java classes
 app-intents-java-001 declares annotated Java classes
 app-intents-java-002 declares annotated Java classes
 app-intents-java-003 declares annotated Java classes
-cli-command declares Java classes of its own
-cli-converter declares Java classes of its own
-cli-group declares Java classes of its own
-appArg declares Java classes of its own
-health-java-006 declares Java classes of its own
-apple-wallet-extension-java-001 declares Java classes of its own
-3d-graphics-java-005 needs a Java Class object
-game-builder-java-001 needs a Java Class object
-clockTimeline uses API outside the client class path (backend or JDK-only)
+backend-discovery uses API outside the client class path (backend or JDK-only)
 cli-console-output uses API outside the client class path (backend or JDK-only)
 cli-console-prompts uses API outside the client class path (backend or JDK-only)
-publishLocal reads fields of a Java class the surrounding example declares
-publishRemote reads fields of a Java class the surrounding example declares
