@@ -1492,6 +1492,10 @@ public final class SupportService {
         }
         c.setRating(stars, note);
         store.save(c);
+        if (c.lastSaveRejected()) {
+            // rated by a request that loaded the same unrated row
+            return false;
+        }
         post(c, SupportMessage.Author.NOTE, "System", "The visitor rated this conversation "
                 + stars + " of 5" + (note == null ? "." : ": " + note), null);
         fire(SupportListener.Event.RATED, c, String.valueOf(stars));
@@ -1505,13 +1509,17 @@ public final class SupportService {
     /// #### Returns
     ///
     /// false when the conversation already belongs to another account
-    public boolean signIn(SupportConversation c, SupportUser user) {
+    public synchronized boolean signIn(SupportConversation c, SupportUser user) {
         if (c.getAccount() != null) {
             return c.getAccount().equals(user.getId());
         }
         bindAccount(c, user);
         c.setUpdatedAt(System.currentTimeMillis());
         store.save(c);
+        if (c.lastSaveRejected()) {
+            // another account bound it after this copy was loaded
+            return false;
+        }
         event(c, SupportMessage.Author.SYSTEM, "account", "Signed in"
                 + (user.getName() == null ? "" : " as " + cleanLine(user.getName(), 80)) + ".");
         fire(SupportListener.Event.SIGNED_IN, c, user.getId());
@@ -1689,7 +1697,7 @@ public final class SupportService {
         c.setUpdatedAt(now);
         if (author != SupportMessage.Author.NOTE && (payload == null
                 || !payload.startsWith("{\"type\":\"event\""))) {
-            c.setLastPreview(MailAndPushNotifier.preview(text));
+            c.setLastPreview(MailAndPushNotifier.preview(text), m.getId());
         }
         store.save(c);
         return m;

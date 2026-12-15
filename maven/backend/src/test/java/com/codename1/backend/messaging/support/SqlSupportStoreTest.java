@@ -135,6 +135,54 @@ class SqlSupportStoreTest {
     }
 
     @Test
+    void racingBindingsAndRatingsAreRefusedOnTheLockedRow() throws Exception {
+        SqlSupportStore store = new SqlSupportStore(DataSource.open(":memory:", 1));
+        SupportService d = new SupportService(store);
+        store.save(new SupportConversation("conv-3", "guest", "web", 1L));
+        SupportConversation a = store.get("conv-3");
+        SupportConversation b = store.get("conv-3");
+        assertTrue(d.signIn(a, new SupportUser("acct-a", "Ann", "ann@example.com")));
+        assertFalse(d.signIn(b, new SupportUser("acct-b", "Bob", "bob@example.com")));
+        SupportConversation now = store.get("conv-3");
+        assertEquals("acct-a", now.getAccount());
+        assertEquals("Ann", now.getVisitorName());
+        assertEquals("ann@example.com", now.getEmail());
+        SupportConversation r1 = store.get("conv-3");
+        SupportConversation r2 = store.get("conv-3");
+        assertTrue(d.rate(r1, 5, null));
+        assertFalse(d.rate(r2, 1, "late"));
+        assertEquals(5, store.get("conv-3").getRating());
+    }
+
+    @Test
+    void overlappingReceiptsClearOnceAndPreviewsKeepTheirOrder() throws Exception {
+        SqlSupportStore store = new SqlSupportStore(DataSource.open(":memory:", 1));
+        store.save(new SupportConversation("conv-4", "v", "web", 1L));
+        SupportConversation m = store.get("conv-4");
+        m.addUnreadForAgents();
+        m.addUnreadForAgents();
+        store.save(m);
+        SupportConversation r1 = store.get("conv-4");
+        SupportConversation r2 = store.get("conv-4");
+        SupportConversation late = store.get("conv-4");
+        late.addUnreadForAgents();
+        store.save(late);
+        r1.setUnreadForAgents(0);
+        store.save(r1);
+        r2.setUnreadForAgents(0);
+        store.save(r2);
+        // the message stored after both receipts loaded is still unread
+        assertEquals(1, store.get("conv-4").getUnreadForAgents());
+        SupportConversation newer = store.get("conv-4");
+        SupportConversation older = store.get("conv-4");
+        newer.setLastPreview("second", 20);
+        store.save(newer);
+        older.setLastPreview("first", 10);
+        store.save(older);
+        assertEquals("second", store.get("conv-4").getLastPreview());
+    }
+
+    @Test
     void savedRepliesStopAtTheCapWithAnError() throws Exception {
         SqlSupportStore store = new SqlSupportStore(DataSource.open(":memory:", 1));
         SupportService d = new SupportService(store);

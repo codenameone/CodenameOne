@@ -55,10 +55,19 @@ public final class SupportConversation {
     /// Increments since load, merged onto the current row unless an absolute
     /// value was set.
     private int unreadDelta;
-    // The unread count when this copy was loaded: a save applies the change
-    // from it, so a read receipt clears only what the agent saw and a visitor
-    // message stored meanwhile stays unread.
-    private int unreadBase;
+    // Unread is a watermark, not a count a save overwrites: unreadSeq counts
+    // every visitor message ever, readSeq is how many of them the agents have
+    // read. A receipt raises readSeq to what its copy had seen, so two
+    // overlapping receipts clear the same messages once, and a message
+    // stored meanwhile stays above the mark and unread.
+    private long unreadSeq;
+    private long readSeq;
+    // The id of the message the preview shows: an older message saved late
+    // never replaces a newer preview.
+    private long previewSeq;
+    // Set by the last applyChangesTo when the locked row refused a change
+    // (another account bound the conversation, or it was already rated).
+    private boolean rejected;
     // Tag edits since load, replayed on the current row rather than
     // replacing its list with this copy's stale one.
     private final List<String> tagsAdded = new ArrayList<String>();
@@ -193,7 +202,7 @@ public final class SupportConversation {
     /// Sets the agents' unread count.
     public void setUnreadForAgents(int n) {
         unreadForAgents = n;
-        unreadDelta = 0;
+        readSeq = unreadSeq - n;
         dirty |= D_UNREAD;
     }
 
@@ -201,9 +210,8 @@ public final class SupportConversation {
     /// increment, so two messages handled at once both count.
     public void addUnreadForAgents() {
         unreadForAgents++;
-        if ((dirty & D_UNREAD) == 0) {
-            unreadDelta++;
-        }
+        unreadSeq++;
+        unreadDelta++;
     }
 
     /// When the visitor last had the conversation open.
@@ -226,6 +234,19 @@ public final class SupportConversation {
     public void setLastPreview(String preview) {
         lastPreview = preview == null ? "" : preview;
         dirty |= D_PREVIEW;
+    }
+
+    /// Sets the preview to message `messageId`'s text; a save keeps the
+    /// stored preview when it shows a later message.
+    public void setLastPreview(String preview, long messageId) {
+        setLastPreview(preview);
+        previewSeq = messageId;
+    }
+
+    /// True when the last save refused this copy's account binding or
+    /// rating, because the stored row already had a different one.
+    public boolean lastSaveRejected() {
+        return rejected;
     }
 
     // What this copy changed since it was loaded, so a store that keeps rows
@@ -256,7 +277,6 @@ public final class SupportConversation {
     void clearDirty() {
         dirty = 0;
         unreadDelta = 0;
-        unreadBase = unreadForAgents;
         tagsAdded.clear();
         tagsRemoved.clear();
     }
@@ -280,6 +300,21 @@ public final class SupportConversation {
     /// Copies the fields this copy changed onto `target`, the current row.
     void applyChangesTo(SupportConversation target) {
         int d = dirty;
+        rejected = false;
+        // A binding is conditional on the locked row: two holders of a guest
+        // conversation can both load it unbound, and the second account must
+        // not take it (and its history) from the first. The account's name,
+        // address and visitor id travel with the binding and are refused too.
+        if (!wholeCopy && (d & D_ACCOUNT) != 0 && target.account != null
+                && !target.account.equals(account)) {
+            d &= ~(D_ACCOUNT | D_VISITOR_ID | D_NAME | D_EMAIL);
+            rejected = true;
+        }
+        // One rating per conversation, checked where both racers meet.
+        if (!wholeCopy && (d & D_RATING) != 0 && target.rating > 0) {
+            d &= ~D_RATING;
+            rejected = true;
+        }
         if ((d & D_VISITOR_ID) != 0) {
             target.visitorId = visitorId;
         }
@@ -311,16 +346,21 @@ public final class SupportConversation {
         }
         if (wholeCopy) {
             target.unreadForAgents = unreadForAgents;
-        } else if ((d & D_UNREAD) != 0) {
-            target.unreadForAgents = Math.max(0, target.unreadForAgents + unreadForAgents - unreadBase);
-        } else if (unreadDelta != 0) {
-            target.unreadForAgents += unreadDelta;
+            target.unreadSeq = unreadSeq;
+            target.readSeq = readSeq;
+        } else if ((d & D_UNREAD) != 0 || unreadDelta != 0) {
+            target.unreadSeq += unreadDelta;
+            if ((d & D_UNREAD) != 0) {
+                target.readSeq = Math.max(target.readSeq, readSeq);
+            }
+            target.unreadForAgents = (int) Math.max(0, target.unreadSeq - target.readSeq);
         }
         if ((d & D_SEEN) != 0) {
             target.visitorSeenAt = Math.max(target.visitorSeenAt, visitorSeenAt);
         }
-        if ((d & D_PREVIEW) != 0) {
+        if ((d & D_PREVIEW) != 0 && (wholeCopy || previewSeq >= target.previewSeq)) {
             target.lastPreview = lastPreview;
+            target.previewSeq = previewSeq;
         }
         if ((d & D_PRIORITY) != 0) {
             target.priority = priority;
@@ -597,6 +637,13 @@ public final class SupportConversation {
                 m.put("ratingComment", ratingComment);
             }
         }
+        if (unreadSeq != 0 || readSeq != 0) {
+            m.put("unreadSeq", Long.valueOf(unreadSeq));
+            m.put("readSeq", Long.valueOf(readSeq));
+        }
+        if (previewSeq != 0) {
+            m.put("previewSeq", Long.valueOf(previewSeq));
+        }
         return com.codename1.backend.Json.write(m);
     }
 
@@ -640,5 +687,14 @@ public final class SupportConversation {
         closedAt = m.get("closedAt") instanceof Number ? ((Number) m.get("closedAt")).longValue() : 0;
         ratingComment = m.get("ratingComment") instanceof String
                 ? (String) m.get("ratingComment") : null;
+        if (m.get("unreadSeq") instanceof Number && m.get("readSeq") instanceof Number) {
+            unreadSeq = ((Number) m.get("unreadSeq")).longValue();
+            readSeq = ((Number) m.get("readSeq")).longValue();
+        } else {
+            // a row written before the watermark: its count is all unread
+            unreadSeq = unreadForAgents;
+            readSeq = 0;
+        }
+        previewSeq = m.get("previewSeq") instanceof Number ? ((Number) m.get("previewSeq")).longValue() : 0;
     }
 }
