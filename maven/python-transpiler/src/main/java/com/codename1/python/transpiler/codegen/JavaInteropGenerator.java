@@ -92,6 +92,7 @@ public final class JavaInteropGenerator {
     /// The names the generated peers call on their Python objects: nothing
     /// in the Python program may call them, so dead-code removal keeps them.
     private final Set<String> calledFromJava = new HashSet<String>();
+    private final Parts parts = new Parts();
     /// Set while the constructors of a peer are emitted: the argument that
     /// passes the Python object to each.
     private String peerSelf;
@@ -196,9 +197,17 @@ public final class JavaInteropGenerator {
 
     /// Writes `signature` as a switch on `key` over `cases` (label, body
     /// statements ending in a return), split every DISPATCH_CHUNK cases into
-    /// private methods that fall through to the next one. `args` passes the
+    /// static methods that fall through to the next one. `args` passes the
     /// signature's parameters on to a continuation.
     static void dispatch(StringBuilder out, String signature, String key, String args, List<String[]> cases,
+            String fallback) {
+        dispatch(out, null, signature, key, args, cases, fallback);
+    }
+
+    /// As [#dispatch(StringBuilder, String, String, String, List, String)],
+    /// placing every continuation through `parts` (when not null), so a long
+    /// chain spreads over the bridge's helper classes.
+    static void dispatch(StringBuilder out, Parts parts, String signature, String key, String args, List<String[]> cases,
             String fallback) {
         String head = signature.substring(0, signature.indexOf('(')).trim();
         String name = head.substring(head.lastIndexOf(' ') + 1);
@@ -206,15 +215,69 @@ public final class JavaInteropGenerator {
         String ret = head.substring(0, head.lastIndexOf(' '));
         ret = ret.substring(ret.lastIndexOf(' ') + 1);
         int chunks = Math.max(1, (cases.size() + DISPATCH_CHUNK - 1) / DISPATCH_CHUNK);
-        for (int k = 0; k < chunks; k++) {
-            out.append("    ").append(k == 0 ? signature : "private static " + ret + " " + name + "$" + k + params)
+        // Written last to first: each chunk's default names where the next
+        // one was placed.
+        String next = fallback;
+        String[] text = new String[chunks];
+        for (int k = chunks - 1; k >= 0; k--) {
+            StringBuilder m = new StringBuilder();
+            m.append("    ").append(k == 0 ? signature : "private static " + ret + " " + name + "$" + k + params)
                     .append(" {\n        switch (").append(key).append(") {\n");
             int end = Math.min(cases.size(), (k + 1) * DISPATCH_CHUNK);
             for (String[] c : cases.subList(k * DISPATCH_CHUNK, end)) {
-                out.append("            case ").append(c[0]).append(":\n                ").append(c[1]).append("\n");
+                m.append("            case ").append(c[0]).append(":\n                ").append(c[1]).append("\n");
             }
-            out.append("            default: return ")
-                    .append(k + 1 < chunks ? name + "$" + (k + 1) + "(" + args + ")" : fallback).append(";\n        }\n    }\n\n");
+            m.append("            default: return ").append(next).append(";\n        }\n    }\n\n");
+            if (k > 0 && parts != null) {
+                next = parts.place(m.toString()) + name + "$" + k + "(" + args + ")";
+            } else {
+                text[k] = m.toString();
+                next = name + "$" + k + "(" + args + ")";
+            }
+        }
+        for (String t : text) {
+            if (t != null) {
+                out.append(t);
+            }
+        }
+    }
+
+    /// Where the bridge's static helper methods go. The constant pool of one
+    /// class holds at most 65535 entries, and a program importing enough of
+    /// the API (the developer guide's twins, all together) passed it with
+    /// every helper in `JavaInterop`. Helpers fill `JavaInterop` up to
+    /// MAIN_BUDGET characters of source, then nested classes `Part1`,
+    /// `Part2`, ... of PART_BUDGET each; a small program's bridge stays one
+    /// class. Source size stands in for constant pool use: the guide's twins
+    /// measured 37 to 150 characters per entry, so a part stays under 30000.
+    static final class Parts {
+        static final int MAIN_BUDGET = 400_000;
+        static final int PART_BUDGET = 1_000_000;
+        private final StringBuilder main = new StringBuilder(); // NOPMD AvoidStringBufferField - the generator's output
+        private final List<StringBuilder> extra = new ArrayList<StringBuilder>();
+
+        /// Adds `method` (complete static method source) and answers the
+        /// qualifier a call to it needs from anywhere in the bridge.
+        String place(String method) {
+            if (extra.isEmpty() && main.length() + method.length() <= MAIN_BUDGET) {
+                main.append(method);
+                return "";
+            }
+            if (extra.isEmpty() || extra.get(extra.size() - 1).length() + method.length() > PART_BUDGET) {
+                extra.add(new StringBuilder());
+            }
+            // Called from JavaInterop, so not private (no accessor needed).
+            extra.get(extra.size() - 1).append(method.replace("\n    private static ", "\n    static ")
+                    .replaceFirst("^    private static ", "    static "));
+            return "Part" + extra.size() + ".";
+        }
+
+        void appendTo(StringBuilder sb) {
+            sb.append(main);
+            for (int i = 0; i < extra.size(); i++) {
+                sb.append("    static final class Part").append(i + 1).append(" {\n\n").append(extra.get(i))
+                        .append("    }\n\n");
+            }
         }
     }
 
@@ -1309,7 +1372,7 @@ public final class JavaInteropGenerator {
                     .append(", \"__init__\", args, ").append(q(signatures(ctors, simple(base)))).append(");\n    }\n\n");
             cases.add(new String[] {String.valueOf(id), "return peer" + id + "(self, args);"});
         }
-        dispatch(body, "@Override\n    public Object createPeer(int base, Object self, Object[] args)", "base",
+        dispatch(body, parts, "@Override\n    public Object createPeer(int base, Object self, Object[] args)", "base",
                 "base, self, args", cases, "null");
         // isinstance/issubclass of a Python subclass against an imported Java
         // class: answered from the class hierarchy at build time, since the
@@ -1335,7 +1398,7 @@ public final class JavaInteropGenerator {
             extendsCases.add(new String[] {String.valueOf(e.getValue()),
                     "return " + (test.length() == 0 ? "false" : test) + ";"});
         }
-        dispatch(body, "@Override\n    public boolean peerExtends(int base, int cls)", "base", "base, cls",
+        dispatch(body, parts, "@Override\n    public boolean peerExtends(int base, int cls)", "base", "base, cls",
                 extendsCases, "false");
     }
 
@@ -1595,16 +1658,7 @@ public final class JavaInteropGenerator {
 
         StringBuilder body = new StringBuilder();
         // construct
-        body.append("    @Override\n    public Object construct(int cls, Object[] args) {\n");
-        body.append("        switch (cls) {\n");
-        for (String c : ids) {
-            ClassInfo ci = cp.find(c);
-            if (!ci.is(ClassPathReader.ABSTRACT) && !ci.is(ClassPathReader.INTERFACE)) {
-                body.append("            case ").append(imported.get(c)).append(": return new").append(imported.get(c))
-                        .append("(args);\n");
-            }
-        }
-        body.append("            default: return null;\n        }\n    }\n\n");
+        Map<String, String> newAt = new HashMap<String, String>();
         for (String c : ids) {
             ClassInfo ci = cp.find(c);
             if (ci.is(ClassPathReader.ABSTRACT) || ci.is(ClassPathReader.INTERFACE)) {
@@ -1616,14 +1670,26 @@ public final class JavaInteropGenerator {
                     ctors.add(m);
                 }
             }
-            body.append("    @SuppressWarnings({\"rawtypes\", \"unchecked\"})\n");
-            body.append("    private static Object new").append(imported.get(c)).append("(Object[] args) {\n");
-            tryOpen(body);
-            overloads(body, ctors, javaType("L" + c + ";"), null, "            ", true);
-            tryClose(body);
-            body.append("        throw ").append(JB).append(".noOverload(").append(q(simple(c))).append(", \"__init__\", args, ")
+            StringBuilder h = new StringBuilder();
+            h.append("    @SuppressWarnings({\"rawtypes\", \"unchecked\"})\n");
+            h.append("    private static Object new").append(imported.get(c)).append("(Object[] args) {\n");
+            tryOpen(h);
+            overloads(h, ctors, javaType("L" + c + ";"), null, "            ", true);
+            tryClose(h);
+            h.append("        throw ").append(JB).append(".noOverload(").append(q(simple(c))).append(", \"__init__\", args, ")
                     .append(q(signatures(ctors, simple(c)))).append(");\n    }\n\n");
+            newAt.put(c, parts.place(h.toString()));
         }
+        body.append("    @Override\n    public Object construct(int cls, Object[] args) {\n");
+        body.append("        switch (cls) {\n");
+        for (String c : ids) {
+            String at = newAt.get(c);
+            if (at != null) {
+                body.append("            case ").append(imported.get(c)).append(": return ").append(at).append("new")
+                        .append(imported.get(c)).append("(args);\n");
+            }
+        }
+        body.append("            default: return null;\n        }\n    }\n\n");
 
         emitPeers(body);
 
@@ -1662,14 +1728,13 @@ public final class JavaInteropGenerator {
         // falling through to the next: a class such as FontImage has
         // thousands of constants, which in one method pass the JVM's 64 KB
         // limit on a method's code.
-        StringBuilder fieldGetters = new StringBuilder();
         body.append("    @Override\n    public Object getStatic(int cls, String name) {\n");
         body.append("        switch (cls) {\n");
         for (Map.Entry<Integer, Map<String, Member>> e : staticFields.entrySet()) {
             String c = javaType("L" + ids.get(e.getKey()) + ";");
             String fn = "getStatic" + e.getKey() + "_";
-            body.append("            case ").append(e.getKey()).append(": return ").append(fn).append("0(name);\n");
             List<Member> fields = new ArrayList<Member>(e.getValue().values());
+            StringBuilder fieldGetters = new StringBuilder();
             for (int chunk = 0; chunk * STATIC_CHUNK < fields.size(); chunk++) {
                 fieldGetters.append("    private static Object ").append(fn).append(chunk).append("(String name) {\n");
                 fieldGetters.append("        switch (name) {\n");
@@ -1682,23 +1747,22 @@ public final class JavaInteropGenerator {
                         .append(end < fields.size() ? fn + (chunk + 1) + "(name)" : "null").append(";\n");
                 fieldGetters.append("        }\n    }\n\n");
             }
+            // One class's chain is placed whole, so its links call each
+            // other unqualified.
+            body.append("            case ").append(e.getKey()).append(": return ")
+                    .append(parts.place(fieldGetters.toString())).append(fn).append("0(name);\n");
         }
-        body.append("            default: return null;\n        }\n    }\n\n").append(fieldGetters);
+        body.append("            default: return null;\n        }\n    }\n\n");
         List<String[]> hasStaticCases = new ArrayList<String[]>();
         List<String[]> callStaticCases = new ArrayList<String[]>();
-        StringBuilder perClass = new StringBuilder();
         int sid = 0;
-        StringBuilder statics = new StringBuilder();
         for (Map.Entry<Integer, Map<String, List<Member>>> e : staticMethods.entrySet()) {
             String c = javaType("L" + ids.get(e.getKey()) + ";");
             List<String[]> has = new ArrayList<String[]>();
             List<String[]> call = new ArrayList<String[]>();
-            hasStaticCases.add(new String[] {String.valueOf(e.getKey()), "return hasStatic" + e.getKey() + "_(name);"});
-            callStaticCases.add(new String[] {String.valueOf(e.getKey()), "return callStatic" + e.getKey() + "_(name, args);"});
             for (Map.Entry<String, List<Member>> me : e.getValue().entrySet()) {
                 String fn = "static" + (sid++);
-                has.add(new String[] {q(me.getKey()), "return true;"});
-                call.add(new String[] {q(me.getKey()), "return " + fn + "(args);"});
+                StringBuilder statics = new StringBuilder();
                 statics.append("    @SuppressWarnings({\"rawtypes\", \"unchecked\"})\n");
                 statics.append("    private static Object ").append(fn).append("(Object[] args) {\n");
                 tryOpen(statics);
@@ -1707,15 +1771,23 @@ public final class JavaInteropGenerator {
                 statics.append("        throw ").append(JB).append(".noOverload(").append(q(simple(ids.get(e.getKey()))))
                         .append(", ").append(q(me.getKey())).append(", args, ")
                         .append(q(signatures(me.getValue(), me.getKey()))).append(");\n    }\n\n");
+                has.add(new String[] {q(me.getKey()), "return true;"});
+                call.add(new String[] {q(me.getKey()), "return " + parts.place(statics.toString()) + fn + "(args);"});
             }
-            dispatch(perClass, "private static boolean hasStatic" + e.getKey() + "_(String name)", "name", "name", has, "false");
-            dispatch(perClass, "private static Object callStatic" + e.getKey() + "_(String name, Object[] args)", "name",
-                    "name, args", call, "null");
+            StringBuilder hasFn = new StringBuilder();
+            dispatch(hasFn, parts, "private static boolean hasStatic" + e.getKey() + "_(String name)", "name", "name", has,
+                    "false");
+            StringBuilder callFn = new StringBuilder();
+            dispatch(callFn, parts, "private static Object callStatic" + e.getKey() + "_(String name, Object[] args)",
+                    "name", "name, args", call, "null");
+            hasStaticCases.add(new String[] {String.valueOf(e.getKey()),
+                    "return " + parts.place(hasFn.toString()) + "hasStatic" + e.getKey() + "_(name);"});
+            callStaticCases.add(new String[] {String.valueOf(e.getKey()),
+                    "return " + parts.place(callFn.toString()) + "callStatic" + e.getKey() + "_(name, args);"});
         }
-        dispatch(body, "@Override\n    public boolean hasStatic(int cls, String name)", "cls", "cls, name", hasStaticCases, "false");
-        dispatch(body, "@Override\n    public Object callStatic(int cls, String name, Object[] args)", "cls", "cls, name, args",
+        dispatch(body, parts, "@Override\n    public boolean hasStatic(int cls, String name)", "cls", "cls, name", hasStaticCases, "false");
+        dispatch(body, parts, "@Override\n    public Object callStatic(int cls, String name, Object[] args)", "cls", "cls, name, args",
                 callStaticCases, "null");
-        body.append(perClass).append(statics);
 
         // instance members
         List<String[]> fieldCases = new ArrayList<String[]>();
@@ -1730,7 +1802,7 @@ public final class JavaInteropGenerator {
             c.append("return null;");
             fieldCases.add(new String[] {q(e.getKey()), c.toString()});
         }
-        dispatch(body, "@Override\n    public Object getField(Object target, String name)", "name", "target, name", fieldCases, "null");
+        dispatch(body, parts, "@Override\n    public Object getField(Object target, String name)", "name", "target, name", fieldCases, "null");
         // `obj.name = value` on a public field that is not final (a plain
         // settings holder such as a solver's weights): false when the value
         // does not fit, so the runtime reports the attribute read-only.
@@ -1755,13 +1827,12 @@ public final class JavaInteropGenerator {
         }
         if (!setCases.isEmpty()) {
             body.append("    @SuppressWarnings({\"rawtypes\", \"unchecked\"})\n");
-            dispatch(body, "@Override\n    public boolean setField(Object target, String name, Object value)", "name",
+            dispatch(body, parts, "@Override\n    public boolean setField(Object target, String name, Object value)", "name",
                     "target, name, value", setCases, "false");
         }
         List<String[]> hasMethodCases = new ArrayList<String[]>();
         List<String[]> invokeCases = new ArrayList<String[]>();
         int iid = 0;
-        StringBuilder invokers = new StringBuilder();
         for (Map.Entry<String, Map<String, List<Member>>> e : instanceMethods.entrySet()) {
             StringBuilder h = new StringBuilder("return ");
             boolean first = true;
@@ -1774,7 +1845,7 @@ public final class JavaInteropGenerator {
             }
             hasMethodCases.add(new String[] {q(e.getKey()), h.append(";").toString()});
             String fn = "invoke" + (iid++);
-            invokeCases.add(new String[] {q(e.getKey()), "return " + fn + "(target, args);"});
+            StringBuilder invokers = new StringBuilder();
             invokers.append("    @SuppressWarnings({\"rawtypes\", \"unchecked\"})\n");
             invokers.append("    private static Object ").append(fn).append("(Object target, Object[] args) {\n");
             tryOpen(invokers);
@@ -1805,19 +1876,19 @@ public final class JavaInteropGenerator {
             tryClose(invokers);
             invokers.append("        throw ").append(JB).append(".noOverload(target.getClass().getName(), ")
                     .append(q(e.getKey())).append(", args, ").append(q(signatures(all, e.getKey()))).append(");\n    }\n\n");
+            invokeCases.add(new String[] {q(e.getKey()), "return " + parts.place(invokers.toString()) + fn + "(target, args);"});
         }
-        dispatch(body, "@Override\n    public boolean hasMethod(Object target, String name)", "name", "target, name",
+        dispatch(body, parts, "@Override\n    public boolean hasMethod(Object target, String name)", "name", "target, name",
                 hasMethodCases, "false");
-        dispatch(body, "@Override\n    public Object invoke(Object target, String name, Object[] args)", "name",
+        dispatch(body, parts, "@Override\n    public Object invoke(Object target, String name, Object[] args)", "name",
                 "target, name, args", invokeCases, "null");
-        body.append(invokers);
 
         List<String[]> instanceCases = new ArrayList<String[]>();
         for (String c : ids) {
             instanceCases.add(new String[] {String.valueOf(imported.get(c)),
                     "return value instanceof " + javaType("L" + c + ";") + ";"});
         }
-        dispatch(body, "@Override\n    public boolean isInstance(int cls, Object value)", "cls", "cls, value", instanceCases, "false");
+        dispatch(body, parts, "@Override\n    public boolean isInstance(int cls, Object value)", "cls", "cls, value", instanceCases, "false");
         List<String[]> classCases = new ArrayList<String[]>();
         for (String c : ids) {
             classCases.add(new String[] {String.valueOf(imported.get(c)),
@@ -1825,7 +1896,7 @@ public final class JavaInteropGenerator {
         }
         // An imported class passed where Java takes a Class
         // (RestClients.create(AccountApi, url)).
-        dispatch(body, "@Override\n    public Class<?> classObject(int cls)", "cls", "cls", classCases, "null");
+        dispatch(body, parts, "@Override\n    public Class<?> classObject(int cls)", "cls", "cls", classCases, "null");
         List<String[]> nestedCases = new ArrayList<String[]>();
         for (String c : ids) {
             int d = c.lastIndexOf('$');
@@ -1881,7 +1952,9 @@ public final class JavaInteropGenerator {
             sb.append("        }\n");
         }
         sb.append("    }\n\n");
-        sb.append(body).append(adapterCode);
+        sb.append(body);
+        parts.appendTo(sb);
+        sb.append(adapterCode);
         sb.append("}\n");
         return sb.toString();
     }
