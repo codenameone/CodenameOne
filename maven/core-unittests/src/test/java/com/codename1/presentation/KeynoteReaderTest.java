@@ -394,6 +394,39 @@ class KeynoteReaderTest extends UITestBase {
         assertEquals(200f, s.elements.get(1).y);
     }
 
+    /// A master's text box tagged as a text placeholder (field 28 of the slide archive, a tag
+    /// name and the box) is a template like the title placeholder: the slide made from it
+    /// lists its own copy at the same frame. Painting the master's as artwork as well put its
+    /// sample text ("Slide Title") under every slide's own title.
+    // a plain text box (TSWP.ShapeInfoArchive) at the title's frame
+    private static Pb textBox(long storage) {
+        return new Pb().m(1, new Pb().m(1, drawable(10, 20, 300, 50))).ref(2, storage);
+    }
+
+    @Test
+    void taggedMasterTextPlaceholdersAreNotArtwork() throws IOException {
+        Archive a = oneSlide(new Pb().ref(7, 34).ref(17, 90)
+                .m(28, new Pb().s(1, "Title").ref(2, 34)));
+        a.add(34, 2011, textBox(52));
+        a.add(52, 2001, new Pb().s(3, "Agenda"));
+        a.add(90, 5, new Pb().ref(7, 92).ref(7, 94)
+                .m(28, new Pb().s(1, "Title").ref(2, 94)));
+        a.add(92, 3004, new Pb().m(1, drawable(0, 900, 1920, 180)));
+        a.add(94, 2011, textBox(51));
+        a.add(51, 2001, new Pb().s(3, "Slide Title"));
+        Presentation p = read(pack(a, false));
+        Slide s = p.getSlides().get(0);
+        StringBuilder texts = new StringBuilder();
+        for (SlideElement e : s.elements) {
+            if (e instanceof ShapeElement && ((ShapeElement) e).text != null) {
+                texts.append('[').append(((ShapeElement) e).text.plainText().trim()).append(']');
+            }
+        }
+        assertEquals("[Agenda]", texts.toString(), "only the slide's own copy of the tagged box");
+        assertEquals(2, s.elements.size(), "the master's band and the slide's text box");
+        assertEquals(900f, s.elements.get(0).y);
+    }
+
     /// A Keynote master slide becomes the deck's layout: slides on it name it, hold its
     /// artwork as the layout's (so they draw as before), and follow an edit to it.
     @Test

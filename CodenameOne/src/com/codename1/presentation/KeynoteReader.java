@@ -653,7 +653,7 @@ final class KeynoteReader {
         List<SlideElement> els = new ArrayList<SlideElement>();
         Set<Long> done = new HashSet<Long>();
         for (Long r : master.drawables) {
-            if (typeOf(r.longValue()) != T_PLACEHOLDER && done.add(r)) {
+            if (isMasterArt(master, r) && done.add(r)) {
                 SlideElement e = drawable(r.longValue(), null);
                 if (e != null) {
                     els.add(e.withId(SlideLayouts.ART + nextId("a")));
@@ -676,6 +676,15 @@ final class KeynoteReader {
                 els, null, null, null, false);
         layouts.put(key, l);
         return l;
+    }
+
+    /// Whether a drawable a master lists paints under its slides. Its title and body
+    /// placeholders do not, and neither does a text box it tags as a text placeholder: that
+    /// one is a template too, which Keynote copies onto each slide when the slide is made, so
+    /// a slide lists its own copy (at the same frame, with the slide's text) when it shows
+    /// one, and drawing the master's as well printed its sample text under the slide's.
+    private boolean isMasterArt(SlideParts master, Long r) {
+        return typeOf(r.longValue()) != T_PLACEHOLDER && !master.tagged.contains(r);
     }
 
     private Slide readSlideNode(long nodeId, int index, float width, float height,
@@ -714,7 +723,7 @@ final class KeynoteReader {
                 // an edit to the layout reaches every slide on it
                 layoutName = layoutFor(own.template, master).layout;
                 for (Long r : master.drawables) {
-                    if (typeOf(r.longValue()) != T_PLACEHOLDER && done.add(r)) {
+                    if (isMasterArt(master, r) && done.add(r)) {
                         SlideElement e = drawable(r.longValue(), null);
                         if (e != null) {
                             SlideElement art = e.withId(SlideLayouts.ART + nextId("a"));
@@ -1194,10 +1203,13 @@ final class KeynoteReader {
         final List<Long> builds = new ArrayList<Long>();
         final List<Protobuf> chunks = new ArrayList<Protobuf>();
         final List<Long> chunkRefs = new ArrayList<Long>();
+        // the text boxes a master tags as placeholders (Keynote's "Define as Text Placeholder")
+        final Set<Long> tagged = new HashSet<Long>();
     }
 
     /// Field 1 the slide style, 5 and 6 the title and body placeholders, 7 the drawables
-    /// that show, bottom first, 17 the master slide, 27 the note. A placeholder that is
+    /// that show, bottom first, 17 the master slide, 27 the note, 28 the tagged text
+    /// placeholders (a tag name in field 1 and the text box in field 2). A placeholder that is
     /// listed in 5 or 6 but not in 7 is hidden on this slide; only a slide with no field 7
     /// at all falls back to drawing its placeholders.
     private static SlideParts slideParts(Protobuf s) throws IOException {
@@ -1222,6 +1234,16 @@ final class KeynoteReader {
                 p.template = ref(s);
             } else if (f == 27) {
                 p.note = ref(s);
+            } else if (f == 28) {
+                Protobuf t = s.message();
+                while (t.next()) {
+                    if (t.field() == 2 && t.wireType() == Protobuf.BYTES) {
+                        long r = ref(t);
+                        if (r >= 0) {
+                            p.tagged.add(Long.valueOf(r));
+                        }
+                    }
+                }
             } else if (f == 4) {
                 p.transitionArchive = s.message();
             } else if (f == 2) {
