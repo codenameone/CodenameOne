@@ -67,5 +67,15 @@ runs:
         # quiet (-q) archetype:generate held designimport silent for 26 minutes
         # and the job hit its 60-minute limit.
         prop="$prop -Daether.connector.requestTimeout=120000 -Daether.connector.connectTimeout=30000"
+        # The runner's Maven still retried 429s on .meta/prefixes.txt with the
+        # property above (Java CI job 152564903449: 173 retry lines, ~150 s before
+        # every integration-test build, and the job hit its 75-minute limit). That
+        # file only feeds a lookup filter, so the lookup is turned off: a missing
+        # artifact costs one 404 per repository instead.
+        prop="$prop -Daether.remoteRepositoryFilter.prefixes=false"
+        # Resolver 2 (Maven 4, and the Maven that logged those prefix lookups)
+        # reads the transport settings under aether.transport.http.*; name both.
+        prop="$prop -Daether.transport.http.retryHandler.serviceUnavailable=503"
+        prop="$prop -Daether.transport.http.requestTimeout=120000 -Daether.transport.http.connectTimeout=30000"
         echo "MAVEN_OPTS=${MAVEN_OPTS:+$MAVEN_OPTS }$prop" >> "$GITHUB_ENV"
         echo "MAVEN_ARGS=${MAVEN_ARGS:+$MAVEN_ARGS }$prop" >> "$GITHUB_ENV"
