@@ -5567,8 +5567,8 @@ public final class Display extends CN1Constants {
         try {
             Object[] all = exitRequestListeners.toArray();
             ActionEvent evt = new ActionEvent(this, ActionEvent.Type.Other);
-            for (int i = 0; i < all.length; i++) {
-                ((ActionListener) all[i]).actionPerformed(evt);
+            for (Object l : all) {
+                ((ActionListener) l).actionPerformed(evt);
                 if (evt.isConsumed()) {
                     return false;
                 }
@@ -5600,7 +5600,7 @@ public final class Display extends CN1Constants {
         if (form == null || role == null) {
             return false;
         }
-        java.util.Vector v = form.nativeMenuCommands();
+        Vector v = form.nativeMenuCommands();
         if (v != null && runRole(v, role)) {
             return true;
         }
@@ -5609,14 +5609,14 @@ public final class Display extends CN1Constants {
             return false;
         }
         // a form whose menus are not native keeps them in its side menu
-        java.util.Vector side = new java.util.Vector();
+        Vector side = new Vector();
         for (Command c : tb.getSideMenuCommands()) {
             side.addElement(c);
         }
         return runRole(tb.getAllNativeMenuCommands(), role) || runRole(side, role);
     }
 
-    private static boolean runRole(java.util.Vector v, String role) {
+    private static boolean runRole(Vector v, String role) {
         for (int i = 0; i < v.size(); i++) {
             Object o = v.elementAt(i);
             if (o instanceof Command && role.equals(((Command) o).getDesktopRole())

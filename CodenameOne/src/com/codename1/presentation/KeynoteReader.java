@@ -63,6 +63,7 @@ final class KeynoteReader {
     private static final int MAX_DEPTH = 64;
     private static final int MAX_SLIDES = 5000;
     private static final char PARAGRAPH_SEPARATOR = (char) 0x2029;
+    private static final char LINE_SEPARATOR = (char) 0x2028;
 
     private static final int T_DOCUMENT = 1;
     private static final int T_SHOW = 2;
@@ -2564,7 +2565,11 @@ final class KeynoteReader {
                         next = runs.get(k + 1)[0];
                     }
                     TextStyle ts = k < 0 ? base : charStyle(styles.get(k).longValue(), base, 0);
-                    b.append(all.substring(pos, next), ts);
+                    // Keynote's line break (Shift-Return) is U+2028 inside the paragraph; the
+                    // layout breaks a line at '\n' and took U+2028 for a space, so a list
+                    // with a blank line in it came out a line short and its middle-anchored
+                    // box centred text Keynote shows filling the box from the top
+                    b.append(all.substring(pos, next).replace(LINE_SEPARATOR, '\n'), ts);
                     pos = next;
                 }
                 Paragraph para0 = new Paragraph(nextId("p"), "Normal", Paragraph.LEFT,

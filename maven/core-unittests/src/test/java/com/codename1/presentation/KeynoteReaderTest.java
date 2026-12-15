@@ -616,6 +616,21 @@ class KeynoteReaderTest extends UITestBase {
         assertEquals(4f, two.after, 0.0001f);
     }
 
+    /// Keynote's line break (Shift-Return) is U+2028 inside a paragraph. It was kept as is,
+    /// which the layout reads as a space: "Where We Stand" in a real deck lost its blank
+    /// line, came out a line short, and its middle-anchored box centred the list Keynote
+    /// shows from the top. It is a '\\n' in the run, a line break, as a PPTX a:br is.
+    @Test
+    void lineSeparatorIsALineBreak() throws IOException {
+        Archive a = oneSlide(new Pb().ref(5, 31).ref(7, 31));
+        a.add(31, 7, placeholder(20, 51));
+        a.add(51, 2001, new Pb().s(3, "One\u2028\nTwo"));
+        ShapeElement box = (ShapeElement) read(pack(a, false)).getSlides().get(0)
+                .elements.get(0);
+        assertEquals(2, box.text.blocks.size());
+        assertEquals("One\n\nTwo", box.plainText());
+    }
+
     /// Keynote writes a paragraph style's line spacing in field 13 of its properties (field 8
     /// there is a flag, a varint). Reading only field 8 set every bullet list a deck spaced at
     /// 2 lines at single spacing, half as tall as Keynote draws it.
