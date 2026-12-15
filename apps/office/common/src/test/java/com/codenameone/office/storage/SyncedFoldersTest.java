@@ -125,6 +125,33 @@ public class SyncedFoldersTest {
         assertTrue(keys.toString().contains(SyncedFolders.KEY_PREFIX + all.get(0).getPath()), keys.toString());
     }
 
+    /// A Mac with only Dropbox, mounted by the File Provider as plain `Dropbox` (no
+    /// account suffix) beside Finder's `.DS_Store`, reached the way the app finds the home:
+    /// through `office.home`-less detection of a `/Users/<name>/` home.
+    @Test
+    public void aBareDropboxFolderInCloudStorageIsFound() {
+        String h = home("synced-dropbox-only");
+        mkdirs(h + "Library/CloudStorage/Dropbox/Apps");
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        try {
+            java.io.OutputStream o = fs.openOutputStream(h + "Library/CloudStorage/.DS_Store");
+            o.write(1);
+            o.close();
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException(ex);
+        }
+        List<SyncedFolders.Folder> all = SyncedFolders.detect(h, SyncedFolders.deviceProbe());
+        assertEquals(1, all.size(), String.valueOf(all.size()));
+        assertEquals(SyncedFolders.DROPBOX, all.get(0).getService());
+        assertEquals("Dropbox", all.get(0).getLabel());
+        assertNull(all.get(0).getAccount());
+        assertTrue(all.get(0).getPath().endsWith("Library/CloudStorage/Dropbox/"), all.get(0).getPath());
+        // the home the app derives from its own folder, as on a Mac
+        assertEquals("file:///Users/shai/", SyncedFolders.homeOf("file:///Users/shai/.cn1/QuantumOffice/"));
+        CN.setProperty("office.home", h);
+        assertEquals(1, SyncedFolders.of(SyncedFolders.detect(), SyncedFolders.DROPBOX).size());
+    }
+
     @Test
     public void olderAndWindowsLayoutsAndNoneAtAll() {
         String h = home("synced-legacy");

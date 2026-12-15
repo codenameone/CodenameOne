@@ -789,6 +789,71 @@ RenameValue {
 
 /* macOS menu metrics: a 22 point row (a 16 point icon and 3 points above and below), the
    text 13 points, 10 points in from the menu's edge, the highlight a rounded accent bar */
+/* command help: the page rendered from its Markdown, heading colours from this colour */
+UsageHelpBody {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 1mm;
+    margin: 0;
+    border: none;
+}
+
+/* tooltips: a small dark chip in light mode, as desktop systems draw them */
+TooltipDialog {
+    background-color: #2b2f37;
+    border-radius: 1mm;
+    padding: 0;
+    margin: 0;
+}
+
+Tooltip {
+    color: #f2f3f5;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.0pt;
+    padding: 0.8mm 1.6mm;
+    margin: 0;
+    border: none;
+}
+
+/* the spinner picker: Picker paints its sheet with Spinner3DOverlay's background colour */
+Spinner3DOverlay {
+    background-color: #ffffff;
+    color: #1a1d23;
+}
+
+Spinner3DRow {
+    color: #1a1d23;
+    background-color: transparent;
+}
+
+PickerDialog, PickerDialogTablet, PickerDialogContent, PickerDialogContentTablet {
+    background-color: #ffffff;
+}
+
+PickerButtonBar, PickerButtonBarTablet {
+    background-color: transparent;
+    border: none;
+    padding: 1mm;
+}
+
+PickerButton, PickerButtonTablet {
+    color: #3a46d8;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1.4mm 3mm;
+    margin: 0.5mm;
+}
+
+PickerButton.pressed, PickerButtonTablet.pressed {
+    background-color: #e3e6ec;
+}
+
 PathMenuItem {
     color: #1a1d23;
     background-color: transparent;
@@ -2549,6 +2614,70 @@ ToastBarMessage {
 
     DialogBody, DialogContentPane {
         color: #e8eaef;
+    }
+
+    UsageHelpBody {
+        color: #e8eaef;
+        background-color: transparent;
+        font-family: "native:MainRegular";
+        font-size: 8.0pt;
+        padding: 1mm;
+        margin: 0;
+        border: none;
+    }
+
+    /* dark: a lifted chip with a hairline, so it reads over the near-black window */
+    TooltipDialog {
+        background-color: #3a3e48;
+        border: 1px solid #5a606e;
+        border-radius: 1mm;
+        padding: 0;
+        margin: 0;
+    }
+
+    Tooltip {
+        color: #f2f3f5;
+        background-color: transparent;
+        font-family: "native:MainRegular";
+        font-size: 7.0pt;
+        padding: 0.8mm 1.6mm;
+        margin: 0;
+        border: none;
+    }
+
+    Spinner3DOverlay {
+        background-color: #22262e;
+        color: #e8eaef;
+    }
+
+    Spinner3DRow {
+        color: #e8eaef;
+        background-color: transparent;
+    }
+
+    PickerDialog, PickerDialogTablet, PickerDialogContent, PickerDialogContentTablet {
+        background-color: #22262e;
+    }
+
+    PickerButtonBar, PickerButtonBarTablet {
+        background-color: transparent;
+        border: none;
+        padding: 1mm;
+    }
+
+    PickerButton, PickerButtonTablet {
+        color: #b4b9ff;
+        background-color: transparent;
+        font-family: "native:MainBold";
+        font-size: 8.0pt;
+        border: none;
+        border-radius: 1.2mm;
+        padding: 1.4mm 3mm;
+        margin: 0.5mm;
+    }
+
+    PickerButton.pressed, PickerButtonTablet.pressed {
+        background-color: #262a4a;
     }
 
     DialogTitle {

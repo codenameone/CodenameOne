@@ -34,6 +34,7 @@ import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Image;
 import com.codename1.ui.Label;
+import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.plaf.Border;
@@ -42,6 +43,7 @@ import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.spinner.Picker;
 import com.codename1.ui.util.Resources;
 import com.codenameone.office.commands.Ask;
+import com.codenameone.office.commands.CommandBar;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
 import com.codenameone.office.commands.ShortcutsDialog;
@@ -136,6 +138,28 @@ public class PopupAuditTest {
             shoot(problems, "shortcuts-" + mode, () -> ShortcutsDialog.show(set));
             fresh(dark);
             shoot(problems, "usagehelp-" + mode, () -> UsageHelp.show(undo, set));
+            // the page's capture comes from the bundled guide; a page that cannot load it
+            // painted an empty placeholder box
+            final boolean[] shot = new boolean[1];
+            CN.callSeriallyAndWait(() -> shot[0] = UsageHelp.loadShot(
+                    com.codenameone.office.commands.UsageDocs.shotPath("doc-editor", dark, false), 400) != null);
+            if (!shot[0]) {
+                problems.add("usagehelp-" + mode + ": the bundled capture shots/doc-editor does not load");
+            }
+            final Button tipHost = fresh(dark);
+            shoot(problems, "tooltip-" + mode, () -> {
+                TipProbe probe = new TipProbe();
+                com.codename1.ui.TooltipManager.enableTooltips(probe);
+                probe.tip("Undo the last change (Ctrl+Z)", tipHost);
+            });
+            com.codename1.ui.TooltipManager.hideTooltip();
+            for (PartKind kind : new PartKind[] {PartKind.DOCUMENT, PartKind.SHEET, PartKind.DECK, PartKind.DRAWING}) {
+                final CommandBar[] bar = new CommandBar[1];
+                CN.callSeriallyAndWait(() -> bar[0] = editorForm(kind, dark));
+                Thread.sleep(400);
+                shoot(problems, "menu-" + kind.name().toLowerCase() + "-" + mode, () -> bar[0].showMenu(
+                        new Rectangle(CN.getDisplayWidth() / 3, CN.getDisplayHeight() / 4, 1, 20), "Insert"));
+            }
             final Button pickerHost = fresh(dark);
             final Picker[] picker = new Picker[1];
             CN.callSeriallyAndWait(() -> {
@@ -174,8 +198,136 @@ public class PopupAuditTest {
         return anchor[0];
     }
 
+    // what a tooltip manager shows, called directly rather than after a hover delay
+    private static final class TipProbe extends com.codename1.ui.TooltipManager {
+        void tip(String text, Component c) {
+            showTooltip(text, c);
+        }
+    }
+
+    // an editor of a kind with its tool strips, as the app lays one out; answers its bar
+    private static CommandBar editorForm(PartKind kind, boolean dark) {
+        try {
+            Appearance.setMode(dark ? Appearance.DARK : Appearance.LIGHT);
+            com.codenameone.office.edit.PartEditor ed = com.codenameone.office.edit.PartEditors.open(kind,
+                    kind.empty());
+            List<Component> built = new com.codenameone.office.edit.ToolStrips(ed).build(ed::undo, ed::redo,
+                    i -> { });
+            Form f = new Form("Office", new BorderLayout());
+            Container top = new Container(com.codename1.ui.layouts.BoxLayout.y());
+            CommandBar bar = null;
+            for (Component c : built) {
+                top.add(c);
+                if (c instanceof CommandBar) {
+                    bar = (CommandBar) c;
+                }
+            }
+            f.add(BorderLayout.NORTH, top);
+            f.add(BorderLayout.CENTER, ed.getComponent());
+            Appearance.decorate(ed.getComponent());
+            f.show();
+            if (bar == null) {
+                throw new IllegalStateException("no command bar for " + kind);
+            }
+            return bar;
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    // every component under a container, layered panes included
+    private static void all(Container c, java.util.Set<Component> out) {
+        for (Component k : c) {
+            out.add(k);
+            if (k instanceof Container) {
+                all((Container) k, out);
+            }
+        }
+    }
+
+    // the popups a show added: new components whose parent was already there
+    private static List<Component> added(Form f, java.util.Set<Component> before) {
+        java.util.Set<Component> now = java.util.Collections.newSetFromMap(
+                new java.util.IdentityHashMap<Component, Boolean>());
+        all(f, now);
+        List<Component> roots = new ArrayList<Component>();
+        for (Component k : now) {
+            if (!before.contains(k) && before.contains(k.getParent()) && !under(k, f.getContentPane())
+                    && !under(k, f.getTitleArea())
+                    // the page, which an editor lays out once it has a size; white by design
+                    && !"DocumentView".equals(k.getUIID())) {
+                roots.add(k);
+            }
+        }
+        // a layer made for the popup covers the form; the popup is what is in it
+        List<Component> out = new ArrayList<Component>();
+        while (!roots.isEmpty()) {
+            Component k = roots.remove(0);
+            if (!k.isVisible() || k.getWidth() <= 0 || k.getHeight() <= 0 || "DocumentView".equals(k.getUIID())) {
+                continue;
+            }
+            if (k instanceof Container && ((Container) k).getComponentCount() > 0
+                    && k.getWidth() >= f.getWidth() * 9 / 10 && k.getHeight() >= f.getHeight() * 9 / 10) {
+                for (Component c : (Container) k) {
+                    roots.add(c);
+                }
+            } else {
+                out.add(k);
+            }
+        }
+        return out;
+    }
+
+    // whether a component is inside a container: what the form itself lays out, not a popup
+    private static boolean under(Component k, Container c) {
+        for (Component p = k; p != null; p = p.getParent()) {
+            if (p == c) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // mean luma, 0..255, of a rectangle of the screen
+    private static int luma(int[] rgb, int sw, int x, int y, int w, int h) {
+        long sum = 0;
+        int n = 0;
+        int sh = rgb.length / sw;
+        for (int yy = Math.max(0, y); yy < Math.min(sh, y + h); yy += 2) {
+            for (int xx = Math.max(0, x); xx < Math.min(sw, x + w); xx += 2) {
+                int p = rgb[yy * sw + xx];
+                sum += (((p >> 16) & 0xff) * 299 + ((p >> 8) & 0xff) * 587 + (p & 0xff) * 114) / 1000;
+                n++;
+            }
+        }
+        return n == 0 ? 0 : (int) (sum / n);
+    }
+
+    // a heading marker or an image reference painted as text: the page's Markdown was shown raw
+    private static void rawMarkdown(List<String> problems, String name, Container c) {
+        for (Component k : c) {
+            String t = k instanceof Label ? ((Label) k).getText()
+                    : k instanceof com.codename1.ui.TextArea ? ((com.codename1.ui.TextArea) k).getText()
+                    : k instanceof com.codename1.components.SpanLabel ? ((com.codename1.components.SpanLabel) k).getText()
+                    : null;
+            if (t != null && (t.startsWith("# ") || t.indexOf("\n# ") >= 0 || t.indexOf("![") >= 0
+                    || t.indexOf("\n- ") >= 0)) {
+                problems.add(name + ": raw Markdown shown as text: " + t.substring(0, Math.min(40, t.length())));
+            }
+            if (k instanceof Container) {
+                rawMarkdown(problems, name, (Container) k);
+            }
+        }
+    }
+
     private static void shoot(List<String> problems, String name, Runnable show) throws Exception {
         final Form before = Display.getInstance().getCurrent();
+        final java.util.Set<Component> had = java.util.Collections.newSetFromMap(
+                new java.util.IdentityHashMap<Component, Boolean>());
+        CN.callSeriallyAndWait(() -> {
+            had.add(before);
+            all(before, had);
+        });
         CN.callSerially(show);
         Thread.sleep(900);
         CN.callSeriallyAndWait(() -> {
@@ -200,6 +352,34 @@ public class PopupAuditTest {
                     Display.getInstance().getDisplayHeight(), 0xff000000);
             cur.paintComponent(screen.getGraphics(), true);
             save(name, screen);
+            List<Component> popups = new ArrayList<Component>();
+            if (cur instanceof Dialog && cur != before) {
+                popups.add(((Dialog) cur).getDialogComponent());
+            } else if (cur == before) {
+                popups.addAll(added(cur, had));
+                for (Component p : popups) {
+                    if (p instanceof Container) {
+                        truncated(problems, name, (Container) p);
+                    }
+                }
+            }
+            if (popups.isEmpty() && !name.startsWith("toast-")) {
+                problems.add(name + ": no popup came up");
+            }
+            int[] px = screen.getRGB();
+            for (Component p : popups) {
+                if (p instanceof Container) {
+                    rawMarkdown(problems, name, (Container) p);
+                }
+                // a dark mode popup is dark: a light sheet over the dark window is a style the
+                // theme never gave a dark variant
+                // its top band, where the title or the first rows sit, not a picture lower down
+                int l = luma(px, screen.getWidth(), p.getAbsoluteX(), p.getAbsoluteY(), p.getWidth(),
+                        Math.min(p.getHeight(), CN.convertToPixels(8)));
+                if (name.endsWith("-dark") && l > 110) {
+                    problems.add(name + ": " + p.getUIID() + " is light in dark mode (mean luma " + l + ")");
+                }
+            }
             if (cur instanceof Dialog && cur != before) {
                 ((Dialog) cur).dispose();
             }
@@ -225,7 +405,8 @@ public class PopupAuditTest {
         }
         Style s = l.getStyle();
         int need = s.getFont().stringWidth(t) + s.getHorizontalPadding()
-                + (l.getIcon() != null ? l.getIcon().getWidth() + l.getGap() : 0);
+                + (l.getIcon() != null && l.getTextPosition() != Label.TOP && l.getTextPosition() != Label.BOTTOM
+                        ? l.getIcon().getWidth() + l.getGap() : 0);
         return need > l.getWidth() + 1;
     }
 

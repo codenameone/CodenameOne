@@ -22,12 +22,13 @@
  */
 package com.codenameone.office.commands;
 
-import com.codename1.components.SpanLabel;
 import com.codename1.ui.CN;
 import com.codename1.ui.Command;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.EncodedImage;
-import com.codename1.ui.Label;
+import com.codename1.ui.Image;
+import com.codename1.ui.RichTextComponent;
+import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.office.ui.Appearance;
@@ -74,7 +75,7 @@ public final class UsageHelp {
         Dialog d = new Dialog(section, BoxLayout.y());
         d.setName("help-section:" + section);
         d.setScrollableY(true);
-        d.add(new SpanLabel(UsageDocs.bundled().sectionPage(section, groups)));
+        d.add(body(UsageDocs.bundled().sectionPage(section, groups)));
         d.setDisposeWhenPointerOutOfBounds(true);
         d.addCommand(new Command("Close"));
         d.showPacked(BorderLayout.CENTER, false);
@@ -87,30 +88,85 @@ public final class UsageHelp {
     /// - `c`: the command
     /// - `set`: its set, for the shortcut it has now
     public static void show(OfficeCommand c, CommandSet set) {
-        boolean dark = Appearance.isDark();
-        boolean phone = isPhone();
-        UsageDocs docs = UsageDocs.bundled();
         Dialog d = new Dialog(c.getLabel(), BoxLayout.y());
         d.setName("help:" + c.getId());
-        d.add(new SpanLabel(docs.page(c, set, dark, phone)));
-        UsageDocs.Entry e = docs.get(c.getId());
-        if (e != null && e.getScene() != null) {
-            InputStream in = UsageHelp.class.getResourceAsStream("/usage/" //NOPMD CloseResource - closed by Util.cleanup in the finally
-                    + UsageDocs.shotPath(e.getScene(), dark, phone));
-            if (in != null) {
-                try {
-                    EncodedImage img = EncodedImage.create(in);
-                    int w = CN.getDisplayWidth() * 3 / 4;
-                    d.add(new Label(img.scaledWidth(Math.min(w, img.getWidth()))));
-                } catch (IOException ex) {
-                    // the page reads without its picture
-                } finally {
-                    com.codename1.io.Util.cleanup(in);
-                }
-            }
-        }
+        d.setScrollableY(true);
+        d.add(body(UsageDocs.bundled().page(c, set, Appearance.isDark(), isPhone())));
         d.setDisposeWhenPointerOutOfBounds(true);
         d.addCommand(new Command("Close"));
         d.showPacked(BorderLayout.CENTER, false);
+    }
+
+    /// The page rendered: headings, lists, emphasis and the scene's capture, which the page
+    /// names relative to the guide (`shots/...`) and the app carries under `/usage/`.
+    /// The page's own top heading repeats the dialog's title, so it is left out.
+    ///
+    /// #### Parameters
+    ///
+    /// - `markdown`: the page
+    ///
+    /// #### Returns
+    ///
+    /// the component that shows it
+    public static RichTextComponent body(String markdown) {
+        String md = markdown;
+        if (md.startsWith("# ")) {
+            int nl = md.indexOf('\n');
+            md = nl < 0 ? "" : md.substring(nl + 1);
+        }
+        // the widest the page wraps at; unconstrained it measures every paragraph on one line
+        final int cap = Math.min(CN.getDisplayWidth() * 3 / 4, CN.convertToPixels(150));
+        RichTextComponent rt = new RichTextComponent() {
+            @Override
+            protected Dimension calcPreferredSize() {
+                return getWidth() > 0 ? super.calcPreferredSize() : preferredSizeForWidth(cap);
+            }
+        };
+        rt.setUIID("UsageHelpBody");
+        rt.setName("help-body");
+        rt.setLinkColor(Appearance.isDark() ? 0xb4b9ff : 0x3a46d8);
+        rt.setImageResolver(src -> loadShot(src, cap - rt.getStyle().getHorizontalPadding()));
+        rt.setMarkdown(md);
+        return rt;
+    }
+
+    /// A capture bundled with the app, scaled down to fit the page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `src`: the image's path in the page, relative to the guide's root
+    /// - `maxWidth`: the widest it may be, in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the image, or null when the app does not carry it
+    public static Image loadShot(String src, int maxWidth) {
+        if (src == null || src.indexOf("..") >= 0) {
+            return null;
+        }
+        InputStream in = UsageHelp.class.getResourceAsStream("/usage/" + src); //NOPMD CloseResource - closed by Util.cleanup in the finally
+        if (in == null) {
+            return null;
+        }
+        try {
+            EncodedImage img = EncodedImage.create(in);
+            // a third of the screen at most, so the text above it is never pushed out of view
+            int maxHeight = CN.getDisplayHeight() / 3;
+            int w = img.getWidth();
+            int h = img.getHeight();
+            if (maxWidth > 0 && w > maxWidth) {
+                h = h * maxWidth / w;
+                w = maxWidth;
+            }
+            if (maxHeight > 0 && h > maxHeight) {
+                w = w * maxHeight / h;
+                h = maxHeight;
+            }
+            return w == img.getWidth() ? img : img.scaled(Math.max(1, w), Math.max(1, h));
+        } catch (IOException ex) {
+            return null;
+        } finally {
+            com.codename1.io.Util.cleanup(in);
+        }
     }
 }

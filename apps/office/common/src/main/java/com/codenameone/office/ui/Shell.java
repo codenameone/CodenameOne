@@ -176,7 +176,7 @@ public final class Shell {
                 current = b;
             }
         }
-        if (current != null && com.codename1.ui.CN.isDesktop()) {
+        if (current != null && CN.isDesktop()) {
             // a choice with a current value opens as a desktop popup button's menu does:
             // over the button, the current item on the button's value
             d.showPopupMenu(anchor, current);
