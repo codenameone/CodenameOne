@@ -46,7 +46,25 @@ public class DocContentControlsTest {
             assertEquals(ContentControl.DROP_DOWN, got.type);
             assertEquals(3, got.itemCount());
             assertNotNull(d.set.run("developer.comboBox", " , "));
-            cc.pick(new TextPosition(c.paragraphId, c.offset - 1), got.withText(""));
+            // the pick asks which value; answered here, or the modal menu waits on the EDT for
+            // ever (it passed only while an earlier test happened to leave its answers set)
+            com.codenameone.office.commands.Ask.setAnswers(new com.codenameone.office.commands.Ask.Answers() {
+                public String value(String title) {
+                    return null;
+                }
+
+                public int choice(String title, String[] labels) {
+                    return -1;
+                }
+
+                public void told(String title, String text) {
+                }
+            });
+            try {
+                cc.pick(new TextPosition(c.paragraphId, c.offset - 1), got.withText(""));
+            } finally {
+                com.codenameone.office.commands.Ask.setAnswers(null);
+            }
             assertNull(d.set.run("developer.properties", "size, Size, Pick one"));
             assertEquals("size", cc.atCaret().tag);
             assertEquals("Pick one", cc.atCaret().placeholder);
