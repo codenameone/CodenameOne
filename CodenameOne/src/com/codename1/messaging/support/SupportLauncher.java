@@ -249,6 +249,15 @@ public final class SupportLauncher {
     /// this device, forgets it and the token, and keeps the bubble, so the
     /// next person to use the device starts a new conversation.
     public void signOut() {
+        // End the session first: a create POST still in flight must not save
+        // the old conversation for the next user.
+        SupportAccount.endSession();
+        // Revoke the push target while the conversation id and the token are
+        // still known, or this device keeps getting the previous user's
+        // reply previews. Only a device that registered a key has one.
+        if (config.getPushKey() != null) {
+            SupportAccount.revokePush(config, chat != null ? chat.getAccount().bearer() : config.getAuthToken());
+        }
         close();
         hidePreview();
         if (chat != null) {

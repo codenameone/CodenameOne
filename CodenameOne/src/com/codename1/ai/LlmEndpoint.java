@@ -24,9 +24,11 @@ package com.codename1.ai;
 
 import com.codename1.crypto.rpc.RpcException;
 import com.codename1.crypto.rpc.RpcTransport;
+import com.codename1.io.JSONParser;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /// A blocking call to an OpenAI-compatible model endpoint, the same on a
 /// device and on the backend. OpenAI, Anthropic, Gemini, Ollama and any local
@@ -72,7 +74,10 @@ public class LlmEndpoint {
     /// #### Parameters
     ///
     /// - `transport`: sends the requests, carrying any API key header
-    /// - `baseUrl`: the API root, for instance [#OPENAI_URL]
+    /// - `baseUrl`: the API root, for instance [#OPENAI_URL]. Use `https`
+    ///   for a remote provider: the key travels with every request. Plain
+    ///   `http` is accepted for a model server on the same machine or network
+    ///   (Ollama, llama.cpp), which is the operator's choice to make.
     /// - `model`: the model a request names when it does not name one
     public LlmEndpoint(RpcTransport transport, String baseUrl, String model) {
         if (transport == null) {
@@ -108,7 +113,19 @@ public class LlmEndpoint {
             }
         }
         byte[] body = OpenAiProtocol.chatBody(req, model, OpenAiProtocol.isOfficialOpenAi(baseUrl), false);
-        return OpenAiProtocol.parseChat(send("/chat/completions", body));
+        byte[] reply = send("/chat/completions", body);
+        try {
+            Map root = JSONParser.parseJSON(new String(reply, "UTF-8"));
+            List<Object> choices = root == null ? null : JSONParser.asList(root.get("choices"));
+            if (choices == null || choices.isEmpty()) {
+                // A 200 with no completion is a failed call, not an empty
+                // answer; a choice with only tool calls is still a completion.
+                throw new LlmException("the reply has no completion");
+            }
+            return OpenAiProtocol.parseChat(root);
+        } catch (RuntimeException e) {
+            throw new LlmException("unreadable reply: " + e, e);
+        }
     }
 
     /// The reply's text to a conversation, or "" when it has none.
@@ -129,7 +146,12 @@ public class LlmEndpoint {
     /// - `LlmException`: for an error the provider answered
     /// - `IOException`: when the request could not be made
     public EmbeddingResponse embed(EmbeddingRequest req) throws IOException {
-        return OpenAiProtocol.parseEmbeddings(send("/embeddings", OpenAiProtocol.embeddingBody(req)));
+        byte[] reply = send("/embeddings", OpenAiProtocol.embeddingBody(req));
+        try {
+            return OpenAiProtocol.parseEmbeddings(reply);
+        } catch (RuntimeException e) {
+            throw new LlmException("unreadable reply: " + e, e);
+        }
     }
 
     /// The vectors of `texts`, in their order; an entry the provider did not
@@ -138,15 +160,21 @@ public class LlmEndpoint {
     /// #### Parameters
     ///
     /// - `texts`: what to embed
-    /// - `embeddingModel`: the embedding model, or null for the provider's default
+    /// - `embeddingModel`: the embedding model, or null for this endpoint's model
     public List<float[]> embed(List<String> texts, String embeddingModel) throws IOException {
-        EmbeddingResponse r = embed(EmbeddingRequest.builder().model(embeddingModel).inputs(texts).build());
-        List<float[]> out = new ArrayList<float[]>(texts.size());
-        for (int i = 0; i < texts.size(); i++) { // NOPMD ForLoopCanBeForeach - fills one slot per text
+        EmbeddingRequest req = EmbeddingRequest.builder()
+                .model(embeddingModel != null ? embeddingModel : model).inputs(texts).build();
+        EmbeddingResponse r = embed(req);
+        // Sized from what was sent, not from the caller's list.
+        int n = req.getInputs().size();
+        List<float[]> out = new ArrayList<float[]>(n);
+        for (int i = 0; i < n; i++) { // NOPMD ForLoopCanBeForeach - fills one slot per text
             out.add(null);
         }
         for (Embedding e : r.getData()) {
-            if (e.getIndex() >= 0 && e.getIndex() < out.size()) {
+            // An entry without coordinates is no answer: it stays null.
+            float[] v = e.getVector();
+            if (v != null && v.length > 0 && e.getIndex() >= 0 && e.getIndex() < n) {
                 out.set(e.getIndex(), e.getVector());
             }
         }

@@ -79,6 +79,14 @@ final class SupportJson {
             }
         });
         if (bearer != null) {
+            // A followed redirect would resend this bearer to wherever the
+            // Location points, another origin included. The desk API never
+            // redirects, so a credentialed request simply does not follow one
+            // (the 3xx is answered as a failure). Plain http is accepted on
+            // purpose: developers run the desk on localhost or a LAN server,
+            // production deployments use https, and the URL is the
+            // operator's own configuration.
+            r.followRedirects(false);
             r.header("Authorization", "Bearer " + bearer);
         }
         if (body != null) {
@@ -125,6 +133,14 @@ final class SupportJson {
             }
         });
         if (bearer != null) {
+            // A followed redirect would resend this bearer to wherever the
+            // Location points, another origin included. The desk API never
+            // redirects, so a credentialed request simply does not follow one
+            // (the 3xx is answered as a failure). Plain http is accepted on
+            // purpose: developers run the desk on localhost or a LAN server,
+            // production deployments use https, and the URL is the
+            // operator's own configuration.
+            r.followRedirects(false);
             r.header("Authorization", "Bearer " + bearer);
         }
         r.header("X-File-Name", fileName == null ? "file" : fileName);
@@ -163,6 +179,14 @@ final class SupportJson {
             }
         });
         if (bearer != null) {
+            // A followed redirect would resend this bearer to wherever the
+            // Location points, another origin included. The desk API never
+            // redirects, so a credentialed request simply does not follow one
+            // (the 3xx is answered as a failure). Plain http is accepted on
+            // purpose: developers run the desk on localhost or a LAN server,
+            // production deployments use https, and the URL is the
+            // operator's own configuration.
+            r.followRedirects(false);
             r.header("Authorization", "Bearer " + bearer);
         }
         Response<byte[]> res = r.getAsBytes();
@@ -170,6 +194,62 @@ final class SupportJson {
             return null;
         }
         return res.getResponseData();
+    }
+
+    /// Opens an attachment a bubble showed as a file button: ChatView only
+    /// reports the tap, and MessagingBinding installs no handler. A file
+    /// served by the desk is protected, so it is downloaded with the visitor's
+    /// or the agent's token, written to the app's home and handed to the
+    /// platform, off the EDT.
+    static void openAttachment(final com.codename1.messaging.Attachment a, final String bearer) {
+        if (a == null) {
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                byte[] data = a.getData();
+                if (data == null && a.getUrl() != null) {
+                    data = download(a.getUrl(), bearer);
+                }
+                String path = data == null ? null : save(a.getName(), data);
+                final String target = path;
+                com.codename1.ui.Display.getInstance().callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (target == null) {
+                            com.codename1.components.ToastBar.showErrorMessage(SupportUi.t(
+                                    "support.chat.fileFailed", "The file could not be opened."));
+                        } else {
+                            com.codename1.ui.Display.getInstance().execute(target);
+                        }
+                    }
+                });
+            }
+        }, "support-attachment").start();
+    }
+
+    private static String save(String name, byte[] data) {
+        StringBuilder safe = new StringBuilder();
+        String n = name == null ? "file" : name;
+        for (int i = 0; i < n.length() && safe.length() < 80; i++) {
+            char ch = n.charAt(i);
+            boolean ok = ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9'
+                    || ch == '.' || ch == '-' || ch == '_';
+            safe.append(ok ? ch : '_');
+        }
+        com.codename1.io.FileSystemStorage fs = com.codename1.io.FileSystemStorage.getInstance();
+        String path = fs.getAppHomePath() + "support-" + safe;
+        java.io.OutputStream out = null;
+        try {
+            out = fs.openOutputStream(path);
+            out.write(data);
+            return path;
+        } catch (java.io.IOException e) {
+            return null;
+        } finally {
+            com.codename1.io.Util.cleanup(out);
+        }
     }
 
     static Map sub(Map m, String key) {

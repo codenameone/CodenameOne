@@ -65,10 +65,11 @@ public final class SupportProactive {
         this.text = text;
     }
 
-    /// Shows only on web pages whose path contains this, as `/pricing`; any
-    /// page when unset.
-    public SupportProactive page(String pathContains) {
-        page = pathContains;
+    /// Shows only on the web page with this path, as `/pricing`; a pattern
+    /// ending in `*` matches every path that starts with the rest
+    /// (`/pricing*` covers `/pricing/plans`). Any page when unset.
+    public SupportProactive page(String path) {
+        page = path;
         return this;
     }
 

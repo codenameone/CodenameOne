@@ -181,6 +181,9 @@ public class SupportAccount extends MessagingAccount {
             fireMessageReceived(conversation, record("l" + (localIds++), assistant, Direction.INCOMING, g));
             return;
         }
+        // A sign-out while this runs ends the session; the conversation the
+        // create POST answers must not be saved for the next user then.
+        final int session = currentSession();
         String key = PREF + "conversation." + config.getServer();
         String id = Preferences.get(key, null);
         Map c = id == null ? null : SupportJson.call("GET", base() + "/" + SupportJson.encode(id)
@@ -200,6 +203,11 @@ public class SupportAccount extends MessagingAccount {
             c = SupportJson.call("POST", base(), start, bearer());
             if (c == null) {
                 throw new java.io.IOException("the support server could not be reached");
+            }
+            if (session != currentSession()) {
+                // signed out while the POST was in flight: saving the id would
+                // hand this conversation to whoever opens the chat next
+                return;
             }
             Preferences.set(key, SupportJson.str(c, "id"));
         }
@@ -234,7 +242,19 @@ public class SupportAccount extends MessagingAccount {
     /// current form, the reason and the app's own context values.
     Map<String, String> context() {
         if (origin != null) {
-            return origin;
+            // origin is captured in the constructor, before a launcher calls
+            // setProactive(); merge the rule chosen since, or the create
+            // request omits it and the server sends the ordinary greeting.
+            String rule;
+            synchronized (this) {
+                rule = proactive;
+            }
+            if (rule == null) {
+                return origin;
+            }
+            Map<String, String> merged = new java.util.LinkedHashMap<String, String>(origin);
+            merged.put("proactive", rule);
+            return merged;
         }
         if (!Display.isInitialized() || Display.getInstance().isEdt()) {
             return collectContext();
@@ -356,7 +376,6 @@ public class SupportAccount extends MessagingAccount {
         }
         applyRevisions(c);
         typingFrom(SupportJson.str(c, "agentTyping"));
-        seenUpTo(SupportJson.num(c, "seenAt"));
         List list = SupportJson.list(c, "messages");
         boolean any = false;
         if (list != null) {
@@ -374,6 +393,11 @@ public class SupportAccount extends MessagingAccount {
                 }
             }
         }
+        // The read receipt is applied after the messages: on a restore the
+        // transcript is still empty before the loop, and a later poll with
+        // the same seenAt returns early, so applying it first would leave the
+        // restored outgoing messages unread for good.
+        seenUpTo(SupportJson.num(c, "seenAt"));
         fireConversationUpdated(conversation);
         return any;
     }
@@ -587,7 +611,10 @@ public class SupportAccount extends MessagingAccount {
         }
         long time = SupportJson.num(o, "time");
         m.setTimestamp(time > 0 ? time : System.currentTimeMillis());
-        m.setStatus(DeliveryStatus.SENT);
+        // A message ingested after the receipt watermark already covers it
+        // starts READ; seenUpTo() only revisits messages when seenAt moves.
+        m.setStatus(d == Direction.OUTGOING && m.getTimestamp() <= seenAt
+                ? DeliveryStatus.READ : DeliveryStatus.SENT);
         seen.add(key);
         byKey.put(key, m);
         if (SupportJson.bool(o, "deleted")) {
@@ -1010,6 +1037,42 @@ public class SupportAccount extends MessagingAccount {
     /// conversation starts under a new one.
     public static void forgetVisitor() {
         Preferences.delete(PREF + "visitor");
+    }
+
+    private static int sessionGeneration;
+
+    // doConnect() runs on a network thread and signOut() on the EDT, so the
+    // counter is read and bumped under the class lock, like the rest of this
+    // class's cross-thread state.
+    private static synchronized int currentSession() {
+        return sessionGeneration;
+    }
+
+    /// Ends the current session: a connect still in flight does not save the
+    /// conversation it creates. Called by a sign-out.
+    static synchronized void endSession() {
+        sessionGeneration++;
+    }
+
+    /// Clears this device as the stored conversation's push target on the
+    /// server, so a signed-out device stops receiving its reply previews.
+    /// The URL and the token are taken now, before a sign-out discards them;
+    /// the request runs on its own thread. The backend stores the missing
+    /// `deviceKey` of an empty body as no target.
+    static void revokePush(SupportConfig config, String bearer) {
+        String server = config.getServer();
+        String id = server == null ? null : Preferences.get(PREF + "conversation." + server, null);
+        if (id == null) {
+            return;
+        }
+        final String url = server + "/api/conversations/" + SupportJson.encode(id) + "/push";
+        final String token = bearer;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                SupportJson.call("POST", url, "{}", token);
+            }
+        }, "support-push-revoke").start();
     }
 
     /// Forgets the stored conversation, so the next connect starts a new one.

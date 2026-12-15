@@ -44,8 +44,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /// The on-device support assistant: a model answering from a
-/// [KnowledgeBase], able to call the app's [SupportTool]s, that hands
-/// the conversation to a person when it cannot help.
+/// [KnowledgeBase], able to call the app's [SupportTool]s, that says when a
+/// person should take over. With no support server there is nobody to take
+/// the conversation: the chat then shows a notice asking the user to email the
+/// team, or says no team member can be reached.
 ///
 /// The model is the configured one, else the operating system's own when the
 /// device has one ([SystemLlmClient#isSupported()]). With neither the bot is

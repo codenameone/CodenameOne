@@ -72,9 +72,9 @@ public final class InMemoryVectorStore implements VectorStore {
         double na = 0;
         double nb = 0;
         for (int i = 0; i < a.length; i++) {
-            dot += a[i] * b[i];
-            na += a[i] * a[i];
-            nb += b[i] * b[i];
+            dot += (double) a[i] * b[i];
+            na += (double) a[i] * a[i];
+            nb += (double) b[i] * b[i];
         }
         if (na == 0 || nb == 0) {
             return 0;

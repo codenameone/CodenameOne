@@ -29,7 +29,8 @@ import java.util.TimeZone;
 /// and while [SupportService#setQuietMode(boolean)] is on, visitors are told
 /// the team is away and when it is back, the assistant keeps answering, a
 /// request for a person asks for an email address so the reply can follow
-/// them, and agents aren't alerted until the team is back.
+/// them. Agents are still alerted outside the hours; quiet mode is what stops
+/// the alerts, and those are not sent later when it ends.
 ///
 /// ```java
 /// desk.setHours(new SupportHours("Europe/Berlin")
@@ -114,6 +115,11 @@ public final class SupportHours {
         if (isOpen(time)) {
             return time;
         }
+        // Wall-clock opening times: an opening inside the hour a daylight
+        // saving change repeats resolves to one of its two instants, and one
+        // inside the skipped hour to the hour after. Schedules open at office
+        // hours, not between 01:00 and 03:00, so this is not worth a second
+        // pass over both instants.
         Calendar c = Calendar.getInstance(zone);
         c.setTime(new java.util.Date(time));
         int nowMin = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);

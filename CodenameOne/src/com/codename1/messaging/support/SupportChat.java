@@ -93,6 +93,8 @@ public final class SupportChat extends Container {
     private final Button emailChip = new Button(SupportUi.t("support.chat.emailChip",
             "Get replies by email"));
     private MessagingBinding binding;
+    // set by dispose(); the connect callbacks run later on the EDT and check it
+    private boolean disposed;
     private boolean ready;
     private boolean emailAsked;
     private boolean emailCollapsed;
@@ -135,9 +137,20 @@ public final class SupportChat extends Container {
                 }
             }
         });
+        view.addAttachmentListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                SupportJson.openAttachment(view.getSelectedAttachment(), account.bearer());
+            }
+        });
         account.connect().ready(new SuccessCallback<Boolean>() {
             @Override
             public void onSucess(Boolean value) {
+                // left while the connect was pending: dispose() found no
+                // binding, so one made now would never be unbound
+                if (disposed) {
+                    return;
+                }
                 binding = MessagingBinding.bind(view, account, account.getConversation());
                 ready = true;
                 String push = account.getConfig().getPushKey();
@@ -150,6 +163,9 @@ public final class SupportChat extends Container {
         }).except(new SuccessCallback<Throwable>() {
             @Override
             public void onSucess(Throwable err) {
+                if (disposed) {
+                    return;
+                }
                 banner.removeAll();
                 banner.add(new SpanLabel(SupportUi.t("support.chat.unreachable",
                         "Support is not reachable right now. Try again later.")));
@@ -411,6 +427,7 @@ public final class SupportChat extends Container {
 
     /// Stops polling and releases the view.
     public void dispose() {
+        disposed = true;
         account.removeListener(listener);
         if (binding != null) {
             binding.unbind();

@@ -218,6 +218,9 @@ final class OpenAiProtocol {
             // OpenAI accepts content as either a string (text-only)
             // or a content-array (multi-modal). Prefer the string
             // form when there's only one TextPart.
+            if (m.getRole() == Role.TOOL && m.getToolCallId() != null) {
+                jm.put("tool_call_id", m.getToolCallId());
+            }
             if (m.getParts().size() == 1 && m.getParts().get(0) instanceof TextPart) {
                 jm.put("content", ((TextPart) m.getParts().get(0)).getText());
             } else if (m.getRole() == Role.TOOL && m.getToolCallId() != null) {
@@ -332,7 +335,7 @@ final class OpenAiProtocol {
                 }
                 String type = JSONParser.getString(err, "type");
                 if ("context_length_exceeded".equals(code) || "context_length_exceeded".equals(type)) {
-                    return new LlmException(message, 400, code, body, null, LlmException.ErrorType.CONTEXT_LENGTH);
+                    return new LlmException(message, httpStatus, code, body, null, LlmException.ErrorType.CONTEXT_LENGTH);
                 }
             }
         } catch (IOException ignored) {

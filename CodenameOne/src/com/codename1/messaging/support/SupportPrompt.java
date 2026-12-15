@@ -50,7 +50,10 @@ public final class SupportPrompt {
     public static final String HANDOFF_TOKEN = "[[HANDOFF]]";
 
     private static final String[] ASK_FOR_HUMAN = {
-        "human", "real person", "live agent", "an agent", "talk to someone", "speak to someone",
+        // Requests for a person, never the bare word: "human-readable dates"
+        // is a question for the bot.
+        " a human ", " a human?", " a human.", " a human!", " human agent", " human being",
+        "real person", "live agent", "an agent", "talk to someone", "speak to someone",
         "representative", "customer service", "talk to a person", "speak to a person"
     };
 
@@ -84,6 +87,9 @@ public final class SupportPrompt {
     /// True when the text asks for a person.
     public static boolean asksForHuman(String text) {
         String t = " " + asciiLower(text) + " ";
+        if (t.trim().equals("human") || t.trim().equals("human please")) {
+            return true;
+        }
         for (String p : ASK_FOR_HUMAN) {
             if (t.indexOf(p) >= 0) {
                 return true;
@@ -155,7 +161,8 @@ public final class SupportPrompt {
     /// #### Parameters
     ///
     /// - `raw`: what the model wrote
-    /// - `allowedHosts`: hosts a link may point at, or null to allow none
+    /// - `allowedHosts`: hosts a link may point at; null allows any host and an
+    ///   empty list allows none
     public Answer read(String raw, List<String> allowedHosts) {
         String r = raw == null ? "" : raw;
         boolean handoff = r.indexOf(HANDOFF_TOKEN) >= 0;

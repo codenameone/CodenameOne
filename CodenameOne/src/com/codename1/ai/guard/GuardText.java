@@ -258,6 +258,12 @@ final class GuardText {
                 || c == 0x3164 || c == 0x115F || c == 0x1160 || c == 0xFFA0 || c == 0x30FB;
     }
 
+    // Kana with a voicing mark, precomposed, and the kana under the mark:
+    // the marks are dropped from decomposed text, so the precomposed form
+    // has to land on the same letter.
+    private static final String KANA_VOICED = "\u304c\u304e\u3050\u3052\u3054\u3056\u3058\u305a\u305c\u305e\u3060\u3062\u3065\u3067\u3069\u3070\u3071\u3073\u3074\u3076\u3077\u3079\u307a\u307c\u307d\u3094\u309e\u30ac\u30ae\u30b0\u30b2\u30b4\u30b6\u30b8\u30ba\u30bc\u30be\u30c0\u30c2\u30c5\u30c7\u30c9\u30d0\u30d1\u30d3\u30d4\u30d6\u30d7\u30d9\u30da\u30dc\u30dd\u30f4\u30f7\u30f8\u30f9\u30fa\u30fe";
+    private static final String KANA_BASE = "\u304b\u304d\u304f\u3051\u3053\u3055\u3057\u3059\u305b\u305d\u305f\u3061\u3064\u3066\u3068\u306f\u306f\u3072\u3072\u3075\u3075\u3078\u3078\u307b\u307b\u3046\u309d\u30ab\u30ad\u30af\u30b1\u30b3\u30b5\u30b7\u30b9\u30bb\u30bd\u30bf\u30c1\u30c4\u30c6\u30c8\u30cf\u30cf\u30d2\u30d2\u30d5\u30d5\u30d8\u30d8\u30db\u30db\u30a6\u30ef\u30f0\u30f1\u30f2\u30fd";
+
     private static final String GREEK_TONOS_FROM = "\u03ac\u03ad\u03ae\u03af\u03cc\u03cd\u03ce\u03ca\u03cb\u0390\u03b0";
     private static final String GREEK_TONOS_TO = "\u03b1\u03b5\u03b7\u03b9\u03bf\u03c5\u03c9\u03b9\u03c5\u03b9\u03c5";
 
@@ -286,6 +292,10 @@ final class GuardText {
             c = 0x3B9;
         } else if (c == 0x3AB) {
             c = 0x3C5;
+        }
+        if (c >= 0x3040 && c <= 0x30FF) {
+            int k = KANA_VOICED.indexOf(c);
+            return k >= 0 ? KANA_BASE.charAt(k) : c;
         }
         int g = GREEK_TONOS_FROM.indexOf(c);
         if (g >= 0) {

@@ -1229,8 +1229,9 @@ public final class SupportService {
         List<SupportConversation> all = store.list(null, 5000);
         java.util.Set<String> mailed = new java.util.HashSet<String>();
         int chats = 0;
-        int unverified = 0;
-        int unsubscribed = 0;
+        // Addresses, not conversations: one person in three chats counts once.
+        java.util.Set<String> unverified = new java.util.HashSet<String>();
+        java.util.Set<String> unsubscribed = new java.util.HashSet<String>();
         boolean mail = campaign.getSubject() != null && mailer != null && unsubscribeLinks != null;
         for (SupportConversation c : all) {
             if (!campaign.matches(c, now)) {
@@ -1247,9 +1248,9 @@ public final class SupportService {
                 continue;
             }
             if (!c.isEmailVerified()) {
-                unverified++;
+                unverified.add(asciiLower(to));
             } else if (isUnsubscribed(to)) {
-                unsubscribed++;
+                unsubscribed.add(asciiLower(to));
             } else {
                 mailed.add(asciiLower(to));
                 String link = unsubscribeLinks.link(to);
@@ -1269,7 +1270,10 @@ public final class SupportService {
                 }
             }
         }
-        return new SupportCampaign.Result(chats, mailed.size(), unverified, unsubscribed);
+        // An address one conversation verified was reached; another
+        // conversation leaving it unverified does not make it skipped.
+        unverified.removeAll(mailed);
+        return new SupportCampaign.Result(chats, mailed.size(), unverified.size(), unsubscribed.size());
     }
 
     /// Addresses compare without case; folded by hand, since

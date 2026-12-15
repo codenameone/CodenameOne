@@ -82,6 +82,8 @@ public class SupportInbox extends MessagingAccount {
     private final Map<String, Map> details = new HashMap<String, Map>();
     private final Map<String, Map> payloads = new HashMap<String, Map>();
     private final java.util.Set<String> notes = new java.util.HashSet<String>();
+    // "<conversation>/<message id>" of every message already recorded
+    private final java.util.Set<String> shown = new java.util.HashSet<String>();
     private Map listInfo;
     private String watched;
     private ActionListener changes;
@@ -432,13 +434,27 @@ public class SupportInbox extends MessagingAccount {
                 : new Attachment(name, mime, size, u));
     }
 
+    /// A message from a fetched batch: it also advances the fetch cursor.
     synchronized ConversationMessage record(Conversation c, Map o) {
+        return record(c, o, true);
+    }
+
+    /// `advance` is false for the answer to the agent's own POST (a reply,
+    /// a note, a file, choices or a card): a visitor message sent just before
+    /// it has a lower id and has not been fetched yet, so moving the cursor
+    /// past the POSTed message would lose that visitor message for good.
+    /// Duplicates are dropped by `shown`, never by the cursor.
+    synchronized ConversationMessage record(Conversation c, Map o, boolean advance) {
         long id = SupportJson.num(o, "id");
-        Long last = lastIds.get(c.getId());
-        if (last != null && id <= last.longValue()) {
+        if (advance) {
+            Long last = lastIds.get(c.getId());
+            if (last == null || id > last.longValue()) {
+                lastIds.put(c.getId(), Long.valueOf(id));
+            }
+        }
+        if (!shown.add(c.getId() + "/" + id)) {
             return null;
         }
-        lastIds.put(c.getId(), Long.valueOf(id));
         String author = SupportJson.str(o, "author");
         String text = SupportJson.str(o, "text");
         String name = SupportJson.str(o, "name");
@@ -551,7 +567,7 @@ public class SupportInbox extends MessagingAccount {
         if (m == null) {
             throw new java.io.IOException("the reply could not be sent");
         }
-        ConversationMessage sent = record(c, m);
+        ConversationMessage sent = record(c, m, false);
         if (sent != null) {
             // Echo it, as the poll does for everything it records first: an
             // agent's own reply sent through the API shows only this way.
@@ -919,7 +935,7 @@ public class SupportInbox extends MessagingAccount {
         if (m == null || !m.containsKey("id")) {
             return;
         }
-        ConversationMessage sent = record(c, m);
+        ConversationMessage sent = record(c, m, false);
         if (sent != null) {
             hydrate(c, sent);
             fireMessageReceived(c, sent);

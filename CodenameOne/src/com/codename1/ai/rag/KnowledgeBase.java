@@ -160,14 +160,20 @@ public final class KnowledgeBase {
                 chunks.get(i).setVector(vectors.get(i));
             }
         }
-        store.removeDocument(id);
-        store.put(chunks);
+        // One step for readers: the backend shares a store between request
+        // threads, and two versions of a document must never mix.
+        synchronized (store) {
+            store.removeDocument(id);
+            store.put(chunks);
+        }
         return chunks.size();
     }
 
     /// Removes a document.
     public void removeDocument(String id) {
-        store.removeDocument(id);
+        synchronized (store) {
+            store.removeDocument(id);
+        }
     }
 
     /// The passages that best answer a query.

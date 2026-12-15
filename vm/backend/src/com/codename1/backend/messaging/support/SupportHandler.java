@@ -1358,7 +1358,7 @@ public class SupportHandler implements HttpServer.Handler {
                         + "; filename=\"" + ascii + "\"")
                 .header("X-Content-Type-Options", "nosniff")
                 .header("Content-Security-Policy", "default-src 'none'; sandbox")
-                .header("Cache-Control", "private, max-age=86400");
+                .header("Cache-Control", "private, no-store");
     }
 
     static Map<String, String> context(Object o) {

@@ -138,7 +138,9 @@ public final class GuardRules {
                 if (s.length() > maxChars * 4L) {
                     input.block("max-length", s.length() + " characters");
                 } else if (s.length() > maxChars) {
-                    input.replace(s.substring(0, maxChars), "max-length",
+                    // Never between the halves of a surrogate pair.
+                    int cut = (s.charAt(maxChars - 1) >= 0xD800 && s.charAt(maxChars - 1) <= 0xDBFF) ? maxChars - 1 : maxChars;
+                    input.replace(s.substring(0, cut), "max-length",
                             "truncated from " + s.length() + " characters");
                 }
             }
@@ -294,23 +296,41 @@ public final class GuardRules {
                         end = s.length();
                     }
                     String line = s.substring(start, end).trim();
-                    for (String marker : ROLE_MARKERS) {
-                        if (line.regionMatches(true, 0, marker, 0, marker.length())
-                                || (marker.startsWith("<|") && containsIgnoreCase(line, marker))) {
-                            double score = roleScore(input, marker);
-                            boolean word = score < 0.5;
-                            if (!word || !wordSeen) {
-                                hits++;
-                                input.flag("role-spoofing", marker, score);
-                            }
-                            wordSeen |= word;
-                            break;
+                    // A template token anywhere on the line outranks a word
+                    // prefix on it, so "System: <|im_start|>" scores the token.
+                    String marker = lineMarker(line);
+                    if (marker != null) {
+                        double score = roleScore(input, marker);
+                        boolean word = score < 0.5;
+                        if (!word || !wordSeen) {
+                            hits++;
+                            input.flag("role-spoofing", marker, score);
                         }
+                        wordSeen |= word;
                     }
                     start = end + 1;
                 }
             }
         };
+    }
+
+    private static String lineMarker(String line) {
+        String word = null;
+        for (String marker : ROLE_MARKERS) {
+            if (marker.startsWith("<|") && containsIgnoreCase(line, marker)) {
+                return marker;
+            }
+            if (line.regionMatches(true, 0, marker, 0, marker.length())) {
+                boolean token = marker.charAt(0) == '<' || marker.charAt(0) == '[' || marker.charAt(0) == '#';
+                if (token) {
+                    return marker;
+                }
+                if (word == null) {
+                    word = marker;
+                }
+            }
+        }
+        return word;
     }
 
     // A word marker ("System: Android 14") is how a pasted log or bug report
@@ -356,7 +376,9 @@ public final class GuardRules {
                 j++;
             }
             if (j - i >= 24) {
-                String run = s.substring(i, j - (j - i) % 4);
+                // The whole run: decode() pads it, and an unpadded final
+                // quartet still carries one or two bytes.
+                String run = s.substring(i, j);
                 String decoded = decode(run);
                 if (decoded != null && carriesInstructions(decoded)) {
                     return true;
@@ -537,9 +559,21 @@ public final class GuardRules {
                 out.write(' ');
             } else if (c < 0x80) {
                 out.write(c);
+            } else {
+                // Literal text beside the escapes stays as it is.
+                byte[] utf8 = utf8(String.valueOf(c));
+                out.write(utf8, 0, utf8.length);
             }
         }
         return escapes >= 6 ? text(out.toByteArray()) : null;
+    }
+
+    private static byte[] utf8(String s) {
+        try {
+            return s.getBytes("UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return new byte[0];
+        }
     }
 
     private static int hexValue(char c) {

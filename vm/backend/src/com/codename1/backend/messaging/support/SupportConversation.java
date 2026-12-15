@@ -55,6 +55,16 @@ public final class SupportConversation {
     /// Increments since load, merged onto the current row unless an absolute
     /// value was set.
     private int unreadDelta;
+    // The unread count when this copy was loaded: a save applies the change
+    // from it, so a read receipt clears only what the agent saw and a visitor
+    // message stored meanwhile stays unread.
+    private int unreadBase;
+    // Tag edits since load, replayed on the current row rather than
+    // replacing its list with this copy's stale one.
+    private final List<String> tagsAdded = new ArrayList<String>();
+    private final List<String> tagsRemoved = new ArrayList<String>();
+    // copy() takes every field as it is, not as a change.
+    private boolean wholeCopy;
     private long visitorSeenAt;
     private String lastPreview = "";
 
@@ -246,6 +256,9 @@ public final class SupportConversation {
     void clearDirty() {
         dirty = 0;
         unreadDelta = 0;
+        unreadBase = unreadForAgents;
+        tagsAdded.clear();
+        tagsRemoved.clear();
     }
 
     /// An independent copy with no pending changes.
@@ -255,7 +268,9 @@ public final class SupportConversation {
         int u = unreadDelta;
         dirty = ~0;
         unreadDelta = 0;
+        wholeCopy = true;
         applyChangesTo(n);
+        wholeCopy = false;
         dirty = d;
         unreadDelta = u;
         n.clearDirty();
@@ -271,7 +286,11 @@ public final class SupportConversation {
         if ((d & D_NAME) != 0) {
             target.visitorName = visitorName;
         }
-        if ((d & D_EMAIL) != 0) {
+        // A visitor's own address is set once (SupportService.setEmail). The
+        // check is repeated here, on the locked current row, so two requests
+        // racing from copies that both saw no address cannot replace the
+        // first one; a verified address from a sign-in always lands.
+        if ((d & D_EMAIL) != 0 && (wholeCopy || emailVerified || target.email == null || email == null)) {
             target.email = email;
             target.emailVerified = emailVerified;
         }
@@ -290,8 +309,10 @@ public final class SupportConversation {
         if ((d & D_PUSH) != 0) {
             target.pushTarget = pushTarget;
         }
-        if ((d & D_UNREAD) != 0) {
+        if (wholeCopy) {
             target.unreadForAgents = unreadForAgents;
+        } else if ((d & D_UNREAD) != 0) {
+            target.unreadForAgents = Math.max(0, target.unreadForAgents + unreadForAgents - unreadBase);
         } else if (unreadDelta != 0) {
             target.unreadForAgents += unreadDelta;
         }
@@ -324,9 +345,18 @@ public final class SupportConversation {
             target.context.clear();
             target.context.putAll(context);
         }
-        if ((d & D_TAGS) != 0) {
+        if (wholeCopy) {
             target.tags.clear();
             target.tags.addAll(tags);
+        } else if ((d & D_TAGS) != 0) {
+            for (String t : tagsRemoved) {
+                target.removeTagQuietly(t);
+            }
+            for (String t : tagsAdded) {
+                if (!target.hasTag(t) && target.tags.size() < MAX_TAGS) {
+                    target.tags.add(t);
+                }
+            }
         }
     }
 
@@ -396,6 +426,7 @@ public final class SupportConversation {
             }
         }
         tags.add(t);
+        tagsAdded.add(t);
         dirty |= D_TAGS;
         return true;
     }
@@ -408,12 +439,30 @@ public final class SupportConversation {
     public boolean removeTag(String tag) {
         for (int i = 0; i < tags.size(); i++) {
             if (tags.get(i).equalsIgnoreCase(tag)) {
-                tags.remove(i);
+                tagsRemoved.add(tags.remove(i));
                 dirty |= D_TAGS;
                 return true;
             }
         }
         return false;
+    }
+
+    private boolean hasTag(String t) {
+        for (String x : tags) {
+            if (x.equalsIgnoreCase(t)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void removeTagQuietly(String t) {
+        for (int i = 0; i < tags.size(); i++) {
+            if (tags.get(i).equalsIgnoreCase(t)) {
+                tags.remove(i);
+                return;
+            }
+        }
     }
 
     /// `high`, `urgent` or null for normal.

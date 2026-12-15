@@ -114,6 +114,8 @@ final class SupportInboxScreen {
     private final Container cannedBar = new Container(new FlowLayout());
     private final Button replyMode = new Button(t("reply", "Reply"));
     private final Button noteMode = new Button(t("internalNote", "Internal note"));
+    private ActionListener replyListener;
+    private ActionListener noteListener;
     private boolean note;
     private long typingAt;
     private UITimer typingStop;
@@ -941,6 +943,15 @@ final class SupportInboxScreen {
         chat.setShowSenders(true);
         host.add(BorderLayout.CENTER, chat);
         binding = MessagingBinding.bind(chat, inbox, c);
+        // a received file is a button ChatView only reports; open it with
+        // the agent's token, which the desk's file URLs require
+        final ChatView tapped = chat;
+        chat.addAttachmentListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                SupportJson.openAttachment(tapped.getSelectedAttachment(), inbox.token());
+            }
+        });
         chat.setOnSend(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
@@ -1064,7 +1075,16 @@ final class SupportInboxScreen {
         final TextField field = chat.getInput().getField();
         Container bottom = chat.getInput().getParent();
 
+        // These controls outlive one conversation. removeAll() only drops
+        // draftBox's direct children, so draftText would still sit in the
+        // previous bubble and the mode buttons in the previous strip; adding
+        // them again throws IllegalArgumentException. Detach them first.
         draftBox.removeAll();
+        for (Component reused : new Component[] {draftText, replyMode, noteMode, cannedBar, draftBox}) {
+            if (reused.getParent() != null) {
+                reused.remove();
+            }
+        }
         Label lbl = text(t("livePreview", "typing\u2026  live preview, not sent yet"), SupportUi.brand(), Font.STYLE_ITALIC, Font.SIZE_SMALL);
         draftText.getTextAllStyles().setFgColor(SupportUi.c(0x4b5563, 0xd1d5db));
         draftText.getTextAllStyles().setFont(font(Font.STYLE_ITALIC, Font.SIZE_MEDIUM));
@@ -1083,21 +1103,29 @@ final class SupportInboxScreen {
 
         note = false;
         styleModes(field);
-        replyMode.addActionListener(new ActionListener() {
+        // one listener per button for the screen's life, not one more per
+        // conversation opened; replace the previous composer's
+        if (replyListener != null) {
+            replyMode.removeActionListener(replyListener);
+            noteMode.removeActionListener(noteListener);
+        }
+        replyListener = new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 note = false;
                 styleModes(field);
             }
-        });
-        noteMode.addActionListener(new ActionListener() {
+        };
+        noteListener = new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 note = true;
                 stopTyping();
                 styleModes(field);
             }
-        });
+        };
+        replyMode.addActionListener(replyListener);
+        noteMode.addActionListener(noteListener);
         Container tools = new Container(new FlowLayout(Component.RIGHT));
         tools.add(iconButton(FontImage.MATERIAL_QUICKREPLY, SupportUi.muted(), t("quickReplies", "Quick replies"), new ActionListener() {
             @Override

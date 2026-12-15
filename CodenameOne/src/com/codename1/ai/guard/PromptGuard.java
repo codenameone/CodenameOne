@@ -321,8 +321,9 @@ public final class PromptGuard {
     /// such text must check its hrefs itself.
     private static int indexOfScheme(String text, int from) {
         for (int i = from; i < text.length(); i++) {
-            if ((text.regionMatches(true, i, "https:", 0, 6) || text.regionMatches(true, i, "http:", 0, 5))
-                    && (i == 0 || !Character.isLetterOrDigit(text.charAt(i - 1)))) {
+            // Anywhere, even after a letter: a renderer that auto-links finds
+            // "xhttps://host" too, so the filter must see the same link.
+            if (text.regionMatches(true, i, "https:", 0, 6) || text.regionMatches(true, i, "http:", 0, 5)) {
                 return i;
             }
             if (i + 2 < text.length() && isSlash(text.charAt(i)) && isSlash(text.charAt(i + 1))
