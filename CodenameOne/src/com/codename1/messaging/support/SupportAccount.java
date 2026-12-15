@@ -272,8 +272,12 @@ public class SupportAccount extends MessagingAccount {
     private Map<String, String> collectContext() {
         Map<String, String> m = new java.util.LinkedHashMap<String, String>();
         m.put("app", config.getAppName());
-        if (proactive != null) {
-            m.put("proactive", proactive);
+        String rule;
+        synchronized (this) {
+            rule = proactive;
+        }
+        if (rule != null) {
+            m.put("proactive", rule);
         }
         if (Display.isInitialized()) {
             Display d = Display.getInstance();
