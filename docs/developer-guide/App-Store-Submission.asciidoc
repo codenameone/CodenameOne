@@ -110,6 +110,109 @@ the console uses. The store credentials described above must already be stored.
 Agents are instructed to confirm a production submission with you, and listing
 text waits for your approval because it carries public URLs. See <<buildcloud-mcp>>.
 
+[[beta-testers]]
+=== Recruiting beta testers
+
+A beta program collects testers for an app and puts the ones you approve into the
+store's testing channel. Testers sign up on a short page hosted by Codename One:
+no account, no cookies and no tracking. You decide who gets in from the *Beta
+testers* page of the build console.
+
+==== Creating a program
+
+Choose *New program* and fill in:
+
+* *Name* and *Description* -- what testers see on the signup page.
+* *Platform* -- iPhone and iPad, Android, or both. With both, the page asks each
+  tester which one they use.
+* *TestFlight beta group ID* -- for iPhone testers. Open the external group in App
+  Store Connect under *TestFlight*; the ID is the last part of the page address.
+  Approving uses the App Store Connect API key from your store credentials, so
+  store that key first.
+* *Google Play opt-in link* -- for Android testers, the testing link of your
+  closed or open track (`https://play.google.com/apps/testing/...`).
+
+image::img/beta-console-editor.png[The program editor with the store fields and the Who can sign up options,scaledwidth=90%]
+
+Every plan includes beta programs. What differs is how many may be open at
+once: one on Free, two on Basic, five on Pro and 25 on Enterprise. Closing a
+program frees its slot.
+
+Beta programs belong to your organization. Everyone on the team sees the same
+programs, can approve testers and send links, and shares the plan's count of open
+programs. Members with the billing role don't see them. The organization's App Store
+Connect key adds iPhone testers, whoever created the program.
+
+==== Getting the signup link to testers
+
+There are two kinds of link, and a program can use both:
+
+* *Send links* mints single-use links, up to 500 at a time. Each signs up one
+  tester and then stops working. Copy them into your own email, chat or
+  newsletter tool; the console shows them once. Every link carries its own 192-bit random
+  token, so a tester can't work out another tester's link from their own, and
+  the server keeps only a hash of it.
+* *Open signup page* gives the program one link you can post anywhere: a website,
+  a social post, a QR code at an event. Anyone who opens it can ask to join. *New
+  link* replaces it when it leaks somewhere you didn't intend; the old one stops
+  working at once.
+
+image::img/beta-console-send-links.png[Send links after creating ten single-use links,scaledwidth=90%]
+
+The tester opens the link on any device and fills in a short form:
+
+image::img/beta-tester-signup.png[The signup page a tester sees on a phone,scaledwidth=40%]
+
+A coding agent can do the same through the BuildCloud MCP server (see
+<<buildcloud-mcp>>): the program, link and review endpoints are under
+`/api/v2/console/beta` in `list_api_endpoints`.
+
+==== Verifying email addresses
+
+On Pro and Enterprise, *Verify email addresses* sends each tester a confirmation
+email. Their request reaches you only after they click it, which removes typos and
+addresses someone else typed in. An unconfirmed request is deleted after 48
+hours. Opening the confirmation link shows a button rather than confirming
+directly, so a mail scanner that follows links can't confirm an address for
+someone.
+
+image::img/beta-tester-check-email.png[The page asking the tester to check their email,scaledwidth=40%]
+
+image::img/beta-tester-confirm.png[The confirmation page with its confirm button,scaledwidth=40%]
+
+==== Reviewing requests
+
+Requests wait under *Pending*. For each one you can:
+
+* *Approve* -- an iPhone tester is added to the TestFlight group, and Apple emails
+  them the invitation. An Android tester is emailed the Play opt-in link.
+* *Decline* -- the tester hears nothing more.
+* *Block* -- declines and blocks the address, or its whole domain, from every
+  program your organization runs.
+* *Remove* -- deletes the request entirely, for a tester who asks to be forgotten.
+
+*Export approved* downloads the approved testers as CSV.
+
+image::img/beta-console-programs.png[The Beta testers page with pending requests and their Approve and Decline and Block buttons,scaledwidth=90%]
+
+Without verification the tester sees this as soon as they submit, and after confirming with it:
+
+image::img/beta-tester-thanks.png[The page thanking the tester for their request,scaledwidth=40%]
+
+NOTE: Google Play's API can't add one person to a testing track; tracks take
+testers from email lists or Google Groups you manage in the Play Console. That's
+why an approved Android tester gets an email with the opt-in link instead. Use a
+track whose testers list is open to them, such as a Google Group they can join,
+or an open testing track.
+
+==== Abuse protection
+
+The signup page is public, so it defends itself. A link is spent only by a
+completed signup, never by opening it. Requests from one network are rate limited,
+and automated form filling is detected and answered as if it worked. Disposable
+email domains are refused, and a program stops accepting requests when 2,000 are
+waiting for review.
+
 === Metadata as code
 
 Release metadata -- the store listing text and screenshots -- can live in your

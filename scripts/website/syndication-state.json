@@ -3910,6 +3910,23 @@
         "url": "https://dev.to/codenameone/turn-your-figma-sketch-or-html-design-into-working-forms-3nh6",
         "syndicated_at": "2026-12-14T06:15:55+00:00"
       }
+    },
+    "review-ai-generated-code-visually": {
+      "hashnode": {
+        "url": "https://debugagent.com/review-the-30-000-lines-your-agent-wrote-without-reading-them-top-to-bottom",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b20911a20d89c2642966015",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-15T01:01:05+00:00"
+      },
+      "devto": {
+        "id": 5271558,
+        "url": "https://dev.to/codenameone/review-the-30000-lines-your-agent-wrote-without-reading-them-top-to-bottom-3j35",
+        "syndicated_at": "2026-12-15T10:48:01+00:00"
+      }
     }
   }
 }
