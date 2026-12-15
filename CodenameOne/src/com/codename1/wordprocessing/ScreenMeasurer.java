@@ -88,8 +88,7 @@ public class ScreenMeasurer implements Measurer {
             return installed;
         }
         if (Font.isNativeFontSchemeSupported()) {
-            String name = style.italic ? style.bold ? "native:ItalicBold" : "native:ItalicRegular"
-                    : style.bold ? "native:MainBold" : "native:MainRegular";
+            String name = nativeFallback(style);
             return Font.createTrueTypeFont(name, name).derive(px, s);
         }
         return Font.createSystemFont(Font.FACE_SYSTEM, s, px < 12 ? Font.SIZE_SMALL
@@ -111,6 +110,51 @@ public class ScreenMeasurer implements Measurer {
         {"Times New Roman", "Times"},
     };
 
+    /// The native font standing in for a style whose family is not installed, in the weight
+    /// the family's name carries. A Keynote theme names faces by PostScript name, as
+    /// `HelveticaNeue-Light`; drawn in the regular weight that text came out heavier and,
+    /// at 45 points, wide enough that lines Keynote fits on one wrapped onto a second.
+    ///
+    /// #### Parameters
+    ///
+    /// - `style`: the style
+    ///
+    /// #### Returns
+    ///
+    /// a `native:` font name
+    static String nativeFallback(TextStyle style) {
+        String w = style.bold ? "Bold" : weightOf(style.font);
+        return (style.italic ? "native:Italic" : "native:Main") + w;
+    }
+
+    /// The native weight a family name asks for: `Thin`, `Light`, `Bold`, `Black` or
+    /// `Regular`. Read from the words after the family, so "Lightfoot" is not light.
+    static String weightOf(String family) {
+        if (family == null) {
+            return "Regular";
+        }
+        int cut = Math.max(family.lastIndexOf('-'), family.lastIndexOf(' '));
+        if (cut < 0) {
+            return "Regular";
+        }
+        String w = Ids.asciiLower(family.substring(cut + 1));
+        if (w.equals("thin") || w.equals("hairline") || w.equals("ultralight") || w.equals("extralight")
+                || w.equals("thinitalic") || w.equals("ultralightitalic") || w.equals("extralightitalic")) {
+            return "Thin";
+        }
+        if (w.equals("light") || w.equals("lightitalic") || w.equals("book")) {
+            return "Light";
+        }
+        if (w.equals("bold") || w.equals("semibold") || w.equals("demibold") || w.equals("bolditalic")
+                || w.equals("extrabold")) {
+            return "Bold";
+        }
+        if (w.equals("black") || w.equals("heavy") || w.equals("ultra") || w.equals("blackitalic")) {
+            return "Black";
+        }
+        return "Regular";
+    }
+
     /// The installed font a document's family names, or its substitute, or null.
     private static Font installed(String family, int s, int px) {
         if (family == null || family.length() == 0) {
@@ -130,7 +174,31 @@ public class ScreenMeasurer implements Measurer {
                 return Font.createInstalledFont(sub[1], s, px);
             }
         }
+        // a PostScript name (HelveticaNeue-Light) on a host that knows the face by its full
+        // name only (Helvetica Neue Light)
+        int dash = family.lastIndexOf('-');
+        if (dash > 0 && dash < family.length() - 1) {
+            String full = spaced(family.substring(0, dash)) + " " + family.substring(dash + 1);
+            return Font.createInstalledFont(full, s, px);
+        }
         return null;
+    }
+
+    // "HelveticaNeue" to "Helvetica Neue": a space before each capital that follows a
+    // lower case letter
+    private static String spaced(String camel) {
+        StringBuilder b = new StringBuilder(camel.length() + 4);
+        for (int i = 0; i < camel.length(); i++) {
+            char c = camel.charAt(i);
+            if (i > 0 && c >= 'A' && c <= 'Z') {
+                char p = camel.charAt(i - 1);
+                if (p >= 'a' && p <= 'z') {
+                    b.append(' ');
+                }
+            }
+            b.append(c);
+        }
+        return b.toString();
     }
 
     private Font measuring(TextStyle style, float points) {

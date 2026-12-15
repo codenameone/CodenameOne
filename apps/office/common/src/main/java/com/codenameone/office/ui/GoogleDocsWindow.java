@@ -259,7 +259,7 @@ public final class GoogleDocsWindow {
         busy = true;
         copy.setEnabled(false);
         copy.setText("Downloading...");
-        String t = title.getText();
+        String t = withoutGoogleSuffix(title.getText());
         final String name = (t == null || t.length() == 0 ? "Untitled" : t) + "." + formatOf(url);
         download(export, 0, name);
     }
@@ -284,7 +284,9 @@ public final class GoogleDocsWindow {
             finished();
             byte[] data = r.getResponseData();
             if (r.getResponseCode() == 200 && data != null && data.length > 0 && !looksLikePage(data)) {
-                onCopy.opened(name, data);
+                // the file name Google sends with the download is the name the copy has
+                // anywhere else it is saved; the page title only stands in without one
+                onCopy.opened(r.fileName != null ? r.fileName : name, data);
             } else {
                 com.codename1.ui.Dialog.show("Cannot open a copy", "Google did not send the document. "
                         + "Make sure it is open here and you are signed in, then try again.", "OK", null);
@@ -306,8 +308,85 @@ public final class GoogleDocsWindow {
         return false;
     }
 
+    /// The page title with the product name a Google editor appends (`Plan - Google Docs`)
+    /// taken off, so a copy is named after the document and not after the tab.
+    static String withoutGoogleSuffix(String t) {
+        if (t == null) {
+            return null;
+        }
+        t = t.trim();
+        String[] suffixes = {" - Google Docs", " - Google Sheets", " - Google Slides", " - Google Drive"};
+        for (String sfx : suffixes) {
+            if (t.endsWith(sfx)) {
+                return t.substring(0, t.length() - sfx.length()).trim();
+            }
+        }
+        return t;
+    }
+
+    /// The file name in a `Content-Disposition` header, or null: the RFC 5987
+    /// `filename*=UTF-8''...` form first, which carries names that are not ASCII, then
+    /// the plain `filename="..."`. Any directory part is dropped.
+    static String fileNameFromDisposition(String h) {
+        if (h == null) {
+            return null;
+        }
+        String name = null;
+        int star = indexOfParam(h, "filename*=");
+        if (star >= 0) {
+            String v = paramValue(h, star + 10);
+            int q = v.indexOf("''");
+            if (q >= 0) {
+                v = v.substring(q + 2);
+            }
+            try {
+                name = com.codename1.io.Util.decode(v, "UTF-8", false);
+            } catch (RuntimeException e) {
+                name = v;
+            }
+        }
+        if (name == null || name.length() == 0) {
+            int plain = indexOfParam(h, "filename=");
+            if (plain >= 0) {
+                name = paramValue(h, plain + 9);
+            }
+        }
+        if (name == null) {
+            return null;
+        }
+        int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+        name = name.substring(slash + 1).trim();
+        return name.length() == 0 ? null : name;
+    }
+
+    private static int indexOfParam(String h, String key) {
+        for (int i = 0; i + key.length() <= h.length(); i++) {
+            if (h.regionMatches(true, i, key, 0, key.length())
+                    && (i == 0 || h.charAt(i - 1) == ';' || h.charAt(i - 1) == ' ')) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static String paramValue(String h, int from) {
+        if (from < h.length() && h.charAt(from) == '"') {
+            int end = h.indexOf('"', from + 1);
+            return end < 0 ? h.substring(from + 1) : h.substring(from + 1, end);
+        }
+        int end = h.indexOf(';', from);
+        return (end < 0 ? h.substring(from) : h.substring(from, end)).trim();
+    }
+
     private static final class ExportRequest extends ConnectionRequest {
         String location;
+        String fileName;
+
+        @Override
+        protected void readHeaders(Object connection) throws java.io.IOException {
+            super.readHeaders(connection);
+            fileName = fileNameFromDisposition(getHeader(connection, "content-disposition"));
+        }
 
         ExportRequest(String url, String cookies) {
             super(url, false);

@@ -66,4 +66,23 @@ class ScreenMeasurerFontFamilyTest extends UITestBase {
         Font f = new ScreenMeasurer().font(style("Cambria", false, false), 48);
         assertEquals("Georgia", TestCodenameOneImplementation.getInstalledFontName(f.getNativeFont()));
     }
+
+    @FormTest
+    void postScriptNameFindsTheFaceByItsFullName() {
+        implementation.addInstalledFontFamily("Helvetica Neue Light");
+        Font f = new ScreenMeasurer().font(style("HelveticaNeue-Light", false, false), 48);
+        assertEquals("Helvetica Neue Light", TestCodenameOneImplementation.getInstalledFontName(f.getNativeFont()));
+    }
+
+    @FormTest
+    void missingFamilyFallsBackInTheWeightItsNameCarries() {
+        // Keynote's HelveticaNeue-Light drawn in the regular weight was heavier and wider
+        // than Keynote's, and wrapped lines Keynote fits on one
+        assertEquals("native:MainLight", ScreenMeasurer.nativeFallback(style("HelveticaNeue-Light", false, false)));
+        assertEquals("native:ItalicThin", ScreenMeasurer.nativeFallback(style("Avenir Next UltraLight", false, true)));
+        assertEquals("native:MainBlack", ScreenMeasurer.nativeFallback(style("Futura-Heavy", false, false)));
+        assertEquals("native:MainBold", ScreenMeasurer.nativeFallback(style("Produkt-Light", true, false)));
+        assertEquals("native:MainRegular", ScreenMeasurer.nativeFallback(style("Lightfoot", false, false)));
+        assertEquals("native:MainRegular", ScreenMeasurer.nativeFallback(style(null, false, false)));
+    }
 }
