@@ -20,7 +20,7 @@ com.codename1.ai.edit |  | com.codename1.ai.edit | Agentic photo, design and vid
 com.codename1.ai.guard |  | com.codename1.ai.guard | Prompt-injection defences for server code that calls a language model. | 
 com.codename1.ai.inference |  | com.codename1.ai.inference | Reusable on-device inference sessions for .tflite models. | 
 com.codename1.ai.language |  | com.codename1.ai.language | Vendor-neutral on-device language identification, translation, and smart reply. | 
-com.codename1.ai.rag |  | com.codename1.ai.rag | Retrieval-augmented generation for server code. | 
+com.codename1.ai.rag |  | com.codename1.ai.rag | Retrieval-augmented generation, for applications and the backend alike. | 
 com.codename1.ai.vision |  | com.codename1.ai.vision | Vendor-neutral on-device vision APIs for still images and live camera frames: barcodes and QR codes, OCR, faces, image labels, body pose, person segmentation, and document correction. | 
 ConversationStore |  | com.codename1.ai.ConversationStore | JSON-backed persistent conversation history. | 
 DocumentScanner | document scanner, crop document photo, VisionKit scanner | com.codename1.ai.vision.DocumentScanner | Finds a page in a photo and returns it flattened, with the perspective corrected. | references/ai-and-speech.md
