@@ -627,7 +627,12 @@ final class Journey implements Runnable {
         // not the product. It is answered as a person would, by saving.
         String title = String.valueOf(d.getTitle());
         if (title.startsWith("Save as")) {
-            Button save = firstButton(d.getContentPane());
+            // the default answer is the raised button, wherever the row puts it (the primary
+            // sits rightmost, after the alternative)
+            Button save = raisedButton(d.getContentPane());
+            if (save == null) {
+                save = firstButton(d.getContentPane());
+            }
             if (save == null) {
                 save = firstButton(d.getDialogComponent());
             }
@@ -642,6 +647,21 @@ final class Journey implements Runnable {
     }
 
     // the dialog's affirmative button: the first that does not cancel or decline
+    private static Button raisedButton(Container c) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            Component k = c.getComponentAt(i);
+            if (k instanceof Button && "RaisedButton".equals(k.getUIID())) {
+                return (Button) k;
+            } else if (k instanceof Container) {
+                Button b = raisedButton((Container) k);
+                if (b != null) {
+                    return b;
+                }
+            }
+        }
+        return null;
+    }
+
     private static Button firstButton(Container c) {
         for (int i = 0; i < c.getComponentCount(); i++) {
             Component k = c.getComponentAt(i);

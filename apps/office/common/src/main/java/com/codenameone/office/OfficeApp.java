@@ -1415,7 +1415,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             try {
                 write(true);
                 return true;
-            } catch (com.codenameone.office.edit.SaveTarget.Cancelled ex) {
+            } catch (SaveTarget.Cancelled ex) {
                 // a Cancel in Save As (a .key has no format of its own) keeps the file open
                 return false;
             } catch (IOException ex) {
@@ -1462,7 +1462,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }
             try {
                 write(true);
-            } catch (com.codenameone.office.edit.SaveTarget.Cancelled ex) {
+            } catch (SaveTarget.Cancelled ex) {
                 // the person cancelled the name or format: still "Edited", and Save asks again
             } catch (IOException ex) {
                 Dialog.show("Cannot save", ex.getMessage(), "OK", null);
