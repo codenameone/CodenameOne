@@ -711,6 +711,9 @@ public class SettingsPanel extends Container {
 
     private static void showChoiceMenu(final ChoiceSetting s, final Button value) {
         final Dialog menu = new Dialog(BoxLayout.y());
+        // anchored on the value it changes, so the framework places it: never an operating
+        // system window, which would centre it and lose the anchor
+        menu.setNativeWindowMode(false);
         menu.setName("settingsChoiceMenu." + s.getKey());
         menu.setDisposeWhenPointerOutOfBounds(true);
         String item = uiid("SettingsChoiceItem", "MenuItem");
@@ -852,7 +855,7 @@ public class SettingsPanel extends Container {
             down = arrow(FontImage.MATERIAL_KEYBOARD_ARROW_DOWN, b, ".down", -1);
             // one capsule holding both halves, as NSStepper draws it, rather than two
             // separate buttons stacked: the capsule carries the frame and the halves are flat
-            Container arrows = new Container(new com.codename1.ui.layouts.GridLayout(2, 1));
+            Container arrows = new Container(new GridLayout(2, 1));
             String capsule = uiid("SettingsStepperCapsule", "Container");
             arrows.setUIID(capsule);
             arrows.setName("settingsStepper." + s.getKey() + ".capsule");

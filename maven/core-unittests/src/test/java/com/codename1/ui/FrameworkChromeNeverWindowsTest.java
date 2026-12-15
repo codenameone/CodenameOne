@@ -90,6 +90,7 @@ public class FrameworkChromeNeverWindowsTest extends UITestBase {
         "com/codename1/components/FloatingActionButton.java",
         "com/codename1/components/InfiniteProgress.java",
         "com/codename1/impl/EmbeddedTextEditor.java",
+        "com/codename1/settings/SettingsPanel.java",
     };
 
     /** Every construction of a dialog that would take the default if left alone. */

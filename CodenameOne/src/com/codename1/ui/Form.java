@@ -4319,8 +4319,7 @@ public class Form extends Container implements TopLevelContainer {
             return false;
         }
         int key = Character.toUpperCase((char) keyCode);
-        for (int i = 0; i < keyboardShortcuts.size(); i++) {
-            Command c = keyboardShortcuts.get(i);
+        for (Command c : keyboardShortcuts) {
             if (c.getDesktopShortcutKeyChar() == key && c.getDesktopShortcutModifiers() == mods && c.isEnabled()) {
                 ActionEvent ev = new ActionEvent(c, ActionEvent.Type.KeyPress, keyCode);
                 c.actionPerformed(ev);
