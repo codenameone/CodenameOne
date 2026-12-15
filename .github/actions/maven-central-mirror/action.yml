@@ -62,5 +62,10 @@ runs:
         # is read by every Maven version, and MAVEN_OPTS / MAVEN_ARGS reach every
         # mvn the job and its integration scripts fork. 503 stays retried.
         prop=-Daether.connector.http.retryHandler.serviceUnavailable=503
+        # A request that stalls is given up after 2 minutes and retried, instead
+        # of Maven's default 30-minute request timeout: one stalled download in a
+        # quiet (-q) archetype:generate held designimport silent for 26 minutes
+        # and the job hit its 60-minute limit.
+        prop="$prop -Daether.connector.requestTimeout=120000 -Daether.connector.connectTimeout=30000"
         echo "MAVEN_OPTS=${MAVEN_OPTS:+$MAVEN_OPTS }$prop" >> "$GITHUB_ENV"
         echo "MAVEN_ARGS=${MAVEN_ARGS:+$MAVEN_ARGS }$prop" >> "$GITHUB_ENV"
