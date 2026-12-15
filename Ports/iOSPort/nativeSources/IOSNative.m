@@ -3260,6 +3260,11 @@ void CN1MacCopyTextSelection(int windowId) {
         CN1_THREAD_GET_STATE_PASS_ARG windowId);
 }
 
+void CN1MacStockEditAction(int windowId, int action) {
+    com_codename1_impl_ios_IOSImplementation_macStockEditAction___int_int(
+        CN1_THREAD_GET_STATE_PASS_ARG windowId, action);
+}
+
 void CN1MacPointerButton(int button, int mask, int modifiers) {
     com_codename1_impl_ios_IOSImplementation_pointerButtonCallback___int_int_int(
         CN1_THREAD_GET_STATE_PASS_ARG button, mask, modifiers);

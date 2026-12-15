@@ -230,4 +230,41 @@ public class UnsavedChangesJourneyTest {
             com.codename1.io.Preferences.set("office.autosave", was);
         }
     }
+
+    // Cmd-C on a selected cell, not being edited. The Mac keeps its stock Copy, which hands a
+    // keystroke with no text field being edited to the form's own Copy command
+    // (Display.runDesktopRoleCommand); before that it copied only a text selection, and the
+    // cells nothing at all
+    @Test
+    public void copyOnASelectedCellPutsTsvAndATableOnTheClipboard() throws Exception {
+        File f = sheetFile("Copy Cells");
+        openAndType(f, true);
+        DataGrid grid = UserInput.byType(DataGrid.class);
+        int[] p = UserInput.centre(grid);
+        // back on the typed cell, selected and not edited
+        UserInput.click(p[0], p[1]);
+        UserInput.settle();
+        final boolean[] ran = new boolean[1];
+        UserInput.onEdt(() -> ran[0] = Display.getInstance().runDesktopRoleCommand(
+                Display.getInstance().getCurrent(), com.codename1.ui.Command.DESKTOP_ROLE_COPY));
+        UserInput.settle();
+        assertTrue(ran[0], "the form's Copy command took the keystroke");
+        final Object[] got = new Object[2];
+        UserInput.onEdt(() -> {
+            com.codename1.ui.ClipboardContent c = Display.getInstance().getClipboardContent();
+            got[0] = c == null ? null : c.getText(com.codename1.ui.ClipboardContent.MIME_TEXT);
+            got[1] = c == null ? null : c.getText(com.codename1.ui.ClipboardContent.MIME_HTML);
+        });
+        assertEquals("Zq\n", String.valueOf(got[0]), "tab-separated text");
+        assertTrue(String.valueOf(got[1]).contains("<td>Zq</td>"), "and an HTML table: " + got[1]);
+        // the copied cells are outlined until Escape
+        com.codenameone.office.edit.ChartGrid cg = (com.codenameone.office.edit.ChartGrid) grid;
+        final int[][] range = new int[1][];
+        UserInput.onEdt(() -> range[0] = cg.getCopyRange());
+        assertNotNull(range[0], "the copy is outlined");
+        UserInput.key(27);
+        UserInput.onEdt(() -> range[0] = cg.getCopyRange());
+        assertEquals(null, range[0], "Escape takes the outline away");
+        choice = 1;
+    }
 }

@@ -5579,6 +5579,56 @@ public final class Display extends CN1Constants {
         }
     }
 
+    /// Runs the command `form` offers for a standard desktop role (`Command#DESKTOP_ROLE_COPY`,
+    /// `Command#DESKTOP_ROLE_CUT`, `Command#DESKTOP_ROLE_PASTE`...), when it has one and it is
+    /// enabled.
+    ///
+    /// A port whose menu bar keeps the platform's own Cut, Copy and Paste -- the Mac's, which
+    /// act on the focused text field -- calls this when no text field is being edited, so
+    /// Command-C still copies what the application has selected: cells of a grid, shapes of a
+    /// drawing. Without it the keystroke reached nothing but a text selection.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the form the keystroke was typed into
+    /// - `role`: the role
+    ///
+    /// #### Returns
+    ///
+    /// true when a command ran
+    public boolean runDesktopRoleCommand(Form form, String role) {
+        if (form == null || role == null) {
+            return false;
+        }
+        java.util.Vector v = form.nativeMenuCommands();
+        if (v != null && runRole(v, role)) {
+            return true;
+        }
+        Toolbar tb = form.getToolbar();
+        if (tb == null) {
+            return false;
+        }
+        // a form whose menus are not native keeps them in its side menu
+        java.util.Vector side = new java.util.Vector();
+        for (Command c : tb.getSideMenuCommands()) {
+            side.addElement(c);
+        }
+        return runRole(tb.getAllNativeMenuCommands(), role) || runRole(side, role);
+    }
+
+    private static boolean runRole(java.util.Vector v, String role) {
+        for (int i = 0; i < v.size(); i++) {
+            Object o = v.elementAt(i);
+            if (o instanceof Command && role.equals(((Command) o).getDesktopRole())
+                    && ((Command) o).isEnabled()) {
+                Command c = (Command) o;
+                c.actionPerformed(new ActionEvent(c, ActionEvent.Type.Command));
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Exits the application...
     public void exitApplication() {
         codenameOneExited = true;

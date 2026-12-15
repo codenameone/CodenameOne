@@ -534,8 +534,99 @@ public class ChartGrid extends DataGrid {
         sheet.setPictures(all);
     }
 
+    // the cells the last copy or cut took, outlined in moving dashes until Escape or a paste
+    // of the cut; sheet rows and columns
+    private int[] copyRange;
+    private com.codename1.ui.util.UITimer ants;
+    private int antsPhase;
+
+    /// Outlines the cells a copy or cut took with marching dashes, or stops with null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `range`: first row, first column, last row, last column on the sheet, or null
+    public void setCopyRange(int[] range) {
+        copyRange = range == null ? null : new int[]{range[0], range[1], range[2], range[3]};
+        if (ants != null) {
+            ants.cancel();
+            ants = null;
+        }
+        if (copyRange != null && getComponentForm() != null) {
+            ants = com.codename1.ui.util.UITimer.timer(120, true, getComponentForm(), () -> {
+                antsPhase = (antsPhase + 1) % 8;
+                repaint();
+            });
+        }
+        repaint();
+    }
+
+    /// The cells the copy outline marks, or null.
+    ///
+    /// #### Returns
+    ///
+    /// first row, first column, last row, last column, or null
+    public int[] getCopyRange() {
+        return copyRange;
+    }
+
+    private void paintCopyRange(Graphics g, int x, int y, int[] b) {
+        if (copyRange == null) {
+            return;
+        }
+        int r0 = SheetData.viewRow(this, copyRange[0]);
+        int c0 = SheetData.visibleColumn(this, copyRange[1]);
+        int r1 = SheetData.viewRow(this, copyRange[2]);
+        int c1 = SheetData.visibleColumn(this, copyRange[3]);
+        if (r0 < 0 || c0 < 0 || r1 < 0 || c1 < 0) {
+            return;
+        }
+        getCellBounds(r0, c0, b);
+        int left = b[0];
+        int top = b[1];
+        getCellBounds(r1, c1, b);
+        int right = b[0] + b[2];
+        int bottom = b[1] + b[3];
+        if (right <= left || bottom <= top) {
+            return;
+        }
+        int color = g.getColor();
+        int alpha = g.getAlpha();
+        g.setAlpha(255);
+        g.setColor(accent());
+        int w = Math.max(1, com.codename1.ui.CN.convertToPixels(0.4f));
+        dashes(g, x + left, y + top, right - left, true, w);
+        dashes(g, x + left, y + bottom - w, right - left, true, w);
+        dashes(g, x + left, y + top, bottom - top, false, w);
+        dashes(g, x + right - w, y + top, bottom - top, false, w);
+        g.setColor(color);
+        g.setAlpha(alpha);
+    }
+
+    // a dashed edge, the dashes shifted by the phase so the outline moves
+    private void dashes(Graphics g, int x, int y, int length, boolean across, int w) {
+        int dash = Math.max(4, w * 4);
+        for (int at = antsPhase * dash / 4 - dash; at < length; at += dash * 2) {
+            int from = Math.max(0, at);
+            int to = Math.min(length, at + dash);
+            if (to <= from) {
+                continue;
+            }
+            if (across) {
+                g.fillRect(x + from, y, to - from, w);
+            } else {
+                g.fillRect(x, y + from, w, to - from);
+            }
+        }
+    }
+
     @Override
     public void keyPressed(int keyCode) {
+        // Escape takes the copy outline away, and with it a pending cut, as in a spreadsheet
+        if (keyCode == 27 && copyRange != null && !isEditing()) {
+            setCopyRange(null);
+            SheetClipboard.forgetCopy();
+            return;
+        }
         // Delete and Backspace remove a selected picture, as they remove a selected object anywhere
         if (selectedPicture >= 0 && (keyCode == 8 || keyCode == 127 || keyCode == -8)
                 && deleteSelectedPicture()) {
@@ -648,6 +739,7 @@ public class ChartGrid extends DataGrid {
         paintSparklines(g, x, y, b);
         paintNotes(g, x, y, b);
         paintFindMatches(g, x, y, b);
+        paintCopyRange(g, x, y, b);
         paintLeadCell(g, x, y, b);
         g.setClip(cx, cy, cw, ch);
     }

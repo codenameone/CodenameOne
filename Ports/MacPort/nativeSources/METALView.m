@@ -1341,6 +1341,7 @@ extern void pointerDragged(int *x, int *y, int length);
 extern void pointerReleased(int *x, int *y, int length);
 extern void CN1MacPointerButton(int button, int mask, int modifiers);
 extern void CN1MacCopyTextSelection(int windowId);
+extern void CN1MacStockEditAction(int windowId, int action);
 extern void CN1MacPinchBegin(void);
 extern void CN1MacPinchRelease(int x, int y);
 extern void pointerHoverNative(int x, int y);
@@ -2808,8 +2809,12 @@ static BOOL cn1PasteBlocked(NSView *view, CN1MacTextInputSession *session) {
         return session.pureEditor && cn1OwnsSession(self, session);
     }
     if (action == @selector(paste:)) {
-        return cn1OwnsSession(self, session)
-            && [[NSPasteboard generalPasteboard] canReadObjectForClasses:@[[NSString class]]
+        if (!cn1OwnsSession(self, session)) {
+            // no field is being edited: the application's own Paste may take it (cells
+            // of a grid), see -paste:; asked of Java only when it runs, as for -copy:
+            return YES;
+        }
+        return [[NSPasteboard generalPasteboard] canReadObjectForClasses:@[[NSString class]]
                                                                  options:nil];
     }
     if (action == @selector(selectAll:)) {
@@ -2821,6 +2826,10 @@ static BOOL cn1PasteBlocked(NSView *view, CN1MacTextInputSession *session) {
         // selection across paragraphs reads as empty here, and Cut and Copy were dead
         // over exactly the selections people make most. A Cut with nothing selected
         // does nothing on the Java side.
+        return YES;
+    }
+    if (action == @selector(cut:) && !cn1OwnsSession(self, session)) {
+        // the application's own Cut (selected grid cells), see -cut:
         return YES;
     }
     if (action == @selector(cut:) || action == @selector(delete:)) {
@@ -2949,6 +2958,11 @@ static BOOL cn1PasteBlocked(NSView *view, CN1MacTextInputSession *session) {
         [self cn1SendEditorKeyCommand:13]; // TextInputClient.KEY_CUT
         return;
     }
+    if (!cn1OwnsSession(self, [CN1MacTextInputSession sharedSession])) {
+        // no field is being edited: the form's own Cut command, if it has one
+        CN1MacStockEditAction(self.cn1WindowId, 1);
+        return;
+    }
     NSRange sel = [self cn1SelectionForEditing];
     if (sel.length == 0) {
         return;
@@ -2985,6 +2999,8 @@ static BOOL cn1PasteBlocked(NSView *view, CN1MacTextInputSession *session) {
         return;
     }
     if (!cn1OwnsSession(self, session)) {
+        // no field is being edited: the form's own Paste command (cells of a grid)
+        CN1MacStockEditAction(self.cn1WindowId, 2);
         return;
     }
     if (session.pureEditor) {

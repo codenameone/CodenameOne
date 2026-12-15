@@ -3011,7 +3011,7 @@ public class DataGrid extends ScrollSurface {
             clearSelectedCells();
             return true;
         }
-        if (keyCode < 33 || keyCode >= 0xFFFF || d.getGameAction(keyCode) != 0) {
+        if (keyCode < 33 || keyCode >= 0xFFFF || isGameKey(d.getGameAction(keyCode))) {
             // space stays FIRE: it toggles a check box and opens the editor
             return false;
         }
@@ -3026,6 +3026,14 @@ public class DataGrid extends ScrollSurface {
     }
 
     private int pendingTypedKey;
+
+    // one of the five navigation actions. A port answers something else for a key that is no
+    // game key: 0 on the desktop, but -1 on iOS and the Mac, where testing "not 0" made
+    // every letter a game key and typing into a selected cell did nothing at all
+    private static boolean isGameKey(int ga) {
+        return ga == Display.GAME_UP || ga == Display.GAME_DOWN || ga == Display.GAME_LEFT
+                || ga == Display.GAME_RIGHT || ga == Display.GAME_FIRE;
+    }
 
     @Override
     public void keyReleased(int keyCode) {

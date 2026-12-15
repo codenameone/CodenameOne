@@ -2514,9 +2514,42 @@ public class IOSImplementation extends CodenameOneImplementation {
                 if (top == null) {
                     return;
                 }
+                // what the application selected outside a text field -- grid cells, shapes --
+                // through its own Copy command, which the Mac's stock Copy stands in for
+                if (top instanceof com.codename1.ui.Form && com.codename1.ui.Display.getInstance()
+                        .runDesktopRoleCommand((com.codename1.ui.Form) top, com.codename1.ui.Command.DESKTOP_ROLE_COPY)) {
+                    return;
+                }
                 com.codename1.ui.TextSelection sel = top.getTextSelection();
                 if (sel != null && sel.isEnabled()) {
                     sel.copy();
+                }
+            }
+        });
+    }
+
+    /// The Mac's stock Cut (`action` 1) or Paste (2) with no text field being edited: the
+    /// application's own command of that role on the window's form, if it has one. Copy is
+    /// `#macCopyTextSelection(int)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `windowId`: the window the keystroke arrived in, 0 for the main one
+    /// - `action`: 1 cut, 2 paste
+    public static void macStockEditAction(final int windowId, final int action) {
+        com.codename1.ui.Display.getInstance().callSerially(new Runnable() {
+            public void run() {
+                com.codename1.ui.TopLevelContainer top = null;
+                if (windowId > 0) {
+                    top = com.codename1.ui.Desktop.getInstance().windowById(windowId);
+                }
+                if (top == null) {
+                    top = com.codename1.ui.Display.getInstance().getCurrent();
+                }
+                if (top instanceof com.codename1.ui.Form) {
+                    com.codename1.ui.Display.getInstance().runDesktopRoleCommand((com.codename1.ui.Form) top,
+                            action == 1 ? com.codename1.ui.Command.DESKTOP_ROLE_CUT
+                                    : com.codename1.ui.Command.DESKTOP_ROLE_PASTE);
                 }
             }
         });

@@ -479,6 +479,29 @@ class DataGridTest extends UITestBase {
         assertFalse(g2.editCellAt(0, 0));
     }
 
+    @FormTest
+    void typingOnASelectedCellReplacesItWhereLettersAreNoGameKeys() {
+        // iOS and the Mac answer -1, not 0, for a key that is no game key: every letter then
+        // looked like one and typing into a selected cell did nothing
+        implementation.setHardwareGameKeysSupported(false);
+        try {
+            DefaultTableModel m = people();
+            DataGrid g = show(new DataGrid(m));
+            tap(g, at(g, 0, 0));
+            assertFalse(g.isEditing());
+            g.keyPressed('Q');
+            g.keyReleased('Q');
+            assertTrue(g.isEditing(), "a typed letter opens the cell");
+            TextField t = findEditor();
+            assertNotNull(t);
+            assertEquals("Q", t.getText(), "the letter replaces the content, typed once");
+            g.commitEdit();
+            assertEquals("Q", m.getValueAt(0, 0));
+        } finally {
+            implementation.setHardwareGameKeysSupported(true);
+        }
+    }
+
     private TextField findEditor() {
         Form f = Display.getInstance().getCurrent();
         Container layer = f.getFormLayeredPane(DataGrid.class, true);

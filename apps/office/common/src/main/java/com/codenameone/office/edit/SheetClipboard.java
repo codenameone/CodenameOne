@@ -44,12 +44,15 @@ public final class SheetClipboard {
         Sheet sheet;
         int[] range = new int[0];
         String text;
+        String html;
         boolean cut;
         // what a copy wrote when the system clipboard is not to be touched, as in a test
         String own;
     }
 
     private static final Copied COPIED = new Copied();
+    // the HTML the last copy wrote, for a test that keeps off the system clipboard
+    static String lastHtml;
     static boolean useSystem = true;
 
     private final DataGrid grid;
@@ -71,6 +74,27 @@ public final class SheetClipboard {
     /// - `grid`: the grid showing the sheet
     public static void register(CommandSet set, DataGrid grid) {
         new SheetClipboard(grid).add(set);
+        // Cut, Copy and Paste are enabled by the selection: the menu bar hears of every change
+        // of it, the keyboard's too, or Cmd-C met a greyed Copy after an arrow key
+        grid.addSelectionListener((from, to) -> {
+            com.codenameone.office.ui.AppMenus m = com.codenameone.office.ui.AppMenus.of(grid.getComponentForm());
+            if (m != null) {
+                m.sync();
+            }
+        });
+    }
+
+    /// Forgets the copy the marching ants show (Escape): a cut is no longer moved by a paste,
+    /// which then pastes the clipboard's text as any other text.
+    static void forgetCopy() {
+        COPIED.cut = false;
+        COPIED.sheet = null;
+        COPIED.range = new int[0];
+    }
+
+    /// The range the last copy or cut came from on `s`, or null.
+    static int[] copiedRange(Sheet s) {
+        return COPIED.sheet == s && COPIED.range.length == 4 ? COPIED.range : null; //NOPMD CompareObjectsWithEquals - identity
     }
 
     private void add(CommandSet set) {
@@ -120,7 +144,67 @@ public final class SheetClipboard {
         COPIED.range = r;
         COPIED.text = text;
         COPIED.cut = isCut;
+        COPIED.html = html(r);
         write(text);
+        if (grid instanceof ChartGrid) {
+            ((ChartGrid) grid).setCopyRange(r);
+            escapeForgetsTheCopy((ChartGrid) grid);
+        }
+    }
+
+    // On the desktop the form takes Escape before the focused component sees it (it is the
+    // back key there), so the grid's own Escape never ran: the sheet's form gets a back
+    // command that only takes the copy outline away. A form that already has a back command
+    // keeps it.
+    private static void escapeForgetsTheCopy(final ChartGrid g) {
+        com.codename1.ui.Form f = g.getComponentForm();
+        if (f == null || !com.codename1.ui.CN.isDesktop() || f.getBackCommand() != null) {
+            return;
+        }
+        f.setBackCommand(new com.codename1.ui.Command("Clear Copy") {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent e) {
+                if (g.getCopyRange() != null && !g.isEditing()) {
+                    g.setCopyRange(null);
+                    forgetCopy();
+                }
+                e.consume();
+            }
+        });
+    }
+
+    // the same cells as an HTML table, which Numbers, Excel, Google Sheets and a word
+    // processor paste as a table
+    private String html(int[] r) {
+        StringBuilder b = new StringBuilder("<table>");
+        for (int row = r[0]; row <= r[2]; row++) {
+            b.append("<tr>");
+            for (int c = r[1]; c <= r[3]; c++) {
+                String t = sheet().getCellText(row, c);
+                b.append("<td>");
+                escape(b, t == null ? "" : t);
+                b.append("</td>");
+            }
+            b.append("</tr>");
+        }
+        return b.append("</table>").toString();
+    }
+
+    private static void escape(StringBuilder b, String t) {
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c == '<') {
+                b.append("&lt;");
+            } else if (c == '>') {
+                b.append("&gt;");
+            } else if (c == '&') {
+                b.append("&amp;");
+            } else if (c == '"') {
+                b.append("&quot;");
+            } else {
+                b.append(c);
+            }
+        }
     }
 
     // a tab or a line break inside a cell would split it on the way back in
@@ -135,8 +219,15 @@ public final class SheetClipboard {
 
     private static void write(String text) {
         COPIED.own = text;
+        lastHtml = COPIED.html;
         if (useSystem) {
-            Display.getInstance().copyToClipboard(text);
+            // tab-separated text for every reader, and a table for those that take one
+            com.codename1.ui.ClipboardContent content = new com.codename1.ui.ClipboardContent()
+                    .setData(com.codename1.ui.ClipboardContent.MIME_TEXT, text);
+            if (COPIED.html != null) {
+                content.setData(com.codename1.ui.ClipboardContent.MIME_HTML, COPIED.html);
+            }
+            Display.getInstance().copyToClipboard(content);
         }
     }
 
@@ -145,6 +236,10 @@ public final class SheetClipboard {
             return COPIED.own;
         }
         Object o = Display.getInstance().getPasteDataFromClipboard();
+        if (o instanceof com.codename1.ui.ClipboardContent) {
+            // what a copy in this app wrote, still in process: its text, not the holder's name
+            return ((com.codename1.ui.ClipboardContent) o).getText(com.codename1.ui.ClipboardContent.MIME_TEXT);
+        }
         return o == null ? null : o.toString();
     }
 
@@ -209,6 +304,10 @@ public final class SheetClipboard {
             }
             COPIED.cut = false;
             COPIED.sheet = null;
+            if (grid instanceof ChartGrid) {
+                // a moved cut leaves nothing to mark
+                ((ChartGrid) grid).setCopyRange(null);
+            }
         }
     }
 
