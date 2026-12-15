@@ -3921,6 +3921,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-15T01:01:05+00:00"
+      },
+      "devto": {
+        "id": 5271558,
+        "url": "https://dev.to/codenameone/review-the-30000-lines-your-agent-wrote-without-reading-them-top-to-bottom-3j35",
+        "syndicated_at": "2026-12-15T10:48:01+00:00"
       }
     }
   }
