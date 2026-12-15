@@ -72,6 +72,46 @@ public class CSSDarkModeMediaQueryTest {
     }
 
     /**
+     * A dark rule restates only what changes. One that recolours a rounded
+     * border must keep the light rule's radius: it used to compile to a square
+     * line border, since the dark element alone had no radius.
+     */
+    @Test
+    void testDarkBorderColourKeepsTheLightRadius() throws Exception {
+        Path cssFile = Files.createTempFile("cn1-dark-radius", ".css");
+        Path resFile = Files.createTempFile("cn1-dark-radius", ".res");
+        try {
+            String css = "Card { background-color: white; border: 1px solid #cccccc; border-radius: 2mm; padding: 4mm; }"
+                    + "@media (prefers-color-scheme: dark) {"
+                    + "  Card { background-color: #102B66; border: 1px solid #4C6EA8; }"
+                    + "  Lone { color: #ffffff; }"
+                    + "}";
+            Files.write(cssFile, css.getBytes(StandardCharsets.UTF_8));
+
+            CSSTheme theme = CSSTheme.load(cssFile.toUri().toURL());
+            theme.resourceFile = resFile.toFile();
+            theme.res = new com.codename1.ui.util.EditableResourcesForCSS(resFile.toFile());
+            theme.res.setTheme("Theme", new Hashtable());
+            theme.updateResources();
+
+            Hashtable themeProps = theme.res.getTheme("Theme");
+            Object light = themeProps.get("Card.border");
+            Object dark = themeProps.get("$DarkCard.border");
+            assertTrue(light instanceof com.codename1.ui.plaf.RoundRectBorder, "light border is rounded: " + light);
+            assertTrue(dark instanceof com.codename1.ui.plaf.RoundRectBorder, "dark border is rounded: " + dark);
+            com.codename1.ui.plaf.RoundRectBorder d = (com.codename1.ui.plaf.RoundRectBorder) dark;
+            assertEquals(0x4C6EA8, d.getStrokeColor() & 0xffffff, "dark stroke colour");
+            assertEquals(((com.codename1.ui.plaf.RoundRectBorder) light).getCornerRadius(), d.getCornerRadius(),
+                    "dark keeps the light radius");
+            assertEquals("102B66", themeProps.get("$DarkCard.bgColor"), "dark background");
+            assertEquals("FFFFFF", themeProps.get("$DarkLone.fgColor"), "a dark-only UIID still compiles");
+        } finally {
+            deleteIfExists(cssFile);
+            deleteIfExists(resFile);
+        }
+    }
+
+    /**
      * Regression: the dark-mode rewriter must not trigger on the literal
      * "@media (prefers-color-scheme:" string sitting inside a header
      * comment. Before the fix it swallowed everything up to the next {,
@@ -159,6 +199,12 @@ public class CSSDarkModeMediaQueryTest {
     private static void assertEquals(Object expected, Object actual, String message) {
         if (expected == null ? actual != null : !expected.equals(actual)) {
             throw new AssertionError(message + " expected=" + expected + " actual=" + actual);
+        }
+    }
+
+    private static void assertTrue(boolean condition, String message) {
+        if (!condition) {
+            throw new AssertionError(message);
         }
     }
 
