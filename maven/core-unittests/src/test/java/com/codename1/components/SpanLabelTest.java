@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation. Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Codename One in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package com.codename1.components;
 
 import com.codename1.junit.FormTest;
@@ -219,5 +241,25 @@ class SpanLabelTest extends UITestBase {
         // getFontIcon() may return 0 if not implemented
         char icon = label.getFontIcon();
         assertTrue(icon == '\uE855' || icon == 0);
+    }
+
+    @FormTest
+    void testRefreshThemeWithoutMergeKeepsTheTextFlushLeft() {
+        java.util.Hashtable<String, Object> theme = new java.util.Hashtable<String, Object>();
+        theme.put("margin", "2,2,2,2");
+        theme.put("padding", "2,2,2,2");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(theme);
+        try {
+            SpanLabel label = new SpanLabel("Flush", "Label");
+            com.codename1.ui.Component icon = ((com.codename1.ui.Container) label.getComponentAt(0)).getComponentAt(0);
+            com.codename1.ui.Container wrapper = (com.codename1.ui.Container) label.getComponentAt(0);
+            label.refreshTheme(false);
+            assertEquals(0, icon.getStyle().getMarginLeftNoRTL(), "empty icon margin after refresh");
+            assertEquals(0, icon.getStyle().getMarginRightNoRTL(), "empty icon margin after refresh");
+            assertEquals(0, wrapper.getStyle().getPaddingLeftNoRTL(), "icon wrapper padding after refresh");
+            assertEquals(0, wrapper.getStyle().getMarginLeftNoRTL(), "icon wrapper margin after refresh");
+        } finally {
+            com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(new java.util.Hashtable<String, Object>());
+        }
     }
 }
