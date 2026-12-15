@@ -226,18 +226,6 @@ sections:
     eyebrow: Poker battle royale
     title: Tells
     text: A complete Texas Hold’em game with a 3D table, camera-based poker-face trainer and Java backend for accounts, the wallet, private tables and live play.
-- kind: figure
-  id: python-interop
-  class: cn1-home-python
-  intro:
-    eyebrow: Python builds to Java
-    title: Use Python in apps and native backends
-    text:
-    - Codename One translates supported Python modules to Java at build time. No Python interpreter ships in the app or server executable.
-    - <a href="/developer-guide/python-interop/" data-cn1-conversion="home-python-interop">Python support, limits and benchmark results →</a>
-  img: /developer-guide/img/python-awfy-time.svg
-  alt: Run time of the thirteen Are We Fast Yet programs relative to CPython, for PyPy and Codename One
-  caption: 'Are We Fast Yet, unmodified, in a Linux arm64 container: Codename One runs the suite in about a tenth of CPython''s time and about 30% below PyPy''s (geometric mean of whole-process time, warm-up included; still about 30% once PyPy has warmed up). Not a mobile-device benchmark.'
 - kind: stories
   id: build-with-java
   intro:
