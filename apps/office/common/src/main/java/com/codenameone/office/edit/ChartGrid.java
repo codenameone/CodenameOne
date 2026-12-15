@@ -621,6 +621,13 @@ public class ChartGrid extends DataGrid {
 
     @Override
     public void keyPressed(int keyCode) {
+        // Alt+Down opens the selected cell's list of choices, as in Excel
+        if (listPicker != null && Display.getInstance().isAltKeyDown()
+                && Display.getInstance().getGameAction(keyCode) == Display.GAME_DOWN
+                && getListButtonBounds(new int[4])) {
+            listPicker.run();
+            return;
+        }
         // Escape takes the copy outline away, and with it a pending cut, as in a spreadsheet
         if (keyCode == 27 && copyRange != null && !isEditing()) {
             setCopyRange(null);
@@ -741,6 +748,7 @@ public class ChartGrid extends DataGrid {
         paintFindMatches(g, x, y, b);
         paintCopyRange(g, x, y, b);
         paintLeadCell(g, x, y, b);
+        paintListButton(g, x, y, b);
         g.setClip(cx, cy, cw, ch);
     }
 
@@ -1062,8 +1070,77 @@ public class ChartGrid extends DataGrid {
         return -1;
     }
 
+    // opens the selected cell's list of choices (a data validation list), set by the sheet's
+    // commands; null where there is none to open
+    private Runnable listPicker;
+
+    /// Sets what opens the selected cell's list of choices: the cell then shows a drop-down
+    /// button, a click on it or Alt+Down opens the list.
+    ///
+    /// #### Parameters
+    ///
+    /// - `picker`: opens the list, or null
+    public void setListPicker(Runnable picker) {
+        listPicker = picker;
+        repaint();
+    }
+
+    /// Where the selected cell's drop-down button is, in this component's coordinates: x, y,
+    /// width, height into `out`. False when the selected cell has no list of choices.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: four ints
+    ///
+    /// #### Returns
+    ///
+    /// whether the button shows
+    public boolean getListButtonBounds(int[] out) {
+        if (listPicker == null || isEditing() || selected >= 0 || selectedPicture >= 0) {
+            return false;
+        }
+        int row = getSelectedRow();
+        int column = getSelectedColumn();
+        Sheet sh = SheetData.sheetOf(this);
+        int[] r = SheetData.selection(this);
+        if (row < 0 || column < 0 || sh == null || r.length < 4
+                || sh.getValidationChoices(r[0], r[1]).isEmpty()) {
+            return false;
+        }
+        getCellBounds(row, column, out);
+        if (out[2] <= 0 || out[3] <= 0) {
+            return false;
+        }
+        int w = Math.min(out[3], Math.max(out[3] * 3 / 4, com.codename1.ui.CN.convertToPixels(3.5f)));
+        out[0] = isRTL() ? out[0] : out[0] + out[2] - w;
+        out[2] = w;
+        return true;
+    }
+
+    // a chevron at the trailing edge of the selected cell when it has a list of choices
+    private void paintListButton(Graphics g, int x, int y, int[] b) {
+        if (!getListButtonBounds(b)) {
+            return;
+        }
+        int color = g.getColor();
+        int alpha = g.getAlpha();
+        g.setAlpha(255);
+        g.setColor(accent());
+        int cx = x + b[0] + b[2] / 2;
+        int cy = y + b[1] + b[3] / 2;
+        int half = Math.max(3, b[2] / 5);
+        g.fillTriangle(cx - half, cy - half / 2, cx + half, cy - half / 2, cx, cy + half / 2 + 1);
+        g.setColor(color);
+        g.setAlpha(alpha);
+    }
+
     @Override
     protected void tapped(int x, int y, boolean doubleTap) {
+        int[] lb = new int[4];
+        if (getListButtonBounds(lb) && x >= lb[0] && x < lb[0] + lb[2] && y >= lb[1] && y < lb[1] + lb[3]) {
+            listPicker.run();
+            return;
+        }
         int picture = pictureAt(x, y);
         if (picture >= 0) {
             selectPicture(picture);

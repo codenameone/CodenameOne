@@ -502,6 +502,37 @@ class DataGridTest extends UITestBase {
         }
     }
 
+    @FormTest
+    void frozenColumnsWiderThanHalfTheGridStillLeaveSomethingToScroll() {
+        String[] names = new String[12];
+        Object[][] data = new Object[3][12];
+        for (int c = 0; c < 12; c++) {
+            names[c] = "c" + c;
+            for (int r = 0; r < 3; r++) {
+                data[r][c] = "v" + r + c;
+            }
+        }
+        DataGrid g = show(new DataGrid(new DefaultTableModel(names, data, true)));
+        for (int c = 0; c < 12; c++) {
+            // each column a third of the grid: five frozen are far wider than it
+            g.getColumn(c).setWidthMM(Display.getInstance().convertToPixels(1) <= 0 ? 30
+                    : g.getWidth() / 3f / Display.getInstance().convertToPixels(1));
+        }
+        g.setFrozenColumns(5);
+        g.refreshLayout();
+        int[] before = new int[4];
+        g.getCellBounds(0, 4, before);
+        g.scrollTo(g.getWidth(), 0);
+        g.refreshLayout();
+        int[] after = new int[4];
+        g.getCellBounds(0, 4, after);
+        assertTrue(before[0] != after[0], "the fifth frozen column scrolls: it does not fit in half the grid");
+        int[] first = new int[4];
+        g.getCellBounds(0, 0, first);
+        assertTrue(first[0] < g.getWidth() / 2, "the first one still stays put");
+        assertEquals(5, g.getFrozenColumns(), "the count that was set is kept, for saving");
+    }
+
     private TextField findEditor() {
         Form f = Display.getInstance().getCurrent();
         Container layer = f.getFormLayeredPane(DataGrid.class, true);

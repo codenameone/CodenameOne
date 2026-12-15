@@ -1787,6 +1787,7 @@ public class DataGrid extends ScrollSurface {
             gutterW = Math.max(px(9), hf.stringWidth(String.valueOf(Math.max(1, rows.size())))
                     + px(4));
         }
+        frozenCount = fittingFrozenColumns(frozenCount);
         int x = gutterW;
         for (int i = 0; i < frozenCount; i++) {
             colX[i] = x;
@@ -1809,8 +1810,32 @@ public class DataGrid extends ScrollSurface {
             }
         }
         frozenRowCount = Math.min(frozenRows, rows.size());
+        // as for the columns: the frozen rows never take more than half the body's height
+        int rowRoom = (getHeight() - headerH) / 2;
+        while (frozenRowCount > 0 && getHeight() > 0 && rowTop(frozenRowCount) > rowRoom) {
+            frozenRowCount--;
+        }
         frozenRowsH = (int) Math.min(Integer.MAX_VALUE / 2, rowTop(frozenRowCount));
         setHeaderSize(frozenW, headerH + frozenRowsH);
+    }
+
+    // The frozen columns that fit in half the grid's width. A file may freeze more than a
+    // window shows -- five wide columns frozen on a large monitor -- and freezing them all left
+    // nothing that scrolls. Only what is laid out is capped: getFrozenColumns() still answers
+    // the count that was set, so a file keeps its panes when it is saved.
+    private int fittingFrozenColumns(int count) {
+        int room = getWidth() / 2;
+        if (getWidth() <= 0) {
+            return count;
+        }
+        int w = gutterW;
+        for (int i = 0; i < count; i++) {
+            w += colW[i];
+            if (w > room) {
+                return i;
+            }
+        }
+        return count;
     }
 
     /// The column positions are mirrored when they are laid out, so a change of

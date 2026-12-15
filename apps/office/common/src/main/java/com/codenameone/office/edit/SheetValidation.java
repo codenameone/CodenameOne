@@ -53,7 +53,12 @@ final class SheetValidation {
     /// - `set`: the editor's commands
     /// - `grid`: the sheet's grid
     static void register(CommandSet set, DataGrid grid) {
-        new SheetValidation(grid).add(set);
+        final SheetValidation v = new SheetValidation(grid);
+        v.add(set);
+        if (grid instanceof ChartGrid) {
+            // a cell with a list of choices shows a drop-down button that opens them
+            ((ChartGrid) grid).setListPicker(() -> v.pick(grid));
+        }
     }
 
     private void add(CommandSet set) {
