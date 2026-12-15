@@ -1581,6 +1581,69 @@ bindNative([
   return cn1VaultJavaBytes([status].concat(bytes));
 });
 
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5WebAuthn_nativeConditional_int_java_lang_String_R_byte_1ARRAY"
+], function*(requestId, options) {
+  let reply;
+  try {
+    reply = yield jvm.invokeHostNative("__cn1_webauthn__", [{
+      op: "conditional",
+      id: requestId | 0,
+      options: jvm.toNativeString(options)
+    }]);
+  } catch (err) {
+    reply = { status: 2, text: "transport_error:" + String(err && err.message || err) };
+  }
+  const status = reply && typeof reply.status === "number" ? reply.status : 2;
+  const bytes = Array.from(new TextEncoder().encode(String(reply && reply.text || "")));
+  return cn1VaultJavaBytes([status].concat(bytes));
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5WebAuthn_nativeConditionalSupported_R_boolean"
+], function*() {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return 0;
+  }
+  try {
+    return (yield jvm.invokeHostNative("__cn1_webauthn__", [{ op: "conditionalSupported" }])) ? 1 : 0;
+  } catch (err) {
+    return 0;
+  }
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5WebAuthn_nativeAbortConditional_int_R_boolean"
+], function*(requestId) {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return 0;
+  }
+  try {
+    yield jvm.invokeHostNative("__cn1_webauthn__", [{ op: "abortConditional", id: requestId | 0 }]);
+    return 1;
+  } catch (err) {
+    // nothing pending, or an older host bundle: either way there is nothing to end
+    return 0;
+  }
+});
+
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5WebAuthn_nativeStorePassword_java_lang_String_java_lang_String_R_boolean"
+], function*(id, password) {
+  if (typeof jvm.invokeHostNative !== "function") {
+    return 0;
+  }
+  try {
+    return (yield jvm.invokeHostNative("__cn1_webauthn__", [{
+      op: "storePassword",
+      id: jvm.toNativeString(id),
+      password: jvm.toNativeString(password)
+    }])) ? 1 : 0;
+  } catch (err) {
+    return 0;
+  }
+});
+
 // PBKDF2 through Web Crypto. The portable fallback in KdfProfile is the same
 // algorithm in pure Java and produces identical bytes, and at the default six
 // hundred thousand iterations it is minutes of a translated worker's time

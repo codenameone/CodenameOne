@@ -1389,4 +1389,21 @@ public final class WindowsNative {
     public static native void hwClose(int handle, boolean disarm);
     public static native String hwList(int kind);
     public static native int hwBacklight(int op, int value);
+
+    /* --------------------------------------------- passkeys (webauthn.dll) */
+    // cn1_windows_webauthn.c. webauthn.dll is loaded on first use; false when
+    // Windows has none (before 10 1903) and in a UWP build.
+    public static native boolean webauthnAvailable();
+    // Blocking. Variable-length inputs are concatenated with an int[] of
+    // lengths; the outputs come back concatenated with their lengths in out:
+    // out[0] HRESULT, out[1] id, out[2] attestationObject, out[3] 1 platform /
+    // 2 cross-platform / 0 unknown, out[4] authenticatorData.
+    public static native byte[] webauthnMakeCredential(String rpId, String rpName, byte[] userId,
+            String userName, String userDisplayName, byte[] clientDataJson, int[] algorithms,
+            byte[] excludeIds, int[] excludeLengths, int attachment, int residentKey,
+            int userVerification, int attestation, int timeoutMs, int[] out);
+    // out[0] HRESULT, out[1] id, out[2] authenticatorData, out[3] signature,
+    // out[4] userHandle.
+    public static native byte[] webauthnGetAssertion(String rpId, byte[] clientDataJson,
+            byte[] allowIds, int[] allowLengths, int userVerification, int timeoutMs, int[] out);
 }

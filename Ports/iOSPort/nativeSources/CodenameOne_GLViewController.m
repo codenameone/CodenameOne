@@ -1020,6 +1020,216 @@ __attribute__((unused)) static BOOL cn1EditToolbarAllowed(BOOL showToolbar, BOOL
     return showToolbar && (!landscape || cn1PadKeyboardNeedsToolbar(type));
 }
 #endif
+#if !TARGET_OS_OSX && !TARGET_OS_WATCH
+// ---------------------------------------------------------------------------------------------
+// Autofill. The Java side says what the next edited field holds (an AutofillHint purpose token,
+// the W3C autocomplete vocabulary) and, for a sign-in field, what its partner holds -- the
+// password beside a username, or the reverse. Both are recorded on the EDT by
+// IOSNative.setEditingAutofill and read by editStringAtImpl on the same thread, before it
+// dispatches to the main queue.
+//
+// The partner matters because iOS fills a sign-in as a pair: choosing a saved password on the
+// username field fills the password field too -- but only a password field it can see. The port
+// shows one native field at a time, so a nearly transparent companion field stands in for the
+// partner while the first is edited, and what iOS writes into it is handed back to Java
+// (IOSImplementation.autofillCompanionChanged), which sets it on the real field.
+// ---------------------------------------------------------------------------------------------
+static NSString *cn1NextAutofillHint = nil;
+static NSString *cn1NextCompanionHint = nil;
+static NSString *cn1NextCompanionText = nil;
+static int cn1NextCompanionSession = 0;
+static UITextField *cn1AutofillCompanion = nil;
+// The Java editing session cn1AutofillCompanion belongs to. Sent with every value, so Java gives
+// it to that session's partner, never to the partner of an edit that started since.
+static int cn1AutofillCompanionSession = 0;
+
+extern void com_codename1_impl_ios_IOSImplementation_autofillCompanionChanged___java_lang_String_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT text, JAVA_INT session);
+
+/// The UITextContentType for an autofill purpose token, or nil for none. Shared with
+/// CN1TextInputView.m, which edits through the pure-editor path.
+NSString *cn1TextContentTypeForAutofillHint(NSString *purpose) {
+    if (purpose == nil || purpose.length == 0) {
+        return nil;
+    }
+    if (@available(iOS 12, tvOS 12, *)) {
+        if ([purpose isEqualToString:@"username"]) return UITextContentTypeUsername;
+        if ([purpose isEqualToString:@"current-password"]) return UITextContentTypePassword;
+        if ([purpose isEqualToString:@"new-password"]) return UITextContentTypeNewPassword;
+        if ([purpose isEqualToString:@"one-time-code"]) return UITextContentTypeOneTimeCode;
+        if ([purpose isEqualToString:@"email"]) return UITextContentTypeEmailAddress;
+        if ([purpose isEqualToString:@"tel"]) return UITextContentTypeTelephoneNumber;
+        if ([purpose isEqualToString:@"name"]) return UITextContentTypeName;
+        if ([purpose isEqualToString:@"given-name"]) return UITextContentTypeGivenName;
+        if ([purpose isEqualToString:@"additional-name"]) return UITextContentTypeMiddleName;
+        if ([purpose isEqualToString:@"family-name"]) return UITextContentTypeFamilyName;
+        if ([purpose isEqualToString:@"organization"]) return UITextContentTypeOrganizationName;
+        if ([purpose isEqualToString:@"street-address"]) return UITextContentTypeFullStreetAddress;
+        if ([purpose isEqualToString:@"address-line1"]) return UITextContentTypeStreetAddressLine1;
+        if ([purpose isEqualToString:@"address-line2"]) return UITextContentTypeStreetAddressLine2;
+        if ([purpose isEqualToString:@"address-level2"]) return UITextContentTypeAddressCity;
+        if ([purpose isEqualToString:@"address-level1"]) return UITextContentTypeAddressState;
+        if ([purpose isEqualToString:@"postal-code"]) return UITextContentTypePostalCode;
+        if ([purpose isEqualToString:@"country-name"]) return UITextContentTypeCountryName;
+        if ([purpose isEqualToString:@"cc-number"]) return UITextContentTypeCreditCardNumber;
+        if ([purpose isEqualToString:@"url"]) return UITextContentTypeURL;
+    }
+#if defined(__IPHONE_17_0)
+    if (@available(iOS 17, tvOS 17, *)) {
+        if ([purpose isEqualToString:@"cc-name"]) return UITextContentTypeCreditCardName;
+        if ([purpose isEqualToString:@"cc-exp"]) return UITextContentTypeCreditCardExpiration;
+        if ([purpose isEqualToString:@"cc-exp-month"]) return UITextContentTypeCreditCardExpirationMonth;
+        if ([purpose isEqualToString:@"cc-exp-year"]) return UITextContentTypeCreditCardExpirationYear;
+        if ([purpose isEqualToString:@"cc-csc"]) return UITextContentTypeCreditCardSecurityCode;
+        if ([purpose isEqualToString:@"bday"]) return UITextContentTypeBirthdate;
+    }
+#endif
+    return nil;
+}
+
+static BOOL cn1IsPasswordPurpose(NSString *purpose) {
+    return [purpose isEqualToString:@"current-password"] || [purpose isEqualToString:@"new-password"];
+}
+
+void cn1SetEditingAutofill(NSString *hint, NSString *companionHint, NSString *companionText, int session) {
+    cn1NextCompanionSession = session;
+    // Owned copies (MRC): the strings handed in are autoreleased into the caller's pool.
+    NSString *h = [hint copy];
+    NSString *ch = [companionHint copy];
+    NSString *ct = [companionText copy];
+#ifndef CN1_USE_ARC
+    [cn1NextAutofillHint release];
+    [cn1NextCompanionHint release];
+    [cn1NextCompanionText release];
+#endif
+    cn1NextAutofillHint = h;
+    cn1NextCompanionHint = ch;
+    cn1NextCompanionText = ct;
+}
+
+/// The recorded purpose for the pure-editor path (CN1TextInputView.m), handed over owned; the
+/// companion is not used there, so it is dropped.
+NSString *cn1TakeNextAutofillHint(void) {
+    NSString *h = cn1NextAutofillHint;
+    cn1NextAutofillHint = nil;
+#ifndef CN1_USE_ARC
+    [cn1NextCompanionHint release];
+    [cn1NextCompanionText release];
+#endif
+    cn1NextCompanionHint = nil;
+    cn1NextCompanionText = nil;
+    return h;
+}
+
+@interface CN1AutofillCompanionTarget : NSObject
+- (void)companionChanged:(UITextField *)field;
+- (void)companionChangedNotification:(NSNotification *)note;
+@end
+
+@implementation CN1AutofillCompanionTarget
+- (void)companionChanged:(UITextField *)field {
+    if (field != cn1AutofillCompanion) {
+        return;
+    }
+    NSString *text = field.text == nil ? @"" : field.text;
+    com_codename1_impl_ios_IOSImplementation_autofillCompanionChanged___java_lang_String_int(CN1_THREAD_GET_STATE_PASS_ARG
+            fromNSString(CN1_THREAD_GET_STATE_PASS_ARG text), cn1AutofillCompanionSession);
+}
+- (void)companionChangedNotification:(NSNotification *)note {
+    [self companionChanged:(UITextField *)note.object];
+}
+@end
+
+static CN1AutofillCompanionTarget *cn1AutofillCompanionTarget = nil;
+
+/// Main thread. Removes the companion of the field that was being edited, if there is one.
+static void cn1RemoveAutofillCompanion(void) {
+    if (cn1AutofillCompanion == nil) {
+        return;
+    }
+    UITextField *c = cn1AutofillCompanion;
+    cn1AutofillCompanion = nil;
+    cn1AutofillCompanionSession = 0;
+    [[NSNotificationCenter defaultCenter] removeObserver:cn1AutofillCompanionTarget
+                                                    name:UITextFieldTextDidChangeNotification object:c];
+    [c removeTarget:cn1AutofillCompanionTarget action:NULL forControlEvents:UIControlEventAllEvents];
+    [c removeFromSuperview];
+#ifndef CN1_USE_ARC
+    [c release];
+#endif
+}
+
+/// Main thread. Puts the companion for the partner field beside the field being edited. It must
+/// be in the window and not hidden for iOS to fill it, so it is a single point at almost zero
+/// opacity rather than a hidden view, and it takes no touches.
+static void cn1AddAutofillCompanion(UIView *editing, NSString *purpose, NSString *text, int session) {
+    cn1RemoveAutofillCompanion();
+    NSString *type = cn1TextContentTypeForAutofillHint(purpose);
+    if (type == nil || editing.superview == nil) {
+        return;
+    }
+    if (cn1AutofillCompanionTarget == nil) {
+        cn1AutofillCompanionTarget = [[CN1AutofillCompanionTarget alloc] init];
+    }
+    CGRect f = editing.frame;
+    UITextField *c = [[UITextField alloc] initWithFrame:CGRectMake(f.origin.x, f.origin.y, 1, 1)];
+    c.alpha = 0.02;
+    c.userInteractionEnabled = NO;
+    c.textContentType = type;
+    c.secureTextEntry = cn1IsPasswordPurpose(purpose);
+    c.autocorrectionType = UITextAutocorrectionTypeNo;
+    c.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    c.text = text == nil ? @"" : text;
+    [c addTarget:cn1AutofillCompanionTarget action:@selector(companionChanged:) forControlEvents:UIControlEventEditingChanged];
+    [[NSNotificationCenter defaultCenter] addObserver:cn1AutofillCompanionTarget
+                                             selector:@selector(companionChangedNotification:)
+                                                 name:UITextFieldTextDidChangeNotification object:c];
+    [editing.superview insertSubview:c belowSubview:editing];
+    cn1AutofillCompanion = c; // owns the +1 from alloc
+    cn1AutofillCompanionSession = session;
+}
+
+/// Display.commitAutofill(): iOS offers to save a sign-in when a username and a password field
+/// holding values leave the window. The port's own native field is gone by the time a form is
+/// submitted, so a pair carrying the submitted values is put into the window and taken out again
+/// on the next turn of the run loop.
+void cn1CommitAutofillCredentials(NSString *user, NSString *password, BOOL newPassword) {
+    NSString *u = [user copy];
+    NSString *p = [password copy];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *root = [CodenameOne_GLViewController instance].view;
+        if (root != nil && u.length > 0 && p.length > 0) {
+            UITextField *uf = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 1, 1)];
+            UITextField *pf = [[UITextField alloc] initWithFrame:CGRectMake(0, 1, 1, 1)];
+            uf.alpha = 0.02;
+            pf.alpha = 0.02;
+            uf.userInteractionEnabled = NO;
+            pf.userInteractionEnabled = NO;
+            if (@available(iOS 12, tvOS 12, *)) {
+                uf.textContentType = UITextContentTypeUsername;
+                pf.textContentType = newPassword ? UITextContentTypeNewPassword : UITextContentTypePassword;
+            }
+            pf.secureTextEntry = YES;
+            uf.text = u;
+            pf.text = p;
+            [root addSubview:uf];
+            [root addSubview:pf];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [uf removeFromSuperview];
+                [pf removeFromSuperview];
+#ifndef CN1_USE_ARC
+                [uf release];
+                [pf release];
+#endif
+            });
+        }
+#ifndef CN1_USE_ARC
+        [u release];
+        [p release];
+#endif
+    });
+}
+#endif
+
 void Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl
 (CN1_THREAD_STATE_MULTI_ARG int x, int y, int w, int h, void* font, int isSingleLine, int rows, int maxSize,
  int constraint, const char* str, int len, BOOL forceSlideUp,
@@ -1045,6 +1255,16 @@ void Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl
     // intercept Return on multi-line text areas when the iosReturnExitsEditing client
     // property is set on the editing component.
     currentlyReturnExitsEditing = returnExitsEditing && !isSingleLine;
+    // What IOSNative.setEditingAutofill recorded for this field, taken over (one owned
+    // reference each) so the next edit starts clean.
+    NSString *cn1EditHint = cn1NextAutofillHint;
+    NSString *cn1EditCompanionHint = cn1NextCompanionHint;
+    NSString *cn1EditCompanionText = cn1NextCompanionText;
+    int cn1EditCompanionSession = cn1NextCompanionSession;
+    cn1NextCompanionSession = 0;
+    cn1NextAutofillHint = nil;
+    cn1NextCompanionHint = nil;
+    cn1NextCompanionText = nil;
     dispatch_sync(dispatch_get_main_queue(), ^{
         if(editingComponent != nil) {
             [editingComponent resignFirstResponder];
@@ -1053,6 +1273,9 @@ void Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl
             [editingComponent release];
 #endif
             editingComponent = nil;
+#if !TARGET_OS_OSX && !TARGET_OS_WATCH
+            cn1RemoveAutofillCompanion();
+#endif
             if(isVKBAlwaysOpen()) {
                 repaintUI();
             }
@@ -1513,12 +1736,29 @@ void Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl
              * exists -- without that it stayed on the main surface for good. */
         }
 #endif
+        // The field's own autofill hint, applied last so it wins over what the constraint
+        // implied above: it says what the value IS. "off" clears the content type.
+        if (cn1EditHint != nil) {
+            NSString *contentType = [cn1EditHint isEqualToString:@"off"] ? nil
+                : cn1TextContentTypeForAutofillHint(cn1EditHint);
+            if (contentType != nil || [cn1EditHint isEqualToString:@"off"]) {
+                [(id)editingComponent setTextContentType:contentType];
+            }
+        }
         [editHost addSubview:editingComponent];
+        if (cn1EditCompanionHint != nil) {
+            cn1AddAutofillCompanion(editingComponent, cn1EditCompanionHint, cn1EditCompanionText, cn1EditCompanionSession);
+        }
         [editingComponent becomeFirstResponder];
         [editHost resignFirstResponder];
         [editingComponent setNeedsDisplay];
         
     });
+#ifndef CN1_USE_ARC
+    [cn1EditHint release];
+    [cn1EditCompanionHint release];
+    [cn1EditCompanionText release];
+#endif
 #endif
     //CN1Log(@"Java_com_codename1_impl_ios_IOSImplementation_editStringAtImpl finished");
 #endif
@@ -4912,6 +5152,9 @@ int cn1StatusBarStyle = 0;
         [editingComponent release];
 #endif
         editingComponent = nil;
+#if !TARGET_OS_OSX && !TARGET_OS_WATCH
+        cn1RemoveAutofillCompanion();
+#endif
         displayWidth = (int)self.view.bounds.size.width * scaleValue;
         displayHeight = (int)self.view.bounds.size.height * scaleValue;
     }
@@ -5064,6 +5307,9 @@ int cn1StatusBarStyle = 0;
         [editingComponent release];
 #endif
         editingComponent = nil;
+#if !TARGET_OS_OSX && !TARGET_OS_WATCH
+        cn1RemoveAutofillCompanion();
+#endif
     }
     
     // simply create a property of 'BOOL' type
@@ -5580,6 +5826,9 @@ int cn1StatusBarStyle = 0;
             [editingComponent release];
 #endif
             editingComponent = nil;
+#if !TARGET_OS_OSX && !TARGET_OS_WATCH
+            cn1RemoveAutofillCompanion();
+#endif
             displayWidth = (int)self.view.bounds.size.width * scaleValue;
             displayHeight = (int)self.view.bounds.size.height * scaleValue;
             //screenSizeChanged(displayWidth, displayHeight);

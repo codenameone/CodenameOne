@@ -277,6 +277,9 @@ public class WindowsImplementation extends CodenameOneImplementation {
             screenDpi = 96;
         }
         mainLoopInstance = this;
+        // Passkeys over webauthn.dll. Registering costs nothing at startup: the
+        // DLL is loaded the first time WebAuthnClient asks isSupported().
+        com.codename1.io.webauthn.WebAuthnNativeImpl.init();
         // Deferred, not installed here: an application that installs its own theme
         // with setThemeProps -- every Flutter application, and any theme without
         // @includeNativeBool -- resets the table and discards this one before

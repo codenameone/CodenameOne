@@ -23,6 +23,7 @@
 package com.codename1.impl.android.credentials;
 
 import android.app.Activity;
+import android.view.View;
 import androidx.credentials.ClearCredentialStateRequest;
 import androidx.credentials.CreateCredentialResponse;
 import androidx.credentials.CreatePublicKeyCredentialRequest;
@@ -32,10 +33,12 @@ import androidx.credentials.CreateRestoreCredentialResponse;
 import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
 import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CredentialManagerViewHandler;
 import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.GetPublicKeyCredentialOption;
 import androidx.credentials.GetRestoreCredentialOption;
+import androidx.credentials.PendingGetCredentialRequest;
 import androidx.credentials.PublicKeyCredential;
 import androidx.credentials.RestoreCredential;
 import androidx.credentials.exceptions.ClearCredentialException;
@@ -46,6 +49,8 @@ import androidx.credentials.exceptions.restorecredential.E2eeUnavailableExceptio
 import com.codename1.io.webauthn.PasskeyBackend;
 import com.codename1.io.webauthn.WebAuthnException;
 import java.util.concurrent.Executor;
+import kotlin.Unit;
+import kotlin.jvm.functions.Function1;
 
 /// [PasskeyBackend] over androidx.credentials' CredentialManager, called
 /// directly so R8 can shrink and obfuscate it. Kept by the builder only for an
@@ -97,6 +102,35 @@ public final class CredentialManagerPasskeys implements PasskeyBackend {
                         result.failure(map(err.getType(), err));
                     }
                 });
+    }
+
+    public void attachPending(View view, String optionsJson, final Result result) {
+        GetCredentialRequest request = new GetCredentialRequest.Builder()
+                .addCredentialOption(new GetPublicKeyCredentialOption(optionsJson)).build();
+        // androidx 1.5.0+ (the builder's floor). Below API 35 the call only
+        // stores the request in a view tag; the framework never sees it.
+        // Errors are not reported through this callback: a conditional request
+        // that fails simply never completes, which is what the caller expects.
+        CredentialManagerViewHandler.setPendingGetCredentialRequest(view,
+                new PendingGetCredentialRequest(request,
+                        new Function1<GetCredentialResponse, Unit>() {
+                            public Unit invoke(GetCredentialResponse response) {
+                                Credential credential = response.getCredential();
+                                if (credential instanceof PublicKeyCredential) {
+                                    result.success(((PublicKeyCredential) credential)
+                                            .getAuthenticationResponseJson());
+                                } else {
+                                    result.failure(new WebAuthnException(
+                                            WebAuthnException.INVALID_RESPONSE,
+                                            "Unexpected Credential type"));
+                                }
+                                return Unit.INSTANCE;
+                            }
+                        }));
+    }
+
+    public void detachPending(View view) {
+        CredentialManagerViewHandler.setPendingGetCredentialRequest(view, null);
     }
 
     public void createRestore(final Activity activity, final String optionsJson,

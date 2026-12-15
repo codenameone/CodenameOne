@@ -67,7 +67,32 @@ public class Executors {
         if (nThreads <= 0) {
             throw new IllegalArgumentException();
         }
-        return new Pool(nThreads, 0, requireFactory(threadFactory));
+        return new Pool(nThreads, idleWorkerKeepAliveMillis(), requireFactory(threadFactory));
+    }
+
+    /// How long a worker of a fixed-size or single-thread pool waits idle before
+    /// it ends. Not the JDK's behaviour -- its fixed pools keep every thread for
+    /// good -- and deliberately so: here an idle thread is not free. Each one pins
+    /// its allocation pages (one per size class, never swept while it owns them)
+    /// and is one more thread every collection has to reach, so a server pool of
+    /// 512 that once saw a burst held hundreds of MB and cost CPU at zero traffic.
+    /// A retired worker is replaced on demand, up to the pool's size, exactly as
+    /// the first one was started; only thread identity (and its ThreadLocals) is
+    /// not kept across an idle minute. `cn1.executors.idleMillis` sets it (a
+    /// positive number of milliseconds), which is how the tests use a short one.
+    static long idleWorkerKeepAliveMillis() {
+        String v = System.getProperty("cn1.executors.idleMillis");
+        if (v != null) {
+            try {
+                long ms = Long.parseLong(v.trim());
+                if (ms > 0) {
+                    return ms;
+                }
+            } catch (NumberFormatException ignored) {
+                // fall through to the default
+            }
+        }
+        return CACHED_KEEP_ALIVE_MILLIS;
     }
 
     public static ExecutorService newSingleThreadExecutor() {
@@ -75,7 +100,7 @@ public class Executors {
     }
 
     public static ExecutorService newSingleThreadExecutor(ThreadFactory threadFactory) {
-        return new Pool(1, 0, requireFactory(threadFactory));
+        return new Pool(1, idleWorkerKeepAliveMillis(), requireFactory(threadFactory));
     }
 
     public static ExecutorService newCachedThreadPool() {

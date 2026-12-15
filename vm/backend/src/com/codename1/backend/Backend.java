@@ -2841,8 +2841,19 @@ public final class Backend {
                 serving.notFound = notFoundHooks;
                 String errorPath = config.get(Config.ERROR_PATH, "/error");
                 serving.errorPath = errorPath == null || errorPath.length() == 0 ? null : errorPath;
-                server = HttpServer.start(bindHost, listenPort, listenBacklog, workerCount,
-                        serving, context, routes, active != null ? active : Tracing.NONE);
+                HttpServer.configureHttp2StreamParallelism(
+                        config.getInt(Config.HTTP2_STREAM_PARALLELISM, -1));
+                HttpServer.configureHttp2BodyWriters(
+                        config.getInt(Config.HTTP2_BODY_WRITERS, -1));
+                try {
+                    server = HttpServer.start(bindHost, listenPort, listenBacklog, workerCount,
+                            serving, context, routes, active != null ? active : Tracing.NONE);
+                } finally {
+                    // The server captured it as it was made; back to the default so
+                    // a bare HttpServer started later -- or after a failed bind --
+                    // does not inherit this Backend's setting.
+                    HttpServer.configureHttp2StreamParallelism(-1);
+                }
                 bound = true;
             } finally {
                 if (!bound && ownsContext) {
