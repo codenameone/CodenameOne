@@ -1618,6 +1618,9 @@ public final class DocumentLayout {
         // the piece the last planned hyphen split, and the offset its remainder starts at
         int splitPiece = -1;
         int splitBase = 0;
+        // a line break that ends the paragraph opens an empty line after it, as word
+        // processors and Keynote draw a trailing Shift-Return
+        boolean emptyTail = false;
         do {
             float lineLeft = left;
             if (first && !labelHangs(p, marker)) {
@@ -1743,7 +1746,8 @@ public final class DocumentLayout {
             out.add(s);
             pres.add(Float.valueOf(Math.max(0, pre)));
             first = false;
-        } while (i < pieces.size());
+            emptyTail = hard && breakAfter == 0 && i >= pieces.size();
+        } while (i < pieces.size() || emptyTail);
         Slice firstSlice = out.get(0);
         for (LayoutItem it : floatHolder.items) {
             firstSlice.items.add(it);
