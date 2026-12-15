@@ -58,9 +58,15 @@ def _classpath():
     if given:
         return given.split(os.pathsep)
     m2 = os.environ.get("M2_REPO", os.path.expanduser("~/.m2/repository"))
+    # The rules are the app's own shared module: the build's jar when there
+    # is one, else the one in the repository.
+    shared = os.path.join(DASH, "shared", "target", "dash-shared-1.0-SNAPSHOT.jar")
+    if not os.path.exists(shared):
+        shared = javabridge.maven_jar(m2, "com.codenameone.examples.dash", "dash-shared", "1.0-SNAPSHOT")
     # The backend signs tokens and calls the stores; the app kit sends push
     # (slice b).
-    return [javabridge.maven_jar(m2, "com.codenameone", "codenameone-core", "8.0-SNAPSHOT"),
+    return [shared,
+            javabridge.maven_jar(m2, "com.codenameone", "codenameone-core", "8.0-SNAPSHOT"),
             javabridge.maven_jar(m2, "com.codenameone", "codenameone-backend", "8.0-SNAPSHOT"),
             javabridge.maven_jar(m2, "com.codenameone", "cn1-app-kit-backend", "8.0-SNAPSHOT")]
 

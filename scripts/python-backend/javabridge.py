@@ -23,6 +23,13 @@ import types
 
 _PREFIX = "java"
 
+# Why the JVM refused each class a ``java.`` attribute lookup named, by the
+# module name Python would then try as a submodule. Without it a from-import
+# of a class that failed to load fell back to importing ``java.<pkg>.<Class>``
+# as a package, and the application held an empty package where the class
+# was meant to be.
+_failures = {}
+
 
 class _JavaPackage(types.ModuleType):
     """``java.<name>``: the classes of the JVM package ``<name>`` as
@@ -33,10 +40,15 @@ class _JavaPackage(types.ModuleType):
             raise AttributeError(name)
         import jpype
         jvm_name = self.__name__[len(_PREFIX) + 1:]
+        qualified = (jvm_name + "." if jvm_name else "") + name
         try:
-            cls = jpype.JClass((jvm_name + "." if jvm_name else "") + name)
-        except Exception:
-            raise AttributeError("no Java class %s.%s on the class path" % (jvm_name, name))
+            cls = jpype.JClass(qualified)
+        except Exception as e:
+            # The JVM's own message names the real cause: a class that is
+            # absent, or one whose static initializer or dependency failed.
+            message = "no Java class %s on the class path: %s" % (qualified, e)
+            _failures[self.__name__ + "." + name] = message
+            raise AttributeError(message) from e
         if cls.class_.isInterface():
             cls = _implementable(cls)
         setattr(self, name, cls)
@@ -109,6 +121,10 @@ class _Finder(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
         if fullname != _PREFIX and not fullname.startswith(_PREFIX + "."):
             return None
+        failure = _failures.get(fullname)
+        if failure is not None:
+            # A class that failed to load is not a package to import.
+            raise ImportError(failure, name=fullname)
         return importlib.machinery.ModuleSpec(fullname, _Loader(), is_package=True)
 
 
