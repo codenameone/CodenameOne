@@ -46,6 +46,42 @@ import static org.junit.jupiter.api.Assertions.*;
 class ChatViewTest extends UITestBase {
 
     @FormTest
+    void aLongMessageWrapsAndIsScrolledIntoViewInOneLayout() {
+        // One synchronous revalidate wraps the text (a TextArea with no width
+        // yet invalidates itself once it gets one) and the scroll runs after
+        // it, so no second pass on a later EDT cycle is needed.
+        com.codename1.ui.Form f = new com.codename1.ui.Form(new com.codename1.ui.layouts.BorderLayout());
+        ChatView v = new ChatView();
+        f.add(com.codename1.ui.layouts.BorderLayout.CENTER, v);
+        f.show();
+        ChatBubble shortOne = null;
+        for (int i = 0; i < 30; i++) {
+            shortOne = v.addMessage(ChatMessage.user("hi " + i));
+        }
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            text.append("word ");
+        }
+        ChatBubble longOne = v.addMessage(ChatMessage.user(text.toString()));
+        assertTrue(longOne.getHeight() > 2 * shortOne.getHeight(),
+                "wrapped on the first layout: " + longOne.getHeight() + " vs " + shortOne.getHeight());
+        int first = longOne.getHeight();
+        int firstBody = longOne.getComponentAt(0).getHeight();
+        f.revalidate();
+        assertEquals(first, longOne.getHeight(), "a second layout changes nothing");
+        assertEquals(firstBody, longOne.getComponentAt(0).getHeight(), "the text keeps its height");
+        com.codename1.ui.Container list = longOne.getParent();
+        while (list != null && !(list instanceof ChatView.MessageList)) {
+            list = list.getParent();
+        }
+        assertNotNull(list);
+        int bottom = longOne.getAbsoluteY() + longOne.getHeight();
+        assertTrue(bottom <= list.getAbsoluteY() + list.getHeight() + 1,
+                "the newest bubble is fully in view: " + bottom + " > "
+                        + (list.getAbsoluteY() + list.getHeight()));
+    }
+
+    @FormTest
     void streamedTextReachesTheStoredMessage() {
         // A streamed reply only ever reached the bubble: the ChatMessage stored
         // when beginAssistantStream() created it stayed empty, so anything

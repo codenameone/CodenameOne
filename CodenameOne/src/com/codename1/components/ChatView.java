@@ -495,39 +495,18 @@ public class ChatView extends Container {
         }
     }
 
-    private boolean settlePending;
-    private Component settleScroll;
-
-    /// Lays the rows out, and once more on the next EDT pass. A bubble's text
-    /// is wrapped to a width it only learns in the first layout, so its
-    /// height is measured against no width and comes out one line high; the
-    /// second pass measures it at its real width. Scrolling waits for that
-    /// pass too, or it scrolls to where the bubble was before it grew.
+    /// Lays the rows out again after a change and, when `scrollTo` is given,
+    /// scrolls it into view. Without a form there is nothing to scroll; a
+    /// view shown later calls [#scrollToLatest()].
     private void relayout(Component scrollTo) {
-        messages.revalidateLater();
-        if (scrollTo != null) {
-            settleScroll = scrollTo;
-        }
-        if (settlePending) {
+        if (scrollTo == null || messages.getComponentForm() == null) {
+            messages.revalidateLater();
             return;
         }
-        settlePending = true;
-        Display.getInstance().callSerially(new Runnable() {
-            @Override
-            public void run() {
-                settlePending = false;
-                if (messages.getComponentForm() == null) {
-                    settleScroll = null;
-                    return;
-                }
-                messages.revalidate();
-                Component c = settleScroll;
-                settleScroll = null;
-                if (c != null && c.getParent() != null) {
-                    messages.scrollComponentToVisible(c);
-                }
-            }
-        });
+        messages.revalidate();
+        if (scrollTo.getParent() != null) {
+            messages.scrollComponentToVisible(scrollTo);
+        }
     }
 
     /// Scrolls to the newest message once the view is on a form. Messages
