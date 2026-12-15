@@ -138,6 +138,11 @@ Every plan includes beta programs. What differs is how many may be open at
 once: one on Free, two on Basic, five on Pro and 25 on Enterprise. Closing a
 program frees its slot.
 
+Beta programs belong to your organization. Everyone on the team sees the same
+programs, can approve testers and send links, and shares the plan's count of open
+programs. Members with the billing role don't see them. The organization's App Store
+Connect key adds iPhone testers, whoever created the program.
+
 ==== Getting the signup link to testers
 
 There are two kinds of link, and a program can use both:
@@ -182,8 +187,8 @@ Requests wait under *Pending*. For each one you can:
 * *Approve* -- an iPhone tester is added to the TestFlight group, and Apple emails
   them the invitation. An Android tester is emailed the Play opt-in link.
 * *Decline* -- the tester hears nothing more.
-* *Block* -- declines and blocks the address, or its whole domain, from all your
-  programs.
+* *Block* -- declines and blocks the address, or its whole domain, from all of
+  your organization's programs.
 * *Remove* -- deletes the request entirely, for a tester who asks to be forgotten.
 
 *Export approved* downloads the approved testers as CSV.
