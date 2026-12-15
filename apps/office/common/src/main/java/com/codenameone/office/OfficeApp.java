@@ -1549,11 +1549,19 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             if (target != null) {
                 if (target.prepare(file, editor, file.getTitle(), interactive)) {
                     // written back to its own file, in its format; no native copy is kept
+                    int before = editor.getEditState();
                     target.save(editor, file.getTitle(), file.getPassword());
                     // a Word, Excel, PowerPoint or ODF save is searchable like a native one
                     file.setPartData(file.getRoot().getId(), editor.save());
                     com.codenameone.office.search.LocalSearch.get().update(target.getId(), file, false);
                     markSaved();
+                    if (savedState != before) {
+                        // typed while a cloud save was on its way (the EDT keeps running while
+                        // it waits, as it does for a conflict question): that is not in the
+                        // file yet, so the file stays edited and saves again
+                        savedState = before;
+                        edited();
+                    }
                     // saved as it stands: the title names nothing after it, as Keynote shows a saved file
                     shell.setSaveStatus("");
                     AppMenus saved = AppMenus.of(form);

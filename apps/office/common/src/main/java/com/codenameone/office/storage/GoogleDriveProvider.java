@@ -34,7 +34,7 @@ import java.util.List;
 /// files, office documents, and Google Docs, Sheets and Slides, which are exported to and
 /// imported from DOCX, XLSX and PPTX. Listing the person's existing files needs the full
 /// `drive` scope ([#SCOPE]); `drive.file` reaches only what this app created or opened.
-public final class GoogleDriveProvider extends CloudProvider {
+public class GoogleDriveProvider extends CloudProvider {
     /// The OAuth scope asked for by default: full Drive, so existing Docs can be browsed.
     public static final String SCOPE = "https://www.googleapis.com/auth/drive";
     /// The MIME type the suite's files are stored with.
@@ -70,12 +70,11 @@ public final class GoogleDriveProvider extends CloudProvider {
         for (String[] n : NATIVE) {
             types.append(" or mimeType='").append(n[0]).append('\'');
         }
-        String q = "(" + types + ") and trashed=false" + (sharedOnly ? " and sharedWithMe" : "");
+        String q = "(" + types + ") and trashed=false";
         byte[] b = call("GET", API + "?q=" + enc(q) + "&orderBy=modifiedTime%20desc"
-                + "&fields=" + enc("files(id,name,mimeType,modifiedTime,parents,capabilities(canEdit))")
+                + "&fields=" + enc("files(id,name,mimeType,modifiedTime,capabilities(canEdit))")
                 + "&pageSize=1000", null, null);
         List<FileEntry> out = new ArrayList<FileEntry>();
-        java.util.Map<FileEntry, String> parents = new java.util.HashMap<FileEntry, String>();
         for (Object f : list(json(b), "files")) {
             String id = str(f, "id");
             if (id != null) {
@@ -89,66 +88,14 @@ public final class GoogleDriveProvider extends CloudProvider {
                     e.format(n[1]).nativeSuite("Google");
                 }
                 noteEditable(id, obj(f, "capabilities"));
-                Object ps = f instanceof java.util.Map ? ((java.util.Map<?, ?>) f).get("parents") : null;
-                if (ps instanceof List && !((List<?>) ps).isEmpty()) {
-                    parents.put(e, String.valueOf(((List<?>) ps).get(0)));
-                }
                 out.add(e);
             }
-        }
-        if (namesFolders && !parents.isEmpty()) {
-            nameFolders(parents);
         }
         return out;
     }
 
-    // every listed file names the folder it is in: one listing of the folders the account
-    // can see, a file in the top of My Drive (whose parent is the root, not a listed folder)
-    // named after it, and a file whose folder is not the account's (shared with it on its
-    // own) left unnamed
-    private void nameFolders(java.util.Map<FileEntry, String> parents) throws IOException {
-        java.util.Map<String, String> names = new java.util.HashMap<String, String>();
-        String root = str(json(call("GET", API + "/root?fields=id", null, null)), "id");
-        byte[] b = call("GET", API + "?q=" + enc("mimeType='" + FOLDER + "' and trashed=false")
-                + "&fields=" + enc("files(id,name)") + "&pageSize=1000", null, null);
-        for (Object f : list(json(b), "files")) {
-            String id = str(f, "id");
-            if (id != null) {
-                names.put(id, str(f, "name"));
-            }
-        }
-        for (java.util.Map.Entry<FileEntry, String> e : parents.entrySet()) {
-            String name = e.getValue().equals(root) ? "My Drive" : names.get(e.getValue());
-            if (name != null) {
-                e.getKey().location(name);
-            }
-        }
-    }
-
-    private boolean sharedOnly;
-    private boolean namesFolders;
     // the files this account may only view or comment on: a save cannot go back into them
     private final java.util.Set<String> readOnly = new java.util.HashSet<String>();
-
-    /// Lists only the files others shared with the account (Drive's "Shared with me").
-    ///
-    /// #### Returns
-    ///
-    /// this provider
-    public GoogleDriveProvider sharedWithMe() {
-        sharedOnly = true;
-        return this;
-    }
-
-    /// Names each listed file's folder, which costs a listing of the folders as well.
-    ///
-    /// #### Returns
-    ///
-    /// this provider
-    public GoogleDriveProvider namingFolders() {
-        namesFolders = true;
-        return this;
-    }
 
     /// Whether a save can go back into the file: false for a file the account may only view
     /// or comment on, whose saves become a copy in My Drive instead.
