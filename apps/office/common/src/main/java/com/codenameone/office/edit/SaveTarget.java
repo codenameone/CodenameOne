@@ -231,6 +231,18 @@ public final class SaveTarget {
         return provider.getName();
     }
 
+    /// The person cancelled a question the save asked. That is a choice, not a failure: the
+    /// caller leaves the file open and edited and reports nothing, where "Cannot save: Not
+    /// saved" answered a Cancel with an error and a dead end.
+    public static final class Cancelled extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        /// Creates the cancellation.
+        public Cancelled() {
+            super("Not saved");
+        }
+    }
+
     /// Settles what the next save writes, asking when it must: a name and a format for a
     /// file that cannot be written as it is, and whether to drop what the format cannot hold.
     ///
@@ -257,7 +269,7 @@ public final class SaveTarget {
             String name = Ask.value("Save as", "This ." + ext + " file cannot be saved in its own format. "
                     + "Choose a name, then a format to save it in.", "Name", title, "Continue");
             if (name == null) {
-                throw new IOException("Not saved");
+                throw new Cancelled();
             }
             String[] labels = new String[options.length];
             for (int i = 0; i < options.length; i++) {
@@ -265,7 +277,7 @@ public final class SaveTarget {
             }
             int pick = Ask.pick("Format", "Save " + name + " as", labels);
             if (pick < 0) {
-                throw new IOException("Not saved");
+                throw new Cancelled();
             }
             id = provider.renameTarget(id, name + "." + options[pick]);
             ext = options[pick];
@@ -299,7 +311,7 @@ public final class SaveTarget {
         if (pick == 1) {
             return false;
         }
-        throw new IOException("Not saved");
+        throw new Cancelled();
     }
 
     /// Writes the editor's content to the file, in its format.

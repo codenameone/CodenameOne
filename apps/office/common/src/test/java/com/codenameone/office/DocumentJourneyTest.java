@@ -69,6 +69,9 @@ public class DocumentJourneyTest {
     @BeforeAll
     public static void start() throws Exception {
         OfficeScreensTest.installTheme();
+        // this journey answers real dialogs: an answerer another class left installed in this
+        // JVM answered the .key Save As name with null, which read "Cannot save / Not saved"
+        com.codenameone.office.commands.Ask.setAnswers(null);
         // every run starts from an empty folder, so no name is taken by an earlier run
         deleteTree(new File("target/journey-docs"));
         OfficeApp.saveDialogs = (req, done) -> {
@@ -436,6 +439,34 @@ public class DocumentJourneyTest {
     @Test
     public void key() throws Exception {
         journey("Journey key", PartKind.DECK, "key", KeyFixture.write("Journey key.key", "Journey key"));
+    }
+
+    // a .key has no format of its own: Save asks a name and a format. A Cancel there is the
+    // person's choice, never "Cannot save / Not saved"; the file stays open and edited, and
+    // the next Save asks again and writes it
+    @Test
+    public void keySaveAsCancelledKeepsEditing() throws Exception {
+        String name = "Journey key cancel";
+        String path = KeyFixture.write(name + ".key", name);
+        final String[] problem = new String[1];
+        UserInput.onEdt(() -> problem[0] = app.openPath(path));
+        UserInput.settle();
+        assertNull(problem[0], "it opens: " + path);
+        edit(PartKind.DECK);
+        menu("File/Save");
+        assertTrue(current() instanceof Dialog, "Save asks for a name: " + screen());
+        assertTrue(screen().contains("cannot be saved in its own format"), screen());
+        assertTrue(press("Cancel"), "the name question can be cancelled: " + screen());
+        UserInput.settle();
+        String t = screen();
+        assertFalse(current() instanceof Dialog, "a Cancel is not answered with an error: " + t);
+        assertTrue(t.contains("Edited"), "the file is still edited: " + t);
+
+        menu("File/Save");
+        answer("Journey-key-cancel-resave", "Continue", ".pptx", "Save", "OK");
+        t = shot("Journey-key-cancel-saved");
+        assertFalse(t.contains("Cannot save"), t);
+        assertFalse(t.contains("Edited"), "the second Save writes it: " + t);
     }
 
     private static void deleteTree(File f) {

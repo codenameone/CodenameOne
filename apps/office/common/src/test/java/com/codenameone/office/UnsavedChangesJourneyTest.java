@@ -87,6 +87,13 @@ public class UnsavedChangesJourneyTest {
         });
     }
 
+    @org.junit.jupiter.api.AfterAll
+    public static void stopAnswering() {
+        // left installed, it answered DocumentJourneyTest's Save As name with null when that
+        // class ran later in the same JVM: "Cannot save / Not saved" on every .key
+        Ask.setAnswers(null);
+    }
+
     @AfterEach
     public void leave() {
         // whatever a test left open is closed without saving

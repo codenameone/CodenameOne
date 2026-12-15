@@ -51,6 +51,8 @@ public class SheetChartsTest {
 
     @AfterEach
     public void reset() {
+        // an answerer left installed answers every later test's dialogs in this JVM
+        Ask.setAnswers(null);
     }
 
     @Test
