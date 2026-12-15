@@ -54,6 +54,7 @@
 #include "java_lang_Short.h"
 #include "java_lang_Character.h"
 #include "java_lang_Thread.h"
+#include "java_io_NSLogOutputStream.h"
 #include "java_lang_Long.h"
 #include "java_lang_Double.h"
 #include "java_lang_Float.h"
@@ -1452,7 +1453,11 @@ JAVA_VOID java_io_NSLogOutputStream_write___byte_1ARRAY_int_int(CODENAME_ONE_THR
 #else
     // Clean-target stdout is unbuffered. A putchar loop therefore makes a
     // system call per byte; preserve immediate output with one bulk write.
-    fwrite(arr, 1, (size_t)len, stdout);
+    if (((struct obj__java_io_NSLogOutputStream*)me)->java_io_NSLogOutputStream_stderr) {
+        fwrite(arr, 1, (size_t)len, stderr);
+    } else {
+        fwrite(arr, 1, (size_t)len, stdout);
+    }
 #endif
 }
 

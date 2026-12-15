@@ -441,6 +441,14 @@ public final class PythonTranspiler {
             byName.put(moduleOf(e.getKey()), e.getValue());
             if (e.getKey().indexOf('/') >= 0) {
                 inPackage.add(moduleOf(e.getKey()));
+            } else if (mainModule == null) {
+                // A library build names no main module, yet any top-level
+                // file can be run as __main__ through its exec(runName), and
+                // callMain then reaches its lifecycle functions by name: each
+                // such file's hooks are roots, as the main module's are.
+                for (String hook : LIFECYCLE) {
+                    keep.add(moduleOf(e.getKey()) + "." + hook);
+                }
             }
         }
         directives.apply(byName);
