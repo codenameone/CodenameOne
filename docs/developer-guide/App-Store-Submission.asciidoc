@@ -187,8 +187,8 @@ Requests wait under *Pending*. For each one you can:
 * *Approve* -- an iPhone tester is added to the TestFlight group, and Apple emails
   them the invitation. An Android tester is emailed the Play opt-in link.
 * *Decline* -- the tester hears nothing more.
-* *Block* -- declines and blocks the address, or its whole domain, from all of
-  your organization's programs.
+* *Block* -- declines and blocks the address, or its whole domain, from every
+  program your organization runs.
 * *Remove* -- deletes the request entirely, for a tester who asks to be forgotten.
 
 *Export approved* downloads the approved testers as CSV.
