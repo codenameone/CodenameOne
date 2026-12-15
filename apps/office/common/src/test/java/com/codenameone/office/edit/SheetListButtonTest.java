@@ -142,6 +142,11 @@ public class SheetListButtonTest {
             assertFalse(grid.getListButtonBounds(b), "a cell with no list has no button");
             set[0].run("cell.validation", "list Open,Closed,Blocked");
             assertTrue(grid.getListButtonBounds(b), "the list-validated cell shows its button");
+            int[] cell = new int[4];
+            grid.getCellBounds(grid.getSelectedRow(), grid.getSelectedColumn(), cell);
+            assertTrue(b[0] >= cell[0] + cell[2] || b[0] + b[2] <= cell[0],
+                    "the button sits beside the cell, never over its value");
+            assertEquals(b[2], b[3], "the button is a square box");
         });
         settle(shown[0]);
 
@@ -163,7 +168,15 @@ public class SheetListButtonTest {
         int ax = grid.getAbsoluteX() + b[0];
         int ay = grid.getAbsoluteY() + b[1];
         int bg = px[(ay + b[3] / 2) * w + ax + 2];
-        int centre = px[(ay + b[3] / 2) * w + ax + b[2] / 2];
+        // the chevron's strongest pixel inside the box, against the box's own fill
+        int centre = bg;
+        for (int yy = ay + 2; yy < ay + b[3] - 2; yy++) {
+            for (int xx = ax + 3; xx < ax + b[2] - 3; xx++) {
+                if (contrast(bg, px[yy * w + xx]) > contrast(bg, centre)) {
+                    centre = px[yy * w + xx];
+                }
+            }
+        }
         assertTrue(contrast(bg, centre) > 60, (dark ? "dark" : "light") + ": the chevron stands off the cell: "
                 + Integer.toHexString(bg) + " vs " + Integer.toHexString(centre));
 

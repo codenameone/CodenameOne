@@ -1111,25 +1111,57 @@ public class ChartGrid extends DataGrid {
         if (out[2] <= 0 || out[3] <= 0) {
             return false;
         }
-        int w = Math.min(out[3], Math.max(out[3] * 3 / 4, com.codename1.ui.CN.convertToPixels(3.5f)));
-        out[0] = isRTL() ? out[0] : out[0] + out[2] - w;
-        out[2] = w;
+        // a square button beside the cell, as Numbers and Excel draw it: outside the cell, so
+        // it never covers a right-aligned value. Only where the grid has no room beside the
+        // cell does it sit inside the cell's trailing edge.
+        int size = Math.max(Math.min(out[3], com.codename1.ui.CN.convertToPixels(4.5f)),
+                com.codename1.ui.CN.convertToPixels(3f));
+        int top = out[1] + (out[3] - size) / 2;
+        int bx;
+        if (isRTL()) {
+            bx = out[0] - size >= 0 ? out[0] - size : out[0];
+        } else {
+            int right = out[0] + out[2];
+            bx = right + size <= getWidth() ? right : right - size;
+        }
+        out[0] = bx;
+        out[1] = top;
+        out[2] = size;
+        out[3] = size;
         return true;
     }
 
-    // a chevron at the trailing edge of the selected cell when it has a list of choices
+    // the drop-down button of the selected cell when it has a list of choices: a raised box
+    // with a chevron, in the grid's own neutral tones
     private void paintListButton(Graphics g, int x, int y, int[] b) {
         if (!getListButtonBounds(b)) {
             return;
         }
         int color = g.getColor();
         int alpha = g.getAlpha();
+        boolean aa = g.isAntiAliased();
+        g.setAntiAliased(true);
         g.setAlpha(255);
-        g.setColor(accent());
-        int cx = x + b[0] + b[2] / 2;
-        int cy = y + b[1] + b[3] / 2;
-        int half = Math.max(3, b[2] / 5);
-        g.fillTriangle(cx - half, cy - half / 2, cx + half, cy - half / 2, cx, cy + half / 2 + 1);
+        boolean dark = com.codenameone.office.ui.Appearance.isDark();
+        int bx = x + b[0];
+        int by = y + b[1];
+        int s = b[2];
+        int radius = Math.max(2, s / 5);
+        g.setColor(dark ? 0x3a3e48 : 0xf4f5f7);
+        g.fillRoundRect(bx, by, s - 1, s - 1, radius, radius);
+        g.setColor(dark ? 0x5a606e : 0xb9bec8);
+        g.drawRoundRect(bx, by, s - 1, s - 1, radius, radius);
+        // a chevron of two strokes, centred
+        g.setColor(dark ? 0xe8eaef : 0x3c414b);
+        int cx = bx + s / 2;
+        int cy = by + s / 2;
+        int half = Math.max(2, s / 5);
+        int stroke = Math.max(1, s / 14);
+        for (int i = 0; i < stroke + 1; i++) {
+            g.drawLine(cx - half, cy - half / 2 + i, cx, cy + half / 2 + i);
+            g.drawLine(cx, cy + half / 2 + i, cx + half, cy - half / 2 + i);
+        }
+        g.setAntiAliased(aa);
         g.setColor(color);
         g.setAlpha(alpha);
     }
