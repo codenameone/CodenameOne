@@ -7161,22 +7161,6 @@ public abstract class CodenameOneImplementation {
     public void browserClearHistory(PeerComponent browserPeer) {
     }
 
-    /// Reads the cookies the browser would send with a request to `url`, from the browser's
-    /// own cookie store (which `ConnectionRequest` does not share on every platform). Answers
-    /// null on a platform whose browser cannot be asked.
-    ///
-    /// #### Parameters
-    ///
-    /// - `browserPeer`: browser instance
-    ///
-    /// - `url`: the address the cookies would be sent to
-    ///
-    /// - `onResult`: called on the EDT with the value of a `Cookie` header, empty when the
-    ///   browser holds none for that address, or null
-    public void browserGetCookies(PeerComponent browserPeer, String url, SuccessCallback<String> onResult) {
-        onResult.onSucess(null);
-    }
-
     /// Shows the given HTML in the native viewer
     ///
     /// #### Parameters

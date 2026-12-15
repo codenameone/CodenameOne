@@ -33,6 +33,8 @@ import java.util.List;
 public final class CloudLocations {
     /// Google Drive's key, as [HomeScreen.Host#useStorage] receives it.
     public static final String GOOGLE = "google";
+    /// The place key of the files shared with the signed-in Google account.
+    public static final String GOOGLE_SHARED = "google-shared";
     /// OneDrive's key.
     public static final String MICROSOFT = "microsoft";
     /// The sidebar's Add Account entry.
@@ -81,8 +83,12 @@ public final class CloudLocations {
             out.add(new HomeScreen.Place(f.getKey(), f.getLabel(), icon(f.getService())).location());
         }
         if (googleSignedIn || !googleSynced) {
-            out.add(new HomeScreen.Place(GOOGLE, googleSignedIn ? "Google Drive" : "Google Drive (set up)",
+            out.add(new HomeScreen.Place(GOOGLE, googleSignedIn ? "Google Drive" : "Google Drive (sign in)",
                     FontImage.MATERIAL_CLOUD).location());
+        }
+        if (googleSignedIn) {
+            // Drive's own "Shared with me": what others shared, which My Drive does not list
+            out.add(new HomeScreen.Place(GOOGLE_SHARED, "Shared with me", FontImage.MATERIAL_FOLDER_SHARED).location());
         }
         if (microsoftSignedIn || !microsoftSynced) {
             out.add(new HomeScreen.Place(MICROSOFT, microsoftSignedIn ? "OneDrive" : "OneDrive (sign in)",

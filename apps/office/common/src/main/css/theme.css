@@ -932,6 +932,17 @@ SaveStatus {
     margin: 0;
 }
 
+/* "Google Docs" beside the name of a Google file edited here: a quiet pill */
+CloudBadge {
+    color: #1a5fd0;
+    background-color: #e6efff;
+    font-family: "native:MainBold";
+    font-size: 6.2pt;
+    border-radius: 1.2mm;
+    padding: 0.3mm 1.4mm;
+    margin: 0 0 0 1.2mm;
+}
+
 MenuTab {
     color: #5f6673;
     background-color: transparent;
@@ -3051,6 +3062,16 @@ ToastBarMessage {
 
     SaveStatus {
         color: #737b88;
+    }
+
+    CloudBadge {
+        color: #9cc0ff;
+        background-color: #1d2c46;
+        font-family: "native:MainBold";
+        font-size: 6.2pt;
+        border-radius: 1.2mm;
+        padding: 0.3mm 1.4mm;
+        margin: 0 0 0 1.2mm;
     }
 
     MenuTab {

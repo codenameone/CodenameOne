@@ -276,10 +276,27 @@ public final class CloudOnboarding {
     private static void addDrive(Container drives, final String key, String name, CloudAccounts acct,
             final Listener l) {
         // always a button: without a built-in client id the connection is a guided setup
-        Button b = new Button((acct.isConfigured() && acct.isSignedIn() ? "Open " : "Connect ") + name);
+        boolean session = "google".equals(key) && com.codenameone.office.storage.GoogleWebSession.get().isSignedIn();
+        Button b = new Button((acct.isConfigured() && acct.isSignedIn() || session ? "Open " : "Connect ") + name);
         b.setName("Drive-" + key);
         b.addActionListener(e -> l.cloudDrive(key));
         drives.add(b);
+        final com.codenameone.office.storage.GoogleWebSession web = com.codenameone.office.storage.GoogleWebSession.get();
+        if ("google".equals(key) && web.isSignedIn()) {
+            // the account signed in through the sheet, and the way to leave it
+            String who = web.account();
+            final Label account = new Label(who == null ? "Signed in to Google" : "Signed in as " + who, "FieldLabel");
+            account.setName("Drive-google-account");
+            final Button out = new Button("Sign out of Google");
+            out.setName("Drive-google-signout");
+            out.addActionListener(e -> {
+                web.signOut();
+                account.setText("Signed out of Google");
+                out.remove();
+                drives.revalidateLater();
+            });
+            drives.add(account).add(out);
+        }
     }
 
     private static Container card(char icon, String title, String body, String action, String name,

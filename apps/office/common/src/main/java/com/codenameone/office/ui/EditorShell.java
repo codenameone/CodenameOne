@@ -455,6 +455,30 @@ public final class EditorShell {
         this.folder = folder;
     }
 
+    /// Marks the file as another suite's in the title bar, beside its name: "Google Docs"
+    /// for a Google Docs file edited here and saved back into Google.
+    ///
+    /// #### Parameters
+    ///
+    /// - `suite`: the product's name, or null for none
+    public void setBadge(String suite) {
+        if (badge != null) {
+            badge.remove();
+            badge = null;
+        }
+        if (suite != null) {
+            badge = new Label(suite, "CloudBadge");
+            badge.setName("docBadge");
+            Container block = saveStatus.getParent();
+            if (block != null) {
+                block.addComponent(block.getComponentIndex(saveStatus), badge);
+                block.revalidateLater();
+            }
+        }
+    }
+
+    private Label badge;
+
     /// Says where the file is, for the rename popover's Where row.
     ///
     /// #### Parameters

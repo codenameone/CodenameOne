@@ -70,10 +70,12 @@ public final class GoogleDriveProvider extends CloudProvider {
         for (String[] n : NATIVE) {
             types.append(" or mimeType='").append(n[0]).append('\'');
         }
-        String q = "(" + types + ") and trashed=false";
+        String q = "(" + types + ") and trashed=false" + (sharedOnly ? " and sharedWithMe" : "");
         byte[] b = call("GET", API + "?q=" + enc(q) + "&orderBy=modifiedTime%20desc"
-                + "&fields=" + enc("files(id,name,mimeType,modifiedTime)") + "&pageSize=1000", null, null);
+                + "&fields=" + enc("files(id,name,mimeType,modifiedTime,parents,capabilities(canEdit))")
+                + "&pageSize=1000", null, null);
         List<FileEntry> out = new ArrayList<FileEntry>();
+        java.util.Map<FileEntry, String> parents = new java.util.HashMap<FileEntry, String>();
         for (Object f : list(json(b), "files")) {
             String id = str(f, "id");
             if (id != null) {
@@ -86,10 +88,135 @@ public final class GoogleDriveProvider extends CloudProvider {
                     natives.put(id, n);
                     e.format(n[1]).nativeSuite("Google");
                 }
+                noteEditable(id, obj(f, "capabilities"));
+                Object ps = f instanceof java.util.Map ? ((java.util.Map<?, ?>) f).get("parents") : null;
+                if (ps instanceof List && !((List<?>) ps).isEmpty()) {
+                    parents.put(e, String.valueOf(((List<?>) ps).get(0)));
+                }
                 out.add(e);
             }
         }
+        if (namesFolders && !parents.isEmpty()) {
+            nameFolders(parents);
+        }
         return out;
+    }
+
+    // every listed file names the folder it is in: one listing of the folders the account
+    // can see, a file in the top of My Drive (whose parent is the root, not a listed folder)
+    // named after it, and a file whose folder is not the account's (shared with it on its
+    // own) left unnamed
+    private void nameFolders(java.util.Map<FileEntry, String> parents) throws IOException {
+        java.util.Map<String, String> names = new java.util.HashMap<String, String>();
+        String root = str(json(call("GET", API + "/root?fields=id", null, null)), "id");
+        byte[] b = call("GET", API + "?q=" + enc("mimeType='" + FOLDER + "' and trashed=false")
+                + "&fields=" + enc("files(id,name)") + "&pageSize=1000", null, null);
+        for (Object f : list(json(b), "files")) {
+            String id = str(f, "id");
+            if (id != null) {
+                names.put(id, str(f, "name"));
+            }
+        }
+        for (java.util.Map.Entry<FileEntry, String> e : parents.entrySet()) {
+            String name = e.getValue().equals(root) ? "My Drive" : names.get(e.getValue());
+            if (name != null) {
+                e.getKey().location(name);
+            }
+        }
+    }
+
+    private boolean sharedOnly;
+    private boolean namesFolders;
+    // the files this account may only view or comment on: a save cannot go back into them
+    private final java.util.Set<String> readOnly = new java.util.HashSet<String>();
+
+    /// Lists only the files others shared with the account (Drive's "Shared with me").
+    ///
+    /// #### Returns
+    ///
+    /// this provider
+    public GoogleDriveProvider sharedWithMe() {
+        sharedOnly = true;
+        return this;
+    }
+
+    /// Names each listed file's folder, which costs a listing of the folders as well.
+    ///
+    /// #### Returns
+    ///
+    /// this provider
+    public GoogleDriveProvider namingFolders() {
+        namesFolders = true;
+        return this;
+    }
+
+    /// Whether a save can go back into the file: false for a file the account may only view
+    /// or comment on, whose saves become a copy in My Drive instead.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file
+    ///
+    /// #### Returns
+    ///
+    /// false when Drive said the account cannot edit it
+    public boolean canEdit(String id) {
+        return !readOnly.contains(id);
+    }
+
+    /// Saves an office file as a new Google file of the same kind as `id`, in My Drive: Drive
+    /// converts the upload, so the copy is a Google Doc, Sheet or Slides file like the one it
+    /// copies.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the Google file it is a copy of
+    /// - `name`: the copy's name with its office extension
+    /// - `data`: the office file
+    ///
+    /// #### Returns
+    ///
+    /// the copy's id
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when Drive refuses
+    public String saveCopy(String id, String name, byte[] data) throws IOException {
+        String[] n = natives.get(id);
+        if (n == null) {
+            return saveAs(null, name, data);
+        }
+        String meta = "{\"name\":\"" + jsonText(title(name)) + "\",\"mimeType\":\"" + n[0] + "\"}";
+        byte[] reply = call("POST", UPLOAD + "?uploadType=multipart&fields=id,version",
+                "multipart/related; boundary=" + BOUNDARY, multipart(meta, mime(name), data));
+        String created = str(json(reply), "id");
+        if (created == null) {
+            throw new IOException("Google Drive returned no file id");
+        }
+        natives.put(created, n);
+        setRevision(created, str(json(reply), "version"));
+        return created;
+    }
+
+    /// The name a copy of a file the account cannot edit is saved under.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the file's name
+    ///
+    /// #### Returns
+    ///
+    /// the copy's name
+    public static String copyName(String title) {
+        return title + " (your copy)";
+    }
+
+    private void noteEditable(String id, java.util.Map<String, Object> caps) {
+        if (caps != null && "false".equals(str(caps, "canEdit"))) {
+            readOnly.add(id);
+        } else if (caps != null) {
+            readOnly.remove(id);
+        }
     }
 
     // Google's own types and the office format each is exported to and imported from
@@ -128,9 +255,10 @@ public final class GoogleDriveProvider extends CloudProvider {
     /// it on every change, native files included, which `headRevisionId` does not cover.
     @Override
     public byte[] load(String id) throws IOException {
-        java.util.Map<String, Object> meta = json(call("GET", API + "/" + enc(id) + "?fields=id,mimeType,version",
-                null, null));
+        java.util.Map<String, Object> meta = json(call("GET", API + "/" + enc(id)
+                + "?fields=id,mimeType,version,capabilities(canEdit)", null, null));
         String[] n = nativeType(str(meta, "mimeType"));
+        noteEditable(id, obj(meta, "capabilities"));
         byte[] data;
         if (n.length == 0) {
             data = call("GET", API + "/" + enc(id) + "?alt=media", null, null);
@@ -188,6 +316,12 @@ public final class GoogleDriveProvider extends CloudProvider {
     @Override
     public String saveAs(String id, String name, byte[] data) throws IOException {
         String type = mime(name);
+        if (id != null && natives.containsKey(id) && readOnly.contains(id)) {
+            // a file the account may only view: the save becomes a Google file of the same
+            // kind in My Drive, which the person was told when the file opened (copyName),
+            // and later saves go to that copy
+            return saveCopy(id, copyName(title(name)) + "." + format(name), data);
+        }
         if (id != null && natives.containsKey(id)) {
             // back into the same Google file: no mimeType in the metadata, so Drive keeps
             // the native type and converts the uploaded OOXML into it; the id, the sharing
@@ -236,6 +370,15 @@ public final class GoogleDriveProvider extends CloudProvider {
     /// - `IOException`: when the upload fails
     @Override
     public String saveAsFile(String id, String name, String temp) throws IOException {
+        if (id != null && readOnly.contains(id)) {
+            // the copy is made in one request, as saveAs makes it
+            java.io.InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream(temp);
+            try {
+                return saveAs(id, name, com.codename1.io.Util.readInputStream(in));
+            } finally {
+                in.close();
+            }
+        }
         String type = mime(name);
         String meta;
         if (id != null && natives.containsKey(id)) {

@@ -479,21 +479,44 @@ public final class HomeScreen {
     static String cardMeta(FileEntry fe, long now, boolean ambiguous) {
         String when = fe.getModified() > 0 || fe.getOpened() <= 0 ? Shell.ago("Edited", fe.getModified(), now)
                 : Shell.ago("Opened", fe.getOpened(), now);
-        if (fe.getNativeSuite() != null) {
-            when = fe.getNativeSuite() + " file - " + when;
-        }
         String where = fe.getLocation();
+        if (fe.isFolderNamed() && where != null) {
+            // a Drive listing is a flat list of the whole Drive, so every card names its
+            // folder, first: a card is narrow, and the kind is in its icon and tooltip
+            return "In " + where + " - " + when;
+        }
+        if (fe.getNativeSuite() != null) {
+            when = suiteKind(fe) + " - " + when;
+        }
         return ambiguous && where != null ? when + " - in " + where : when;
+    }
+
+    // "Google Docs", "Google Sheets" or "Google Slides": the kind as the service names it
+    static String suiteKind(FileEntry fe) {
+        String f = fe.getFormat();
+        if ("Google".equals(fe.getNativeSuite()) && f != null) {
+            if ("docx".equalsIgnoreCase(f)) {
+                return "Google Docs";
+            }
+            if ("xlsx".equalsIgnoreCase(f)) {
+                return "Google Sheets";
+            }
+            if ("pptx".equalsIgnoreCase(f)) {
+                return "Google Slides";
+            }
+        }
+        return fe.getNativeSuite() + " file";
     }
 
     private static Component fileCard(FileEntry fe, long now, boolean ambiguous, final Runnable action) {
         Button lead = new Button();
         lead.setUIID("Container");
+        lead.setName("file-" + fe.getId());
         String shown = cardTitle(fe, ambiguous);
         lead.setAccessibilityText(shown);
         if (fe.getLocation() != null) {
             // the full place on hover, as Finder shows it
-            lead.setTooltip(fe.getId());
+            lead.setTooltip(fe.isFolderNamed() ? fe.getLocation() : fe.getId());
         }
         lead.addActionListener(e -> action.run());
         Container card = new Container(BoxLayout.y(), "FileCard");

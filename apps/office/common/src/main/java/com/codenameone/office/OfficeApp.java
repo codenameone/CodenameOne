@@ -251,6 +251,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         CloudAccounts acct = account(chosen);
         if (acct != null && acct.isConfigured() && acct.isSignedIn()) {
             storage = acct.provider();
+        } else if ((com.codenameone.office.ui.CloudLocations.GOOGLE.equals(chosen)
+                || com.codenameone.office.ui.CloudLocations.GOOGLE_SHARED.equals(chosen))
+                && com.codenameone.office.storage.GoogleWebSession.get().isSignedIn()) {
+            storage = com.codenameone.office.storage.GoogleWebSession.get().provider(
+                    com.codenameone.office.ui.CloudLocations.GOOGLE_SHARED.equals(chosen));
         }
         com.codenameone.office.storage.SyncedFolderProvider synced = syncedProvider(chosen);
         if (synced != null) {
@@ -434,6 +439,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }
             return;
         }
+        if (com.codenameone.office.ui.CloudLocations.GOOGLE_SHARED.equals(key)) {
+            useGoogleSession(true);
+            return;
+        }
         if (com.codenameone.office.ui.CloudLocations.ADD_ACCOUNT.equals(key)) {
             addAccount();
             return;
@@ -453,15 +462,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (acct.isConfigured() && acct.isSignedIn()) {
             switched.run();
         } else if ("google".equals(key)) {
-            // Drive for desktop's folder when the machine has one; else Google Drive itself in
-            // the app's browser, signed in once on Google's own page -- no client id, no setup
-            List<com.codenameone.office.storage.SyncedFolders.Folder> g = com.codenameone.office.storage.SyncedFolders
-                    .of(com.codenameone.office.storage.SyncedFolders.detect(), "google");
-            if (!g.isEmpty()) {
-                useStorage(g.get(0).getKey());
-            } else {
-                openGoogle(null, null);
-            }
+            // Google Drive in the app's own list, on the session a person signs in to once in
+            // a small sheet showing Google's sign-in page; no client id, no setup. Drive for
+            // desktop's folder, when installed, is a place of its own beside it
+            useGoogleSession(false);
         } else {
             // never a dead end: the browser with a waiting screen when this copy has a client
             // id, else a guide that registers the person's own, then the browser
@@ -469,16 +473,38 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
     }
 
-    // Google Docs, Sheets, Slides or Drive in the app's browser; "Open a copy here" there
-    // brings the document into the native editor as a new file
-    void openGoogle(String url, String title) {
-        com.codenameone.office.ui.GoogleDocsWindow.open(url, title, (name, data) -> {
-            try {
-                open(null, Imports.read(name, data));
-            } catch (IOException ex) {
-                Dialog.show("Cannot open", ex.getMessage(), "OK", null);
-            }
-        });
+    // the Google Drive (or its Shared with me) of the signed-in browser session; the sign-in
+    // sheet first when there is none
+    private void useGoogleSession(final boolean shared) {
+        final com.codenameone.office.storage.GoogleWebSession web = com.codenameone.office.storage.GoogleWebSession.get();
+        Runnable switched = () -> {
+            storage = web.provider(shared);
+            com.codename1.io.Preferences.set("office.storage", shared ? com.codenameone.office.ui.CloudLocations.GOOGLE_SHARED
+                    : com.codenameone.office.ui.CloudLocations.GOOGLE);
+            showFiles();
+        };
+        if (web.isSignedIn()) {
+            switched.run();
+        } else {
+            com.codenameone.office.ui.GoogleSignIn.show(switched);
+        }
+    }
+
+    // a Google Docs, Sheets or Slides file by its id: exported on the signed-in session into
+    // the native editor, and saved back into the same Google file
+    void openGoogleFile(final String docId, final String title, final String ext) {
+        CloudAccounts acct = CloudAccounts.google();
+        final StorageProvider sp = acct.isConfigured() && acct.isSignedIn() ? acct.provider()
+                : com.codenameone.office.storage.GoogleWebSession.get().provider(false);
+        Runnable go = () -> openEntry(sp, new FileEntry(docId, title == null ? "Untitled" : title, 0).format(ext)
+                .nativeSuite("Google"));
+        if (sp instanceof com.codenameone.office.storage.GoogleDriveProvider
+                && !(acct.isConfigured() && acct.isSignedIn())
+                && !com.codenameone.office.storage.GoogleWebSession.get().isSignedIn()) {
+            com.codenameone.office.ui.GoogleSignIn.show(go);
+        } else {
+            go.run();
+        }
     }
 
     // a synced folder changed by another app -- the service's own, syncing -- lists again;
@@ -497,10 +523,17 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         });
     }
 
-    // a Google Docs, Sheets or Slides shortcut: it points at a document that lives online,
-    // and opens there, in the app's browser, the real document edited in place
+    // a Google Docs, Sheets or Slides shortcut (Drive for desktop's .gdoc and the like): the
+    // document lives online, so it is exported into the native editor on the signed-in
+    // session and saved back there; a shortcut that names no document opens in the browser
     private void openGoogleNative(FileEntry fe, com.codenameone.office.storage.SyncedFolderProvider.GoogleNativeFile g) {
-        openGoogle(g.getUrl(), fe == null ? null : fe.getTitle());
+        String ext = "gsheet".equalsIgnoreCase(g.getExtension()) ? "xlsx"
+                : "gslides".equalsIgnoreCase(g.getExtension()) ? "pptx" : "docx";
+        if (g.getDocId() == null) {
+            CN.execute(g.getUrl());
+            return;
+        }
+        openGoogleFile(g.getDocId(), fe == null ? null : fe.getTitle(), ext);
     }
 
     // the sidebar's Add Account: the services a person can keep files in, each signing in
@@ -520,6 +553,56 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
     }
 
+    // opens a file of a place's list in its editor; an office file, and a Google Docs, Sheets
+    // or Slides file exported to one, is saved back to itself
+    private void openEntry(StorageProvider sp, FileEntry fe) {
+        try {
+            String ext = fe.getFormat();
+            if (sp instanceof com.codenameone.office.storage.SyncedFolderProvider
+                    && com.codenameone.office.storage.SyncedFolderProvider.isGoogleNative(ext)) {
+                sp.load(fe.getId());
+            }
+            // a deck in a file on this device opens with its clips left in that file
+            String local = ext == null ? null : sp.localPath(fe.getId());
+            OfficeFile deck = local == null ? null : Imports.readDeck(local);
+            if (deck == null && local == null && ("pptx".equalsIgnoreCase(ext) || "odp".equalsIgnoreCase(ext))
+                    && sp instanceof com.codenameone.office.storage.CloudProvider) {
+                // a cloud deck streams to a cache file and opens from there, so a deck of
+                // large clips is never a byte[]; a Google Slides file is exported whole
+                String cached = ((com.codenameone.office.storage.CloudProvider) sp)
+                        .loadToFile(fe.getId(), ext);
+                deck = cached == null ? null : Imports.readDeck(cached);
+            }
+            if (deck != null) {
+                SaveTarget back = new SaveTarget(sp, fe.getId(), PartKind.DECK, ext);
+                targets.put(deck, back);
+                open(null, deck);
+                return;
+            }
+            byte[] data = sp.load(fe.getId());
+            if (ext == null) {
+                open(fe.getId(), Imports.unlock(data));
+            } else {
+                // a Word, Excel or other office file is saved back to itself, in its format
+                OfficeFile opened = Imports.read(fe.getTitle() + "." + ext, data);
+                SaveTarget back = new SaveTarget(sp, fe.getId(), opened.getRoot().getKind(), ext);
+                back.setApprovals(opened);
+                if (opened.getPassword() == null) {
+                    back.setSource(data);
+                }
+                targets.put(opened, back);
+                open(null, opened);
+            }
+        } catch (com.codenameone.office.storage.SyncedFolderProvider.GoogleNativeFile g) {
+            openGoogleNative(fe, g);
+        } catch (com.codenameone.office.storage.GoogleWebSession.SignedOut ex) {
+            // the session ended (Google signs a browser out now and then): sign in, then open
+            com.codenameone.office.ui.GoogleSignIn.show(() -> openEntry(sp, fe));
+        } catch (IOException ex) {
+            Dialog.show("Cannot open", ex.getMessage(), "OK", null);
+        }
+    }
+
     /// Shows the file list.
     void showFiles() {
         Form f = new Form("Quantum Office", new BorderLayout());
@@ -529,12 +612,17 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 : "Connect to server", FontImage.MATERIAL_DNS));
         // always offered, configured or not: hidden until a deployment set a client id, the
         // clouds were a feature nobody could find; an unconfigured one says how to set it up
-        places.addAll(com.codenameone.office.ui.CloudLocations.places(CloudAccounts.google().isSignedIn(),
+        places.addAll(com.codenameone.office.ui.CloudLocations.places(CloudAccounts.google().isSignedIn()
+                || com.codenameone.office.storage.GoogleWebSession.get().isSignedIn(),
                 CloudAccounts.microsoft().isSignedIn(), com.codenameone.office.storage.SyncedFolders.detect()));
         List<FileEntry> files = null;
         String error = null;
         try {
             files = storage.list();
+        } catch (com.codenameone.office.storage.GoogleWebSession.SignedOut ex) {
+            // Google ended the session: the list says so and the sheet asks to sign in again
+            error = "Sign in to Google again to see this Drive.";
+            CN.callSerially(() -> com.codenameone.office.ui.GoogleSignIn.show(this::showFiles));
         } catch (IOException ex) {
             error = ex.getMessage();
         }
@@ -564,48 +652,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
             @Override
             public void open(FileEntry fe) {
-                try {
-                    String ext = fe.getFormat();
-                    if (storage instanceof com.codenameone.office.storage.SyncedFolderProvider
-                            && com.codenameone.office.storage.SyncedFolderProvider.isGoogleNative(ext)) {
-                        storage.load(fe.getId());
-                    }
-                    // a deck in a file on this device opens with its clips left in that file
-                    String local = ext == null ? null : storage.localPath(fe.getId());
-                    OfficeFile deck = local == null ? null : Imports.readDeck(local);
-                    if (deck == null && local == null && ("pptx".equalsIgnoreCase(ext) || "odp".equalsIgnoreCase(ext))
-                            && storage instanceof com.codenameone.office.storage.CloudProvider) {
-                        // a cloud deck streams to a cache file and opens from there, so a deck of
-                        // large clips is never a byte[]; a Google Slides file is exported whole
-                        String cached = ((com.codenameone.office.storage.CloudProvider) storage)
-                                .loadToFile(fe.getId(), ext);
-                        deck = cached == null ? null : Imports.readDeck(cached);
-                    }
-                    if (deck != null) {
-                        SaveTarget back = new SaveTarget(storage, fe.getId(), PartKind.DECK, ext);
-                        targets.put(deck, back);
-                        OfficeApp.this.open(null, deck);
-                        return;
-                    }
-                    byte[] data = storage.load(fe.getId());
-                    if (ext == null) {
-                        OfficeApp.this.open(fe.getId(), Imports.unlock(data));
-                    } else {
-                        // a Word, Excel or other office file is saved back to itself, in its format
-                        OfficeFile opened = Imports.read(fe.getTitle() + "." + ext, data);
-                        SaveTarget back = new SaveTarget(storage, fe.getId(), opened.getRoot().getKind(), ext);
-                        back.setApprovals(opened);
-                        if (opened.getPassword() == null) {
-                            back.setSource(data);
-                        }
-                        targets.put(opened, back);
-                        OfficeApp.this.open(null, opened);
-                    }
-                } catch (com.codenameone.office.storage.SyncedFolderProvider.GoogleNativeFile g) {
-                    openGoogleNative(fe, g);
-                } catch (IOException ex) {
-                    Dialog.show("Cannot open", ex.getMessage(), "OK", null);
-                }
+                openEntry(storage, fe);
             }
 
             @Override
@@ -760,7 +807,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 com.codenameone.office.storage.SyncedFolderProvider.GoogleNativeFile g =
                         com.codenameone.office.storage.SyncedFolderProvider.shortcut(path);
                 String file = path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
-                openGoogle(g.getUrl(), file.substring(0, Math.max(0, file.length() - ext.length() - 1)));
+                openGoogleNative(new FileEntry(path, file.substring(0, Math.max(0, file.length() - ext.length() - 1)), 0),
+                        g);
                 return null;
             }
             // a deck opens with its movies and sounds left in the file, never read whole
@@ -903,7 +951,14 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                             () -> doc.saveCopy(doc.file.getTitle() + " copy"))
                     .item("Rename...", () -> doc.shell.startRename())
                     .item("Move To...", doc::moveTo)
-                    .enabledWhen(() -> storage instanceof com.codenameone.office.storage.CloudProvider)
+                    .enabledWhen(() -> storage instanceof com.codenameone.office.storage.CloudProvider);
+            if (doc.target != null && doc.target.googleKind() != null) {
+                // the Google file itself, on Google's site, for what only Google's editor does
+                final SaveTarget g = doc.target;
+                m.item("Open in Browser", () -> CN.execute(
+                        com.codenameone.office.storage.GoogleWebSession.webUrl(g.getId(), g.getFormat())));
+            }
+            m
                     .submenu("Revert To")
                     .command(set, "file.recover", "Last Opened", (char) 0, 0)
                     .command(set, "file.versions", "Browse All Versions...", (char) 0, 0)
@@ -1316,7 +1371,9 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             // then written by Save or when the file is closed
             // a file opened from the device is the person's own file in its own format: it is
             // written back only when they save, never behind their back as they type
-            if (target == null && com.codename1.io.Preferences.get("office.autosave", true)) {
+            // a Google file is the exception: its only version is Google's, so edits go back as
+            // Google's own editors send them, a few seconds after typing stops
+            if (autosaves() && com.codename1.io.Preferences.get("office.autosave", true)) {
                 pending = com.codename1.ui.util.UITimer.timer(AUTOSAVE_DELAY, false, form, this::autosave);
             }
         }
@@ -1375,9 +1432,19 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
         private void autosave() {
             pending = null;
-            if (!closed && edited && target == null) {
+            if (!closed && edited && autosaves()) {
                 try {
                     write(false);
+                    if (target != null && target.googleKind() != null) {
+                        shell.setSaveStatus("Saved to " + target.googleKind());
+                    }
+                } catch (com.codenameone.office.storage.GoogleWebSession.SignedOut ex) {
+                    // Google ended the session: the edit waits, and is written once signed in
+                    shell.setSaveStatus("Not saved: sign in to Google");
+                    com.codenameone.office.ui.GoogleSignIn.show(this::autosaveNow);
+                } catch (SaveTarget.Cancelled ex) {
+                    // the person left a conflict unanswered: still edited, asked again next time
+                    shell.setSaveStatus("Edited");
                 } catch (IOException ex) {
                     // no dialog for a save nobody asked for: the status says it, the edit is
                     // kept and the next change or Save tries again
@@ -1431,7 +1498,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         boolean asksBeforeLeaving() {
             commitTyping();
             return edited && live == null
-                    && (target != null || !com.codename1.io.Preferences.get("office.autosave", true));
+                    && (!autosaves() || !com.codename1.io.Preferences.get("office.autosave", true));
+        }
+
+        // whether edits are written by AutoSave: a native file, and a Google file
+        private boolean autosaves() {
+            return target == null || target.autosaves();
         }
 
         // ends a cell edit in progress so its text reaches the sheet (and marks the file edited)
@@ -2018,6 +2090,23 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // nothing after it, as Keynote and Pages show it; a foreign format (a .key, a .doc) that
         // will be written as another type says so only when it is saved, never "Not saved yet"
         doc.shell.setSaveStatus(saveStatusOnOpen(id, doc.target));
+        if (doc.target != null && doc.target.googleKind() != null) {
+            // a Google Docs, Sheets or Slides file, edited here and written back into Google
+            doc.shell.setBadge(doc.target.googleKind());
+            if (doc.target.savesAsCopy()) {
+                // said before the first edit, never discovered at the first save
+                com.codename1.components.SpanLabel text = new com.codename1.components.SpanLabel("You can view \""
+                        + file.getTitle() + "\" but not edit it in " + doc.target.googleKind()
+                        + ". Your changes will be saved to a new file, \"" + SaveTarget.copyTitle(file.getTitle())
+                        + "\", in your My Drive; the original stays as it is.", "StatusText");
+                text.setIconUIID("StatusText");
+                text.setIcon(FontImage.createMaterial(FontImage.MATERIAL_INFO_OUTLINE, "StatusText", 3.5f));
+                com.codename1.ui.Container copyNote = new com.codename1.ui.Container(new BorderLayout(), "StatusBar");
+                copyNote.setName("GoogleCopyNote");
+                copyNote.add(BorderLayout.CENTER, text);
+                doc.shell.setBanner(copyNote);
+            }
+        }
         // the window's file and unsaved dot (a Mac title's proxy icon and folder menu)
         com.codenameone.office.ui.DocumentWindow.opened(f, doc.localPath());
         final String barKind = editor.getKind().name();
@@ -2287,8 +2376,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         strips.refresh();
         // the first open of each editor offers its tour, once; Help keeps it after that
         final PartKind tourKind = editor.getKind();
-        com.codenameone.office.ui.TourBanner.offer(doc.shell, tourKind,
-                () -> CN.callSerially(() -> com.codenameone.office.ui.Tours.play(f, tourKind, null)));
+        if (doc.target == null || !doc.target.savesAsCopy()) {
+            // never in place of the note that a view-only Google file saves as a copy
+            com.codenameone.office.ui.TourBanner.offer(doc.shell, tourKind,
+                    () -> CN.callSerially(() -> com.codenameone.office.ui.Tours.play(f, tourKind, null)));
+        }
         // the page itself takes the keyboard, so the caret blinks where typing goes
         final com.codename1.ui.Component focus = view != null ? view : editor.getComponent();
         CN.callSerially(focus::requestFocus);

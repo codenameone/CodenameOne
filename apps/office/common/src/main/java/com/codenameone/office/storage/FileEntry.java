@@ -160,6 +160,32 @@ public final class FileEntry {
         return this;
     }
 
+    private String folderName;
+
+    /// Names the folder that holds the file, for a service whose ids are not paths (a
+    /// Google Drive file's id says nothing of where it is).
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the folder's name, or null
+    ///
+    /// #### Returns
+    ///
+    /// this entry
+    public FileEntry location(String name) {
+        this.folderName = name;
+        return this;
+    }
+
+    /// Whether the folder was named by the service (`location`) rather than read from a path.
+    ///
+    /// #### Returns
+    ///
+    /// true when `location` named it
+    public boolean isFolderNamed() {
+        return folderName != null;
+    }
+
     private long opened;
 
     /// When the file was last opened here, for a file whose modification time the platform
@@ -203,6 +229,9 @@ public final class FileEntry {
     ///
     /// the folder's name, or null
     public String getLocation() {
+        if (folderName != null) {
+            return folderName;
+        }
         if (id == null) {
             return null;
         }
