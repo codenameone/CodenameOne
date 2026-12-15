@@ -138,18 +138,18 @@ public class ScreenMeasurer implements Measurer {
             return "Regular";
         }
         String w = Ids.asciiLower(family.substring(cut + 1));
-        if (w.equals("thin") || w.equals("hairline") || w.equals("ultralight") || w.equals("extralight")
-                || w.equals("thinitalic") || w.equals("ultralightitalic") || w.equals("extralightitalic")) {
+        if ("thin".equals(w) || "hairline".equals(w) || "ultralight".equals(w) || "extralight".equals(w)
+                || "thinitalic".equals(w) || "ultralightitalic".equals(w) || "extralightitalic".equals(w)) {
             return "Thin";
         }
-        if (w.equals("light") || w.equals("lightitalic") || w.equals("book")) {
+        if ("light".equals(w) || "lightitalic".equals(w) || "book".equals(w)) {
             return "Light";
         }
-        if (w.equals("bold") || w.equals("semibold") || w.equals("demibold") || w.equals("bolditalic")
-                || w.equals("extrabold")) {
+        if ("bold".equals(w) || "semibold".equals(w) || "demibold".equals(w) || "bolditalic".equals(w)
+                || "extrabold".equals(w)) {
             return "Bold";
         }
-        if (w.equals("black") || w.equals("heavy") || w.equals("ultra") || w.equals("blackitalic")) {
+        if ("black".equals(w) || "heavy".equals(w) || "ultra".equals(w) || "blackitalic".equals(w)) {
             return "Black";
         }
         return "Regular";
