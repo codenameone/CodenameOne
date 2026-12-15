@@ -5505,6 +5505,80 @@ public final class Display extends CN1Constants {
         return out;
     }
 
+    private final ArrayList<ActionListener> exitRequestListeners =
+            new ArrayList<ActionListener>();
+    private boolean exitRequestRunning;
+
+    /// Adds a listener that is asked before a quit the *user* requested is carried out: the
+    /// main window's close button, the platform's Quit command (Command-Q on a Mac, the
+    /// Dock's Quit) and an application's own Quit command that calls `#requestExit()`.
+    ///
+    /// A listener that must keep the application running -- a document with unsaved changes
+    /// whose owner chose Cancel -- consumes the event. The listener runs on the event dispatch
+    /// thread and may block it with a modal dialog; a port that asks shows the main window
+    /// first when a dialog needs one (see `#restoreMinimizedApplication()`).
+    ///
+    /// `#exitApplication()` is not asked: it is the decision itself.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addExitRequestListener(ActionListener l) {
+        if (!exitRequestListeners.contains(l)) {
+            exitRequestListeners.add(l);
+        }
+    }
+
+    /// Removes a listener added with `#addExitRequestListener(ActionListener)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeExitRequestListener(ActionListener l) {
+        exitRequestListeners.remove(l);
+    }
+
+    /// Whether any listener is asked before a quit, see
+    /// `#addExitRequestListener(ActionListener)`.
+    ///
+    /// #### Returns
+    ///
+    /// true when a quit has to be asked about first
+    public boolean hasExitRequestListeners() {
+        return !exitRequestListeners.isEmpty();
+    }
+
+    /// Asks every exit request listener whether the application may quit. Call it on the
+    /// event dispatch thread; it returns once each listener has answered, which may be after
+    /// a modal dialog. A request made while another is still being asked is refused, so a
+    /// second Command-Q pressed over the first one's dialog does not stack a second dialog.
+    ///
+    /// #### Returns
+    ///
+    /// true when no listener consumed the request and the application may exit
+    public boolean requestExit() {
+        if (exitRequestRunning) {
+            return false;
+        }
+        if (exitRequestListeners.isEmpty()) {
+            return true;
+        }
+        exitRequestRunning = true;
+        try {
+            Object[] all = exitRequestListeners.toArray();
+            ActionEvent evt = new ActionEvent(this, ActionEvent.Type.Other);
+            for (int i = 0; i < all.length; i++) {
+                ((ActionListener) all[i]).actionPerformed(evt);
+                if (evt.isConsumed()) {
+                    return false;
+                }
+            }
+            return true;
+        } finally {
+            exitRequestRunning = false;
+        }
+    }
+
     /// Exits the application...
     public void exitApplication() {
         codenameOneExited = true;

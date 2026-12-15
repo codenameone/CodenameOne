@@ -683,7 +683,46 @@ public class MacImplementation extends IOSImplementation {
     /// AppKit finish.
     @Override
     public void exitApplication() {
+        // the decision is made: applicationShouldTerminate: must not ask again
+        quitApproved = true;
         TERMINATION_NATIVE.requestTerminate();
+    }
+
+    // set once a quit is decided (exitApplication, or every exit request listener agreed)
+    private static boolean quitApproved;
+
+    /// Whether a quit may run its lifecycle now. Asked synchronously by
+    /// applicationShouldTerminate: on AppKit's main thread, so it reads fields and
+    /// nothing else. False while the application has exit request listeners that
+    /// were not asked yet: the native side then cancels this termination and calls
+    /// `#macQuitRequested()`, which asks them on the EDT and quits again if they
+    /// agree. Answering NSTerminateLater and asking inside it instead would run the
+    /// listeners' dialogs in AppKit's modal termination run loop.
+    ///
+    /// #### Returns
+    ///
+    /// true when the termination may proceed
+    public static boolean macQuitApproved() {
+        if (quitApproved || !com.codename1.ui.Display.isInitialized()) {
+            return true;
+        }
+        com.codename1.ui.Display d = com.codename1.ui.Display.getInstance();
+        return d == null || !d.hasExitRequestListeners();
+    }
+
+    /// A Cmd-Q, the Dock's Quit or the main window's close button, cancelled by the
+    /// native side until the exit request listeners agree. See `#macQuitApproved()`.
+    public static void macQuitRequested() {
+        final com.codename1.ui.Display d = com.codename1.ui.Display.getInstance();
+        d.callSerially(new Runnable() {
+            @Override
+            public void run() {
+                if (d.requestExit()) {
+                    quitApproved = true;
+                    TERMINATION_NATIVE.requestTerminate();
+                }
+            }
+        });
     }
 
     public static void macRunTerminationLifecycle() {

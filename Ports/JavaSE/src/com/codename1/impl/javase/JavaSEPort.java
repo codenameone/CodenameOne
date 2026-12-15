@@ -3184,7 +3184,19 @@ public class JavaSEPort extends CodenameOneImplementation {
 
     @Override
     public void closeNativeWindow() {
-        Display.getInstance().exitApplication();
+        requestExitFromUser();
+    }
+
+    // the main window's close control and the custom title bar's close button: the
+    // application's exit request listeners are asked on the EDT, then the app exits
+    static void requestExitFromUser() {
+        Display.getInstance().callSerially(new Runnable() {
+            public void run() {
+                if (Display.getInstance().requestExit()) {
+                    Display.getInstance().exitApplication();
+                }
+            }
+        });
     }
 
     // The last press on the custom title bar, for a double click: a native title bar zooms
@@ -12888,6 +12900,9 @@ public class JavaSEPort extends CodenameOneImplementation {
             }
         } else {
             window = new JFrame();
+            // windowClosing below decides; a frame that hid itself first left a vetoed
+            // close with no window
+            window.setDefaultCloseOperation(javax.swing.WindowConstants.DO_NOTHING_ON_CLOSE);
 
             window.setLayout(new java.awt.BorderLayout());
             if (appFrame == null) {
@@ -12935,7 +12950,10 @@ public class JavaSEPort extends CodenameOneImplementation {
                 }
 
                 public void windowClosing(WindowEvent e) {
-                    Display.getInstance().exitApplication();
+                    // asked first: a document with unsaved changes may keep the window open
+                    // (Display.addExitRequestListener), so the frame does nothing on close
+                    // by itself and this decides
+                    requestExitFromUser();
                 }
 
                 public void windowClosed(WindowEvent e) {

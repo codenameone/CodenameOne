@@ -866,6 +866,22 @@ extern void CN1MacRefreshModifiers(void);
     if (!cn1MacJavaReady) {
         return NSTerminateNow;
     }
+    // An application that asks before quitting (Display.addExitRequestListener: a
+    // document with unsaved changes) is asked on the EDT with this termination
+    // cancelled; if it agrees, Java requests the quit again and it is approved.
+    // A Cancel then leaves a running application -- and, for the main window's
+    // close button, the window comes back (restoreMinimizedApplication) for the
+    // dialog that asks.
+    extern JAVA_BOOLEAN com_codename1_impl_mac_MacImplementation_macQuitApproved___R_boolean(
+        CODENAME_ONE_THREAD_STATE);
+    extern JAVA_VOID com_codename1_impl_mac_MacImplementation_macQuitRequested__(
+        CODENAME_ONE_THREAD_STATE);
+    if (!com_codename1_impl_mac_MacImplementation_macQuitApproved___R_boolean(
+            CN1_THREAD_GET_STATE_PASS_SINGLE_ARG)) {
+        com_codename1_impl_mac_MacImplementation_macQuitRequested__(
+            CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+        return NSTerminateCancel;
+    }
     extern JAVA_VOID com_codename1_impl_mac_MacImplementation_macRunTerminationLifecycle__(
         CODENAME_ONE_THREAD_STATE);
     com_codename1_impl_mac_MacImplementation_macRunTerminationLifecycle__(

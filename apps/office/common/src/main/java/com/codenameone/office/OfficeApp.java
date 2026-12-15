@@ -181,11 +181,44 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         super.destroy();
     }
 
+    // see runApp: consumed when the person cancels quitting over unsaved changes
+    private final com.codename1.ui.events.ActionListener exitGate = e -> {
+        if (!mayExit()) {
+            e.consume();
+        }
+    };
+
+    /// Whether the app may quit now: the open file's unsaved changes are saved, or the
+    /// person chose not to keep them. False when they chose Cancel.
+    /// Closes the open file as File > Close (Cmd-W) does: asking first about unsaved changes.
+    void closeOpenFile() {
+        if (openDoc != null) {
+            openDoc.close();
+        }
+    }
+
+    boolean mayExit() {
+        OpenDoc d = openDoc;
+        if (d == null) {
+            return true;
+        }
+        if (d.asksBeforeLeaving()) {
+            // the window's close button closed the window before the app was asked: it comes
+            // back for the question
+            Display.getInstance().restoreMinimizedApplication();
+        }
+        return d.flush();
+    }
+
     @Override
     public void runApp() {
         // the tool rows are icons: every tool carries its name as a tooltip, which core shows
         // only once a tooltip manager is installed - nothing installed one, so none ever showed
         enableTooltips();
+        // the window's close button, Cmd-Q, the Dock's Quit and the app menu's Quit all ask
+        // here first: an open file with unsaved changes gets Save / Don't Save / Cancel
+        Display.getInstance().removeExitRequestListener(exitGate);
+        Display.getInstance().addExitRequestListener(exitGate);
         // a document that launched the app; consumed so a later start does not reopen it
         String launchArg = CN.getProperty("AppArg", null);
         if (ExternalOpens.toPath(launchArg) != null) {
@@ -719,7 +752,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         return openDoc == null ? null : openDoc.file.getTitle();
     }
 
-    private void newFile(PartKind kind) {
+    void newFile(PartKind kind) {
         open(null, new OfficeFile(kind, "Untitled " + kind.getLabel()));
     }
 
@@ -838,7 +871,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 .system("Hide Quantum Office", Command.DESKTOP_ROLE_HIDE_APP, 'h', AppMenus.CMD,
                         () -> Display.getInstance().minimizeApplication())
                 .system("Quit Quantum Office", Command.DESKTOP_ROLE_QUIT, 'q', AppMenus.CMD,
-                        () -> Display.getInstance().exitApplication());
+                        () -> {
+                            if (Display.getInstance().requestExit()) {
+                                Display.getInstance().exitApplication();
+                            }
+                        });
     }
 
     private static void about() {
@@ -1381,14 +1418,19 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 pending.cancel();
                 pending = null;
             }
+            // a cell still being typed into is part of what is saved, or asked about
+            commitTyping();
             if (!edited || live != null) {
                 return true;
             }
-            if (target != null) {
+            if (asksBeforeLeaving()) {
                 int answer = com.codenameone.office.commands.Ask.pick("Save changes?",
-                        "Save the changes to " + target.getStorageName() + " before closing it?",
-                        new String[]{"Save", "Don't save"});
+                        "Do you want to save the changes you made to "
+                        + (target != null ? target.getStorageName() : file.getTitle()) + "?",
+                        new String[]{"Save", "Don't Save"});
                 if (answer == 1) {
+                    // nothing writes them later either: not stop(), not a pending autosave
+                    edited = false;
                     return true;
                 }
                 if (answer != 0) {
@@ -1401,6 +1443,36 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             } catch (IOException ex) {
                 return Dialog.show("Cannot save", ex.getMessage() + "\n\nLeave without the latest changes?",
                         "Leave", "Keep editing");
+            }
+        }
+
+        /// Whether leaving the file now asks Save / Don't Save / Cancel: it has unsaved changes
+        /// that nothing writes by itself. A file opened from the device in its own format
+        /// (XLSX, DOCX...) is written only when the person saves; a native file is written
+        /// by AutoSave unless File > AutoSave is off.
+        boolean asksBeforeLeaving() {
+            commitTyping();
+            return edited && live == null
+                    && (target != null || !com.codename1.io.Preferences.get("office.autosave", true));
+        }
+
+        // ends a cell edit in progress so its text reaches the sheet (and marks the file edited)
+        private void commitTyping() {
+            commitGrids(editor.getComponent());
+        }
+
+        private void commitGrids(com.codename1.ui.Component c) {
+            if (c instanceof com.codename1.ui.table.DataGrid) {
+                com.codename1.ui.table.DataGrid g = (com.codename1.ui.table.DataGrid) c;
+                if (g.isEditing()) {
+                    g.commitEdit();
+                }
+            }
+            if (c instanceof com.codename1.ui.Container) {
+                com.codename1.ui.Container k = (com.codename1.ui.Container) c;
+                for (int i = 0; i < k.getComponentCount(); i++) {
+                    commitGrids(k.getComponentAt(i));
+                }
             }
         }
 

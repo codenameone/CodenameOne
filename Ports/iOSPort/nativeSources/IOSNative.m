@@ -4677,6 +4677,22 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_minimizeApplication__(CN1_THREAD_S
 void com_codename1_impl_ios_IOSNative_restoreMinimizedApplication__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject)
 {
     //XMLVM_BEGIN_WRAPPER[com_codename1_impl_ios_IOSNative_restoreMinimizedApplication__]
+#if TARGET_OS_OSX
+    // The main window back on screen: deminiaturized, or shown again after its
+    // close button closed it while the application asked whether it may quit
+    // (Display.addExitRequestListener). The window is kept (releasedWhenClosed NO).
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSWindow *window = [[CN1MacHost sharedHost] builtWindow];
+        if (window == nil) {
+            return;
+        }
+        if (window.miniaturized) {
+            [window deminiaturize:nil];
+        }
+        [NSApp activateIgnoringOtherApps:YES];
+        [window makeKeyAndOrderFront:nil];
+    });
+#endif
     //XMLVM_END_WRAPPER
 }
 
