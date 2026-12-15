@@ -174,7 +174,7 @@ public class LlmEndpoint {
         for (Embedding e : r.getData()) {
             // An entry without coordinates is no answer: it stays null.
             float[] v = e.getVector();
-            if (v != null && v.length > 0 && e.getIndex() >= 0 && e.getIndex() < n) {
+            if (v.length > 0 && e.getIndex() >= 0 && e.getIndex() < n) {
                 out.set(e.getIndex(), e.getVector());
             }
         }
