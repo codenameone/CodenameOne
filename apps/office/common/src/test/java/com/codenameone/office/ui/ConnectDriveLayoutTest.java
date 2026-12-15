@@ -243,10 +243,15 @@ public class ConnectDriveLayoutTest {
         com.codename1.ui.Graphics g = screen.getGraphics();
         int x = (aw - root.getWidth()) / 2;
         int y = (ah - root.getHeight()) / 2;
-        g.setColor(UIManager.getInstance().getComponentStyle("Dialog").getBgColor());
-        g.fillRect(x, y, root.getWidth(), root.getHeight());
-        g.translate(x, y);
-        root.paintComponent(g, true);
+        // the sheet is painted into an image of its own size and then placed: painted
+        // through a translated screen graphics, its clip landed off by the translation and
+        // the capture cut the button bar and shifted the background
+        Image sheet = Image.createImage(Math.max(1, root.getWidth()), Math.max(1, root.getHeight()),
+                0xff000000 | UIManager.getInstance().getComponentStyle("Dialog").getBgColor());
+        com.codename1.ui.Graphics sg = sheet.getGraphics();
+        sg.setClip(0, 0, sheet.getWidth(), sheet.getHeight());
+        root.paintComponent(sg, true);
+        g.drawImage(sheet, x, y);
         return screen;
     }
 
