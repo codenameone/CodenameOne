@@ -197,6 +197,20 @@ public final class SyncedFolderProvider implements StorageProvider {
         }
     }
 
+    /// Reads a Google Docs, Sheets or Slides shortcut file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the shortcut's path
+    ///
+    /// #### Returns
+    ///
+    /// where the document lives; Google Drive when the file does not say
+    public static GoogleNativeFile shortcut(String path) {
+        int dot = path.lastIndexOf('.');
+        return new GoogleNativeFile(path, readShortcut(path), dot > 0 ? path.substring(dot + 1) : "gdoc");
+    }
+
     private static Map<String, Object> readShortcut(String id) {
         try (InputStream in = FileSystemStorage.getInstance().openInputStream(id)) {
             return new JSONParser().parseJSON(new InputStreamReader(in, "UTF-8"));

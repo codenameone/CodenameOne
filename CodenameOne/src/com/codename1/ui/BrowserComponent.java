@@ -1088,6 +1088,32 @@ public class BrowserComponent extends Container {
         Display.impl.browserClearHistory(internal);
     }
 
+    /// Reads the cookies this browser would send with a request to `url`: what a site the
+    /// person signed in to inside the browser set. An app can then make a request on that
+    /// session itself, for example to download a file the signed-in page links to, by
+    /// sending the answer as a `Cookie` header. The browser's cookie store is not the one
+    /// `ConnectionRequest` keeps, so this is the way across.
+    ///
+    /// #### Parameters
+    ///
+    /// - `url`: the address the cookies would be sent to
+    ///
+    /// - `onResult`: called on the EDT with the value of a `Cookie` header (`name=value`
+    ///   pairs separated by `; `), empty when the browser holds none for the address, or null
+    ///   on a platform whose browser cannot be asked
+    public void getCookies(final String url, final SuccessCallback<String> onResult) {
+        if (internal == null) {
+            onReady(new Runnable() {
+                @Override
+                public void run() {
+                    getCookies(url, onResult);
+                }
+            });
+            return;
+        }
+        Display.impl.browserGetCookies(internal, url, onResult);
+    }
+
     /// This method is unreliable and is only here for consistency with setPinchToZoomEnabled,
     /// it will not return whether the platform supports pinch since this is very hard to detect
     /// properly.

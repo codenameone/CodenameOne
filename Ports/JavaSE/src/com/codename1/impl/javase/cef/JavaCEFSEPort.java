@@ -96,6 +96,64 @@ public class JavaCEFSEPort extends JavaSEPort {
         
     }
     
+    @Override
+    public void browserGetCookies(PeerComponent browserPeer, final String url,
+            final com.codename1.util.SuccessCallback<String> onResult) {
+        if (!(browserPeer instanceof CEFBrowserComponent)) {
+            super.browserGetCookies(browserPeer, url, onResult);
+            return;
+        }
+        final StringBuilder header = new StringBuilder();
+        final boolean[] done = new boolean[1];
+        // the visitor runs on CEF's IO thread, once per cookie, the last one knowing it is
+        // the last; a store with no cookie for the address never calls it at all
+        final Runnable answer = new Runnable() {
+            public void run() {
+                synchronized (done) {
+                    if (done[0]) {
+                        return;
+                    }
+                    done[0] = true;
+                }
+                final String h;
+                synchronized (header) {
+                    h = header.toString();
+                }
+                CN.callSerially(new Runnable() {
+                    public void run() {
+                        onResult.onSucess(h);
+                    }
+                });
+            }
+        };
+        boolean visiting = org.cef.network.CefCookieManager.getGlobalManager().visitUrlCookies(url, true,
+                new org.cef.callback.CefCookieVisitor() {
+                    public boolean visit(org.cef.network.CefCookie c, int count, int total,
+                            org.cef.misc.BoolRef delete) {
+                        synchronized (header) {
+                            if (header.length() > 0) {
+                                header.append("; ");
+                            }
+                            header.append(c.name).append('=').append(c.value);
+                        }
+                        if (count >= total - 1) {
+                            answer.run();
+                        }
+                        return true;
+                    }
+                });
+        if (!visiting) {
+            answer.run();
+            return;
+        }
+        // nothing stored for the address: the visitor is never called
+        new java.util.Timer(true).schedule(new java.util.TimerTask() {
+            public void run() {
+                answer.run();
+            }
+        }, 1500);
+    }
+
     protected BrowserWindowFactory createBrowserWindowFactory() {
         return new BrowserWindowFactory() {
             @Override
