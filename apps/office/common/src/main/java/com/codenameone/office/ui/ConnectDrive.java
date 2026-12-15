@@ -380,37 +380,43 @@ public final class ConnectDrive {
     // a centred sheet on a desktop or tablet, the whole screen on a phone
     private final boolean sheet;
     private Form previous;
+    private int previousTint;
     private final Container stepper = new Container(new FlowLayout(Component.CENTER));
-    private final Container body = new Container(BoxLayout.y()) {
-        @Override
-        protected Dimension calcPreferredSize() {
-            Dimension d = super.calcPreferredSize();
-            if (sheet) {
-                // the sheet grows with its content up to most of the window, then scrolls
-                int max = Display.getInstance().getDisplayHeight() * 17 / 20 - stepper.getPreferredH()
-                        - footer.getPreferredH();
-                return new Dimension(Math.min(d.getWidth(), sheetWidth()), Math.min(d.getHeight(), max));
-            }
-            return d;
-        }
-    };
+    private final Container body = new Container(BoxLayout.y());
+    private String[] lastSteps;
+    private int lastCurrent;
     private final Container footer = new Container(new FlowLayout(Component.RIGHT));
     private String pendingUrl;
     private int attempt;
+    // the stepper, the screen and the button bar; sized by what it holds (see fit)
+    private final Container root = new Container(new BorderLayout()) {
+        @Override
+        protected Dimension calcPreferredSize() {
+            return sheet ? fit(this, super.calcPreferredSize()) : super.calcPreferredSize();
+        }
+
+        @Override
+        public void refreshTheme(boolean merge) {
+            super.refreshTheme(merge);
+            // the accent is written into the dots and the picture when they are made: an
+            // appearance switch while the sheet is open draws them again in the new colour
+            recolor();
+        }
+    };
 
     private ConnectDrive(CloudAccounts account, Runnable connected) {
         this.account = account;
         this.connected = connected;
         this.provider = provider(account.getKey(), account.redirectUri());
-        sheet = Display.getInstance().getDisplayWidth() >= Display.getInstance().convertToPixels(110);
+        sheet = areaW() >= Display.getInstance().convertToPixels(110);
         body.setScrollableY(true);
+        body.setScrollVisible(true);
         body.setName("ConnectBody");
         stepper.setName("Connect-stepper");
         footer.setName("Connect-footer");
         pad(stepper, 2.5f, 1);
         pad(body, 0.5f, 4);
         pad(footer, 1.5f, 3);
-        Container root = new Container(new BorderLayout());
         root.add(BorderLayout.NORTH, stepper).add(BorderLayout.CENTER, body).add(BorderLayout.SOUTH, footer);
         if (sheet) {
             Dialog d = new Dialog(new BorderLayout());
@@ -433,8 +439,95 @@ public final class ConnectDrive {
         st.setPadding(top, top, side, side);
     }
 
+    // the window the sheet is fitted into; a test sets it to emulate other screens
+    private static int testW;
+    private static int testH;
+
+    // a test emulates a window of this size; 0 measures the real display again
+    static void setTestArea(int w, int h) {
+        testW = w;
+        testH = h;
+    }
+
+    private static int areaW() {
+        return testW > 0 ? testW : Display.getInstance().getDisplayWidth();
+    }
+
+    private static int areaH() {
+        return testH > 0 ? testH : Display.getInstance().getDisplayHeight();
+    }
+
     private static int sheetWidth() {
-        return Math.min(Display.getInstance().getDisplayWidth() * 9 / 10, Display.getInstance().convertToPixels(150));
+        return Math.min(areaW() * 9 / 10, Display.getInstance().convertToPixels(150));
+    }
+
+    // what the dialog adds around the root: its own margin and padding and its content pane's
+    private int chrome(boolean vertical) {
+        if (!(form instanceof Dialog)) {
+            return 0;
+        }
+        com.codename1.ui.plaf.Style ds = ((Dialog) form).getDialogStyle();
+        com.codename1.ui.plaf.Style cs = form.getContentPane().getStyle();
+        return vertical
+                ? ds.getVerticalPadding() + ds.getVerticalMargins() + cs.getVerticalPadding() + cs.getVerticalMargins()
+                : ds.getHorizontalPadding() + ds.getHorizontalMargins() + cs.getHorizontalPadding()
+                    + cs.getHorizontalMargins();
+    }
+
+    // The sheet's size: as wide as its content up to the sheet width, and as tall as the
+    // content really is at that width -- wrapped text is measured after a layout at the
+    // width it will have, not at its one-line width, which came out rows short and left
+    // the last card under the buttons. Taller than the window allows, the screen scrolls
+    // between the stepper and the button bar, which keep their own room. The sheet stays
+    // clear of the window's edges and of the title bar behind it.
+    private Dimension fit(Container r, Dimension natural) {
+        int w = Math.max(Math.min(natural.getWidth(), sheetWidth()),
+                Math.min(footer.getPreferredW() + r.getStyle().getHorizontalPadding(), areaW() - chrome(false)));
+        w = Math.min(w, areaW() - chrome(false));
+        int ow = r.getWidth();
+        int oh = r.getHeight();
+        r.setWidth(w);
+        r.setHeight(Math.max(oh, 1));
+        r.layoutContainer();
+        invalidate(r);
+        int content = r.getStyle().getVerticalPadding() + stepper.getPreferredH() + footer.getPreferredH()
+                + body.getPreferredH();
+        r.setWidth(ow);
+        r.setHeight(oh);
+        int gap = Math.max(areaH() / 40, Display.getInstance().convertToPixels(4));
+        int max = areaH() - 2 * gap - chrome(true);
+        return new Dimension(w, Math.min(content, max));
+    }
+
+    private static void invalidate(Component c) {
+        c.setShouldCalcPreferredSize(true);
+        if (c instanceof Container) {
+            Container k = (Container) c;
+            for (int i = 0; i < k.getComponentCount(); i++) {
+                invalidate(k.getComponentAt(i));
+            }
+        }
+    }
+
+    /// A guide that is built but not shown, for a test to lay out at a given window size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `account`: the service
+    ///
+    /// #### Returns
+    ///
+    /// the guide
+    static ConnectDrive create(CloudAccounts account) {
+        return new ConnectDrive(account, null);
+    }
+
+    Container root() {
+        return root;
+    }
+
+    Form window() {
+        return form;
     }
 
     /// Opens the guided connection. Google Drive with no client id starts with installing
@@ -460,13 +553,26 @@ public final class ConnectDrive {
 
     private void present() {
         if (form instanceof Dialog) {
+            if (previous != null) {
+                // a firm dim: the window's own title must not read through behind the sheet
+                previousTint = previous.getTintColor();
+                previous.setTintColor(Appearance.isDark() ? 0xd8000000 : 0x8c000000);
+            }
             ((Dialog) form).showPacked(BorderLayout.CENTER, false);
         } else {
             form.show();
         }
     }
 
+    private void restoreTint() {
+        if (previous != null && previousTint != 0) {
+            previous.setTintColor(previousTint);
+            previousTint = 0;
+        }
+    }
+
     private void close() {
+        restoreTint();
         attempt++;
         CloudAccounts.cancelSignIn();
         if (form instanceof Dialog) {
@@ -477,6 +583,7 @@ public final class ConnectDrive {
     }
 
     private void finish() {
+        restoreTint();
         if (form instanceof Dialog) {
             ((Dialog) form).dispose();
         }
@@ -530,6 +637,13 @@ public final class ConnectDrive {
     private static Label badge(char icon) {
         Label b = new Label();
         b.setName("Connect-illustration");
+        b.putClientProperty("connect.icon", Character.valueOf(icon));
+        styleBadge(b);
+        return b;
+    }
+
+    private static void styleBadge(Label b) {
+        char icon = ((Character) b.getClientProperty("connect.icon")).charValue();
         com.codename1.ui.plaf.Style st = b.getAllStyles();
         st.setFgColor(accent());
         st.setBorder(RoundBorder.create().color(accent()).opacity(36));
@@ -539,7 +653,28 @@ public final class ConnectDrive {
         st.setMarginUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
         st.setMargin(1, 2, 0, 0);
         b.setIcon(FontImage.createMaterial(icon, iconStyle(accent()), 8));
-        return b;
+    }
+
+    // the stepper and the picture again, in the accent of the current appearance
+    private void recolor() {
+        if (lastSteps != null) {
+            stepper(lastSteps, lastCurrent);
+            // the dots are new components: laid out now, so the switch repaints them at
+            // once rather than leaving the row empty until the next layout
+            root.layoutContainer();
+        }
+        recolor(body);
+    }
+
+    private static void recolor(Container c) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            Component k = c.getComponentAt(i);
+            if (k instanceof Label && k.getClientProperty("connect.icon") != null) {
+                styleBadge((Label) k);
+            } else if (k instanceof Container) {
+                recolor((Container) k);
+            }
+        }
     }
 
     // a transparent icon in one colour: the all-styles proxy is write-only, so the icon is
@@ -553,6 +688,8 @@ public final class ConnectDrive {
 
     // numbered dots joined by lines: done steps are ticked, the current one filled
     private void stepper(String[] steps, int current) {
+        lastSteps = steps;
+        lastCurrent = current;
         stepper.removeAll();
         if (steps == null) {
             stepper.setHidden(true);
@@ -687,7 +824,7 @@ public final class ConnectDrive {
         reset("Connect-install", INSTALL_STEPS, 0, FontImage.MATERIAL_INSTALL_DESKTOP, "Connect Google Drive",
                 linux ? "Google has no Drive app for Linux. Connect through your own Google Cloud client below."
                         : "Install Google Drive for desktop and your Drive appears in the sidebar. Quantum Office "
-                        + "opens and saves those files directly -- no accounts or keys to set up here.");
+                        + "opens and saves those files directly, with no accounts or keys to set up here.");
         if (!linux) {
             Container c = card();
             cardTitle(c, "How it works", FontImage.MATERIAL_SYNC);

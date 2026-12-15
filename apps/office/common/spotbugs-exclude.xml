@@ -218,6 +218,12 @@
     <Class name="com.codenameone.office.storage.Http$BodyRequest"/>
     <Bug pattern="EQ_DOESNT_OVERRIDE_EQUALS"/>
   </Match>
+  <!-- The export request turns duplicate detection off (setDuplicateSupported); the
+       headers it reads back add nothing to compare. -->
+  <Match>
+    <Class name="com.codenameone.office.ui.GoogleDocsWindow$ExportRequest"/>
+    <Bug pattern="EQ_DOESNT_OVERRIDE_EQUALS"/>
+  </Match>
   <Match>
     <Class name="com.codenameone.office.ai.AiPanel"/>
     <Bug pattern="EI_EXPOSE_REP2"/>

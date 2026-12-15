@@ -159,24 +159,6 @@ public final class GoogleDocsWindow {
         return w;
     }
 
-    /// The window's form.
-    ///
-    /// #### Returns
-    ///
-    /// the form
-    public Form getForm() {
-        return form;
-    }
-
-    /// The browser the documents open in.
-    ///
-    /// #### Returns
-    ///
-    /// the browser
-    public BrowserComponent getBrowser() {
-        return browser;
-    }
-
     /// Goes back to where the window was opened from.
     public void close() {
         if (previous != null) {
