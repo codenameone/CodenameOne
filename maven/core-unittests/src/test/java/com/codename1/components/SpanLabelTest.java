@@ -220,4 +220,24 @@ class SpanLabelTest extends UITestBase {
         char icon = label.getFontIcon();
         assertTrue(icon == '\uE855' || icon == 0);
     }
+
+    @FormTest
+    void testRefreshThemeWithoutMergeKeepsTheTextFlushLeft() {
+        java.util.Hashtable<String, Object> theme = new java.util.Hashtable<String, Object>();
+        theme.put("margin", "2,2,2,2");
+        theme.put("padding", "2,2,2,2");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(theme);
+        try {
+            SpanLabel label = new SpanLabel("Flush", "Label");
+            com.codename1.ui.Component icon = ((com.codename1.ui.Container) label.getComponentAt(0)).getComponentAt(0);
+            com.codename1.ui.Container wrapper = (com.codename1.ui.Container) label.getComponentAt(0);
+            label.refreshTheme(false);
+            assertEquals(0, icon.getStyle().getMarginLeftNoRTL(), "empty icon margin after refresh");
+            assertEquals(0, icon.getStyle().getMarginRightNoRTL(), "empty icon margin after refresh");
+            assertEquals(0, wrapper.getStyle().getPaddingLeftNoRTL(), "icon wrapper padding after refresh");
+            assertEquals(0, wrapper.getStyle().getMarginLeftNoRTL(), "icon wrapper margin after refresh");
+        } finally {
+            com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(new java.util.Hashtable<String, Object>());
+        }
+    }
 }
