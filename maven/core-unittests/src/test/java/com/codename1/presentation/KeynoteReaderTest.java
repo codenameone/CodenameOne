@@ -616,6 +616,21 @@ class KeynoteReaderTest extends UITestBase {
         assertEquals(4f, two.after, 0.0001f);
     }
 
+    /// Keynote writes a paragraph style's line spacing in field 13 of its properties (field 8
+    /// there is a flag, a varint). Reading only field 8 set every bullet list a deck spaced at
+    /// 2 lines at single spacing, half as tall as Keynote draws it.
+    @Test
+    void lineSpacingIsReadFromFieldThirteen() throws IOException {
+        Archive a = oneSlide(new Pb().ref(5, 31).ref(7, 31));
+        a.add(31, 7, placeholder(20, 51));
+        a.add(51, 2001, new Pb().s(3, "One").m(5, new Pb().m(1, new Pb().v(1, 0).ref(2, 81))));
+        a.add(81, 2022, new Pb().m(12, new Pb().v(1, 0).v(8, 1).m(13, new Pb().f(2, 2f))));
+        ShapeElement box = (ShapeElement) read(pack(a, false)).getSlides().get(0)
+                .elements.get(0);
+        assertEquals(2f, ((com.codename1.wordprocessing.Paragraph) box.text.blocks.get(0)).lineSpacing,
+                0.0001f);
+    }
+
     @Test
     void textBoxStyleGivesTheVerticalAnchorThroughItsParent() throws IOException {
         // placeholder 31's shape style 90 sets nothing; its parent 91 says bottom (2), and

@@ -2737,7 +2737,8 @@ final class KeynoteReader {
     /// text starts from in `out[0]`, its alignment in `out[1]` (null for natural). Its parent
     /// (field 3 of its `TSS.StyleArchive`, field 1) applies first; then its character
     /// properties (field 11) and the alignment of its paragraph properties (field 12, field 1:
-    /// 0 left, 1 right, 2 centre, 3 justified, 4 natural).
+    /// 0 left, 1 right, 2 centre, 3 justified, 4 natural), with their line spacing (field 13)
+    /// in `out[2]`.
     private void paraStyle(long id, Object[] out, int depth) throws IOException {
         Protobuf st = depth > 16 ? null : object(id, T_PARA_STYLE);
         if (st == null) {
@@ -2758,7 +2759,9 @@ final class KeynoteReader {
                         long a = pp.varint();
                         out[1] = a == 1 ? Paragraph.RIGHT : a == 2 ? Paragraph.CENTER
                                 : a == 3 ? Paragraph.JUSTIFY : a == 0 ? Paragraph.LEFT : null;
-                    } else if (pp.field() == 8 && pp.wireType() == Protobuf.BYTES) {
+                    } else if ((pp.field() == 13 || pp.field() == 8) && pp.wireType() == Protobuf.BYTES) {
+                        // field 13 is the TSWP.LineSpacingArchive in what Keynote writes (field
+                        // 8 there is a flag); a message in 8 is read the same for older fixtures
                         float m = lineSpacing(pp.message());
                         if (m > 0) {
                             out[2] = Float.valueOf(m);
