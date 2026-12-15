@@ -50,3 +50,17 @@ runs:
           cp "$GITHUB_ACTION_PATH/central-mirror.init.gradle" "$g/init.d/central-mirror.init.gradle"
           echo "Installed $g/init.d/central-mirror.init.gradle"
         done
+    - name: Stop Maven retrying a 429 inside one request
+      shell: bash
+      run: |
+        # The settings.xml profile above sets this property, but the runner's Maven
+        # does not read resolver settings from a settings profile: gradle-smoke job
+        # 152245664978 logged 138 "failed (attempt N of 4) due to status 429.
+        # Retrying in 5000 ms" lines (36 lookups of .meta/prefixes.txt and plugin
+        # metadata on repo.maven.apache.org, ~30 s each, ~17 min of an 80 min job),
+        # while a run that was not throttled logged none. A -D on the command line
+        # is read by every Maven version, and MAVEN_OPTS / MAVEN_ARGS reach every
+        # mvn the job and its integration scripts fork. 503 stays retried.
+        prop=-Daether.connector.http.retryHandler.serviceUnavailable=503
+        echo "MAVEN_OPTS=${MAVEN_OPTS:+$MAVEN_OPTS }$prop" >> "$GITHUB_ENV"
+        echo "MAVEN_ARGS=${MAVEN_ARGS:+$MAVEN_ARGS }$prop" >> "$GITHUB_ENV"
