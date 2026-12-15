@@ -524,4 +524,56 @@ public class OfficeScreensTest {
         live.state("offline");
         return f;
     }
+
+    /// The home screen with no places at all: every component's chain of parents ends at
+    /// the form, with no loop (a loop recursed in getTopLevelContainer until the stack ran out).
+    @Test
+    public void theHomeScreenWithNoPlacesIsATree() throws Exception {
+        final String[] bad = new String[1];
+        // anything thrown is caught and reported here: thrown on the EDT it would raise the
+        // modal error dialog, which no one dismisses, and callSeriallyAndWait never returned
+        // (the full gate hung for hours on exactly that, a NullPointerException in this test)
+        com.codename1.ui.CN.callSeriallyAndWait(() -> {
+          try {
+            Form f = new Form("Office", new BorderLayout());
+            HomeScreen.build(f, new AppearanceToggleTest.NoHost(), new java.util.ArrayList<HomeScreen.Place>(),
+                    "device", "On My Mac", new java.util.ArrayList<com.codenameone.office.storage.FileEntry>(), null);
+            f.show();
+            bad[0] = loop(f.getContentPane(), f);
+            if (bad[0] == null && f.getToolbar() != null) {
+                bad[0] = loop(f.getToolbar(), f);
+            }
+          } catch (Throwable t) { // NOPMD AvoidCatchingThrowable - a StackOverflowError is the regression
+            java.io.StringWriter sw = new java.io.StringWriter();
+            t.printStackTrace(new java.io.PrintWriter(sw));
+            String st = sw.toString();
+            bad[0] = st.length() > 6000 ? st.substring(0, 6000) : st;
+          }
+        });
+        org.junit.jupiter.api.Assertions.assertNull(bad[0], bad[0]);
+    }
+
+    private static String loop(com.codename1.ui.Container c, Form f) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            com.codename1.ui.Component k = c.getComponentAt(i);
+            java.util.Set<com.codename1.ui.Component> seen = new java.util.HashSet<com.codename1.ui.Component>();
+            com.codename1.ui.Component p = k;
+            while (p != null && p != f) { // NOPMD CompareObjectsWithEquals - the form itself
+                if (!seen.add(p)) {
+                    return "a loop of parents at " + k;
+                }
+                p = p.getParent();
+            }
+            if (k.getComponentForm() != f) { // NOPMD CompareObjectsWithEquals - the form itself
+                return k + " is not under the form";
+            }
+            if (k instanceof com.codename1.ui.Container) {
+                String r = loop((com.codename1.ui.Container) k, f);
+                if (r != null) {
+                    return r;
+                }
+            }
+        }
+        return null;
+    }
 }
