@@ -346,6 +346,30 @@ public final class ExecutorsChecks {
         // ends; after cancel(false) the runner's own interrupt is its own.
         // A worker whose thread will not start gives its slot back, so the
         // pool's next submission still gets a worker and shutdown terminates.
+        // A fixed pool's idle worker ends after the keepalive and is replaced on
+        // demand (Executors.idleWorkerKeepAliveMillis). Not the JDK's behaviour,
+        // so ParparVM only: an idle thread pins its allocation pages here.
+        Bulk.cn1Only("Executors.anIdleFixedPoolWorkerRetiresAndIsReplaced", () -> {
+            System.setProperty("cn1.executors.idleMillis", "100");
+            try {
+                final List<Thread> made = Collections.synchronizedList(new ArrayList<Thread>());
+                ExecutorService pool = Executors.newFixedThreadPool(2, r -> {
+                    Thread t = new Thread(r);
+                    made.add(t);
+                    return t;
+                });
+                Bulk.p("first", pool.submit(() -> "a").get(20, TimeUnit.SECONDS));
+                Thread first = made.get(0);
+                first.join(20000);
+                Bulk.p("firstRetired", !first.isAlive());
+                Bulk.p("second", pool.submit(() -> "b").get(20, TimeUnit.SECONDS));
+                Bulk.p("threadsMade", made.size());
+                pool.shutdown();
+                Bulk.p("terminated", pool.awaitTermination(20, TimeUnit.SECONDS));
+            } finally {
+                System.clearProperty("cn1.executors.idleMillis");
+            }
+        });
         Bulk.check("Executors.aThreadThatWillNotStartFreesItsSlot", () -> {
             final AtomicInteger made = new AtomicInteger();
             ExecutorService pool = Executors.newSingleThreadExecutor(r -> {

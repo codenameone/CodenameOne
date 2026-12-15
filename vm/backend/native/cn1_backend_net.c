@@ -228,6 +228,28 @@ static int cn1ConnectWithTimeout(int fd, const struct sockaddr* addr, cn1_sockle
 }
 #endif
 
+/* getaddrinfo, run through cn1BackendOffload (cn1_backend_offload.c). The
+   resolver blocks its pthread -- for the full resolver timeout when DNS is slow
+   or unreachable -- and a socket wait it does internally is not one the
+   virtual-thread poller can park on. Called inline on a virtual-thread host it
+   held that host, and on a one-core server the only one: every request waited
+   for one database driver's or outbound call's name lookup. */
+typedef void (*cn1NetOffloadFn)(void* arg);
+void cn1BackendOffload(cn1NetOffloadFn fn, void* arg);
+
+struct cn1ResolveJob {
+    const char* host;
+    const char* port;
+    const struct addrinfo* hints;
+    struct addrinfo* res;
+    int rc;
+};
+
+static void cn1ResolveJobRun(void* arg) {
+    struct cn1ResolveJob* job = (struct cn1ResolveJob*)arg;
+    job->rc = getaddrinfo(job->host, job->port, job->hints, &job->res);
+}
+
 JAVA_LONG com_codename1_backend_Tcp_connectImpl___java_lang_String_int_int_R_long(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT host, JAVA_INT port, JAVA_INT timeoutMillis) {
     struct addrinfo hints;
     struct addrinfo* res = 0;
@@ -252,9 +274,19 @@ JAVA_LONG com_codename1_backend_Tcp_connectImpl___java_lang_String_int_int_R_lon
        Safe across a yield because `h` is a copy in the thread state's own utf8
        buffer, which stringToUTF8 mallocs; nothing here holds a heap pointer. */
     CN1_YIELD_THREAD;
-    if(getaddrinfo(h, portStr, &hints, &res) != 0) {
-        CN1_RESUME_THREAD;
-        return 0;
+    {
+        struct cn1ResolveJob job;
+        job.host = h;
+        job.port = portStr;
+        job.hints = &hints;
+        job.res = 0;
+        job.rc = -1;
+        cn1BackendOffload(cn1ResolveJobRun, &job);
+        if(job.rc != 0) {
+            CN1_RESUME_THREAD;
+            return 0;
+        }
+        res = job.res;
     }
     for(it = res ; it != 0 ; it = it->ai_next) {
         fd = (int)socket(it->ai_family, it->ai_socktype, it->ai_protocol);
