@@ -257,7 +257,7 @@ public final class KnowledgeBase {
                     continue;
                 }
                 int d = df.get(t).intValue();
-                double idf = Math.log(1 + (n - d + 0.5) / (d + 0.5));
+                double idf = com.codename1.util.MathUtil.log(1 + (n - d + 0.5) / (d + 0.5)); // CLDC Math has no log
                 double freq = f.intValue();
                 score += idf * freq * 2.2 / (freq + 1.2 * (0.25 + 0.75 * lengths[i] / avg));
             }
