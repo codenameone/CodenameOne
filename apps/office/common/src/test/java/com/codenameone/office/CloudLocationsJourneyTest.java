@@ -92,17 +92,19 @@ public class CloudLocationsJourneyTest {
 
     @Test
     public void aCloudThatIsNotSetUpWalksThroughTheSetup() throws Exception {
-        Preferences.delete("office.advertised.office.google.clientId");
-        String text = menuForm("File/Open from Google Drive...", "Connect-intro");
+        // OneDrive: Google Drive needs no setup any more (its own page in the app's browser),
+        // and that browser is not what this test is about
+        Preferences.delete("office.advertised.office.microsoft.clientId");
+        String text = menuForm("File/Open from OneDrive...", "Connect-intro");
         assertTrue(text.contains("Why a setup step?"), text);
-        assertTrue(text.contains("Turn on the Google Drive API"), text);
+        assertTrue(text.contains("Register the app"), text);
         assertFalse(text.contains("codename1.arg"), "no build hint is named: " + text);
     }
 
     @Test
     public void theFirstSignInWaitsForTheBrowser() throws Exception {
-        // a deployment that registered the app with Google; the browser is a fake that waits
-        Preferences.set("office.advertised.office.google.clientId", "test-client");
+        // a deployment that registered the app with Microsoft; the browser is a fake that waits
+        Preferences.set("office.advertised.office.microsoft.clientId", "test-client");
         com.codenameone.office.storage.CloudAccounts.use(null, null,
                 new com.codenameone.office.storage.RedirectCatcher() {
                     private boolean gone;
@@ -132,12 +134,12 @@ public class CloudLocationsJourneyTest {
                     }
                 });
         try {
-            String text = menuForm("File/Open from Google Drive...", "Connect-waiting");
+            String text = menuForm("File/Open from OneDrive...", "Connect-waiting");
             assertTrue(text.contains("Finish signing in in your browser"), text);
         } finally {
             com.codenameone.office.storage.CloudAccounts.cancelSignIn();
             com.codenameone.office.storage.CloudAccounts.use(null, null, null);
-            Preferences.delete("office.advertised.office.google.clientId");
+            Preferences.delete("office.advertised.office.microsoft.clientId");
         }
     }
 
