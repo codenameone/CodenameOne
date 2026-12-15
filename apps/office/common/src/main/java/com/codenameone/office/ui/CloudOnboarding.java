@@ -264,9 +264,10 @@ public final class CloudOnboarding {
                 }));
 
         Container drives = card(FontImage.MATERIAL_FOLDER_SHARED, "Google Drive and OneDrive",
-                "Open and save files in your own Drive or OneDrive, including Google Docs, Sheets "
-                        + "and Slides. Sign-in happens in your browser and goes straight from this "
-                        + "device to the service; no server is involved.", null, "Drives", null);
+                "Open and save files in your own Drive or OneDrive, and edit Google Docs, Sheets and "
+                        + "Slides in Quantum Office's own editors. Google Drive uses the Google account of "
+                        + "your Safari or Firefox through the Quantum Office extension, or a sign-in inside "
+                        + "the app. Nothing passes through a Quantum Office server.", null, "Drives", null);
         addDrive(drives, "google", "Google Drive", CloudAccounts.google(), l);
         addDrive(drives, "microsoft", "OneDrive", CloudAccounts.microsoft(), l);
         out.add(drives);
@@ -285,7 +286,11 @@ public final class CloudOnboarding {
         if ("google".equals(key) && web.isSignedIn()) {
             // the account signed in through the sheet, and the way to leave it
             String who = web.account();
-            final Label account = new Label(who == null ? "Signed in to Google" : "Signed in as " + who, "FieldLabel");
+            com.codenameone.office.storage.ExtensionTransport ext = com.codenameone.office.storage.ExtensionTransport.get();
+            String through = !ext.isPaired() ? "" : "safari".equals(ext.browser()) ? ", through Safari"
+                    : "firefox".equals(ext.browser()) ? ", through Firefox" : ", through your browser";
+            final Label account = new Label((who == null ? "Signed in to Google" : "Signed in as " + who) + through,
+                    "FieldLabel");
             account.setName("Drive-google-account");
             final Button out = new Button("Sign out of Google");
             out.setName("Drive-google-signout");

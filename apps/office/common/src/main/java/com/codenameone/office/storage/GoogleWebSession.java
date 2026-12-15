@@ -34,8 +34,9 @@ import java.util.Map;
 /// consent screen and no server of ours. The person signs in once, on Google's own page in
 /// a small sheet (`GoogleSignIn`), and every Drive call after that is an operation of
 /// `google-drive-ops.js` -- one plain script that holds all of them -- run where Google's
-/// cookies are, by a `GoogleTransport`: the app's hidden browser (`HiddenBrowserTransport`)
-/// today, a browser extension in the person's own browser once one is paired. What comes
+/// cookies are, by a `GoogleTransport`: the Quantum Office browser extension in the
+/// person's own Safari or Firefox while it is paired and connected (`ExtensionTransport`),
+/// else the app's hidden browser (`HiddenBrowserTransport`). What comes
 /// back is JSON; `GoogleSessionProvider` turns it into the app's files.
 ///
 /// #### How fragile this is
@@ -193,9 +194,51 @@ public final class GoogleWebSession implements GoogleSession {
 
     private synchronized GoogleTransport transport() {
         if (transport == null) {
-            transport = new HiddenBrowserTransport(home, api);
+            transport = new Preferred(ExtensionTransport.get(), new HiddenBrowserTransport(home, api));
         }
         return transport;
+    }
+
+    /// Whether the calls go through the browser extension now: it is paired and connected.
+    ///
+    /// #### Returns
+    ///
+    /// true while the extension carries the calls
+    public boolean viaExtension() {
+        GoogleTransport t = transport();
+        return t instanceof Preferred && ((Preferred) t).extension.isConnected();
+    }
+
+    /// The browser extension when it is connected, else the hidden browser. The choice is
+    /// made before a request is sent and never after: a request the extension took and lost
+    /// is not sent again through the hidden browser, since `update` and `create` are not
+    /// safe to repeat.
+    static final class Preferred implements GoogleTransport {
+        final ExtensionTransport extension;
+        final GoogleTransport fallback;
+
+        Preferred(ExtensionTransport extension, GoogleTransport fallback) {
+            this.extension = extension;
+            this.fallback = fallback;
+        }
+
+        @Override
+        public String exchange(String request) throws IOException {
+            return extension.isConnected() ? extension.exchange(request) : fallback.exchange(request);
+        }
+
+        @Override
+        public void reset() {
+            extension.reset();
+            fallback.reset();
+        }
+
+        @Override
+        public void signOut(String signOutPage) {
+            // the extension is unpaired; the person's own browser stays signed in to Google
+            extension.signOut(signOutPage);
+            fallback.signOut(signOutPage);
+        }
     }
 
     /// Records a completed sign-in: the transport starts over on the new cookies and the

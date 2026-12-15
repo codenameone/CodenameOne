@@ -46,6 +46,8 @@ import com.codename1.ui.plaf.RoundBorder;
 import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.util.UITimer;
 import com.codenameone.office.storage.CloudAccounts;
+import com.codenameone.office.storage.ExtensionTransport;
+import com.codenameone.office.storage.GoogleWebSession;
 import com.codenameone.office.storage.SignInException;
 import com.codenameone.office.storage.SyncedFolders;
 
@@ -574,6 +576,7 @@ public final class ConnectDrive {
     private void close() {
         restoreTint();
         attempt++;
+        ExtensionTransport.get().stopPairing();
         CloudAccounts.cancelSignIn();
         if (form instanceof Dialog) {
             ((Dialog) form).dispose();
@@ -806,6 +809,223 @@ public final class ConnectDrive {
             ((Dialog) form).growOrShrink();
         }
         form.revalidate();
+    }
+
+    // ---- Google Drive through the person's own browser: the Quantum Office extension ----
+
+    private static final String[] BROWSER_STEPS = {"Choose your browser", "Turn on the extension", "Connected"};
+    private static final String DRIVE_IN_SAFARI = "x-safari-https://drive.google.com/drive/my-drive";
+    private static final String FIREFOX_DEBUGGING = "about:debugging#/runtime/this-firefox";
+
+    private static boolean mac() {
+        String os = CN.getProperty("office.os", null);
+        if (os != null && os.length() > 0) {
+            return "mac".equals(os);
+        }
+        return CN.getProperty("os.name", "").regionMatches(true, 0, "mac", 0, 3)
+                || "mac".equals(CN.getPlatformName());
+    }
+
+    /// Whether Google Drive connects through a browser extension on this device: a desktop
+    /// that can listen on 127.0.0.1.
+    ///
+    /// #### Returns
+    ///
+    /// true when [#showBrowser(Runnable)] is the way to connect
+    public static boolean browserExtensionAvailable() {
+        return CN.isDesktop() && ExtensionTransport.isSupported();
+    }
+
+    /// Connects Google Drive through the person's own browser: choose the browser, a picture
+    /// of exactly where to click to turn the extension on, and the sheet notices by itself
+    /// when the extension connects. Signing in inside the app stays one choice away.
+    ///
+    /// #### Parameters
+    ///
+    /// - `connected`: runs once connected, when the person opens the drive
+    public static void showBrowser(Runnable connected) {
+        ConnectDrive c = new ConnectDrive(CloudAccounts.google(), connected);
+        c.previous = CN.getCurrentForm();
+        c.chooseBrowser();
+        c.present();
+    }
+
+    /// Google asked the browser the extension runs in to sign in again: says where to sign
+    /// in, and goes on when the person has.
+    ///
+    /// #### Parameters
+    ///
+    /// - `retry`: runs when the person signed in and tries again
+    public static void showBrowserSignIn(Runnable retry) {
+        ConnectDrive c = new ConnectDrive(CloudAccounts.google(), retry);
+        c.previous = CN.getCurrentForm();
+        c.browserSignIn();
+        c.present();
+    }
+
+    void chooseBrowser() {
+        reset("Connect-browser", BROWSER_STEPS, 0, FontImage.MATERIAL_PUBLIC, "Connect Google Drive",
+                "Quantum Office opens your Drive with the Google account you already use in your browser, "
+                        + "through a small Quantum Office extension. Your password stays with Google and your browser.");
+        Container c = card();
+        cardTitle(c, "Which browser do you use for Google?", FontImage.MATERIAL_TRAVEL_EXPLORE);
+        Container row = new Container(new FlowLayout(Component.CENTER));
+        if (mac()) {
+            row.add(primary("Safari", "Connect-safari", this::safari));
+        }
+        row.add(mac() ? secondary("Firefox", "Connect-firefox", this::firefox)
+                : primary("Firefox", "Connect-firefox", this::firefox));
+        c.add(row);
+        SpanLabel other = text(c, "Chrome and Edge are not supported yet. With them, or without an extension, "
+                + "sign in to Google inside Quantum Office instead.");
+        other.setTextUIID("CardMeta");
+        final Runnable done = connected;
+        buttons(secondary("Sign in inside Quantum Office", "Connect-inapp", () -> {
+            close();
+            GoogleSignIn.showInApp(done);
+        }));
+        done();
+    }
+
+    // the sheet listens for the extension while it shows a browser's steps
+    private void awaitExtension(Container into, String browserName) {
+        final int mine = ++attempt;
+        Container spin = new Container(new FlowLayout(Component.CENTER, Component.CENTER));
+        spin.setName("Connect-waiting-extension");
+        spin.add(new InfiniteProgress());
+        Label w = new Label("Waiting for " + browserName + "...");
+        w.setUIID("CardMeta");
+        spin.add(w);
+        into.add(spin);
+        ExtensionTransport.get().startPairing(() -> {
+            if (attempt == mine) {
+                browserConnected();
+            }
+        });
+        if (ExtensionTransport.get().isConnected() && GoogleWebSession.get().isSignedIn()) {
+            // paired before: nothing to wait for
+            UITimer.timer(300, false, form, this::browserConnected);
+        }
+    }
+
+    private void numbered(Container c, String[] lines) {
+        for (int i = 0; i < lines.length; i++) {
+            SpanLabel l = text(c, (i + 1) + ". " + lines[i]);
+            l.setName("Connect-howto-" + i);
+        }
+    }
+
+    void safari() {
+        reset("Connect-safari", BROWSER_STEPS, 1, (char) 0, "Turn on Quantum Office in Safari",
+                "The extension comes with Quantum Office. Safari only needs to be told it may run.");
+        body.add(new BrowserIllustration(BrowserIllustration.SAFARI));
+        Container c = card();
+        numbered(c, new String[] {
+                "In Safari, choose Safari > Settings, then click Extensions.",
+                "Tick Quantum Office in the list.",
+                "Click Edit Websites and allow drive.google.com and clients6.google.com.",
+                "Sign in to Google Drive in Safari if you are not already."
+        });
+        awaitExtension(c, "Safari");
+        SpanLabel hint = text(c, "Quantum Office not in the list? Quit Safari and open it again; Safari lists the "
+                + "extensions of apps in your Applications folder.");
+        hint.setTextUIID("CardMeta");
+        buttons(secondary("Back", "Connect-back", this::chooseBrowser),
+                primary("Open Safari", "Connect-open-safari", () -> CN.execute(DRIVE_IN_SAFARI)));
+        done();
+    }
+
+    // the unsigned extension, written out of the app's resources where Firefox can load it
+    static String firefoxExtensionFile() {
+        String dir = com.codename1.io.FileSystemStorage.getInstance().getAppHomePath();
+        String path = dir + (dir.endsWith("/") ? "" : "/") + "quantum-office-firefox.xpi";
+        java.io.InputStream res = ConnectDrive.class.getResourceAsStream("/quantum-office-firefox.xpi");
+        if (res == null) {
+            return null;
+        }
+        try (java.io.InputStream in = res) {
+            try (java.io.OutputStream out = com.codename1.io.FileSystemStorage.getInstance().openOutputStream(path)) {
+                com.codename1.io.Util.copy(in, out);
+            }
+            return path;
+        } catch (java.io.IOException ex) {
+            com.codename1.io.Log.p("Firefox extension: " + ex.getMessage());
+            return null;
+        }
+    }
+
+    void firefox() {
+        final String file = firefoxExtensionFile();
+        reset("Connect-firefox", BROWSER_STEPS, 1, (char) 0, "Add Quantum Office to Firefox",
+                "This copy's extension is not signed by Mozilla yet, so Firefox loads it from its debugging "
+                        + "page and keeps it until Firefox quits. A signed extension installs with one click.");
+        body.add(new BrowserIllustration(BrowserIllustration.FIREFOX));
+        Container c = card();
+        numbered(c, new String[] {
+                "In Firefox, open " + FIREFOX_DEBUGGING + " (Copy the address, then paste it into Firefox's "
+                        + "address bar).",
+                "Click Load Temporary Add-on and choose quantum-office-firefox.xpi (Show the file).",
+                "Sign in to Google Drive in Firefox if you are not already."
+        });
+        Container row = new Container(new FlowLayout(Component.CENTER));
+        row.add(secondary("Copy the address", "Connect-copy-address", () -> {
+            Display.getInstance().copyToClipboard(FIREFOX_DEBUGGING);
+            com.codename1.components.ToastBar.showInfoMessage("Copied. Paste it into Firefox's address bar.");
+        }));
+        if (file != null) {
+            row.add(secondary("Show the file", "Connect-show-file", () -> {
+                String folder = file.substring(0, file.lastIndexOf('/') + 1);
+                CN.execute(folder.startsWith("file:") ? folder : "file://" + folder);
+            }));
+        }
+        c.add(row);
+        awaitExtension(c, "Firefox");
+        buttons(secondary("Back", "Connect-back", this::chooseBrowser));
+        done();
+    }
+
+    void browserConnected() {
+        ExtensionTransport.get().stopPairing();
+        final int mine = ++attempt;
+        reset("Connect-browser-reading", BROWSER_STEPS, 2, FontImage.MATERIAL_SYNC, "Connected to your browser",
+                "Reading your Google account...");
+        buttons();
+        done();
+        GoogleWebSession.get().signedIn(() -> {
+            if (attempt == mine) {
+                browserSuccess(GoogleWebSession.get().account());
+            }
+        });
+    }
+
+    void browserSuccess(String who) {
+        String b = ExtensionTransport.get().browser();
+        String name = "safari".equals(b) ? "Safari" : "firefox".equals(b) ? "Firefox" : "your browser";
+        reset("Connect-success", BROWSER_STEPS, BROWSER_STEPS.length, (char) 0, "Connected to Google Drive",
+                "Google Drive is in the sidebar under Locations. Quantum Office reaches it through " + name
+                        + " while " + name + " is open, and signs in inside the app when it is not.");
+        body.addComponent(0, FlowLayout.encloseCenter(new CheckMark()));
+        Label t = new Label(who != null ? who : "Google asked " + name + " to sign in to Drive");
+        t.setName("Connect-account");
+        t.setUIID("CardMeta");
+        t.getAllStyles().setAlignment(Component.CENTER);
+        body.add(t);
+        buttons(primary("Open Google Drive", "Connect-open", this::finish));
+        footer.removeComponent(find(footer, "Connect-close"));
+        done();
+    }
+
+    void browserSignIn() {
+        String b = ExtensionTransport.get().browser();
+        final boolean safari = "safari".equals(b);
+        String name = safari ? "Safari" : "firefox".equals(b) ? "Firefox" : "your browser";
+        reset("Connect-browser-signin", null, 0, FontImage.MATERIAL_ACCOUNT_CIRCLE, "Sign in to Google in " + name,
+                "Quantum Office uses the Google account you are signed in to in " + name + ", and Google "
+                        + "asked " + name + " to sign in again. Sign in to Google Drive there, then try again.");
+        buttons(secondary("Open Google Drive", "Connect-open-drive", () -> CN.execute(safari ? DRIVE_IN_SAFARI
+                : "https://drive.google.com/drive/my-drive")),
+                primary("Try again", "Connect-retry", this::finish));
+        done();
     }
 
     // ---- Google Drive for desktop: the way that needs no setup ----

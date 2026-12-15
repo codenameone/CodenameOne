@@ -32,7 +32,9 @@ import com.codename1.ui.Label;
 import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentView;
 import com.codenameone.office.commands.Ask;
+import com.codenameone.office.storage.ExtensionTransport;
 import com.codenameone.office.storage.GoogleWebSession;
+import com.codenameone.office.storage.RevisionConflictException;
 import com.codenameone.office.ui.Appearance;
 import com.codenameone.office.ui.OfficeScreensTest;
 import com.sun.net.httpserver.HttpExchange;
@@ -54,12 +56,16 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Google Drive in the app's own file list and Google Docs in the app's own editor, on a
@@ -74,7 +80,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// in the word processor badged "Google Docs"; typing is autosaved back into the same Google
 /// file; a change made meanwhile on Google is a conflict, answered with Keep both; a file
 /// shared view-only says before any edit that it saves as a copy, and does.
+///
+/// The second journey connects through the browser extension instead: the connect sheet
+/// asks for the browser, shows where to click, and notices by itself when the extension
+/// pairs. The extension is the real background script and google-drive-ops.js, run in a
+/// page of the fake Drive's origin (the origin a real extension's requests are given),
+/// relaying the app's operations over the WebSocket to the same fake API.
 @CodenameOneTest
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class GoogleDriveJourneyTest {
     private static final String KEY = "AIzaFakeKeyForTheLocalGoogle00000000000";
     private static final String SAPISID = "sap-123/xyz";
@@ -83,6 +96,7 @@ public class GoogleDriveJourneyTest {
     private static HttpServer api;
     private static String driveBase;
     private static String apiBase;
+    private static int extensionPort;
     private static final Map<String, FakeFile> files = new LinkedHashMap<String, FakeFile>();
     private static final AtomicInteger accepted = new AtomicInteger();
     private static final AtomicInteger refused = new AtomicInteger();
@@ -158,6 +172,13 @@ public class GoogleDriveJourneyTest {
         api.start();
         GoogleWebSession.useHosts(driveBase + "/drive/my-drive", driveBase + "/signin?continue=",
                 driveBase + "/logout", apiBase, driveBase);
+        try (java.net.ServerSocket free = new java.net.ServerSocket(0)) {
+            extensionPort = free.getLocalPort();
+        }
+        ExtensionTransport.get().unpair();
+        assertTrue(ExtensionTransport.get().listen(extensionPort));
+        // the harness page below stands in for the extension; its origin is the fake Drive's
+        ExtensionTransport.get().allowOriginsForTest(driveBase);
         com.codename1.io.Preferences.delete("office.google.web.connected");
         com.codename1.io.Preferences.delete("office.google.web.account");
         com.codename1.io.Preferences.set("office.storage", "local");
@@ -172,6 +193,9 @@ public class GoogleDriveJourneyTest {
     @AfterAll
     public static void stop() throws Exception {
         Ask.setAnswers(null);
+        ExtensionTransport.get().allowOriginsForTest();
+        ExtensionTransport.get().unpair();
+        ExtensionTransport.get().stop();
         drive.stop(0);
         api.stop(0);
         UserInput.onEdt(() -> com.codename1.ui.Toolbar.setGlobalToolbar(false));
@@ -232,6 +256,34 @@ public class GoogleDriveJourneyTest {
                     + "<input type='email' id='identifierId' name='identifier' placeholder='Email or phone'"
                     + " style='width:90%;padding:10px'><br><br>"
                     + "<button id='next' type='submit'>Next</button></form></body></html>"));
+            return;
+        }
+        if (path.equals("/ext-harness")) {
+            // the extension's background, as a page: its config, then the two scripts
+            send(x, 200, "text/html", utf8("<!doctype html><html><head><title>extension</title><script>"
+                    // what happened to the socket, for a failure message
+                    + "window.__log=[];window.onerror=function(m){__log.push('error '+m);};"
+                    + "(function(W){window.WebSocket=function(u){var w=new W(u);__log.push('open '+u);"
+                    + "w.addEventListener('open',function(){__log.push('opened');});"
+                    + "w.addEventListener('message',function(e){__log.push('in '+String(e.data).substring(0,60));});"
+                    + "w.addEventListener('close',function(e){__log.push('closed '+e.code);});return w;};"
+                    + "window.WebSocket.prototype=W.prototype;})(window.WebSocket);"
+                    + "window.QUANTUM_OFFICE_EXTENSION={port:" + extensionPort + ",drive:'" + driveBase
+                    + "',drivePage:'" + driveBase + "/drive/my-drive',api:'" + apiBase + "',browser:'firefox',"
+                    + "storage:{get:function(){return Promise.resolve(localStorage.getItem('qo'));},"
+                    + "set:function(t){if(t){localStorage.setItem('qo',t);}else{localStorage.removeItem('qo');}"
+                    + "return Promise.resolve();}},"
+                    + "cookie:function(n){var a=(document.cookie||'').split('; ');for(var i=0;i<a.length;i++){"
+                    + "var p=a[i].indexOf('=');if(p>0&&a[i].substring(0,p)===n){return Promise.resolve(a[i].substring(p+1));}}"
+                    + "return Promise.resolve(null);}};</script>"
+                    + "<script src='/ext/google-drive-ops.js'></script><script src='/ext/background.js'></script>"
+                    + "</head><body>extension</body></html>"));
+            return;
+        }
+        if (path.equals("/ext/google-drive-ops.js") || path.equals("/ext/background.js")) {
+            File f = path.endsWith("background.js") ? new File("../browser-extension/src/background.js")
+                    : new File("src/main/resources/google-drive-ops.js");
+            send(x, 200, "text/javascript", java.nio.file.Files.readAllBytes(f.toPath()));
             return;
         }
         if (path.equals("/logout")) {
@@ -506,13 +558,30 @@ public class GoogleDriveJourneyTest {
     }
 
     @Test
+    @Order(1)
     public void googleDriveInOurListAndGoogleDocsInOurEditor() throws Exception {
         // the fake holds the line Google holds: a forged signature is refused
         assertEquals(401, status(apiBase + "/drive/v3/files?key=" + KEY));
         refused.set(0);
 
-        // Google Drive in the sidebar: not signed in, so the small sign-in sheet
+        // Google Drive in the sidebar: not signed in, so the connect sheet asks for the
+        // browser (Safari is offered on a Mac), with a picture of where to click in each
+        Display.getInstance().setProperty("office.os", "mac");
         press("place.google");
+        waitFor("the browser choice", () -> current("Connect-browser") != null);
+        both("connect-choose");
+        press("Connect-safari");
+        waitFor("Safari's steps", () -> current("Connect-safari-picture") != null
+                && current("Connect-waiting-extension") != null);
+        both("connect-safari");
+        press("Connect-back");
+        press("Connect-firefox");
+        waitFor("Firefox's steps", () -> current("Connect-firefox-picture") != null);
+        both("connect-firefox");
+        press("Connect-back");
+        Display.getInstance().setProperty("office.os", "");
+        // without an extension: the small sign-in sheet inside the app
+        press("Connect-inapp");
         waitFor("the sign-in sheet", () -> current("GoogleSignIn-browser") != null
                 && ((BrowserComponent) current("GoogleSignIn-browser")).getURL() != null
                 && ((BrowserComponent) current("GoogleSignIn-browser")).getURL().contains("/signin"));
@@ -625,7 +694,7 @@ public class GoogleDriveJourneyTest {
         UserInput.settle();
         waitFor("the account row", () -> current("Drive-google-account") != null);
         UserInput.onEdt(() -> seen[0] = ((Label) current("Drive-google-account")).getText());
-        assertEquals("Signed in as pat@example.com", seen[0]);
+        assertEquals("Signed in as pat@example.com", seen[0], "the in-app sign-in, no extension");
         both("accounts");
         press("Drive-google-signout");
         assertFalse(GoogleWebSession.get().isSignedIn());
@@ -646,5 +715,117 @@ public class GoogleDriveJourneyTest {
             }
         }
         return b.toString();
+    }
+
+    @Test
+    @Order(2)
+    public void googleDriveThroughTheBrowserExtension() throws Exception {
+        if (GoogleWebSession.get().isSignedIn()) {
+            UserInput.onEdt(() -> GoogleWebSession.get().signOut());
+        }
+        UserInput.onEdt(() -> app.showFiles());
+        UserInput.settle();
+        int before = accepted.get();
+        refused.set(0);
+
+        // Google Drive: the browser choice, then Firefox's steps, waiting for the extension
+        press("place.google");
+        waitFor("the browser choice", () -> current("Connect-browser") != null);
+        press("Connect-firefox");
+        waitFor("waiting for Firefox", () -> current("Connect-waiting-extension") != null);
+        assertFalse(GoogleWebSession.get().viaExtension());
+
+        // the person turns the extension on: its background signs in to the (fake) Google in
+        // its own browser and connects to the app
+        final BrowserComponent[] ext = new BrowserComponent[1];
+        UserInput.onEdt(() -> {
+            ext[0] = new BrowserComponent();
+            ext[0].setURL(driveBase + "/signin?continue=" + com.codename1.io.Util.encodeUrl(driveBase + "/ext-harness"));
+        });
+        waitFor("the browser's sign-in page", () -> ext[0].getURL() != null && ext[0].getURL().contains("/signin"));
+        com.codename1.io.Util.sleep(500);
+        UserInput.onEdt(() -> ext[0].execute(
+                "document.getElementById('identifierId').value='pat@example.com';document.forms[0].submit();"));
+        try {
+            // the sheet notices the pairing by itself and reads the account through it
+            long end = System.currentTimeMillis() + 60000;
+            while (!(current("Connect-account") != null
+                    && "pat@example.com".equals(((Label) current("Connect-account")).getText()))) {
+                if (System.currentTimeMillis() > end) {
+                    final String[] state = new String[1];
+                    String probe;
+                    try (java.net.Socket j = new java.net.Socket("127.0.0.1", extensionPort)) {
+                        probe = "java connects";
+                    } catch (java.io.IOException ex) {
+                        probe = "java: " + ex;
+                    }
+                    final String jp = probe;
+                    UserInput.onEdt(() -> ext[0].execute(20000, "fetch('http://127.0.0.1:" + extensionPort + "/')"
+                            + ".then(function(r){return 'status '+r.status;},function(e){return 'fetch '+e;})"
+                            + ".then(function(f){callback.onSuccess(JSON.stringify({fetch:f,port:" + extensionPort
+                            + ",listening:" + ExtensionTransport.get().port() + ",java:'" + jp.replace("'", "") + "',"
+                            + "href:location.href,"
+                            + "ops:typeof GoogleDriveOps,ext:typeof QuantumOfficeExtension,log:(window.__log||[]).slice(0,4)}));})",
+                            v -> state[0] = v == null ? "null" : v.getValue()));
+                    long w = System.currentTimeMillis() + 10000;
+                    while (state[0] == null && System.currentTimeMillis() < w) {
+                        Thread.sleep(100);
+                    }
+                    shot("timeout-extension");
+                    org.junit.jupiter.api.Assertions.fail("not connected through the extension; the extension page: "
+                            + state[0] + "; paired " + ExtensionTransport.get().isPaired());
+                }
+                Thread.sleep(200);
+            }
+            assertTrue(ExtensionTransport.get().isPaired());
+            assertTrue(GoogleWebSession.get().viaExtension());
+            assertEquals("firefox", ExtensionTransport.get().browser());
+            both("connect-connected");
+            press("Connect-open");
+            waitFor("the Drive listed through the extension", () -> current("file-DOC1") != null);
+            both("extension-drive-list");
+
+            // a save through the extension compares the version first, as the hidden browser does
+            final com.codenameone.office.storage.GoogleDriveProvider drive = GoogleWebSession.get().provider(false);
+            drive.list();
+            byte[] notes = drive.load("DOC2");
+            assertTrue(text(notes).contains("Notes"));
+            files.get("DOC2").version = 9;
+            assertThrows(RevisionConflictException.class, () -> drive.saveAs("DOC2", "Team notes.docx", notes));
+            assertEquals(9, files.get("DOC2").version, "theirs untouched");
+            assertEquals(0, refused.get(), "the extension signed every request as Google's web client does");
+            assertTrue(accepted.get() > before + 4, (accepted.get() - before) + " requests");
+
+            // Settings, Accounts names the browser; signing out unpairs and leaves its Google alone
+            final String[] seen = new String[1];
+            UserInput.onEdt(() -> {
+                Form f = new Form("Accounts", new com.codename1.ui.layouts.BorderLayout());
+                f.add(com.codename1.ui.layouts.BorderLayout.CENTER, com.codenameone.office.ui.CloudOnboarding.panel(
+                        new com.codenameone.office.ui.CloudOnboarding.Listener() {
+                            @Override
+                            public void localOnly() {
+                            }
+
+                            @Override
+                            public void connected() {
+                            }
+
+                            @Override
+                            public void cloudDrive(String key) {
+                            }
+                        }));
+                f.show();
+            });
+            UserInput.settle();
+            waitFor("the account row", () -> current("Drive-google-account") != null);
+            UserInput.onEdt(() -> seen[0] = ((Label) current("Drive-google-account")).getText());
+            assertEquals("Signed in as pat@example.com, through Firefox", seen[0]);
+            both("extension-accounts");
+            press("Drive-google-signout");
+            assertFalse(ExtensionTransport.get().isPaired());
+            waitFor("the extension dropped", () -> !ExtensionTransport.get().isConnected());
+        } finally {
+            UserInput.onEdt(() -> ext[0].setURL("about:blank"));
+        }
     }
 }

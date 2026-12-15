@@ -55,13 +55,43 @@ public final class GoogleSignIn {
         return SHOWING[0] != null;
     }
 
+    /// Connects Google Drive the first time: through the person's own browser and the
+    /// Quantum Office extension on a desktop that can (`ConnectDrive.showBrowser`), where
+    /// signing in inside the app is one choice away; elsewhere straight to the sheet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `done`: run on the EDT once connected
+    public static void connect(final Runnable done) {
+        if (ConnectDrive.browserExtensionAvailable()) {
+            ConnectDrive.showBrowser(done);
+        } else {
+            showInApp(done);
+        }
+    }
+
+    /// Google asked to sign in again. With the browser extension connected, the browser's
+    /// session is the one that lapsed, so the person is guided to sign in there; otherwise
+    /// the sheet signs in inside the app.
+    ///
+    /// #### Parameters
+    ///
+    /// - `done`: run on the EDT after a sign-in
+    public static void show(final Runnable done) {
+        if (com.codenameone.office.storage.ExtensionTransport.get().isConnected()) {
+            ConnectDrive.showBrowserSignIn(done);
+        } else {
+            showInApp(done);
+        }
+    }
+
     /// Shows the sheet; `done` runs once the sign-in completed. Cancel closes it with nothing
     /// done.
     ///
     /// #### Parameters
     ///
     /// - `done`: run on the EDT after a sign-in
-    public static void show(final Runnable done) {
+    public static void showInApp(final Runnable done) {
         if (SHOWING[0] != null) {
             return;
         }

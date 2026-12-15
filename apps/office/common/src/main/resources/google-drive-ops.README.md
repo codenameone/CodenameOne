@@ -6,9 +6,10 @@ Every Google Drive call Quantum Office makes on a signed-in Google web session l
 
 - the app's hidden in-app browser (`HiddenBrowserTransport`, the current transport and
   the fallback), which injects it into a Drive page and calls it per request;
-- a browser extension's background script (Safari web extension in the app bundle,
-  Firefox unlisted `.xpi`, Chrome/Edge unpacked), reached from the app over a localhost
-  WebSocket with a pairing token (`ExtensionTransport`, not built yet).
+- the Quantum Office browser extension's background script (`../../../browser-extension`:
+  a Safari web extension in the app bundle, a Firefox `.xpi`), reached from the app over a
+  WebSocket on 127.0.0.1 with a pairing token (`ExtensionTransport`). The extension's
+  packaging copies this file in; there is no second copy.
 
 ## Creating it
 

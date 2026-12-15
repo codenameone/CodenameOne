@@ -439,7 +439,26 @@ public final class HomeScreen {
         fileCard.getAllStyles().setMargin(0, 0, 0, 0);
         // pinned to the bottom right at its own size, so it covers nothing else of the card
         layers.setInsets(delete, "auto 0 0 auto");
+        // and the name and meta stop short of it, ending in "..." rather than under the icon
+        if (fileCard instanceof Container) {
+            Component info = infoOf((Container) fileCard);
+            if (info != null) {
+                com.codename1.ui.plaf.Style is = info.getAllStyles();
+                is.setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_PIXELS);
+                is.setPaddingRight(info.getStyle().getPaddingRightNoRTL() + delete.getPreferredW());
+            }
+        }
         return c;
+    }
+
+    private static Component infoOf(Container c) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            Component k = c.getComponentAt(i);
+            if ("FileCardInfo".equals(k.getUIID())) {
+                return k;
+            }
+        }
+        return null;
     }
 
     /// The name a card shows. Two files of one name (a `.key` and a `.pptx` saved side by

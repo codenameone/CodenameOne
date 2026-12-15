@@ -159,6 +159,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             // the search key lives in the keychain, which may prompt: fetch it off the EDT
             // now so a save never waits on it
             com.codenameone.office.search.LocalSearch.get().warmUp();
+            // a browser extension paired before reconnects by itself; listen for it
+            if (com.codenameone.office.storage.ExtensionTransport.get().isPaired()
+                    && com.codenameone.office.ui.ConnectDrive.browserExtensionAvailable()) {
+                com.codenameone.office.storage.ExtensionTransport.get().listen();
+            }
         }
         super.start();
         if (resuming) {
@@ -486,7 +491,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (web.isSignedIn()) {
             switched.run();
         } else {
-            com.codenameone.office.ui.GoogleSignIn.show(switched);
+            com.codenameone.office.ui.GoogleSignIn.connect(switched);
         }
     }
 
@@ -501,7 +506,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (sp instanceof com.codenameone.office.storage.GoogleDriveProvider
                 && !(acct.isConfigured() && acct.isSignedIn())
                 && !com.codenameone.office.storage.GoogleWebSession.get().isSignedIn()) {
-            com.codenameone.office.ui.GoogleSignIn.show(go);
+            com.codenameone.office.ui.GoogleSignIn.connect(go);
         } else {
             go.run();
         }
@@ -2103,15 +2108,18 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             doc.shell.setBadge(doc.target.googleKind());
             if (doc.target.savesAsCopy()) {
                 // said before the first edit, never discovered at the first save
-                com.codename1.components.SpanLabel text = new com.codename1.components.SpanLabel("You can view \""
-                        + file.getTitle() + "\" but not edit it in " + doc.target.googleKind()
-                        + ". Your changes will be saved to a new file, \"" + SaveTarget.copyTitle(file.getTitle())
-                        + "\", in your My Drive; the original stays as it is.", "StatusText");
+                com.codename1.components.SpanLabel text = new com.codename1.components.SpanLabel("View only in "
+                        + doc.target.googleKind() + ": your changes are saved to \""
+                        + SaveTarget.copyTitle(file.getTitle())
+                        + "\" in your My Drive, and the original stays as it is.",
+                        "StatusText");
                 text.setIconUIID("StatusText");
                 text.setIcon(FontImage.createMaterial(FontImage.MATERIAL_INFO_OUTLINE, "StatusText", 3.5f));
-                com.codename1.ui.Container copyNote = new com.codename1.ui.Container(new BorderLayout(), "StatusBar");
+                // the bar's height is first measured before it has a width, as one line of the
+                // whole text; each time it is laid out at a new width it is measured again, so
+                // the text wraps instead of running off the right edge
+                com.codename1.ui.Container copyNote = new WrappingBar(text);
                 copyNote.setName("GoogleCopyNote");
-                copyNote.add(BorderLayout.CENTER, text);
                 doc.shell.setBanner(copyNote);
             }
         }
@@ -2606,5 +2614,36 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
         live.start(relay);
         return relay;
+    }
+
+    // a bar around one wrapping text: measured again whenever it is laid out at a new width
+    private static final class WrappingBar extends com.codename1.ui.Container {
+        private final com.codename1.components.SpanLabel text;
+        private int measuredAt = -1;
+
+        WrappingBar(com.codename1.components.SpanLabel text) {
+            super(new BorderLayout(), "StatusBar");
+            this.text = text;
+            add(BorderLayout.CENTER, text);
+        }
+
+        @Override
+        protected void laidOut() {
+            super.laidOut();
+            if (getWidth() > 0 && getWidth() != measuredAt) {
+                measuredAt = getWidth();
+                CN.callSerially(() -> {
+                    // the text area caches its rows apart from the label around it; setting
+                    // its text again drops the rows it split at the earlier width
+                    text.setText(text.getText());
+                    text.getTextComponent().setShouldCalcPreferredSize(true);
+                    text.setShouldCalcPreferredSize(true);
+                    setShouldCalcPreferredSize(true);
+                    if (getComponentForm() != null) {
+                        getComponentForm().revalidate();
+                    }
+                });
+            }
+        }
     }
 }
