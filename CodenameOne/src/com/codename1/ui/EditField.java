@@ -70,6 +70,7 @@ public class EditField extends EditorView implements EditorHost, TextHolder, Act
     private int rows = 1;
     private int columns = 20;
     private int constraint = TextArea.ANY;
+    private String autofillHint;
     private int actionType = TextInputConfig.ACTION_DONE;
     private final EventDispatcher dataListeners = new EventDispatcher();
     private final EventDispatcher actionListeners = new EventDispatcher();
@@ -252,6 +253,7 @@ public class EditField extends EditorView implements EditorHost, TextHolder, Act
         TextInputConfig cfg = new TextInputConfig();
         cfg.setMultiline(!singleLine);
         cfg.setConstraint(constraint);
+        cfg.setAutofillHint(autofillHint);
         if (singleLine) {
             cfg.setActionType(actionType);
         }
@@ -346,6 +348,25 @@ public class EditField extends EditorView implements EditorHost, TextHolder, Act
     /// Returns the input constraint.
     public int getConstraint() {
         return constraint;
+    }
+
+    /// Says what the field holds for autofill; see `TextArea#setAutofillHint(String)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `autofillHint`: one of the `AutofillHint` constants, or null to derive it from the
+    /// constraint
+    public void setAutofillHint(String autofillHint) {
+        this.autofillHint = autofillHint;
+    }
+
+    /// The field's autofill hint: the one set, else the one its constraint implies.
+    ///
+    /// #### Returns
+    ///
+    /// the hint, or null
+    public String getAutofillHint() {
+        return autofillHint != null ? autofillHint : AutofillHint.fromConstraint(constraint);
     }
 
     /// Sets the soft-keyboard action button for a single-line field (one of the

@@ -82,6 +82,11 @@ public class MacOSNativeBuilder extends Executor {
     /// shipped without the entitlement or the usage description, and was
     /// denied at first use in any sandboxed or hardened build.
     private boolean bluetoothDetected;
+    /// Any reference to com.codename1.io.webauthn: decides the
+    /// CN1_INCLUDE_WEBAUTHN define, the AuthenticationServices link and the
+    /// WebAuthnNativeImpl.init() line in the stub, the same three things
+    /// IPhoneBuilder does for an iOS build of the same application.
+    private boolean webauthnDetected;
 
     /// Whether the application registers for push, taken from the
     /// native-feature scan rather than the capability scan -- one detection,
@@ -332,10 +337,11 @@ public class MacOSNativeBuilder extends Executor {
         final boolean[] usesLocation = {false};
         final boolean[] usesAppReview = {false};
         final boolean[] usesPurchase = {false};
+        final boolean[] usesWebauthn = {false};
         try {
             scanClassesForPermissions(classesDir, new NativeFeatureScanner(usesCrypto,
                     usesLocalNotifications, usesMicrophone, usesBluetooth, usesCalendar, usesPush,
-                    usesLocation, usesAppReview, usesPurchase));
+                    usesLocation, usesAppReview, usesPurchase, usesWebauthn));
             // btres too, for the reason the capability scan reads it: unzip routes a
             // submitted cn1lib's jar there rather than unpacking it beside the loose
             // classes. A library that is the only thing calling SecureRandom left
@@ -344,7 +350,7 @@ public class MacOSNativeBuilder extends Executor {
             // returns a constant is the worst failure in this file.
             scanClassesForPermissions(buildinRes, new NativeFeatureScanner(usesCrypto,
                     usesLocalNotifications, usesMicrophone, usesBluetooth, usesCalendar, usesPush,
-                    usesLocation, usesAppReview, usesPurchase));
+                    usesLocation, usesAppReview, usesPurchase, usesWebauthn));
         } catch (IOException ex) {
             throw new BuildException("Failed to scan the application for native feature usage", ex);
         }
@@ -656,6 +662,30 @@ public class MacOSNativeBuilder extends Executor {
             extraFrameworks.add("CoreBluetooth.framework");
         }
         log("Bluetooth " + (bluetoothEnabled ? "enabled" : "disabled"));
+        // Passkeys: the shared CN1WebAuthn.m (ASAuthorization platform
+        // credentials, macOS 12+) behind the same define and framework as on
+        // iOS. Declared rather than left to module auto-linking, per the iOS
+        // framework-link rule. Conditional (autofill) requests are iOS only and
+        // answer unsupported here whatever the define says.
+        webauthnDetected = usesWebauthn[0];
+        if (webauthnDetected) {
+            File controllerHeader = new File(nativeSources, "CodenameOne_GLViewController.h");
+            if (!controllerHeader.exists()) {
+                throw new BuildException("The application uses com.codename1.io.webauthn but "
+                        + "CodenameOne_GLViewController.h is missing from the staged native "
+                        + "sources at " + controllerHeader.getAbsolutePath());
+            }
+            try {
+                replaceInFile(controllerHeader, "//#define CN1_INCLUDE_WEBAUTHN",
+                        "#define CN1_INCLUDE_WEBAUTHN");
+            } catch (Exception ex) {
+                throw new BuildException("Failed to enable the WebAuthn backend", ex);
+            }
+            if (!extraFrameworks.contains("AuthenticationServices.framework")) {
+                extraFrameworks.add("AuthenticationServices.framework");
+            }
+        }
+        log("WebAuthn " + (webauthnDetected ? "enabled" : "disabled"));
         // Declared, never left to an autolink hint. Both defines make the
         // natives import StoreKit, and with modules on that import links the
         // framework by itself -- so the review prompt linked on the builds
@@ -911,6 +941,8 @@ public class MacOSNativeBuilder extends Executor {
                 + CommerceBuildHints.stubProperties(request)
                 + desktopTitleBarStubProperty(request)
                 + svgRegistryInstall
+                + (webauthnDetected
+                        ? "            com.codename1.io.webauthn.WebAuthnNativeImpl.init();\n" : "")
                 + "            i.init(this);\n"
                 + createStartInvocation(request, "i")
                 + "        } else {\n"
@@ -1712,11 +1744,12 @@ public class MacOSNativeBuilder extends Executor {
         private final boolean[] usesLocation;
         private final boolean[] usesAppReview;
         private final boolean[] usesPurchase;
+        private final boolean[] usesWebauthn;
 
         NativeFeatureScanner(boolean[] usesCrypto, boolean[] usesLocalNotifications,
                 boolean[] usesMicrophone, boolean[] usesBluetooth, boolean[] usesCalendar,
                 boolean[] usesPush, boolean[] usesLocation, boolean[] usesAppReview,
-                boolean[] usesPurchase) {
+                boolean[] usesPurchase, boolean[] usesWebauthn) {
             this.usesCrypto = usesCrypto;
             this.usesLocalNotifications = usesLocalNotifications;
             this.usesMicrophone = usesMicrophone;
@@ -1726,6 +1759,7 @@ public class MacOSNativeBuilder extends Executor {
             this.usesLocation = usesLocation;
             this.usesAppReview = usesAppReview;
             this.usesPurchase = usesPurchase;
+            this.usesWebauthn = usesWebauthn;
         }
 
         @Override
@@ -1755,6 +1789,12 @@ public class MacOSNativeBuilder extends Executor {
             }
             if (cls.startsWith("com/codename1/bluetooth/")) {
                 usesBluetooth[0] = true;
+            }
+            // Passkeys. The package, as IPhoneBuilder matches it: CN1WebAuthn.m
+            // is shared with iOS and compiles to stubs answering "unsupported"
+            // unless the define is on.
+            if (cls.startsWith("com/codename1/io/webauthn/")) {
+                usesWebauthn[0] = true;
             }
             // The whole package: every analyzer goes through the same native
             // bridge, and CN1Vision.m compiles to a fallback returning 0 unless

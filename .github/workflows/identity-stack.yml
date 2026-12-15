@@ -299,6 +299,10 @@ jobs:
           #define CN1_THREAD_STATE_PASS_SINGLE_ARG threadStateData
           #define CN1_THREAD_GET_STATE_PASS_ARG threadStateData,
           #define CN1_THREAD_GET_STATE_PASS_SINGLE_ARG threadStateData
+          // CN1WebAuthn.m parks the calling thread while it waits on the
+          // main queue; the real cn1_globals.h marks it inactive for the GC.
+          #define CN1_YIELD_THREAD
+          #define CN1_RESUME_THREAD
           EOF
           # Identity sources are copied into the watch companion too. Compile
           # the actual SDK variants so unavailable presentation APIs fail here.

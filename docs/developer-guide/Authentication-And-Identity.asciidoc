@@ -308,6 +308,79 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/C
 
 The client sends a heartbeat every 25 seconds and rejoins its channels after a reconnect. On a platform without WebSocket support, `SupabaseRealtime.isSupported()` returns false and `subscribe()` does nothing. Poll with a query instead in that case.
 
+[[autofill-and-password-managers]]
+=== Autofill and password managers
+
+Password managers, the address book and the keyboard's code suggestions only fill a field that says what it holds. A Codename One field is drawn by Codename One, so the platform can't guess its purpose from the page the way it does for a native form. The hint you set is all it knows.
+
+`TextArea#setAutofillHint(String)` takes one of the `com.codename1.ui.AutofillHint` constants. Set one on every field of a sign-in, sign-up, address or payment form:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/AutofillSnippets.java[tag=autofill-sign-in,indent=0]
+----
+
+The constants are the W3C `autocomplete` tokens. The web port hands them to the browser unchanged, iOS maps them to `UITextContentType`, and Android maps them to its autofill hints. A field with no hint of its own takes one from its constraint:
+
+[cols="1,1"]
+|===
+| Constraint | Hint it implies
+
+| `TextArea.USERNAME` | `AutofillHint.USERNAME`
+| `TextArea.PASSWORD` | `AutofillHint.CURRENT_PASSWORD`
+| `TextArea.ONE_TIME_CODE` | `AutofillHint.ONE_TIME_CODE`
+| `TextArea.EMAILADDR` | `AutofillHint.EMAIL`
+| `TextArea.PHONENUMBER` | `AutofillHint.PHONE`
+| `TextArea.SENSITIVE` | `AutofillHint.OFF`, so nothing is offered or saved
+|===
+
+A sign-up or change-password form marks the password `AutofillHint.NEW_PASSWORD`. iOS, Android password managers and browsers then offer a generated strong password there and save it with the username:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/AutofillSnippets.java[tag=autofill-sign-up,indent=0]
+----
+
+==== Filling and saving a sign-in as a pair
+
+Choosing a saved sign-in on the username field fills the password field too. The platform has to see both fields for that, and a Codename One form shows it at most one native editor at a time. Each port shows the platform the rest of the form: Android describes every hinted field of the current form as a virtual autofill structure, iOS puts an invisible companion field for the partner beside the field being edited, and the web port writes the hint and the component name on the editor so the browser can pair them.
+
+Call `Display.getInstance().commitAutofill()` after the server accepted the values, as in the sign-in example. A form isn't an HTML form or a native view controller, so nothing else tells the platform that the sign-in succeeded:
+
+* Android commits its autofill session, and the password manager offers to save the pair.
+* iOS adds a username and password field holding the submitted values for a moment and then removes them, which is when iOS offers to save a sign-in to Passwords.
+* In the browser the pair goes to `navigator.credentials.store()`. Chromium browsers support it; others have no such call and save nothing.
+
+Call `cancelAutofill()` for a sign-in that failed, so a mistyped password isn't offered for saving.
+
+==== Associating the app with your website
+
+Saved passwords for your website appear in the app only when the app and the domain vouch for each other. The files are the same ones passkeys need, see <<passkeys-platform-requirements>>:
+
+* iOS: the `webcredentials:<domain>` Associated Domains entitlement, and the `webcredentials` key in `https://<domain>/.well-known/apple-app-site-association`.
+* Android: a statement with the relation `delegate_permission/common.get_login_creds` in `https://<domain>/.well-known/assetlinks.json`, beside the `delegate_permission/common.handle_all_urls` passkeys use.
+
+Without them the platforms still offer and save credentials, filed under the app instead of the website.
+
+==== Platform coverage
+
+[cols="1,3"]
+|===
+| Platform | Notes
+
+| iOS
+| Every hint on both editors. Card name, expiry, security code and birthday need iOS 17. A one-time code from Messages appears above the keyboard.
+
+| Android
+| Every hint on both editors, API 26 and newer. Android defines no hint for a card holder's name, an organization or a web address, so those fields fill only where the password manager guesses them. Pairing covers `TextField` and `TextArea`. An `EditField` advertises its own hint but isn't paired with the others.
+
+| Web
+| The hint is the `autocomplete` attribute, so every browser and password manager extension reads it.
+
+| Simulator and desktop
+| No platform autofill. The hints are accepted and have no effect.
+|===
+
 === Passkeys / WebAuthn
 
 Codename One ships a portable WebAuthn client at `com.codename1.io.webauthn.WebAuthnClient`. It wraps the OS public-key credential APIs (`ASAuthorizationPlatformPublicKeyCredentialProvider` on iOS 16+, `androidx.credentials.CredentialManager` on Android API 28+) behind a JSON-friendly Java surface so you can talk to any relying-party server with the same code on every supported platform.
@@ -340,6 +413,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 
 Do *not* try to verify the attestation or assertion on the device. The relying-party server holds the credential record and the signature counter; only it can detect cloned authenticators.
 
+[[passkeys-platform-requirements]]
 ==== Platform requirements
 
 [cols="1,3"]
@@ -352,9 +426,40 @@ Do *not* try to verify the attestation or assertion on the device. The relying-p
 | Android
 | API 28+ via `androidx.credentials:credentials` (added to your Gradle build automatically, which raises the app's minimum SDK to 23; override the version with build hint `android.credentialsVersion=1.x.y`). Publish a Digital Asset Links file at `https://<rp.id>/.well-known/assetlinks.json` declaring your app's SHA-256 certificate fingerprint.
 
-| JavaSE / desktop, Web port
-| `WebAuthnClient.isSupported()` returns `false`. Calls fail with `WebAuthnException.NOT_IMPLEMENTED`. Use this to gate the UI -- present a fallback (password sign-in, email magic link) when passkeys are unavailable.
+| Web
+| Any browser with WebAuthn, through `navigator.credentials`. The relying-party ID must be the page's own domain or a parent of it, and the server must accept the page's origin (for example `https://app.example.com`) in its list of allowed origins.
+
+| Native macOS
+| macOS 12 and newer, through the same `AuthenticationServices` API as iOS. Declare the domain with the `macos.entitlements.extra` build hint, `<key>com.apple.developer.associated-domains</key><array><string>webcredentials:example.com</string></array>`, sign with a provisioning profile that has Associated Domains enabled, and publish the same `apple-app-site-association` file. Passkeys in the keyboard's suggestions are iOS only.
+
+| Simulator
+| A test authenticator built into the simulator, see <<simulator-passkeys>>.
+
+| Native Windows
+| Windows 10 1903 or newer, through Windows Hello and `webauthn.dll`. The client data names the origin `+https://<rp.id>+`; set the display property `webauthn.windowsOrigin` to send another.
+
+| Linux, UWP, Java desktop builds
+| `WebAuthnClient.isSupported()` returns `false` and calls fail with `WebAuthnException.NOT_IMPLEMENTED`: these platforms have no passkey API an app can call. Gate the UI on `isSupported()` and offer another sign-in there.
 |===
+
+[[passkeys-in-autofill]]
+==== Passkeys in the keyboard's suggestions
+
+A sign-in form can offer passkeys where the user already looks for a saved password: on the username field, in the keyboard's suggestion bar or the browser's autofill list. Mark the field with `AutofillHint.withPasskeys(...)` and start a conditional request when the form opens:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/AutofillSnippets.java[tag=autofill-passkeys,indent=0]
+----
+
+Unlike `get()`, `getConditional()` shows no sheet. The request waits until the user picks a passkey from the suggestions, and completes only then. Cancel it when the user leaves the form or signs in another way. Starting a new conditional request cancels the previous one. `WebAuthnClient.isConditionalSupported()` answers whether the platform has this: browsers with conditional mediation, iOS 16 and newer, and Android 15 and newer with the Credential Manager backend. Elsewhere keep a "Sign in with a passkey" button that calls `get()`.
+
+[[simulator-passkeys]]
+==== Passkeys in the simulator
+
+The simulator has a software authenticator of its own, so a passkey flow runs end to end against your real server without a device. Creating or using a passkey opens a dialog to approve it. The authenticator signs with ES256, attests `none`, and keeps its keys unprotected in the app's simulated storage. It's a test tool, never a credential store, and a Java desktop build of the app doesn't include it.
+
+The client data it signs names the origin `+https://<rp.id>+`. When your server expects another origin, set it with the display property `webauthn.simulatorOrigin`, or add the simulator's origin to the server's allowed list in development.
 
 ==== Build hints
 
