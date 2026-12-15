@@ -51,8 +51,6 @@ public final class SheetClipboard {
     }
 
     private static final Copied COPIED = new Copied();
-    // the HTML the last copy wrote, for a test that keeps off the system clipboard
-    static String lastHtml;
     static boolean useSystem = true;
 
     private final DataGrid grid;
@@ -90,11 +88,6 @@ public final class SheetClipboard {
         COPIED.cut = false;
         COPIED.sheet = null;
         COPIED.range = new int[0];
-    }
-
-    /// The range the last copy or cut came from on `s`, or null.
-    static int[] copiedRange(Sheet s) {
-        return COPIED.sheet == s && COPIED.range.length == 4 ? COPIED.range : null; //NOPMD CompareObjectsWithEquals - identity
     }
 
     private void add(CommandSet set) {
@@ -219,7 +212,6 @@ public final class SheetClipboard {
 
     private static void write(String text) {
         COPIED.own = text;
-        lastHtml = COPIED.html;
         if (useSystem) {
             // tab-separated text for every reader, and a table for those that take one
             com.codename1.ui.ClipboardContent content = new com.codename1.ui.ClipboardContent()

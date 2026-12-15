@@ -197,7 +197,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
     }
 
-    boolean mayExit() {
+    // final: the exit gate built in the constructor calls it
+    final boolean mayExit() {
         OpenDoc d = openDoc;
         if (d == null) {
             return true;
