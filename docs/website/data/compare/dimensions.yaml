@@ -38,6 +38,7 @@ dimensions:
   - {id: reach.watch, group: reach, label: Watches (watchOS, Wear OS), cn1: {v: "Apple Watch and Wear OS", src: "ev:doc-wearables"}}
   - {id: reach.tv, group: reach, label: TV (tvOS, Android TV), cn1: {v: "Apple TV and Android TV", src: "ev:doc-tv"}}
   - {id: reach.embedded, group: reach, label: Embedded Linux without a desktop, cn1: {v: "Yes: framebuffer, no GPU required, 18 MB of memory", src: "ev:embedded-gauge-2026"}}
+  - {id: reach.console, group: reach, label: Game consoles, cn1: {v: "No console targets", src: "ev:doc-intro"}}
   - {id: reach.server, group: reach, label: Server in the same language and runtime, cn1: {v: "Yes: the same language, compiled to a native server binary", src: "ev:doc-backend"}}
   - {id: reach.count, group: reach, label: Targets from one codebase, cn1: {v: "12 client targets plus a server", src: "ev:doc-intro"}}
 

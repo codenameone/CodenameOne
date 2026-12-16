@@ -1,0 +1,36 @@
+name: GameMaker
+slug: gamemaker
+category: game
+vendor: YoYo Games
+license: Proprietary (Free non-commercial tier, Professional and Enterprise licences)
+languages: [GML]
+website: https://gamemaker.io
+summary: >-
+  Game engine with its own editor, the GML scripting language and a visual scripting option, exporting to desktop, mobile, web and, on the Enterprise tier, consoles.
+cells:
+  reach.console: {v: "Yes: Xbox Series X|S, PS5 and Nintendo Switch; console export needs a paid licence", r: loss, src: "https://gamemaker.io/en/get", at: 2026-12-16}
+  reach.ios:       {v: "Yes: the pricing page lists Mobile Exports, and the home page names iOS as a platform", r: par, src: "https://gamemaker.io/en/", at: 2026-12-16}
+  reach.android:   {v: "Yes: the home page names Android as a platform", r: par, src: "https://gamemaker.io/en/", at: 2026-12-16}
+  reach.web:       {v: "Yes: the home page names HTML5 as a platform", r: par, src: "https://gamemaker.io/en/", at: 2026-12-16}
+  reach.windows:   {v: "Yes: the home page names Windows as a platform", r: par, src: "https://gamemaker.io/en/", at: 2026-12-16}
+  reach.macos:     {v: "Yes: the home page names Mac as a platform", r: par, src: "https://gamemaker.io/en/", at: 2026-12-16}
+  reach.linux:     {v: "Yes: the home page names Linux as a platform", r: par, src: "https://gamemaker.io/en/", at: 2026-12-16}
+  reach.tv:        {v: "No: the home page names consoles but no Apple TV or Android TV target", r: win, src: "https://gamemaker.io/en/", at: 2026-12-16}
+  lang.primary:    {v: "GML, the scripting language the manual describes as the code that builds games, used alongside GML Visual", r: par, src: "https://manual.gamemaker.io/monthly/en/GameMaker_Language/GML_Overview/GML_Overview.htm", at: 2026-12-16}
+  biz.license:     {v: "Proprietary: free for non-commercial use; a commercial licence is needed for commercial use or console export", r: win, src: "https://gamemaker.io/en/get", at: 2026-12-16}
+  biz.cost:        {v: "Free for non-commercial use; Professional is a one-time purchase, with a Commercial Licence at $99.99 on the pricing page; Enterprise is a monthly or yearly subscription", r: win, src: "https://gamemaker.io/en/get", at: 2026-12-16}
+strengths:
+  - {claim: "The GameMaker home page names Xbox Series X|S, PlayStation 5 and Nintendo Switch as platforms to create games for", src: "https://gamemaker.io/en/", at: 2026-12-16}
+  - {claim: "The pricing page describes a free non-commercial tier that covers desktop, web and mobile exports, and says the software is free to download and keep forever for non-commercial use", src: "https://gamemaker.io/en/get", at: 2026-12-16}
+  - {claim: "The pricing page says the Professional licence is a one-time purchase at $99.99 for a Commercial Licence", src: "https://gamemaker.io/en/get", at: 2026-12-16}
+edge:
+  - {claim: "The GameMaker home page names no watch target, while Codename One's developer guide covers Apple Watch and Wear OS", src: ev:doc-wearables}
+  - {claim: "The GameMaker home page names no Apple TV or Android TV target, while Codename One's developer guide covers both", src: ev:doc-tv}
+  - {claim: "Codename One's license is GPL v2 with Classpath Exception and is free for commercial apps, while GameMaker requires a Commercial Licence for commercial use", src: ev:license}
+when_they_win:
+  - "A 2D game built in GameMaker's editor with GML and a console release on Xbox, PlayStation or Nintendo Switch under the Enterprise tier."
+  - "A team that wants a one-time purchase, at the Professional tier's $99.99 Commercial Licence, for a commercial game that does not ship to consoles."
+  - "A solo developer prototyping a game in the free non-commercial tier before deciding on a commercial licence."
+faq:
+  - {q: "Does GameMaker's free tier allow commercial games?", a: "No. The pricing page says the free tier is for non-commercial use, and that commercial use or console export needs a Professional licence or the Enterprise subscription."}
+  - {q: "What does GameMaker's Professional licence cost?", a: "The pricing page gives the Commercial Licence as $99.99, a one-time purchase under the Professional tier."}

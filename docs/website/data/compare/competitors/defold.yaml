@@ -1,0 +1,45 @@
+name: Defold
+slug: defold
+category: game
+vendor: Defold Foundation
+license: Defold License 1.0 (derived from Apache 2.0)
+languages: [Lua]
+website: https://defold.com
+traction:
+  value: "6.5k GitHub stars"
+  src: https://github.com/defold/defold
+  at: 2026-12-16
+summary: >-
+  Open-source game engine with its own editor, a Lua scripting layer and a 2D and 3D renderer, publishing to desktop, mobile, web and consoles.
+cells:
+  reach.console: {v: "Yes: Xbox, PS4, PS5 and Nintendo Switch", r: loss, src: "https://defold.com/", at: 2026-12-16}
+  reach.ios:       {v: "Yes: iOS is listed as a publishing target", r: par, src: "https://defold.com/", at: 2026-12-16}
+  reach.android:   {v: "Yes: Android is listed as a publishing target", r: par, src: "https://defold.com/", at: 2026-12-16}
+  reach.web:       {v: "Yes: HTML5 is listed as a publishing target", r: par, src: "https://defold.com/", at: 2026-12-16}
+  reach.windows:   {v: "Yes: Windows is listed as a publishing target", r: par, src: "https://defold.com/", at: 2026-12-16}
+  reach.macos:     {v: "Yes: macOS is listed as a publishing target", r: par, src: "https://defold.com/", at: 2026-12-16}
+  reach.linux:     {v: "Yes: Linux is listed as a publishing target", r: par, src: "https://defold.com/", at: 2026-12-16}
+  reach.watch:     {v: "No: the publishing list names no watch target", r: win, src: "https://defold.com/", at: 2026-12-16}
+  reach.tv:        {v: "No: the publishing list names consoles but no Apple TV or Android TV target", r: win, src: "https://defold.com/", at: 2026-12-16}
+  lang.primary:    {v: "Lua, which the manual names as the language for all game logic", r: par, src: "https://defold.com/manuals/introduction/", at: 2026-12-16}
+  lang.python:     {v: "No: the manual says Lua is the language used for all logic control", r: win, src: "https://defold.com/manuals/introduction/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the iOS manual says bundling for iOS is available only on the Mac version of the Defold Editor", r: win, src: "https://defold.com/manuals/ios/", at: 2026-12-16}
+  biz.license:     {v: "Defold License 1.0, which permits selling games built with the engine and bars selling the engine or editor itself", r: par, src: "https://defold.com/license/", at: 2026-12-16}
+  biz.cost:        {v: "Free: the site says Defold is completely free to use and will not add royalties or licensing fees", r: par, src: "https://defold.com/license/", at: 2026-12-16}
+  biz.support:     {v: "Paid: technical support contracts are available if needed", r: par, src: "https://defold.com/", at: 2026-12-16}
+  biz.traction:    {v: "6.5k GitHub stars", r: loss, src: "https://github.com/defold/defold", at: 2026-12-16}
+strengths:
+  - {claim: "The Defold home page lists Xbox, PlayStation 4, PlayStation 5 and Nintendo Switch among its publishing targets", src: "https://defold.com/", at: 2026-12-16}
+  - {claim: "The Defold license page says the engine is completely free to use and that Defold will not move to a subscription or add royalties", src: "https://defold.com/license/", at: 2026-12-16}
+  - {claim: "The Defold license page says games built with Defold can be sold commercially, and that plugins and tools for it can be commercialized", src: "https://defold.com/license/", at: 2026-12-16}
+edge:
+  - {claim: "The Defold iOS manual says iOS bundling is available only on the Mac version of the editor, while Codename One's introduction describes cloud builds for iOS", src: ev:doc-intro}
+  - {claim: "The Defold platform list names no watch target, while Codename One's developer guide covers Apple Watch and Wear OS", src: ev:doc-wearables}
+  - {claim: "The Defold platform list names no Apple TV or Android TV target, while Codename One's developer guide covers both", src: ev:doc-tv}
+when_they_win:
+  - "A 2D or 3D game built around Defold's editor and its Lua scripting, shipped to consoles from the Defold publishing list."
+  - "A team that wants a free engine with its own editor, scene tooling and game-specific asset pipeline rather than a framework that runs Java application code."
+  - "A commercial game that needs the Defold license's terms and the engine's console publishing targets."
+faq:
+  - {q: "Does Defold support consoles?", a: "The Defold home page lists Xbox, PlayStation 4, PlayStation 5 and Nintendo Switch among its publishing targets. The page does not describe how a developer obtains console access."}
+  - {q: "Can Defold build an iOS app from Windows?", a: "No. The Defold iOS manual says bundling for iOS is available only on the Mac version of the Defold Editor."}

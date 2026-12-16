@@ -235,6 +235,11 @@ def rule_verdict(dim, value):
     These rows are judged by rule so that a batch judged by a model cannot score
     the same fact two ways on two pages."""
     v = str(value).strip()
+    if dim == "reach.console":
+        # Codename One has no console target, so here the rule runs the other way.
+        if ABSENT.match(v):
+            return "par"
+        return "loss" if (FIRST_PARTY.match(v) or PARTIAL.match(v)) else None
     if dim.startswith("reach.") and dim != "reach.count":
         if ABSENT.match(v):
             return "win"

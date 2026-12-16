@@ -1,0 +1,40 @@
+name: Cocos Creator
+slug: cocos
+category: game
+vendor: Cocos
+license: MIT
+languages: [TypeScript, JavaScript]
+website: https://www.cocos.com/en/creator
+traction:
+  value: "10.0k GitHub stars"
+  src: https://github.com/cocos/cocos-engine
+  at: 2026-12-16
+summary: >-
+  Open-source game engine with an editor, TypeScript and JavaScript scripting, and a 2D and 3D renderer, publishing to mobile, web, desktop and mini-game platforms.
+cells:
+  reach.ios:       {v: "Yes: the engine README lists iOS as a supported platform", r: par, src: "https://github.com/cocos/cocos-engine", at: 2026-12-16}
+  reach.android:   {v: "Yes: the engine README lists Android as a supported platform", r: par, src: "https://github.com/cocos/cocos-engine", at: 2026-12-16}
+  reach.web:       {v: "Yes: the engine README lists Web as a supported platform", r: par, src: "https://github.com/cocos/cocos-engine", at: 2026-12-16}
+  reach.windows:   {v: "Yes: the engine README lists Windows as a supported platform", r: par, src: "https://github.com/cocos/cocos-engine", at: 2026-12-16}
+  reach.macos:     {v: "Yes: the engine README lists Mac as a supported platform", r: par, src: "https://github.com/cocos/cocos-engine", at: 2026-12-16}
+  lang.primary:    {v: "TypeScript and JavaScript, per the scripting manual", r: par, src: "https://docs.cocos.com/creator/manual/en/scripting/", at: 2026-12-16}
+  lang.python:     {v: "No: the scripting manual names JavaScript and TypeScript as the supported languages", r: win, src: "https://docs.cocos.com/creator/manual/en/scripting/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the iOS publishing example lists a macOS device with Xcode installed as a prerequisite", r: win, src: "https://docs.cocos.com/creator/manual/en/editor/publish/ios/build-example-ios.html", at: 2026-12-16}
+  biz.license:     {v: "MIT license, per the repository badge and tags", r: par, src: "https://github.com/cocos/cocos-engine", at: 2026-12-16}
+  biz.cost:        {v: "Free: the Cocos Creator page offers the download for free", r: par, src: "https://www.cocos.com/en/creator", at: 2026-12-16}
+  biz.traction:    {v: "10.0k GitHub stars", r: loss, src: "https://github.com/cocos/cocos-engine", at: 2026-12-16}
+strengths:
+  - {claim: "The engine README lists Windows, Mac, iOS, Android, HarmonyOS, Web, Facebook Instant Games, WeChat Mini Game and TikTok Mini Games as supported platforms", src: "https://github.com/cocos/cocos-engine", at: 2026-12-16}
+  - {claim: "The scripting manual says Cocos Creator scripts can use JavaScript or TypeScript", src: "https://docs.cocos.com/creator/manual/en/scripting/", at: 2026-12-16}
+  - {claim: "The Cocos Creator page offers the engine as a free download and lists options for other authorization types", src: "https://www.cocos.com/en/creator", at: 2026-12-16}
+edge:
+  - {claim: "The Cocos iOS publishing example requires a macOS device with Xcode, while Codename One's introduction describes cloud builds that produce iOS apps without a Mac", src: ev:doc-intro}
+  - {claim: "Codename One's developer guide covers Apple Watch and Wear OS, which the Cocos README does not list", src: ev:doc-wearables}
+  - {claim: "Codename One's developer guide covers Apple TV and Android TV targets, which the Cocos README does not list", src: ev:doc-tv}
+when_they_win:
+  - "A 2D or 3D game in an editor built for the engine's scene system, scripted in TypeScript."
+  - "A web or mini-game release on WeChat or TikTok, which the Cocos README lists and Codename One does not."
+  - "A team that wants an MIT-licensed engine with its own editor, prefab workflow and game asset pipeline rather than Java application code."
+faq:
+  - {q: "Can Cocos Creator build an iOS app without a Mac?", a: "No. The Cocos iOS publishing example lists a macOS device with Xcode installed as a prerequisite, and an Apple developer account."}
+  - {q: "What language do Cocos Creator games use?", a: "JavaScript or TypeScript. The scripting manual says the scripting system supports both languages."}
