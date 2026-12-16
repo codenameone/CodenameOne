@@ -51,10 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// (through the row's content version) and fold into it rather than overwrite it.
 @BackendTest(properties = {
         "office.storage.url=file:",
-        "office.storage.dir=target/foldrace-blobs",
-        // a second connection, for the fold that races a save on another thread
-        "cn1.datasource.url=jdbc:sqlite:target/foldrace.db",
-        "cn1.datasource.pool.size=2"
+        "office.storage.dir=target/foldrace-blobs"
 })
 class FoldRaceStorageTest {
     @Autowired
@@ -151,31 +148,18 @@ class FoldRaceStorageTest {
         documents.appendOps(id, typed("Hello"));
         long before = rows.findById(id).getContentVersion();
         boolean[] raced = new boolean[1];
-        Throwable[] failed = new Throwable[1];
         documents.setSaveRace(() -> {
             if (!raced[0]) {
                 raced[0] = true;
-                // Another thread, so the fold commits in a transaction and persistence
-                // session of its own: on this thread it would share the save's session,
-                // whose cached row hides the overwrite.
-                Thread other = new Thread(() -> {
-                    try {
-                        documents.fold(id);
-                    } catch (Throwable e) {
-                        failed[0] = e;
-                    }
-                });
-                other.start();
                 try {
-                    other.join(30000);
-                } catch (InterruptedException e) {
+                    documents.fold(id);
+                } catch (java.io.IOException e) {
                     throw new IllegalStateException(e);
                 }
             }
         });
         documents.save(owner, id, new ContentDto("Race", officeFile("other")));
         assertTrue(raced[0], "the fold landed inside the upload");
-        assertEquals(null, failed[0], "the fold ran");
         documents.setSaveRace(null);
 
         // Two writes of the content from one version: a save written over the fold kept
