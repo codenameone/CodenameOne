@@ -96,6 +96,13 @@ public class SamsungBillingSupport extends StoreBillingBase {
                 if (error == null || error.getErrorCode() != HelperDefine.IAP_ERROR_NONE || list == null) {
                     return;
                 }
+                // PRODUCT_TYPE_ALL is the whole owned list: what it no longer names
+                // (refunded, expired) stops answering wasPurchased.
+                java.util.Set<String> skus = new java.util.HashSet<String>();
+                for (OwnedProductVo p : list) {
+                    skus.add(p.getItemId());
+                }
+                ownedOnly(skus);
                 for (OwnedProductVo p : list) {
                     boolean sub = HelperDefine.PRODUCT_TYPE_SUBSCRIPTION.equals(p.getType());
                     boolean consumable = !sub && Boolean.TRUE.equals(p.getIsConsumable());

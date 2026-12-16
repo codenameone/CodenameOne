@@ -58,6 +58,7 @@ public abstract class StoreBillingBase implements IBillingSupport {
 
     static final String TAG = "Codename One";
     private static final String KEY_DELIVERED = "delivered";
+    private static final int MAX_REPORTED = 500;
     private static final String KEY_CANCELED = "canceled";
 
     /// How long a product listing waits for the store. A device without the
@@ -373,7 +374,10 @@ public abstract class StoreBillingBase implements IBillingSupport {
         // The set getStringSet returns must not be modified; store a copy.
         Set<String> ids = new HashSet<String>();
         Set<String> stored = p.getStringSet(key, null);
-        if (stored != null) {
+        // An id only matters while the store can still hand the transaction back,
+        // which for a consumable ends once it is settled; past the cap the old
+        // ids are dropped so the set (rewritten whole on each mark) stays small.
+        if (stored != null && stored.size() < MAX_REPORTED) {
             ids.addAll(stored);
         }
         ids.add(id);
