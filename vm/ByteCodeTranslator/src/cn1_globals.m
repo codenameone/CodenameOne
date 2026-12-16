@@ -590,12 +590,13 @@ static long cn1ProcFootprintBytes(void) {
 // with neither, or a probe that fails, keeps the placeholder and therefore the old
 // pinned trigger. CN1_SIMULATE_FREE_MEMORY pins this reading like every other one.
 static long long cn1LinuxMemoryCapBytes(void);
+static long long cn1LinuxCapMeteredBytes(long long cap);
 // In a container MemAvailable is the HOST's, so the bound is clamped to what the
 // container's cap (or Realtime.setMemoryLimit) still leaves this process.
 static long long cn1ClampToMemoryCap(long long bound) {
     long long cap = cn1LinuxMemoryCapBytes();
     if(cap > 0) {
-        long long left = cap - (long long)cn1ProcFootprintBytes();
+        long long left = cap - cn1LinuxCapMeteredBytes(cap);
         if(left < 0) {
             left = 0;
         }
@@ -696,15 +697,72 @@ static long long cn1LinuxMemoryCapBytes(void) {
     return cap;
 }
 
+// What the kernel holds against the container's cap: cgroup v2 memory.current less
+// inactive_file (the "working set" the kubelet and the JVM read), never less than this
+// process's own RSS; 0 when there is no cgroup v2 accounting to read. Process RSS alone
+// is the wrong meter for a cgroup cap. The cgroup is also charged for page cache (the
+// executable copied into the container's /tmp, 15MB of it active), kernel memory and
+// socket buffers. A 128MB container serving POST /orders at 64 connections sat at
+// RSS ~105MB -- "23MB of headroom" -- while memory.current was ~120MB, and the first
+// allocation burst past the real 8MB was an OOM kill (exit 137) 10-16 s into the run.
+// Inactive file pages are excluded because the kernel reclaims them before it kills.
+static long long cn1CgroupWorkingSetBytes(void) {
+#if defined(__linux__)
+    FILE* f = fopen("/sys/fs/cgroup/memory.current", "r");
+    if(f == 0) {
+        return 0;
+    }
+    char line[128];
+    long long current = 0;
+    if(fgets(line, sizeof(line), f) != 0) {
+        current = strtoll(line, 0, 10);
+    }
+    fclose(f);
+    if(current <= 0) {
+        return 0;
+    }
+    long long inactiveFile = 0;
+    f = fopen("/sys/fs/cgroup/memory.stat", "r");
+    if(f != 0) {
+        while(fgets(line, sizeof(line), f) != 0) {
+            if(strncmp(line, "inactive_file ", 14) == 0) {
+                inactiveFile = strtoll(line + 14, 0, 10);
+                break;
+            }
+        }
+        fclose(f);
+    }
+    long long ws = current - inactiveFile;
+    long long rss = (long long)cn1ProcFootprintBytes();
+    return ws > rss ? ws : rss;
+#else
+    return 0;
+#endif
+}
+// The bytes metered against cn1LinuxMemoryCapBytes(): the cgroup's working set when
+// the cap is the container's (and it can be read), else this process's RSS -- the
+// Realtime.setMemoryLimit cap is a per-process budget and stays on RSS.
+static long long cn1LinuxCapMeteredBytes(long long cap) {
+    if(cap > 0 && cap == cn1CgroupMemoryLimitBytes()) {
+        long long ws = cn1CgroupWorkingSetBytes();
+        if(ws > 0) {
+            return ws;
+        }
+    }
+    return (long long)cn1ProcFootprintBytes();
+}
 static long cn1ProcessHeadroom(void) {
     long long simLimit = cn1SimulatedProcLimitBytes();
+    int linuxCap = 0;
     if(simLimit <= 0) {
-        // The Linux cap is metered exactly as the simulated one is (RSS against a
-        // ceiling), so it takes the same path; the simulated hook still wins when set.
+        // The Linux cap is metered like the simulated one (usage against a ceiling),
+        // so it takes the same path; the simulated hook still wins when set. The usage
+        // is the cgroup's working set for a container cap (cn1LinuxCapMeteredBytes).
         simLimit = cn1LinuxMemoryCapBytes();
+        linuxCap = 1;
     }
     if(simLimit > 0) {
-        long long used = (long long)cn1ProcFootprintBytes();
+        long long used = linuxCap ? cn1LinuxCapMeteredBytes(simLimit) : (long long)cn1ProcFootprintBytes();
         if(used <= 0) {
             return -1;      // no footprint probe on this platform; hook inert
         }
