@@ -1,0 +1,38 @@
+name: Supabase
+slug: supabase
+category: backend
+vendor: Supabase, Inc.
+license: Apache-2.0
+languages: [Swift, Kotlin, SQL]
+website: https://supabase.com/
+traction:
+  value: "116.0k GitHub stars"
+  src: https://github.com/supabase/supabase
+  at: 2026-12-16
+summary: >-
+  Postgres development platform with hosted databases, authentication, storage and functions, and a self-hosting guide.
+cells:
+  reach.server:   {v: "Yes: every project gets a full Postgres database, reached by connection string, and the platform runs as a server", r: par, src: "https://supabase.com/docs/guides/database/overview", at: 2026-12-16}
+  lang.primary:   {v: "Client libraries documented for Swift and Kotlin Multiplatform; the database is standard Postgres SQL", r: par, src: "https://supabase.com/docs/reference/swift/introduction", at: 2026-12-16}
+  lang.python:    {v: "No: the documentation read names no Python client library for application code", r: win, src: "https://supabase.com/docs/reference/swift/introduction", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: Supabase is not a build tool; supabase-swift is consumed by an Xcode project", r: win, src: "https://supabase.com/docs/reference/swift/introduction", at: 2026-12-16}
+  backend.model: {v: "Every project gets a full Postgres database, not a Postgres abstraction; connection strings and the Supavisor pooler are documented", r: par, src: "https://supabase.com/docs/guides/database/overview", at: 2026-12-16}
+  biz.license:    {v: "Apache-2.0", r: par, src: "https://github.com/supabase/supabase", at: 2026-12-16}
+  biz.cost:       {v: "Free plan from $0 a month; Pro from $25 a month; Team from $599 a month; Enterprise custom; self-hosting is free of license fees under Apache-2.0", r: par, src: "https://supabase.com/pricing", at: 2026-12-16}
+  biz.traction:   {v: "116.0k GitHub stars", r: loss, src: "https://github.com/supabase/supabase", at: 2026-12-16}
+strengths:
+  - {claim: "Self-hosting is documented: install and run Supabase on your own computer, server or cloud infrastructure, with Docker Compose as the recommended method", src: "https://supabase.com/docs/guides/self-hosting", at: 2026-12-16}
+  - {claim: "Full Postgres database in every project, not a Postgres abstraction, reached by standard connection strings", src: "https://supabase.com/docs/guides/database/overview", at: 2026-12-16}
+  - {claim: "Apache-2.0 licensed repository with 116.0k GitHub stars", src: "https://github.com/supabase/supabase", at: 2026-12-16}
+  - {claim: "Free plan from $0 a month with 50,000 monthly active users, 500 MB database and 1 GB file storage", src: "https://supabase.com/pricing", at: 2026-12-16}
+edge:
+  - {claim: "Reach: Codename One builds one Java codebase for 12 client targets plus a server; Supabase documents client libraries for Swift and Kotlin Multiplatform, and no desktop or embedded client target", src: "https://supabase.com/docs/reference/kotlin/introduction", at: 2026-12-16}
+  - {claim: "iOS without a Mac: Codename One builds iOS through its cloud build; a Supabase client is consumed by an Xcode project", src: "ev:doc-intro"}
+  - {claim: "Shared code: a Codename One app and its backend can share entity and ORM classes, so the server side is written in the same language as the client", src: "ev:doc-backend"}
+when_they_win:
+  - "A team that wants a hosted Postgres database with authentication and storage, and reaches it from Swift or Kotlin clients."
+  - "A team that wants to run the same Postgres platform on its own servers, using the documented Docker self-hosting path."
+faq:
+  - {q: "Can Supabase be self-hosted?", a: "Yes. The self-hosting guide says: install and run your own Supabase on your computer, server, or cloud infrastructure, and recommends Docker. The Supabase CLI's local stack is documented as not a self-hosted deployment."}
+  - {q: "Is Supabase a lock-in?", a: "Every project is a full Postgres database, and the database guide documents standard connection strings and pg_dump for loading existing data, so the data is in a standard Postgres database."}
+  - {q: "What does Supabase cost?", a: "The Free plan is from $0 a month, Pro from $25 a month, and Team from $599 a month, with Enterprise on custom pricing. Free projects are paused after one week of inactivity."}

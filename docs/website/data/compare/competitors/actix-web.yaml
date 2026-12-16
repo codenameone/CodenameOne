@@ -1,0 +1,46 @@
+name: Actix Web
+slug: actix-web
+category: backend
+vendor: Actix project (open source contributors)
+license: Apache-2.0 OR MIT
+languages: [Rust]
+website: https://actix.rs/
+traction:
+  value: "25.0k GitHub stars"
+  src: https://github.com/actix/actix-web
+  at: 2026-12-16
+summary: >-
+  Rust web framework for HTTP servers and APIs, built on the Tokio runtime and supporting HTTP/1.x and HTTP/2.
+cells:
+  reach.ios:      {v: "No: Actix Web is an HTTP server framework; its repository describes no iOS target", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.android:  {v: "No: Actix Web is an HTTP server framework; its repository describes no Android target", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.web:      {v: "No: Actix Web serves HTTP requests; its repository describes no browser-side client target", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its repository; an Actix Web program runs as a server process", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its repository; an Actix Web program runs as a server process", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its repository; an Actix Web program runs as a server process", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.watch:    {v: "No: the repository names no watch target", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.tv:       {v: "No: the repository names no TV target", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.embedded: {v: "No: the repository names no embedded-Linux UI target", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.server:   {v: "Yes: HTTP/1.x and HTTP/2 server with full Tokio compatibility, compiled to a native binary", r: par, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  lang.primary:   {v: "Rust", r: par, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  lang.python:    {v: "No: Actix Web is a Rust crate; its repository describes no Python API", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  ui.stability:   {v: "No: Actix Web ships no client UI; any templates or static files are served from the application", r: par, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: Actix Web is a server framework; its repository describes no iOS build", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  biz.license:    {v: "Apache-2.0 OR MIT, at the user's option", r: par, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  biz.cost:       {v: "Free: open source under Apache-2.0 or MIT", r: par, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  biz.traction:   {v: "25.0k GitHub stars", r: loss, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+strengths:
+  - {claim: "Full Tokio compatibility, with HTTP/1.x and HTTP/2 support, as stated in its repository", src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  - {claim: "Dual-licensed Apache-2.0 or MIT, at the user's option", src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  - {claim: "Runs on stable Rust 1.89 or later, with TLS through OpenSSL or Rustls", src: "https://github.com/actix/actix-web", at: 2026-12-16}
+edge:
+  - {claim: "Reach: Codename One builds one Java codebase for 12 client targets plus a server; Actix Web is an HTTP server framework with no client UI target", src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  - {claim: "Shared code: a Codename One app and its backend can share entity and ORM classes, so the server side is written in the same language as the client", src: "ev:doc-backend"}
+  - {claim: "iOS without a Mac: Codename One builds iOS through its cloud build; Actix Web has no iOS build path", src: "ev:doc-intro"}
+when_they_win:
+  - "A team whose service is written in Rust and needs a Tokio-based HTTP/2 server with no client application."
+  - "A team that needs Rust's Apache-2.0 or MIT licensing and the Rust crate ecosystem for its server code."
+faq:
+  - {q: "Is Codename One faster than Actix Web?", a: "The evidence in this comparison measures Codename One against axum and a generic Rust entry, not against Actix Web, so no speed figure is given for Actix Web here."}
+  - {q: "Can Codename One replace Actix Web for a server?", a: "Both serve HTTP from a native server process. Codename One's backend also shares entity and ORM classes with the app; Actix Web is an HTTP server framework with no client UI target."}
+  - {q: "What Rust version does Actix Web need?", a: "Actix Web runs on stable Rust 1.89 or later, as stated in its repository."}
