@@ -263,7 +263,7 @@ jobs:
           # LiveServerTest signs in and syncs against a running server: the dev profile's,
           # started here and stopped after the tests.
           # (server.sh runs $MVN as one word, so the repository goes in MAVEN_OPTS)
-          MAVEN_OPTS="-Dmaven.repo.local=$GITHUB_WORKSPACE/.m2-repo" CN1_PROFILE=dev \
+          MAVEN_OPTS="-Dmaven.repo.local=$GITHUB_WORKSPACE/.m2-repo" CN1_PROFILE=dev OFFICE_DEMO_ACCOUNTS=true \
             backend/server.sh run --port 8080 > "$RUNNER_TEMP/office-server.log" 2>&1 &
           server=$!
           for i in $(seq 1 600); do
