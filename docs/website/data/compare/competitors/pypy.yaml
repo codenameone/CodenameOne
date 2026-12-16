@@ -1,0 +1,45 @@
+name: PyPy
+slug: pypy
+category: python
+vendor: PyPy project (open source)
+license: MIT
+languages: [Python]
+website: https://www.pypy.org
+traction:
+  value: "1.8k GitHub stars (pypy/pypy)"
+  src: https://github.com/pypy/pypy
+  at: 2026-12-16
+summary: >-
+  Alternative implementation of Python with a just-in-time compiler; the current release is built for Python 3.12 and 2.7.
+cells:
+  reach.ios:       {v: "No: the download page lists Linux, Windows and macOS builds only", r: win, src: "https://pypy.org/download.html", at: 2026-12-16}
+  reach.android:   {v: "No: the download page lists no Android build", r: win, src: "https://pypy.org/download.html", at: 2026-12-16}
+  reach.web:       {v: "No: the download page lists no browser or WebAssembly build", r: win, src: "https://pypy.org/download.html", at: 2026-12-16}
+  reach.windows:   {v: "Yes: Windows 64 bit builds of PyPy3.12 and PyPy2.7", r: par, src: "https://pypy.org/download.html", at: 2026-12-16}
+  reach.macos:     {v: "Yes: macOS arm64 and x86_64 builds of PyPy3.12 and PyPy2.7", r: par, src: "https://pypy.org/download.html", at: 2026-12-16}
+  reach.linux:     {v: "Yes: Linux x86 64 bit and Linux ARM64 builds of PyPy3.12 and PyPy2.7", r: par, src: "https://pypy.org/download.html", at: 2026-12-16}
+  reach.watch:     {v: "No: the download page lists no watchOS or Wear OS build", r: win, src: "https://pypy.org/download.html", at: 2026-12-16}
+  reach.tv:        {v: "No: the download page lists no tvOS or Android TV build", r: win, src: "https://pypy.org/download.html", at: 2026-12-16}
+  reach.embedded:  {v: "No: PyPy is an interpreter, and the download page lists no embedded UI target", r: win, src: "https://pypy.org/download.html", at: 2026-12-16}
+  reach.server:    {v: "Yes: Linux x86 64 bit and Linux ARM64 interpreter builds", r: par, src: "https://pypy.org/download.html", at: 2026-12-16}
+  lang.primary:    {v: "Python", r: par, src: "https://www.pypy.org", at: 2026-12-16}
+  lang.python:     {v: "Yes: PyPy3.12 and PyPy2.7 interpreter builds", r: par, src: "https://pypy.org/download.html", at: 2026-12-16}
+  biz.license:     {v: "MIT license", r: par, src: "https://github.com/pypy/pypy/blob/main/LICENSE", at: 2026-12-16}
+  biz.cost:        {v: "Free of charge under the MIT license", r: par, src: "https://github.com/pypy/pypy/blob/main/LICENSE", at: 2026-12-16}
+  biz.traction:    {v: "1.8k GitHub stars (pypy/pypy)", r: par, src: "https://github.com/pypy/pypy", at: 2026-12-16}
+strengths:
+  - {claim: "A just-in-time compiler: Python programs often run faster on PyPy", src: "https://www.pypy.org/", at: 2026-12-16}
+  - {claim: "Current release builds for Linux x86-64 and ARM64, Windows 64-bit, and macOS on arm64 and x86-64", src: "https://pypy.org/download.html", at: 2026-12-16}
+  - {claim: "MIT license, which grants use free of charge", src: "https://github.com/pypy/pypy/blob/main/LICENSE", at: 2026-12-16}
+edge:
+  - {claim: "No VM ships inside a Codename One app: bytecode is compiled to C, or runs on Android ART", src: "ev:casts-parparvm"}
+  - {claim: "Codename One builds iOS from Windows or Linux through its cloud build", src: "ev:doc-intro"}
+  - {claim: "One Python codebase builds for iOS, Android, web, watch and TV; the PyPy download page lists none of those targets", src: "https://pypy.org/download.html"}
+when_they_win:
+  - "A long-running pure Python program on Linux, macOS or Windows, where the JIT warm-up cost is paid once and the run is long."
+  - "A Python 2.7 program that must run on a JIT interpreter."
+  - "A desktop or server program on Python 3.12 that needs no iOS or Android build."
+faq:
+  - {q: "Does PyPy run on iOS or Android?", a: "The download page lists no iOS or Android build. The current releases are for Linux, Windows and macOS."}
+  - {q: "Does PyPy have a GIL?", a: "Yes. The PyPy FAQ states that PyPy has a GIL and that removing it is very hard."}
+  - {q: "Is PyPy a drop-in replacement for CPython?", a: "The PyPy FAQ answers Almost! and says PyPy typically supports one or two Python 3 versions at a time."}

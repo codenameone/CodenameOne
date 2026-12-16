@@ -1,0 +1,50 @@
+name: CPython
+slug: cpython
+category: python
+vendor: Python Software Foundation
+license: PSF License Version 2
+languages: [Python]
+website: https://www.python.org
+traction:
+  value: "76.8k GitHub stars (python/cpython)"
+  src: https://github.com/python/cpython
+  at: 2026-12-16
+summary: >-
+  Reference interpreter for the Python language, maintained by the Python Software Foundation, with PEP 11 tiers for each supported platform.
+cells:
+  reach.ios:       {v: "Yes: PEP 11 tier 3 targets arm64-apple-ios (devices) and arm64-apple-ios-simulator; the x86_64 simulator is best effort only", r: par, src: "https://docs.python.org/3.13/whatsnew/3.13.html", at: 2026-12-16}
+  reach.android:   {v: "Yes: PEP 11 tier 3 targets aarch64-linux-android and x86_64-linux-android; 32-bit Android is best effort only", r: par, src: "https://docs.python.org/3.13/whatsnew/3.13.html", at: 2026-12-16}
+  reach.web:       {v: "No: PEP 11 lists no browser target; its WASI target (wasm32-unknown-wasip3) is tier 2", r: win, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
+  reach.windows:   {v: "Yes: PEP 11 tier 1 i686 and x86_64 MSVC targets; tier 2 aarch64 MSVC", r: par, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
+  reach.macos:     {v: "Yes: PEP 11 tier 1 aarch64-apple-darwin; tier 2 x86_64-apple-darwin", r: par, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
+  reach.linux:     {v: "Yes: PEP 11 tier 1 glibc targets aarch64 and x86_64; tier 3 includes 32-bit and 64-bit Raspberry Pi OS", r: par, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
+  reach.watch:     {v: "No: PEP 11 lists no watchOS or Wear OS target", r: win, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
+  reach.tv:        {v: "No: PEP 11 lists no tvOS or Android TV target", r: win, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
+  reach.embedded:  {v: "Yes: PEP 11 tier 3 Linux targets include 32-bit and 64-bit Raspberry Pi OS", r: par, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
+  reach.server:    {v: "Yes: PEP 11 tier 1 Linux and Windows targets", r: par, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
+  lang.primary:    {v: "Python", r: par, src: "https://docs.python.org/3/", at: 2026-12-16}
+  lang.python:     {v: "Yes: CPython runs Python programs", r: par, src: "https://docs.python.org/3/", at: 2026-12-16}
+  biz.license:     {v: "PSF License Version 2", r: par, src: "https://docs.python.org/3/license.html", at: 2026-12-16}
+  biz.cost:        {v: "Free: the PSF License grants a royalty-free, world-wide license to use, distribute and derive from Python", r: par, src: "https://docs.python.org/3/license.html", at: 2026-12-16}
+  biz.support:     {v: "Community: PEP 11 tier 3 platforms have no response SLA, and their failures do not block a release", r: win, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
+  biz.traction:    {v: "76.8k GitHub stars (python/cpython)", r: loss, src: "https://github.com/python/cpython", at: 2026-12-16}
+  backend.startup: {v: "270 ms cold start for Python, FastAPI and uvicorn on CPython, against 40 ms for the Codename One backend", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
+  backend.rss:     {v: "42 MB idle PSS for Python, FastAPI and uvicorn, against 9.2 MB for the Codename One backend", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
+  backend.throughput: {v: "6,700 requests per second peak for Python, FastAPI and uvicorn on two cores, against 379,900 for the Codename One backend", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
+strengths:
+  - {claim: "Free-threaded build, with the GIL disabled, ships as an optional build in the official macOS and Windows installers from Python 3.13", src: "https://docs.python.org/3/howto/free-threading-python.html", at: 2026-12-16}
+  - {claim: "PEP 11 tier 1 support for Linux on aarch64 and x86_64 (glibc), macOS on aarch64, and Windows on i686 and x86_64", src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
+  - {claim: "Official iOS and Android targets through PEP 730 and PEP 738, both Final for Python 3.13", src: "https://docs.python.org/3.13/whatsnew/3.13.html", at: 2026-12-16}
+  - {claim: "Royalty-free license to use, distribute and derive works from Python", src: "https://docs.python.org/3/license.html", at: 2026-12-16}
+edge:
+  - {claim: "No VM ships inside a Codename One app: bytecode is compiled to C, or runs on Android ART", src: "ev:casts-parparvm"}
+  - {claim: "One Python codebase builds for iOS, Android, desktop, web, watch and TV", src: "ev:doc-python"}
+  - {claim: "PEP 11 lists no watchOS, Wear OS, tvOS or Android TV target for CPython", src: "https://peps.python.org/pep-0011/"}
+when_they_win:
+  - "A server, command-line or data program on Linux, macOS or Windows that needs the Python package ecosystem directly."
+  - "A Python program for iOS or Android where community-only support for PEP 11 tier 3 platforms is acceptable."
+  - "A program that needs free-threaded parallel threads on Python 3.13 or later, and accepts the experimental build."
+faq:
+  - {q: "Is Codename One faster than CPython?", a: "The measured run is a JSON service on two cores. Python with FastAPI and uvicorn peaked at 6,700 requests per second; the Codename One backend peaked at 379,900. The run measures a web stack, not the interpreter alone."}
+  - {q: "Does CPython support iOS and Android?", a: "Yes, as PEP 11 tier 3 platforms. Tier 3 platforms have no response SLA, and their failures do not block a release."}
+  - {q: "Does CPython run without the GIL?", a: "Only in the free-threaded build, which is optional. The standard build keeps the GIL, and the Python 3.13 release notes call the free-threaded mode experimental."}

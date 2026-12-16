@@ -1,0 +1,43 @@
+name: Chaquopy
+slug: chaquopy
+category: python
+vendor: Chaquopy (open source)
+license: MIT
+languages: [Python]
+website: https://chaquo.com/chaquopy/
+traction:
+  value: "1.3k GitHub stars (chaquo/chaquopy)"
+  src: https://github.com/chaquo/chaquopy
+  at: 2026-12-16
+summary: >-
+  Python SDK for Android, built into Android Studio's Gradle build; Chaquopy 17.2 supports Python 3.10 to 3.15 and requires Android API level 24.
+cells:
+  reach.ios:       {v: "No: the repository describes Chaquopy as the Python SDK for Android; no iOS target is listed", r: win, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  reach.android:   {v: "Yes: Chaquopy 17.2 requires Android API level 24", r: par, src: "https://chaquo.com/chaquopy/doc/current/versions.html", at: 2026-12-16}
+  reach.web:       {v: "No: Chaquopy is an Android SDK and the repository lists no web target", r: win, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  reach.windows:   {v: "No: Chaquopy is an Android SDK and the repository lists no Windows target", r: win, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  reach.macos:     {v: "No: Chaquopy is an Android SDK and the repository lists no macOS target", r: win, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  reach.linux:     {v: "No: Chaquopy is an Android SDK and the repository lists no Linux target", r: win, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  reach.watch:     {v: "No: Chaquopy is an Android SDK and the repository lists no Wear OS target", r: win, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  reach.tv:        {v: "No: Chaquopy is an Android SDK and the repository lists no Android TV target", r: win, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  reach.embedded:  {v: "No: Chaquopy is an Android SDK and the repository lists no embedded target", r: win, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  reach.server:    {v: "No: Chaquopy is an Android SDK and the repository lists no server target", r: win, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  lang.primary:    {v: "Python", r: par, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  lang.python:     {v: "Yes: Python 3.10 to 3.15 in Chaquopy 17.2", r: par, src: "https://chaquo.com/chaquopy/doc/current/versions.html", at: 2026-12-16}
+  build.tool:      {v: "Gradle: full integration with Android Studio's standard Gradle build system", r: par, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  biz.license:     {v: "MIT license", r: par, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  biz.traction:    {v: "1.3k GitHub stars (chaquo/chaquopy)", r: win, src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+strengths:
+  - {claim: "Full integration with Android Studio's standard Gradle build system", src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+  - {claim: "Supports Python 3.10 to 3.15 in Chaquopy 17.2", src: "https://chaquo.com/chaquopy/doc/current/versions.html", at: 2026-12-16}
+  - {claim: "MIT license", src: "https://github.com/chaquo/chaquopy", at: 2026-12-16}
+edge:
+  - {claim: "Desktop simulator of every target, with device skins for phones, tablets, watches and TV", src: "ev:cap-index"}
+  - {claim: "One Python codebase builds for iOS, Android, desktop and web, where Chaquopy describes itself as the Python SDK for Android", src: "https://github.com/chaquo/chaquopy"}
+  - {claim: "Codename One Python apps run on iOS, Android, desktop, web, watch and TV", src: "ev:doc-python"}
+when_they_win:
+  - "An existing Android app with Java or Kotlin screens that needs one Python library for a single feature."
+  - "An Android-only app where Python carries the application logic and Android is the only target."
+faq:
+  - {q: "Does Chaquopy run on iOS?", a: "No. The repository describes Chaquopy as the Python SDK for Android."}
+  - {q: "Which Python versions does Chaquopy support?", a: "Chaquopy 17.2 supports Python 3.10 through 3.15. Its documentation links to older versions' pages for older releases."}
