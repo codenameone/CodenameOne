@@ -1,0 +1,39 @@
+name: AppKit
+slug: appkit
+category: native
+license: Apple SDK license (proprietary)
+vendor: Apple
+languages: [Swift, Objective-C]
+website: https://developer.apple.com/documentation/appkit
+summary: >-
+  Apple's framework for macOS user interfaces, providing windows, views, controls and event handling.
+cells:
+  reach.ios:       {v: "No: AppKit is the macOS framework; iOS uses UIKit", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  reach.android:   {v: "No: AppKit is macOS-only, with no Android target", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  reach.web:       {v: "No: no browser target in the AppKit documentation", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  reach.windows:   {v: "No: no Windows target", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  reach.macos:     {v: "Yes: AppKit is the UI framework for macOS apps", r: par, src: "https://developer.apple.com/macos/", at: 2026-12-16}
+  reach.linux:     {v: "No: no Linux target", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  reach.watch:     {v: "No: AppKit is macOS-only; watchOS uses SwiftUI and WatchKit", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  reach.tv:        {v: "No: AppKit is macOS-only; tvOS uses UIKit", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  reach.embedded:  {v: "No: no embedded Linux target", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  reach.server:    {v: "No: no server target", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  reach.count:     {v: "One target: macOS", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  lang.primary:    {v: "Swift and Objective-C", r: par, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  lang.python:     {v: "No: Swift and Objective-C only", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  ui.model:        {v: "Platform controls: AppKit views and controls are drawn by macOS, and the app declares them", r: loss, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  ui.stability:    {v: "Yes: the controls belong to macOS, so a macOS update restyles the shipped UI", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: AppKit apps are built with Xcode, which runs only on macOS", r: win, src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+strengths:
+  - {claim: "The framework for macOS user interfaces, with the Mac's own windows, controls and event handling", src: "https://developer.apple.com/documentation/appkit", at: 2026-12-16}
+  - {claim: "Built for the Mac's capabilities: Apple describes its macOS apps as taking full advantage of the Mac", src: "https://developer.apple.com/macos/", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds macOS, Windows, Linux, iOS and Android from one codebase; AppKit covers macOS only", src: "https://developer.apple.com/documentation/appkit"}
+  - {claim: "iOS builds without a Mac through the Codename One cloud service; AppKit apps need Xcode on macOS", src: ev:doc-intro}
+  - {claim: "The shipped UI does not restyle on a macOS update, because the UI ships inside the Codename One app", src: ev:doc-ios}
+when_they_win:
+  - "A macOS-only app that should follow each macOS release's controls, appearance and system behaviour."
+  - "A Mac app that needs direct access to AppKit APIs that the Codename One core does not wrap."
+faq:
+  - {q: "Can AppKit build an iOS or Android app?", a: "No. AppKit is the macOS framework; iOS uses UIKit and SwiftUI, and Android has no AppKit target. Codename One builds iOS and Android from the same Java codebase as macOS."}
+  - {q: "Can I build an AppKit app on Windows?", a: "No. AppKit apps are built with Xcode, which runs on macOS. Codename One builds macOS apps from Windows through its cloud build service."}

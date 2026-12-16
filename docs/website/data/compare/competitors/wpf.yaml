@@ -1,0 +1,41 @@
+name: WPF
+slug: wpf
+category: native
+license: MIT (dotnet/wpf repository)
+vendor: Microsoft
+languages: [C#, Visual Basic]
+website: https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/
+summary: >-
+  Microsoft's XAML-based UI framework for Windows desktop apps, part of .NET, with vector rendering and data binding.
+cells:
+  reach.ios:       {v: "No: WPF is Windows-only", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  reach.android:   {v: "No: WPF is Windows-only", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  reach.web:       {v: "No: no browser target in the WPF overview", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  reach.windows:   {v: "Yes: WPF runs on Windows", r: par, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  reach.macos:     {v: "No: WPF only runs on Windows", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  reach.linux:     {v: "No: WPF only runs on Windows", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  reach.watch:     {v: "No: no watch target", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  reach.tv:        {v: "No: no TV target", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  reach.embedded:  {v: "No: WPF only runs on Windows", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  reach.server:    {v: "No: WPF is a desktop UI framework with no server target", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  reach.count:     {v: "One target: Windows desktop", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  lang.primary:    {v: "C# and Visual Basic, with XAML markup for the UI", r: par, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  lang.python:     {v: "No: the WPF overview's examples are C# and Visual Basic", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  ui.model:        {v: "XAML controls with templates and styles, drawn by WPF's rendering engine inside the app; default look follows Windows themes", r: par, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  ui.stability:    {v: "Yes: the default look follows Windows themes, so an OS update can restyle the shipped UI", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: WPF builds Windows apps only, so there is no iOS build to run without a Mac", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+strengths:
+  - {claim: "Resolution-independent vector rendering: the device-independent pixel scales to the DPI setting, and coordinates are double precision", src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  - {claim: "Data binding, templates and styles in XAML, with a validation, sorting, filtering and grouping engine", src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+  - {claim: "Runs on .NET, so an upgraded .NET Framework app gains the newer .NET APIs and tooling", src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds Windows, macOS and Linux desktop apps along with iOS and Android from one codebase; WPF documents Windows only", src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/"}
+  - {claim: "The shipped UI does not restyle on a Windows theme change, because the UI ships inside the Codename One app", src: ev:doc-ios}
+  - {claim: "iOS builds without a Mac through the Codename One cloud service; WPF has no iOS target", src: ev:doc-intro}
+  - {claim: "Embedded Linux and server targets from the same codebase; WPF documents neither", src: "https://learn.microsoft.com/en-us/dotnet/desktop/wpf/overview/"}
+when_they_win:
+  - "A Windows-only line-of-business app on the .NET stack, where XAML data binding is the main productivity tool."
+  - "An upgrade from .NET Framework WPF code that should stay on Windows and move to the current .NET runtime."
+faq:
+  - {q: "Does WPF run on macOS or Linux?", a: "No. The WPF overview states that WPF only runs on Windows, though .NET itself is cross-platform. Codename One builds native desktop apps for Windows, macOS and Linux."}
+  - {q: "Can WPF build a mobile app?", a: "No. The WPF overview lists no iOS or Android target. Codename One builds iOS and Android from the same Java codebase."}
