@@ -325,7 +325,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         DefaultApps.offerWhenShown(CN.getCurrentForm());
     }
 
-    // ---- read by Journey, the scripted user journey; nothing else calls these ----
+    // ---- read by Journey, the scripted user journey, and by the end-to-end collaboration
+    // client (e2e-tests); nothing else calls these ----
 
     EditorShell journeyShell() {
         return openDoc == null ? null : openDoc.shell;
@@ -349,6 +350,18 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     List<String> journeyRecent() {
         return deviceStorage().recentPaths();
+    }
+
+    LiveEditing journeyLive() {
+        return openDoc == null ? null : openDoc.live;
+    }
+
+    RelayTransport journeyRelay() {
+        return openDoc == null ? null : openDoc.relay;
+    }
+
+    CollabSession journeySession() {
+        return openDoc == null ? null : openDoc.session[0];
     }
 
     private static final String SERVER = "server";

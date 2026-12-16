@@ -184,6 +184,26 @@ public class JavaSESecureStorageNamespaceTest {
     }
 
     @Test
+    public void aValueLongerThanOnePreferenceEntryRoundTrips() {
+        // A post-quantum device key pair, encrypted and in Base64, is past the 8192 characters
+        // java.util.prefs takes in one entry. It was refused, so every launch made a new device.
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; b.length() < 30000; i++) {
+            b.append(Integer.toHexString(i * 7919));
+        }
+        String big = b.toString();
+        JavaSESecureStorage storage = storageFor("com.example.first.Main");
+        assertTrue(storage.set("cn1.db.key.shared", big), "a long value is stored");
+        assertEquals(big, storageFor("com.example.first.Main").get("cn1.db.key.shared"),
+                "and read back whole by another instance");
+        assertTrue(storage.set("cn1.db.key.shared", "short"), "a short one replaces it");
+        assertEquals("short", storage.get("cn1.db.key.shared"));
+        assertTrue(storage.set("cn1.db.key.shared", big));
+        assertTrue(storage.remove("cn1.db.key.shared"));
+        assertNull(storage.get("cn1.db.key.shared"), "removing a long value removes all of it");
+    }
+
+    @Test
     public void creatingAKeyIsSeparatePerProject() {
         // The lock is per application and per account, so one project's first open does not
         // decide another's.

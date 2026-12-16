@@ -470,7 +470,11 @@ public final class DeckSync implements PartSync {
         private void mirrorList(int space, List<Slide> before, List<Slide> after) {
             SharedList order = list(space);
             for (int i = order.size() - 1; i >= 0; i--) {
-                if (find(after, order.get(i)) == null) {
+                // only a slide this edit removed: the list can name one the model does not
+                // show yet, whose place arrived from another replica ahead of its shell, and
+                // removing that deleted the other person's new slide everywhere
+                String id = order.get(i);
+                if (find(after, id) == null && find(before, id) != null) {
                     order.remove(i, 1);
                 }
             }

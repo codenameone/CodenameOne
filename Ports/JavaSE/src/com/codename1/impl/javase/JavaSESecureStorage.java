@@ -351,7 +351,7 @@ public final class JavaSESecureStorage extends SecureStorage {
             c.init(Cipher.ENCRYPT_MODE, plainKey());
             byte[] enc = c.doFinal(value.getBytes("UTF-8"));
             Base64.Encoder b64 = Base64.getEncoder();
-            appNode(plainPrefs).put(VALUE_PREFIX + account,
+            putLong(appNode(plainPrefs), VALUE_PREFIX + account,
                     b64.encodeToString(c.getIV()) + ":" + b64.encodeToString(enc));
             // The shared entry stays for the projects that have not upgraded, and this one stops
             // consulting it.
@@ -395,7 +395,7 @@ public final class JavaSESecureStorage extends SecureStorage {
         if (account == null) {
             return null;
         }
-        String stored = appNode(plainPrefs).get(VALUE_PREFIX + account, null);
+        String stored = getLong(appNode(plainPrefs), VALUE_PREFIX + account);
         if (stored == null) {
             stored = adoptSharedEntry(plainPrefs, VALUE_PREFIX + account);
         }
@@ -424,6 +424,7 @@ public final class JavaSESecureStorage extends SecureStorage {
         if (account == null) {
             return false;
         }
+        removeParts(appNode(plainPrefs), VALUE_PREFIX + account);
         appNode(plainPrefs).remove(VALUE_PREFIX + account);
         // Marked rather than removed, for the same reason the adoption copies it.
         markAdopted(plainPrefs, VALUE_PREFIX + account);
@@ -437,6 +438,68 @@ public final class JavaSESecureStorage extends SecureStorage {
             return false;
         }
         return true;
+    }
+
+    /// What an entry split over several holds in place of its value: this, then the count.
+    /// A stored value is `<base64 iv>:<base64 ciphertext>`, whose separator comes after 16
+    /// characters, so it can never begin with this.
+    private static final String PARTS_MARK = "parts:";
+
+    /// Stores `value` under `key`, split over `key#0`, `key#1`... when it is longer than
+    /// `java.util.prefs.Preferences` takes in one entry (8192 characters). An encrypted
+    /// value past that -- a post-quantum key pair is one -- was refused with an
+    /// IllegalArgumentException, so it was never stored at all: every read then found
+    /// nothing and the caller made a new one, a new device identity on each launch.
+    private static void putLong(java.util.prefs.Preferences node, String key, String value) {
+        removeParts(node, key);
+        int max = java.util.prefs.Preferences.MAX_VALUE_LENGTH;
+        if (value.length() <= max) {
+            node.put(key, value);
+            return;
+        }
+        int count = (value.length() + max - 1) / max;
+        for (int i = 0; i < count; i++) {
+            node.put(key + "#" + i, value.substring(i * max, Math.min(value.length(), (i + 1) * max)));
+        }
+        node.put(key, PARTS_MARK + count);
+    }
+
+    /// The value [#putLong] stored under `key`, joined again; null when it, or any of its
+    /// parts, is missing.
+    private static String getLong(java.util.prefs.Preferences node, String key) {
+        String stored = node.get(key, null);
+        if (stored == null || !stored.startsWith(PARTS_MARK)) {
+            return stored;
+        }
+        int count = partCount(stored);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            String part = node.get(key + "#" + i, null);
+            if (part == null) {
+                return null;
+            }
+            b.append(part);
+        }
+        return count > 0 ? b.toString() : null;
+    }
+
+    // the parts of a split entry under `key`, if it is one
+    private static void removeParts(java.util.prefs.Preferences node, String key) {
+        String stored = node.get(key, null);
+        if (stored != null && stored.startsWith(PARTS_MARK)) {
+            int count = partCount(stored);
+            for (int i = 0; i < count; i++) {
+                node.remove(key + "#" + i);
+            }
+        }
+    }
+
+    private static int partCount(String stored) {
+        try {
+            return Integer.parseInt(stored.substring(PARTS_MARK.length()));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     /**

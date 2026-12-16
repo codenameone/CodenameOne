@@ -359,4 +359,9 @@ public final class LiveEditing implements RelayTransport.Listener {
     Component getStatus() {
         return status;
     }
+
+    /// Everyone else in the document and their latest presence frame, for tests.
+    Map<String, Map<String, Object>> getOthers() {
+        return new LinkedHashMap<String, Map<String, Object>>(others);
+    }
 }
