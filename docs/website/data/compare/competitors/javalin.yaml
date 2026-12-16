@@ -1,0 +1,48 @@
+name: Javalin
+slug: javalin
+category: backend
+vendor: Javalin project
+license: Apache-2.0
+languages: [Java, Kotlin]
+website: https://javalin.io
+traction:
+  value: "8.4k stars (javalin/javalin)"
+  src: https://github.com/javalin/javalin
+  at: 2026-12-16
+summary: >-
+  Java and Kotlin web framework that runs on an embedded Jetty server.
+cells:
+  reach.server:    {v: "Yes: web applications and HTTP services, served by an embedded Jetty server", r: par, src: "https://javalin.io/documentation", at: 2026-12-16}
+  reach.ios:       {v: "No: a server framework; the docs describe no iOS target", r: win, src: "https://javalin.io/documentation", at: 2026-12-16}
+  reach.android:   {v: "No: the docs say Javalin 5 and later does not work on Android, because Jetty 11 and later do not, and point to Javalin 4", r: win, src: "https://javalin.io/documentation", at: 2026-12-16}
+  reach.web:       {v: "No: the docs name no browser-side target", r: win, src: "https://javalin.io/documentation", at: 2026-12-16}
+  reach.windows:   {v: "No: a server framework; the docs name no desktop UI target", r: win, src: "https://javalin.io/documentation", at: 2026-12-16}
+  reach.macos:     {v: "No: a server framework; the docs name no desktop UI target", r: win, src: "https://javalin.io/documentation", at: 2026-12-16}
+  reach.linux:     {v: "No: a server framework; the docs name no desktop UI target", r: win, src: "https://javalin.io/documentation", at: 2026-12-16}
+  reach.watch:     {v: "No: the docs name no watch target", r: win, src: "https://javalin.io/documentation", at: 2026-12-16}
+  reach.tv:        {v: "No: the docs name no TV target", r: win, src: "https://javalin.io/documentation", at: 2026-12-16}
+  reach.embedded:  {v: "No: the docs name no embedded target", r: win, src: "https://javalin.io/documentation", at: 2026-12-16}
+  reach.console:   {v: "No: the docs name no game console target", r: par, src: "https://javalin.io/documentation", at: 2026-12-16}
+  lang.primary:    {v: "Java and Kotlin: every example in the docs appears in both", r: par, src: "https://javalin.io/documentation", at: 2026-12-16}
+  lang.python:     {v: "No: the docs name Java and Kotlin only", r: win, src: "https://javalin.io/documentation", at: 2026-12-16}
+  ui.stability:    {v: "No: a server framework with no client UI; any templates ship inside the application", r: par, src: "https://javalin.io/documentation", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: a server framework; the docs describe no iOS build", r: win, src: "https://javalin.io/documentation", at: 2026-12-16}
+  build.tool:      {v: "Maven or Gradle: the install snippets on the documentation page cover both", r: par, src: "https://javalin.io/documentation", at: 2026-12-16}
+  biz.license:     {v: "Apache-2.0", r: par, src: "https://github.com/javalin/javalin", at: 2026-12-16}
+  biz.cost:        {v: "Free: Apache-2.0 open source", r: par, src: "https://github.com/javalin/javalin", at: 2026-12-16}
+  biz.traction:    {v: "8.4k stars (javalin/javalin)", r: loss, src: "https://github.com/javalin/javalin", at: 2026-12-16}
+strengths:
+  - {claim: "Java and Kotlin are both first-class: every example in the documentation appears in both languages", src: "https://javalin.io/documentation", at: 2026-12-16}
+  - {claim: "Runs on an embedded Jetty server; the documentation says Javalin 7 uses Jetty 12", src: "https://javalin.io/documentation", at: 2026-12-16}
+  - {claim: "Apache-2.0 open source with 8.4k GitHub stars on javalin/javalin", src: "https://github.com/javalin/javalin", at: 2026-12-16}
+edge:
+  - {claim: "Codename One's backend started in 14 ms and held 6.2 MB idle in the headless JSON-service run, against 1,471 ms and 172.9 MB for Spring Boot on the JVM; the grid holds no Javalin measurement", src: "ev:server-frameworks-2026-12"}
+  - {claim: "Codename One builds the same Java or Kotlin codebase for 12 client targets plus a server; the Javalin documentation describes a server framework", src: "https://javalin.io/documentation"}
+  - {claim: "Codename One's backend shares entity and ORM classes with the app, a shared-code path the Javalin documentation does not describe", src: "ev:doc-backend"}
+when_they_win:
+  - "A team writing a Java or Kotlin HTTP service that wants a small framework on an embedded Jetty server."
+  - "A team that wants JavalinVue, which the documentation describes as simplified Vue.js development, alongside a Java server."
+faq:
+  - {q: "Is Codename One faster than Javalin?", a: "The grid holds no Javalin measurement. In the headless JSON-service run, Codename One's backend started in 14 ms and idled at 6.2 MB, against 1,471 ms and 172.9 MB for Spring Boot on the JVM."}
+  - {q: "Can Codename One replace Javalin for a server?", a: "Codename One's backend is a server in the same language as its client apps, with entity and ORM classes shared with the app. Javalin is a Java and Kotlin web framework on an embedded Jetty server."}
+  - {q: "Does Javalin build a mobile app?", a: "The Javalin documentation describes a server framework and says Javalin 5 and later does not work on Android, so this page records no mobile reach for it."}

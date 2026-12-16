@@ -1,0 +1,51 @@
+name: GluonFX
+slug: gluonfx
+category: jvm-native
+vendor: Gluon
+license: BSD-3-Clause for the GluonFX Maven plugin; some Gluon components require a license
+languages: [Java, JavaFX]
+website: https://docs.gluonhq.com/
+traction:
+  value: "244 stars (gluonhq/gluonfx-maven-plugin)"
+  src: https://github.com/gluonhq/gluonfx-maven-plugin
+  at: 2026-12-16
+summary: >-
+  Maven plugin that compiles JavaFX applications to native executables with GraalVM native image, through Gluon Substrate.
+cells:
+  reach.ios:       {v: "Yes: native iOS images through GluonFX; the docs say iOS images can currently be produced only on macOS", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.android:   {v: "Yes: native Android builds for AArch64 through GluonFX", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.web:       {v: "Preview: the docs say the web port is experimental, supports Chrome, Chromium or Firefox, and generates JavaScript beside index.html", r: win, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.windows:   {v: "Yes: native Windows x86_64 executables", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.macos:     {v: "Yes: native macOS builds for x86_64 and AArch64", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.linux:     {v: "Yes: native Linux builds for x86_64 and AArch64", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.watch:     {v: "No: the docs list no watchOS or Wear OS target", r: win, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.tv:        {v: "No: the docs list no TV target", r: win, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.embedded:  {v: "Yes: embedded Linux through JavaFX on Embedded, with SSH deployment to a remote device", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.console:   {v: "No: the docs list no game console target", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.server:    {v: "No: the docs list no server target", r: win, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  lang.primary:    {v: "Java with JavaFX, FXML and CSS", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  lang.python:     {v: "No: the docs name Java and JavaFX only", r: win, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  ui.model:        {v: "JavaFX controls and scene graph, styled with CSS and laid out in FXML", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  ui.stability:    {v: "No: the JavaFX UI ships inside the native executable", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the docs say iOS images can currently be produced only on macOS", r: win, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  build.cloud:     {v: "No: the docs describe no Gluon-hosted build service and suggest GitHub Actions workflows instead", r: win, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  build.tool:      {v: "Maven: the gluonfx-maven-plugin, run as gluonfx:build", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  biz.license:     {v: "BSD-3-Clause for the GluonFX Maven plugin; some Gluon components require a license in certain circumstances", r: par, src: "https://github.com/gluonhq/gluonfx-maven-plugin", at: 2026-12-16}
+  biz.cost:        {v: "Free: BSD-3-Clause plugin; some Gluon components require a license in certain circumstances", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  biz.traction:    {v: "244 stars (gluonhq/gluonfx-maven-plugin)", r: win, src: "https://github.com/gluonhq/gluonfx-maven-plugin", at: 2026-12-16}
+strengths:
+  - {claim: "Documents native Windows, macOS, Linux, Android and iOS builds of one JavaFX application through a single Maven plugin", src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  - {claim: "Documents a web port of JavaFX applications, labelled experimental, for Chrome, Chromium and Firefox", src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  - {claim: "Reuses a JavaFX desktop application's FXML and CSS in the mobile and desktop builds, per the docs", src: "https://docs.gluonhq.com/", at: 2026-12-16}
+edge:
+  - {claim: "Codename One's cloud build service builds native iOS apps without a Mac and native Windows apps without a Windows machine; the GluonFX docs say iOS images can currently be produced only on macOS", src: "ev:doc-intro"}
+  - {claim: "Codename One has an Apple Watch and Wear OS target; the GluonFX docs list no watch target", src: "ev:doc-wearables"}
+  - {claim: "Codename One has an Apple TV and Android TV target; the GluonFX docs list no TV target", src: "ev:doc-tv"}
+  - {claim: "Codename One's web target compiles to JavaScript, while the GluonFX docs label their web port experimental", src: "ev:doc-javascript"}
+when_they_win:
+  - "A team with an existing JavaFX desktop application that wants native desktop and mobile executables without rewriting its FXML and CSS."
+  - "A team that already writes JavaFX code and accepts a GraalVM native-image build for each target."
+faq:
+  - {q: "Does GluonFX build iOS from Windows or Linux?", a: "The GluonFX documentation says iOS images can currently be produced only on macOS. Codename One's build servers build native iOS apps without a Mac, per its Introduction guide."}
+  - {q: "Does Codename One have a watch or TV target?", a: "Yes: Apple Watch and Wear OS, and Apple TV and Android TV, per the developer guides. The GluonFX documentation lists neither a watch target nor a TV target."}
+  - {q: "How is GluonFX's web target documented?", a: "The GluonFX documentation labels its web port experimental and names Chrome, Chromium or Firefox as the supported browsers."}

@@ -1,0 +1,49 @@
+name: Swift on Android and Windows
+slug: swift-cross-platform
+category: jvm-native
+vendor: Swift project (swift.org)
+license: Apache-2.0
+languages: [Swift]
+website: https://www.swift.org
+traction:
+  value: "70.7k stars (swiftlang/swift)"
+  src: https://github.com/swiftlang/swift
+  at: 2026-12-16
+summary: >-
+  The Swift toolchain, which the swift.org platform support page lists as a development and deployment platform on Windows, macOS and Linux, and as deployment-only targets for Android, iOS, watchOS, tvOS, visionOS and WebAssembly.
+cells:
+  reach.windows:   {v: "Yes: Windows is listed under Deployment and Development, minimum deployment version 10.0, with Swift Package Manager and SourceKit-LSP marked supported", r: par, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  reach.macos:     {v: "Yes: macOS is listed under Deployment and Development, minimum deployment version 13.0, with Swift Package Manager and SourceKit-LSP marked supported", r: par, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  reach.linux:     {v: "Yes: Ubuntu, Debian, Fedora, Amazon Linux and Red Hat Universal Base Image are listed under Deployment and Development", r: par, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  reach.ios:       {v: "Yes: iOS is listed as deployment-only, minimum iOS 16.0, with the debugger supported", r: par, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  reach.watch:     {v: "Yes: watchOS is listed as deployment-only, minimum watchOS 9.0, with the debugger supported", r: par, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  reach.tv:        {v: "Yes: tvOS is listed as deployment-only, minimum tvOS 16.0, with the debugger supported", r: par, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  reach.web:       {v: "Yes: WebAssembly is listed as a deployment-only target through the Swift SDK for WebAssembly, with the debugger supported", r: par, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  reach.android:   {v: "Preview: Android is listed as deployment-only through the Swift SDK for Android, minimum API 23, with the debugger supported; the Android workgroup charter says official support levels are not yet defined", r: win, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  reach.embedded:  {v: "No: the platform page names no embedded target; the term does not appear", r: win, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  reach.server:    {v: "No: the platform page has no server category or label; Linux distributions appear as deployment targets", r: win, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  reach.console:   {v: "No: the platform page names no game console target", r: par, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  lang.primary:    {v: "Swift", r: par, src: "https://www.swift.org/android-workgroup/", at: 2026-12-16}
+  lang.python:     {v: "No: the platform page names Swift programs and no Python target", r: win, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  ui.stability:    {v: "No: the platform page names no UI framework; any UI ships inside the application", r: par, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the platform page names macOS tools as the host that builds Swift applications for iOS, and names no other iOS build host", r: win, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  build.tool:      {v: "Yes: Swift Package Manager is marked supported on Windows, macOS and the Linux distributions", r: par, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  dev.ide:         {v: "Yes: SourceKit-LSP is marked supported on Windows, macOS and the Linux distributions", r: par, src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  biz.license:     {v: "Apache-2.0", r: par, src: "https://github.com/swiftlang/swift", at: 2026-12-16}
+  biz.cost:        {v: "Free: Apache-2.0 open source toolchain", r: par, src: "https://github.com/swiftlang/swift", at: 2026-12-16}
+  biz.traction:    {v: "70.7k stars (swiftlang/swift)", r: loss, src: "https://github.com/swiftlang/swift", at: 2026-12-16}
+strengths:
+  - {claim: "Swift Package Manager and SourceKit-LSP are marked supported on Windows, macOS and the Linux distributions, per the platform support page", src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  - {claim: "The Swift SDK for Android is listed with a supported debugger, minimum API 23", src: "https://www.swift.org/platform-support/", at: 2026-12-16}
+  - {claim: "The Android workgroup charter names making Android an officially supported platform for the Swift language as its main goal", src: "https://www.swift.org/android-workgroup/", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds one Java or Kotlin codebase for 12 client targets plus a server, from a single source tree", src: "ev:doc-intro"}
+  - {claim: "Codename One's Android target runs on the OS's own ART runtime; the Swift SDK for Android is listed as deployment-only, with official support levels not yet defined", src: "ev:flutter-gallery-2026-10"}
+  - {claim: "Codename One builds native Windows apps without a Windows machine through its build cloud, per its Introduction guide", src: "ev:doc-intro"}
+when_they_win:
+  - "A team with a Swift codebase that needs Windows as a deployment target, with Swift Package Manager on the desktop."
+  - "A team that wants shared Swift logic built for Android through the Swift SDK for Android, and accepts that official Android support is still a goal."
+faq:
+  - {q: "Does Swift run on Android?", a: "The Swift platform support page lists Android as a deployment-only target through the Swift SDK for Android, minimum API 23, with the debugger supported. The Android workgroup charter says official Android support levels are not yet defined."}
+  - {q: "Is Swift on Windows officially supported?", a: "The Swift platform support page lists Windows under Deployment and Development, minimum deployment version 10.0, with Swift Package Manager and SourceKit-LSP marked supported."}
+  - {q: "Does Codename One use Swift?", a: "No. Codename One applications are written in Java or Kotlin, with Python also supported, per the grid's language rows."}

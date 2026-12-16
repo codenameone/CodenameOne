@@ -1,0 +1,46 @@
+name: Jakarta EE
+slug: jakarta-ee
+category: backend
+vendor: Eclipse Foundation
+license: EPL-2.0
+languages: [Java]
+website: https://jakarta.ee
+traction:
+  value: "231 stars (jakartaee/platform)"
+  src: https://github.com/jakartaee/platform
+  at: 2026-12-16
+summary: >-
+  Eclipse Foundation specifications for server-side Java applications, implemented by compatible application servers listed on jakarta.ee.
+cells:
+  reach.server:    {v: "Yes: the platform specification defines a standard platform for hosting Jakarta EE applications", r: par, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  reach.ios:       {v: "No: the platform specification covers server applications and names no iOS target", r: win, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  reach.android:   {v: "No: the platform specification covers server applications and names no Android target", r: win, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  reach.web:       {v: "No: the platform specification covers server applications and names no browser target", r: win, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  reach.windows:   {v: "No: the platform specification names no desktop UI target", r: win, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  reach.macos:     {v: "No: the platform specification names no desktop UI target", r: win, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  reach.linux:     {v: "No: the platform specification names no desktop UI target", r: win, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  reach.watch:     {v: "No: the platform specification names no watch target", r: win, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  reach.tv:        {v: "No: the platform specification names no TV target", r: win, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  reach.embedded:  {v: "No: the platform specification names no embedded target", r: win, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  reach.console:   {v: "No: the platform specification names no game console target", r: par, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  lang.primary:    {v: "Java", r: par, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  lang.python:     {v: "No: the platform page names Java and no Python API", r: win, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  ui.stability:    {v: "No: the specification defines no client UI; any UI ships inside the application", r: par, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the platform is a server specification and names no iOS build", r: win, src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+  biz.license:     {v: "EPL-2.0", r: par, src: "https://github.com/jakartaee/platform", at: 2026-12-16}
+  biz.cost:        {v: "Free: EPL-2.0 specification repository", r: par, src: "https://github.com/jakartaee/platform", at: 2026-12-16}
+strengths:
+  - {claim: "The compatibility page lists 28 implementations, among them WildFly, Open Liberty, Eclipse GlassFish, Apache TomEE, Helidon and Azul Payara", src: "https://jakarta.ee/compatibility/", at: 2026-12-16}
+  - {claim: "Specification work is hosted by the Eclipse Foundation under EPL-2.0 on GitHub", src: "https://github.com/jakartaee/platform", at: 2026-12-16}
+  - {claim: "The platform page lists Jakarta EE Platform 11 as the latest released version and Platform 12 as under development", src: "https://jakarta.ee/specifications/platform/", at: 2026-12-16}
+edge:
+  - {claim: "Codename One's backend started in 14 ms with 6.2 MB idle in the headless JSON-service run; the grid holds no measurement for a Jakarta EE application server", src: "ev:server-frameworks-2026-12"}
+  - {claim: "Codename One builds the same Java codebase for 12 client targets plus a server; the Jakarta EE platform page describes server applications only", src: "https://jakarta.ee/specifications/platform/"}
+  - {claim: "Codename One's backend shares entity and ORM classes with the app, a shared-code path the Jakarta EE platform page does not describe", src: "ev:doc-backend"}
+when_they_win:
+  - "A team that runs its server on a Jakarta EE application server such as WildFly, Open Liberty or WebLogic and wants the server chosen by the operator."
+  - "A team that wants one specification implemented by several vendors' servers, rather than one framework."
+faq:
+  - {q: "Is Codename One faster than Jakarta EE?", a: "The grid holds no Jakarta EE measurement. In the headless JSON-service run, Codename One's backend started in 14 ms and idled at 6.2 MB, against 1,471 ms and 172.9 MB for Spring Boot on the JVM."}
+  - {q: "Can Codename One replace a Jakarta EE server?", a: "Codename One's backend is a server in the same language as its client apps, with entity and ORM classes shared with the app. The Jakarta EE compatibility page lists 28 implementations of the platform specification."}
+  - {q: "Does Jakarta EE build a mobile app?", a: "The Jakarta EE platform page describes server applications and names no iOS, Android or desktop target, so this page records no mobile reach for it."}
