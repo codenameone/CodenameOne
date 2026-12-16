@@ -83,6 +83,12 @@ public class OfficeDocument {
     @Column(nullable = false)
     private boolean endToEnd;
 
+    // Raised on every write of the content. Content kept in OfficeStorage is only a
+    // stub here (its length and directory), which a same-length upload leaves equal,
+    // so a fold's compare-and-set compares this as well.
+    @Column(nullable = false)
+    private long contentVersion;
+
     public String getId() {
         return id;
     }
@@ -158,6 +164,25 @@ public class OfficeDocument {
 
     public void setSnapshotVersion(String snapshotVersion) {
         this.snapshotVersion = snapshotVersion;
+    }
+
+    /// The number of content writes this row has seen; a fold's compare-and-set
+    /// compares it, since a stub alone does not show that content changed.
+    ///
+    /// #### Returns
+    ///
+    /// the content version
+    public long getContentVersion() {
+        return contentVersion;
+    }
+
+    /// Sets [#getContentVersion].
+    ///
+    /// #### Parameters
+    ///
+    /// - `contentVersion`: the content version
+    public void setContentVersion(long contentVersion) {
+        this.contentVersion = contentVersion;
     }
 
     public boolean isEndToEnd() {

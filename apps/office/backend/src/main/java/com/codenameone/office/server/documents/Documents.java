@@ -171,6 +171,8 @@ public class Documents {
         String stub = stubFor(data);
         putData(stub, document.getId(), data);
         document.setData(stub);
+        // a stub is the same for any content of the same length; the version is not
+        document.setContentVersion(document.getContentVersion() + 1);
     }
 
     /// What the row holds for content `data`: the content itself, or the stub naming
@@ -814,7 +816,8 @@ public class Documents {
                 return accepted;
             }
             String log = document.getOps();
-            if (documents.replaceOps(id, log + accepted, Instant.now(), log, document.getSnapshotVersion()) == 1) {
+            if (documents.replaceOps(id, log + accepted, Instant.now(), log, document.getSnapshotVersion(),
+                    document.getContentVersion()) == 1) {
                 if (!document.isEndToEnd() && compactAfter > 0 && lines(log + accepted) > compactAfter) {
                     foldAndSave(id);
                 }
@@ -1009,6 +1012,7 @@ public class Documents {
     /// merged; an operation committed after the read fails the write, and the fold
     /// starts again from the row as it is now, so that operation is neither dropped
     /// nor merged twice. Content kept in [OfficeStorage] is compared by its stub and
+    /// the row's content version (a same-length upload leaves the stub as it was) and
     /// written only after the row, so a failed write leaves the stored file alone. A
     /// fold that keeps losing gives up: the row is consistent as it
     /// is, and the next fold catches up.
@@ -1035,12 +1039,15 @@ public class Documents {
                 race.run();
             }
             String data = folded == null ? read.getData() : stubFor(folded);
+            long contentVersion = read.getContentVersion() + (folded == null ? 0 : 1);
             if (documents.replaceFolded(id, next.getOps(), next.getSnapshot(), next.getSnapshotVersion(), data,
-                    read.getOps(), read.getSnapshotVersion(), read.getData()) == 1) {
+                    contentVersion, read.getOps(), read.getSnapshotVersion(), read.getData(),
+                    read.getContentVersion()) == 1) {
                 if (folded != null) {
                     putData(data, id, folded);
                 }
                 document.setData(data);
+                document.setContentVersion(contentVersion);
                 document.setOps(next.getOps());
                 document.setSnapshot(next.getSnapshot());
                 document.setSnapshotVersion(next.getSnapshotVersion());
@@ -1055,6 +1062,7 @@ public class Documents {
         copy.setId(row.getId());
         copy.setEndToEnd(row.isEndToEnd());
         copy.setData(row.getData());
+        copy.setContentVersion(row.getContentVersion());
         copy.setOps(row.getOps());
         copy.setSnapshot(row.getSnapshot());
         copy.setSnapshotVersion(row.getSnapshotVersion());
