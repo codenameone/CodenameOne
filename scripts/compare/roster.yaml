@@ -133,7 +133,6 @@ game:
   - {slug: unity, name: Unity}
   - {slug: godot, name: Godot}
   - {slug: libgdx, name: libGDX}
-  - {slug: unreal, name: Unreal Engine}
   - {slug: defold, name: Defold}
   - {slug: cocos, name: Cocos Creator}
   - {slug: gamemaker, name: GameMaker}

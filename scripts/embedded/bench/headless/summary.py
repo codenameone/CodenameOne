@@ -17,7 +17,7 @@
 #
 # Please contact Codename One through http://www.codenameone.com/ if you
 # need additional information or have any questions.
-"""Median of each arm's warm runs in the newest series of results.txt.
+"""Median of each arm's runs in the newest series of results.txt.
 
 A series starts at a '#' header line; rows are
   arm phase start_ms idle_pss_kb idle_private_kb disk_kb files cpu_pct
@@ -36,9 +36,13 @@ if start >= 0:
 rows = {}
 for line in lines[start + 1:]:
     f = line.split()
-    if len(f) == 12 and f[1] == "warm":
-        rows.setdefault(f[0], []).append([float(x) for x in f[2:]])
-print("%-15s %8s %9s %9s %10s %8s %9s" % ("arm", "start ms", "idle MB", "disk MB", "req/s", "p99 ms", "peak MB"))
-for arm, rs in rows.items():
-    m = [statistics.median(c) for c in zip(*rs)]
-    print("%-15s %8.0f %9.1f %9.1f %10.0f %8.2f %9.1f" % (arm, m[0], m[1] / 1024, m[3] / 1024, m[7], m[8], m[9] / 1024))
+    if len(f) == 12 and f[1] in ("cold", "warm"):
+        rows.setdefault((f[0], f[1]), []).append([float(x) for x in f[2:]])
+med = {k: [statistics.median(c) for c in zip(*rs)] for k, rs in rows.items()}
+print("%-15s %9s %9s %9s %10s %8s %9s" % ("arm", "cold ms", "warm ms", "idle MB", "req/s", "p99 ms", "peak MB"))
+for (arm, mode), m in med.items():
+    if mode != "warm":
+        continue
+    cold = med.get((arm, "cold"), [float("nan")])[0]
+    print("%-15s %9.0f %9.0f %9.1f %10.0f %8.2f %9.1f" % (arm, cold, m[0], m[1] / 1024, m[7], m[8], m[9] / 1024))
+print("# Load figures are the warm runs only (45 s of load before the measured window); cold runs measure start-up.")
