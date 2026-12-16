@@ -1,0 +1,47 @@
+name: Jetpack Compose
+slug: jetpack-compose
+category: native
+vendor: Google
+license: Apache-2.0
+languages: [Kotlin]
+website: https://developer.android.com/jetpack/compose
+summary: >-
+  Google's declarative UI toolkit for Android, written in Kotlin and shipped as AndroidX libraries.
+cells:
+  reach.android:   {v: "Yes: Android phones, tablets, foldables and ChromeOS", r: par, src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  reach.ios:       {v: "No: Android only, no iOS target", r: win, src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  reach.web:       {v: "No: no browser target", r: win, src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  reach.windows:   {v: "No: no Windows target", r: win, src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  reach.macos:     {v: "No: no macOS target", r: win, src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  reach.linux:     {v: "No: no Linux desktop target", r: win, src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  reach.watch:     {v: "Yes: Compose for Wear OS", r: par, src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  reach.embedded:  {v: "No: no embedded Linux target", r: win, src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  reach.server:    {v: "No: no server target", r: win, src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  lang.primary:    {v: "Kotlin", r: par, src: "https://developer.android.com/develop/ui/compose/setup", at: 2026-12-16}
+  lang.python:     {v: "No: Kotlin only", r: win, src: "https://developer.android.com/develop/ui/compose/setup", at: 2026-12-16}
+  ui.model:        {v: "Declarative toolkit shipped as AndroidX libraries in the app", r: par, src: "https://developer.android.com/develop/ui/compose/setup-compose-dependencies-and-compiler", at: 2026-12-16}
+  ui.stability:    {v: "No: Compose ships as AndroidX libraries in the app, so an OS update does not restyle it", r: par, src: "https://developer.android.com/develop/ui/compose/setup-compose-dependencies-and-compiler", at: 2026-12-16}
+  ui.native_embed: {v: "Yes: View interop combines Compose with View-based UI", r: par, src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: Compose has no iOS target", r: win, src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  build.tool:      {v: "Gradle, with the Compose compiler plugin", r: par, src: "https://developer.android.com/develop/ui/compose/setup-compose-dependencies-and-compiler", at: 2026-12-16}
+  native.interop:  {v: "Direct access to the Android platform APIs from Kotlin", r: loss, src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  dev.reload:      {v: "Previews: Android Studio previews the Compose UI and animations while editing", r: par, src: "https://developer.android.com/develop/ui/compose/setup", at: 2026-12-16}
+  dev.ide:         {v: "Android Studio", r: win, src: "https://developer.android.com/develop/ui/compose/setup", at: 2026-12-16}
+  biz.license:     {v: "Apache-2.0", r: par, src: "https://github.com/androidx/androidx", at: 2026-12-16}
+  biz.traction:    {v: "6.2k GitHub stars", r: loss, src: "https://github.com/androidx/androidx", at: 2026-12-16}
+strengths:
+  - {claim: "Google's first-party Android UI toolkit, with Material 3 built in", src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  - {claim: "Direct access to the Android platform APIs with Compose APIs written in Kotlin", src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+  - {claim: "Compose for Wear OS for watch apps, from the same toolkit", src: "https://developer.android.com/jetpack/compose", at: 2026-12-16}
+edge:
+  - {claim: "Android is the only target Jetpack Compose lists; Codename One builds iOS, Android, web and desktop from one codebase", src: "https://developer.android.com/jetpack/compose"}
+  - {claim: "iOS builds without a Mac: Codename One builds iOS through its cloud service; Compose has no iOS target", src: ev:doc-intro}
+  - {claim: "Windows, Linux and web targets: Codename One builds native desktop executables and a web build from the same codebase", src: ev:doc-windows}
+  - {claim: "Java and Kotlin: Codename One runs Java and Kotlin applications; Jetpack Compose works only with Kotlin classes", src: "https://developer.android.com/develop/ui/compose/setup"}
+when_they_win:
+  - "An Android-only app that wants Google's own UI toolkit and Material 3 components."
+  - "A Kotlin team that needs direct access to Android platform APIs from Compose code."
+faq:
+  - {q: "Does Jetpack Compose build an iOS app?", a: "No. The Compose page lists Android, ChromeOS, Wear OS and XR targets, and no iOS target. Codename One builds iOS from the same Java codebase, through its cloud build service."}
+  - {q: "Is Jetpack Compose free to use?", a: "Compose is licensed Apache-2.0, as the androidx repository states. Codename One is GPL v2 with a Classpath Exception and is free for commercial apps."}
+  - {q: "Can a Compose app move to Codename One?", a: "Codename One imports Android projects, and its import row cites the Android interop guide. Compose code written in Kotlin is not Java, so the Compose screens would need rewriting against Codename One's own UI."}

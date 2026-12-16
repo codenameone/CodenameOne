@@ -1,0 +1,46 @@
+name: UIKit
+slug: uikit
+category: native
+vendor: Apple
+license: Apple SDK license (proprietary)
+languages: [Objective-C, Swift]
+website: https://developer.apple.com/documentation/uikit
+summary: >-
+  Apple's view and view-controller framework for iOS, iPadOS and tvOS, with Mac reach through Mac Catalyst.
+cells:
+  reach.ios:       {v: "Yes: iOS and iPadOS", r: par, src: "https://developer.apple.com/documentation/technologyoverviews/interface-fundamentals", at: 2026-12-16}
+  reach.android:   {v: "No: Apple platforms only, no Android target", r: win, src: "https://developer.apple.com/documentation/technologyoverviews/interface-fundamentals", at: 2026-12-16}
+  reach.web:       {v: "No: no browser target", r: win, src: "https://developer.apple.com/documentation/technologyoverviews/interface-fundamentals", at: 2026-12-16}
+  reach.windows:   {v: "No: no Windows target", r: win, src: "https://developer.apple.com/documentation/technologyoverviews/interface-fundamentals", at: 2026-12-16}
+  reach.macos:     {v: "Via Mac Catalyst: UIKit apps run on macOS through Mac Catalyst", r: win, src: "https://developer.apple.com/design/human-interface-guidelines/mac-catalyst", at: 2026-12-16}
+  reach.linux:     {v: "No: no Linux target", r: win, src: "https://developer.apple.com/documentation/technologyoverviews/interface-fundamentals", at: 2026-12-16}
+  reach.tv:        {v: "Yes: tvOS", r: par, src: "https://developer.apple.com/documentation/technologyoverviews/interface-fundamentals", at: 2026-12-16}
+  reach.embedded:  {v: "No: no embedded Linux target", r: win, src: "https://developer.apple.com/documentation/technologyoverviews/interface-fundamentals", at: 2026-12-16}
+  reach.server:    {v: "No: no server target", r: win, src: "https://developer.apple.com/documentation/technologyoverviews/interface-fundamentals", at: 2026-12-16}
+  lang.primary:    {v: "Objective-C and Swift", r: par, src: "https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes", at: 2026-12-16}
+  lang.python:     {v: "No: Objective-C and Swift only", r: win, src: "https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes", at: 2026-12-16}
+  ui.model:        {v: "Platform controls: the OS draws UIKit views", r: loss, src: "https://developer.apple.com/documentation/technologyoverviews/interface-fundamentals", at: 2026-12-16}
+  ui.stability:    {v: "Yes: UIKit controls belong to the OS, so an OS update restyles the shipped UI", r: win, src: "https://developer.apple.com/documentation/technologyoverviews/interface-fundamentals", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: Xcode 27.3 requires a Mac running macOS Tahoe 26.6 or later", r: win, src: "https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes", at: 2026-12-16}
+  build.ci_cost:   {v: "macOS runner: Xcode runs only on macOS", r: win, src: "https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes", at: 2026-12-16}
+  native.interop:  {v: "Direct: UIKit is the iOS API itself, and each Xcode release ships its new frameworks", r: loss, src: "https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes", at: 2026-12-16}
+  test.unit:       {v: "Yes: Swift Testing unit tests in Xcode", r: par, src: "https://developer.apple.com/xcode/", at: 2026-12-16}
+  dev.reload:      {v: "Previews: the preview macro renders UIKit views in Xcode's canvas", r: par, src: "https://developer.apple.com/xcode/", at: 2026-12-16}
+  dev.ide:         {v: "Xcode only, on macOS", r: win, src: "https://developer.apple.com/xcode/", at: 2026-12-16}
+  perf.compute:    {v: "Apple's native Base64 on iOS: encode 1078 ms, decode 713 ms. Codename One SIMD: encode 379 ms, decode 365 ms", r: win, src: "ev:ios-base64-simd-2026-04", at: 2026-12-16}
+strengths:
+  - {claim: "Newest iOS APIs first: each Xcode release ships the SDK frameworks that a new iOS adds", src: "https://developer.apple.com/documentation/xcode-release-notes/xcode-27_3-release-notes", at: 2026-12-16}
+  - {claim: "Mac Catalyst runs iOS and iPadOS UIKit apps on the Mac", src: "https://developer.apple.com/design/human-interface-guidelines/mac-catalyst", at: 2026-12-16}
+  - {claim: "Previews render UIKit views live in Xcode's canvas", src: "https://developer.apple.com/xcode/", at: 2026-12-16}
+edge:
+  - {claim: "Base64 encode on iOS: 379 ms for Codename One SIMD against 1078 ms for Apple's native implementation", src: ev:ios-base64-simd-2026-04}
+  - {claim: "Base64 decode on iOS: 365 ms for Codename One SIMD against 713 ms for Apple's native implementation", src: ev:ios-base64-simd-2026-04}
+  - {claim: "The shipped UI does not restyle on an OS update, because the UI ships inside the Codename One app", src: ev:doc-ios}
+  - {claim: "iOS builds without a Mac: Codename One builds iOS through its cloud service, where UIKit needs Xcode on macOS", src: ev:doc-intro}
+when_they_win:
+  - "An iOS or iPad app built on UIKit views and view controllers that must adopt a new iOS API on release day."
+  - "A team with an existing Objective-C or Swift UIKit codebase that does not target Android."
+faq:
+  - {q: "Can UIKit build an Android app?", a: "No. UIKit targets Apple platforms: iOS, iPadOS and tvOS, with macOS through Mac Catalyst. Codename One builds Android from the same Java codebase as iOS."}
+  - {q: "Can I build a UIKit app on Windows?", a: "No. Xcode 27.3 requires a Mac running macOS Tahoe 26.6 or later. Codename One builds iOS through its cloud build service, which needs no Mac."}
+  - {q: "Does a UIKit app share one codebase with Android?", a: "No. A UIKit app is written in Objective-C or Swift for Apple platforms. Codename One compiles one Java codebase to iOS, Android, desktop and web."}

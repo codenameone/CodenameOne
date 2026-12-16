@@ -1,0 +1,42 @@
+name: Android Views
+slug: android-views
+category: native
+vendor: Google
+license: Apache-2.0 (Android Open Source Project)
+languages: [Java, Kotlin]
+website: https://developer.android.com/develop/ui/views
+summary: >-
+  Android's original UI toolkit: View and ViewGroup classes from the Android platform, declared in XML or in code.
+cells:
+  reach.android:   {v: "Yes: the platform's View classes on Android", r: par, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  reach.ios:       {v: "No: Android only, no iOS target", r: win, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  reach.web:       {v: "No: no browser target", r: win, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  reach.windows:   {v: "No: no Windows target", r: win, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  reach.macos:     {v: "No: no macOS target", r: win, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  reach.linux:     {v: "No: no Linux target", r: win, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  reach.embedded:  {v: "No: no embedded Linux target", r: win, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  reach.server:    {v: "No: no server target", r: win, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  lang.primary:    {v: "Java and Kotlin", r: par, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  lang.python:     {v: "No: Java and Kotlin only", r: win, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  ui.model:        {v: "View and ViewGroup widget tree, drawn by the Android platform", r: loss, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  ui.stability:    {v: "Yes: the widgets are platform classes, so an OS update changes the shipped UI", r: win, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  ui.native_embed: {v: "Yes: WebView is a platform view placed in a layout", r: par, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  ui.styling:      {v: "XML layout files with attributes, no CSS", r: par, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: Android only, no iOS target", r: win, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  native.interop:  {v: "Direct: the View classes are the Android framework's own", r: loss, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  dev.ide:         {v: "Android Studio: Layout Editor and Layout Inspector", r: win, src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+strengths:
+  - {claim: "XML layouts with a drag-and-drop Layout Editor in Android Studio", src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  - {claim: "WebView embeds a browser view inside a layout", src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+  - {claim: "Layout Inspector shows the view hierarchy at run time", src: "https://developer.android.com/develop/ui/views/layout/declaring-layout", at: 2026-12-16}
+edge:
+  - {claim: "iOS builds without a Mac: Codename One builds iOS through its cloud service; Android Views has no iOS target", src: ev:doc-intro}
+  - {claim: "One codebase for iOS, Android, web and desktop; Android Views targets Android only", src: "https://developer.android.com/develop/ui/views/layout/declaring-layout"}
+  - {claim: "The shipped UI does not restyle on an OS update, because the UI ships inside the Codename One app", src: ev:doc-ios}
+when_they_win:
+  - "An Android-only app whose existing code is built on XML layouts and View classes."
+  - "An Android app that needs the platform WebView inside its layouts and the Layout Inspector for debugging."
+faq:
+  - {q: "Can Android Views build an iOS app?", a: "No. Android Views is Android's own layout system and has no iOS target. Codename One builds iOS from the same Java codebase, through its cloud build service."}
+  - {q: "Can an Android app with XML layouts move to Codename One?", a: "Codename One lists import of Android projects in its migrate row, citing its Android interop guide. The imported screens keep Codename One's own renderer, so the XML layouts are not drawn by Android Views."}
+  - {q: "Does Codename One use Android Views to draw its UI?", a: "No. Codename One renders its own UI, so its screens are not Android View objects, and an OS update cannot restyle the shipped UI."}
