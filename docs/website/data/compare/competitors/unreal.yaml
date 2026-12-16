@@ -1,0 +1,30 @@
+name: Unreal Engine
+slug: unreal
+category: game
+vendor: Epic Games
+license: Source-available commercial software with royalty model for commercial use
+languages: [C++, Blueprints]
+website: https://www.unrealengine.com
+summary: Game engine from Epic Games, written in C++, with the Blueprints visual scripting system and a royalty model for commercial use.
+cells:
+  reach.windows: {v: 'Yes: Windows is listed among the engine''s operating systems in the article infobox', r: par, src: 'https://en.wikipedia.org/wiki/Unreal_Engine', at: '2026-12-16'}
+  reach.macos: {v: 'Yes: macOS is listed among the engine''s operating systems in the article infobox', r: par, src: 'https://en.wikipedia.org/wiki/Unreal_Engine', at: '2026-12-16'}
+  reach.linux: {v: 'Yes: Linux is listed among the engine''s operating systems in the article infobox', r: par, src: 'https://en.wikipedia.org/wiki/Unreal_Engine', at: '2026-12-16'}
+  reach.console: {v: 'Yes: the article lead names console platforms among the targets the engine supports; the article names no specific console', r: loss, src: 'https://en.wikipedia.org/wiki/Unreal_Engine', at: '2026-12-16'}
+  lang.primary: {v: 'C++ for engine code, with Blueprints visual scripting for game logic, per the article', r: par, src: 'https://en.wikipedia.org/wiki/Unreal_Engine', at: '2026-12-16'}
+  biz.license: {v: Source-available commercial software with royalty model for commercial use, r: win, src: 'https://en.wikipedia.org/wiki/Unreal_Engine', at: '2026-12-16'}
+  biz.cost: {v: 'Royalty model: 5% of revenue above US$1 million, with Epic Games Store sales royalty-free; the 2020 MCV report gives the threshold as lifetime gross revenue', r: win, src: 'https://en.wikipedia.org/wiki/Unreal_Engine', at: '2026-12-16'}
+strengths:
+- {claim: The article lead names console platforms among the targets the engine supports, src: 'https://en.wikipedia.org/wiki/Unreal_Engine', at: '2026-12-16'}
+- {claim: 'Blueprints is the engine''s visual scripting system, per the article', src: 'https://en.wikipedia.org/wiki/Unreal_Engine', at: '2026-12-16'}
+- {claim: 'Sales through the Epic Games Store are royalty-free under the commercial royalty model, per the article', src: 'https://en.wikipedia.org/wiki/Unreal_Engine', at: '2026-12-16'}
+edge:
+- {claim: 'Codename One charges no revenue royalty; Unreal Engine charges 5% of gross revenue above $1 million lifetime, per the MCV report of 13 May 2020', src: 'https://mcvuk.com/business-news/epic-waives-royalties-on-first-1-million-in-unreal-engine-game-revenue/', at: '2026-12-16'}
+- {claim: Codename One is free for commercial apps under GPL v2 with Classpath Exception, src: 'ev:license'}
+- {claim: 'Codename One compiles to JavaScript for the web, where Unreal Engine 5 has no HTML5 or WebGL export from Epic, per the Summer Engine article', src: 'https://www.summerengine.com/make-great-games/unreal-engine-html5-export', at: '2026-12-16'}
+- {claim: 'Codename One builds 11 client targets plus a server from one Java codebase, per its introduction', src: 'ev:doc-intro'}
+when_they_win: ['A console release on PlayStation, Xbox or Nintendo Switch, which the Wikipedia article names as console platforms and which Codename One does not target.', 'A 3D game that needs a real-time renderer and the Unreal editor''s asset pipeline, with game logic in C++ or Blueprints.', 'A team that wants the engine''s own visual scripting, Blueprints, for gameplay code rather than Java.']
+faq:
+- {q: 'Can Codename One build a game for a console?', a: 'No. Codename One has no console targets, and its reach dimension lists none. Unreal Engine''s article lead names console platforms among its targets.'}
+- {q: 'Does Unreal Engine charge a royalty?', a: 'Yes. The Wikipedia article says Epic charges 5% of revenues over US$1 million for commercial use, and that Epic Games Store sales are royalty-free. Codename One has no revenue royalty.'}
+- {q: 'Can Unreal Engine games run in a web browser?', a: 'Not from a direct HTML5 or WebGL export, according to the Summer Engine article; Epic''s browser route is Pixel Streaming. Codename One compiles to JavaScript for the web.'}
