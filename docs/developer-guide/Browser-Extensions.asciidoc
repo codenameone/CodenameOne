@@ -1,6 +1,6 @@
 == Browser extensions
 
-A web application built with the JavaScript port can come with a companion browser extension for Chrome, Edge and Firefox. The extension does two things a web page can't do alone:
+A web application built with the JavaScript port can come with a companion browser extension for Chrome, Edge, and Firefox. The extension does two things a web page can't do alone:
 
 * It shows the application's widgets and live activities in the toolbar popup, and a badge on the toolbar icon, even when no tab of the application is open.
 * It runs *guides*: step-by-step walkthroughs on another website that the user has to visit to finish a task. A guide points out what to click, reads values off the page, collects files the user downloaded, and sends the results back to the application.
@@ -16,7 +16,7 @@ Turn the extension on with build hints:
 include::../demos/common/src/main/snippets/developer-guide/browser-extensions.properties[tag=browser-extensions-properties-001,indent=0]
 ----
 
-A JavaScript build then also writes `<MainClass>-extension.zip`, ready to upload to the Chrome Web Store, Microsoft Edge Add-ons and addons.mozilla.org. The same package works in all three browsers.
+A JavaScript build then also writes `<MainClass>-extension.zip`, ready to upload to the Chrome Web Store, Microsoft Edge Add-ons, and addons.mozilla.org. The same package works in all three browsers.
 
 [cols="1,3",options="header"]
 |===
@@ -77,7 +77,7 @@ A guide is a list of steps. Each step can:
 include::../demos/common/src/main/java/com/codenameone/developerguide/extension/BrowserExtensionSnippets.java[tag=guide,indent=0]
 ----
 
-A `Locator` describes what the user sees, so a guide keeps working when the site changes its markup:
+`startGuide` opens the guide, and the listener hears how it went. A `Locator` describes what the user sees, so a guide keeps working when the site changes its markup:
 
 [cols="1,3",options="header"]
 |===
@@ -97,13 +97,6 @@ A `Locator` describes what the user sees, so a guide keeps working when the site
 |===
 
 Comparisons ignore case and extra white space. `partial()` matches part of the text, `nth(i)` picks one of several matches, and `within(...)` limits the search to inside another element.
-
-Start the guide, and handle its result:
-
-[source,java]
-----
-include::../demos/common/src/main/java/com/codenameone/developerguide/extension/BrowserExtensionSnippets.java[tag=start,indent=0]
-----
 
 The extension opens the start address in a new tab. A step with nothing to collect and nothing to wait for ends when the user clicks *Next*. Any other step ends by itself as soon as the page shows what it waits for and every value is filled in. After the last step the user sees every value, can correct any of them, and sends them. Only then does the application receive them, and the extension switches back to the application's tab.
 

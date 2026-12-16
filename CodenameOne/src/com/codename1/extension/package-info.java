@@ -55,7 +55,7 @@
 ///         }
 ///
 ///         public void completed(GuideSession session, java.util.Map<String, String> values) {
-///             saveKey(values.get("keyId"));
+///             Log.p("Key ID: " + values.get("keyId"));
 ///         }
 ///
 ///         public void cancelled(GuideSession session, String reason) {

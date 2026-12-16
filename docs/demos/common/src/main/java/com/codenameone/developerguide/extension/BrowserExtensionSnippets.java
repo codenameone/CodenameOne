@@ -29,25 +29,30 @@ import com.codename1.extension.GuideSession;
 import com.codename1.extension.GuideStep;
 import com.codename1.extension.Locator;
 import com.codename1.ui.Button;
+import com.codename1.io.Log;
 import com.codename1.ui.Form;
+import com.codename1.ui.layouts.BoxLayout;
 
 import java.util.Map;
 
 /// Snippets for the Browser Extensions chapter of the developer guide.
 public class BrowserExtensionSnippets {
 
-    void offerGuide(Form form) {
+    void offerGuide() {
         // tag::detect[]
+        Form form = new Form("Account", BoxLayout.y());
         if (BrowserExtension.isInstalled()) {
             Button guideMe = new Button("Guide me");
-            guideMe.addActionListener(e -> startKeyGuide());
+            guideMe.addActionListener(e -> Log.p("Start the guide here"));
             form.add(guideMe);
         }
+        form.show();
         // end::detect[]
     }
 
-    void badge(int unread) {
+    void badge() {
         // tag::badge[]
+        int unread = 3;
         BrowserExtension.setBadge(unread == 0 ? "" : String.valueOf(unread), 0xffd93025);
         // end::badge[]
     }
@@ -66,9 +71,7 @@ public class BrowserExtensionSnippets {
                 .setWaitFor(Locator.text("Key created").partial())
                 .addExtract("keyId", Locator.label("Key ID"))
                 .addFile("keyFile", "Drop the key file you downloaded", ".pem"));
-        // end::guide[]
 
-        // tag::start[]
         BrowserExtension.startGuide(guide, new GuideListener() {
             @Override
             public void stepChanged(GuideSession session, int step) {
@@ -77,7 +80,8 @@ public class BrowserExtensionSnippets {
 
             @Override
             public void completed(GuideSession session, Map<String, String> values) {
-                saveKey(values.get("keyId"), values.get("keyFile"));
+                // keyFile holds the file's bytes, Base64 encoded.
+                Log.p("Key " + values.get("keyId") + " received");
             }
 
             @Override
@@ -85,9 +89,6 @@ public class BrowserExtensionSnippets {
                 // "user", "closed", "app", "unavailable", or the extension's explanation.
             }
         });
-        // end::start[]
-    }
-
-    private void saveKey(String keyId, String base64File) {
+        // end::guide[]
     }
 }

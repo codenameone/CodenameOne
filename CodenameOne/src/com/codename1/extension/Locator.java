@@ -30,10 +30,14 @@ import java.util.Map;
 /// so a guide keeps working when the site restyles or regenerates its class names.
 ///
 /// ```java
-/// Locator.text("Team Keys")                       // the element whose text is "Team Keys"
-/// Locator.role("button", "Generate API Key")       // a button with that accessible name
-/// Locator.label("Issuer ID")                       // the value shown next to "Issuer ID"
-/// Locator.label("Key ID").within(Locator.role("dialog", null))
+/// // the element whose text is "Team Keys"
+/// Locator keys = Locator.text("Team Keys");
+/// // a button with that accessible name
+/// Locator generate = Locator.role("button", "Generate API Key");
+/// // the value shown next to "Issuer ID"
+/// Locator issuer = Locator.label("Issuer ID");
+/// // the same, only inside an open dialog
+/// Locator keyId = Locator.label("Key ID").within(Locator.role("dialog", null));
 /// ```
 ///
 /// When several elements match, the first visible one in document order wins; `nth(int)` picks

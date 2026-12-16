@@ -166,16 +166,18 @@ public final class BrowserExtension {
         if (json == null) {
             return;
         }
+        Object root;
         try {
-            Object root = JSONParser.parseStrict(json);
-            if (!(root instanceof Map)) {
-                return;
-            }
-            m = (Map<?, ?>) root;
+            root = JSONParser.parseStrict(json);
         } catch (Exception e) {
             Log.p("Ignoring a malformed browser extension message: " + e);
             return;
         }
+        // The cast stays outside the try: on iOS a failed cast does not throw, so only the instanceof guard protects it.
+        if (!(root instanceof Map)) {
+            return;
+        }
+        m = (Map<?, ?>) root;
         if (Display.isInitialized() && !Display.getInstance().isEdt()) {
             Display.getInstance().callSerially(new Runnable() {
                 @Override
