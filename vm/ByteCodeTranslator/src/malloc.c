@@ -71,7 +71,7 @@ initializer(void) {
 
 static void
 finalizer(void) {
-	rpmalloc_thread_finalize();
+	rpmalloc_thread_finalize(1);
 	if (is_initialized) {
 		is_initialized = 0;
 		rpmalloc_finalize();
@@ -94,7 +94,7 @@ static pthread_once_t init_once = PTHREAD_ONCE_INIT;
 static void
 thread_destructor(void* value) {
 	(void)value;
-	rpmalloc_thread_finalize();
+	rpmalloc_thread_finalize(1);
 }
 
 static void
@@ -157,16 +157,15 @@ realloc(void* ptr, size_t size) {
 	return rprealloc(ptr, size);
 }
 
+// Through rpaligned_alloc, never an offset into a larger block: rpmalloc finds a
+// block's header by masking the pointer down to its 64 KiB span, so a pointer moved
+// past the block's start is freed against whatever bytes sit at that boundary.
 void*
 valloc(size_t size) {
 	initializer();
 	if (!size)
 		size = page_size;
-	size_t total_size = size + page_size;
-	void* buffer = rpmalloc(total_size);
-	if ((uintptr_t)buffer & (page_size - 1))
-		return (void*)(((uintptr_t)buffer & ~(page_size - 1)) + page_size);
-	return buffer;
+	return rpaligned_alloc(page_size, size);
 }
 
 void*
