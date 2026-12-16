@@ -136,6 +136,7 @@ evidence:
       - "Address book (JavaFX): JVM image zipped 39.1 MB, native zipped 6.5 MB, smaller by 6.0x"
 
   - id: backend-go-readme
+    note: "The RSS-under-load row predates later runtime work; embedded-json-service-2026 is the current measurement of memory under load."
     title: Backend against Go net/http, static binary, startup, memory and throughput
     path: vm/backend/benchmarks/README.md
     harness: vm/backend/benchmarks
