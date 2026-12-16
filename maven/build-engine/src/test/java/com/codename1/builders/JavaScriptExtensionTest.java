@@ -113,9 +113,10 @@ class JavaScriptExtensionTest {
         assertEquals("4.1", JavaScriptExtension.version(r));
         r.setVersion("beta");
         assertEquals("1.0", JavaScriptExtension.version(r));
-        r.setVersion("1.05");
-        IOException e = assertThrows(IOException.class, () -> JavaScriptExtension.version(r));
-        assertTrue(e.getMessage().contains("@WebExtension(version"), e.getMessage());
+        r.setVersion("2024.10.01");
+        assertEquals("2024.10.1", JavaScriptExtension.version(r));
+        r.setVersion("20241001");
+        assertEquals("1.0", JavaScriptExtension.version(r));
     }
 
     @Test

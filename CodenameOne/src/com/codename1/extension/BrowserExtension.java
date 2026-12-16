@@ -113,6 +113,10 @@ public final class BrowserExtension {
             v = b.getVersion();
         } finally {
             synchronized (SESSIONS) {
+                if (b != bridgeInternal()) {
+                    // setBridge ran meanwhile; this answer is about a bridge no longer in use.
+                    return null;
+                }
                 probing = false;
                 if (v != null) {
                     version = v;
@@ -154,7 +158,7 @@ public final class BrowserExtension {
         String id;
         synchronized (SESSIONS) {
             sessionCounter++;
-            // Unguessable, so a script on the page cannot address another session's messages.
+            // Not a counter, so a script on the page cannot simply guess another session's id.
             id = "g" + (RANDOM.nextLong() & Long.MAX_VALUE) + "-" + sessionCounter;
         }
         GuideSession session = new GuideSession(id, guide, listener);
@@ -281,7 +285,13 @@ public final class BrowserExtension {
     }
 
     private static void end(GuideSession session, int state, Map<String, String> values, String reason) {
-        session.setState(state);
+        // A deferred cancel can meet a completion delivered in between; the first one wins.
+        synchronized (SESSIONS) {
+            if (session.getState() != GuideSession.STATE_RUNNING) {
+                return;
+            }
+            session.setState(state);
+        }
         try {
             if (state == GuideSession.STATE_COMPLETED) {
                 session.getListener().completed(session, values);

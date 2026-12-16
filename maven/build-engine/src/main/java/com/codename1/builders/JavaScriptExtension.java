@@ -302,14 +302,18 @@ final class JavaScriptExtension {
         String app = request.getVersion();
         Matcher m = Pattern.compile("^(\\d+(?:\\.\\d+){0,3})").matcher(app == null ? "" : app.trim());
         if (m.find()) {
-            if (validVersion(m.group(1))) {
-                return m.group(1);
+            // Browsers reject leading zeros, so a date version such as 2024.10.01 is read as
+            // 2024.10.1. A part past 65535 cannot be expressed; @WebExtension(version) can.
+            String[] parts = m.group(1).split("\\.");
+            StringBuilder sb = new StringBuilder();
+            for (String p : parts) {
+                String digits = p.replaceFirst("^0+(?=\\d)", "");
+                if (digits.length() > 5 || Integer.parseInt(digits) > 65535) {
+                    return "1.0";
+                }
+                sb.append(sb.length() == 0 ? "" : ".").append(digits);
             }
-            // "1.05" is not "1.5" to a browser, and silently shipping "1.0" makes the next
-            // store upload a downgrade; ask for an explicit version instead.
-            throw new IOException("The application version '" + app + "' is not a browser extension "
-                    + "version (1 to 4 dot-separated numbers up to 65535, no leading zeros); set "
-                    + "@WebExtension(version = \"...\")");
+            return sb.toString();
         }
         return "1.0";
     }
