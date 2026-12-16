@@ -723,6 +723,14 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         windowMenu(m);
         helpMenu(m, null, f, null);
         m.install(f);
+        // a desktop window dragged narrower than a phone's width (or wider again) gets the
+        // other layout: built wide, the sidebar kept its 44mm and left the files a sliver
+        final boolean builtNarrow = HomeScreen.isNarrow();
+        f.addSizeChangedListener(e -> {
+            if (HomeScreen.isNarrow() != builtNarrow && CN.getCurrentForm() == f) { //NOPMD CompareObjectsWithEquals
+                CN.callSerially(this::showFiles);
+            }
+        });
         f.show();
     }
 

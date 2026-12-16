@@ -1619,7 +1619,7 @@ DocumentView {
     margin: 0;
 }
 
-SlideView, SlideViewCanvas, ArtEditor, ArtView {
+SlideView, SlideViewCanvas, SlideSorter, ArtEditor, ArtView {
     background-color: #eef0f3;
     padding: 0;
     margin: 0;
@@ -2365,7 +2365,115 @@ TroubleDetails {
     margin: 1mm 0 0 0;
 }
 
+/* Docs find and replace: a bar over the page */
+FindBar {
+    background-color: #ffffff;
+    border-bottom: 1px solid #e2e5ea;
+    padding: 1mm 2mm;
+    margin: 0;
+}
+
+FindBarCount {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    padding: 1mm 1.5mm;
+    margin: 0;
+}
+
+FindBarOption {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+    padding: 1mm 1.5mm;
+    margin: 0;
+}
+
+FindBarButton {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+    border: 1px solid #c9ced8;
+    border-radius: 1.2mm;
+    padding: 1.2mm 3mm;
+    margin: 0.8mm 0.8mm;
+    text-align: center;
+}
+
+FindBarButton.pressed {
+    background-color: #e8ebf0;
+}
+
+/* a managed deployment's logo and name in the shell header */
+OrgBrand {
+    background-color: transparent;
+    padding: 0.5mm 1mm;
+    margin: 0;
+}
+
+OrgLogo {
+    background-color: transparent;
+    padding: 0 1mm 0 0;
+    margin: 0;
+}
+
+OrgName {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 8.0pt;
+    padding: 0.5mm 0;
+    margin: 0;
+}
+
+/* a file that matched a search inside the files */
+SearchResultTitle {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    text-align: left;
+    border: none;
+    padding: 1.5mm 2mm;
+    margin: 0;
+}
+
+SearchResultTitle.pressed {
+    background-color: #e8ebf0;
+}
+
 @media (prefers-color-scheme: dark) {
+    FindBar {
+        background-color: #1c1f25;
+        border-bottom: 1px solid #2c3038;
+    }
+    FindBarCount {
+        color: #a0a7b4;
+    }
+    FindBarOption {
+        color: #e8eaef;
+    }
+    FindBarButton {
+        color: #e8eaef;
+        background-color: #23272f;
+        border: 1px solid #3a404b;
+    }
+    FindBarButton.pressed {
+        background-color: #2a2f38;
+    }
+    OrgName {
+        color: #e8eaef;
+    }
+    SearchResultTitle {
+        color: #e8eaef;
+    }
+    SearchResultTitle.pressed {
+        background-color: #2a2f38;
+    }
+
     SettingsTabBar {
         border-bottom: 1px solid #2a2f38;
     }
@@ -2489,21 +2597,25 @@ TroubleDetails {
         color: #e6e8ec;
         background-color: #24272e;
         border: 1px solid #353a44;
+        border-radius: 1.5mm;
     }
     CommentCardResolved {
         color: #9aa1ad;
         background-color: #1c1f25;
         border: 1px solid #2c3038;
+        border-radius: 1.5mm;
     }
     CommentCardCurrent {
         color: #e6e8ec;
         background-color: #24272e;
         border: 2px solid #6b8cff;
+        border-radius: 1.5mm;
     }
     CommentCardResolvedCurrent {
         color: #9aa1ad;
         background-color: #1c1f25;
         border: 2px solid #6b8cff;
+        border-radius: 1.5mm;
     }
     CommentAnchor {
         color: #8aa8ff;
@@ -3372,7 +3484,7 @@ TroubleDetails {
         background-color: #0b0d10;
     }
 
-    SlideView, SlideViewCanvas, ArtEditor, ArtView {
+    SlideView, SlideViewCanvas, SlideSorter, ArtEditor, ArtView {
         background-color: #0b0d10;
     }
 
