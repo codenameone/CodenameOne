@@ -1,0 +1,49 @@
+name: Yew
+slug: yew
+category: web
+license: Apache-2.0 and MIT
+languages: [Rust]
+website: https://yew.rs
+traction:
+  value: "32.9k GitHub stars"
+  src: https://github.com/yewstack/yew
+  at: 2026-12-16
+summary: >-
+  Yew is a Rust framework for web applications that run in the browser as WebAssembly, with a server renderer that outputs HTML.
+cells:
+  reach.web:       {v: "Yes: Rust compiled to WebAssembly (wasm32-unknown-unknown) runs in the browser", r: par, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  reach.ios:       {v: "No: Yew builds browser WebAssembly and names no iOS app target", r: win, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  reach.android:   {v: "No: Yew builds browser WebAssembly and names no Android app target", r: win, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  reach.windows:   {v: "No: no desktop app target is named; the output runs in a browser", r: win, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  reach.macos:     {v: "No: no desktop app target is named; the output runs in a browser", r: win, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  reach.linux:     {v: "No: no desktop app target is named; the output runs in a browser", r: win, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  reach.watch:     {v: "No: no watch app target is named", r: win, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  reach.tv:        {v: "No: no TV app target is named", r: win, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  reach.embedded:  {v: "No: no embedded target is named; the output runs in a browser", r: win, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  reach.console:   {v: "No: no game console target is named", r: par, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  reach.server:    {v: "Preview: a ServerRenderer renders HTML on the server, and the Yew docs call server-side rendering experimental", r: win, src: "https://yew.rs/docs/advanced-topics/server-side-rendering", at: 2026-12-16}
+  reach.count:     {v: "1 client target: the browser", r: win, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  lang.primary:    {v: "Rust", r: par, src: "https://github.com/yewstack/yew", at: 2026-12-16}
+  lang.python:     {v: "No: Rust is the application language and no Python application target is named", r: win, src: "https://github.com/yewstack/yew", at: 2026-12-16}
+  lang.static_typing: {v: "Yes: Rust checks types at compile time", r: par, src: "https://github.com/yewstack/yew", at: 2026-12-16}
+  ui.model:        {v: "Components render on the client side by default, in the browser DOM", r: par, src: "https://yew.rs/docs/advanced-topics/server-side-rendering", at: 2026-12-16}
+  ui.stability:    {v: "Yes: the browser draws the page, so a browser update can change its rendering", r: win, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: there is no iOS build target; a phone opens the web page in its browser", r: win, src: "https://yew.rs/docs/getting-started/introduction", at: 2026-12-16}
+  biz.license:     {v: "Apache-2.0 and MIT", r: par, src: "https://github.com/yewstack/yew", at: 2026-12-16}
+  biz.traction:    {v: "32.9k GitHub stars", r: loss, src: "https://github.com/yewstack/yew", at: 2026-12-16}
+strengths:
+  - {claim: "Dual licensed under Apache-2.0 and MIT, both permissive", src: "https://github.com/yewstack/yew", at: 2026-12-16}
+  - {claim: "A ServerRenderer renders pages on the server as HTML strings, with web APIs kept to effects", src: "https://yew.rs/docs/advanced-topics/server-side-rendering", at: 2026-12-16}
+  - {claim: "32.9k GitHub stars on the repository, more than Leptos's 21.6k on the same date", src: "https://github.com/yewstack/yew", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds native iOS and Android apps in its hosted build service with no Mac; Yew produces a web application for browsers.", src: ev:doc-intro}
+  - {claim: "Codename One apps draw their own UI, so an OS or browser update cannot restyle a shipped Codename One UI.", src: ev:doc-ios}
+  - {claim: "Codename One ships no VM in the app: bytecode is compiled to C for iOS or runs on Android's ART.", src: ev:casts-parparvm}
+when_they_win:
+  - "A Rust team that builds a browser-only app and wants a Rust component model."
+  - "A project that needs Apache-2.0 or MIT terms."
+  - "A team that wants the larger GitHub community of the two Rust front ends listed here."
+faq:
+  - {q: "Can Yew build an iOS or Android app?", a: "Yew builds browser WebAssembly. Its introduction names no iOS, Android or desktop app target."}
+  - {q: "Is Codename One faster than Yew?", a: "No measurement of Yew is recorded in this comparison. Yew output is WebAssembly that the browser runs."}
+  - {q: "Does Yew render on the server?", a: "Yew provides a ServerRenderer that outputs HTML on the server. The Yew docs call server-side rendering experimental."}
