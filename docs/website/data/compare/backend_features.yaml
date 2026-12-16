@@ -24,7 +24,7 @@ groups:
       - {id: di, label: "Dependency injection with scopes and lifecycle, checked at build time", guide: Backend-Beans.asciidoc}
       - {id: config, label: "Configuration values and profiles", guide: Backend.asciidoc}
       - {id: shared-contract, label: "API contract shared with the client app", guide: Backend-Web.asciidoc}
-      - {id: python, label: "Flask and FastAPI applications on the same runtime", guide: Python-Backend.asciidoc}
+      - {id: python, label: "Flask and FastAPI applications on the same runtime", guide: Python-Backend.asciidoc, url: /python/developer-guide/python-backend/}
   - id: data
     label: Data
     rows:

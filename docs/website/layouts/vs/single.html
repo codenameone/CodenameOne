@@ -61,10 +61,10 @@
         {{- range hugo.Data.compare.backend_features.groups }}
         <tbody>
           <tr class="cn1-vs-group"><th colspan="3" scope="rowgroup">{{ .label }}</th></tr>
-          {{- range .rows }}{{ $a := index $f .id }}
+          {{- range .rows }}{{ $row := . }}{{ $a := index $f .id }}
           <tr>
             <th scope="row">{{ .label }}</th>
-            <td>Built in <a class="cn1-vs-src" href="https://github.com/codenameone/CodenameOne/blob/master/docs/developer-guide/{{ .guide }}">docs</a></td>
+            <td>Built in <a class="cn1-vs-src" href="{{ with .url }}{{ . }}{{ else }}{{ partial "vs/repo-url.html" (printf "docs/developer-guide/%s" $row.guide) }}{{ end }}">docs</a></td>
             <td>{{ with $a }}{{ .v | markdownify }} {{ partial "vs/src.html" .src }}{{ else }}&ndash;{{ end }}</td>
           </tr>
           {{- end }}

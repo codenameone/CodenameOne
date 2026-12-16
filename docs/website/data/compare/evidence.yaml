@@ -255,7 +255,7 @@ evidence:
   - {id: doc-tv, kind: doc, title: "Developer guide: TV platforms", path: docs/developer-guide/TVPlatforms.asciidoc}
   - {id: doc-embedded-linux, kind: doc, title: "Developer guide: embedded Linux", path: docs/developer-guide/Embedded-Linux.asciidoc}
   - {id: doc-backend, kind: doc, title: "Developer guide: the backend", path: docs/developer-guide/Backend.asciidoc}
-  - {id: doc-python-backend, kind: doc, title: "Developer guide: Python servers (Flask and FastAPI)", path: docs/developer-guide/Python-Backend.asciidoc}
+  - {id: doc-python-backend, kind: doc, title: "Developer guide: Python servers (Flask and FastAPI)", path: docs/developer-guide/Python-Backend.asciidoc, url: /python/developer-guide/python-backend/}
   - {id: doc-realtime, kind: doc, title: "Developer guide: real-time threads", path: docs/developer-guide/Realtime.asciidoc}
   - {id: doc-python, kind: doc, title: "Developer guide: Python", path: docs/developer-guide/Python-Getting-Started.asciidoc}
   - {id: doc-javascript, kind: doc, title: "Developer guide: the web target", path: docs/developer-guide/Working-With-Javascript.asciidoc}

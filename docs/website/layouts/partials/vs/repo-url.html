@@ -1,0 +1,7 @@
+{{- /* A repository path as the reader should open it: a developer guide chapter is a page of the site, anything else is the file on GitHub. */ -}}
+{{- $p := . -}}
+{{- if and (hasPrefix $p "docs/developer-guide/") (strings.HasSuffix $p ".asciidoc") -}}
+/developer-guide/{{ lower (strings.TrimSuffix ".asciidoc" (path.Base $p)) }}/
+{{- else -}}
+https://github.com/codenameone/CodenameOne/blob/master/{{ $p }}
+{{- end -}}
