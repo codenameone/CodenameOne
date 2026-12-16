@@ -1,0 +1,67 @@
+# What Codename One's backend ships, one row per capability, each citing the
+# guide chapter that documents it. A server framework's page shows these rows
+# with the competitor's answer from its `features:` map (compare.py validate).
+# A competitor answer starts with "Built in", "Official module", "Third party"
+# or "No", then the detail and the page that says so.
+groups:
+  - id: web
+    label: Web and APIs
+    rows:
+      - {id: routing, label: "Annotated controllers, request binding, JSON mapping", guide: Backend-Web.asciidoc}
+      - {id: http2-tls, label: "HTTP/1.1, HTTP/2 and TLS", guide: Backend.asciidoc}
+      - {id: websockets, label: "WebSockets", guide: Backend-Web.asciidoc}
+      - {id: sse, label: "Server-Sent Events", guide: Backend-Web.asciidoc}
+      - {id: uploads, label: "Multipart uploads and streamed large bodies", guide: Backend-Web.asciidoc}
+      - {id: compression-cors, label: "Compression and CORS", guide: Backend-Web.asciidoc}
+      - {id: http-client, label: "HTTP client for calling other services", guide: Backend-Web.asciidoc}
+      - {id: graphql, label: "GraphQL server, schema checked at build time", guide: Backend-GraphQL.asciidoc}
+      - {id: grpc, label: "gRPC server and client, generated from .proto", guide: Backend-gRPC.asciidoc}
+      - {id: mcp, label: "MCP server for AI agents", guide: Backend-MCP.asciidoc}
+      - {id: views, label: "Server-rendered HTML views, forms with validation, htmx", guide: Backend-Views.asciidoc}
+  - id: app
+    label: Application structure
+    rows:
+      - {id: di, label: "Dependency injection with scopes and lifecycle, checked at build time", guide: Backend-Beans.asciidoc}
+      - {id: config, label: "Configuration values and profiles", guide: Backend.asciidoc}
+      - {id: shared-contract, label: "API contract shared with the client app", guide: Backend-Web.asciidoc}
+      - {id: python, label: "Flask and FastAPI applications on the same runtime", guide: Python-Backend.asciidoc}
+  - id: data
+    label: Data
+    rows:
+      - {id: orm, label: "ORM for objects in a relational database", guide: Backend-Data.asciidoc}
+      - {id: migrations, label: "Schema migrations", guide: Backend-Data.asciidoc}
+      - {id: transactions, label: "Declarative transactions", guide: Backend-Data.asciidoc}
+      - {id: multitenancy, label: "Multi-tenancy", guide: Backend-Data.asciidoc}
+      - {id: cache, label: "Application and distributed caches", guide: Backend-Messaging.asciidoc}
+      - {id: storage, label: "Object storage providers, direct uploads from the app", guide: Backend-Storage.asciidoc}
+  - id: security
+    label: Security
+    rows:
+      - {id: filter-chain, label: "Security filter chain with URL authorization rules", guide: Backend-Security.asciidoc}
+      - {id: method-security, label: "Method-level security (roles and permissions on methods)", guide: Backend-Security.asciidoc}
+      - {id: passwords, label: "User store and password hashing", guide: Backend-Security.asciidoc}
+      - {id: form-basic, label: "Form login, HTTP Basic, sign-out", guide: Backend-Security.asciidoc}
+      - {id: csrf-headers, label: "CSRF protection and security headers", guide: Backend-Security.asciidoc}
+      - {id: jwt, label: "JWT and opaque-token resource server", guide: Backend-Security.asciidoc}
+      - {id: oauth-login, label: "Sign-in through OAuth/OpenID Connect providers", guide: Backend-Security.asciidoc}
+      - {id: saml, label: "SAML sign-in", guide: Backend-Security.asciidoc}
+      - {id: ldap, label: "LDAP and Active Directory sign-in", guide: Backend-Security.asciidoc}
+      - {id: api-keys, label: "API keys", guide: Backend-Security.asciidoc}
+      - {id: rate-limit, label: "Rate limiting", guide: Backend-Security.asciidoc}
+      - {id: sessions, label: "Sessions with pluggable stores and session-scoped beans", guide: Backend-Sessions.asciidoc}
+  - id: ops
+    label: Background work and operations
+    rows:
+      - {id: scheduling, label: "Scheduled jobs, async methods, executors", guide: Backend-Scheduling.asciidoc}
+      - {id: messaging, label: "Messaging with brokers, scale-out", guide: Backend-Messaging.asciidoc}
+      - {id: mail, label: "Mail: sending in a transaction, retries, templates, receiving", guide: Backend-Mail.asciidoc}
+      - {id: push, label: "Push notifications to the app", guide: Backend-Web.asciidoc}
+      - {id: otel-tracing, label: "OpenTelemetry tracing", guide: Backend-Observability.asciidoc}
+      - {id: metrics, label: "Metrics and management endpoints", guide: Backend-Observability.asciidoc}
+      - {id: realtime, label: "Real-time threads the collector never stops", guide: Realtime.asciidoc}
+  - id: test
+    label: Testing
+    rows:
+      - {id: mockmvc, label: "Controller tests without a port (MockMvc style)", guide: Backend-Testing.asciidoc}
+      - {id: bean-mocks, label: "Replacing and mocking beans, slice tests", guide: Backend-Testing.asciidoc}
+      - {id: test-native, label: "Running the tests against the compiled native binary", guide: Backend-Testing.asciidoc}

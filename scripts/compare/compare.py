@@ -238,6 +238,19 @@ def validate():
         for i, t in enumerate(c.get("when_they_win") or []):
             if re.search(r"\b(written in|already (use|uses|has)|needs? (its|the) .{0,30}licens)", t, re.I):
                 errors.append("%s when_they_win %d: a tautology, not a capability Codename One lacks" % (w, i))
+        if c.get("features"):
+            bf = load(os.path.join(DATA, "backend_features.yaml"))
+            ids = {r["id"] for g in bf["groups"] for r in g["rows"]}
+            for fid, a in c["features"].items():
+                if fid not in ids:
+                    errors.append("%s features: unknown row %s" % (w, fid))
+                    continue
+                if not re.match(r"(Built in|Official module|Third party|No)\b", a.get("v", "")):
+                    errors.append("%s features %s: start with Built in, Official module, Third party or No" % (w, fid))
+                check_src("%s features %s" % (w, fid), a)
+            missing = ids - set(c["features"])
+            if missing:
+                errors.append("%s features: no answer for %s" % (w, ", ".join(sorted(missing))))
         body = text_of(c)
         for pattern, why in FORBIDDEN:
             if pattern.search(body):

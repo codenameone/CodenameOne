@@ -51,6 +51,30 @@
     </div>
   </section>
 
+  {{- with $c.features }}{{ $f := . }}
+  <section class="cn1-compare-matrix" id="features">
+    <h2>Feature by feature</h2>
+    <p>What Codename One's backend ships in the framework, and what {{ $c.name }} offers for the same job.</p>
+    <div class="cn1-compare-table-wrap" tabindex="0" role="region" aria-label="Backend features, Codename One and {{ $c.name }}">
+      <table>
+        <thead><tr><th scope="col">Capability</th><th scope="col">Codename One</th><th scope="col">{{ $c.name }}</th></tr></thead>
+        {{- range hugo.Data.compare.backend_features.groups }}
+        <tbody>
+          <tr class="cn1-vs-group"><th colspan="3" scope="rowgroup">{{ .label }}</th></tr>
+          {{- range .rows }}{{ $a := index $f .id }}
+          <tr>
+            <th scope="row">{{ .label }}</th>
+            <td>Built in <a class="cn1-vs-src" href="https://github.com/codenameone/CodenameOne/blob/master/docs/developer-guide/{{ .guide }}">docs</a></td>
+            <td>{{ with $a }}{{ .v | markdownify }} {{ partial "vs/src.html" .src }}{{ else }}&ndash;{{ end }}</td>
+          </tr>
+          {{- end }}
+        </tbody>
+        {{- end }}
+      </table>
+    </div>
+  </section>
+  {{- end }}
+
   {{- $why := slice }}
   {{- range hugo.Data.compare.approaches.approaches }}
     {{- $r := .applies_to }}{{ $hit := false }}
