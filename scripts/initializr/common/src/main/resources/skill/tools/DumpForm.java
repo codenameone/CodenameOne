@@ -204,12 +204,12 @@ public class DumpForm {
                 });
                 if (err[0] != null) {
                     System.err.println("[DumpForm] SKIPPED " + fc + ": " + err[0]);
-                    write(dir.resolve(simpleName(fc) + ".error.txt"), String.valueOf(err[0]) + "\n");
+                    write(dir.resolve(screenName(fc, forms) + ".error.txt"), String.valueOf(err[0]) + "\n");
                     continue;
                 }
                 settle();
-                String m = capture(fw, fh, dir.resolve(simpleName(fc) + ".png").toString());
-                if (m != null) write(dir.resolve(simpleName(fc) + ".tsv"), m);
+                String m = capture(fw, fh, dir.resolve(screenName(fc, forms) + ".png").toString());
+                if (m != null) write(dir.resolve(screenName(fc, forms) + ".tsv"), m);
             }
         }
         System.exit(0);
@@ -264,8 +264,13 @@ public class DumpForm {
                 + (text.isEmpty() ? 0 : text.split("\n").length) + " lines)");
     }
 
-    private static String simpleName(String cls) {
-        return cls.substring(cls.lastIndexOf('.') + 1).replace('$', '_');
+    /// The file name of a screen; UiShots.screenName computes the same. The simple
+    /// name, unless another listed form shares it (two packages), then the full name.
+    private static String screenName(String cls, java.util.List<String> all) {
+        String simple = cls.substring(cls.lastIndexOf('.') + 1);
+        int same = 0;
+        for (String o : all) if (o.substring(o.lastIndexOf('.') + 1).equals(simple)) same++;
+        return (same > 1 ? cls.replace('.', '_') : simple).replace('$', '_');
     }
 
     private static void dump(Component c, int depth, StringBuilder out) {

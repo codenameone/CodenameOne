@@ -6997,6 +6997,7 @@ public final class FontImage extends Image {
                 b.setRolloverPressedIcon(FontImage.create("" + icon, pre));
             } else {
                 b.setPressedIcon(null);
+                b.setRolloverPressedIcon(null);
             }
             if (dis.getFgColor() != s.getFgColor() || (dis.getBgColor() != s.getBgColor()) || (dis.getBgTransparency() != s.getBgTransparency()) || (dis.getFgAlpha() != s.getFgAlpha())) {
                 dis = new Style(dis);

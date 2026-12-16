@@ -612,4 +612,21 @@ class LabelTest extends UITestBase {
         f.setAccessible(true);
         assertEquals((byte) 0, f.get(label.getIcon()), "the glyph is transparent; the label paints its own background");
     }
+
+    @FormTest
+    void themeRefreshReachesTheIconUiid() {
+        java.util.Hashtable theme = new java.util.Hashtable();
+        theme.put("UiLintAccent.fgColor", "ff0000");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(theme);
+        Label label = new Label("Home");
+        label.setIconUIID("UiLintAccent");
+        label.setMaterialIcon(FontImage.MATERIAL_HOME, 4);
+        assertEquals(0xff0000, label.getIconStyleComponent().getUnselectedStyle().getFgColor());
+
+        theme.put("UiLintAccent.fgColor", "00ff00");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(theme);
+        label.refreshTheme(false);
+        assertEquals(0x00ff00, label.getIconStyleComponent().getUnselectedStyle().getFgColor(),
+                "the icon UIID's component is outside the tree; the label refreshes it before the glyph");
+    }
 }

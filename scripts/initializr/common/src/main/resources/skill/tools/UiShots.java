@@ -30,9 +30,11 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
@@ -93,7 +95,8 @@ public class UiShots {
         Path toolsDir = findTools(tools);
         Path outDir = Paths.get(out);
         Files.createDirectories(outDir);
-        if (forms == null) forms = discoverForms(Paths.get(classes), main);
+        TreeSet<String> notShown = new TreeSet<>();
+        if (forms == null) forms = discoverForms(Paths.get(classes), cp, notShown);
         System.out.println("UiShots: " + (forms.size() + 1) + " screens (start form + " + forms.size() + " Form classes)");
 
         Map<String, String[]> sizes = new LinkedHashMap<>();
@@ -106,17 +109,21 @@ public class UiShots {
         String[] modes = modesArg.split(",");
         String java = ProcessHandle.current().info().command().orElse("java");
         Path uiids = outDir.resolve("theme-uiids.txt");
+        // regenerated on every run: the theme may have changed since the last one
+        Files.deleteIfExists(uiids);
+        boolean uiidsAsked = false;
         boolean bootFailed = false;
         for (var size : sizes.entrySet()) {
             for (String mode : modes) {
                 Path dir = outDir.resolve(size.getKey() + "-" + mode);
+                clear(dir);   // a screen that is no longer produced must not show last run's picture
                 List<String> cmd = new ArrayList<>(List.of(java, "-cp", cp,
                         toolsDir.resolve("DumpForm.java").toString(), main,
                         "--width", size.getValue()[0], "--height", size.getValue()[1],
                         "--ppmm", size.getValue()[2], "--shots-dir", dir.toString()));
                 if (!forms.isEmpty()) { cmd.add("--forms"); cmd.add(String.join(",", forms)); }
                 if (mode.equals("dark")) cmd.add("--dark");
-                if (!Files.exists(uiids)) { cmd.add("--uiids-out"); cmd.add(uiids.toString()); }
+                if (!uiidsAsked) { cmd.add("--uiids-out"); cmd.add(uiids.toString()); uiidsAsked = true; }
                 System.out.println("UiShots: capturing " + size.getKey() + " / " + mode + " ...");
                 Path log = outDir.resolve(size.getKey() + "-" + mode + ".log");
                 int rc = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile()).start().waitFor();
@@ -131,8 +138,8 @@ public class UiShots {
         // screens in a stable order: start first, then by name
         List<String> screens = new ArrayList<>();
         screens.add("_start");
-        for (String f : forms) screens.add(f.substring(f.lastIndexOf('.') + 1).replace('$', '_'));
-        TreeSet<String> skipped = new TreeSet<>();
+        for (String f : forms) screens.add(screenName(f, forms));
+        TreeSet<String> skipped = new TreeSet<>(notShown);
         for (String s : screens) {
             for (var size : sizes.keySet()) for (String mode : modes) {
                 if (!Files.exists(outDir.resolve(size + "-" + mode).resolve(s + ".png"))) skipped.add(s);
@@ -159,6 +166,25 @@ public class UiShots {
         System.out.println("UiShots: look at " + outDir.resolve("contact-" + sizes.keySet().iterator().next() + ".png")
                 + " (and the other contact sheets); index: " + outDir.resolve("index.html"));
         System.exit(guiRc != 0 || uiRc != 0 || !skipped.isEmpty() ? 1 : 0);
+    }
+
+    /// The file name of a screen; DumpForm.screenName computes the same. The simple
+    /// name, unless another listed form shares it (two packages), then the full name.
+    static String screenName(String cls, List<String> all) {
+        String simple = cls.substring(cls.lastIndexOf('.') + 1);
+        int same = 0;
+        for (String o : all) if (o.substring(o.lastIndexOf('.') + 1).equals(simple)) same++;
+        return (same > 1 ? cls.replace('.', '_') : simple).replace('$', '_');
+    }
+
+    static void clear(Path dir) throws IOException {
+        if (!Files.isDirectory(dir)) return;
+        try (Stream<Path> st = Files.list(dir)) {
+            for (Path p : (Iterable<Path>) st::iterator) {
+                String n = p.getFileName().toString();
+                if (n.endsWith(".png") || n.endsWith(".tsv") || n.endsWith(".error.txt")) Files.delete(p);
+            }
+        }
     }
 
     static void usage() {
@@ -202,8 +228,9 @@ public class UiShots {
     // ------------------------------------------------------------ discovery
     /// Every public, concrete Form subclass with a public no-arg constructor,
     /// read from the class files (super chains resolved inside the app's classes).
-    static List<String> discoverForms(Path classes, String main) throws IOException {
+    static List<String> discoverForms(Path classes, String cp, TreeSet<String> notShown) throws IOException {
         Map<String, String[]> info = new HashMap<>();   // name -> {super, "1" if public concrete with ()V}
+        Set<String> app = new HashSet<>();
         if (!Files.isDirectory(classes)) {
             System.err.println("UiShots: no classes at " + classes + " (build first, or pass --classes)");
             System.exit(2);
@@ -211,18 +238,45 @@ public class UiShots {
         try (Stream<Path> st = Files.walk(classes)) {
             for (Path p : (Iterable<Path>) st.filter(x -> x.toString().endsWith(".class"))::iterator) {
                 String[] r = read(Files.readAllBytes(p));
-                if (r != null) info.put(r[0], new String[]{r[1], r[2]});
+                if (r != null) { info.put(r[0], new String[]{r[1], r[2]}); app.add(r[0]); }
             }
         }
+        // A form may extend a base class from a library (a cn1lib, another module):
+        // read the super chains of the class path's jars and directories too.
+        for (String entry : cp.split(java.io.File.pathSeparator)) {
+            Path e = Paths.get(entry);
+            if (Files.isDirectory(e) && !e.toAbsolutePath().equals(classes.toAbsolutePath())) {
+                try (Stream<Path> st = Files.walk(e)) {
+                    for (Path p : (Iterable<Path>) st.filter(x -> x.toString().endsWith(".class"))::iterator) {
+                        String[] r = read(Files.readAllBytes(p));
+                        if (r != null) info.putIfAbsent(r[0], new String[]{r[1], "0"});
+                    }
+                }
+            } else if (entry.endsWith(".jar") && Files.isRegularFile(e)) {
+                try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(e.toFile())) {
+                    for (var en : java.util.Collections.list(z.entries())) {
+                        if (!en.getName().endsWith(".class") || en.getName().startsWith("com/codename1/")) continue;
+                        try (java.io.InputStream in = z.getInputStream(en)) {
+                            String[] r = read(in.readAllBytes());
+                            if (r != null) info.putIfAbsent(r[0], new String[]{r[1], "0"});
+                        }
+                    }
+                }
+            }
+        }
+        TreeSet<String> unresolved = new TreeSet<>();
         List<String> out = new ArrayList<>();
         TreeSet<String> needsArgs = new TreeSet<>();
         for (var e : info.entrySet()) {
+            if (!app.contains(e.getKey())) continue;
             String s = e.getValue()[0];
             boolean form = false;
             for (int guard = 0; s != null && guard < 32; guard++) {
                 if (s.equals("com/codename1/ui/Form")) { form = true; break; }
                 if (s.equals("com/codename1/ui/Dialog")) break;
                 String[] up = info.get(s);
+                if (up == null && !s.startsWith("com/codename1/") && !s.startsWith("java/")) unresolved.add(e.getKey()
+                        .replace('/', '.') + " (extends " + s.replace('/', '.') + ")");
                 s = up == null ? null : up[0];
             }
             if (!form) continue;
@@ -233,6 +287,11 @@ public class UiShots {
         for (String n : needsArgs) {
             System.out.println("UiShots: not shown (abstract or no public no-arg constructor): " + n
                     + " -- capture it from the app with DumpForm, or list a no-arg subclass with --forms");
+            notShown.add(n.substring(n.lastIndexOf('.') + 1) + " (needs constructor arguments)");
+        }
+        for (String u : unresolved) {
+            System.out.println("UiShots: cannot tell whether " + u + " is a Form: its superclass is not on --cp."
+                    + " List it with --forms if it is a screen.");
         }
         return out;
     }

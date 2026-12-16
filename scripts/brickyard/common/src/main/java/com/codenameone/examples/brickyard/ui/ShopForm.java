@@ -100,7 +100,7 @@ public final class ShopForm {
 
     static Container pack(final String sku, String amount, String what, final int bricks, String price) {
         Label n = Ui.label(amount, "PackAmount");
-        FontImage.setMaterialIcon(n, FontImage.MATERIAL_VIEW_MODULE, 5f);
+        n.setMaterialIcon(FontImage.MATERIAL_VIEW_MODULE, 5f);
         Container c = BoxLayout.encloseY(n, Ui.label(what, "CardMeta"),
                 Ui.primary(price, "buy" + bricks, e -> {
                     if (!SettingsForm.allowSpend(bricks)) {
@@ -154,11 +154,11 @@ public final class ShopForm {
         }
         for (final CatalogItemDto item : list) {
             Label icon = new Label("", "ItemIcon");
-            FontImage.setMaterialIcon(icon, slotIcon(item.slot()), 9f);
+            icon.setMaterialIcon(slotIcon(item.slot()), 9f);
             Component action;
             if (mine.contains(item.id())) {
                 Label l = Ui.label("Owned", "Muted");
-                FontImage.setMaterialIcon(l, FontImage.MATERIAL_CHECK_CIRCLE, 3f);
+                l.setMaterialIcon(FontImage.MATERIAL_CHECK_CIRCLE, 3f);
                 action = l;
             } else {
                 action = Ui.button(item.price() + " Bricks", "ClaimButton", "item-" + item.id(),

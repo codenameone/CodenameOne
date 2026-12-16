@@ -40,7 +40,7 @@ Container col = BoxLayout.encloseY(new Label("Name"), nameField, FlowLayout.encl
 form.add(BorderLayout.CENTER, col);
 ```
 
-`SpanLabel` is a multi-line, wrap-friendly label: use it for any string longer than a couple of words. A `Label` is one line and ends in "..." when the text does not fit.
+`SpanLabel` is a multi-line, wrap-friendly label: use it for any string longer than a couple of words. A `Label` is one line. Text that does not fit is cut off, and ends in "..." only when the theme sets the constant `endsWith3PointsBool` (`#Constants { endsWith3PointsBool: true; }` in theme.css; the native themes leave it off) or the label calls `setEndsWith3Points(true)`.
 
 ### SpanLabel needs a bounded width
 
@@ -60,7 +60,24 @@ A `SpanLabel` wraps at the width its parent **gives** it. A slot that sizes a co
 Container row = BorderLayout.centerEastWest(new SpanLabel(description), null, new Label("Notes"));
 ```
 
-`tools/UiLint.java` reports the three broken placements from the compiled classes, and `tools/GuiLint.java` reports the squeezed neighbours (0 px components with text) in a captured screen. Neither a vertical scrollbar nor a second layout pass changes the wrap: the height follows the width the SpanLabel was laid out at.
+`tools/UiLint.java` reports the three broken placements from the compiled classes when the row is built with `BorderLayout.east/west`, `BoxLayout.encloseX` or `FlowLayout.encloseIn`; a row built with `new Container(...)` and `add` calls is not traced, and `tools/GuiLint.java` reports the squeezed neighbours (0 px components with text) in a captured screen. Neither a vertical scrollbar nor a second layout pass changes the wrap: the height follows the width the SpanLabel was laid out at.
+
+### Let the layout size things
+
+A Codename One screen is sized by its layout managers, not by numbers in code. Three mistakes recur, and `tools/UiLint.java` reports each:
+
+- **Explicit sizes** (`explicit-size`). `setPreferredSize`, `setPreferredW` or `setPreferredH` with a constant is a pixel count, which is wrong on every other density, font scale and orientation, so it is an error. With a computed value (`CN.convertToPixels(mm)`) it is a warning: acceptable for a media tile or avatar of a fixed physical size, and otherwise a sign that a layout constraint was skipped. `setWidth`, `setHeight` and `setSize` are overwritten by the next layout pass (a warning). To fill the space, use `BorderLayout.CENTER`. For proportions, use `GridLayout` or `TableLayout` widths in percent. For spacing, use padding and margin in mm in theme.css.
+- **Components that size themselves outside CENTER** (`needs-center`). A `BrowserComponent`, a video (`Media.getVideoComponent()`, `MediaPlayer`), a `PeerComponent` or map, and anything that scrolls (a `List`, `DataGrid`, `InfiniteContainer`, a container with `setScrollableY(true)`) has no useful preferred size: it wants the space on screen. `BorderLayout.CENTER` is the one slot that stretches its component to everything left over, and a BorderLayout form's content pane does not scroll, so nothing fights it. In NORTH, SOUTH, a `BoxLayout` or a `FlowLayout` it gets a guess. EAST and WEST give the full height, which is fine for a vertical scroller but not for a native peer.
+- **Nested scrolling** (`nested-scroll`). A scrolling component inside a parent that also scrolls on Y never scrolls itself: the parent hands it its full height, and the gestures fight. A `Form`'s content pane scrolls on Y unless the form has a `BorderLayout` or `setScrollableY(false)`, so `new Form("Title", BoxLayout.y())` plus `add(browser)` is the classic case.
+
+```java
+// a browser, a list or a scrolling page fills the screen
+Form f = new Form("Docs", new BorderLayout());
+f.add(BorderLayout.CENTER, browser);
+f.add(BorderLayout.NORTH, searchField);   // fixed parts go around it
+```
+
+**Scroll on one axis** (`scrollable-both`). `setScrollable(true)` turns on both X and Y. A screen scrolls vertically: `setScrollableY(true)`. A horizontal strip (a carousel, chips) uses `setScrollableX(true)`. Scrolling both ways is for a canvas or a map, which usually brings its own.
 
 ### Buttons keep their natural width
 
@@ -417,7 +434,7 @@ They look right in the first screenshot and wrong after a dark-mode switch or a 
 | `Toolbar` side menu command | `f.getToolbar().addMaterialCommandToSideMenu("Profile", FontImage.MATERIAL_PERSON, e -> ...);` |
 | Floating action button | `FloatingActionButton fab = FloatingActionButton.createFAB(FontImage.MATERIAL_ADD); fab.bindFabToContainer(form.getContentPane()); fab.addActionListener(e -> add());` |
 
-`new Button(char)` and `new Button(String, char)` store the glyph like `setMaterialIcon` does, and so do the `Toolbar` material commands.
+`new Button(char)` and `new Button(String, char, String)` store the glyph like `setMaterialIcon` does, and so do the `Toolbar` material commands. The glyph is rebuilt on a theme refresh; after changing the style in code (`getUnselectedStyle().setFgColor(...)`, a new UIID with `setUIID`), call `setMaterialIcon` again so the glyph takes the new colour at once.
 
 The full Material icon catalog is exposed as `char` constants on `FontImage` — autocomplete on `FontImage.MATERIAL_` to discover them.
 

@@ -1,2 +1,3 @@
 # Justified UiLint exceptions (java <skill>/tools/UiLint.java reads this from the working directory).
 baked-icon WorldMapForm#*  # the lock glyph is drawn on a transparent copy of the button style so the locked tile shows no second box; the button is disabled and never restyled
+baked-icon Ui#glyph  # glyph() draws on a transparent copy of the style so a translucent label shows no darker square behind the icon

@@ -199,7 +199,11 @@ simulator, no CN1 jars, a second or two). Every finding names the source line an
 | `long-label` | A `Label` with sentence-length constant text (it ends in "..."). Use `SpanLabel`. |
 | `span-in-row` | A `SpanLabel`/`SpanButton` in BorderLayout EAST/WEST, before the end of `BoxLayout.encloseX`, or in a `FlowLayout` row: it takes the whole row or drops below it. |
 | `undefined-uiid` | A constant UIID that the running theme and the app CSS do not define (needs `--theme-uiids`). |
-| `inline-style` (warning) | `getAllStyles().setFgColor/setBgColor/setBorder/...` in code: bypasses theme and dark mode. |
+| `inline-style` (warning) | `getAllStyles().setFgColor/setBgColor/setBorder/...` in code, or a `new Style()` attached with `setUnselectedStyle` and the others: bypasses theme and dark mode. |
+| `explicit-size` | `setPreferredSize/W/H` with a constant (error), with a computed mm value (warning), or `setWidth/setHeight/setSize` (warning, the layout overwrites them). Size with the layout's constraints. |
+| `needs-center` | A `BrowserComponent`, video, `PeerComponent`, map, `List`, `DataGrid` or scrollable container in BorderLayout NORTH/SOUTH, a `BoxLayout` or a `FlowLayout`: it gets a guess instead of the space. Use `BorderLayout.CENTER`. |
+| `nested-scroll` | One of those inside a parent that already scrolls on Y (including a non-BorderLayout `Form`). |
+| `scrollable-both` | `setScrollable(true)`: scrolls both axes. Use `setScrollableY(true)` or `setScrollableX(true)`. |
 
 ```bash
 mvn -q compile        # or: ./gradlew classes

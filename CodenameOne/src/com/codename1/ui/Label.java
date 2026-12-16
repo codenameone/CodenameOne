@@ -544,6 +544,11 @@ public class Label extends Component implements IconHolder, TextHolder {
     @Override
     public void refreshTheme(boolean merge) {
         super.refreshTheme(merge);
+        // The icon UIID's style lives on a component outside the tree, which the
+        // theme refresh never reaches; refresh it before the glyph is rebuilt from it.
+        if (iconStyleComponent != null) {
+            iconStyleComponent.refreshTheme(merge);
+        }
         reapplyGlyph();
     }
 

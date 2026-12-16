@@ -163,7 +163,7 @@ jobs:
           $J $T/ListingCopy.java "$META" || { echo "ListingCopy failed on a clean listing"; exit 1; }
           printf 'BEST habit app - FREE and #1 for everyone today' > "$META/google/en-US/name.txt"
           if $J $T/ListingCopy.java "$META"; then echo "ListingCopy missed an over-long title"; exit 1; fi
-      - name: UiLint passes the generated project and catches a baked icon
+      - name: UiLint passes the generated project and catches the mistakes it exists for
         shell: bash
         run: |
           cd "$RUNNER_TEMP/HabitTracker"
@@ -177,5 +177,16 @@ jobs:
               'public class Bad { public Label make() { Label l = new Label("x");' \
               '  l.setIcon(FontImage.createMaterial(FontImage.MATERIAL_HOME, l.getUnselectedStyle())); return l; } }' \
               > uilint-test/src/demo/Bad.java
-          "$JAVA_HOME/bin/javac" --release 8 -cp "$CORE" -d uilint-test/classes uilint-test/src/demo/Bad.java
-          if $J $T/UiLint.java uilint-test/classes; then echo "UiLint missed setIcon(FontImage.createMaterial(...))"; exit 1; fi
+          printf '%s\n' 'package demo;' 'import com.codename1.ui.*;' 'import com.codename1.ui.layouts.*;' \
+              'public class BadLayout { public Form make() { Form f = new Form("B", BoxLayout.y());' \
+              '  f.add(new BrowserComponent()); Container c = new Container(new BorderLayout());' \
+              '  c.add(BorderLayout.NORTH, new List()); c.setScrollable(true); c.setPreferredH(200); return f; } }' \
+              > uilint-test/src/demo/BadLayout.java
+          "$JAVA_HOME/bin/javac" --release 8 -cp "$CORE" -d uilint-test/classes uilint-test/src/demo/*.java
+          if $J $T/UiLint.java uilint-test/classes > uilint-test/out.txt; then
+            cat uilint-test/out.txt; echo "UiLint passed code it must fail"; exit 1
+          fi
+          cat uilint-test/out.txt
+          for rule in baked-icon nested-scroll needs-center scrollable-both explicit-size; do
+            grep -q "\[$rule\]" uilint-test/out.txt || { echo "UiLint missed [$rule]"; exit 1; }
+          done

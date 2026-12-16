@@ -26,8 +26,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
@@ -98,6 +100,39 @@ public class UiLint {
     static final Set<String> SEEN = new HashSet<>();
     /// constant UIIDs the code uses, uiid -> first "Class.java:line"
     static final TreeMap<String, String> USED_UIIDS = new TreeMap<>();
+    /// class -> superclass, for every class read; methods are interpreted after all are read
+    static final Map<String, String> SUPER = new HashMap<>();
+    static final List<Interp> PENDING = new ArrayList<>();
+    /// layout a Form subclass gives itself in a constructor, for its other methods
+    static final Map<String, String> CLASS_LAYOUT = new HashMap<>();
+
+    /// Components that size themselves to the space they are given: a native peer,
+    /// or something that scrolls its own content.
+    static final Set<String> PEERS = Set.of("com/codename1/ui/BrowserComponent",
+            "com/codename1/components/MediaPlayer", "com/codename1/ui/PeerComponent",
+            "com/codename1/maps/MapComponent", "com/codename1/googlemaps/MapContainer");
+    static final Set<String> SCROLLERS = Set.of("com/codename1/ui/List", "com/codename1/components/InfiniteContainer",
+            "com/codename1/ui/table/DataGrid", "com/codename1/ui/CodeEditor");
+    static final Set<String> SIZE_SETTERS = Set.of("setPreferredSize", "setPreferredW", "setPreferredH",
+            "setSize", "setWidth", "setHeight");
+    static final Set<String> STYLE_ATTACH = Set.of("setUnselectedStyle", "setSelectedStyle", "setPressedStyle",
+            "setDisabledStyle");
+
+    static boolean reachesCn1(String cls) {
+        for (int guard = 0; cls != null && guard < 64; guard++) {
+            if (cls.startsWith("com/codename1/")) return true;
+            cls = SUPER.get(cls);
+        }
+        return false;
+    }
+
+    static boolean extendsClass(String cls, String ancestor) {
+        for (int guard = 0; cls != null && guard < 64; guard++) {
+            if (cls.equals(ancestor)) return true;
+            cls = SUPER.get(cls);
+        }
+        return false;
+    }
 
     static final int LONG_LABEL_CHARS = 40;
 
@@ -156,9 +191,16 @@ public class UiLint {
 
         // The app's CSS alone cannot answer it: the native theme defines Label,
         // Button, Toolbar... and only the running app knows which theme it got.
-        if (themeUiids != null) checkUiids(themeUiids, css);
-
-        List<String[]> accepted = readAccepted(accept);
+        for (Interp it : PENDING) it.run();
+        List<String[]> accepted;
+        try {
+            if (themeUiids != null) checkUiids(themeUiids, css);
+            accepted = readAccepted(accept);
+        } catch (IOException e) {
+            System.err.println("UiLint: cannot read " + e.getMessage());
+            System.exit(2);
+            return;
+        }
         List<Finding> report = new ArrayList<>();
         int suppressed = 0;
         for (Finding f : FINDINGS) {
@@ -342,14 +384,15 @@ public class UiLint {
         }
         in.readUnsignedShort();
         String cls = cp.cls(in.readUnsignedShort());
-        in.readUnsignedShort();
+        int superIdx = in.readUnsignedShort();
+        if (superIdx != 0) SUPER.put(cls, cp.cls(superIdx));
         in.skipBytes(2 * in.readUnsignedShort());
         int fields = in.readUnsignedShort();
         for (int i = 0; i < fields; i++) { in.skipBytes(6); skipAttributes(in); }
         int methods = in.readUnsignedShort();
         List<Object[]> codes = new ArrayList<>();
         for (int i = 0; i < methods; i++) {
-            in.readUnsignedShort();
+            int access = in.readUnsignedShort();
             String name = cp.utf(in.readUnsignedShort());
             String desc = cp.utf(in.readUnsignedShort());
             int ac = in.readUnsignedShort();
@@ -375,7 +418,7 @@ public class UiLint {
                         if (pc < lines.length) lines[pc] = line;
                     }
                 }
-                codes.add(new Object[]{name, desc, code, lines, maxLocals});
+                codes.add(new Object[]{name, desc, code, lines, maxLocals, (access & 0x0008) != 0});
             }
         }
         String source = null;
@@ -391,7 +434,9 @@ public class UiLint {
             int[] lines = (int[]) m[3];
             int cur = 0;
             for (int i = 0; i < lines.length; i++) { if (lines[i] >= 0) cur = lines[i]; else lines[i] = cur; }
-            new Interp(cp, cls, file, (String) m[0], (String) m[1], (byte[]) m[2], lines, (Integer) m[4]).run();
+            Interp it = new Interp(cp, cls, file, (String) m[0], (String) m[1], (byte[]) m[2], lines, (Integer) m[4]);
+            if (!(Boolean) m[5]) it.store(0, V.self(cls));
+            PENDING.add(it);
         }
     }
 
@@ -409,7 +454,21 @@ public class UiLint {
         final String str;      // a String / int constant's text
         final boolean wide;    // long/double: two slots for dup2/pop2
         List<V> elements;      // for an array built in this method
+        // What the linter knows about a component built or configured in this method.
+        // A DUP pushes the same V, so these follow the object, not the stack slot.
+        String layout;         // "border", "box", "flow", "flow-scroll" (a Form's default), ...
+        boolean scrollY;       // setScrollableY(true) / setScrollable(true) was called on it
+        boolean form;          // a Form (its content pane scrolls on Y unless it is a BorderLayout)
+        boolean noScroll;      // setScrollable(false) / setScrollableY(false)
+        java.util.TreeSet<String> styleCalls;   // Style setters called on a Style built here
         V(String tag, String str, boolean wide) { this.tag = tag; this.str = str; this.wide = wide; }
+        boolean mutable() { return this != UNKNOWN && this != WIDE; }
+        static V self(String cls) {
+            V v = new V("this:" + cls, null, false);
+            v.form = extendsClass(cls, "com/codename1/ui/Form");
+            v.layout = CLASS_LAYOUT.get(cls);
+            return v;
+        }
         boolean isNew(String internal) { return tag != null && tag.equals("new:" + internal); }
         boolean baked() { return tag != null && tag.startsWith("baked:"); }
     }
@@ -448,7 +507,20 @@ public class UiLint {
         void pushN(int n) { for (int i = 0; i < n; i++) push(V.UNKNOWN); }
         void popN(int n) { for (int i = 0; i < n; i++) pop(); }
         V local(int i) { return i < locals.length ? locals[i] : V.UNKNOWN; }
-        void store(int i, V v) { if (i < locals.length) locals[i] = v; }
+        int curPc, joinUntil;
+        void store(int i, V v) {
+            if (i >= locals.length) return;
+            // The walk is linear: a store inside an if/else arm would hide what the
+            // other arm (or the fall-through) left there. Before the join, keep a
+            // value we know something about rather than overwrite it with nothing.
+            V old = locals[i];
+            if (curPc < joinUntil && old.tag != null && v.tag == null && old.mutable()) return;
+            locals[i] = v;
+        }
+        void branch(int pc) {
+            int target = pc + (short) u2(pc + 1);
+            if (target > pc) joinUntil = Math.max(joinUntil, target);
+        }
         int u1(int pc) { return code[pc] & 0xff; }
         int u2(int pc) { return ((code[pc] & 0xff) << 8) | (code[pc + 1] & 0xff); }
         int s4(int pc) { return ((code[pc] & 0xff) << 24) | ((code[pc + 1] & 0xff) << 16) | ((code[pc + 2] & 0xff) << 8) | (code[pc + 3] & 0xff); }
@@ -467,6 +539,10 @@ public class UiLint {
         }
 
         void run() {
+            V self = locals[0];
+            if (self.tag != null && self.tag.startsWith("this:") && self.layout == null) {
+                self.layout = CLASS_LAYOUT.get(cls);
+            }
             interpret();
             if (!inlineStyle.isEmpty()) {
                 report("inline-style", true, inlineStylePc, "Style." + String.join("/", inlineStyle)
@@ -481,6 +557,7 @@ public class UiLint {
             while (pc < code.length) {
                 if (afterJump) { stack.clear(); afterJump = false; }
                 int op = u1(pc);
+                curPc = pc;
                 int len = 1;
                 switch (op) {
                     case 0: break;
@@ -570,8 +647,8 @@ public class UiLint {
                 case 95: { V a = pop(), b = pop(); push(a); push(b); return 1; }
                 case 132: return 3;
                 case 148: case 149: case 150: case 151: case 152: popN(2); push(V.UNKNOWN); return 1;
-                case 153: case 154: case 155: case 156: case 157: case 158: case 198: case 199: pop(); return 3;
-                case 159: case 160: case 161: case 162: case 163: case 164: case 165: case 166: popN(2); return 3;
+                case 153: case 154: case 155: case 156: case 157: case 158: case 198: case 199: pop(); branch(pc); return 3;
+                case 159: case 160: case 161: case 162: case 163: case 164: case 165: case 166: popN(2); branch(pc); return 3;
                 case 167: return -3;
                 case 168: push(V.UNKNOWN); return 3;
                 case 169: return -2;
@@ -600,7 +677,13 @@ public class UiLint {
                     pushReturn(d, V.UNKNOWN);
                     return 5;
                 }
-                case 187: push(new V("new:" + cp.cls(u2(pc + 1)), null, false)); return 3;
+                case 187: {
+                    String c = cp.cls(u2(pc + 1));
+                    V v = new V("new:" + c, null, false);
+                    v.form = extendsClass(c, "com/codename1/ui/Form");
+                    push(v);
+                    return 3;
+                }
                 case 188: pop(); push(V.UNKNOWN); return 2;
                 case 189: { pop(); V arr = new V(null, null, false); arr.elements = new ArrayList<>(); push(arr); return 3; }
                 case 190: pop(); push(V.UNKNOWN); return 1;
@@ -771,13 +854,208 @@ public class UiLint {
             // component; neither is reported)
             if (owner.equals("com/codename1/ui/plaf/Style") && STYLE_SETTERS.contains(name)
                     && !(name.equals("setBgTransparency") && args.length >= 1 && "0".equals(args[0].str))
-                    && !(recv != null && recv.isNew("com/codename1/ui/plaf/Style"))) {
+                    && !(recv != null && recv.isNew("com/codename1/ui/plaf/Style") && noteStyle(recv, name))) {
                 inlineStyle.add(name);
                 if (inlineStylePc < 0) inlineStylePc = pc;
             }
 
+            // a Style built here and then attached to a component is inline styling after all
+            if (STYLE_ATTACH.contains(name) && op != 184 && args.length == 1 && args[0].styleCalls != null) {
+                inlineStyle.addAll(args[0].styleCalls);
+                if (inlineStylePc < 0) inlineStylePc = pc;
+            }
+
+            result = layoutRules(op, owner, name, params, args, recv, pc, result);
+
             if (name.equals("<init>")) return;    // the receiver copy left by DUP stays tagged
             pushReturn(d, result);
+        }
+
+        boolean noteStyle(V style, String setter) {
+            if (style.styleCalls == null) style.styleCalls = new java.util.TreeSet<>();
+            style.styleCalls.add(setter);
+            return true;
+        }
+
+        // ------------------------------------------------------------ layout
+        static String layoutOf(V v) {
+            if (v == null) return null;
+            if (v.layout != null && v.tag != null && v.tag.startsWith("layout:")) return v.layout;
+            if (v.tag == null || !v.tag.startsWith("new:com/codename1/ui/layouts/")) return null;
+            String c = v.tag.substring(4);
+            if (c.endsWith("/BorderLayout")) return "border";
+            if (c.endsWith("/BoxLayout")) return "box";
+            if (c.endsWith("/FlowLayout")) return "flow";
+            return "other";
+        }
+
+        static V layoutValue(String kind) { V v = new V("layout:" + kind, null, false); v.layout = kind; return v; }
+
+        static V containerWith(String kind) {
+            V v = new V("new:com/codename1/ui/Container", null, false);
+            v.layout = kind;
+            return v;
+        }
+
+        /// "peer" for a native peer, "scroll" for a component that scrolls itself, else null
+        static String sizesItself(V v) {
+            if (v == null || v.tag == null) return v != null && v.scrollY ? "scroll" : null;
+            if (v.tag.equals("peer:video")) return "peer";
+            if (v.tag.startsWith("new:")) {
+                String c = v.tag.substring(4);
+                if (PEERS.contains(c)) return "peer";
+                if (SCROLLERS.contains(c)) return "scroll";
+            }
+            return v.scrollY ? "scroll" : null;
+        }
+
+        static String what(V v) {
+            if (v.tag != null && v.tag.equals("peer:video")) return "the video component";
+            if (v.tag != null && v.tag.startsWith("new:") && !v.scrollY) return simple(v.tag.substring(4));
+            return "a scrollable " + (v.tag != null && v.tag.startsWith("new:") ? simple(v.tag.substring(4)) : "container");
+        }
+
+        static boolean scrollsY(V parent) {
+            if (parent.scrollY) return true;
+            return parent.form && parent.layout != null && !parent.layout.equals("border") && !parent.noScroll;
+        }
+
+        /// A child that sizes itself placed where it is handed only its preferred size.
+        void place(V parent, String constraint, V child, int pc) {
+            String kind = sizesItself(child);
+            if (kind == null || parent == null) return;
+            String w = what(child);
+            String fix = " Put it in BorderLayout.CENTER of a BorderLayout container (a Form: new Form(title,"
+                    + " new BorderLayout())); CENTER is the one slot that stretches its component and turns off"
+                    + " the scrolling around it.";
+            if (constraint != null) {
+                // EAST/WEST get the full height, so a vertical scroller there is sized;
+                // a native peer still gets only its preferred width.
+                boolean side = constraint.equals("East") || constraint.equals("West");
+                if (constraint.equals("North") || constraint.equals("South") || (side && kind.equals("peer"))) {
+                    report("needs-center", false, pc, w + " in BorderLayout." + constraint.toUpperCase(java.util.Locale.ROOT)
+                            + " gets only its preferred size, which for a " + (kind.equals("peer") ? "native peer" : "scroller")
+                            + " is a guess." + fix);
+                }
+                return;
+            }
+            if (scrollsY(parent)) {
+                report("nested-scroll", false, pc, w + " inside a parent that already scrolls on Y"
+                        + (parent.form ? " (a Form's content pane scrolls unless it is a BorderLayout)" : "")
+                        + ": the gestures fight and the inner one gets its full height, so it never scrolls." + fix);
+            } else if ("box".equals(parent.layout) || "flow".equals(parent.layout)) {
+                report("needs-center", false, pc, w + " in a " + (parent.layout.equals("box") ? "BoxLayout" : "FlowLayout")
+                        + " gets only its preferred size, not the space on screen." + fix);
+            }
+        }
+
+        V layoutRules(int op, String owner, String name, List<String> params, V[] args, V recv, int pc, V result) {
+            boolean ui = reachesCn1(owner)
+                    || (recv != null && recv.tag != null && recv.tag.startsWith("this:"));
+            // layout factories
+            if (op == 184 && owner.equals("com/codename1/ui/layouts/BoxLayout")) {
+                if (name.equals("x") || name.equals("y") || name.startsWith("xCenter") || name.startsWith("yCenter")
+                        || name.equals("yLast") || name.equals("xRight")) return layoutValue("box");
+                if (name.startsWith("enclose")) { encloseCheck(args, "box", pc); return containerWith("box"); }
+            }
+            if (op == 184 && owner.equals("com/codename1/ui/layouts/FlowLayout") && name.startsWith("enclose")) {
+                encloseCheck(args, "flow", pc);
+                return containerWith("flow");
+            }
+            if (op == 184 && owner.equals("com/codename1/ui/layouts/BorderLayout") && !params.isEmpty()
+                    && params.get(0).equals("Lcom/codename1/ui/Component;")) {
+                String[] slots = name.equals("north") ? new String[]{"North"} : name.equals("south") ? new String[]{"South"}
+                        : name.equals("east") ? new String[]{"East"} : name.equals("west") ? new String[]{"West"}
+                        : name.startsWith("centerCenterEastWest") || name.startsWith("centerEastWest")
+                        ? new String[]{null, "East", "West"} : new String[0];
+                V box = containerWith("border");
+                for (int i = 0; i < slots.length && i < args.length; i++) {
+                    if (slots[i] != null) place(box, slots[i], args[i], pc);
+                }
+                return box;
+            }
+            // scrolling
+            if (op != 184 && reachesCn1(owner) && (name.equals("setScrollable") || name.equals("setScrollableY")) && args.length == 1
+                    && params.get(0).equals("Z")) {
+                if ("1".equals(args[0].str)) {
+                    if (recv != null && recv.mutable()) { recv.scrollY = !recv.form; recv.noScroll = false; }
+                    if (name.equals("setScrollable")) {
+                        report("scrollable-both", false, pc, "setScrollable(true) scrolls on BOTH axes; a screen"
+                                + " scrolls on one. Use setScrollableY(true) (or setScrollableX(true) for a"
+                                + " horizontal strip).");
+                    }
+                } else if ("0".equals(args[0].str)) {
+                    if (recv != null && recv.mutable()) { recv.noScroll = true; recv.scrollY = false; }
+                }
+            }
+
+            // explicit sizes
+            if (op != 184 && reachesCn1(owner) && SIZE_SETTERS.contains(name) && args.length >= 1 && !extendsClass(cls, "com/codename1/ui/layouts/Layout")
+                    && !method.equals("layoutContainer") && !owner.startsWith("com/codename1/ui/geom/")
+                    && !owner.equals("com/codename1/ui/plaf/Style") && !owner.startsWith("com/codename1/ui/Image")
+                    && (params.get(0).equals("I") || params.get(0).equals("Lcom/codename1/ui/geom/Dimension;"))) {
+                boolean preferred = name.startsWith("setPreferred");
+                // A literal pixel count is wrong on every other density; a size computed in
+                // millimetres (CN.convertToPixels) is at least density independent, and a media
+                // tile or avatar of a fixed physical size is a fair use of it.
+                boolean literal = args[0].str != null || "const".equals(args[0].layout);
+                if (preferred) report("explicit-size", !literal, pc, literal
+                        ? name + "(...) with a constant fixes a size in pixels: wrong on every other density, font"
+                        + " scale and orientation. Let the layout manager size it: BorderLayout.CENTER to fill,"
+                        + " GridLayout or TableLayout for proportions, padding and margin in mm in theme.css."
+                        : name + "(...) overrides what the layout would give this component. Prefer the layout's"
+                        + " own constraints (BorderLayout.CENTER to fill, GridLayout/TableLayout for proportions,"
+                        + " padding in theme.css); keep a fixed physical size, in mm, only for a media tile or avatar.");
+                else report("explicit-size", true, pc,
+                        name + "(...) on a component the layout manages is overwritten on the next layout pass."
+                        + " Size it with its layout's constraints; this is only right for an offscreen render.");
+            }
+
+            if (op == 184 || recv == null || !recv.mutable()) return result;
+
+            if (name.equals("<init>") && owner.equals("com/codename1/ui/geom/Dimension") && args.length == 2
+                    && args[0].str != null && args[1].str != null) {
+                recv.layout = "const";
+                return result;
+            }
+            // constructors and setLayout
+            if (name.equals("<init>") && (owner.equals("com/codename1/ui/Container") || owner.equals("com/codename1/ui/Form")
+                    || recv.form)) {
+                String l = null;
+                for (V a : args) { if (layoutOf(a) != null) { l = layoutOf(a); break; } }
+                if (l == null && (owner.equals("com/codename1/ui/Container") || owner.equals("com/codename1/ui/Form"))) {
+                    boolean hasLayoutParam = params.contains("Lcom/codename1/ui/layouts/Layout;");
+                    l = hasLayoutParam ? "other" : owner.equals("com/codename1/ui/Form") ? "flow" : "flow";
+                }
+                if (l != null) {
+                    recv.layout = l;
+                    if (recv.tag != null && recv.tag.equals("this:" + cls) && recv.form) CLASS_LAYOUT.put(cls, l);
+                }
+                return result;
+            }
+            if (!ui) return result;
+            if (name.equals("setLayout") && args.length == 1) {
+                String l = layoutOf(args[0]);
+                recv.layout = l != null ? l : "other";
+                if (recv.tag != null && recv.tag.equals("this:" + cls) && recv.form) CLASS_LAYOUT.put(cls, recv.layout);
+            }
+            if (name.equals("getVideoComponent")) return new V("peer:video", null, false);
+
+            // placement
+            if ((name.equals("add") || name.equals("addComponent")) && args.length >= 1) {
+                if (args.length == 1) place(recv, null, args[0], pc);
+                else if (args.length == 2 && params.get(0).equals("I")) place(recv, null, args[1], pc);
+                else if (args.length == 2) place(recv, args[0].str, args[1], pc);
+            }
+            return result;
+        }
+
+        void encloseCheck(V[] args, String kind, int pc) {
+            V parent = containerWith(kind);
+            for (V a : args) {
+                if (a.elements != null) { for (V e : a.elements) place(parent, null, e, pc); }
+                else place(parent, null, a, pc);
+            }
         }
 
         boolean wrap(V v) {
