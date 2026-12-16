@@ -1,0 +1,33 @@
+name: embedded-graphics (Rust)
+slug: rust-embedded-graphics
+category: embedded
+vendor: embedded-graphics project (open source)
+license: MIT OR Apache-2.0
+languages: [Rust]
+website: https://github.com/embedded-graphics/embedded-graphics
+summary: >-
+  no_std Rust 2D graphics library for microcontrollers, drawing primitives, text and raw images to a display without a dynamic memory allocator.
+cells:
+  reach.embedded:  {v: "Yes: no_std microcontrollers with no operating system or allocator, through display driver crates", r: par, src: "https://github.com/embedded-graphics/embedded-graphics", at: 2026-12-16}
+  biz.license:     {v: "MIT OR Apache-2.0, at the user's option", r: par, src: "https://github.com/embedded-graphics/embedded-graphics", at: 2026-12-16}
+  biz.cost:        {v: "Free and open source", r: par, src: "https://github.com/embedded-graphics/embedded-graphics", at: 2026-12-16}
+traction:
+  value: "1358 GitHub stars"
+  src: https://github.com/embedded-graphics/embedded-graphics
+  at: 2026-12-16
+  biz.traction:    {v: "1358 GitHub stars", r: par, src: "https://github.com/embedded-graphics/embedded-graphics", at: 2026-12-16}
+strengths:
+  - {claim: "no_std and works without a dynamic memory allocator or large pre-allocated buffers, per its README", src: "https://github.com/embedded-graphics/embedded-graphics", at: 2026-12-16}
+  - {claim: "Dual MIT or Apache-2.0 license, with no fee to ship", src: "https://github.com/embedded-graphics/embedded-graphics", at: 2026-12-16}
+edge:
+  - {claim: "Codename One provides a widget set over its own renderer: 3,123 public API entries in 107 areas, where embedded-graphics provides drawing primitives, text and images.", src: ev:cap-index}
+  - {claim: "Codename One ships one codebase to 12 client targets plus a server, where embedded-graphics is a drawing library for one microcontroller firmware at a time.", src: ev:doc-intro}
+  - {claim: "Codename One reaches Android, iOS, Windows, macOS, Linux and the web from one codebase, where embedded-graphics targets microcontroller firmware only.", src: ev:doc-intro}
+when_they_win:
+  - "Bare-metal firmware on a microcontroller with no operating system and no heap, drawing a few screens of primitives and text."
+  - "A Rust team that wants a drawing library and builds its own widgets."
+  - "A product that needs a permissively licensed graphics crate with no fee and no runtime royalty."
+faq:
+  - {q: "Can Codename One run on a microcontroller the way embedded-graphics does?", a: "No. embedded-graphics is no_std and runs on microcontrollers without an operating system, while Codename One's measured embedded target is Embedded Linux with a framebuffer."}
+  - {q: "Does embedded-graphics include widgets?", a: "No. It provides drawing primitives, text and raw images; a toolkit of widgets has to be built on top of it."}
+  - {q: "Is embedded-graphics free to use?", a: "Yes. It is dual-licensed under MIT or Apache-2.0, at the user's option."}

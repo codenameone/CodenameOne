@@ -1,0 +1,28 @@
+name: Crank Storyboard
+slug: crank-storyboard
+category: embedded
+vendor: Crank Software
+license: Proprietary commercial EULA, per Storyboard version
+website: https://www.cranksoftware.com
+summary: >-
+  Commercial GUI framework and graphical designer for embedded screens, running on STM32 and Renesas microcontrollers and on embedded Linux processors.
+cells:
+  reach.embedded:  {v: "Yes: STM32 and Renesas RA microcontrollers, and Renesas RZ/A and RZ/G processors, plus embedded Linux on Torizon", r: par, src: "https://www.renesas.com/en/design-resources/partners/crank-software", at: 2026-12-16}
+  biz.license:     {v: "Proprietary: a commercial EULA and third-party license guide for each Storyboard version from 5.1 to 9.0", r: win, src: "https://www.cranksoftware.com/products/product-licensing-eula", at: 2026-12-16}
+  biz.cost:        {v: "Paid runtime licensing under a distribution agreement tied to an invoice (Schedule A, Storyboard 8.2 and up); evaluation available; per-device rate not published", r: win, src: "https://www.cranksoftware.com/storyboard/product-licensing-rla-schedule-a", at: 2026-12-16}
+strengths:
+  - {claim: "One framework covers microcontrollers and embedded Linux processors, from STM32 MCUs to Torizon modules", src: "https://developer.toradex.com/torizon/application-development/use-cases/gui/crank-storyboard/", at: 2026-12-16}
+  - {claim: "Listed in the ST partner program for STM32 32-bit Arm Cortex MCUs and MPUs, including STM32MP2", src: "https://www.st.com/content/st_com/en/partner/partner-program/partnerpage/Crank_Software.html", at: 2026-12-16}
+  - {claim: "Listed by Renesas as supporting the RA Family MCUs and the RZ/A and RZ/G MPUs", src: "https://www.renesas.com/en/design-resources/partners/crank-software", at: 2026-12-16}
+edge:
+  - {claim: "The UI ships inside the app and is drawn by Codename One's own renderer, so an OS update cannot restyle a shipped screen.", src: ev:doc-ios}
+  - {claim: "Codename One is one framework dependency: runtime, UI and ports come from a single repository run by one vendor.", src: ev:cap-index}
+  - {claim: "Codename One's license is GPL v2 with Classpath Exception and free for commercial apps; Storyboard's runtime is licensed per product under a commercial EULA.", src: ev:license}
+when_they_win:
+  - "A product on an STM32 or Renesas RA microcontroller with no operating system, where the screen is driven from the MCU itself."
+  - "A team that buys vendor support and a graphical designer for a commercial embedded GUI."
+  - "An embedded Linux product on Torizon, where Crank's Yocto and Torizon integration is the supported path."
+faq:
+  - {q: "Can Codename One replace Crank Storyboard on an STM32 microcontroller?", a: "No. Storyboard is listed for STM32 32-bit Arm Cortex MCUs and MPUs, and Codename One has no microcontroller target; its measured embedded target is Embedded Linux with a framebuffer."}
+  - {q: "Does Codename One cost money to ship in an embedded product?", a: "No: its license is GPL v2 with Classpath Exception and free for commercial apps. Storyboard's runtime is licensed per product under a commercial agreement."}
+  - {q: "Is Crank Storyboard free to ship?", a: "No public per-device rate exists; runtime distribution is licensed under a commercial agreement, and an evaluation container is offered."}
