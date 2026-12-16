@@ -200,7 +200,12 @@ public class ChatView extends Container {
             // pixels narrower than a list too short to scroll can only make a
             // bubble a line taller, never clip it.
             int gap = p.isScrollVisible() ? p.getUIManager().getLookAndFeel().getVerticalScrollWidth() : 0;
-            int w = p.getLayoutWidth() - gap
+            // getWidth(), not getLayoutWidth(): before the list has a width
+            // the latter answers its preferred width, which measures this
+            // row again (endless recursion, seen on the JavaScript port).
+            // Unsized, the row reports its plain size; the list's first
+            // layout gives it a width and measures again.
+            int w = p.getWidth() - gap
                     - p.getStyle().getHorizontalPadding() - getStyle().getHorizontalMargins();
             if (w <= 0) {
                 return super.calcPreferredSize();

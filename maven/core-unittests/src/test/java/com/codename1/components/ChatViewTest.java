@@ -70,6 +70,19 @@ class ChatViewTest extends UITestBase {
     }
 
     @FormTest
+    void aRowInAListWithNoWidthYetDoesNotRecurse() {
+        // the JavaScript port asks for preferred sizes before the first
+        // layout; a row asking an unsized list for its layout width made the
+        // list measure the row again, without end
+        ChatView.MessageList list = new ChatView.MessageList();
+        list.setScrollableY(true);
+        ChatView.RowBox row = new ChatView.RowBox(new com.codename1.ui.layouts.FlowLayout());
+        row.add(new ChatBubble(ChatMessage.user("a message long enough to wrap somewhere")));
+        list.add(row);
+        assertTrue(list.getPreferredH() > 0);
+    }
+
+    @FormTest
     void aLongMessageWrapsAndIsScrolledIntoViewInOneLayout() {
         // A row measures itself at the list's width (ChatView.RowBox), so the
         // first layout wraps the text and the scroll runs after it.
