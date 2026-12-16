@@ -130,7 +130,7 @@ final class SellScreen {
         Container field = new Container(new BorderLayout());
         field.setUIID("PosScan");
         Label glass = new Label("", "PosScanIcon");
-        FontImage.setMaterialIcon(glass, FontImage.MATERIAL_SEARCH, 4f);
+        glass.setMaterialIcon(FontImage.MATERIAL_SEARCH, 4f);
         field.add(BorderLayout.WEST, glass);
         field.add(BorderLayout.CENTER, scan);
         top.add(BorderLayout.CENTER, field);
@@ -215,7 +215,7 @@ final class SellScreen {
         row.setUIID("PosGoalRow");
         row.setName("pos-goal");
         Label flag = new Label("", "PosGoalIcon");
-        FontImage.setMaterialIcon(flag, FontImage.MATERIAL_FLAG, 2.8f);
+        flag.setMaterialIcon(FontImage.MATERIAL_FLAG, 2.8f);
         row.add(BorderLayout.WEST, flag);
         row.add(BorderLayout.CENTER, goalBar);
         goalText.setName("pos-goal-text");

@@ -2915,6 +2915,7 @@ public final class HttpServer {
         this.reactor = reactor;
         this.workers = workers;
         this.workerCount = workerCount;
+        this.http2ParallelismAtStart = http2StreamParallelismSetting;
         this.handler = handler;
         this.forwardedHeaders = handler instanceof Forwarding
                 ? ((Forwarding) handler).forwardedHeaders() : null;
@@ -3995,6 +3996,42 @@ public final class HttpServer {
         return true;
     }
 
+    /// Ends the nap of virtual thread `handle` on `host` early, from any thread.
+    /// A thread that is not napping there by the time the host looks is left
+    /// alone, so a nudge is never more than a nap cut short. Its user rechecks
+    /// what it waits for after every nap, which is what makes a nudge that
+    /// arrives before the nap starts harmless: the host takes nudges only at the
+    /// top of its loop, after the yielding thread has been moved to its naps.
+    static void nudgeVirtualThread(VtHost host, long handle) {
+        synchronized (host.inbox) {
+            // Under the lock that closes the pipe, for submitVirtualTask's reason.
+            if (host.inboxClosed) {
+                return;
+            }
+            host.nudges.add(Long.valueOf(handle));
+            if (host.wakeWrite >= 0) {
+                Reactor.wake(host.wakeWrite);
+            }
+        }
+    }
+
+    /// Moves the nudged virtual threads that are napping on `me` back to its ring.
+    private static void drainNudges(VtHost me) {
+        Long[] handles;
+        synchronized (me.inbox) {
+            if (me.nudges.isEmpty()) {
+                return;
+            }
+            handles = (Long[]) me.nudges.toArray(new Long[me.nudges.size()]);
+            me.nudges.clear();
+        }
+        for (Long handle : handles) {
+            if (me.napping.remove(handle) != null) {
+                me.ringAdd(handle.longValue());
+            }
+        }
+    }
+
     /// At shutdown: the tasks still queued on a host go to a platform thread
     /// rather than being lost with it, and its wake pipe is closed.
     private static void releaseTaskInbox(VtHost host) {
@@ -4416,6 +4453,10 @@ public final class HttpServer {
         /// Set, under the inbox lock, once a stopping host has finished its tasks.
         boolean tasksDrained;
 
+        /// Handles of napping virtual threads another thread asked to wake early;
+        /// under the inbox lock, like the inbox. See nudgeVirtualThread.
+        final ArrayList nudges = new ArrayList();
+
         /// Set, under the inbox lock, once shutdown has drained it for good.
         boolean inboxClosed;
 
@@ -4816,6 +4857,13 @@ public final class HttpServer {
                     if (VirtualThread.descriptorOf(handle) < 0) {
                         advanceTask(me, handle);
                         tasks++;
+                    } else if (h2TurnAwaitingHandlers(handle)) {
+                        // An HTTP/2 turn whose handlers run as tasks: it is what
+                        // sends their replies, so it is resumed with them, or a
+                        // handler finishing inside the drain window would have
+                        // its answer dropped.
+                        advance(me, VirtualThread.descriptorOf(handle), handle);
+                        tasks++;
                     } else {
                         // A connection's: stop() reclaims those.
                         me.ringAdd(handle);
@@ -4985,6 +5033,7 @@ public final class HttpServer {
         int listenFd = listener.getFd();
         boolean owner = (index == 0);       // only one host accepts
         while (running) {
+            drainNudges(me);
             drainTaskInbox(me);
             // Runnable virtual threads first: they wait for a turn, not for the
             // network, so polling before running them would delay them by the
@@ -8899,6 +8948,966 @@ public final class HttpServer {
         }
     }
 
+    /// How many handlers of ONE HTTP/2 connection may run at the same time
+    /// (issue 6456), streamed bodies still being written included. The
+    /// connection's turn keeps up to this many streams in flight and takes the
+    /// next as each is answered. nghttp2 already caps the streams a peer may
+    /// open at SETTINGS_MAX_CONCURRENT_STREAMS -- this caps the share of the
+    /// server one connection's streams take; see [#http2StreamParallelism].
+    ///
+    /// `cn1.http2.stream.parallelism` in the application's configuration, or
+    /// the CN1_HTTP2_STREAM_PARALLELISM variable it maps to; Backend passes it
+    /// in through [#configureHttp2StreamParallelism] before the server starts.
+    ///
+    /// Deliberately per connection, not a server-wide admission limit: an
+    /// HTTP/1.1 client opening as many connections gets as many handlers at
+    /// once, so a server-wide cap here would only make HTTP/2 the slower
+    /// protocol. What a handler waits on is bounded where it is shared -- a
+    /// DbPool borrower beyond the pool parks its virtual thread, holding no
+    /// host -- and in pool mode the workers themselves are the bound.
+    private static int http2StreamParallelismSetting =
+            envInt("CN1_HTTP2_STREAM_PARALLELISM", 32);
+
+    /// [#http2StreamParallelismSetting] as it was when THIS server was made. The
+    /// turns read this, never the static: a second server configured later --
+    /// or one whose bind then failed -- must not change the limit of one that
+    /// is already serving.
+    private final int http2ParallelismAtStart;
+
+    /// Sets [#http2StreamParallelismSetting] for the server about to start; a
+    /// value below one (not configured) restores the default, so a setting
+    /// never outlives the Backend that made it.
+    /// Called before a server starts, which publishes it to the turns.
+    static void configureHttp2StreamParallelism(int streams) {
+        http2StreamParallelismSetting = streams >= 1 ? streams
+                : envInt("CN1_HTTP2_STREAM_PARALLELISM", 32);
+    }
+
+    /// [#http2StreamParallelismSetting], and in pool mode never more than half
+    /// the pool: a proxy multiplexing hundreds of clients onto a few connections
+    /// must not let one connection take every worker from the others. At least
+    /// one, which is the old serial behaviour.
+    private int http2StreamParallelism() {
+        int limit = Math.max(1, http2ParallelismAtStart);
+        if (!virtualThreads) {
+            limit = Math.min(limit, Math.max(1, workerCount / 2));
+        }
+        return limit;
+    }
+
+    /// One HTTP/2 stream's handler, run away from its connection's turn so the
+    /// streams of one connection are served concurrently (issue 6456).
+    ///
+    /// It touches the Request and the application ONLY. Everything that calls
+    /// into nghttp2 or the TLS session -- validating the stream before, and
+    /// submitting the response after -- stays on the turn, which owns both and
+    /// is the only thread that may call into them.
+    private final class H2Exchange implements Runnable {
+        final Http2.Stream stream;
+        final Request request;
+        private final int fd;
+        /// Written by whichever thread ran the handler, read by the turn only after
+        /// it has seen `state` reach FINISHED (an atomic, so the writes are visible).
+        Response response;
+        Span span;
+        Throwable handlerError;
+        /// A fatal error the handler let out (see rethrowIfFatal); rethrown on the
+        /// turn, which is where it escaped before handlers moved off it.
+        Throwable escaped;
+        /// 0 unclaimed, 1 running, 2 finished. Claimed by CAS: the turn runs an
+        /// exchange no worker has started rather than waiting behind a busy pool,
+        /// so a saturated pool degrades to the old serial order, never a deadlock.
+        private final java.util.concurrent.atomic.AtomicInteger state =
+                new java.util.concurrent.atomic.AtomicInteger();
+
+        /// When it was handed to the pool; see runUnclaimedHttp2Exchange.
+        final long dispatchedAt = System.currentTimeMillis();
+        /// What wakes the turn when the handler is done.
+        private final H2Wake wake;
+
+        H2Exchange(Http2.Stream stream, Request request, int fd, H2Wake wake) {
+            this.stream = stream;
+            this.request = request;
+            this.fd = fd;
+            this.wake = wake;
+        }
+
+        @Override
+        public void run() {
+            if (!state.compareAndSet(0, 1)) {
+                return;                 // the turn or another runner has it
+            }
+            try {
+                execute();
+            } catch (Throwable fatal) {
+                // Carried to the turn and rethrown there.
+                escaped = fatal;
+            } finally {
+                state.set(2);
+                // After FINISHED, so a turn that wakes sees it; before SETTLED, so
+                // the turn never closes the wake pipe this write is about to use.
+                try {
+                    wake.signal();
+                } finally {
+                    wake.outstanding.decrementAndGet();
+                    state.set(3);
+                }
+            }
+        }
+
+        private void execute() {
+            SERVING_FD.set(Integer.valueOf(fd));
+            SERVING_H2.set(Boolean.TRUE);
+            // The HTTP/1 path's span, for the same reasons. Started on the thread
+            // that runs the handler, so the handler sees it as current; it stops
+            // being current when the handler is done, and ENDS when its stream
+            // closes (see http2Spans). server.address is set here as for HTTP/1:
+            // :authority was copied into these headers as "host", which is what
+            // startServer reads.
+            span = Tracing.startServer(request, tls != null, serverTracer);
+            try {
+                // A handler that threw past its MDC.remove left its context on
+                // this thread; the next request must not log under it.
+                com.codename1.backend.log.MDC.clear();
+                try {
+                    response = handler.handle(request);
+                    if (response == null) {
+                        response = fallback(request, 404, "not found");
+                    }
+                } catch (ResponseStatusException chosen) {
+                    // The handler chose this answer. Below 500 it is not a
+                    // failure of the handler: nothing is logged and the span
+                    // is not marked as an error.
+                    if (chosen.getStatus() >= 500) {
+                        handlerFailed(chosen);
+                        handlerError = chosen;
+                    }
+                    response = fallback(request, chosen.getStatus(), chosen.getReason());
+                } catch (Throwable err) {
+                    rethrowIfFatal(err);
+                    handlerFailed(err);
+                    handlerError = err;
+                    response = fallback(request, 500, "internal error");
+                }
+                // Rendered now for the same reason as on HTTP/1: a deferred JSON
+                // body runs the application's code, and a throw there is a 500.
+                if (response.hasDeferredJson) {
+                    try {
+                        response.serializeDeferredJson();
+                    } catch (Throwable err) {
+                        rethrowIfFatal(err);
+                        handlerFailed(err);
+                        handlerError = err;
+                        response = fallback(request, 500, "internal error");
+                    }
+                }
+            } finally {
+                Tracing.leave(span);
+                SERVING_FD.set(null);
+                SERVING_H2.set(null);
+            }
+        }
+
+        /// The handler's outcome can be read.
+        boolean finished() {
+            return state.get() >= 2;
+        }
+
+        /// Nothing will touch the turn's wake target on this exchange's behalf.
+        boolean settled() {
+            return state.get() == 3;
+        }
+
+        /// Marks an exchange no thread has started as settled without running it,
+        /// and answers whether it was such an exchange.
+        boolean cancel() {
+            return state.compareAndSet(0, 3);
+        }
+    }
+
+    /// How many bytes a streamed HTTP/2 body may have queued between its writer
+    /// and the turn before the writer waits. Bounds the memory one stream holds
+    /// for a client that reads slowly; a writer that waits is parked (a virtual
+    /// thread) or sleeping (a pool worker), never the turn.
+    private static final int HTTP2_PIPE_BYTES = 256 * 1024;
+
+    /// A streamed HTTP/2 response body, written by its BodyWriter on a thread of
+    /// its own and handed to the turn as chunks. Only the turn touches the
+    /// session: the writer side only queues, and wakes the turn through the
+    /// connection's H2Wake. Settles like an exchange -- `state` 0 queued,
+    /// 1 running, 3 settled -- but is NOT counted in `wake.outstanding`: an
+    /// event stream's writer can sit in its own code between events for as long
+    /// as it likes, where it never sees `cancelled`, and a connection that ends
+    /// must not wait for it. Instead the turn DETACHES a pipe it gives up on
+    /// (under `lock`, so no signal is in flight to a wake target being closed)
+    /// and whichever side finishes last releases the request, exactly once.
+    private static final class H2Pipe extends OutputStream implements Runnable {
+        final int streamId;
+        final Request request;
+        private final Response response;
+        private final int fd;
+        /// Null once the turn has detached; guarded by `lock`.
+        private H2Wake wake;
+        private final Object lock = new Object();
+        private final java.util.concurrent.atomic.AtomicInteger inFlight;
+        private final java.util.concurrent.atomic.AtomicBoolean released =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        /// When the turn handed it to the pool, for the start deadline.
+        final long dispatchedAt = System.currentTimeMillis();
+        private final java.util.LinkedList chunks = new java.util.LinkedList();
+        /// Bytes in `chunks`; guarded by `chunks`.
+        private int queued;
+        private final byte[] buffer = new byte[16384];
+        private int count;
+        final java.util.concurrent.atomic.AtomicInteger state =
+                new java.util.concurrent.atomic.AtomicInteger();
+        /// 0 still writing, 1 the writer completed, 2 it failed.
+        final java.util.concurrent.atomic.AtomicInteger outcome =
+                new java.util.concurrent.atomic.AtomicInteger();
+        /// Set by the turn: the stream is gone (reset, or the connection is
+        /// ending). The writer's next write throws StreamCancelledException.
+        final java.util.concurrent.atomic.AtomicBoolean cancelled =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        /// Turn-only: END_STREAM has been submitted.
+        boolean endSent;
+        /// Turn-only: when the peer last took anything, for the stall deadline.
+        long lastProgress = System.currentTimeMillis();
+        /// Turn-only: what the session still held for the peer last time.
+        int lastPending;
+
+        H2Pipe(int streamId, Request request, Response response, int fd, H2Wake wake,
+                java.util.concurrent.atomic.AtomicInteger inFlight) {
+            this.streamId = streamId;
+            this.request = request;
+            this.response = response;
+            this.fd = fd;
+            this.wake = wake;
+            this.inFlight = inFlight;
+        }
+
+        /// Wakes the turn, unless it has detached this pipe and may be closing
+        /// the wake target. Held only for the signal itself, never across a wait.
+        void signalTurn() {
+            synchronized (lock) {
+                if (wake != null) {
+                    wake.signal();
+                }
+            }
+        }
+
+        /// The turn gives up on this pipe: no further signal reaches it. Answers
+        /// whether the writer has settled, in which case the caller releases.
+        boolean detach() {
+            synchronized (lock) {
+                wake = null;
+                return state.get() == 3;
+            }
+        }
+
+        boolean detached() {
+            synchronized (lock) {
+                return wake == null;
+            }
+        }
+
+        /// Releases the request and its in-flight count, once, from either side.
+        void releaseOnce() {
+            if (released.compareAndSet(false, true)) {
+                request.release();
+                inFlight.decrementAndGet();
+            }
+        }
+
+        @Override
+        public void run() {
+            if (!state.compareAndSet(0, 1)) {
+                return;
+            }
+            // Still this request's code, so a stop() it calls is discounted as
+            // one from the handler is.
+            SERVING_FD.set(Integer.valueOf(fd));
+            SERVING_H2.set(Boolean.TRUE);
+            try {
+                // A Response is one request's: the server fills in its headers,
+                // file and spool as it sends it, and HTTP/1 clears the writer
+                // the same way once written. A handler returning one shared
+                // instance to many requests is not supported on any path.
+                BodyWriter writer = response.bodyWriter;
+                response.bodyWriter = null;
+                writer.writeTo(this);
+                push(true);
+                outcome.set(1);
+            } catch (StreamCancelledException cancelled) {
+                outcome.set(2);
+            } catch (IOException | RuntimeException failed) {
+                handlerFailed(failed);
+                outcome.set(2);
+            } finally {
+                // An Error leaves the outcome unset: the stream is reset.
+                outcome.compareAndSet(0, 2);
+                SERVING_FD.set(null);
+                SERVING_H2.set(null);
+                boolean orphaned;
+                // Settled BEFORE the signal: a turn woken by it must see the
+                // writer done, or it ends nothing and sleeps with no wake coming.
+                synchronized (lock) {
+                    state.set(3);
+                    orphaned = wake == null;
+                    if (!orphaned) {
+                        wake.signal();
+                    }
+                }
+                if (orphaned) {
+                    releaseOnce();
+                }
+            }
+        }
+
+        @Override
+        public void write(int value) throws IOException {
+            if (count == buffer.length) {
+                push(false);
+            }
+            buffer[count++] = (byte) value;
+        }
+
+        @Override
+        public void write(byte[] data, int offset, int length) throws IOException {
+            if (offset < 0 || length < 0 || offset > data.length - length) {
+                throw new IndexOutOfBoundsException();
+            }
+            while (length > 0) {
+                if (count == buffer.length) {
+                    push(false);
+                }
+                int n = Math.min(length, buffer.length - count);
+                System.arraycopy(data, offset, buffer, count, n);
+                count += n;
+                offset += n;
+                length -= n;
+            }
+        }
+
+        /// An explicit flush is a request to send now (an SSE event), so the
+        /// turn is woken for it.
+        @Override
+        public void flush() throws IOException {
+            push(true);
+        }
+
+        /// BodyWriter's promise: closing the output flushes it.
+        @Override
+        public void close() throws IOException {
+            push(true);
+        }
+
+        private void push(boolean wakeTurn) throws IOException {
+            if (cancelled.get()) {
+                throw new StreamCancelledException();
+            }
+            boolean wasEmpty = false;
+            if (count > 0) {
+                byte[] chunk = new byte[count];
+                System.arraycopy(buffer, 0, chunk, 0, count);
+                count = 0;
+                synchronized (chunks) {
+                    wasEmpty = chunks.isEmpty();
+                    chunks.add(chunk);
+                    queued += chunk.length;
+                }
+            }
+            if (wakeTurn || wasEmpty) {
+                signalTurn();
+            }
+            long nap = 1;
+            while (queuedBytes() > HTTP2_PIPE_BYTES) {
+                if (cancelled.get()) {
+                    throw new StreamCancelledException();
+                }
+                if (VirtualThread.current() != 0) {
+                    napUntil(System.currentTimeMillis() + nap);
+                } else {
+                    try {
+                        Thread.sleep(nap);
+                    } catch (InterruptedException err) {
+                        Thread.currentThread().interrupt();
+                        java.io.InterruptedIOException stop = new java.io.InterruptedIOException("streamed body interrupted");
+                        stop.initCause(err);
+                        throw stop;
+                    }
+                }
+                nap = Math.min(16, nap * 2);
+            }
+        }
+
+        int queuedBytes() {
+            synchronized (chunks) {
+                return queued;
+            }
+        }
+
+        byte[] poll() {
+            synchronized (chunks) {
+                if (chunks.isEmpty()) {
+                    return null;
+                }
+                byte[] chunk = (byte[]) chunks.removeFirst();
+                queued -= chunk.length;
+                return chunk;
+            }
+        }
+
+        boolean settled() {
+            return state.get() == 3;
+        }
+    }
+
+    /// Streamed-body writer threads alive in this process (pool mode). The
+    /// per-connection window bounds one connection's share, not the sum over
+    /// connections, and a thread the platform cannot create is not an exception
+    /// on ParparVM -- the runtime exits. Past the cap a stream is reset, as one
+    /// nothing can take is while shutting down, and the client may retry it.
+    private static final java.util.concurrent.atomic.AtomicInteger H2_BODY_WRITERS =
+            new java.util.concurrent.atomic.AtomicInteger();
+    /// The cap on [#H2_BODY_WRITERS]: `cn1.http2.body.writers` in the
+    /// application's configuration, or the CN1_HTTP2_BODY_WRITERS variable it
+    /// maps to, 256 unless set. Process-wide like the count it bounds, so the
+    /// last Backend to start sets it. Written before a server starts, which
+    /// publishes it to the turns, like the stream parallelism setting.
+    private static int maxH2BodyWriters = envInt("CN1_HTTP2_BODY_WRITERS", 256);
+
+    /// Sets [#maxH2BodyWriters]; a value below one (not configured) restores
+    /// the default. Called before a server starts.
+    static void configureHttp2BodyWriters(int writers) {
+        maxH2BodyWriters = writers >= 1 ? writers : envInt("CN1_HTTP2_BODY_WRITERS", 256);
+    }
+
+    /// Runs one streamed body on a thread of its own and frees its slot under
+    /// [#maxH2BodyWriters] when it ends, however it ends.
+    private static final class H2BodyWriter implements Runnable {
+        private final Runnable pipe;
+
+        H2BodyWriter(Runnable pipe) {
+            this.pipe = pipe;
+        }
+
+        @Override
+        public void run() {
+            try {
+                pipe.run();
+            } finally {
+                H2_BODY_WRITERS.decrementAndGet();
+            }
+        }
+    }
+
+    /// Starts a streamed body's writer. Never run on the turn: the writer waits
+    /// for the turn to drain it, so running it here would wait on itself. Where
+    /// nothing takes it (shutting down) the stream is reset instead.
+    private void dispatchHttp2Pipe(H2Pipe pipe) {
+        boolean started;
+        if (virtualThreads) {
+            started = submitVirtualTask(pipe, this);
+        } else if (!running || workers.isShutdown()) {
+            started = false;           // stopping: reset below, as before
+        } else {
+            // Pool mode: a thread of its own, never a pool worker. The turn
+            // already holds one worker while it drains the body, and a writer
+            // idle between events -- an event stream, for the life of a page --
+            // would hold a second: two idle streams then starve a pool of four,
+            // and a pool of one could never start the writer at all. Bounded by
+            // the stream window per connection, like the turn itself.
+            if (H2_BODY_WRITERS.incrementAndGet() > maxH2BodyWriters) {
+                H2_BODY_WRITERS.decrementAndGet();
+                started = false;
+            } else {
+                Thread own = new Thread(new H2BodyWriter(pipe), "cn1-h2-body");
+                own.setDaemon(true);
+                boolean launched = false;
+                try {
+                    own.start();
+                    launched = true;
+                } finally {
+                    if (!launched) {
+                        // Never ran, so its finally never will: give the slot back
+                        // here or the cap shrinks by one for good (JavaSE throws on a
+                        // thread it cannot create; ParparVM exits instead).
+                        H2_BODY_WRITERS.decrementAndGet();
+                    }
+                }
+                started = true;
+            }
+        }
+        if (!started && pipe.state.compareAndSet(0, 3)) {
+            // Settled with a failed outcome, NOT cancelled: `cancelled` means the
+            // stream is already gone, and drainHttp2Pipes sends nothing for one.
+            // Left uncancelled, the drain resets it -- otherwise the client had
+            // the headers and then waited on a stream nobody would ever end.
+            pipe.outcome.set(2);
+            pipe.response.releaseWriter();
+        }
+    }
+
+    /// Feeds what the streamed bodies' writers queued into the session, ends or
+    /// resets the streams whose writers are done, and releases the pipes that
+    /// have settled, flushing as it goes. Turn only. The session takes a streamed
+    /// body one chunk at a time -- the next only once the last has drained -- so
+    /// a chunk is fed, flushed, and the next fed while the peer's window lasts.
+    private void drainHttp2Pipes(List pipes, Http2 h2, int fd, long session) throws IOException {
+        long now = System.currentTimeMillis();
+        for (int each = pipes.size() - 1 ; each >= 0 ; each--) {
+            H2Pipe pipe = (H2Pipe) pipes.get(each); //NOPMD CloseResource - the writer's own output; the turn ends it with END_STREAM or a reset
+            if (pipe.state.get() == 0 && now - pipe.dispatchedAt > SOCKET_TIMEOUT_MILLIS
+                    && pipe.state.compareAndSet(0, 3)) {
+                // Pool mode, every worker busy (long event streams on other
+                // connections) for a whole socket timeout: the writer cannot run
+                // on the turn -- it waits for the turn to drain it -- so the
+                // stream is reset rather than left open with only its headers.
+                pipe.response.releaseWriter();
+                pipe.outcome.set(2);
+                if (!pipe.cancelled.getAndSet(true)) {
+                    h2.resetStream(pipe.streamId);
+                    flushHttp2Turn(fd, session, h2);
+                }
+            }
+            if (!pipe.cancelled.get() && !pipe.endSent) {
+                int pending = h2.streamPending(pipe.streamId);
+                if (pending < 0) {
+                    // The peer reset or closed the stream.
+                    pipe.cancelled.set(true);
+                } else {
+                    if (pending < pipe.lastPending) {
+                        pipe.lastProgress = now;    // the peer took some
+                    }
+                    byte[] chunk;
+                    while (pending == 0 && (chunk = pipe.poll()) != null) {
+                        h2.streamChunk(pipe.streamId, chunk, chunk.length, false);
+                        flushHttp2Turn(fd, session, h2);
+                        pipe.lastProgress = now;
+                        pending = h2.streamPending(pipe.streamId);
+                        if (pending < 0) {
+                            pipe.cancelled.set(true);
+                        }
+                    }
+                    if (pipe.cancelled.get()) { // NOPMD EmptyControlStatement: the peer closed it above
+                        // nothing more to send
+                    } else if (pipe.settled() && pending == 0 && pipe.queuedBytes() == 0) {
+                        if (pipe.outcome.get() == 1) {
+                            h2.streamChunk(pipe.streamId, new byte[0], 0, true);
+                            pipe.endSent = true;
+                        } else {
+                            h2.resetStream(pipe.streamId);
+                            pipe.cancelled.set(true);
+                        }
+                        flushHttp2Turn(fd, session, h2);
+                    } else if (pending > 0 && now - pipe.lastProgress > SOCKET_TIMEOUT_MILLIS) {
+                        // A peer that has granted no window for a socket timeout:
+                        // the same deadline a stalled HTTP/1 download gets.
+                        h2.resetStream(pipe.streamId);
+                        pipe.cancelled.set(true);
+                        flushHttp2Turn(fd, session, h2);
+                    } else if (pending == 0 && pipe.state.get() != 0) {
+                        pipe.lastProgress = now;
+                    }
+                    pipe.lastPending = pending;
+                }
+            }
+            if (pipe.cancelled.get() && pipe.state.compareAndSet(0, 3)) {
+                // Reset before its writer started: it never will, so it does
+                // not run against a stream the turn already knows is gone.
+                pipe.response.releaseWriter();
+                pipe.outcome.set(2);
+            }
+            if (pipe.settled() && (pipe.endSent || pipe.cancelled.get())) {
+                pipes.remove(each);
+                pipe.releaseOnce();
+            } else if (pipe.cancelled.get()) {
+                // Reset while its writer is parked between events: free the
+                // stream's slot now. Detached, the writer releases its request
+                // when it returns, as at connection teardown.
+                pipes.remove(each);
+                if (pipe.detach()) {
+                    pipe.releaseOnce();
+                }
+            }
+        }
+    }
+
+    /// The connection is ending: cancels every streamed body, waits for its
+    /// writer to stop, and releases its request.
+    private void releaseHttp2Pipes(List pipes) {
+        for (Object element : pipes) {
+            H2Pipe pipe = (H2Pipe) element; //NOPMD CloseResource - cancelled, not closed: its writer may still be inside write()
+            pipe.cancelled.set(true);
+            if (pipe.state.compareAndSet(0, 3)) {
+                pipe.response.releaseWriter();
+            }
+            // Never wait for the writer: one parked in its own code between
+            // events would hold this turn, its fd and its session for as long as
+            // it liked. Detached, it releases the request itself when it ends.
+            if (pipe.detach()) {
+                pipe.releaseOnce();
+            }
+        }
+        pipes.clear();
+    }
+
+    /// Starts an exchange's handler on the pool, or on a virtual task. Where
+    /// neither takes it (shutting down) it stays unclaimed and the turn runs it.
+    private void dispatchHttp2Exchange(H2Exchange exchange) {
+        if (virtualThreads) {
+            if (!submitVirtualTask(exchange, this)) {
+                exchange.run();
+            }
+            return;
+        }
+        try {
+            workers.execute(exchange);
+        } catch (java.util.concurrent.RejectedExecutionException stopping) {
+            exchange.run();
+        }
+    }
+
+    /// Removes and returns the first exchange in `window` whose handler has
+    /// finished, or null when none has.
+    private static H2Exchange takeFinishedHttp2Exchange(List window) {
+        for (int each = 0 ; each < window.size() ; each++) {
+            H2Exchange exchange = (H2Exchange) window.get(each);
+            if (exchange.finished()) {
+                window.remove(each);
+                return exchange;
+            }
+        }
+        return null;
+    }
+
+    /// How long an exchange may wait for a pool worker before the turn runs it.
+    private static final long HTTP2_UNCLAIMED_MILLIS = 20;
+
+    /// Runs, on the turn, an exchange no worker has started for a while -- the
+    /// pool is busy -- and answers whether there was one. So a saturated pool
+    /// degrades to the old serial order rather than a turn waiting on a queue it
+    /// is part of. Pool mode only: a virtual task always gets a virtual thread,
+    /// and taking one that merely has not been scheduled YET put a slow handler
+    /// on the turn, holding every finished response behind it.
+    private static boolean runUnclaimedHttp2Exchange(List window) {
+        long now = System.currentTimeMillis();
+        for (Object element : window) {
+            H2Exchange exchange = (H2Exchange) element;
+            if (exchange.state.get() == 0
+                    && now - exchange.dispatchedAt >= HTTP2_UNCLAIMED_MILLIS) {
+                exchange.run();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// How an HTTP/2 turn is woken when one of its handlers finishes, so it
+    /// submits the response at once rather than at its next poll.
+    ///
+    /// On a virtual thread the turn naps, and a finishing handler cuts the nap
+    /// short through its host (nudgeVirtualThread). Frames from the peer do not
+    /// end a nap, so the nap stays short while the peer is sending and backs off
+    /// while it is quiet. On a pool worker the turn waits on a poller holding the
+    /// connection and a wake pipe, created the first time it has to wait: a
+    /// frame or a finished handler ends that wait, with no polling at all.
+    private static final class H2Wake {
+        /// The host and handle of the turn's virtual thread, or null and 0.
+        final VtHost host;
+        final long handle;
+        /// The pipe's write end once it exists, else -1. Read by the handlers'
+        /// threads; written before the turn last checks for finished exchanges.
+        final java.util.concurrent.atomic.AtomicInteger writeFd =
+                new java.util.concurrent.atomic.AtomicInteger(-1);
+        /// Exchanges that may still signal; the pipe is closed only at zero.
+        final java.util.concurrent.atomic.AtomicInteger outstanding =
+                new java.util.concurrent.atomic.AtomicInteger();
+        /// Replies the turn still owes -- exchanges in its window and open
+        /// streamed bodies -- published by the turn before it waits. A handler
+        /// that has finished no longer counts in `outstanding`, but its reply is
+        /// still the turn's to send, so a stopping host resumes on either.
+        final java.util.concurrent.atomic.AtomicInteger owed =
+                new java.util.concurrent.atomic.AtomicInteger();
+        // Touched by the turn only.
+        int readFd = -1;
+        Reactor poller;
+        boolean pollerFailed;
+        long napMillis = 1;
+
+        H2Wake(VtHost host, long handle) {
+            this.host = host;
+            this.handle = handle;
+        }
+
+        void signal() {
+            if (host != null) {
+                nudgeVirtualThread(host, handle);
+                return;
+            }
+            int write = writeFd.get();
+            if (write >= 0) {
+                Reactor.wake(write);
+            }
+        }
+    }
+
+    /// The turn's wake target: its virtual thread's host where it runs on one.
+    private H2Wake newHttp2Wake(int fd) {
+        long self = virtualThreads ? VirtualThread.current() : 0;
+        if (self != 0 && vtHosts != null) {
+            H2Wake made = new H2Wake(ownerOf(fd), self);
+            h2Turns.put(Long.valueOf(self), made);
+            return made;
+        }
+        return new H2Wake(null, 0);
+    }
+
+    /// Virtual-thread turns by handle, for the stopping hosts: see
+    /// [#h2TurnAwaitingHandlers].
+    private final Map h2Turns = java.util.Collections.synchronizedMap(new java.util.HashMap());
+
+    /// True for an HTTP/2 turn with handlers still out, which a stopping host
+    /// resumes along with the tasks running them.
+    private boolean h2TurnAwaitingHandlers(long handle) {
+        H2Wake wake = (H2Wake) h2Turns.get(Long.valueOf(handle));
+        return wake != null && (wake.outstanding.get() > 0 || wake.owed.get() > 0);
+    }
+
+    /// Publishes what the turn still owes before it waits; see H2Wake.owed.
+    private static void publishHttp2Owed(H2Wake wake, List window, List pipes) {
+        if (wake != null) {
+            wake.owed.set(window.size() + pipes.size());
+        }
+    }
+
+    /// Waits for a handler to finish or for the peer to send, at most `limit`
+    /// milliseconds. `quiet` says the last wait brought nothing from the peer.
+    private void awaitHttp2Progress(int fd, boolean peerGone, H2Wake wake, long limit,
+                                    boolean quiet) {
+        if (virtualThreads && VirtualThread.current() != 0) {
+            // A nap frees the host for every other connection on it. Short while
+            // the peer is active, so new streams and WINDOW_UPDATEs are taken
+            // promptly; backing off to 16ms while it is quiet, so a connection
+            // waiting on one slow handler costs some sixty wakeups a second, not a
+            // thousand. A finished handler ends the nap whatever its length.
+            wake.napMillis = quiet ? Math.min(16, wake.napMillis * 2) : 1;
+            napUntil(System.currentTimeMillis() + Math.min(limit, wake.napMillis));
+            return;
+        }
+        if (wake.poller == null && !wake.pollerFailed) {
+            int[] pipe = Reactor.createWakePipe();
+            if (pipe != null) {
+                Reactor made = null;
+                try {
+                    made = Reactor.create();
+                    made.add(pipe[0], Reactor.READ);
+                    wake.poller = made;
+                    wake.readFd = pipe[0];
+                    wake.writeFd.set(pipe[1]);
+                    // Back to the caller, which checks for finished exchanges
+                    // again: one that finished before writeFd was set wrote no
+                    // byte, and waiting now would miss it.
+                    return;
+                } catch (IOException failed) {
+                    if (made != null) {
+                        made.close();
+                    }
+                    ServerSocket.closeFd(pipe[0]);
+                    ServerSocket.closeFd(pipe[1]);
+                }
+            }
+            wake.pollerFailed = true;
+        }
+        if (wake.poller == null) {
+            // No poller to be had: poll the socket briefly, as a last resort.
+            try {
+                if (peerGone) {
+                    Thread.sleep(2);
+                } else {
+                    ServerSocket.awaitReadable(fd, 2);
+                }
+            } catch (IOException failed) {
+                // The read that follows sees the same failure and says so.
+            } catch (InterruptedException err) {
+                Thread.currentThread().interrupt();
+            }
+            return;
+        }
+        // The connection is on the poller only for the length of this wait. Left
+        // there, it would still be registered when the turn hands it back to the
+        // reactor and the next turn begins -- and the JavaSE arm's selector makes
+        // a registered channel non-blocking, which a plaintext pool turn's writes
+        // and a gRPC call's reads must not see. A socket at EOF is not added at
+        // all: it reports readable on every wait, so only handlers are waited for.
+        boolean watchPeer = !peerGone;
+        if (watchPeer) {
+            try {
+                wake.poller.add(fd, Reactor.READ);
+            } catch (IOException failed) {
+                watchPeer = false;
+            }
+        }
+        int[] ready = new int[2];
+        int n;
+        try {
+            n = wake.poller.await(ready, (int) Math.max(1, Math.min(limit, 1000)));
+        } catch (IOException failed) {
+            n = 0;
+        }
+        if (watchPeer) {
+            wake.poller.remove(fd);
+            if (sessionOf(fd) == 0) {
+                // Back to the mode a plaintext pool turn runs in (see serve); a
+                // no-op on the translated arms, whose pollers never change it.
+                try {
+                    ServerSocket.setBlocking(fd, true);
+                } catch (IOException failed) {
+                    // The next read or write sees the same failure and says so.
+                }
+            }
+        }
+        for (int each = 0 ; each < n ; each++) {
+            if (ready[each] == wake.readFd) {
+                Reactor.drainWake(wake.readFd);
+            }
+        }
+    }
+
+    /// Closes the turn's wake pipe and poller, once no handler can still write
+    /// to the pipe.
+    private void closeHttp2Wake(H2Wake wake) {
+        if (wake == null) {
+            return;
+        }
+        if (wake.host != null) {
+            h2Turns.remove(Long.valueOf(wake.handle));
+        }
+        while (wake.outstanding.get() > 0) {
+            if (virtualThreads && VirtualThread.current() != 0) {
+                napUntil(System.currentTimeMillis() + 1);
+            } else {
+                try {
+                    Thread.sleep(1);
+                } catch (InterruptedException err) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+        if (wake.poller != null) {
+            wake.poller.close();
+            wake.poller = null;
+        }
+        int write = wake.writeFd.getAndSet(-1);
+        if (write >= 0) {
+            ServerSocket.closeFd(write);
+        }
+        if (wake.readFd >= 0) {
+            ServerSocket.closeFd(wake.readFd);
+            wake.readFd = -1;
+        }
+    }
+
+    /// How long the turn may wait before running an unclaimed exchange itself.
+    private static long untilUnclaimedDue(List window) {
+        long now = System.currentTimeMillis();
+        long due = 1000;
+        for (Object element : window) {
+            H2Exchange exchange = (H2Exchange) element;
+            if (exchange.state.get() == 0) {
+                due = Math.min(due, Math.max(1, HTTP2_UNCLAIMED_MILLIS - (now - exchange.dispatchedAt)));
+            }
+        }
+        return due;
+    }
+
+    /// When over budget: refuses the streams whose handlers have not started, so
+    /// the peer may send them again, and releases them. The running ones finish.
+    private void refuseUnclaimedHttp2Exchanges(List window, Http2 h2) {
+        for (int each = window.size() - 1 ; each >= 0 ; each--) {
+            H2Exchange exchange = (H2Exchange) window.get(each);
+            if (!exchange.cancel()) {
+                continue;
+            }
+            window.remove(each);
+            exchange.wake.outstanding.decrementAndGet();
+            try {
+                h2.refuseStream(exchange.stream.getId());
+            } catch (IOException ignored) {
+                // The stream is already gone; nothing is owed to it.
+            }
+            exchange.request.release();
+            inFlightRequests.decrementAndGet();
+            // Answered, as the 400s and 413s are, if by a reset.
+            requestsServed.incrementAndGet();
+        }
+    }
+
+    /// Feeds the session whatever the peer has already sent, without waiting:
+    /// new streams, RST_STREAM and WINDOW_UPDATE are taken while handlers run.
+    /// Answers -1 when the peer has gone, 1 when anything was received, else 0.
+    private static int pumpHttp2(int fd, long session, Http2 h2) throws IOException {
+        byte[] scratch = null;
+        int received = 0;
+        while (true) {
+            boolean ready = ServerSocket.awaitReadable(fd, 0)
+                    || session != 0 && Tls.pending(session) > 0;
+            if (!ready) {
+                return received;
+            }
+            if (scratch == null) {
+                scratch = new byte[16384];
+            }
+            int n = session != 0 ? Tls.readNow(session, scratch, 0, scratch.length)
+                    : readFrom(fd, session, scratch, 0, scratch.length);
+            if (n == Tls.WOULD_BLOCK) {
+                return received;        // a partial TLS record; the rest comes later
+            }
+            if (n <= 0) {
+                return -1;
+            }
+            h2.receive(scratch, 0, n);
+            received = 1;
+        }
+    }
+
+    /// At the end of a turn, normally a no-op: whatever is still in the window
+    /// -- the turn failed -- is waited for and released, so the in-flight count,
+    /// the request's body and its span are not leaked with it. Its handler does
+    /// not touch the session, so it may outlive a dropped connection.
+    private void releaseHttp2Window(List window) {
+        for (Object element : window) {
+            H2Exchange exchange = (H2Exchange) element;
+            // Never started: cancelled, not run. The connection has failed, and
+            // running a handler -- a POST, say -- whose answer can no longer be
+            // sent would only do its side effects for nobody.
+            if (exchange.cancel()) {
+                exchange.wake.outstanding.decrementAndGet();
+            }
+            while (!exchange.settled()) {
+                if (virtualThreads && VirtualThread.current() != 0) {
+                    napUntil(System.currentTimeMillis() + 1);
+                } else {
+                    try {
+                        Thread.sleep(1);
+                    } catch (InterruptedException err) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+            // Still in the window, so never submitted: its file or Closeable
+            // writer would otherwise stay open.
+            if (exchange.response != null) {
+                exchange.response.discard();
+            }
+            exchange.request.release();
+            inFlightRequests.decrementAndGet();
+            Tracing.endServer(exchange.span, -1, exchange.escaped != null
+                    ? exchange.escaped : exchange.handlerError);
+        }
+        window.clear();
+    }
+
     /// One turn of an HTTP/2 connection: read what is available, answer every
     /// request that completed, flush, and hand the descriptor back to the reactor.
     ///
@@ -8915,6 +9924,13 @@ public final class HttpServer {
         // underneath this thread. A turn with no completed request at all, one
         // that only pumped control frames, was never counted by anything.
         http2Turns.incrementAndGet();
+        // The streams whose handlers are running or awaiting submission.
+        List window = new ArrayList();
+        // Streamed bodies being written off the turn; see H2Pipe.
+        List pipes = new ArrayList();
+        long stalledSince = 0;
+        long stalledMark = 0;
+        H2Wake wake = null;
         try {
             Object existing = http2Sessions.get(Integer.valueOf(fd));
             if (existing == null) {
@@ -8979,87 +9995,158 @@ public final class HttpServer {
             // paying a syscall per response.
             long queuedBodyBytes = 0;
             Http2.Stream stream;
-            while ((stream = h2.nextRequest()) != null) {
-                // :authority is what Host is in HTTP/1.1, so the handler sees a
-                // request shaped exactly like an HTTP/1.1 one. Which means it has
-                // to be held to the same rules: a handler reading getHeader("host")
-                // cannot tell which protocol carried the request, so an authority
-                // refused on one side and served on the other is one server giving
-                // two answers. RFC 9113 8.3.1 also requires :authority and a Host
-                // field to agree when both are sent.
-                Map headers = new LinkedHashMap(stream.getHeaders());
-                Object carriedHost = headers.get("host");
-                String authority = stream.getAuthority();
-                if (authority != null) {
-                    if (carriedHost != null
-                            && !String.valueOf(carriedHost).equalsIgnoreCase(authority)) {
+            // Handlers run CONCURRENTLY (issue 6456). Each stream that passes the
+            // checks below becomes an H2Exchange whose handler runs on the pool or
+            // on a virtual task, while this turn keeps every call into nghttp2 and
+            // the TLS session to itself: it submits each response as its handler
+            // finishes, takes new streams as the window frees up, and reads the
+            // socket meanwhile so streams that arrive while a slow handler runs are
+            // not held behind it. Serving them one after the other made
+            // multiplexing pointless -- thirty streams on one connection each
+            // waited for every handler ahead of it, which is what a proxy that
+            // multiplexes to the origin (Cloudflare) turned into a latency tail of
+            // seconds. The window is bounded; see http2StreamParallelism.
+            int parallelism = http2StreamParallelism();
+            boolean overBudget = false;
+            boolean peerGone = false;
+            boolean quiet = false;
+            // A gRPC call taken while handlers were running: served once they
+            // have all been answered (see below), never ahead of them.
+            Http2.Stream pendingGrpc = null;
+            Map pendingGrpcHeaders = null;
+            while (true) {
+                // Parallelism bounds how many of this connection's handlers RUN
+                // at once, not how many streams it accepts: a stream past it waits
+                // in the session, as a pipelined HTTP/1.1 request waits on its
+                // connection, and is taken when a slot frees. Refusing it instead
+                // would turn a concurrency setting into a client-visible error;
+                // the session's own stream limit is what the peer is told.
+                //
+                // Over budget is re-judged on the LIVE figures every round, not
+                // latched: the turn outlives it while an event stream stays open,
+                // and a WINDOW_UPDATE that drains the large reply would otherwise
+                // leave every later request waiting on a pipe that may idle for
+                // hours. Only the admission is resumed; the parallelism and the
+                // session's stream limit still bound what is taken.
+                if (overBudget && h2.pendingBodyBytes() <= MAX_QUEUED_H2_BODY_BYTES
+                        && Http2.pendingBodyFiles() <= MAX_OPEN_H2_FILES
+                        && Http2.pendingBodyBytesAll() <= MAX_OPEN_H2_BODY_BYTES) {
+                    overBudget = false;
+                }
+                while (!overBudget && !peerGone && pendingGrpc == null
+                        && window.size() + pipes.size() < parallelism
+                        && (stream = h2.nextRequest()) != null) {
+                    // :authority is what Host is in HTTP/1.1, so the handler sees a
+                    // request shaped exactly like an HTTP/1.1 one. Which means it has
+                    // to be held to the same rules: a handler reading getHeader("host")
+                    // cannot tell which protocol carried the request, so an authority
+                    // refused on one side and served on the other is one server giving
+                    // two answers. RFC 9113 8.3.1 also requires :authority and a Host
+                    // field to agree when both are sent.
+                    Map headers = new LinkedHashMap(stream.getHeaders());
+                    Object carriedHost = headers.get("host");
+                    String authority = stream.getAuthority();
+                    if (authority != null) {
+                        if (carriedHost != null
+                                && !String.valueOf(carriedHost).equalsIgnoreCase(authority)) {
+                            if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
+                                    asciiBytes("the authority and the Host header disagree"))) {
+                                h2.respond(stream.getId(), 400, "text/plain",
+                                           new ArrayList(), null);
+                            }
+                            requestsServed.incrementAndGet();
+                            continue;
+                        }
+                        headers.put("host", authority);
+                    }
+                    Object effectiveHost = headers.get("host");
+                    // AT LEAST ONE OF THEM, which is what the HTTP/1.1 parser requires
+                    // of Host. A stream carrying neither :authority nor Host used to
+                    // skip this check entirely and reach the handler with no authority
+                    // at all, so anything routing or authorising on the host saw a null
+                    // over h2 and a 400 over h1 for the same request. RFC 9113 calls
+                    // that stream malformed.
+                    if (effectiveHost == null) {
                         if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
-                                asciiBytes("the authority and the Host header disagree"))) {
-                            h2.respond(stream.getId(), 400, "text/plain",
-                                       new ArrayList(), null);
+                                asciiBytes("the request carries neither :authority nor Host"))) {
+                            h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
                         }
                         requestsServed.incrementAndGet();
                         continue;
                     }
-                    headers.put("host", authority);
-                }
-                Object effectiveHost = headers.get("host");
-                // AT LEAST ONE OF THEM, which is what the HTTP/1.1 parser requires
-                // of Host. A stream carrying neither :authority nor Host used to
-                // skip this check entirely and reach the handler with no authority
-                // at all, so anything routing or authorising on the host saw a null
-                // over h2 and a 400 over h1 for the same request. RFC 9113 calls
-                // that stream malformed.
-                if (effectiveHost == null) {
-                    if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
-                            asciiBytes("the request carries neither :authority nor Host"))) {
-                        h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
-                    }
-                    requestsServed.incrementAndGet();
-                    continue;
-                }
-                if (!isAuthority(String.valueOf(effectiveHost))) {
-                    if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
-                            asciiBytes("the authority is not a valid authority"))) {
-                        h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
-                    }
-                    requestsServed.incrementAndGet();
-                    continue;
-                }
-                if (stream.isStreaming()) {
-                    // A gRPC call: its request messages arrive while it runs, so
-                    // it is served here, on this connection's turn, before any of
-                    // the body handling below, which waits for a whole body.
-                    serveGrpc(fd, session, h2, stream, headers);
-                    requestsServed.incrementAndGet();
-                    continue;
-                }
-                byte[] h2RequestBody = stream.getBody();
-                // A body past the spool threshold arrived in a file (the native
-                // receiver spools under the same limits as HTTP/1). Binary and
-                // unencoded, it stays there for getBodyStream, exactly as HTTP/1
-                // keeps it; otherwise it is text or compressed, which HTTP/1 holds
-                // in memory under MAX_BODY_BYTES, so it is read back under that
-                // same rule and decoded the ordinary way below.
-                Spool h2Spool = null;
-                int h2BodyFd = stream.takeBodyFd();
-                if (h2BodyFd >= 0) {
-                    h2Spool = Spool.adopt(h2BodyFd, stream.getBodyLength());
-                    Object h2Type = headers.get("content-type");
-                    Object h2Coding = headers.get("content-encoding");
-                    if (!isSpoolable(h2Type == null ? null : h2Type.toString(),
-                            h2Coding == null ? null : h2Coding.toString())) {
-                        byte[] loaded = null;
-                        if (h2Spool.length() <= MAX_BODY_BYTES) {
-                            try {
-                                loaded = h2Spool.toBytes();
-                            } catch (IOException unreadable) {
-                                loaded = null;
-                            }
+                    if (!isAuthority(String.valueOf(effectiveHost))) {
+                        if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
+                                asciiBytes("the authority is not a valid authority"))) {
+                            h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
                         }
-                        h2Spool.close();
-                        h2Spool = null;
-                        if (loaded == null) {
+                        requestsServed.incrementAndGet();
+                        continue;
+                    }
+                    if (stream.isStreaming()) {
+                        // A gRPC call: its request messages arrive while it runs, so
+                        // it is served here, on this connection's turn, before any of
+                        // the body handling below, which waits for a whole body. It
+                        // holds the turn for as long as it streams, so the handlers
+                        // already running are answered first rather than left
+                        // finished and unsent behind it.
+                        if (!window.isEmpty()) {
+                            pendingGrpc = stream;
+                            pendingGrpcHeaders = headers;
+                            break;
+                        }
+                        serveGrpc(fd, session, h2, stream, headers);
+                        requestsServed.incrementAndGet();
+                        continue;
+                    }
+                    byte[] h2RequestBody = stream.getBody();
+                    // A body past the spool threshold arrived in a file (the native
+                    // receiver spools under the same limits as HTTP/1). Binary and
+                    // unencoded, it stays there for getBodyStream, exactly as HTTP/1
+                    // keeps it; otherwise it is text or compressed, which HTTP/1 holds
+                    // in memory under MAX_BODY_BYTES, so it is read back under that
+                    // same rule and decoded the ordinary way below.
+                    Spool h2Spool = null;
+                    int h2BodyFd = stream.takeBodyFd();
+                    if (h2BodyFd >= 0) {
+                        h2Spool = Spool.adopt(h2BodyFd, stream.getBodyLength());
+                        Object h2Type = headers.get("content-type");
+                        Object h2Coding = headers.get("content-encoding");
+                        if (!isSpoolable(h2Type == null ? null : h2Type.toString(),
+                                h2Coding == null ? null : h2Coding.toString())) {
+                            byte[] loaded = null;
+                            if (h2Spool.length() <= MAX_BODY_BYTES) {
+                                try {
+                                    loaded = h2Spool.toBytes();
+                                } catch (IOException unreadable) {
+                                    loaded = null;
+                                }
+                            }
+                            h2Spool.close();
+                            h2Spool = null;
+                            if (loaded == null) {
+                                if (!h2.respond(stream.getId(), 413, "text/plain", new ArrayList(),
+                                        asciiBytes("request body too large"))) {
+                                    h2.respond(stream.getId(), 413, "text/plain", new ArrayList(), null);
+                                }
+                                requestsServed.incrementAndGet();
+                                continue;
+                            }
+                            h2RequestBody = loaded;
+                        }
+                    }
+                    // The route's @RequestBodyLimit. The native receiver has already
+                    // taken the body under the server's own limits -- so memory is
+                    // bounded by those, not by the route's -- and this refuses what
+                    // the route would not accept, as HTTP/1 refuses it before reading.
+                    long h2Length = h2Spool != null ? h2Spool.length()
+                            : h2RequestBody == null ? 0 : h2RequestBody.length;
+                    if (h2Length > 0 && handler instanceof BodyLimits) {
+                        long routeLimit = ((BodyLimits) handler).bodyLimit(new Request(
+                                stream.getMethod(), stream.getPath(), "HTTP/2", headers, null));
+                        if (routeLimit >= 0 && h2Length > routeLimit) {
+                            if (h2Spool != null) {
+                                h2Spool.close();
+                            }
                             if (!h2.respond(stream.getId(), 413, "text/plain", new ArrayList(),
                                     asciiBytes("request body too large"))) {
                                 h2.respond(stream.getId(), 413, "text/plain", new ArrayList(), null);
@@ -9067,135 +10154,249 @@ public final class HttpServer {
                             requestsServed.incrementAndGet();
                             continue;
                         }
-                        h2RequestBody = loaded;
                     }
-                }
-                // The route's @RequestBodyLimit. The native receiver has already
-                // taken the body under the server's own limits -- so memory is
-                // bounded by those, not by the route's -- and this refuses what
-                // the route would not accept, as HTTP/1 refuses it before reading.
-                long h2Length = h2Spool != null ? h2Spool.length()
-                        : h2RequestBody == null ? 0 : h2RequestBody.length;
-                if (h2Length > 0 && handler instanceof BodyLimits) {
-                    long routeLimit = ((BodyLimits) handler).bodyLimit(new Request(
-                            stream.getMethod(), stream.getPath(), "HTTP/2", headers, null));
-                    if (routeLimit >= 0 && h2Length > routeLimit) {
+                    // The body read through the same decision HTTP/1 makes -- gzip,
+                    // then text or bytes by Content-Type -- so a handler cannot tell
+                    // which protocol carried it. Decided here rather than in
+                    // getBodyAsString, because this is where a status code can be
+                    // produced: the decoder has no way to answer 400, and returning
+                    // null there would have made a malformed body indistinguishable
+                    // from an absent one.
+                    String h2Text = null;
+                    byte[] h2Binary = null;
+                    if (h2RequestBody != null && h2RequestBody.length > 0) {
+                        Object[] content;
+                        try {
+                            content = bodyContent(new Request(stream.getMethod(), stream.getPath(),
+                                    "HTTP/2", headers, null), h2RequestBody, 0, h2RequestBody.length);
+                        } catch (ProtocolException refused) {
+                            if (!h2.respond(stream.getId(), refused.status, "text/plain",
+                                    new ArrayList(), asciiBytes(refused.getMessage()))) {
+                                // The explanation is itself a body, and under a full
+                                // process budget respond() takes nothing and says so.
+                                // Ignoring that left the stream unanswered until the
+                                // connection timed out -- a client that sent bad bytes
+                                // under load simply hung. The status still has to
+                                // arrive; only the sentence is optional.
+                                h2.respond(stream.getId(), refused.status, "text/plain",
+                                        new ArrayList(), null);
+                            }
+                            requestsServed.incrementAndGet();
+                            continue;
+                        }
+                        h2Text = (String) content[0];
+                        h2Binary = (byte[]) content[1];
+                    }
+                    if (!targetDecodesToUtf8(stream.getPath())) {
+                        // The same rule the HTTP/1 request line takes, because the
+                        // handler cannot tell which protocol carried it. Fixing this in
+                        // the parser alone left "?name=%C3%28" refused over HTTP/1 and
+                        // served over h2 -- one server, two answers, which is the shape
+                        // of defect this whole file keeps closing. The control-byte
+                        // rule rides in the same call on both, which is why this says
+                        // what the HTTP/1 side says.
+                        if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
+                                asciiBytes("the request target holds a control character "
+                                        + "or is not valid UTF-8"))) {
+                            h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
+                        }
+                        requestsServed.incrementAndGet();
                         if (h2Spool != null) {
                             h2Spool.close();
                         }
-                        if (!h2.respond(stream.getId(), 413, "text/plain", new ArrayList(),
-                                asciiBytes("request body too large"))) {
-                            h2.respond(stream.getId(), 413, "text/plain", new ArrayList(), null);
-                        }
-                        requestsServed.incrementAndGet();
                         continue;
                     }
-                }
-                // The body read through the same decision HTTP/1 makes -- gzip,
-                // then text or bytes by Content-Type -- so a handler cannot tell
-                // which protocol carried it. Decided here rather than in
-                // getBodyAsString, because this is where a status code can be
-                // produced: the decoder has no way to answer 400, and returning
-                // null there would have made a malformed body indistinguishable
-                // from an absent one.
-                String h2Text = null;
-                byte[] h2Binary = null;
-                if (h2RequestBody != null && h2RequestBody.length > 0) {
-                    Object[] content;
-                    try {
-                        content = bodyContent(new Request(stream.getMethod(), stream.getPath(),
-                                "HTTP/2", headers, null), h2RequestBody, 0, h2RequestBody.length);
-                    } catch (ProtocolException refused) {
-                        if (!h2.respond(stream.getId(), refused.status, "text/plain",
-                                new ArrayList(), asciiBytes(refused.getMessage()))) {
-                            // The explanation is itself a body, and under a full
-                            // process budget respond() takes nothing and says so.
-                            // Ignoring that left the stream unanswered until the
-                            // connection timed out -- a client that sent bad bytes
-                            // under load simply hung. The status still has to
-                            // arrive; only the sentence is optional.
-                            h2.respond(stream.getId(), refused.status, "text/plain",
-                                    new ArrayList(), null);
+                    if (targetHasFragment(stream.getPath())) {
+                        // The same rule the HTTP/1 request line takes, beside it for
+                        // the same reason the UTF-8 one is: the handler cannot tell
+                        // which protocol carried the request, so a target refused on
+                        // one and served on the other is one server with two answers.
+                        if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
+                                asciiBytes("the request target carries a fragment"))) {
+                            h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
                         }
                         requestsServed.incrementAndGet();
+                        if (h2Spool != null) {
+                            h2Spool.close();
+                        }
                         continue;
                     }
-                    h2Text = (String) content[0];
-                    h2Binary = (byte[]) content[1];
-                }
-                if (!targetDecodesToUtf8(stream.getPath())) {
-                    // The same rule the HTTP/1 request line takes, because the
-                    // handler cannot tell which protocol carried it. Fixing this in
-                    // the parser alone left "?name=%C3%28" refused over HTTP/1 and
-                    // served over h2 -- one server, two answers, which is the shape
-                    // of defect this whole file keeps closing. The control-byte
-                    // rule rides in the same call on both, which is why this says
-                    // what the HTTP/1 side says.
-                    if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
-                            asciiBytes("the request target holds a control character "
-                                    + "or is not valid UTF-8"))) {
-                        h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
+                    if (!isKnownMethod(stream.getMethod())) {
+                        // 501 before the handler, for the same reason the HTTP/1
+                        // request line answers 501: the path may well exist, the verb
+                        // is what is unknown. Without this the two protocols
+                        // DISAGREED on the same server -- "BREW", or a lowercase
+                        // "get", was refused over HTTP/1 and handed to application
+                        // code over h2, where a generated router turns it into a 404
+                        // and a hand-written handler may treat anything that is not a
+                        // GET as a write.
+                        if (!h2.respond(stream.getId(), 501, "text/plain", new ArrayList(),
+                                asciiBytes("unsupported method"))) {
+                            h2.respond(stream.getId(), 501, "text/plain", new ArrayList(), null);
+                        }
+                        requestsServed.incrementAndGet();
+                        if (h2Spool != null) {
+                            h2Spool.close();
+                        }
+                        continue;
                     }
-                    requestsServed.incrementAndGet();
+                    Request request = new Request(stream.getMethod(), stream.getPath(),
+                            "HTTP/2", headers, h2Text, h2Binary);
                     if (h2Spool != null) {
-                        h2Spool.close();
+                        request.setBody(h2Spool);
+                    }
+                    request.peerFd = fd;
+                    // Resolved HERE, on the turn, not lazily on the handler's
+                    // thread: if the turn fails it drops the descriptor while
+                    // handlers still run, and the number can then belong to
+                    // another client's connection.
+                    request.peer();
+                    request.overTls = tls != null;
+                    request.tlsSession = session;
+                    request.forwarded = forwardedHeaders;
+                    if (tls != null) {
+                        // Read off the session HERE, on the turn: the handler runs
+                        // on another thread while this one keeps reading and
+                        // writing the same session.
+                        request.isPeerCertificateVerified();
+                    }
+                    if (wake == null) {
+                        wake = newHttp2Wake(fd);
+                    }
+                    H2Exchange started = new H2Exchange(stream, request, fd, wake);
+                    wake.outstanding.incrementAndGet();
+                    // Released when the response is submitted, or by
+                    // releaseHttp2Window if it never is.
+                    inFlightRequests.incrementAndGet();
+                    window.add(started);
+                    dispatchHttp2Exchange(started);
+                }
+                boolean slotFreed = false;
+                if (!pipes.isEmpty()) {
+                    int before = pipes.size();
+                    drainHttp2Pipes(pipes, h2, fd, session);
+                    slotFreed = pipes.size() < before;
+                }
+                // A deferred gRPC call is not held behind an event stream that
+                // may stay open for hours: it takes the branch below, which runs
+                // it on the turn as gRPC always has (its transport is the turn's
+                // own session); the pipes resume draining when it returns.
+                if (window.isEmpty() && !pipes.isEmpty() && pendingGrpc == null) {
+                    // Only streamed bodies left: wait for their writers or for
+                    // the peer's window, then go round and drain again.
+                    if (peerGone) {
+                        // Nobody to stream to. The finally detaches the writers
+                        // rather than waiting: one may be parked in its own code
+                        // between events, where it never sees the cancel.
+                        break;
+                    }
+                    publishHttp2Owed(wake, window, pipes);
+                    awaitHttp2Progress(fd, peerGone, wake, 1000, quiet);
+                    int pumped = pumpHttp2(fd, session, h2);
+                    peerGone = pumped < 0;
+                    quiet = pumped == 0;
+                    // Every round, not only after input: output a short write
+                    // left pending goes out once the client reads again, at most
+                    // a wait later, even while the writer is between events and
+                    // the client sends nothing. The pipe's stall deadline bounds
+                    // a client that never reads.
+                    if (flushHttp2Turn(fd, session, h2)) {
+                        stalledSince = 0;
+                    } else {
+                        long mark = http2PendingMark(fd);
+                        long now = System.currentTimeMillis();
+                        if (stalledSince == 0 || mark != stalledMark) {
+                            stalledSince = now;
+                            stalledMark = mark;
+                        } else if (now - stalledSince > SOCKET_TIMEOUT_MILLIS) {
+                            // Not one byte taken for a socket timeout: the same
+                            // deadline a stalled HTTP/1 download gets.
+                            peerGone = true;
+                        }
                     }
                     continue;
                 }
-                if (targetHasFragment(stream.getPath())) {
-                    // The same rule the HTTP/1 request line takes, beside it for
-                    // the same reason the UTF-8 one is: the handler cannot tell
-                    // which protocol carried the request, so a target refused on
-                    // one and served on the other is one server with two answers.
-                    if (!h2.respond(stream.getId(), 400, "text/plain", new ArrayList(),
-                            asciiBytes("the request target carries a fragment"))) {
-                        h2.respond(stream.getId(), 400, "text/plain", new ArrayList(), null);
+                if (window.isEmpty()) {
+                    if (pendingGrpc != null && !peerGone) {
+                        Http2.Stream grpc = pendingGrpc;
+                        pendingGrpc = null;
+                        // Reset while it waited: never enter the handler. Half
+                        // closed (1) still wants its reply.
+                        if (h2.remoteState(grpc.getId()) >= 0) {
+                            serveGrpc(fd, session, h2, grpc, pendingGrpcHeaders);
+                            requestsServed.incrementAndGet();
+                        }
+                        pendingGrpcHeaders = null;
+                        continue;
                     }
-                    requestsServed.incrementAndGet();
-                    if (h2Spool != null) {
-                        h2Spool.close();
+                    if (slotFreed && !peerGone && !overBudget) {
+                        // A streamed body just gave back its slot, and a request
+                        // the session already buffered may be waiting for it: it
+                        // makes the socket no more readable, so leaving now would
+                        // strand it until the client sent something else.
+                        continue;
+                    }
+                    break;
+                }
+                H2Exchange exchange = takeFinishedHttp2Exchange(window);
+                if (exchange == null) {
+                    // Nothing finished yet. Run one nobody has started (a busy
+                    // pool), or wait a moment and take whatever frames arrived.
+                    if (virtualThreads || !runUnclaimedHttp2Exchange(window)) {
+                        publishHttp2Owed(wake, window, pipes);
+                        awaitHttp2Progress(fd, peerGone, wake,
+                                virtualThreads ? 1000 : untilUnclaimedDue(window), quiet);
+                        if (!peerGone) {
+                            int pumped = pumpHttp2(fd, session, h2);
+                            peerGone = pumped < 0;
+                            quiet = pumped == 0;
+                            // The ACKs and WINDOW_UPDATEs the session owes for what
+                            // just arrived, response bodies the peer's window now
+                            // lets out -- and, every round rather than only after
+                            // input, a reply a short write left pending: a client
+                            // that resumes reading without sending a frame gives
+                            // the turn no input to retry on, and the reply would
+                            // wait for the sibling handler. Same stall deadline as
+                            // the pipes-only branch above. Not once the read has
+                            // found the peer gone: a write to a closed socket would
+                            // throw out of the turn past the drain that answers the
+                            // handlers still running.
+                            if (peerGone) {
+                                stalledSince = 0;
+                            } else if (flushHttp2Turn(fd, session, h2)) {
+                                stalledSince = 0;
+                            } else {
+                                long mark = http2PendingMark(fd);
+                                long now = System.currentTimeMillis();
+                                if (stalledSince == 0 || mark != stalledMark) {
+                                    stalledSince = now;
+                                    stalledMark = mark;
+                                } else if (now - stalledSince > SOCKET_TIMEOUT_MILLIS) {
+                                    peerGone = true;
+                                }
+                            }
+                        }
                     }
                     continue;
                 }
-                if (!isKnownMethod(stream.getMethod())) {
-                    // 501 before the handler, for the same reason the HTTP/1
-                    // request line answers 501: the path may well exist, the verb
-                    // is what is unknown. Without this the two protocols
-                    // DISAGREED on the same server -- "BREW", or a lowercase
-                    // "get", was refused over HTTP/1 and handed to application
-                    // code over h2, where a generated router turns it into a 404
-                    // and a hand-written handler may treat anything that is not a
-                    // GET as a write.
-                    if (!h2.respond(stream.getId(), 501, "text/plain", new ArrayList(),
-                            asciiBytes("unsupported method"))) {
-                        h2.respond(stream.getId(), 501, "text/plain", new ArrayList(), null);
+                if (exchange.escaped != null) {
+                    exchange.request.release();
+                    inFlightRequests.decrementAndGet();
+                    Tracing.endServer(exchange.span, -1, exchange.escaped);
+                    if (exchange.escaped instanceof Error) {
+                        throw (Error) exchange.escaped;
                     }
-                    requestsServed.incrementAndGet();
-                    if (h2Spool != null) {
-                        h2Spool.close();
+                    if (exchange.escaped instanceof RuntimeException) {
+                        throw (RuntimeException) exchange.escaped;
                     }
-                    continue;
+                    // A checked exception thrown sneakily past the compiler.
+                    throw new RuntimeException(String.valueOf(exchange.escaped));
                 }
-                Request request = new Request(stream.getMethod(), stream.getPath(),
-                        "HTTP/2", headers, h2Text, h2Binary);
-                if (h2Spool != null) {
-                    request.setBody(h2Spool);
-                }
-                request.peerFd = fd;
-                request.overTls = tls != null;
-                request.tlsSession = session;
-                request.forwarded = forwardedHeaders;
-                Response response;
-                inFlightRequests.incrementAndGet();
-                SERVING_FD.set(Integer.valueOf(fd));
-                SERVING_H2.set(Boolean.TRUE);
-                // The HTTP/1 path's span, for the same reasons. It stops being this
-                // thread's current span in the finally that closes this stream's
-                // request, and ENDS when its stream closes (see http2Spans).
-                // server.address is set here as for HTTP/1: :authority was copied
-                // into these headers as "host" above, which is what startServer reads.
-                Span span = Tracing.startServer(request, tls != null, serverTracer);
-                Throwable handlerError = null;
+                stream = exchange.stream;
+                Request request = exchange.request;
+                Response response = exchange.response;
+                Span span = exchange.span;
+                Throwable handlerError = exchange.handlerError;
                 // -1 until the response has been SUBMITTED to the session, as on the
                 // HTTP/1 path: a respond() that throws is a response the peer never
                 // got, and must not be reported as the status the handler chose.
@@ -9206,41 +10407,14 @@ public final class HttpServer {
                 // Whether the span has been handed to tracedStreams, which then
                 // owns ending it.
                 boolean spanRegistered = false;
-                try {
-                    // A handler that threw past its MDC.remove left its context on
-                    // this thread; the next request must not log under it.
-                    com.codename1.backend.log.MDC.clear();
-                    response = handler.handle(request);
-                    if (response == null) {
-                        response = fallback(request, 404, "not found");
-                    }
-                } catch (ResponseStatusException chosen) {
-                    // The handler chose this answer. Below 500 it is not a
-                    // failure of the handler: nothing is logged and the span
-                    // is not marked as an error.
-                    if (chosen.getStatus() >= 500) {
-                        handlerFailed(chosen);
-                        handlerError = chosen;
-                    }
-                    response = fallback(request, chosen.getStatus(), chosen.getReason());
-                } catch (Throwable err) {
-                    rethrowIfFatal(err);
-                    handlerFailed(err);
-                    handlerError = err;
-                    response = fallback(request, 500, "internal error");
-                }
-                // Rendered now for the same reason as on HTTP/1: a deferred JSON
-                // body runs the application's code, and a throw there is a 500.
-                if (response.hasDeferredJson) {
-                    try {
-                        response.serializeDeferredJson();
-                    } catch (Throwable err) {
-                        rethrowIfFatal(err);
-                        handlerFailed(err);
-                        handlerError = err;
-                        response = fallback(request, 500, "internal error");
-                    }
-                }
+                // Whether a streamed body's H2Pipe now owns the request, which the
+                // turn then releases when the pipe settles rather than here.
+                boolean piped = false;
+                // A streaming body writer runs below, on this thread, and is still
+                // this request's code: a stop() it calls must discount it as one
+                // from the handler does. Cleared in the finally after submission.
+                SERVING_FD.set(Integer.valueOf(fd));
+                SERVING_H2.set(Boolean.TRUE);
                 try {
                     boolean headOnly = "HEAD".equals(stream.getMethod());
                     List extra = new ArrayList();
@@ -9289,71 +10463,24 @@ public final class HttpServer {
                     // The same rule as HTTP/1: a 204, 304 or 1xx carries no body, so
                     // a DATA frame must not follow the headers here either.
                     boolean noBody = headOnly || statusForbidsBody(response.status);
-                    boolean streamAnswered = false;
-                    if (!virtualThreads && response.bodyWriter != null && !noBody) {
-                        // Pool mode: spooled, then answered as a body or file the
-                        // session sends as the peer's window allows -- never a
-                        // worker waiting on WINDOW_UPDATE (see StreamSink).
-                        // A per-exchange copy: run() turns the writer into a body
-                        // or file IN the Response it is given, and the one a
-                        // handler returns may be shared by every request (see
-                        // withHeaders) -- the next request would get these bytes.
-                        response = response.withHeaders(response.extraHeaders);
-                        final Http2 session2 = h2;
-                        final int streamId2 = stream.getId();
-                        final Response owned2 = response;
-                        final String type2 = contentType;
-                        final List extra2 = extra;
-                        StreamSink sink = new StreamSink() {
-                            @Override
-                            OutputStream takeover() throws IOException {
-                                if (!session2.respondStream(streamId2, owned2.status, type2, extra2)) {
-                                    throw new IOException("stream refused");
-                                }
-                                flushHttp2Turn(fd, session, session2);
-                                return new ResponseOutput(fd, session, false, session2, streamId2);
-                            }
-                        };
-                        try {
-                            streamAnswered = !sink.run(response);
-                        } catch (StreamCancelledException cancelled) {
-                            handlerError = cancelled;
-                            streamAnswered = true;
-                        } catch (IOException error) {
-                            handlerError = error;
-                            h2.resetStream(stream.getId());
-                            streamAnswered = true;
-                        } catch (RuntimeException error) {
-                            handlerError = error;
-                            h2.resetStream(stream.getId());
-                            streamAnswered = true;
-                        } finally {
-                            sink.close();
-                        }
-                    }
-                    if (streamAnswered) { // NOPMD EmptyControlStatement: ends the chain below
-                        // answered (or reset) above
-                    } else if (response.bodyWriter != null && !noBody) {
+                    if (response.bodyWriter != null && !noBody) {
+                        // A streamed body (SSE, chunked output, a generated ZIP) is
+                        // written by its BodyWriter on a thread of its own, into a
+                        // bounded queue this turn drains into the session. Run here,
+                        // the writer held the turn for as long as it streamed -- an
+                        // event stream for the life of the page -- and every other
+                        // stream on the connection waited behind it, which is #6456
+                        // again. See H2Pipe.
                         if (!h2.respondStream(stream.getId(), response.status, contentType, extra)) {
                             response.discard();
                             h2.respond(stream.getId(), 503, "text/plain", refusalHeaders(), null);
                             fallbackStatus = 503;
                         } else {
-                            flushHttp2Turn(fd, session, h2);
-                            ResponseOutput output = new ResponseOutput(fd, session, false, h2, stream.getId()); //NOPMD CloseResource - complete flushes on success; failure must abort and the connection owns the socket.
-                            try {
-                                response.bodyWriter.writeTo(output);
-                                output.complete();
-                            } catch (StreamCancelledException cancelled) {
-                                // RST_STREAM cancels this producer, not other streams on the connection.
-                                handlerError = cancelled;
-                            } catch (IOException error) {
-                                handlerError = error;
-                                h2.resetStream(stream.getId());
-                            } catch (RuntimeException error) {
-                                handlerError = error;
-                                h2.resetStream(stream.getId());
-                            }
+                            H2Pipe pipe = new H2Pipe(stream.getId(), request, response, fd, wake, //NOPMD CloseResource - owned by its writer thread and drained by this turn
+                                    inFlightRequests);
+                            pipes.add(pipe);
+                            piped = true;
+                            dispatchHttp2Pipe(pipe);
                         }
                     } else if (response.fileFd >= 0 && !noBody
                             && Http2.pendingBodyFiles() >= MAX_OPEN_H2_FILES) {
@@ -9458,6 +10585,11 @@ public final class HttpServer {
                         // reserves and allocates in the same step natively, and
                         // answers false having taken nothing when the body would
                         // cross the ceiling.
+                        // No liveness check is needed for a stream the peer reset
+                        // while its handler ran: nghttp2 queues a response for a
+                        // closed stream and drops it at send time (STREAM_CLOSED,
+                        // not a session error), so the siblings are unaffected.
+                        // http2PeerResetOfARunningStreamSparesItsSiblings holds it.
                         if (!h2.respond(stream.getId(), response.status, contentType, extra,
                                 h2Body)) {
                             // Bodiless, because the reason for refusing is that there
@@ -9509,7 +10641,16 @@ public final class HttpServer {
                             // WINDOW_UPDATE that unblocks this connection wakes it
                             // again, and a peer that sends nothing at all is closed
                             // by the idle deadline rather than held forever.
-                            break;
+                            // The handlers already running still get their answers
+                            // submitted (a refused body becomes a bodiless 503);
+                            // streams not yet taken wait for the next turn.
+                            overBudget = true;
+                            // Those not started yet are refused rather than run:
+                            // REFUSED_STREAM tells the peer nothing was done, so
+                            // it may send them again later -- where a handler run
+                            // now could only answer with a bodiless 503 after its
+                            // side effects had happened.
+                            refuseUnclaimedHttp2Exchanges(window, h2);
                         }
                     }
                 } finally {
@@ -9518,8 +10659,10 @@ public final class HttpServer {
                     // while this thread was still about to call into nghttp2 -- so the
                     // deadline sweep could close the descriptor and free the session
                     // underneath it, which truncates the response at best.
-                    request.release();
-                    inFlightRequests.decrementAndGet();
+                    if (!piped) {
+                        request.release();
+                        inFlightRequests.decrementAndGet();
+                    }
                     SERVING_FD.set(null);
                     SERVING_H2.set(null);
                     if (span != null && !spanRegistered) {
@@ -9538,6 +10681,16 @@ public final class HttpServer {
                         }
                     }
                 }
+                if (!window.isEmpty() || !pipes.isEmpty()) {
+                    // Out now, not after the slowest handler in the window -- or
+                    // after a streamed body that may stay open for minutes.
+                    flushHttp2Turn(fd, session, h2);
+                    settleHttp2Spans(fd, h2);
+                }
+            }
+            if (peerGone) {
+                drop(fd);
+                return;
             }
             flushHttp2Turn(fd, session, h2);
             settleHttp2Spans(fd, h2);
@@ -9562,6 +10715,9 @@ public final class HttpServer {
             trace("fd=" + fd + " http/2 failed: " + err);
             drop(fd);
         } finally {
+            releaseHttp2Pipes(pipes);
+            releaseHttp2Window(window);
+            closeHttp2Wake(wake);
             http2Turns.decrementAndGet();
         }
     }
@@ -9837,6 +10993,19 @@ public final class HttpServer {
     private static final class H2Pending {
         final List chunks = new ArrayList();
         int at;
+        /// Bytes written since this fd's output first backed up. Carried over
+        /// when a batch drains and the next one backs up in turn, so it moves
+        /// whenever a flush writes anything at all.
+        long written;
+    }
+
+    /// How much of the fd's backed-up output has been written, so a turn can
+    /// tell a slow client from one that takes nothing at all. Bytes written,
+    /// not bytes left: a flush that finishes one batch and leaves an equal
+    /// remainder of the next still made progress.
+    private long http2PendingMark(int fd) {
+        H2Pending pending = (H2Pending) http2Pending.get(Integer.valueOf(fd));
+        return pending == null ? 0 : pending.written;
     }
 
     /// Writes what the socket takes now of the pending output and of whatever
@@ -9865,12 +11034,16 @@ public final class HttpServer {
     private boolean flushHttp2TurnOrFail(int fd, long session, Http2 h2) throws IOException {
         Integer key = Integer.valueOf(fd);
         H2Pending pending = (H2Pending) http2Pending.get(key);
+        long written = 0;
         if (pending != null) {
+            written = pending.written;
             while (!pending.chunks.isEmpty()) {
                 byte[] chunk = (byte[]) pending.chunks.get(0);
                 int n = session != 0 ? Tls.writeNow(session, chunk, pending.at, chunk.length - pending.at)
                                      : ServerSocket.writeNow(fd, chunk, pending.at, chunk.length - pending.at);
                 pending.at += n;
+                written += Math.max(0, n);
+                pending.written = written;
                 if (pending.at < chunk.length) {
                     return false;
                 }
@@ -9883,10 +11056,12 @@ public final class HttpServer {
         while (!isEmpty(out)) {
             int n = session != 0 ? Tls.writeNow(session, out, 0, out.length)
                                  : ServerSocket.writeNow(fd, out, 0, out.length);
+            written += Math.max(0, n);
             if (n < out.length) {
                 pending = new H2Pending();
                 pending.chunks.add(out);
                 pending.at = n;
+                pending.written = written;
                 http2Pending.put(key, pending);
                 return false;
             }

@@ -333,6 +333,10 @@ public final class Http2 {
         connection.reset(streamId);
     }
 
+    public void refuseStream(int streamId) throws IOException {
+        connection.refuse(streamId);
+    }
+
     public int streamPending(int streamId) {
         return connection.pending(streamId);
     }

@@ -26,10 +26,13 @@ package com.codename1.io.webauthn;
 import android.app.Activity;
 import android.content.Context;
 import android.os.Build;
+import android.view.View;
 import com.codename1.impl.android.AndroidNativeUtil;
+import com.codename1.ui.AutofillHint;
 import java.io.File;
 import java.io.IOException;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /// Android implementation of [WebAuthnNative] and [RestoreCredentialsNative].
@@ -41,7 +44,7 @@ import java.util.concurrent.atomic.AtomicReference;
 ///
 /// Every ceremony runs on a worker thread (the core spawns one), starts on the
 /// UI thread and blocks until the backend reports.
-public class WebAuthnNativeImpl implements WebAuthnNative, RestoreCredentialsNative {
+public class WebAuthnNativeImpl implements WebAuthnConditionalNative, RestoreCredentialsNative {
     private static final int CREATE = 0;
     private static final int GET = 1;
     private static final int CREATE_RESTORE = 2;
@@ -57,6 +60,64 @@ public class WebAuthnNativeImpl implements WebAuthnNative, RestoreCredentialsNat
     private static final String MARKER = "cn1-restore-key-created";
 
     private static PasskeyBackend backend;
+
+    /// Android 15: below it androidx keeps a pending request in a view tag
+    /// and nothing ever offers it (CredentialManagerViewHandler checks 35).
+    private static final int CONDITIONAL_MIN_SDK = 35;
+
+    /// The conditional request a worker thread is blocked on, if any.
+    private static final AtomicReference<Conditional> CONDITIONAL = new AtomicReference<Conditional>();
+
+    // Guarded by CONDITIONAL_LOCK. WebAuthnClient numbers its conditional
+    // requests in order; a cancellation names one. A cancel can reach here
+    // before its request's worker does, and a delayed worker can arrive after
+    // a newer request started -- both must answer null without installing.
+    private static final Object CONDITIONAL_LOCK = new Object();
+    private static int cancelledThrough;
+    private static int newestStarted;
+
+    // Main thread only: the in-place editor and the hint of the field it
+    // edits, and which request is attached to which view right now.
+    // A weak reference: the editor view belongs to the activity, which can be
+    // destroyed while this class lives on.
+    private static java.lang.ref.WeakReference<View> editorView;
+    private static String editorHint;
+    private static View attachedView;
+    private static Conditional attachedRequest;
+
+    private static final Runnable SYNC_EDITOR = new Runnable() {
+        public void run() {
+            syncEditor();
+        }
+    };
+
+    private static final class Conditional implements PasskeyBackend.Result {
+        final String optionsJson;
+        final int id;
+        final CountDownLatch latch = new CountDownLatch(1);
+        final AtomicBoolean done = new AtomicBoolean();
+        final AtomicReference<String> json = new AtomicReference<String>();
+        final AtomicReference<WebAuthnException> error = new AtomicReference<WebAuthnException>();
+
+        Conditional(int id, String optionsJson) {
+            this.id = id;
+            this.optionsJson = optionsJson;
+        }
+
+        public void success(String result) {
+            if (done.compareAndSet(false, true)) {
+                json.set(result);
+                latch.countDown();
+            }
+        }
+
+        public void failure(WebAuthnException err) {
+            if (done.compareAndSet(false, true)) {
+                error.set(err);
+                latch.countDown();
+            }
+        }
+    }
 
     public static void init() {
         WebAuthnClient.setProvider(new WebAuthnNativeImpl());
@@ -81,6 +142,122 @@ public class WebAuthnNativeImpl implements WebAuthnNative, RestoreCredentialsNat
 
     public String getPasskey(String optionsJson) throws WebAuthnException {
         return runCredentialFlow(optionsJson, GET, false);
+    }
+
+    public boolean isConditionalSupported() {
+        return Build.VERSION.SDK_INT >= CONDITIONAL_MIN_SDK && isSupported();
+    }
+
+    public String getPasskeyConditional(int requestId, String requestOptionsJson) throws WebAuthnException {
+        final Activity activity = AndroidNativeUtil.getActivity();
+        if (activity == null || backend == null || Build.VERSION.SDK_INT < CONDITIONAL_MIN_SDK) {
+            throw new WebAuthnException(WebAuthnException.NOT_SUPPORTED,
+                    "Conditional passkey requests need Android 15 and androidx.credentials");
+        }
+        if (requestOptionsJson == null) {
+            throw new WebAuthnException(WebAuthnException.INVALID_OPTIONS,
+                    "requestOptionsJson must not be null");
+        }
+        Conditional c = new Conditional(requestId, requestOptionsJson);
+        Conditional previous;
+        synchronized (CONDITIONAL_LOCK) {
+            if (requestId <= cancelledThrough || requestId < newestStarted) {
+                return null;
+            }
+            newestStarted = requestId;
+            previous = CONDITIONAL.getAndSet(c);
+        }
+        if (previous != null) {
+            // One conditional request at a time, as in a browser: a new one
+            // replaces the old, whose caller sees a cancellation.
+            previous.success(null);
+        }
+        activity.runOnUiThread(SYNC_EDITOR);
+        try {
+            // No timeout: a conditional request waits for as long as the
+            // sign-in screen is up, and cancelConditional() ends it.
+            c.latch.await();
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            c.failure(new WebAuthnException(WebAuthnException.ABORTED,
+                    "Conditional passkey request interrupted", ie));
+        } finally {
+            CONDITIONAL.compareAndSet(c, null);
+            activity.runOnUiThread(SYNC_EDITOR);
+        }
+        if (c.error.get() != null) {
+            throw c.error.get();
+        }
+        return c.json.get();
+    }
+
+    public void cancelConditional(int requestId) {
+        Conditional c;
+        synchronized (CONDITIONAL_LOCK) {
+            if (requestId > cancelledThrough) {
+                cancelledThrough = requestId;
+            }
+            c = CONDITIONAL.get();
+            if (c == null || c.id > requestId) {
+                // Not installed yet (it will see cancelledThrough), or
+                // a newer request, which an older cancel must not end.
+                return;
+            }
+            CONDITIONAL.set(null);
+        }
+        // The waiting thread detaches the request from the view.
+        c.success(null);
+    }
+
+    /// Called on the main thread by the in-place editor whenever it opens on a
+    /// field: a field whose hint carries `webauthn` gets the pending
+    /// conditional request, and any other field loses it.
+    public static void editorOpened(View view, String autofillHint) {
+        editorView = view == null ? null : new java.lang.ref.WeakReference<View>(view);
+        editorHint = autofillHint;
+        syncEditor();
+    }
+
+    /// Main thread only. Makes the attached request match the current editor
+    /// and the pending conditional request.
+    private static void syncEditor() {
+        PasskeyBackend b = backend;
+        if (b == null) {
+            return;
+        }
+        Conditional c = CONDITIONAL.get();
+        if (c != null && c.done.get()) {
+            c = null;
+        }
+        View editor = editorView == null ? null : editorView.get();
+        View target = c != null && editor != null && AutofillHint.hasPasskeys(editorHint)
+                ? editor : null;
+        if (target == attachedView && c == attachedRequest) {
+            return;
+        }
+        if (attachedView != null) {
+            b.detachPending(attachedView);
+        }
+        attachedView = target;
+        attachedRequest = target == null ? null : c;
+        if (target != null) {
+            try {
+                b.attachPending(target, c.optionsJson, c);
+            } catch (RuntimeException t) {
+                // androidx rejects malformed options here, on the main
+                // thread; the waiting worker gets the error instead, as the
+                // modal path does in runCredentialFlow.
+                try {
+                    b.detachPending(target);
+                } catch (RuntimeException ignored) {
+                    // nothing was attached
+                }
+                attachedView = null;
+                attachedRequest = null;
+                c.failure(new WebAuthnException(WebAuthnException.INVALID_OPTIONS,
+                        "Conditional passkey request rejected: " + t.getMessage(), t));
+            }
+        }
     }
 
     public boolean isRestoreSupported() {

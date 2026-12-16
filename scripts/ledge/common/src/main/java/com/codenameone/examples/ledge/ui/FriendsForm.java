@@ -56,7 +56,7 @@ public final class FriendsForm {
     static void fill(final Container list, List<FriendDto> rows) {
         list.removeAll();
         if (rows.isEmpty()) {
-            list.add(new Label("No friends on your board yet.", "Muted"));
+            list.add(new com.codename1.components.SpanLabel("No friends on your board yet.", "Muted"));
         }
         for (final FriendDto fr : rows) {
             Container row = new Container(new BorderLayout(), "Row");

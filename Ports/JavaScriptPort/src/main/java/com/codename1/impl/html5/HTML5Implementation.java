@@ -98,6 +98,7 @@ import com.codename1.ui.PeerComponent;
 import com.codename1.ui.ClipboardContent;
 import com.codename1.ui.Sheet;
 import com.codename1.ui.Stroke;
+import com.codename1.ui.AutofillHint;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
 import com.codename1.ui.TextInputClient;
@@ -1483,8 +1484,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
         private void updateConstraints() {
             updateAccessibleName();
-            Object autocomplete = ta.getClientProperty("cn1$autocomplete");
-            String override = autocomplete == null ? null : autocomplete.toString();
+            String override = ta.getAutofillHint();
             String name = ta.getName() == null ? "" : ta.getName();
             if (lastConstraint != ta.getConstraint() || (override == null ? lastAutocomplete != null : !override.equals(lastAutocomplete))
                     || !name.equals(lastName)) {
@@ -4280,6 +4280,38 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
     }
 
+    /// A Codename One form is not an HTML form, so a browser never sees the submit it would offer
+    /// to save a password on. The credential pair is handed to it explicitly through the
+    /// Credential Management API instead, off the EDT because the page answers asynchronously.
+    @Override
+    public void commitAutofill(com.codename1.ui.Form form) {
+        TextArea[] pair = com.codename1.impl.AutofillFields.credentials(form);
+        if (pair[0] == null || pair[1] == null) {
+            return;
+        }
+        final String id = pair[0].getText();
+        final String password = pair[1].getText();
+        if (id == null || id.length() == 0 || password == null || password.length() == 0) {
+            return;
+        }
+        new Thread(new StorePassword(id, password), "StorePassword").start();
+    }
+
+    private static final class StorePassword implements Runnable {
+        private final String id;
+        private final String password;
+
+        StorePassword(String id, String password) {
+            this.id = id;
+            this.password = password;
+        }
+
+        @Override
+        public void run() {
+            HTML5WebAuthn.storePassword(id, password);
+        }
+    }
+
     private void configureLightweightTextInputElement() {
         TextInputConfig config = lightweightTextInputConfig;
         if (config == null || lightweightTextInputElement == null) {
@@ -4289,9 +4321,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
         // offer the code out of an arriving message, and on iOS Safari it is what puts the code in
         // the keyboard's suggestion bar. It is a value of autocomplete rather than a flag beside
         // it, so it replaces the plain on/off the rest of the fields get.
-        boolean oneTimeCode = (config.getConstraint() & TextArea.ONE_TIME_CODE) != 0;
+        // The field's autofill hint is the token, as in applyTextInputConstraints; a field
+        // without one keeps the plain on/off that follows autocorrect.
+        String hint = config.getAutofillHint();
         lightweightTextInputElement.setAttribute("autocomplete",
-                oneTimeCode ? "one-time-code" : config.isAutoCorrect() ? "on" : "off");
+                hint != null ? hint : config.isAutoCorrect() ? "on" : "off");
         lightweightTextInputElement.setAttribute("autocorrect", config.isAutoCorrect() ? "on" : "off");
         lightweightTextInputElement.setAttribute("spellcheck", config.isAutoCorrect() ? "true" : "false");
         lightweightTextInputElement.setAttribute("autocapitalize", config.isAutoCapitalize() ? "sentences" : "off");
@@ -7715,7 +7749,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
         boolean password = (constraint & TextArea.PASSWORD) != 0;
         boolean sensitive = (constraint & TextArea.SENSITIVE) != 0
                 || (constraint & TextArea.NON_PREDICTIVE) != 0;
-        boolean username = (constraint & TextArea.USERNAME) != 0;
 
         String resolvedType = "text";
         if (password) {
@@ -7761,36 +7794,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
             inputEl.setAttribute("inputmode", inputMode);
         }
 
-        Object override = ta.getClientProperty("cn1$autocomplete");
-        String autocomplete;
-        if (override != null) {
-            autocomplete = override.toString();
-        } else if ((constraint & TextArea.ONE_TIME_CODE) != 0) {
-            // Ahead of every other case including SENSITIVE: a one-time code is exactly the value
-            // a browser should offer out of an arriving message, and it is worthless to a
-            // dictionary afterwards, so the token that invites the offer is the right one here.
-            autocomplete = "one-time-code";
-        } else if (sensitive) {
-            // Checked ahead of the password case on purpose: SENSITIVE asks that the value is
-            // never retained for predictive or completing schemes, and "current-password" is an
-            // explicit invitation to offer a stored one.
-            autocomplete = "off";
-        } else if (password) {
-            autocomplete = "current-password";
-        } else if (username) {
-            // Ahead of the address-style tokens: an application that marks a field as the
-            // username has said what it is for, and a password manager needs that token to
-            // pair it with the password field rather than treating the two as unrelated. An
-            // email address used as a username is still the username here.
-            autocomplete = "username";
-        } else if (base == TextArea.EMAILADDR) {
-            autocomplete = "email";
-        } else if (base == TextArea.PHONENUMBER) {
-            autocomplete = "tel";
-        } else if (base == TextArea.URL) {
-            autocomplete = "url";
-        } else {
-            autocomplete = "on";
+        // The token comes from the field: its own hint (TextArea#setAutofillHint, or the legacy
+        // cn1$autocomplete client property), else the one its constraint implies -- resolved in
+        // core by AutofillHint.fromConstraint so every port agrees on it. The hint is already a
+        // W3C autocomplete token, "username webauthn" included, so it is written as it is.
+        String autocomplete = ta.getAutofillHint();
+        if (autocomplete == null) {
+            // NON_PREDICTIVE says the words are not dictionary words; a browser's history of
+            // earlier entries is exactly such a dictionary.
+            autocomplete = (constraint & TextArea.NON_PREDICTIVE) != 0 ? "off" : "on";
         }
         inputEl.setAttribute("autocomplete", autocomplete);
 

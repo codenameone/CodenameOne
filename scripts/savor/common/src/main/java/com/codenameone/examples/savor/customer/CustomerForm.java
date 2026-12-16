@@ -240,7 +240,7 @@ public final class CustomerForm extends LiveChannel.Adapter implements Nav.Home,
     private void tab(char icon, String text, String name, final int index) {
         Button button = new Button(Lang.tr(text), "SvTab");
         button.setName(name);
-        FontImage.setMaterialIcon(button, icon, 3.6f);
+        button.setMaterialIcon(icon, 3.6f);
         button.setTextPosition(Component.BOTTOM);
         button.addActionListener(e -> show(index));
         tabs.add(button);
@@ -322,7 +322,7 @@ public final class CustomerForm extends LiveChannel.Adapter implements Nav.Home,
             boolean picked = name.equals(cuisine);
             Button chip = new Button(Lang.tr(name), picked ? "SvCuisineSelected" : "SvCuisine");
             chip.setName("cuisine-" + name);
-            FontImage.setMaterialIcon(chip, Food.icon(name), 5f);
+            chip.setMaterialIcon(Food.icon(name), 5f);
             chip.setTextPosition(Component.BOTTOM);
             chip.addActionListener(e -> {
                 cuisine = name.equals(cuisine) ? null : name;
@@ -378,7 +378,7 @@ public final class CustomerForm extends LiveChannel.Adapter implements Nav.Home,
         final TextField field = new TextField(query, Lang.tr("Restaurants, dishes, cuisines"));
         field.setName("search");
         field.setUIID("SvSearchField");
-        FontImage.setMaterialIcon(field.getHintLabel(), FontImage.MATERIAL_SEARCH);
+        field.getHintLabel().setMaterialIcon(FontImage.MATERIAL_SEARCH);
         final Container results = Ui.list("search-results");
         results.removeAll();
         results.add(Ui.empty(FontImage.MATERIAL_SEARCH, Lang.tr("Find something to eat"), null));

@@ -292,6 +292,19 @@ class BackendHttpIntegrationTest {
         run.environment().put("CN1_STATIC_ROOT", staticRoot.toString());
         run.environment().put("CN1_HTTP_TIMEOUT_MS", "2000");
         run.environment().put("CN1_WORKERS", "1");
+        // Virtual threads, set rather than inherited from the suite's
+        // environment: the busy server stands for a one-core host running
+        // them, and a pool of one with a one-stream window would serve the
+        // slow stream first, correctly, and fail the test. Where the context
+        // switch is not compiled in (VirtualThread.supported()) the server is
+        // not started and its test is skipped.
+        String arch = System.getProperty("os.arch", "");
+        boolean vtHost = !System.getProperty("os.name", "").startsWith("Windows")
+                && ("aarch64".equals(arch) || "amd64".equals(arch) || "x86_64".equals(arch));
+        if (!vtHost) {
+            return;
+        }
+        run.environment().put("CN1_HTTP_POLL_MODE", "3");
         run.redirectErrorStream(true);
         run.redirectOutput(work.resolve("busy-server.log").toFile());
         busyServer = run.start();
@@ -2611,6 +2624,233 @@ class BackendHttpIntegrationTest {
                 "HTTP/1 should answer 501 for BREW:\n" + brewed);
     }
 
+    @Test
+    @DisplayName("the streams of one h2 connection are served concurrently")
+    void http2StreamsOfOneConnectionRunConcurrently() throws Exception {
+        quickStreamsOvertake(port, "/sleep?ms=3000", "/sleep?ms=200");
+    }
+
+    @Test
+    void http2StreamedBodyDoesNotHoldItsConnection() throws Exception {
+        // A streamed body (an event stream) used to be written on the
+        // connection's turn, so the streams beside it waited for its writer to
+        // finish -- issue 6456 again, for the life of the stream.
+        quickStreamsOvertake(port, "/drip?ms=3000&gate=g" + System.nanoTime(), "/sleep?ms=200");
+    }
+
+    @Test
+    void http2PeerResetOfARunningStreamSparesItsSiblings() throws Exception {
+        // A client resets stream 1 while its handler is still sleeping. When the
+        // handler returns, its response is for a stream nghttp2 has closed; if that
+        // submit were a connection error, stream 3 -- still running beside it --
+        // would be dropped with the connection. Stream 3 must be answered, and the
+        // connection must take a new stream after both.
+        Socket socket = new Socket();
+        socket.connect(new InetSocketAddress("127.0.0.1", port), 5000);
+        socket.setSoTimeout(20000);
+        try {
+            OutputStream out = socket.getOutputStream();
+            out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.write(frame(4, 0, 0, new byte[0]));
+            String[] paths = {"/sleep?ms=600", "/sleep?ms=1500"};
+            for (int each = 0 ; each < paths.length ; each++) {
+                ByteArrayOutputStream block = new ByteArrayOutputStream();
+                hpackLiteral(block, ":method", "GET");
+                hpackLiteral(block, ":path", paths[each]);
+                hpackLiteral(block, ":scheme", "http");
+                hpackLiteral(block, ":authority", "127.0.0.1");
+                out.write(frame(1, 0x05, 1 + 2 * each, block.toByteArray()));
+            }
+            out.flush();
+            Thread.sleep(200);
+            // RST_STREAM, CANCEL (0x8).
+            out.write(frame(3, 0, 1, new byte[] {0, 0, 0, 8}));
+            out.flush();
+
+            boolean followUpSent = false;
+            java.util.Map<Integer, Integer> statuses = new java.util.HashMap<Integer, Integer>();
+            InputStream in = socket.getInputStream();
+            while (true) {
+                byte[] header = readExactly(in, 9);
+                assertNotNull(header, "the connection closed: a reset stream took its siblings with it");
+                int length = ((header[0] & 0xff) << 16) | ((header[1] & 0xff) << 8)
+                        | (header[2] & 0xff);
+                int type = header[3] & 0xff;
+                int flags = header[4] & 0xff;
+                int streamId = ((header[5] & 0x7f) << 24) | ((header[6] & 0xff) << 16)
+                        | ((header[7] & 0xff) << 8) | (header[8] & 0xff);
+                byte[] payload = length == 0 ? new byte[0] : readExactly(in, length);
+                assertNotNull(payload, "the connection closed inside a frame");
+                if (type == 7) {
+                    fail("the server sent GOAWAY after a peer reset: "
+                            + new String(payload, StandardCharsets.UTF_8));
+                }
+                if (type == 3 && streamId != 1) {
+                    fail("stream " + streamId + " was reset after its sibling was");
+                }
+                if (type == 1 && !statuses.containsKey(Integer.valueOf(streamId))) {
+                    statuses.put(Integer.valueOf(streamId), Integer.valueOf(hpackStatus(payload)));
+                }
+                if ((type == 0 || type == 1) && (flags & 0x01) != 0 && streamId == 3) {
+                    assertEquals(Integer.valueOf(200), statuses.get(Integer.valueOf(3)));
+                    ByteArrayOutputStream block = new ByteArrayOutputStream();
+                    hpackLiteral(block, ":method", "GET");
+                    hpackLiteral(block, ":path", "/sleep?ms=0");
+                    hpackLiteral(block, ":scheme", "http");
+                    hpackLiteral(block, ":authority", "127.0.0.1");
+                    out.write(frame(1, 0x05, 5, block.toByteArray()));
+                    out.flush();
+                    followUpSent = true;
+                }
+                if ((type == 0 || type == 1) && (flags & 0x01) != 0 && streamId == 5) {
+                    assertTrue(followUpSent);
+                    assertEquals(Integer.valueOf(200), statuses.get(Integer.valueOf(5)));
+                    return;
+                }
+            }
+        } finally {
+            socket.close();
+        }
+    }
+
+    @Test
+    @DisplayName("a stream waiting on a slow socket read does not hold the only host")
+    void http2SlowSocketReadDoesNotHoldTheHost() throws Exception {
+        // The busy server runs ONE host, like a one-core production box. A
+        // handler blocked in a socket read -- a database round trip, an outbound
+        // call -- must park its virtual thread, or every stream on the server
+        // waits for the peer it is reading from. A real read, not Thread.sleep.
+        BackendTestSupport.require(busyServer != null && busyPort != 0,
+                "the busy server did not start");
+        try (java.net.ServerSocket stall = new java.net.ServerSocket(0, 4,
+                java.net.InetAddress.getByName("127.0.0.1"))) {
+            Thread answer = new Thread(() -> {
+                try (Socket peer = stall.accept()) {
+                    Thread.sleep(3000);
+                    peer.getOutputStream().write('x');
+                    peer.getOutputStream().flush();
+                } catch (Exception ignored) {
+                    // the test reports what the server answered
+                }
+            });
+            answer.setDaemon(true);
+            answer.start();
+            quickStreamsOvertake(busyPort, "/slowread?port=" + stall.getLocalPort(), "/sleep?ms=0");
+        }
+    }
+
+    private void quickStreamsOvertake(int port, String slowPath, String quickPath) throws Exception {
+        // Issue 6456: the handlers of one connection's streams ran one after the
+        // other on its turn, so a stream waited for every handler ahead of it --
+        // behind a proxy multiplexing to the origin, a latency tail of seconds.
+        // One slow stream and four quick ones, sent together: every quick one
+        // must be answered while the slow one is still running. Served serially
+        // the quick ones would end after it; served in batches they would wait
+        // for it as well.
+        Socket socket = new Socket();
+        socket.connect(new InetSocketAddress("127.0.0.1", port), 5000);
+        socket.setSoTimeout(20000);
+        try {
+            OutputStream out = socket.getOutputStream();
+            out.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.write(frame(4, 0, 0, new byte[0]));
+            int quick = 4;
+            long start = System.currentTimeMillis();
+            for (int each = 0 ; each <= quick ; each++) {
+                ByteArrayOutputStream block = new ByteArrayOutputStream();
+                hpackLiteral(block, ":method", "GET");
+                hpackLiteral(block, ":path", each == 0 ? slowPath : quickPath);
+                hpackLiteral(block, ":scheme", "http");
+                hpackLiteral(block, ":authority", "127.0.0.1");
+                out.write(frame(1, 0x05, 1 + 2 * each, block.toByteArray()));
+            }
+            out.flush();
+
+            long slowDone = -1;
+            long quickDone = -1;
+            int quickAnswered = 0;
+            int quickBeforeSlow = -1;
+            int releaseStream = 1 + 2 * (quick + 1);
+            boolean releaseSent = false;
+            String gate = slowPath.indexOf("gate=") >= 0
+                    ? slowPath.substring(slowPath.indexOf("gate=") + 5) : null;
+            ByteArrayOutputStream slowBody = new ByteArrayOutputStream();
+            java.util.Map<Integer, Integer> statuses = new java.util.HashMap<Integer, Integer>();
+            InputStream in = socket.getInputStream();
+            while (slowDone < 0 || quickAnswered < quick) {
+                byte[] header = readExactly(in, 9);
+                assertNotNull(header, "the connection closed before every stream was answered");
+                int length = ((header[0] & 0xff) << 16) | ((header[1] & 0xff) << 8)
+                        | (header[2] & 0xff);
+                int type = header[3] & 0xff;
+                int flags = header[4] & 0xff;
+                int streamId = ((header[5] & 0x7f) << 24) | ((header[6] & 0xff) << 16)
+                        | ((header[7] & 0xff) << 8) | (header[8] & 0xff);
+                byte[] payload = length == 0 ? new byte[0] : readExactly(in, length);
+                assertNotNull(payload, "the connection closed inside a frame");
+                if (type == 7) {
+                    fail("the server sent GOAWAY: " + new String(payload, StandardCharsets.UTF_8));
+                }
+                if (type == 3) {
+                    fail("stream " + streamId + " was reset");
+                }
+                if (type == 0 && streamId == 1 && payload.length > 0) {
+                    // DATA padding is never sent by this server; the payload is body.
+                    slowBody.write(payload);
+                    if (gate != null && !releaseSent && new String(slowBody.toByteArray(),
+                            StandardCharsets.UTF_8).startsWith("data: a\n\n")) {
+                        // The whole first event is here: open the writer's gate.
+                        ByteArrayOutputStream block = new ByteArrayOutputStream();
+                        hpackLiteral(block, ":method", "GET");
+                        hpackLiteral(block, ":path", "/drip-release?gate=" + gate);
+                        hpackLiteral(block, ":scheme", "http");
+                        hpackLiteral(block, ":authority", "127.0.0.1");
+                        out.write(frame(1, 0x05, releaseStream, block.toByteArray()));
+                        out.flush();
+                        releaseSent = true;
+                    }
+                }
+                if (type == 1 && !statuses.containsKey(Integer.valueOf(streamId))) {
+                    statuses.put(Integer.valueOf(streamId), Integer.valueOf(hpackStatus(payload)));
+                }
+                if ((type == 0 || type == 1) && (flags & 0x01) != 0 && streamId > 0) {
+                    long now = System.currentTimeMillis() - start;
+                    Integer status = statuses.get(Integer.valueOf(streamId));
+                    assertEquals(Integer.valueOf(200), status, "stream " + streamId + " answered " + status);
+                    if (streamId == 1) {
+                        slowDone = now;
+                        quickBeforeSlow = quickAnswered;
+                    } else if (streamId == releaseStream) {
+                        continue;
+                    } else {
+                        quickAnswered++;
+                        quickDone = now;
+                    }
+                }
+            }
+            // Frame order, not timestamps: two frames read in the same
+            // millisecond are still in the order the server sent them.
+            assertEquals(quick, quickBeforeSlow, "the quick streams ended at " + quickDone
+                    + "ms, after the slow one at " + slowDone + "ms: served one after the other");
+            if (slowPath.startsWith("/drip")) {
+                // The streamed body itself, whole: a 200 with an empty END_STREAM
+                // would pass the ordering above. Compared as one string, since
+                // an event may span DATA frames or share one.
+                assertEquals("data: a\n\ndata: b\n\n",
+                        new String(slowBody.toByteArray(), StandardCharsets.UTF_8),
+                        "the event stream's body");
+                // The first event was flushed when written, not held until the
+                // writer returned: the writer would not write "b" until this
+                // client, holding the first event, released it -- the body
+                // comparison above fails with "timeout" otherwise. Ordering, not
+                // timing, so a descheduled reader cannot fail it.
+                assertTrue(releaseSent, "the first event never arrived on its own");
+            }
+        } finally {
+            socket.close();
+        }
+    }
+
     /** The :status of one h2c GET, decoded from the HEADERS block. */
     private int h2StatusFor(int onPort, String path) throws Exception {
         return h2StatusFor(onPort, path, "GET");
@@ -2696,7 +2936,8 @@ class BackendHttpIntegrationTest {
         // upload. Over HTTP/1.1 the same body is a 413, so it must be here too,
         // as a status the client reads rather than a bare reset.
         assertEquals(413, h2Upload(port, "/echo", "text/plain", 9 * 1024 * 1024),
-                "a body past the limit must be answered 413");
+                "a body past the limit must be answered 413; the stream ended by "
+                + lastH2UploadEnd);
         // The control: under the limit it is still served, whole.
         assertEquals(200, h2Upload(port, "/echo", "text/plain", 3 * 1000 * 1000),
                 "a body under the limit must still be served");
@@ -2707,8 +2948,22 @@ class BackendHttpIntegrationTest {
      * control windows, and returns the response's :status (-1 when the stream
      * ended without one). Stops sending once the server has answered.
      */
+    /** The 32-bit error code at `at` in a RST_STREAM or GOAWAY payload, or -1. */
+    private static long errorCode(byte[] payload, int at) {
+        if (payload.length < at + 4) {
+            return -1;
+        }
+        return ((payload[at] & 0xffL) << 24) | ((payload[at + 1] & 0xff) << 16)
+                | ((payload[at + 2] & 0xff) << 8) | (payload[at + 3] & 0xff);
+    }
+
+    /** How the last h2Upload's stream ended, for a failure message. */
+    private volatile String lastH2UploadEnd = "nothing yet";
+
     private int h2Upload(int onPort, String path, String contentType, int size)
             throws Exception {
+        lastH2UploadEnd = "the client's deadline";
+        final java.util.concurrent.atomic.AtomicLong sentSoFar = new java.util.concurrent.atomic.AtomicLong();
         final Socket socket = new Socket();
         socket.connect(new InetSocketAddress("127.0.0.1", onPort), 5000);
         socket.setSoTimeout(30000);
@@ -2767,11 +3022,16 @@ class BackendHttpIntegrationTest {
                                     windows[stream == 0 ? 0 : 1] += inc;
                                 } else if (type == 1 && stream == 1 && payload.length > 0) {
                                     result[0] = hpackStatus(payload);
+                                    lastH2UploadEnd = "HEADERS :status " + result[0];
                                     if ((flags & 1) != 0) {
                                         result[1] = 1;
                                     }
                                 } else if ((type == 0 && stream == 1 && (flags & 1) != 0)
                                         || (type == 3 && stream == 1) || type == 7) {
+                                    lastH2UploadEnd = (type == 0 ? "END_STREAM on DATA"
+                                            : type == 3 ? "RST_STREAM, error " + errorCode(payload, 0)
+                                            : "GOAWAY, error " + errorCode(payload, 4))
+                                            + ", after " + sentSoFar.get() + " bytes sent";
                                     result[1] = 1;
                                 }
                                 lock.notifyAll();
@@ -2782,8 +3042,14 @@ class BackendHttpIntegrationTest {
                         }
                     } catch (IOException ended) {
                         // the socket closed; whatever was seen is the answer
+                        lastH2UploadEnd = "the socket failing (" + ended + "), after "
+                                + sentSoFar.get() + " bytes sent";
                     } finally {
                         synchronized (lock) {
+                            if (result[0] < 0 && lastH2UploadEnd.startsWith("the client")) {
+                                lastH2UploadEnd = "the socket closing, after "
+                                        + sentSoFar.get() + " bytes sent";
+                            }
                             result[1] = 1;
                             lock.notifyAll();
                         }
@@ -2816,6 +3082,7 @@ class BackendHttpIntegrationTest {
                     out.flush();
                 }
                 sent += n;
+                sentSoFar.set(sent);
             }
             synchronized (lock) {
                 while (result[1] == 0 && System.currentTimeMillis() < deadline) {

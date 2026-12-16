@@ -4511,6 +4511,67 @@
     if (op === 'supported') {
       return available;
     }
+    // Passkeys in autofill: true when the browser lists passkeys among an input's suggestions
+    // for a pending mediation:'conditional' request. Asked of the browser, because a browser
+    // with WebAuthn but without conditional UI rejects such a request outright.
+    if (op === 'conditionalSupported') {
+      if (!available || typeof global.PublicKeyCredential.isConditionalMediationAvailable !== 'function') {
+        return false;
+      }
+      return global.PublicKeyCredential.isConditionalMediationAvailable().then(function(ok) {
+        return !!ok;
+      }, function() {
+        return false;
+      });
+    }
+    // Ends the conditional request with this id; its promise then rejects with AbortError, which
+    // the conditional op answers as cancelled. Ids grow with every request, and a cancel can
+    // arrive before its request does, so the highest cancelled id is remembered and an older
+    // or equal request answers cancelled without starting. A newer request than the one named
+    // is never ended here.
+    if (op === 'abortConditional') {
+      var abortId = request.id | 0;
+      if (abortId > (global.__cn1WebAuthnCancelledThrough | 0)) {
+        global.__cn1WebAuthnCancelledThrough = abortId;
+      }
+      var pending = global.__cn1WebAuthnConditional;
+      if (pending && (global.__cn1WebAuthnConditionalId | 0) <= abortId) {
+        global.__cn1WebAuthnConditional = null;
+        pending.abort();
+      }
+      return true;
+    }
+    if (op === 'conditional') {
+      var startId = request.id | 0;
+      if (startId <= (global.__cn1WebAuthnCancelledThrough | 0)
+          || startId < (global.__cn1WebAuthnNewestStarted | 0)) {
+        return { status: 1, text: '' };
+      }
+      global.__cn1WebAuthnNewestStarted = startId;
+    }
+    // Commits a sign-in to the browser's password manager. A Codename One form is not an HTML
+    // form, so the browser never sees a submit to offer saving on; the Credential Management
+    // API is the explicit way to hand it the pair. Chromium has PasswordCredential, other
+    // browsers do not, and there this answers false and nothing happens.
+    if (op === 'storePassword') {
+      if (!nav || !nav.credentials || typeof global.PasswordCredential !== 'function'
+          || !request.id || !request.password) {
+        return false;
+      }
+      try {
+        return nav.credentials.store(new global.PasswordCredential({
+          id: String(request.id),
+          password: String(request.password),
+          name: String(request.id)
+        })).then(function() {
+          return true;
+        }, function() {
+          return false;
+        });
+      } catch (storeErr) {
+        return false;
+      }
+    }
     if (!available) {
       return { status: 2, text: 'NotSupportedError:This browser has no passkey support' };
     }
@@ -4530,7 +4591,7 @@
           displayName: source.user.displayName
         };
         publicKey.excludeCredentials = cn1WebAuthnIds(source.excludeCredentials);
-      } else if (op === 'get') {
+      } else if (op === 'get' || op === 'conditional') {
         publicKey.allowCredentials = cn1WebAuthnIds(source.allowCredentials);
       } else {
         return { status: 2, text: 'invalid_options:Unknown ceremony ' + op };
@@ -4538,8 +4599,36 @@
     } catch (err) {
       return { status: 2, text: 'invalid_options:' + (err && err.message || err) };
     }
-    var ceremony = op === 'create' ? nav.credentials.create({ publicKey: publicKey })
-      : nav.credentials.get({ publicKey: publicKey });
+    var ceremony;
+    if (op === 'create') {
+      ceremony = nav.credentials.create({ publicKey: publicKey });
+    } else if (op === 'conditional') {
+      // One conditional request at a time: a new one ends the previous, as the browser would
+      // reject a second while one is pending.
+      if (global.__cn1WebAuthnConditional) {
+        global.__cn1WebAuthnConditional.abort();
+      }
+      var controller = new global.AbortController();
+      global.__cn1WebAuthnConditional = controller;
+      global.__cn1WebAuthnConditionalId = request.id | 0;
+      ceremony = nav.credentials.get({ publicKey: publicKey, mediation: 'conditional', signal: controller.signal });
+      ceremony = ceremony.then(function(credential) {
+        if (global.__cn1WebAuthnConditional === controller) {
+          global.__cn1WebAuthnConditional = null;
+        }
+        return credential;
+      }, function(error) {
+        if (global.__cn1WebAuthnConditional === controller) {
+          global.__cn1WebAuthnConditional = null;
+        }
+        if (error && error.name === 'AbortError') {
+          return null;
+        }
+        throw error;
+      });
+    } else {
+      ceremony = nav.credentials.get({ publicKey: publicKey });
+    }
     return ceremony.then(function(credential) {
       if (!credential) {
         return { status: 1, text: '' };

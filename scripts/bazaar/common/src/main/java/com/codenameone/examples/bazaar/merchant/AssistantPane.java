@@ -197,7 +197,7 @@ final class AssistantPane extends MerchantPane {
                 }
             }
             Label avatar = new Label("", "AsAvatar");
-            FontImage.setMaterialIcon(avatar, FontImage.MATERIAL_AUTO_AWESOME, 3.2f);
+            avatar.setMaterialIcon(FontImage.MATERIAL_AUTO_AWESOME, 3.2f);
             Container side = new Container(new BorderLayout());
             side.setUIID("Container");
             side.add(BorderLayout.NORTH, avatar);

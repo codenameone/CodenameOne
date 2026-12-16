@@ -175,7 +175,7 @@ public final class BoardForm implements Nav.Home {
         // title between four buttons.
         Container actions = new Container(new FlowLayout(Component.RIGHT, Component.CENTER));
         Button optimize = Ui.primary("Optimize", "optimize", e -> optimize());
-        FontImage.setMaterialIcon(optimize, FontImage.MATERIAL_AUTO_FIX_HIGH, 3.4f);
+        optimize.setMaterialIcon(FontImage.MATERIAL_AUTO_FIX_HIGH, 3.4f);
         optimize.setUIID("FlOptimize");
         actions.add(optimize);
         bar.add(BorderLayout.EAST, actions);
@@ -220,10 +220,10 @@ public final class BoardForm implements Nav.Home {
         bar.add(BorderLayout.CENTER, kpis);
         Container actions = new Container(new FlowLayout(Component.RIGHT, Component.CENTER));
         Button add = Ui.secondary("New job", "newJob", e -> newJob.run());
-        FontImage.setMaterialIcon(add, FontImage.MATERIAL_ADD_TASK, 3.2f);
+        add.setMaterialIcon(FontImage.MATERIAL_ADD_TASK, 3.2f);
         add.setUIID("FlDeskAction");
         Button optimize = Ui.primary("Optimize", "optimize", e -> optimize());
-        FontImage.setMaterialIcon(optimize, FontImage.MATERIAL_AUTO_FIX_HIGH, 3.2f);
+        optimize.setMaterialIcon(FontImage.MATERIAL_AUTO_FIX_HIGH, 3.2f);
         optimize.setUIID("FlOptimize");
         actions.add(add).add(optimize);
         bar.add(BorderLayout.EAST, actions);

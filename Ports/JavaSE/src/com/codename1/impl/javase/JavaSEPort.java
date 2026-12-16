@@ -12540,6 +12540,9 @@ public class JavaSEPort extends CodenameOneImplementation {
     public void init(Object m) {
         inInit = true;
         installGeneratedSvgRegistry();
+        // A test authenticator so passkey flows run in the simulator; it reports itself
+        // unsupported outside the simulator (see JavaSESimulatorPasskeys).
+        JavaSESimulatorPasskeys.install();
 
         // The device runtime's reflection-backed linker. Registered here for
         // the same reason iOS registers its own in IOSImplementation.init:

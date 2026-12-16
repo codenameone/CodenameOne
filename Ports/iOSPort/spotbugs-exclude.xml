@@ -131,4 +131,13 @@
         <Class name="~com\.codename1\.social\.(Facebook|Google)Impl(\$.*)?" />
         <Bug pattern="EI_EXPOSE_STATIC_REP2" />
     </Match>
+    <!-- IOSNative is the port's table of native declarations (over a thousand, each a C
+         function in nativeSources) with a handful of one-line helpers. Adding the autofill and
+         conditional passkey natives took it past SpotBugs' class-size limit, which reports the
+         class as skipped rather than analysing it. There are no method bodies to analyse in the
+         natives; the helpers are trivial. Scoped to this class and this pattern only. -->
+    <Match>
+        <Class name="com.codename1.impl.ios.IOSNative" />
+        <Bug pattern="SKIPPED_CLASS_TOO_BIG" />
+    </Match>
 </FindBugsFilter>

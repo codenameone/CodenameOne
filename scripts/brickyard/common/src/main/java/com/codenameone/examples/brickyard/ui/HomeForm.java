@@ -228,7 +228,7 @@ public final class HomeForm {
         com.codename1.ui.Button open = Ui.button("", "Card", "open" + e.id(), ev -> ExperienceForm.show(e.id()));
         // A tile, not a panel: the picture, the name and a thumbs-up line.
         com.codename1.ui.Label meta = Ui.label(meta(e), "CardMeta");
-        com.codename1.ui.FontImage.setMaterialIcon(meta, com.codename1.ui.FontImage.MATERIAL_THUMB_UP, 2.4f);
+        meta.setMaterialIcon(com.codename1.ui.FontImage.MATERIAL_THUMB_UP, 2.4f);
         Container card = BoxLayout.encloseY(new Thumbnail(e, 30),
                 Ui.label(e.title(), "CardTitle"),
                 meta);

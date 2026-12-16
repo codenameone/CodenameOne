@@ -175,7 +175,10 @@ com.codename1.io.Socket | TCP socket, raw socket, client socket, server socket
 com.codename1.io.mqtt.MqttClient | MQTT, IoT messaging, paho, pub/sub broker
 com.codename1.io.oidc.OidcClient | OAuth, OIDC, OpenID Connect, AppAuth, login with Keycloak, Okta, Auth0 PKCE, SSO
 com.codename1.io.Oauth2 | legacy OAuth2 web flow (use OidcClient)
-com.codename1.io.webauthn.WebAuthnClient | passkeys, WebAuthn, FIDO2, passwordless login
+com.codename1.io.webauthn.WebAuthnClient | passkeys, WebAuthn, FIDO2, passwordless login, Credential Manager, ASAuthorizationPlatformPublicKeyCredentialProvider, navigator.credentials, Windows Hello, simulator passkey
+com.codename1.io.webauthn.WebAuthnClient#getConditional | passkey autofill, conditional mediation, conditional UI, mediation conditional, performAutoFillAssistedRequests, PendingGetCredentialRequest, passkey in keyboard suggestions
+com.codename1.ui.AutofillHint | autofill, autocomplete, autocomplete attribute, textContentType, UITextContentType, autofillHints, setAutofillHints, HintConstants, AutofillManager, password manager, Password AutoFill, save password, strong password, new-password, one-time-code, address autofill, credit card autofill, AutofillHints Flutter, autoComplete React Native
+com.codename1.ui.Display#commitAutofill | save password prompt, AutofillManager.commit, save credentials, store PasswordCredential, password manager save
 com.codename1.io.webauthn.RestoreCredentials | Restore Credentials, restore key, zero-tap sign-in, zero tap sign in restoration, Block Store, BlockStore, sign in on new device, device transfer login, backup login, CreateRestoreCredentialRequest, Google Play sign-in requirement
 com.codename1.io.Util | utilities, copy stream, read input stream to bytes, url encode, download url to file
 com.codename1.io.NetworkGuard | offline detection, connectivity check, network reachability, is online
@@ -467,3 +470,7 @@ com.codename1.messaging.support.SupportLauncher | chat bubble, floating chat but
 com.codename1.messaging.support.SupportInbox | support inbox, message center, agent inbox, helpdesk admin, customer service inbox, operator console, campaigns, broadcast message, newsletter, unsubscribe, support metrics, first response time, resolution time, support analytics
 com.codename1.ai.rag.KnowledgeBase | rag, retrieval augmented generation, help center search, faq search, bm25, knowledge base
 com.codename1.messaging.support.SupportTool | in-app tools for ai, function calling support, agent actions
+
+# ---- UI quality tools --------------------------------------------------------
+tools/UiLint.java | ui lint, lint the ui, eslint for ui, android lint, ui code review, dark mode icon bug, material icon wrong colour, label truncated, ellipsis, SpanLabel not wrapping, undefined uiid, inline style, hardcoded colours | references/ui-components.md
+tools/UiShots.java | screenshot every screen, all screens screenshots, default screenshots, contact sheet, storybook, snapshot all forms, dark mode screenshots, phone and desktop screenshots, visual review | references/ui-components.md

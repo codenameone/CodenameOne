@@ -104,7 +104,7 @@ public final class MapStage {
         chip.setHidden(true);
         chips.add(chip);
         notice.setName("locationNotice");
-        FontImage.setMaterialIcon(notice, FontImage.MATERIAL_LOCATION_OFF, 3.2f);
+        notice.setMaterialIcon(FontImage.MATERIAL_LOCATION_OFF, 3.2f);
         notice.addActionListener(e -> {
             asked = true;
             Locator.retry();
@@ -211,7 +211,7 @@ public final class MapStage {
         if (!none) {
             chip.setText(text);
             if (icon != 0) {
-                FontImage.setMaterialIcon(chip, icon, 3.2f);
+                chip.setMaterialIcon(icon, 3.2f);
             }
         }
         if (chip.isHidden() != none || !none) {

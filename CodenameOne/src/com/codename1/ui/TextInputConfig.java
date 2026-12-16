@@ -52,6 +52,7 @@ public final class TextInputConfig {
     private boolean autoCapitalize = true;
     private boolean multiline = true;
     private int actionType = ACTION_DEFAULT;
+    private String autofillHint;
 
     /// Returns the `TextArea` style constraint bits describing the keyboard type.
     public int getConstraint() {
@@ -119,6 +120,28 @@ public final class TextInputConfig {
     /// Returns this instance for chaining.
     public TextInputConfig setActionType(int actionType) {
         this.actionType = actionType;
+        return this;
+    }
+
+    /// What the field holds for autofill (see `com.codename1.ui.AutofillHint`): the hint set with
+    /// [#setAutofillHint(String)], else the one the constraint implies.
+    ///
+    /// #### Returns
+    ///
+    /// the hint, or null when the field says nothing autofill can use
+    public String getAutofillHint() {
+        return autofillHint != null ? autofillHint : AutofillHint.fromConstraint(constraint);
+    }
+
+    /// Sets what the field holds for autofill, one of the `AutofillHint` constants.
+    ///
+    /// #### Parameters
+    ///
+    /// - `autofillHint`: the hint, or null to derive it from the constraint
+    ///
+    /// Returns this instance for chaining.
+    public TextInputConfig setAutofillHint(String autofillHint) {
+        this.autofillHint = autofillHint;
         return this;
     }
 }

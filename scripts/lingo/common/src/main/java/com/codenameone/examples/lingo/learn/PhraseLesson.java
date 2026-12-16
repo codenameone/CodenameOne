@@ -114,11 +114,11 @@ final class PhraseLesson {
         Container listen = new Container(new FlowLayout(Component.CENTER));
         Button hear = new Button(Lang.tr("Listen"), "LnListen");
         hear.setName("listen");
-        FontImage.setMaterialIcon(hear, FontImage.MATERIAL_VOLUME_UP, 3.6f);
+        hear.setMaterialIcon(FontImage.MATERIAL_VOLUME_UP, 3.6f);
         hear.addActionListener(e -> Voice.speak(p.text(), course.language(), false));
         Button slow = new Button(Lang.tr("Slowly"), "LnListen");
         slow.setName("listen-slow");
-        FontImage.setMaterialIcon(slow, FontImage.MATERIAL_SLOW_MOTION_VIDEO, 3.6f);
+        slow.setMaterialIcon(FontImage.MATERIAL_SLOW_MOTION_VIDEO, 3.6f);
         slow.addActionListener(e -> Voice.speak(p.text(), course.language(), true));
         if (Voice.canSpeak()) {
             listen.add(hear).add(slow);
@@ -145,7 +145,7 @@ final class PhraseLesson {
         if (Voice.canListen()) {
             final Button mic = new Button("", "LnMic");
             mic.setName("mic");
-            FontImage.setMaterialIcon(mic, FontImage.MATERIAL_MIC, 7);
+            mic.setMaterialIcon(FontImage.MATERIAL_MIC, 7);
             final Label caption = new Label(Lang.tr("Tap and speak"), "LnMicCaption");
             mic.addActionListener(e -> {
                 if (listening) {
