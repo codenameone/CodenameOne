@@ -4420,6 +4420,15 @@ public final class HttpServer {
         /// Only the host's own virtual threads touch it, so it needs no lock.
         Conn borrower;
 
+        /// A response sink a connection on this host outgrew the idle limit with,
+        /// handed back when it went idle so the next large JSON answer on this
+        /// host renders into it instead of regrowing one from 512 bytes by
+        /// doubling. Dropping it per connection (the earlier behaviour) made a
+        /// 30-150 KB answer allocate twice its size per request, which is what the
+        /// collector paces on. One per host thread bounds what this keeps; only
+        /// this host's connections, which run on its thread, touch it.
+        ByteSink spareBodySink;
+
         /// Virtual threads ready to run, as a preallocated ring of raw handles.
         ///
         /// NOT a LinkedList of boxed Longs, and this is the single most important
@@ -6805,6 +6814,12 @@ public final class HttpServer {
 
         ByteSink bodySink() {
             if (bodySink == null) {
+                VtHost h = host;
+                if (h != null && h.spareBodySink != null) {
+                    bodySink = h.spareBodySink;
+                    h.spareBodySink = null;
+                    return bodySink;
+                }
                 bodySink = new ByteSink(512);
             }
             return bodySink;
@@ -7399,6 +7414,17 @@ public final class HttpServer {
                 outLength = 0;
             }
             if (bodySink != null && bodySink.bytes().length > MAX_IDLE_BUFFER_BYTES) {
+                // Under virtual threads the response has been written in full by
+                // now (writeTo parks until it is), so nothing points into the
+                // sink and the host may lend it to the next connection. Pool mode
+                // has no host and keeps dropping it. Past MAX_SPARE_SINK_BYTES it
+                // belonged to one outsized answer and is not worth keeping.
+                VtHost h = host;
+                int size = bodySink.bytes().length;
+                if (h != null && !mayParkOutput && size <= MAX_SPARE_SINK_BYTES
+                        && (h.spareBodySink == null || h.spareBodySink.bytes().length < size)) {
+                    h.spareBodySink = bodySink;
+                }
                 bodySink = null;
             }
             if (pooledResponse != null) {
@@ -13828,6 +13854,8 @@ public final class HttpServer {
     /// anything past this is dropped and rebuilt. Comfortably above
     /// COMBINED_WRITE_LIMIT, so the steady-state buffers survive.
     static final int MAX_IDLE_BUFFER_BYTES = 16 * 1024;
+    /// The largest response sink a VtHost keeps between connections.
+    static final int MAX_SPARE_SINK_BYTES = 1024 * 1024;
 
     // Read straight into the thread's reusable buffer instead of a fresh array.
     // A switch because it is the kind of change that has to be A/B measurable
