@@ -46,6 +46,10 @@ class SlideViewThumbnailScrollTest extends UITestBase {
         assertEquals(400, SlideView.navigatorWidth(10, 2560));
         // a narrow window keeps four fifths of itself for the slide
         assertEquals(200, SlideView.navigatorWidth(10, 1000));
+        // a phone, 65mm wide: a fifth of it, not a third at a 16mm floor
+        assertEquals(78, SlideView.navigatorWidth(6, 390));
+        // the floor still holds on a tiny window
+        assertEquals(60, SlideView.navigatorWidth(6, 200));
     }
 
     private SlideView deck(int slides) {

@@ -65,6 +65,37 @@ Label {
     margin: 0;
 }
 
+/* a dialog's check boxes and radio buttons read as its labels: the native theme's are
+   opaque white with larger text, a white strip per option in dark mode */
+CheckBox, RadioButton {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 0.5mm;
+    margin: 0;
+}
+
+/* a slider is a thin track filled in the accent up to its value: the native theme's was
+   an opaque white bar, a white block in dark mode */
+Slider {
+    background-color: #e2e5ea;
+    border-radius: 1mm;
+    padding: 0.8mm;
+    margin: 1mm 0.5mm;
+    color: #1a1d23;
+    font-size: 6pt;
+}
+
+SliderFull {
+    background-color: #4f5bd5;
+    border-radius: 1mm;
+    padding: 0.8mm;
+    margin: 1mm 0.5mm;
+    color: #ffffff;
+    font-size: 6pt;
+}
+
 SecondaryLabel {
     color: #5f6673;
     background-color: transparent;
@@ -2722,6 +2753,23 @@ SearchResultTitle.pressed {
 
     Label {
         color: #e8eaef;
+    }
+
+    CheckBox, RadioButton {
+        color: #e8eaef;
+        background-color: transparent;
+    }
+
+    Slider {
+        background-color: #2c3038;
+        color: #e8eaef;
+        border-radius: 1mm;
+    }
+
+    SliderFull {
+        background-color: #6b8cff;
+        color: #0b0d10;
+        border-radius: 1mm;
     }
 
     SecondaryLabel {

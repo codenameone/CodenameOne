@@ -1385,9 +1385,10 @@ public class SlideView extends Container {
 
     /// The width of a navigator thumbnail: 40mm, as wide as Keynote's navigator draws one, so
     /// the titles on it read, but never more than a fifth of the window on a narrow screen.
-    /// It was 22mm, where a slide's body text came out two pixels high.
+    /// It was 22mm, where a slide's body text came out two pixels high. The floor is 10mm: at
+    /// 16mm a phone's strip took a third of the screen and left the slide a sliver.
     static int navigatorWidth(int pixelsPerMm, int displayWidth) {
-        return Math.max(pixelsPerMm * 16, Math.min(pixelsPerMm * 40, displayWidth / 5));
+        return Math.max(pixelsPerMm * 10, Math.min(pixelsPerMm * 40, displayWidth / 5));
     }
 
     /// The slides as a column of thumbnails; tap one to edit it.

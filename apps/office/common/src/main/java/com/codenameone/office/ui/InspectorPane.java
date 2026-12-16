@@ -223,6 +223,10 @@ public abstract class InspectorPane extends Container {
 
     /// Opens the pane that was open last time, if any.
     public void restore() {
+        // on a phone an open inspector covers the document, so a file never opens behind one
+        if (HomeScreen.isNarrow()) {
+            return;
+        }
         String p = Preferences.get(prefPane, "");
         for (String k : panes) {
             if (k.equals(p)) {
@@ -277,8 +281,16 @@ public abstract class InspectorPane extends Container {
         }
         // in a narrow window the inspector takes at most two fifths of it and the editor's own
         // side panels fold away, so the document keeps the middle (every editor)
-        boolean narrow = isNarrow(Display.getInstance().getDisplayWidth());
-        setPreferredW(narrow ? Math.min(width, Display.getInstance().getDisplayWidth() * 2 / 5) : width);
+        int window = Display.getInstance().getDisplayWidth();
+        boolean narrow = isNarrow(window);
+        if (HomeScreen.isNarrow()) {
+            // a phone: two fifths of it clipped every field to a few letters and left the
+            // document a sliver, so the inspector takes the width, over the document, until
+            // its toolbar button closes it again
+            setPreferredW(window);
+        } else {
+            setPreferredW(narrow ? Math.min(width, window * 2 / 5) : width);
+        }
         if (narrow && crowding != null) {
             crowding.run();
         }
