@@ -59,7 +59,7 @@ final class ProductMedia {
     static Label tile(ProductPhotoDto p, int size) {
         Label l = new Label("VIDEO".equals(p.kind()) ? Lang.tr("Video") : Lang.tr("3D model"),
                 "MeThumb");
-        FontImage.setMaterialIcon(l, "VIDEO".equals(p.kind()) ? FontImage.MATERIAL_MOVIE
+        l.setMaterialIcon("VIDEO".equals(p.kind()) ? FontImage.MATERIAL_MOVIE
                 : FontImage.MATERIAL_VIEW_IN_AR, 4f);
         l.setTextPosition(Label.BOTTOM);
         l.setPreferredW(size);

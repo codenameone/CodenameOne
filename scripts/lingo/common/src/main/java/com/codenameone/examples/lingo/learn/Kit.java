@@ -182,7 +182,7 @@ public final class Kit {
         Label level = new Label(course.level(), "LnCoverTag");
         Label big = new Label("", "LnCoverTag");
         big.getAllStyles().setBgTransparency(0);
-        FontImage.setMaterialIcon(big, "ai".equals(course.kind()) ? FontImage.MATERIAL_AUTO_AWESOME
+        big.setMaterialIcon("ai".equals(course.kind()) ? FontImage.MATERIAL_AUTO_AWESOME
                 : FontImage.MATERIAL_GROUPS, 7);
         cover.add(BorderLayout.NORTH, BorderLayout.west(code).add(BorderLayout.EAST, level));
         cover.add(BorderLayout.SOUTH, BorderLayout.east(big));

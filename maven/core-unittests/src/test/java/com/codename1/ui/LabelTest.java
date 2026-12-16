@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package com.codename1.ui;
 
 import com.codename1.junit.UITestBase;
@@ -555,5 +577,56 @@ class LabelTest extends UITestBase {
         // Empty label should still have some size
         assertTrue(label.getPreferredW() >= 0);
         assertTrue(label.getPreferredH() >= 0);
+    }
+
+    @FormTest
+    void explicitIconReplacesMaterialGlyphAcrossThemeRefresh() {
+        Label label = new Label("Photo");
+        label.setMaterialIcon(FontImage.MATERIAL_IMAGE, 4);
+        assertEquals(FontImage.MATERIAL_IMAGE, label.getMaterialIcon());
+        Image thumb = Image.createImage(10, 10, 0xff00ff00);
+        label.setIcon(thumb);
+        assertEquals(0, label.getMaterialIcon(), "an explicit image forgets the glyph");
+        label.refreshTheme(false);
+        assertSame(thumb, label.getIcon(), "a theme refresh must not paint the old glyph over the image");
+    }
+
+    @FormTest
+    void materialGlyphSurvivesThemeRefresh() {
+        Label label = new Label("Home");
+        label.setMaterialIcon(FontImage.MATERIAL_HOME, 4);
+        Image before = label.getIcon();
+        label.refreshTheme(false);
+        assertEquals(FontImage.MATERIAL_HOME, label.getMaterialIcon());
+        assertNotNull(label.getIcon());
+        assertNotSame(before, label.getIcon(), "the glyph is regenerated from the current style");
+    }
+
+    @FormTest
+    void materialGlyphDoesNotCopyTheComponentBackground() throws Exception {
+        Label label = new Label("Opaque");
+        label.getAllStyles().setBgColor(0xff0000);
+        label.getAllStyles().setBgTransparency(255);
+        label.setMaterialIcon(FontImage.MATERIAL_HOME, 4);
+        java.lang.reflect.Field f = FontImage.class.getDeclaredField("backgroundOpacity");
+        f.setAccessible(true);
+        assertEquals((byte) 0, f.get(label.getIcon()), "the glyph is transparent; the label paints its own background");
+    }
+
+    @FormTest
+    void themeRefreshReachesTheIconUiid() {
+        java.util.Hashtable theme = new java.util.Hashtable();
+        theme.put("UiLintAccent.fgColor", "ff0000");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(theme);
+        Label label = new Label("Home");
+        label.setIconUIID("UiLintAccent");
+        label.setMaterialIcon(FontImage.MATERIAL_HOME, 4);
+        assertEquals(0xff0000, label.getIconStyleComponent().getUnselectedStyle().getFgColor());
+
+        theme.put("UiLintAccent.fgColor", "00ff00");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(theme);
+        label.refreshTheme(false);
+        assertEquals(0x00ff00, label.getIconStyleComponent().getUnselectedStyle().getFgColor(),
+                "the icon UIID's component is outside the tree; the label refreshes it before the glyph");
     }
 }

@@ -71,7 +71,7 @@ final class PosUi {
     static Button icon(char icon, String text, String name, String uiid,
             ActionListener<ActionEvent> click) {
         Button b = key(text, name, uiid, click);
-        FontImage.setMaterialIcon(b, icon, 3.6f);
+        b.setMaterialIcon(icon, 3.6f);
         return b;
     }
 
@@ -115,7 +115,7 @@ final class PosUi {
             }
             pill.setText(text);
             pill.setUIID(uiid);
-            FontImage.setMaterialIcon(pill, icon, 3f);
+            pill.setMaterialIcon(icon, 3f);
             Container parent = pill.getParent();
             if (parent != null) {
                 parent.revalidateLater();
@@ -214,7 +214,7 @@ final class PosUi {
             b.setShouldLocalize(false);
             b.setName(name + "-" + (back ? "back" : l.length() == 0 ? "blank" : l));
             if (back) {
-                FontImage.setMaterialIcon(b, FontImage.MATERIAL_BACKSPACE, 4f);
+                b.setMaterialIcon(FontImage.MATERIAL_BACKSPACE, 4f);
             }
             if (l.length() == 0 && !back) {
                 b.setEnabled(false);

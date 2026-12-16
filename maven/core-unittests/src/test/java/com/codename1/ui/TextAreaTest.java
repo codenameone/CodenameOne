@@ -541,4 +541,20 @@ class TextAreaTest extends UITestBase {
             revalidatedLater = true;
         }
     }
+
+    @FormTest
+    void themeRefreshReachesTheHintLabel() {
+        java.util.Hashtable theme = new java.util.Hashtable();
+        theme.put("UiLintHint.fgColor", "ff0000");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(theme);
+        TextField field = new TextField("", "Search", 20, TextArea.ANY);
+        field.getHintLabel().setUIID("UiLintHint");
+        assertEquals(0xff0000, field.getHintLabel().getUnselectedStyle().getFgColor());
+
+        theme.put("UiLintHint.fgColor", "00ff00");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(theme);
+        field.refreshTheme(false);
+        assertEquals(0x00ff00, field.getHintLabel().getUnselectedStyle().getFgColor(),
+                "the hint label is not in the tree; the field refreshes it");
+    }
 }

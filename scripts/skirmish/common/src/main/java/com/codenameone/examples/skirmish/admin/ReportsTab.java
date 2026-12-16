@@ -120,7 +120,7 @@ final class ReportsTab {
         charts.add(titled("Trophy ladder", "Players in each trophy band", bars("chartTrophies", r.trophies())));
         Container back = Desk.panel();
         back.add(new Label("Retention", "DeskPanelTitle"));
-        back.add(new Label("Seen again at least this long after joining", "DeskHelp"));
+        back.add(new com.codename1.components.SpanLabel("Seen again at least this long after joining", "DeskHelp"));
         List<Component> cards = new ArrayList<>();
         for (NameCountDto d : r.retention()) {
             cards.add(Desk.card(d.name(), d.count() + "%", null));

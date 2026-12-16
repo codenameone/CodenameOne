@@ -64,7 +64,6 @@ final class CategoryPicker {
         final TextField search = Ui.field(body, "Search categories", "category-search", "");
         final Container results = new Container(BoxLayout.y());
         results.setScrollableY(true);
-        body.add(results);
         final Dialog[] dialog = new Dialog[1];
         final int[] asked = new int[1];
         final Runnable ask = () -> {
@@ -82,10 +81,13 @@ final class CategoryPicker {
             dialog[0].dispose();
             chosen.chosen(0, "");
         });
-        body.add(none);
+        // The result list scrolls, so it takes CENTER: inside the BoxLayout with the
+        // field it got its full height and never scrolled.
         dialog[0] = new Dialog(Lang.tr("Category"));
         dialog[0].setLayout(new com.codename1.ui.layouts.BorderLayout());
-        dialog[0].add(com.codename1.ui.layouts.BorderLayout.CENTER, body);
+        dialog[0].add(com.codename1.ui.layouts.BorderLayout.NORTH, body);
+        dialog[0].add(com.codename1.ui.layouts.BorderLayout.CENTER, results);
+        dialog[0].add(com.codename1.ui.layouts.BorderLayout.SOUTH, none);
         dialog[0].addCommand(Command.create(Lang.tr("Cancel"), null, e -> dialog[0].dispose()));
         ask.run();
         dialog[0].show();
