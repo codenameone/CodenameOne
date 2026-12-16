@@ -1,0 +1,41 @@
+name: flutter-pi
+slug: flutter-pi
+category: embedded
+vendor: Community (ardera)
+license: MIT
+languages: [Dart]
+website: https://github.com/ardera/flutter-pi
+traction:
+  value: "2014 GitHub stars"
+  src: https://github.com/ardera/flutter-pi
+  at: 2026-12-16
+summary: >-
+  Flutter engine embedder for Linux embedded hardware such as Raspberry Pi, running without X11 or Wayland.
+cells:
+  reach.embedded:  {v: "Yes: runs Flutter apps on embedded Linux from the console, without X11 or Wayland, given KMS and DRI", r: par, src: "https://github.com/ardera/flutter-pi", at: 2026-12-16}
+  reach.ios:       {v: "No: the README describes an embedder for Linux embedded hardware only, and names no iOS target", r: win, src: "https://github.com/ardera/flutter-pi", at: 2026-12-16}
+  reach.android:   {v: "No: the README describes an embedder for Linux embedded hardware only, and names no Android target", r: win, src: "https://github.com/ardera/flutter-pi", at: 2026-12-16}
+  lang.primary:    {v: "Dart (Flutter apps, through the Flutter Engine)", r: par, src: "https://github.com/ardera/flutter-pi", at: 2026-12-16}
+  perf.startup:    {v: "Cold first frame 767 ms, warm 541 ms, on the embedded gauge (Mesa software OpenGL); Codename One 46 ms cold, 53 ms warm", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
+  perf.memory:     {v: "PSS 112 MB, private 111 MB on the embedded gauge (Mesa software OpenGL), against Codename One's PSS 18 MB", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
+  perf.app_size:   {v: "Files mapped 233 MB (68 files) on the embedded gauge (Mesa software OpenGL), against Codename One's 15 MB (15 files)", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
+  biz.license:     {v: "MIT", r: par, src: "https://github.com/ardera/flutter-pi", at: 2026-12-16}
+  biz.cost:        {v: "Free, MIT", r: par, src: "https://github.com/ardera/flutter-pi", at: 2026-12-16}
+  biz.traction:    {v: "2014 GitHub stars", r: par, src: "https://github.com/ardera/flutter-pi", at: 2026-12-16}
+strengths:
+  - {claim: "Runs Flutter apps on Raspberry Pi and other embedded Linux boards with no X11 or Wayland desktop", src: "https://github.com/ardera/flutter-pi", at: 2026-12-16}
+  - {claim: "Gives Flutter's Dart app model and widget library to a headless Linux device", src: "https://github.com/ardera/flutter-pi", at: 2026-12-16}
+  - {claim: "Lists known working boards in its README: Raspberry Pi 2, 3, 4 and Zero 2 W", src: "https://github.com/ardera/flutter-pi", at: 2026-12-16}
+edge:
+  - {claim: "Cold first frame: 46 ms for Codename One against 767 ms for flutter-pi, on the embedded gauge.", src: ev:embedded-gauge-2026}
+  - {claim: "CPU on the animated gauge: 6% of one core for Codename One against 137% for flutter-pi, on the embedded gauge.", src: ev:embedded-gauge-2026}
+  - {claim: "Files mapped: 15 MB for Codename One against 233 MB for flutter-pi, and PSS 18 MB against 112 MB.", src: ev:embedded-gauge-2026}
+  - {claim: "flutter-pi requires kernel modesetting and DRI for hardware 3D; Codename One draws to a framebuffer with no GPU.", src: "https://github.com/ardera/flutter-pi", at: 2026-12-16}
+when_they_win:
+  - "A Dart team that already has Flutter screens and runs them on a Raspberry Pi with KMS and DRI."
+  - "A product that depends on Flutter plugins and the Flutter widget set."
+  - "A headless Linux kiosk where the team wants Flutter's own rendering path and accepts its memory cost."
+faq:
+  - {q: "Is Codename One faster than flutter-pi on a Raspberry Pi?", a: "On the embedded gauge, Codename One reached first frame in 46 ms cold against 767 ms for flutter-pi, and held its animation on 6% of one core against 137%."}
+  - {q: "Does flutter-pi need a GPU?", a: "Its README requires kernel modesetting and DRI, which means hardware 3D acceleration. Codename One runs on a framebuffer with no GPU."}
+  - {q: "Can flutter-pi apps run on a phone?", a: "The flutter-pi README describes an embedder for Linux embedded hardware and names no iOS or Android target."}
