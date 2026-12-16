@@ -1,0 +1,37 @@
+name: PySide and PyQt
+slug: pyside
+category: python
+vendor: The Qt Company (PySide); Riverbank Computing (PyQt)
+license: LGPL, GPL or commercial (Qt for Python)
+languages: [Python]
+website: https://doc.qt.io/qtforpython-6/
+summary: >-
+  Python bindings for the Qt framework, whose widgets draw through Qt's style engine and run on desktop, Android and iOS.
+cells:
+  reach.ios:       {v: "Yes: PySide6 iOS support arrived in Qt 6.12, built as static libraries", r: par, src: "https://www.qt.io/blog/python-mobile-app-development-bringing-pyside6-on-ios", at: 2026-12-16}
+  reach.android:   {v: "Yes: Android supports all Qt modules from Qt 6.6", r: par, src: "https://qt.io/blog/taking-qt-for-python-to-android", at: 2026-12-16}
+  reach.windows:   {v: "Yes: Windows 10 and 11 in Qt 6.12's supported platforms", r: par, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  reach.macos:     {v: "Yes: macOS in Qt 6.12's supported platforms", r: par, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  reach.linux:     {v: "Yes: Linux in Qt 6.12's supported platforms", r: par, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  reach.watch:     {v: "No: no watch platform in Qt 6.12's supported platform list", r: win, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  reach.tv:        {v: "No: no TV platform in Qt 6.12's supported platform list", r: win, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  lang.primary:    {v: "Python bindings to the C++ Qt framework", r: par, src: "https://github.com/pyside/pyside-setup", at: 2026-12-16}
+  lang.python:     {v: "Yes: Python bindings are the application language", r: par, src: "https://github.com/pyside/pyside-setup", at: 2026-12-16}
+  ui.model:        {v: "Qt Widgets draw through the QStyle class, styled to match the platform's native widgets", r: par, src: "https://doc.qt.io/qt-6/qtwidgets-index.html", at: 2026-12-16}
+  biz.license:     {v: "Some platforms are only supported for certain types of commercial licenses", r: par, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+strengths:
+  - {claim: "Qt 6.12 lists desktop (Linux, macOS, Windows), Android, iOS and WebAssembly in one platform list", src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  - {claim: "Android support covers every Qt module from Qt 6.6", src: "https://qt.io/blog/taking-qt-for-python-to-android", at: 2026-12-16}
+  - {claim: "Qt Widgets use the QStyle class for nearly all drawing, so the widgets look like the native ones", src: "https://doc.qt.io/qt-6/qtwidgets-index.html", at: 2026-12-16}
+edge:
+  - {claim: "PySide6 iOS support is new in Qt 6.12, and the simulator is not clearly supported; Codename One has iOS builds in production", src: ev:doc-ios}
+  - {claim: "Qt 6.12's supported platform list has no watch or TV entry; Codename One ships watch and TV targets", src: ev:doc-wearables}
+  - {claim: "Some Qt platforms need a commercial license; the Qt supported-platforms page says so", src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+when_they_win:
+  - "A desktop-first application that needs Qt's widget set or QML."
+  - "A team that already maintains Qt C++ code and wants Python bindings to it."
+  - "An app that needs Qt's own desktop widgets rather than a Java or Kotlin codebase."
+faq:
+  - {q: "Does PySide run on iOS and Android?", a: "Qt 6.12 lists Android and iOS as supported platforms. PySide6 iOS support arrived in Qt 6.12, and Android support covers all Qt modules from Qt 6.6."}
+  - {q: "Is PySide free to use?", a: "Qt for Python ships under open-source licenses and commercial licenses. Some platforms are supported only under certain commercial licenses, per the Qt supported-platforms page."}
+  - {q: "Does Qt draw its own widgets?", a: "Qt Widgets draw through the QStyle class, which is designed to match the platform's native widgets. Codename One renders its own UI."}

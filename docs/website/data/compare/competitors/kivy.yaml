@@ -1,0 +1,45 @@
+name: Kivy
+slug: kivy
+category: python
+vendor: Kivy organization (open source)
+license: MIT
+languages: [Python]
+website: https://kivy.org
+traction:
+  value: "19.0k GitHub stars"
+  src: https://github.com/kivy/kivy
+  at: 2026-12-16
+summary: >-
+  Open-source Python framework for GUI apps whose widgets are drawn on OpenGL ES 2.0, with a packaging path for Android and iOS.
+cells:
+  reach.ios:       {v: "Yes: iOS listed in the platform table, packaged with kivy-ios", r: par, src: "https://kivy.org/doc/stable/gettingstarted/installation.html", at: 2026-12-16}
+  reach.android:   {v: "Yes: Android listed in the platform table, packaged with python-for-android", r: par, src: "https://kivy.org/doc/stable/gettingstarted/installation.html", at: 2026-12-16}
+  reach.web:       {v: "No: web is not in Kivy's supported platform table", r: win, src: "https://kivy.org/doc/stable/gettingstarted/installation.html", at: 2026-12-16}
+  reach.windows:   {v: "Yes: Windows listed, with pre-compiled wheels", r: par, src: "https://kivy.org/doc/stable/gettingstarted/installation.html", at: 2026-12-16}
+  reach.macos:     {v: "Yes: macOS listed, with pre-compiled wheels", r: par, src: "https://kivy.org/doc/stable/gettingstarted/installation.html", at: 2026-12-16}
+  reach.linux:     {v: "Yes: Linux listed, with pre-compiled wheels", r: par, src: "https://kivy.org/doc/stable/gettingstarted/installation.html", at: 2026-12-16}
+  reach.embedded:  {v: "Yes: Raspberry Pi (RPi) listed, with pre-compiled wheels", r: par, src: "https://kivy.org/doc/stable/gettingstarted/installation.html", at: 2026-12-16}
+  reach.watch:     {v: "No: no watch target in Kivy's platform table", r: win, src: "https://kivy.org/doc/stable/gettingstarted/installation.html", at: 2026-12-16}
+  reach.tv:        {v: "No: no TV target in Kivy's platform table", r: win, src: "https://kivy.org/doc/stable/gettingstarted/installation.html", at: 2026-12-16}
+  lang.primary:    {v: "Python", r: par, src: "https://github.com/kivy/kivy", at: 2026-12-16}
+  lang.python:     {v: "Yes: Kivy is a Python framework for GUI apps", r: par, src: "https://github.com/kivy/kivy", at: 2026-12-16}
+  ui.model:        {v: "Kivy's own widget library, built on OpenGL ES 2.0", r: par, src: "https://github.com/kivy/kivy", at: 2026-12-16}
+  ui.stability:    {v: "No: the widgets are Kivy's own and ship inside the app", r: par, src: "https://github.com/kivy/kivy", at: 2026-12-16}
+  biz.license:     {v: "MIT", r: par, src: "https://github.com/kivy/kivy", at: 2026-12-16}
+  biz.cost:        {v: "Free and open source", r: par, src: "https://github.com/kivy/kivy", at: 2026-12-16}
+strengths:
+  - {claim: "Listed targets cover Windows, macOS, Linux, BSD, Raspberry Pi, Android and iOS from one Python codebase", src: "https://kivy.org/doc/stable/gettingstarted/installation.html", at: 2026-12-16}
+  - {claim: "Permissive MIT license", src: "https://github.com/kivy/kivy", at: 2026-12-16}
+  - {claim: "Largest GitHub star count of the four Python frameworks in this batch", src: "https://github.com/kivy/kivy", at: 2026-12-16}
+edge:
+  - {claim: "Kivy's platform table has no watch or TV target; Codename One ships watch and TV targets", src: ev:doc-wearables}
+  - {claim: "Kivy's platform table has no web target; Codename One ships a web target", src: ev:doc-javascript}
+  - {claim: "Kivy packages Android and iOS with two separate tools, python-for-android and kivy-ios; Codename One builds Android and iOS from one project", src: ev:doc-ios}
+when_they_win:
+  - "A Python-only team shipping a desktop or Raspberry Pi touch interface with a custom-drawn look."
+  - "A project that needs an MIT-licensed toolkit and accepts Kivy's own widget library."
+  - "A kiosk or prototype UI on Linux where Kivy's OpenGL drawing is the required path."
+faq:
+  - {q: "Can Kivy apps use the platform's native controls?", a: "The Kivy repository describes an extensive widget library built on OpenGL ES 2.0, not the platform's controls. Codename One also renders its own UI, and it ships watch and TV targets that Kivy's table does not list."}
+  - {q: "Does Kivy run in a web browser?", a: "Kivy's supported platform table does not list web. Codename One ships a web target."}
+  - {q: "Which license does Kivy use?", a: "Kivy is released under the MIT License."}
