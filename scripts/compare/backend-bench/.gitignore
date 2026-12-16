@@ -1,3 +1,6 @@
 cn1/target/
 actix/target/
 actix/Cargo.lock.bak
+cn1-orders/target/
+actix-orders/target/
+actix-orders/Cargo.lock.bak
