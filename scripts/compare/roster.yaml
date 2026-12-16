@@ -58,14 +58,12 @@ embedded:
   - {slug: boot2qt, name: Qt for Device Creation}
   - {slug: touchgfx, name: TouchGFX}
   - {slug: embedded-wizard, name: Embedded Wizard}
-  - {slug: crank-storyboard, name: Crank Storyboard}
   - {slug: flutter-pi, name: flutter-pi}
   - {slug: aosp, name: Android Open Source Project}
   - {slug: chromium-kiosk, name: Chromium kiosk}
   - {slug: gtk-embedded, name: GTK on embedded Linux}
   - {slug: altia, name: Altia}
   - {slug: kanzi, name: Kanzi}
-  - {slug: rust-embedded-graphics, name: embedded-graphics (Rust)}
 web:
   - {slug: ionic-capacitor, name: Ionic and Capacitor}
   - {slug: cordova, name: Apache Cordova}
