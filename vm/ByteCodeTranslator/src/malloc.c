@@ -89,102 +89,40 @@ finalizer(void) {
 
 static size_t page_size;
 static pthread_key_t destructor_key;
-static int is_initialized;
-
-static void
-thread_destructor(void*);
-
-static void __attribute__((constructor))
-initializer(void) {
-	if (!is_initialized) {
-		is_initialized = 1;
-		page_size = (size_t)sysconf(_SC_PAGESIZE);
-		pthread_key_create(&destructor_key, thread_destructor);
-		rpmalloc_initialize();
-	}
-	rpmalloc_thread_initialize();
-}
-
-static void __attribute__((destructor))
-finalizer(void) {
-	rpmalloc_thread_finalize();
-	if (is_initialized) {
-		is_initialized = 0;
-		rpmalloc_finalize();
-	}
-}
-
-typedef struct {
-	void* (*real_start)(void*);
-	void* real_arg;
-} thread_starter_arg;
-
-static void*
-thread_starter(void* argptr) {
-	thread_starter_arg* arg = argptr;
-	void* (*real_start)(void*) = arg->real_start;
-	void* real_arg = arg->real_arg;
-	rpmalloc_thread_initialize();
-	rpfree(argptr);
-	pthread_setspecific(destructor_key, (void*)1);
-	return (*real_start)(real_arg);
-}
+static pthread_once_t init_once = PTHREAD_ONCE_INIT;
 
 static void
 thread_destructor(void* value) {
-	(void)sizeof(value);
+	(void)value;
 	rpmalloc_thread_finalize();
 }
 
-#ifdef __APPLE__
-
-static int
-pthread_create_proxy(pthread_t* thread,
-                     const pthread_attr_t* attr,
-                     void* (*start_routine)(void*),
-                     void* arg) {
-	rpmalloc_thread_initialize();
-	thread_starter_arg* starter_arg = rpmalloc(sizeof(thread_starter_arg));
-	starter_arg->real_start = start_routine;
-	starter_arg->real_arg = arg;
-	return pthread_create(thread, attr, thread_starter, starter_arg);
+static void
+global_initialize(void) {
+	page_size = (size_t)sysconf(_SC_PAGESIZE);
+	rpmalloc_initialize();
+	pthread_key_create(&destructor_key, thread_destructor);
 }
 
-typedef struct interpose_s {
-	void* new_func;
-	void* orig_func;
-} interpose_t;
-
-#define MAC_INTERPOSE(newf, oldf) __attribute__((used)) \
-static const interpose_t macinterpose##newf##oldf \
-__attribute__ ((section("__DATA, __interpose"))) = \
-	{ (void*)newf, (void*)oldf }
-
-MAC_INTERPOSE(pthread_create_proxy, pthread_create);
-
-#else
-
-#include <dlfcn.h>
-
-int
-pthread_create(pthread_t* thread,
-               const pthread_attr_t* attr,
-               void* (*start_routine)(void*),
-               void* arg) {
-#if defined(__linux__) || defined(__APPLE__)
-	char fname[] = "pthread_create";
-#else
-	char fname[] = "_pthread_create";
-#endif
-	void* real_pthread_create = dlsym(RTLD_NEXT, fname);
-	rpmalloc_thread_initialize();
-	thread_starter_arg* starter_arg = rpmalloc(sizeof(thread_starter_arg));
-	starter_arg->real_start = start_routine;
-	starter_arg->real_arg = arg;
-	return (*(int (*)(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*))real_pthread_create)(thread, attr, thread_starter, starter_arg);
+// LAZY, PER THREAD, ON FIRST USE. This used to interpose pthread_create (dlsym with
+// RTLD_NEXT) and initialise each thread in a trampoline. In a static binary -- every
+// Codename One backend built for Linux -- there is no "next" pthread_create, dlsym
+// answered NULL and the first thread the runtime started jumped to address zero. It
+// also missed threads it did not create, and free() silently dropped any pointer a
+// not-yet-initialised thread released. Now every entry point initialises its own
+// thread on first use, which covers the GC thread, the backend's host threads (a
+// virtual thread never switches inside malloc, so its host's heap is the right one)
+// and anything else, whoever created it. The key's destructor hands a finished
+// thread's heap back for reuse; nothing is finalised at process exit, since atexit
+// handlers and still-running threads keep allocating then.
+static inline void
+initializer(void) {
+	if (__builtin_expect(!rpmalloc_is_thread_initialized(), 0)) {
+		pthread_once(&init_once, global_initialize);
+		rpmalloc_thread_initialize();
+		pthread_setspecific(destructor_key, (void*)1);
+	}
 }
-
-#endif
 
 #endif
 
@@ -196,8 +134,9 @@ calloc(size_t count, size_t size) {
 
 void
 free(void* ptr) {
-	if (!is_initialized || !rpmalloc_is_thread_initialized())
+	if (!ptr)
 		return;
+	initializer();
 	rpfree(ptr);
 }
 
@@ -232,6 +171,7 @@ valloc(size_t size) {
 
 void*
 pvalloc(size_t size) {
+	initializer();
 	if (size % page_size)
 		size = (1 + (size / page_size)) * page_size;
 	return valloc(size);
@@ -257,8 +197,9 @@ posix_memalign(void** memptr, size_t alignment, size_t size) {
 
 size_t
 malloc_usable_size(void* ptr) {
-	if (!rpmalloc_is_thread_initialized())
+	if (!ptr)
 		return 0;
+	initializer();
 	return rpmalloc_usable_size(ptr);
 }
 
