@@ -57,6 +57,9 @@ class FoldRaceStorageTest {
     @Autowired
     private Documents documents;
 
+    @Autowired
+    private OfficeDocumentRepository rows;
+
     @AfterEach
     void noRace() {
         documents.setFoldRace(null);
@@ -143,6 +146,7 @@ class FoldRaceStorageTest {
         String owner = "bob@office.test";
         String id = documents.create(owner, "Race", officeFile("first"), false).id();
         documents.appendOps(id, typed("Hello"));
+        long before = rows.findById(id).getContentVersion();
         boolean[] raced = new boolean[1];
         documents.setSaveRace(() -> {
             if (!raced[0]) {
@@ -158,6 +162,10 @@ class FoldRaceStorageTest {
         assertTrue(raced[0], "the fold landed inside the upload");
         documents.setSaveRace(null);
 
+        // Two writes of the content from one version: a save written over the fold kept
+        // the fold's version number, so a third writer that read the fold's row could
+        // not tell the upload had replaced it (a stub of the same length is identical).
+        assertEquals(before + 2, rows.findById(id).getContentVersion(), "both content writes are counted");
         assertEquals("", documents.log(id), "the log the fold merged stays merged");
         assertTrue(documents.snapshot(id).length() > 0, "the fold's snapshot survives the upload");
         assertEquals("other", marker(documents.content(owner, id).data()), "the upload is stored");

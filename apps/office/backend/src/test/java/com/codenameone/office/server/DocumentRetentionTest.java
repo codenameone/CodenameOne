@@ -65,8 +65,9 @@ class DocumentRetentionTest {
         policy(0, false, false);
         assertTrue(documents.usesObjectStorage());
         DocumentDto doc = documents.create(alice, "Kept", "aGVsbG8=", false);
-        File blob = new File("target/retention-blobs/office/documents/" + doc.id() + ".b64");
-        assertTrue(blob.isFile(), "content goes to the store");
+        // every content version has a key of its own, under a directory per document
+        File blob = new File("target/retention-blobs/office/documents/" + doc.id());
+        assertTrue(stored(blob), "content goes to the store");
         assertEquals(6, doc.size());
         assertEquals("aGVsbG8=", documents.content(alice, doc.id()).data());
         documents.save(alice, doc.id(), new ContentDto("Kept", "d29ybGQ="));
@@ -81,11 +82,11 @@ class DocumentRetentionTest {
         assertEquals("d29ybGQ=", documents.content(alice, doc.id()).data(),
                 "an untouched live document outlives retention");
         documents.purgeBefore(later);
-        assertTrue(blob.isFile(), "retention never purges a live document");
+        assertTrue(stored(blob), "retention never purges a live document");
         assertEquals("d29ybGQ=", documents.content(alice, doc.id()).data());
 
         documents.delete(alice, doc.id());
-        assertTrue(blob.isFile(), "deleting moves to the trash and keeps the content");
+        assertTrue(stored(blob), "deleting moves to the trash and keeps the content");
         assertTrue(contains(documents.trash(alice), doc.id()));
         assertFalse(contains(documents.list(alice), doc.id()), "the listing excludes the trash");
         documents.restore(alice, doc.id());
@@ -98,7 +99,7 @@ class DocumentRetentionTest {
         policy(30, false, false);
         assertEquals(0, documents.purgeBefore(Instant.now()), "trashed just now");
         assertTrue(documents.purgeBefore(later) >= 1);
-        assertFalse(blob.exists(), "the purge removes the stored content");
+        assertFalse(stored(blob), "the purge removes the stored content");
         assertFalse(contains(documents.trash(alice), doc.id()));
         boolean trashed = false;
         boolean restored = false;
@@ -128,5 +129,17 @@ class DocumentRetentionTest {
         assertTrue(documents.create(carol, "Sealed", "").endToEnd());
         policy(0, false, false);
         assertFalse(documents.create(carol, "Open", "").endToEnd());
+    }
+
+    private static boolean stored(File dir) {
+        File[] all = dir.listFiles();
+        if (all != null) {
+            for (File f : all) {
+                if (f.getName().endsWith(".b64")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }

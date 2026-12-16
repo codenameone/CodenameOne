@@ -87,12 +87,12 @@ class StorageDirSettingTest {
         File first = new File("target/stored-blobs-" + System.nanoTime());
         settings.set("root@office.test", ServerSettings.STORAGE_DIR, first.getPath(), false);
         DocumentDto a = documents.create(alice, "A", "QUJD");
-        assertTrue(find(first, a.id() + ".b64"), "new content is written under " + first);
+        assertTrue(find(first, a.id()), "new content is written under " + first);
         File second = new File("target/stored-blobs2-" + System.nanoTime());
         settings.set("root@office.test", ServerSettings.STORAGE_DIR, second.getPath(), false);
         DocumentDto b = documents.create(alice, "B", "REVG");
-        assertTrue(find(second, b.id() + ".b64"));
-        assertTrue(!find(new File("data/blobs"), a.id() + ".b64") && !find(new File("data/blobs"), b.id() + ".b64")
+        assertTrue(find(second, b.id()));
+        assertTrue(!find(new File("data/blobs"), a.id()) && !find(new File("data/blobs"), b.id())
                 && countFiles(new File("data/blobs")) == 0, "no content is written to the default data/blobs");
         ContentDto old = documents.content(alice, a.id());
         assertEquals("QUJD", old.data());
