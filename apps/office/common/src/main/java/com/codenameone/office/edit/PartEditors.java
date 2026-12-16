@@ -1051,6 +1051,11 @@ public final class PartEditors {
             // a drawing opens ready to draw, as a sketching app does: with the brush, not
             // the pointer, which drew nothing and showed no tool as picked
             editor.setTool(ArtEditor.TOOL_BRUSH);
+            // on a phone the layers and properties column took a third of the screen and
+            // left the canvas a thumbnail; there they open from the Layers button
+            if (com.codenameone.office.ui.HomeScreen.isNarrow()) {
+                editor.setPanelsVisible(false);
+            }
         }
 
         @Override

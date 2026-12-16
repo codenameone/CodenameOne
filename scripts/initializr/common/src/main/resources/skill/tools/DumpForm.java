@@ -78,6 +78,22 @@ import java.util.TreeSet;
 ///     --shots-dir DIR
 ///     --uiids-out FILE  write every UIID the loaded theme defines, one per line
 ///                  (the input of `tools/UiLint.java --theme-uiids`)
+///     --tour CLASS a screen tour, for screens that are not Form subclasses (an
+///                  editor opened from a file, a dialog, a panel): a public class
+///                  with a no-arg constructor implementing `java.util.Iterator<String>`,
+///                  on the same class path. Each `next()` runs on the EDT, puts
+///                  one screen up and returns its name; DumpForm waits for the
+///                  screen to stop changing and writes `<dir>/<name>.png` and `.tsv`
+///                  (needs --shots-dir). A step that returns null is not
+///                  captured: use one to close the last step's dialog before
+///                  the next opens. `next()` must not block: show a modal
+///                  dialog with `callSerially`. A step that throws is reported
+///                  and skipped.
+///
+/// Every run starts from a fresh, empty app home (storage, preferences), deleted
+/// on exit, so one run's state never reaches the next, and dark mode is set the
+/// way the operating system would set it: an app that follows the system shows
+/// dark, one the person set to light stays light.
 ///
 /// Output format (TAB-delimited, one `C` line per component, depth gives the tree):
 ///     # cn1-form-model v1
@@ -93,6 +109,7 @@ public class DumpForm {
         String outPath = "cn1-form-model.tsv";
         String png = null, shotsDir = null, uiidsOut = null;
         List<String> forms = new ArrayList<>();
+        String tour = null;
         int w = 1180, h = 800;
         double ppmm = -1;
         boolean dark = false;
@@ -109,6 +126,7 @@ public class DumpForm {
                     for (String f : args[++i].split(",")) if (!f.trim().isEmpty()) forms.add(f.trim());
                     break;
                 case "--dark":   dark = true; break;
+                case "--tour":   tour = args[++i]; break;
                 default:
                     if (args[i].startsWith("--")) { usage(); return; }
                     mainClass = args[i];
@@ -117,7 +135,12 @@ public class DumpForm {
         if (mainClass == null) { usage(); return; }
 
         JavaSEPort.blockMonitors();
-        JavaSEPort.setAppHomeDir(".cn1-dumpform");
+        // a fresh home per run: the previous size's or mode's preferences (an app's
+        // appearance setting, a banner already dismissed) must not reach this one
+        final String home = ".cn1-dumpform" + java.io.File.separator + "run-" + ProcessHandle.current().pid();
+        JavaSEPort.setAppHomeDir(home);
+        Runtime.getRuntime().addShutdownHook(new Thread(() ->
+                deleteTree(Paths.get(System.getProperty("user.home"), home))));
         JavaSEPort.setUseNativeInput(true);
         JavaSEPort.setShowEDTViolationStacks(false);
         JavaSEPort.setShowEDTWarnings(false);
@@ -130,7 +153,7 @@ public class DumpForm {
         frm.getContentPane().setPreferredSize(new Dimension(w, h));
         frm.pack();
         Display.init(frm.getContentPane());
-        Display.getInstance().setDarkMode(dark ? Boolean.TRUE : Boolean.FALSE);
+        forceSystemAppearance(dark);
 
         final String mc = mainClass;
         final int fw = w, fh = h;
@@ -152,6 +175,7 @@ public class DumpForm {
             }
         });
         settle();
+        settleStill(fw, fh);
 
         if (uiidsOut != null) {
             final StringBuilder ids = new StringBuilder();
@@ -207,19 +231,147 @@ public class DumpForm {
                     write(dir.resolve(screenName(fc, forms) + ".error.txt"), String.valueOf(err[0]) + "\n");
                     continue;
                 }
-                settle();
+                settleStill(fw, fh);
                 String m = capture(fw, fh, dir.resolve(screenName(fc, forms) + ".png").toString());
                 if (m != null) write(dir.resolve(screenName(fc, forms) + ".tsv"), m);
             }
+            if (tour != null) runTour(tour, dir, fw, fh);
         }
         System.exit(0);
+    }
+
+    /// Makes the platform report dark (or light) mode, the way the OS setting would.
+    /// `Display.setDarkMode` alone is an app-level override: an app with an
+    /// appearance preference of "follow the system" calls `setDarkMode(null)` while
+    /// it starts, which clears the override and the shot comes out light. Setting the
+    /// port's own value survives that, while an app the user set to always light or
+    /// always dark still shows its choice, as it would on a device.
+    private static void forceSystemAppearance(boolean dark) {
+        Boolean value = dark ? Boolean.TRUE : Boolean.FALSE;
+        try {
+            // a desktop tool: reflection on the port is fine here
+            java.lang.reflect.Field implField = Display.class.getDeclaredField("impl");
+            implField.setAccessible(true);
+            Object impl = implField.get(Display.getInstance());
+            java.lang.reflect.Field f = JavaSEPort.class.getDeclaredField("darkMode");
+            f.setAccessible(true);
+            f.set(impl, value);
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            System.err.println("[DumpForm] cannot set the platform appearance, using the app override: " + ex);
+        }
+        Display.getInstance().setDarkMode(value);
+    }
+
+    /// Walks a `--tour` class: each step puts a screen up, then it is captured once
+    /// it has stopped changing.
+    @SuppressWarnings("unchecked")
+    private static void runTour(String cls, Path dir, int fw, int fh) throws Exception {
+        final java.util.Iterator<String>[] it = new java.util.Iterator[1];
+        final Throwable[] err = new Throwable[1];
+        edt(() -> {
+            try {
+                it[0] = (java.util.Iterator<String>) Class.forName(cls).getDeclaredConstructor().newInstance();
+            } catch (Throwable t) {
+                err[0] = t;
+            }
+        });
+        if (it[0] == null) {
+            System.err.println("[DumpForm] cannot start the tour " + cls + ": " + err[0]);
+            write(dir.resolve("_tour.error.txt"), String.valueOf(err[0]) + "\n");
+            return;
+        }
+        int step = 0;
+        StringBuilder order = new StringBuilder();
+        while (true) {
+            final boolean[] more = new boolean[1];
+            final String[] name = new String[1];
+            err[0] = null;
+            edt(() -> {
+                try {
+                    more[0] = it[0].hasNext();
+                    if (more[0]) name[0] = it[0].next();
+                } catch (Throwable t) {
+                    err[0] = t;
+                }
+            });
+            step++;
+            if (err[0] != null) {
+                String n = "tour-step-" + step;
+                System.err.println("[DumpForm] SKIPPED " + n + ": " + err[0]);
+                err[0].printStackTrace();
+                write(dir.resolve(n + ".error.txt"), String.valueOf(err[0]) + "\n");
+                continue;
+            }
+            if (!more[0]) {
+                // the screens in tour order, for UiShots' contact sheet
+                write(dir.resolve("_tour.txt"), order.toString());
+                return;
+            }
+            if (name[0] == null) {
+                // a housekeeping step (closing a dialog): let it run, capture nothing
+                settle();
+                continue;
+            }
+            String n = name[0].replaceAll("[^A-Za-z0-9_.-]", "_");
+            order.append(n).append('\n');
+            settle();
+            settleStill(fw, fh);
+            String m = capture(fw, fh, dir.resolve(n + ".png").toString());
+            if (m != null) write(dir.resolve(n + ".tsv"), m);
+        }
+    }
+
+    /// Waits until two paints in a row are identical, so a shot never catches a
+    /// transition or an animation half way; gives up after about six seconds (a
+    /// blinking caret, an endless spinner) and says so.
+    private static void settleStill(int fw, int fh) throws InterruptedException {
+        int[] last = null;
+        for (int i = 0; i < 30; i++) {
+            Thread.sleep(200);
+            final int[][] px = new int[1][];
+            edt(() -> {
+                Form f = Display.getInstance().getCurrent();
+                if (f == null) return;
+                com.codename1.ui.Image img = com.codename1.ui.Image.createImage(fw, fh, 0xff000000);
+                f.paintComponent(img.getGraphics(), true);
+                px[0] = img.getRGB();
+            });
+            if (px[0] != null && last != null && java.util.Arrays.equals(px[0], last)) return;
+            last = px[0];
+        }
+        System.err.println("[DumpForm] the screen kept changing for 6s; captured as it was");
+    }
+
+    /// Runs on the EDT and waits for it, but never longer than 20 seconds: an app that
+    /// stops serving the EDT queue must fail the screen, not hang the whole run.
+    private static void edt(Runnable r) throws InterruptedException {
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        Display.getInstance().callSerially(() -> {
+            try {
+                r.run();
+            } finally {
+                done.countDown();
+            }
+        });
+        if (!done.await(20, java.util.concurrent.TimeUnit.SECONDS)) {
+            System.err.println("[DumpForm] the EDT did not run a call within 20s; going on without it");
+        }
+    }
+
+    private static void deleteTree(Path root) {
+        if (!Files.exists(root)) return;
+        try (java.util.stream.Stream<Path> st = Files.walk(root)) {
+            st.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        } catch (java.io.IOException ignore) {
+            // a temp directory left behind is harmless
+        }
     }
 
     /// Lets queued callSerially work, network-free timers and the show
     /// transition run before a capture.
     private static void settle() throws InterruptedException {
         for (int i = 0; i < 3; i++) {
-            Display.getInstance().callSeriallyAndWait(() -> { });
+            edt(() -> { });
             Thread.sleep(250);
         }
     }
@@ -229,7 +381,7 @@ public class DumpForm {
     private static String capture(int fw, int fh, String pngPath) throws Exception {
         final StringBuilder out = new StringBuilder();
         final java.awt.image.BufferedImage[] shot = new java.awt.image.BufferedImage[1];
-        Display.getInstance().callSeriallyAndWait(() -> {
+        edt(() -> {
             Form f = Display.getInstance().getCurrent();
             if (f == null) return;
             f.setX(0); f.setY(0); f.setWidth(fw); f.setHeight(fh);
@@ -357,7 +509,7 @@ public class DumpForm {
 
     private static void usage() {
         System.err.println("Usage: java -cp <project-cp> tools/DumpForm.java <MainClass> [--width N] [--height N] [--ppmm N]"
-                + " [--dark] [--out FILE] [--png FILE] [--forms A,B --shots-dir DIR] [--uiids-out FILE]");
+                + " [--dark] [--out FILE] [--png FILE] [--forms A,B --shots-dir DIR] [--tour CLASS] [--uiids-out FILE]");
         System.exit(2);
     }
 }

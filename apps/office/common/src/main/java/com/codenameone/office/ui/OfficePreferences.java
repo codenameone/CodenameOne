@@ -157,7 +157,7 @@ public final class OfficePreferences {
                 .bool(com.codenameone.office.edit.PresenterSettings.PREFIX + "countdown",
                         "Presenter: count down", false)
                 .integer(com.codenameone.office.edit.PresenterSettings.PREFIX + "countdownMinutes",
-                        "Presenter: countdown minutes", 20, 1, 600)
+                        "Presenter: timer minutes", 20, 1, 600)
                 .integer(com.codenameone.office.edit.PresenterSettings.PREFIX + "notesSize",
                         "Presenter: notes text size", 5, 3, 12);
 

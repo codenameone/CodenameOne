@@ -141,9 +141,13 @@ public final class DockedPanel {
     }
 
     // a third of the window, never so narrow that code does not fit nor so wide that the
-    // document is lost
+    // document is lost; on a phone the whole width, as a sheet over the document -- a
+    // half-width column left both the panel and the page a few words wide
     private int width() {
         int w = form.getWidth() > 0 ? form.getWidth() : Display.getInstance().getDisplayWidth();
+        if (HomeScreen.isNarrow()) {
+            return w;
+        }
         int lo = Shell.mm(80);
         int hi = Shell.mm(120);
         return Math.max(Math.min(lo, w / 2), Math.min(hi, w * 2 / 5));

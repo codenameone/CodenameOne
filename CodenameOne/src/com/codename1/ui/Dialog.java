@@ -1869,10 +1869,32 @@ public class Dialog extends Form implements AbstractDialog {
         if (uiid == null) {
             return;
         }
+        boolean restyled = false;
         for (int i = 0; i < area.getComponentCount(); i++) {
             Component c = area.getComponentAt(i);
             if (c instanceof Button && ((Button) c).getCommand() == def) { //NOPMD CompareObjectsWithEquals
                 c.setUIID(uiid);
+                restyled = true;
+            }
+        }
+        if (!restyled) {
+            return;
+        }
+        // The buttons were given one width, measured in the plain button style. The default
+        // style is often bolder and more padded, so a lone "OK" kept the narrower width and
+        // painted as "O": measure them again in the styles they now have.
+        int largest = 0;
+        for (int i = 0; i < area.getComponentCount(); i++) {
+            Component c = area.getComponentAt(i);
+            if (c instanceof Button) {
+                c.setPreferredSize(null);
+                largest = Math.max(largest, c.getPreferredW());
+            }
+        }
+        for (int i = 0; i < area.getComponentCount(); i++) {
+            Component c = area.getComponentAt(i);
+            if (c instanceof Button) {
+                c.setPreferredW(largest);
             }
         }
     }
@@ -3864,6 +3886,26 @@ public class Dialog extends Form implements AbstractDialog {
     /// #### Returns
     ///
     /// the command selected if the dialog is modal and disposed via a command
+    // Lays out a container and every container under it. One level was not enough: the body
+    // of a message dialog is a TextArea two containers down, it kept the width it was first
+    // given, wrapped into fewer rows than the card had room for, and an About box on a
+    // desktop showed half its text in a box that scrolled.
+    private static void layoutTree(Container c) {
+        // doLayout, not layoutContainer: the tree was laid out once already, at the host's
+        // width, and layoutContainer does nothing for a container that thinks it is current
+        c.doLayout();
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            Component k = c.getComponentAt(i);
+            if (k instanceof Container) {
+                layoutTree((Container) k);
+            } else {
+                // a leaf's size is not invalidated by its container's; text measured at the
+                // old width would keep its old height
+                k.setShouldCalcPreferredSize(true);
+            }
+        }
+    }
+
     private Command showPackedImpl(String position, boolean modal, boolean stretch) {
         if (getTitle() == null) {
             setTitle("");
@@ -3896,7 +3938,6 @@ public class Dialog extends Form implements AbstractDialog {
         //    on very wide low-density screens (NOTE: CN1's convertToPixels treats its
         //    unit as millimetres, so this is physical, not iOS-point, width).
         // Unset (0) keeps the legacy full-width behaviour.
-        int origPrefWidth = prefWidth;
         // Both caps exist so that text wraps. Content that cannot wrap -- the
         // Material pickers' calendar and clock face -- would only be cut off
         // by them (a headline ending in "..." and month arrows on top of each
@@ -3914,19 +3955,16 @@ public class Dialog extends Form implements AbstractDialog {
                 prefWidth = Math.min(prefWidth, maxWidthPx);
             }
         }
-        if (prefWidth < origPrefWidth) {
-            // Re-measure at the capped width so the wrapped body reports its true
-            // (taller) height. Merely invalidating preferred sizes is NOT enough:
-            // a TextArea derives its preferred height from rows wrapped at its
-            // CURRENT width, and the children still hold their stale (uncapped)
-            // widths -- reporting the unwrapped, shorter height and clipping the
-            // body behind the commands wherever the cap binds. Lay the content
-            // out at the capped width first so nested text actually wraps.
-            contentPane.setWidth(prefWidth);
-            contentPane.setHeight(height);
-            ((Container) contentPane).layoutContainer();
-            contentPane.setShouldCalcPreferredSize(true);
-        }
+        // Re-measure at the final width so the wrapped body reports its true
+        // height. Merely invalidating preferred sizes is NOT enough: a TextArea
+        // derives its preferred height from rows wrapped at its CURRENT width, and
+        // the children still hold stale widths -- reporting a shorter height and
+        // clipping the body behind the commands. This runs whether or not a cap
+        // bound: on a first showing the body was never laid out at the card's width.
+        contentPane.setWidth(prefWidth);
+        contentPane.setHeight(height);
+        layoutTree((Container) contentPane);
+        contentPane.setShouldCalcPreferredSize(true);
         int prefHeight = contentPane.getPreferredH();
         if (contentPaneStyle.getBorder() != null) {
             prefWidth = Math.max(contentPaneStyle.getBorder().getMinimumWidth(), prefWidth);

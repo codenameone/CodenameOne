@@ -25,7 +25,6 @@ package com.codenameone.office.edit;
 import com.codename1.testing.junit.CodenameOneTest;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
-import com.codename1.ui.Container;
 import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
@@ -33,11 +32,11 @@ import com.codename1.ui.animations.CommonTransitions;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
-import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.office.commands.CommandBar;
 import com.codenameone.office.commands.UsageDocs;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.ui.Appearance;
+import com.codenameone.office.ui.EditorShell;
 import com.codenameone.office.ui.OfficeScreensTest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -74,21 +73,20 @@ public class UsageScreensTest {
 
     private static Form editorForm(PartKind kind, String menu) {
         try {
-            PartEditor ed = PartEditors.open(kind, kind.empty());
+            PartEditor ed = PartEditors.open(kind, kind == PartKind.SHEET ? budget() : kind.empty());
             ToolStrips s = new ToolStrips(ed);
             List<String> log = new ArrayList<String>();
             List<Component> built = s.build(ed::undo, ed::redo, i -> log.add(i.name()));
-            Form f = new Form("Office", new BorderLayout());
-            Container top = new Container(BoxLayout.y());
+            // the frame the app puts round an editor: the file's name as the title, the way
+            // home, the save state -- a bare form titled "Office" showed none of them
+            Form f = new Form(new BorderLayout());
             CommandBar bar = null;
             for (Component c : built) {
-                top.add(c);
                 if (c instanceof CommandBar) {
                     bar = (CommandBar) c;
                 }
             }
-            f.add(BorderLayout.NORTH, top);
-            f.add(BorderLayout.CENTER, ed.getComponent());
+            new EditorShell(f, kind, fileName(kind), ed.getComponent(), built, EditorShell.embedded(() -> { }));
             Appearance.decorate(ed.getComponent());
             if (menu != null) {
                 if (bar == null) {
@@ -100,6 +98,38 @@ public class UsageScreensTest {
         } catch (java.io.IOException ex) {
             throw new IllegalStateException(ex);
         }
+    }
+
+    // a name a person would give each kind of file
+    private static String fileName(PartKind kind) {
+        switch (kind) {
+            case SHEET:
+                return "Team budget";
+            case DECK:
+                return "Launch plan";
+            case DRAWING:
+                return "Floor plan";
+            default:
+                return "Quarterly report";
+        }
+    }
+
+    // a workbook with figures in it and a second sheet, so the sheet tabs show
+    private static byte[] budget() throws java.io.IOException {
+        com.codename1.spreadsheet.Workbook book = new com.codename1.spreadsheet.Workbook();
+        com.codename1.spreadsheet.Sheet s = book.addSheet("Budget");
+        s.addRow("Item", "Q1", "Q2", "Q3");
+        s.addRow("Rent", Double.valueOf(3000), Double.valueOf(3000), Double.valueOf(3100));
+        s.addRow("Travel", Double.valueOf(850), Double.valueOf(1200), Double.valueOf(640));
+        s.addRow("Equipment", Double.valueOf(400), Double.valueOf(150), Double.valueOf(900));
+        s.addRow("Total");
+        s.setCellFormula("B5", "SUM(B2:B4)");
+        s.setCellFormula("C5", "SUM(C2:C4)");
+        s.setCellFormula("D5", "SUM(D2:D4)");
+        book.addSheet("Forecast").addRow("Month", "Revenue");
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        book.write(out, com.codename1.spreadsheet.Workbook.Format.XLSX);
+        return out.toByteArray();
     }
 
     private static Form scene(String name) {

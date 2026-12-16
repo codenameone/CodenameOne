@@ -699,11 +699,47 @@ public final class PresenterView extends Container {
             int cx = hpad;
             int cw = clockOn ? clock.getPreferredW() : 0;
             int chh = clockOn ? clock.getPreferredH() : 0;
-            place(clock, clockOn, cx, (band - chh) / 2, cw, chh);
             int tw = timerOn ? timer.getPreferredW() : 0;
             int th = timerOn ? timer.getPreferredH() : 0;
+            if (ph > pw) {
+                // a portrait screen (a phone showing the presenter in the show): the header's
+                // buttons take the band's width, so the clock and the timer get a band of
+                // their own under it, and the slides stack over the notes
+                int top = header.getPreferredH();
+                int band2 = Math.max(chh, th);
+                place(clock, clockOn, cx, top + (band2 - chh) / 2, cw, chh);
+                place(timer, timerOn, pw - hpad - tw, top + (band2 - th) / 2, tw, th);
+                int[] a = area(pw, ph, top + band2);
+                portrait(a[0], a[1], a[2], a[3]);
+                return;
+            }
+            place(clock, clockOn, cx, (band - chh) / 2, cw, chh);
             place(timer, timerOn, (pw - tw) / 2, (band - th) / 2, tw, th);
             standard(area[0], area[1], area[2], area[3]);
+        }
+
+        // portrait: the large slide across the width, the small one under it at half the
+        // width, and the notes in what is left
+        private void portrait(int x0, int y0, int w, int h) {
+            boolean nextFront = PresenterSettings.isNextProminent();
+            Component big = nextFront ? nextPane : currentPane;
+            Component smallSlide = nextFront ? currentPane : nextPane;
+            boolean bigOn = PresenterSettings.isShown(nextFront ? PresenterSettings.NEXT : PresenterSettings.CURRENT);
+            boolean smallOn = PresenterSettings.isShown(nextFront ? PresenterSettings.CURRENT : PresenterSettings.NEXT);
+            boolean notesOn = PresenterSettings.isShown(PresenterSettings.NOTES);
+            Presentation p = audience.getPresentation();
+            float ratio = p.height / Math.max(1f, p.width);
+            int gap = Display.getInstance().convertToPixels(2);
+            place(divider, false, 0, 0, 0, 0);
+            int y = y0;
+            int bh = bigOn ? Math.min(h / 2, Math.round(w * ratio) + currentPane.captionHeight()) : 0;
+            place(big, bigOn, x0, y, w, bh);
+            y += bigOn ? bh + gap : 0;
+            int sw = w / 2;
+            int sh = smallOn ? Math.min((y0 + h - y) / 2, Math.round(sw * ratio) + nextPane.captionHeight()) : 0;
+            place(smallSlide, smallOn, x0, y, sw, sh);
+            y += smallOn ? sh + gap : 0;
+            place(notesBox, notesOn, x0, y, w, Math.max(0, y0 + h - y));
         }
 
         // the large slide, the divider, and the side column of the small slide over the notes

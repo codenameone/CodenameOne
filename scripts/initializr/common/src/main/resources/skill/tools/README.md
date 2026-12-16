@@ -226,11 +226,23 @@ theme's UIIDs).
 
 ```bash
 java tools/UiShots.java com.example.myapp.MyApp --cp "$CP" [--out target/ui-shots] \
-     [--sizes phone=390x844@6,desktop=1280x800@3.78] [--modes light,dark] [--forms a.B,a.C]
+     [--sizes phone=390x844@6,desktop=1280x800@3.78] [--modes light,dark] [--forms a.B,a.C] \
+     [--tour a.ScreenTour]
 ```
 
+Dark mode is the platform's appearance, set before the app starts, so an app whose own
+appearance setting follows the system (and resets dark mode at startup) still comes out dark.
+
+Dialogs, menus, editors with a document open and every other screen a constructor cannot reach
+go in a **tour**: `--tour com.example.myapp.ScreenTour` names a class on the classpath that
+implements `java.util.Iterator<String>`. Each `next()` runs on the EDT, does one step (open a
+file, run a command, show a dialog) and returns the screen's name, or null for a step that is
+not captured (closing what the last one opened). Every named screen is captured once its paint
+holds still, as `<name>.png`/`.tsv` in the same directories and contact sheets; a step that
+throws is reported as a skipped screen.
+
 It opens a window per run; on a Linux server use `xvfb-run`. A screen whose constructor needs
-arguments is listed as not shown; capture it from the app with `DumpForm`. Exit `0` every
+arguments is listed as not shown; capture it from the app with `DumpForm` or a tour. Exit `0` every
 screen captured and lint clean, `1` findings or skipped screens, `2` the app did not boot.
 
 ### `UpdateSkills.java`

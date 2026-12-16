@@ -196,7 +196,16 @@ public final class CrashReports {
         later.setName(BANNER + ".later");
         later.addActionListener(e -> choose(false));
         banner.add(BorderLayout.CENTER, text);
-        banner.add(BorderLayout.EAST, BoxLayout.encloseXCenter(send, later));
+        if (com.codenameone.office.ui.HomeScreen.isNarrow()) {
+            // a phone: the buttons under the text, at its trailing edge; beside it they left
+            // the sentence a few words wide and the banner half the screen tall
+            Container buttons = new Container(new com.codename1.ui.layouts.FlowLayout(Component.RIGHT));
+            buttons.add(later);
+            buttons.add(send);
+            banner.add(BorderLayout.SOUTH, buttons);
+        } else {
+            banner.add(BorderLayout.EAST, BoxLayout.encloseXCenter(send, later));
+        }
         return banner;
     }
 
@@ -219,7 +228,7 @@ public final class CrashReports {
         f.revalidate();
     }
 
-    private static void hideBanner() {
+    static void hideBanner() {
         Container b = shown;
         shown = null;
         if (b == null) {

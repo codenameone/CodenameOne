@@ -36,6 +36,10 @@
     switchThumbInsetMM: "0.2";
     switchThumbPaddingInt: 2;
     tintColor: "38000000";
+    /* the .selected state is the keyboard focus ring: shown once a key drives the focus,
+       gone again at the next pointer press. A dialog's default button and a form's first
+       focusable take the focus without a key, and showed the ring to a mouse user. */
+    pureTouchBool: true;
 }
 
 Form {
@@ -145,12 +149,15 @@ Button.pressed {
     background-color: #e3e6ec;
 }
 
+/* The border is the fill's own colour: the focus ring (.selected, below) is a border of
+   the same width, so the button keeps its size when the ring shows. With no border here
+   the ring took 2px of each side from a button sized without it, and "OK" painted as "O". */
 RaisedButton {
     color: #ffffff;
     background-color: #4f5bd5;
     font-family: "native:MainBold";
     font-size: 8.0pt;
-    border: none;
+    border: 2px solid #4f5bd5;
     border-radius: 1.2mm;
     padding: 1.4mm 3.5mm;
     margin: 0.5mm;
@@ -159,6 +166,8 @@ RaisedButton {
 
 RaisedButton.pressed {
     background-color: #3a45b8;
+    border: 2px solid #3a45b8;
+    border-radius: 1.2mm;
 }
 
 Dialog {
@@ -2394,6 +2403,12 @@ FileCard.selected, TemplateCard.selected {
     border-radius: 2.5mm;
 }
 
+/* a ring the fill's colour would not show on a filled button */
+RaisedButton.selected {
+    border: 2px solid #1b2280;
+    border-radius: 1.2mm;
+}
+
 /* The technical text of a failure, behind "Show details" in a failure dialog. */
 TroubleDetails {
     color: #5f6673;
@@ -2851,7 +2866,7 @@ SearchResultTitle.pressed {
         background-color: #8b93ff;
         font-family: "native:MainBold";
         font-size: 8.0pt;
-        border: none;
+        border: 2px solid #8b93ff;
         border-radius: 1.2mm;
         padding: 1.4mm 3.5mm;
         margin: 0.5mm;
@@ -2860,7 +2875,7 @@ SearchResultTitle.pressed {
 
     RaisedButton.pressed {
         background-color: #b4b9ff;
-        border: none;
+        border: 2px solid #b4b9ff;
         border-radius: 1.2mm;
     }
 
@@ -3753,6 +3768,11 @@ SearchResultTitle.pressed {
         border-radius: 2.5mm;
     }
 
+    RaisedButton.selected {
+        border: 2px solid #e4e6ff;
+        border-radius: 1.2mm;
+    }
+
     TroubleDetails {
         color: #a0a7b4;
         background-color: #0f1115;
@@ -3762,5 +3782,59 @@ SearchResultTitle.pressed {
         border-radius: 1.2mm;
         padding: 1.5mm;
         margin: 1mm 0 0 0;
+    }
+}
+
+/* The presenter's control strip and notes, and the privacy screen's badges. The presenter's
+   colours are set in code over a dark slide whatever the app's mode, so these rules only
+   give the UIIDs a definition (an undefined UIID renders as a bare Label). */
+PresentControlBar {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+PresentControl {
+    color: #ffffff;
+    background-color: transparent;
+    padding: 1mm 2mm;
+    margin: 0;
+}
+
+PresenterNotes {
+    color: #e8eaed;
+    background-color: transparent;
+    padding: 1mm;
+    margin: 0;
+}
+
+LabelBadge {
+    color: #3a45b8;
+    background-color: #e4e6ff;
+    font-family: "native:MainBold";
+    font-size: 6.8pt;
+    padding: 0.3mm 1.2mm;
+    margin: 0 0.5mm;
+    border-radius: 1mm;
+}
+
+LabelBadgeWarn {
+    color: #8a4b00;
+    background-color: #fff1db;
+    font-family: "native:MainBold";
+    font-size: 6.8pt;
+    padding: 0.3mm 1.2mm;
+    margin: 0 0.5mm;
+    border-radius: 1mm;
+}
+
+@media (prefers-color-scheme: dark) {
+    LabelBadge {
+        color: #c9ccff;
+        background-color: #2a2f6b;
+    }
+    LabelBadgeWarn {
+        color: #ffd08a;
+        background-color: #4a3210;
     }
 }

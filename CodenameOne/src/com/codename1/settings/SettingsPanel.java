@@ -581,7 +581,14 @@ public class SettingsPanel extends Container {
             space(row, 2, 2, ROW_SIDE, ROW_SIDE);
         }
         row.add(BorderLayout.CENTER, text);
-        if (control != null) {
+        if (control != null && wide(control)) {
+            // a control too wide to sit beside the title (a segmented control on a phone)
+            // goes under it: beside it, the title and description were left a few
+            // characters wide and wrapped one letter to a line
+            Container under = FlowLayout.encloseIn(control);
+            space(under, 1, 0, 0, 0);
+            row.add(BorderLayout.SOUTH, under);
+        } else if (control != null) {
             Container east = FlowLayout.encloseRightMiddle(control);
             space(east, 0, 0, 2, 0);
             row.add(BorderLayout.EAST, east);
@@ -595,6 +602,11 @@ public class SettingsPanel extends Container {
             row.setLeadComponent(title);
         }
         return row;
+    }
+
+    // wider than two fifths of the screen
+    private static boolean wide(Component control) {
+        return control.getPreferredW() * 5 > Display.getInstance().getDisplayWidth() * 2;
     }
 
     /// The row for one setting. Private because the constructor builds the

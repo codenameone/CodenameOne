@@ -324,8 +324,20 @@ public final class PrintDialog {
         form.add(BorderLayout.centerEastWest(count, FlowLayout.encloseRight(cancel, ok), null));
         form.setScrollableY(true);
         form.setScrollVisible(false);
-        Container body = new Container(new GridLayout(1, 2));
-        body.add(preview).add(form);
+        Container body;
+        if (HomeScreen.isNarrow()) {
+            // a phone: the preview over the settings; side by side each got half of a
+            // narrow screen, the page was a thumbnail and the choices wrapped a word a line.
+            // The rows share the height by proportion: a scroller's preferred height is a guess.
+            com.codename1.ui.table.TableLayout tl = new com.codename1.ui.table.TableLayout(2, 1);
+            tl.setGrowHorizontally(true);
+            body = new Container(tl);
+            body.add(tl.createConstraint().heightPercentage(30).widthPercentage(100), preview);
+            body.add(tl.createConstraint().heightPercentage(70).widthPercentage(100), form);
+        } else {
+            body = new Container(new GridLayout(1, 2));
+            body.add(preview).add(form);
+        }
         refresh.run();
         again[0] = refresh;
         return body;

@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -61,6 +62,10 @@ import javax.imageio.ImageIO;
 ///     java tools/UiShots.java com.example.myapp.MyApp --cp "$CP" [--classes common/target/classes]
 ///          [--out target/ui-shots] [--forms com.example.A,com.example.B]
 ///          [--sizes phone=390x844@6,desktop=1280x800@3.78] [--modes light,dark]
+///          [--tour com.example.myapp.ScreenTour]
+///   `--tour` names a class that opens the screens a Form list cannot reach (an
+///   editor with a file in it, dialogs, panels); see `DumpForm`'s `--tour` for the
+///   contract. Put it in the test sources and add their output to `--cp`.
 ///   A size is `name=WIDTHxHEIGHT@PIXELS_PER_MM`; fixing the density keeps shots
 ///   identical across machines. A form whose constructor needs arguments, or throws,
 ///   is listed as skipped -- show it from the app and capture it with DumpForm.
@@ -74,6 +79,7 @@ public class UiShots {
         String main = null, cp = null, classes = "common/target/classes", out = "target/ui-shots", tools = null;
         String sizesArg = "phone=390x844@6,desktop=1280x800@3.78", modesArg = "light,dark";
         List<String> forms = null;
+        String tour = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--cp": cp = args[++i]; break;
@@ -82,6 +88,7 @@ public class UiShots {
                 case "--tools": tools = args[++i]; break;
                 case "--sizes": sizesArg = args[++i]; break;
                 case "--modes": modesArg = args[++i]; break;
+                case "--tour": tour = args[++i]; break;
                 case "--forms":
                     forms = new ArrayList<>();
                     for (String f : args[++i].split(",")) if (!f.isBlank()) forms.add(f.trim());
@@ -123,6 +130,7 @@ public class UiShots {
                         "--ppmm", size.getValue()[2], "--shots-dir", dir.toString()));
                 if (!forms.isEmpty()) { cmd.add("--forms"); cmd.add(String.join(",", forms)); }
                 if (mode.equals("dark")) cmd.add("--dark");
+                if (tour != null) { cmd.add("--tour"); cmd.add(tour); }
                 if (!uiidsAsked) { cmd.add("--uiids-out"); cmd.add(uiids.toString()); uiidsAsked = true; }
                 System.out.println("UiShots: capturing " + size.getKey() + " / " + mode + " ...");
                 Path log = outDir.resolve(size.getKey() + "-" + mode + ".log");
@@ -136,10 +144,32 @@ public class UiShots {
         if (bootFailed) System.exit(2);
 
         // screens in a stable order: start first, then by name
+        TreeSet<String> skipped = new TreeSet<>(notShown);
         List<String> screens = new ArrayList<>();
         screens.add("_start");
         for (String f : forms) screens.add(screenName(f, forms));
-        TreeSet<String> skipped = new TreeSet<>(notShown);
+        if (tour != null) {
+            // the tour's screens, in its order, from the first run that listed them
+            LinkedHashSet<String> toured = new LinkedHashSet<>();
+            for (var size : sizes.keySet()) for (String mode : modes) {
+                Path order = outDir.resolve(size + "-" + mode).resolve("_tour.txt");
+                if (Files.exists(order)) {
+                    for (String l : Files.readAllLines(order)) if (!l.isBlank()) toured.add(l.trim());
+                } else {
+                    skipped.add("_tour (" + size + "/" + mode + ")");
+                }
+            }
+            screens.addAll(toured);
+            for (var size : sizes.keySet()) for (String mode : modes) {
+                Path d = outDir.resolve(size + "-" + mode);
+                if (!Files.isDirectory(d)) continue;
+                try (Stream<Path> st = Files.list(d)) {
+                    st.map(p -> p.getFileName().toString())
+                            .filter(n -> n.startsWith("tour-step-") || n.equals("_tour.error.txt"))
+                            .forEach(n -> skipped.add(n.replace(".error.txt", "") + " (" + size + "/" + mode + ")"));
+                }
+            }
+        }
         for (String s : screens) {
             for (var size : sizes.keySet()) for (String mode : modes) {
                 if (!Files.exists(outDir.resolve(size + "-" + mode).resolve(s + ".png"))) skipped.add(s);
@@ -182,14 +212,14 @@ public class UiShots {
         try (Stream<Path> st = Files.list(dir)) {
             for (Path p : (Iterable<Path>) st::iterator) {
                 String n = p.getFileName().toString();
-                if (n.endsWith(".png") || n.endsWith(".tsv") || n.endsWith(".error.txt")) Files.delete(p);
+                if (n.endsWith(".png") || n.endsWith(".tsv") || n.endsWith(".error.txt") || n.equals("_tour.txt")) Files.delete(p);
             }
         }
     }
 
     static void usage() {
         System.err.println("Usage: java UiShots.java <MainClass> --cp <project-classpath> [--classes DIR] [--out DIR]"
-                + " [--forms A,B] [--sizes name=WxH@ppmm,...] [--modes light,dark] [--tools DIR]");
+                + " [--forms A,B] [--tour CLASS] [--sizes name=WxH@ppmm,...] [--modes light,dark] [--tools DIR]");
         System.exit(2);
     }
 

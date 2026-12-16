@@ -256,6 +256,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     @Override
     public void runApp() {
+        remember(this);
         // the tool rows are icons: every tool carries its name as a tooltip, which core shows
         // only once a tooltip manager is installed - nothing installed one, so none ever showed
         enableTooltips();
@@ -328,6 +329,22 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     // ---- read by Journey, the scripted user journey, and by the end-to-end collaboration
     // client (e2e-tests); nothing else calls these ----
 
+    // the app that runApp started last, for a screen tour that has no other way to reach it
+    private static OfficeApp running;
+
+    private static void remember(OfficeApp app) {
+        running = app;
+    }
+
+    static OfficeApp journeyRunning() {
+        return running;
+    }
+
+    // the assistant, as the editor's Assistant entry opens it, over the current form
+    void journeyAssistant() {
+        new AiPanel(tools).show(CN.getCurrentForm());
+    }
+
     EditorShell journeyShell() {
         return openDoc == null ? null : openDoc.shell;
     }
@@ -386,7 +403,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
 
     // the guided choice: this device, an organization's server or the hosted one, each
     // explained, with the address tested before sign-in is asked for
-    private void connectToServer() {
+    void connectToServer() {
         final Form back = CN.getCurrentForm();
         com.codenameone.office.ui.CloudOnboarding.show(new com.codenameone.office.ui.CloudOnboarding.Listener() {
             @Override
@@ -409,7 +426,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         });
     }
 
-    private void signInToServer() {
+    void signInToServer() {
         com.codename1.ui.TextField email = new com.codename1.ui.TextField("", "E-mail");
         com.codename1.ui.TextField password = new com.codename1.ui.TextField("", "Password",
                 20, com.codename1.ui.TextArea.PASSWORD);
@@ -418,7 +435,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // OpenID Connect and SAML alike
         Command browser = new Command("Organization sign-in");
         Command register = new Command("Create account");
-        Command picked = Dialog.show("Sign in to " + OfficeServer.name(), BoxLayout.encloseY(email, password),
+        // a server that has not said its name yet (an address typed, not tested) is "your server"
+        String server = OfficeServer.name();
+        Command picked = Dialog.show(server == null ? "Sign in to your server" : "Sign in to " + server,
+                BoxLayout.encloseY(email, password),
                 signIn, browser, register, new Command("Cancel"));
         Runnable done = () -> {
             storage = new ServerStorageProvider();
@@ -929,7 +949,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                         });
     }
 
-    private static void about() {
+    static void about() {
         String text = "Documents, spreadsheets, presentations and drawings, on every device, online "
                 + "or offline.\n\n" + OfficeVersion.describe() + "\n\nLicense: " + OfficeVersion.LICENSE;
         if (Dialog.show("Quantum Office", text, "OK", "Notices")) {
