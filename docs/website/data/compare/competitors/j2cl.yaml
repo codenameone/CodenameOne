@@ -1,0 +1,37 @@
+name: J2CL
+slug: j2cl
+category: web
+vendor: Google
+license: Apache-2.0
+languages: [Java]
+website: https://github.com/google/j2cl
+traction:
+  value: "1.4k GitHub stars"
+  src: https://github.com/google/j2cl
+  at: 2026-12-16
+summary: >-
+  J2CL is a Java-to-JavaScript transpiler from Google that emits Closure-style JavaScript.
+cells:
+  reach.web:        {v: "Yes: transpiles Java to Closure-style JavaScript for browsers", r: par, src: "https://github.com/google/j2cl", at: 2026-12-16}
+  reach.ios:        {v: "No: the output is JavaScript and no iOS app is produced", r: win, src: "https://github.com/google/j2cl", at: 2026-12-16}
+  reach.android:    {v: "No: the output is JavaScript and no Android app is produced", r: win, src: "https://github.com/google/j2cl", at: 2026-12-16}
+  lang.primary:     {v: "Java", r: par, src: "https://github.com/google/j2cl", at: 2026-12-16}
+  lang.python:      {v: "No: the input is Java", r: win, src: "https://github.com/google/j2cl", at: 2026-12-16}
+  perf.runtime:     {v: "The output is JavaScript that the browser runs", r: par, src: "https://github.com/google/j2cl", at: 2026-12-16}
+  biz.license:      {v: "Apache-2.0", r: par, src: "https://github.com/google/j2cl/blob/master/LICENSE", at: 2026-12-16}
+  biz.traction:     {v: "1.4k GitHub stars", r: par, src: "https://github.com/google/j2cl", at: 2026-12-16}
+strengths:
+  - {claim: "Transpiles Java to Closure-style JavaScript, a lightweight transpiler from Google", src: "https://github.com/google/j2cl", at: 2026-12-16}
+  - {claim: "Apache-2.0 licensed, with its latest release v20261026 dated 26 Oct 2026", src: "https://github.com/google/j2cl/releases", at: 2026-12-16}
+  - {claim: "Maintained by Google under the google organization on GitHub", src: "https://github.com/google/j2cl", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds native iOS and Android apps from the same Java source; J2CL's documented output is Closure-style JavaScript", src: ev:doc-intro}
+  - {claim: "Codename One also targets a server in the same language, where J2CL covers the browser only", src: ev:doc-backend}
+  - {claim: "Codename One renders its own UI, statically linked into the app, so an OS update cannot restyle it", src: ev:doc-ios}
+when_they_win:
+  - "A Java codebase that must run in a browser and is built on Closure Library and Closure Compiler."
+  - "A team that wants a Google-maintained Java-to-JavaScript transpiler under Apache-2.0."
+faq:
+  - {q: "Can Codename One replace J2CL?", a: "Codename One has a web target compiled to JavaScript and also builds native iOS and Android apps from the same Java source. J2CL is a Java-to-JavaScript transpiler."}
+  - {q: "What does J2CL output?", a: "J2CL transpiles Java to Closure-style JavaScript, according to its repository description."}
+  - {q: "Is J2CL still maintained?", a: "The J2CL releases page lists v20261026 as the latest release, released 26 Oct 2026."}

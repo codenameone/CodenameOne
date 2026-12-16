@@ -1,0 +1,37 @@
+name: Kotlin/JS and Kotlin/Wasm
+slug: kotlin-js
+category: web
+vendor: JetBrains
+license: Apache-2.0
+languages: [Kotlin]
+website: https://kotlinlang.org/docs/js-overview.html
+traction:
+  value: "53.8k GitHub stars on JetBrains/kotlin, the Kotlin language repository"
+  src: https://github.com/JetBrains/kotlin
+  at: 2026-12-16
+summary: >-
+  Kotlin/JS transpiles Kotlin code and its standard library to JavaScript, and Kotlin/Wasm targets WebAssembly in browsers and Node.js.
+cells:
+  reach.web:        {v: "Yes: Kotlin/JS output runs in any environment that supports JavaScript", r: par, src: "https://kotlinlang.org/docs/js-overview.html", at: 2026-12-16}
+  reach.ios:        {v: "No: the Kotlin/JS target produces JavaScript and no iOS app is produced", r: win, src: "https://kotlinlang.org/docs/js-overview.html", at: 2026-12-16}
+  reach.android:    {v: "No: the Kotlin/JS target produces JavaScript and no Android app is produced", r: win, src: "https://kotlinlang.org/docs/js-overview.html", at: 2026-12-16}
+  lang.primary:     {v: "Kotlin", r: par, src: "https://kotlinlang.org/docs/js-overview.html", at: 2026-12-16}
+  lang.python:      {v: "No: the input is Kotlin code", r: win, src: "https://kotlinlang.org/docs/js-overview.html", at: 2026-12-16}
+  perf.runtime:     {v: "The output is JavaScript, or WebAssembly for Kotlin/Wasm, that the browser runs", r: par, src: "https://kotlinlang.org/docs/wasm-overview.html", at: 2026-12-16}
+  biz.license:      {v: "Apache-2.0", r: par, src: "https://github.com/JetBrains/kotlin", at: 2026-12-16}
+  biz.traction:     {v: "53.8k GitHub stars on JetBrains/kotlin", r: loss, src: "https://github.com/JetBrains/kotlin", at: 2026-12-16}
+strengths:
+  - {claim: "Transpiles Kotlin code, the Kotlin standard library and compatible dependencies to JavaScript", src: "https://kotlinlang.org/docs/js-overview.html", at: 2026-12-16}
+  - {claim: "Output is compatible with ESM, CommonJS, UMD and AMD module systems", src: "https://kotlinlang.org/docs/js-overview.html", at: 2026-12-16}
+  - {claim: "Apache-2.0 licensed, in a repository with 53.8k GitHub stars", src: "https://github.com/JetBrains/kotlin", at: 2026-12-16}
+edge:
+  - {claim: "Codename One ships native iOS and Android apps from one Java source; Kotlin/JS documents JavaScript output only", src: ev:doc-intro}
+  - {claim: "Codename One's Android app runs on the OS's own ART runtime", src: ev:flutter-gallery-2026-10}
+  - {claim: "Codename One builds a native server binary in the same language", src: ev:doc-backend}
+when_they_win:
+  - "A Kotlin team that wants a web build of shared Kotlin code with JavaScript module output."
+  - "A team that wants Compose Multiplatform UI on the web through Kotlin/Wasm."
+faq:
+  - {q: "Can Codename One replace Kotlin/JS?", a: "Codename One builds native iOS and Android apps and a web target from Java or Kotlin. Kotlin/JS transpiles Kotlin code to JavaScript."}
+  - {q: "Does Kotlin/Wasm run in browsers?", a: "Kotlin/Wasm's wasmJs target runs in browsers and Node.js, according to the Kotlin documentation."}
+  - {q: "Does Kotlin/JS run on iOS?", a: "The Kotlin/JS overview describes JavaScript output for environments that support JavaScript. It does not describe a native iOS target."}

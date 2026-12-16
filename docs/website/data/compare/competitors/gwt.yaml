@@ -1,0 +1,37 @@
+name: GWT
+slug: gwt
+category: web
+vendor: GWT project
+license: Apache-2.0
+languages: [Java]
+website: https://www.gwtproject.org/
+traction:
+  value: "1.6k GitHub stars"
+  src: https://github.com/gwtproject/gwt
+  at: 2026-12-16
+summary: >-
+  GWT is a development toolkit that compiles Java source code into JavaScript for browser-based applications.
+cells:
+  biz.license: {v: "Apache License 2.0 (stated in every source file header)", r: par, src: "https://github.com/gwtproject/gwt/blob/main/user/src/com/google/gwt/core/client/GWT.java", at: 2026-12-16}
+  reach.web:        {v: "Yes: compiled JavaScript runs on all major browsers", r: par, src: "https://www.gwtproject.org/overview.html", at: 2026-12-16}
+  reach.ios:        {v: "No: the output is browser JavaScript and no iOS app is produced", r: win, src: "https://www.gwtproject.org/overview.html", at: 2026-12-16}
+  reach.android:    {v: "No: the output is browser JavaScript; the page names mobile browsers only", r: win, src: "https://www.gwtproject.org/overview.html", at: 2026-12-16}
+  lang.primary:     {v: "Java: client-side applications are written in Java", r: par, src: "https://www.gwtproject.org/overview.html", at: 2026-12-16}
+  lang.python:      {v: "No: the input is Java source", r: win, src: "https://www.gwtproject.org/overview.html", at: 2026-12-16}
+  perf.runtime:     {v: "The output is stand-alone JavaScript files that the browser runs", r: par, src: "https://www.gwtproject.org/overview.html", at: 2026-12-16}
+  biz.traction:     {v: "1.6k GitHub stars", r: par, src: "https://github.com/gwtproject/gwt", at: 2026-12-16}
+strengths:
+  - {claim: "Compiles Java source into optimized JavaScript that runs on all major browsers", src: "https://www.gwtproject.org/overview.html", at: 2026-12-16}
+  - {claim: "Release 2.13.1 is dated June 19, 2026, the newest on the release notes page", src: "https://www.gwtproject.org/release-notes.html", at: 2026-12-16}
+  - {claim: "Has 1.6k GitHub stars on its repository", src: "https://github.com/gwtproject/gwt", at: 2026-12-16}
+edge:
+  - {claim: "Codename One ships native iOS and Android apps from one Java source; GWT's documented output is JavaScript for browsers", src: ev:doc-intro}
+  - {claim: "Codename One has 12 client targets from one codebase, against GWT's browser output", src: ev:doc-intro}
+  - {claim: "GWT's overview names mobile browsers as its mobile output and describes no native mobile app", src: https://www.gwtproject.org/overview.html}
+when_they_win:
+  - "A Java team that must ship a browser-only application and already has GWT code."
+  - "A team that needs Java compiled to JavaScript for the web with no mobile or desktop target."
+faq:
+  - {q: "Can Codename One replace GWT for a browser-only app?", a: "Codename One has a web target compiled to JavaScript, and it also builds native iOS and Android apps from the same Java source. GWT's documented output is JavaScript that runs in browsers."}
+  - {q: "Does GWT run on iOS or Android?", a: "GWT's overview says its compiled JavaScript runs on major browsers and mobile browsers for Android and the iPhone. The page does not describe native mobile apps."}
+  - {q: "Is GWT still maintained?", a: "The GWT release notes list version 2.13.1 dated June 19, 2026, as the newest release."}
