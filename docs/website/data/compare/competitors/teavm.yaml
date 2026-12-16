@@ -1,0 +1,37 @@
+name: TeaVM
+slug: teavm
+category: web
+vendor: TeaVM project
+license: Apache-2.0
+languages: [Java, Kotlin, Scala]
+website: https://teavm.org
+traction:
+  value: "3.2k GitHub stars"
+  src: https://github.com/konsoletyper/teavm
+  at: 2026-12-16
+summary: >-
+  TeaVM is an ahead-of-time compiler that turns Java bytecode into JavaScript and WebAssembly for browsers.
+cells:
+  reach.web:       {v: "Yes: JavaScript and WebAssembly that run in a browser", r: par, src: "https://teavm.org/", at: 2026-12-16}
+  reach.count:     {v: "Two output targets: JavaScript and WebAssembly", r: win, src: "https://teavm.org/", at: 2026-12-16}
+  lang.primary:    {v: "Java bytecode; Kotlin and Scala compile as well", r: par, src: "https://teavm.org/", at: 2026-12-16}
+  lang.python:     {v: "No: the input is Java bytecode", r: win, src: "https://teavm.org/", at: 2026-12-16}
+  perf.runtime:    {v: "The output is JavaScript or a WebAssembly module that the browser's engine runs", r: win, src: "https://teavm.org/", at: 2026-12-16}
+  biz.license:     {v: "Apache-2.0", r: par, src: "https://github.com/konsoletyper/teavm", at: 2026-12-16}
+  biz.traction:    {v: "3.2k GitHub stars", r: loss, src: "https://github.com/konsoletyper/teavm", at: 2026-12-16}
+strengths:
+  - {claim: "Compiles Java bytecode to JavaScript and WebAssembly that runs in a browser", src: "https://teavm.org/", at: 2026-12-16}
+  - {claim: "Accepts any JVM bytecode language: its site says Kotlin and Scala compile as well as Java", src: "https://teavm.org/", at: 2026-12-16}
+  - {claim: "Apache-2.0 licensed, with 3.2k GitHub stars", src: "https://github.com/konsoletyper/teavm", at: 2026-12-16}
+edge:
+  - {claim: "TeaVM documents that its Java class library is a subset and that some classes do not behave exactly like the JVM.", src: "https://teavm.org/docs/runtime/java-classes.html", at: 2026-12-16}
+  - {claim: "Codename One ships native iOS, Android and desktop apps from the same Java source, where TeaVM's output runs in a browser or a WebAssembly runtime.", src: ev:doc-intro}
+  - {claim: "Codename One's Android app runs compiled Java on ART and ships no JavaScript engine.", src: ev:casts-parparvm}
+when_they_win:
+  - "A Java or Kotlin codebase that must run in a browser with WebAssembly or JavaScript output."
+  - "A team that wants a browser build of existing JVM code and accepts the class library subset."
+  - "A team that wants an Apache-licensed Java-to-WebAssembly compiler."
+faq:
+  - {q: "Can Codename One compile to the browser like TeaVM?", a: "Codename One has a web target compiled to JavaScript. TeaVM's documented outputs are JavaScript and WebAssembly from Java bytecode."}
+  - {q: "Does TeaVM run the full Java class library?", a: "TeaVM documents that it has its own subset of the Java class library and that some classes do not behave exactly like the JVM."}
+  - {q: "Is TeaVM the same as Codename One?", a: "No. TeaVM compiles Java bytecode to browser output. Codename One builds native iOS, Android and desktop apps, and a web target, from Java or Kotlin."}

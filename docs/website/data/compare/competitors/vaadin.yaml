@@ -1,0 +1,43 @@
+name: Vaadin
+slug: vaadin
+category: web
+vendor: Vaadin
+license: Apache-2.0
+languages: [Java, TypeScript]
+website: https://vaadin.com
+traction:
+  value: "760 GitHub stars (Vaadin Flow repository)"
+  src: https://github.com/Vaadin/flow
+  at: 2026-12-16
+summary: >-
+  Vaadin Flow is a Java framework that builds web UIs whose components run on the server and reach the browser as DOM updates.
+cells:
+  reach.web:       {v: "Yes: the UI is shown in a browser", r: par, src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  reach.ios:       {v: "No: Flow views run on a server and are shown in a browser; no iOS app target is listed", r: win, src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  reach.android:   {v: "No: Flow views run on a server and are shown in a browser; no Android app target is listed", r: win, src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  reach.count:     {v: "1 client target: the browser", r: win, src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  reach.server:    {v: "Yes: Flow views are Java objects on the server", r: par, src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  lang.primary:    {v: "Java for Flow views; TypeScript and React for React views", r: par, src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  lang.python:     {v: "No: Flow views are written in Java and React views in TypeScript", r: win, src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  lang.static_typing: {v: "Yes: Java for Flow views", r: par, src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  ui.model:        {v: "Server-side Java component tree; each event is an HTTP POST to the server and the browser updates its DOM from the JSON reply", r: win, src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  ui.stability:    {v: "Yes: the page is drawn by the browser's engine, so a browser update can change its rendering", r: win, src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: there is no iOS build target; a phone opens the web page in its browser", r: win, src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  biz.license:     {v: "Apache-2.0 (Vaadin Flow)", r: par, src: "https://github.com/Vaadin/flow", at: 2026-12-16}
+  biz.traction:    {v: "760 GitHub stars (Vaadin Flow repository)", r: win, src: "https://github.com/Vaadin/flow", at: 2026-12-16}
+strengths:
+  - {claim: "Flow views are written in Java, so a Java team can build the whole web UI without writing client-side code", src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  - {claim: "UI state lives on the server as Java objects, so server-side data access needs no separate API layer for the view", src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  - {claim: "Apache-2.0 licensed Flow framework", src: "https://github.com/Vaadin/flow", at: 2026-12-16}
+edge:
+  - {claim: "Codename One's UI runs on the device, so a click is handled without a server round trip; Vaadin Flow sends each browser event to the server as an HTTP POST.", src: "https://vaadin.com/docs/latest/flow/how-vaadin-works", at: 2026-12-16}
+  - {claim: "Codename One ships native iOS and Android apps from the same Java source, where Vaadin Flow targets the browser.", src: ev:doc-intro}
+  - {claim: "Codename One draws its UI itself, so a browser update cannot restyle a shipped Codename One UI.", src: ev:doc-ios}
+when_they_win:
+  - "An internal business application that users open in a browser and that needs server-side Java data access."
+  - "A web-only product built by a team of Java developers who do not want client-side code."
+  - "A product that needs a server-side UI and no offline use."
+faq:
+  - {q: "Can Codename One replace Vaadin for a web application?", a: "Codename One's web target is compiled from Java, but Vaadin keeps the UI state on the server and sends each event there. The two are built for different architectures."}
+  - {q: "Does Vaadin work offline?", a: "Vaadin's documentation describes each browser event as an HTTP POST to the server, so a Flow UI needs a server connection for each interaction. No offline mode for Flow views is listed."}
+  - {q: "Does Vaadin run on iOS or Android?", a: "Vaadin Flow views run on a server and are shown in a browser, and no iOS or Android app target is listed. Codename One builds native iOS and Android apps."}
