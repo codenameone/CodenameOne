@@ -58,7 +58,6 @@ public abstract class StoreBillingBase implements IBillingSupport {
 
     static final String TAG = "Codename One";
     private static final String KEY_DELIVERED = "delivered";
-    private static final int MAX_REPORTED = 500;
     private static final String KEY_CANCELED = "canceled";
 
     /// How long a product listing waits for the store. A device without the
@@ -332,6 +331,25 @@ public abstract class StoreBillingBase implements IBillingSupport {
         }
     }
 
+    /// What is owned now; pass it to [#ownedOnly(Set, Set)] with the answer of a
+    /// query sent after this, so a purchase made while it ran is kept.
+    protected Set<String> ownedSnapshot() {
+        synchronized (lock) {
+            return new HashSet<String>(owned);
+        }
+    }
+
+    /// Forget only what was owned before the query and is missing from its answer.
+    protected void ownedOnly(Set<String> skus, Set<String> before) {
+        synchronized (lock) {
+            for (String s : before) {
+                if (!skus.contains(s)) {
+                    owned.remove(s);
+                }
+            }
+        }
+    }
+
     /// Tell the application a purchase of `sku` failed.
     protected void failed(final String sku, final String message) {
         Display.getInstance().callSerially(new Runnable() {
@@ -374,10 +392,10 @@ public abstract class StoreBillingBase implements IBillingSupport {
         // The set getStringSet returns must not be modified; store a copy.
         Set<String> ids = new HashSet<String>();
         Set<String> stored = p.getStringSet(key, null);
-        // An id only matters while the store can still hand the transaction back,
-        // which for a consumable ends once it is settled; past the cap the old
-        // ids are dropped so the set (rewritten whole on each mark) stays small.
-        if (stored != null && stored.size() < MAX_REPORTED) {
+        // Never trimmed: an id dropped here is a purchase the next restore delivers
+        // again (and credits twice if it never settled). One short id per purchase
+        // stays small for any real app.
+        if (stored != null) {
             ids.addAll(stored);
         }
         ids.add(id);

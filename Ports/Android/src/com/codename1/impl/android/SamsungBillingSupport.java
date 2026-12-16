@@ -90,6 +90,7 @@ public class SamsungBillingSupport extends StoreBillingBase {
         if (helper == null) {
             return;
         }
+        final java.util.Set<String> before = ownedSnapshot();
         helper.getOwnedList(HelperDefine.PRODUCT_TYPE_ALL, new OnGetOwnedListListener() {
             @Override
             public void onGetOwnedProducts(ErrorVo error, ArrayList<OwnedProductVo> list) {
@@ -102,7 +103,7 @@ public class SamsungBillingSupport extends StoreBillingBase {
                 for (OwnedProductVo p : list) {
                     skus.add(p.getItemId());
                 }
-                ownedOnly(skus);
+                ownedOnly(skus, before);
                 for (OwnedProductVo p : list) {
                     boolean sub = HelperDefine.PRODUCT_TYPE_SUBSCRIPTION.equals(p.getType());
                     boolean consumable = !sub && Boolean.TRUE.equals(p.getIsConsumable());
