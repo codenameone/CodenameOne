@@ -26,7 +26,7 @@ strengths:
 edge:
   - {claim: "Codename One builds iOS and Android apps from the same codebase as desktop; the GTK documentation lists no iOS or Android backend", src: "https://docs.gtk.org/gtk4/running.html"}
   - {claim: "iOS builds without a Mac through the Codename One cloud service", src: ev:doc-intro}
-  - {claim: "Embedded Linux without a desktop runs on a framebuffer with no GPU required, 18 MB of memory", src: ev:embedded-gauge-2026}
+  - {claim: "Embedded Linux without a desktop runs on a framebuffer with no GPU required, in about one twenty-second of a Chromium kiosk's memory on the embedded gauge (same arm64 container, 2 pinned cores, no GPU)", src: ev:embedded-gauge-2026}
   - {claim: "Server and embedded targets from the same codebase; GTK is a GUI toolkit with no server target", src: "https://docs.gtk.org/gtk4/running.html"}
 when_they_win:
   - "A Linux desktop application that should use GNOME's toolkit and its CSS theming directly, in C."

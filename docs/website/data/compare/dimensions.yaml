@@ -37,7 +37,7 @@ dimensions:
   - {id: reach.linux, group: reach, label: Linux desktop, cn1: {v: "Yes: native executable", src: "ev:doc-linux"}}
   - {id: reach.watch, group: reach, label: Watches (watchOS, Wear OS), cn1: {v: "Apple Watch and Wear OS", src: "ev:doc-wearables"}}
   - {id: reach.tv, group: reach, label: TV (tvOS, Android TV), cn1: {v: "Apple TV and Android TV", src: "ev:doc-tv"}}
-  - {id: reach.embedded, group: reach, label: Embedded Linux without a desktop, cn1: {v: "Yes: framebuffer, no GPU required, 18 MB of memory", src: "ev:embedded-gauge-2026"}}
+  - {id: reach.embedded, group: reach, label: Embedded Linux without a desktop, cn1: {v: "Yes: framebuffer, no GPU required, in about one twenty-second of a Chromium kiosk's memory (same arm64 container, 2 pinned cores, no GPU)", src: "ev:embedded-gauge-2026"}}
   - {id: reach.console, group: reach, label: Game consoles, cn1: {v: "No console targets", src: "ev:doc-intro"}}
   - {id: reach.server, group: reach, label: Server in the same language and runtime, cn1: {v: "Yes: the same language, compiled to a native server binary", src: "ev:doc-backend"}}
   - {id: reach.count, group: reach, label: Targets from one codebase, cn1: {v: "11 client targets: iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV, embedded Linux; plus a server in the same language", src: "ev:doc-intro"}}
@@ -54,7 +54,7 @@ dimensions:
 
   - {id: perf.app_size, group: perf, label: Release app size, cn1: {v: "Android executable 4.7 MB, against Flutter's 20.6 MB for the same app", src: "ev:flutter-gallery-blog-2026-10"}}
   - {id: perf.startup, group: perf, label: Cold start, cn1: {v: "Android cold start 395 ms, against Flutter's 1,247 ms for the same app", src: "ev:flutter-gallery-blog-2026-10"}}
-  - {id: perf.memory, group: perf, label: Idle memory, cn1: {v: "Android 46 MB at rest (Flutter 79 MB); embedded gauge in 18 MB", src: "ev:flutter-gallery-blog-2026-10"}}
+  - {id: perf.memory, group: perf, label: Idle memory, cn1: {v: "Android 46 MB at rest, against Flutter's 79 MB for the same app", src: "ev:flutter-gallery-blog-2026-10"}}
   - {id: perf.compute, group: perf, label: CPU-bound throughput, cn1: {v: "ParparVM geomean 1.00x of warmed HotSpot", src: "ev:parparvm-hotspot-2026-07"}}
   - {id: perf.runtime, group: perf, label: What ships inside the app, cn1: {v: "No VM in the app: bytecode compiled to C on iOS, desktop, web and server; Android runs it on the OS's own ART", src: "ev:casts-parparvm"}}
   - {id: perf.gc, group: perf, label: Memory management, cn1: {v: "Concurrent garbage collector", src: "ev:casts-parparvm"}}

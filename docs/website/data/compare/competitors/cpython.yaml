@@ -31,9 +31,9 @@ cells:
   biz.cost:        {v: "Free: the PSF License grants a royalty-free, world-wide license to use, distribute and derive from Python", r: par, src: "https://docs.python.org/3/license.html", at: 2026-12-16}
   biz.support:     {v: "Community: PEP 11 tier 3 platforms have no response SLA, and their failures do not block a release", r: win, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
   biz.traction:    {v: "76.8k GitHub stars (python/cpython)", r: loss, src: "https://github.com/python/cpython", at: 2026-12-16}
-  backend.startup: {v: "270 ms cold start for Python, FastAPI and uvicorn on CPython, against 40 ms for the Codename One backend", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  backend.rss:     {v: "42 MB idle PSS for Python, FastAPI and uvicorn, against 9.2 MB for the Codename One backend", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  backend.throughput: {v: "6,700 requests per second peak for Python, FastAPI and uvicorn on two cores, against 379,900 for the Codename One backend", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
+  backend.startup: {v: "Cold start of Python, FastAPI and uvicorn on CPython is 6.8 times the Codename One backend's (same arm64 container, 2 pinned cores)", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
+  backend.rss:     {v: "Idle PSS of Python, FastAPI and uvicorn is 4.6 times the Codename One backend's", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
+  backend.throughput: {v: "Peak requests per second of Python, FastAPI and uvicorn on two cores are 0.018 times the Codename One backend's", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
 strengths:
   - {claim: "Free-threaded build, with the GIL disabled, ships as an optional build in the official macOS and Windows installers from Python 3.13", src: "https://docs.python.org/3/howto/free-threading-python.html", at: 2026-12-16}
   - {claim: "PEP 11 tier 1 support for Linux on aarch64 and x86_64 (glibc), macOS on aarch64, and Windows on i686 and x86_64", src: "https://peps.python.org/pep-0011/", at: 2026-12-16}

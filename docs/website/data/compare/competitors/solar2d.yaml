@@ -32,7 +32,7 @@ strengths:
   - {claim: "Lists Apple TV and Android TV as targets alongside phones and desktops", src: "https://solar2d.com/", at: 2026-12-16}
 edge:
   - {claim: "Solar2D's home page lists no watch target; Codename One ships Apple Watch and Wear OS targets", src: ev:doc-wearables}
-  - {claim: "Solar2D's home page lists no embedded Linux target; Codename One runs on embedded Linux without a desktop in 18 MB of memory", src: ev:embedded-gauge-2026}
+  - {claim: "Solar2D's home page lists no embedded Linux target; Codename One runs on embedded Linux without a desktop, on a framebuffer with no GPU", src: ev:embedded-gauge-2026}
   - {claim: "Solar2D applications are written in Lua; Codename One applications are written in Java or Kotlin, with static typing checked at build time", src: ev:cap-index}
 when_they_win:
   - "A 2D game or interactive app written in Lua that targets phones, desktops and connected TVs from one project."

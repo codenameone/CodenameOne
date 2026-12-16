@@ -28,9 +28,9 @@ cells:
   build.ios_without_mac: {v: "No: Node.js runs server processes; the http module documentation describes no iOS build", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
   build.tool:     {v: "npm: the Express README installs it with npm install express", r: par, src: "https://github.com/expressjs/express", at: 2026-12-16}
   supply.registry: {v: "npm registry: express 5.3.0 is the latest version there, under MIT", r: par, src: "https://registry.npmjs.org/express", at: 2026-12-16}
-  backend.startup: {v: "147 ms: Node.js http module, not Express, in the embedded JSON service on two cores (Codename One 40 ms in the same harness)", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  backend.rss:    {v: "Idle PSS 48 MB, steady PSS 58 MB: Node.js http module, not Express, in the same harness (Codename One idle PSS 9.2 MB, steady 9.2 MB)", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  backend.throughput: {v: "63,500 requests per second at peak: Node.js http module, not Express, on the same two cores (Codename One 379,900)", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
+  backend.startup: {v: "3.7 times Codename One's start time: Node.js http module, not Express, in the embedded JSON service (same arm64 container, 2 pinned cores)", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
+  backend.rss:    {v: "Idle PSS 5.2 times Codename One's, steady PSS 6.3 times: Node.js http module, not Express, in the same harness", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
+  backend.throughput: {v: "0.17 times Codename One's peak requests per second: Node.js http module, not Express, on the same two cores", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
   biz.license:    {v: "MIT", r: par, src: "https://github.com/expressjs/express", at: 2026-12-16}
   biz.cost:       {v: "Free: MIT-licensed open source", r: par, src: "https://github.com/expressjs/express", at: 2026-12-16}
   biz.traction:   {v: "69.7k GitHub stars", r: loss, src: "https://github.com/expressjs/express", at: 2026-12-16}
@@ -39,9 +39,9 @@ strengths:
   - {claim: "Node's http module ships in the runtime, so a server needs no third-party package to listen on a port", src: "https://nodejs.org/api/http.html", at: 2026-12-16}
   - {claim: "Express describes itself as a fast, unopinionated, minimalist web framework for Node.js", src: "https://github.com/expressjs/express", at: 2026-12-16}
 edge:
-  - {claim: "Cold start: 40 ms for Codename One's backend against 147 ms for Node's http module in the same harness", src: "ev:embedded-json-service-2026"}
-  - {claim: "Idle memory: 9.2 MB for Codename One's backend against 48 MB for Node's http module in the same harness", src: "ev:embedded-json-service-2026"}
-  - {claim: "Peak throughput: 379,900 requests per second for Codename One's backend against 63,500 for Node's http module on two cores, about 6 times", src: "ev:embedded-json-service-2026"}
+  - {claim: "Cold start: Node's http module takes 3.7 times as long as Codename One's backend in the same harness (same arm64 container, 2 pinned cores)", src: "ev:embedded-json-service-2026"}
+  - {claim: "Idle memory: Node's http module uses 5.2 times Codename One's backend in the same harness", src: "ev:embedded-json-service-2026"}
+  - {claim: "Peak throughput: Codename One's backend serves 6.0 times Node's http module on the same two cores", src: "ev:embedded-json-service-2026"}
   - {claim: "Node's http documentation describes server processes and no client UI target; Codename One builds one Java codebase for 11 client targets plus a server", src: "https://nodejs.org/api/http.html", at: 2026-12-16}
 when_they_win:
   - "A team whose servers and front end are already JavaScript or TypeScript and wants one language across both."

@@ -40,9 +40,9 @@ strengths:
   - {claim: "Largest GitHub star count of the five server frameworks compared here (81.9k)", src: "https://github.com/spring-projects/spring-boot", at: 2026-12-16}
 edge:
   - {claim: "In one interleaved series on the same machine, the Codename One backend started in 14 ms, idled at 6.2 MB and served 245,463 req/s; see the row-by-row figures for spring boot.", src: "ev:server-frameworks-2026-12"}
-  - {claim: "Codename One's backend starts in 40 ms against 1,340 ms for Spring Boot 3.5 on JDK 21, in the same embedded JSON service on two cores", src: ev:embedded-json-service-2026}
-  - {claim: "Idle memory is 9.2 MB PSS for Codename One's backend against 164 MB for Spring Boot 3.5 on JDK 21, in the same harness", src: ev:embedded-json-service-2026}
-  - {claim: "Peak throughput is 379,900 requests per second for Codename One's backend against 33,300 for Spring Boot 3.5 on the same two cores", src: ev:embedded-json-service-2026}
+  - {claim: "Codename One's backend starts 34 times faster than Spring Boot 3.5 on JDK 21, in the same embedded JSON service (same arm64 container, 2 pinned cores)", src: ev:embedded-json-service-2026}
+  - {claim: "Idle PSS memory of Codename One's backend is one eighteenth of Spring Boot 3.5's on JDK 21, in the same harness", src: ev:embedded-json-service-2026}
+  - {claim: "Peak throughput of Codename One's backend is 11 times Spring Boot 3.5's on the same two cores", src: ev:embedded-json-service-2026}
   - {claim: "Spring Boot's native-image documentation describes server applications only; Codename One builds the same Java for 11 client targets plus a server", src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
 when_they_win:
   - "A team with existing Spring Boot services that wants one server codebase and the Spring data and security stack."

@@ -34,7 +34,7 @@ strengths:
   - {claim: "A Ktor Gradle Plugin configures the bill of materials, runs tasks and handles deployment, per the README", src: "https://github.com/ktorio/ktor", at: 2026-12-16}
   - {claim: "Server dependencies come from Maven Central and are added to a Gradle or Maven project, per the Ktor Server guide", src: "https://ktor.io/docs/server-dependencies.html", at: 2026-12-16}
 edge:
-  - {claim: "Codename One's backend starts in 40 ms and holds 9.2 MB idle on two cores in the embedded harness; Ktor itself has not been benchmarked yet", src: "ev:embedded-json-service-2026"}
+  - {claim: "Codename One's backend starts 34 times faster than Spring Boot and idles in one eighteenth of its memory in the embedded harness (same arm64 container, 2 pinned cores); Ktor itself has not been benchmarked yet", src: "ev:embedded-json-service-2026"}
   - {claim: "Codename One builds the same Java or Kotlin codebase for 11 client targets plus a server; the Ktor README describes a server framework", src: "https://github.com/ktorio/ktor", at: 2026-12-16}
   - {claim: "Codename One's backend shares entity and ORM classes with the app, a shared-code path the Ktor README does not describe", src: "ev:doc-backend"}
 when_they_win:

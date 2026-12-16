@@ -29,7 +29,7 @@ strengths:
   - {claim: "113.7k GitHub stars, the second-largest public repository of the frameworks in this batch", src: "https://github.com/tauri-apps/tauri", at: 2026-12-16}
 edge:
   - {claim: "Codename One's UI ships inside the app, so an OS update cannot restyle it; Tauri draws through the operating system's web renderer.", src: ev:doc-ios}
-  - {claim: "Codename One's embedded Linux target runs without a GPU in 18 MB; the Tauri 2.0 page lists no embedded target.", src: ev:embedded-linux-blog-2026-11}
+  - {claim: "Codename One's embedded Linux target runs without a GPU, in about one twenty-second of a Chromium kiosk's memory (same arm64 container, 2 pinned cores, no GPU); the Tauri 2.0 page lists no embedded target.", src: ev:embedded-linux-blog-2026-11}
   - {claim: "Codename One targets 12 client platforms from one codebase; the Tauri 2.0 page lists five.", src: ev:doc-intro}
 when_they_win:
   - "A team with a Rust backend that wants a desktop or mobile build using the operating system's web renderer."

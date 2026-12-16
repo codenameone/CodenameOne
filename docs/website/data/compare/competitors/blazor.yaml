@@ -30,7 +30,7 @@ strengths:
 edge:
   - {claim: "Codename One renders its own UI, statically linked into the app; Blazor Hybrid draws web UI in an embedded web view", src: ev:doc-ios}
   - {claim: "Codename One's iOS build compiles bytecode to C and its Android app runs on ART, with no .NET-style runtime downloaded with the app", src: ev:casts-parparvm}
-  - {claim: "Codename One's server build is a native executable with 9.2 MB idle memory", src: ev:embedded-json-service-2026}
+  - {claim: "Codename One's server build is a native executable that idles in one eighteenth of Spring Boot's memory (same arm64 container, 2 pinned cores)", src: ev:embedded-json-service-2026}
 when_they_win:
   - "A .NET team that builds a web application and wants server and client code in C#."
   - "A team that already runs ASP.NET Core and wants interactive web UI on the same stack."

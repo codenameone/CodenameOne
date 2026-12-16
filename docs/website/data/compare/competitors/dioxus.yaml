@@ -30,7 +30,7 @@ strengths:
   - {claim: "40.2k GitHub stars on its public repository", src: "https://github.com/DioxusLabs/dioxus", at: 2026-12-16}
 edge:
   - {claim: "Codename One's UI ships inside the app, so an OS update cannot restyle it; Dioxus mobile apps draw in the platform's WebView", src: ev:doc-ios}
-  - {claim: "Codename One's embedded Linux target runs without a GPU in 18 MB; Dioxus's docs list web, desktop and mobile targets only", src: ev:embedded-linux-blog-2026-11}
+  - {claim: "Codename One's embedded Linux target runs without a GPU, in about one twenty-second of a Chromium kiosk's memory (same arm64 container, 2 pinned cores, no GPU); Dioxus's docs list web, desktop and mobile targets only", src: ev:embedded-linux-blog-2026-11}
   - {claim: "Codename One targets 12 client platforms from one codebase; the Dioxus introduction names web, desktop and mobile", src: ev:doc-intro}
 when_they_win:
   - "A Rust team that wants one codebase for web, desktop and mobile and accepts WebView rendering on phones."

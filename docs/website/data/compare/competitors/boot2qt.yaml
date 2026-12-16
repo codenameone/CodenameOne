@@ -11,19 +11,19 @@ cells:
   reach.embedded:  {v: "Yes: embedded Linux based on the Yocto Project, with reference devices such as Raspberry Pi 4", r: par, src: "https://doc.qt.io/Boot2Qt-6.11/qtdc-supported-platforms.html", at: 2026-12-16}
   reach.ios:       {v: "No: the target operating system is embedded Linux based on Yocto; iOS is not a target device", r: win, src: "https://doc.qt.io/Boot2Qt-6.11/qtdc-supported-platforms.html", at: 2026-12-16}
   reach.android:   {v: "No: the target operating system is embedded Linux based on Yocto; Android is not a target device", r: win, src: "https://doc.qt.io/Boot2Qt-6.11/qtdc-supported-platforms.html", at: 2026-12-16}
-  perf.startup:    {v: "Cold first frame 73 ms, warm 100 ms, on the embedded gauge (Qt 6.4 Widgets, raster engine); Codename One 46 ms cold, 53 ms warm", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
-  perf.memory:     {v: "PSS 23 MB, private 22 MB on the embedded gauge (Qt 6.4 Widgets, raster engine), against Codename One's PSS 18 MB", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
-  perf.app_size:   {v: "Files mapped 73 MB (51 files) on the embedded gauge (Qt 6.4 Widgets, raster engine), against Codename One's 15 MB (15 files)", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
+  perf.startup:    {v: "Cold first frame 1.6 times Codename One's, warm 1.9 times, on the embedded gauge (Qt 6.4 Widgets, raster engine; same arm64 container, 2 pinned cores, no GPU)", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
+  perf.memory:     {v: "PSS 1.3 times Codename One's, private memory 1.3 times, on the embedded gauge (Qt 6.4 Widgets, raster engine; same arm64 container, 2 pinned cores, no GPU)", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
+  perf.app_size:   {v: "Files mapped 4.9 times Codename One's (51 files against 15) on the embedded gauge (Qt 6.4 Widgets, raster engine; same arm64 container, 2 pinned cores, no GPU)", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
   biz.license:     {v: "Commercial license recommended for closed-source devices; LGPL in practice forbids closed devices, and GPL requires the device to be GPL", r: win, src: "https://www.qt.io/licensing/open-source-lgpl-obligations", at: 2026-12-16}
   biz.cost:        {v: "Commercial license for closed-source devices; the Qt licensing page calls it typically the better choice where LGPL cannot be met", r: win, src: "https://www.qt.io/licensing/open-source-lgpl-obligations", at: 2026-12-16}
 strengths:
   - {claim: "Targets embedded Linux on a Yocto-based image, with a documented list of reference target devices", src: "https://doc.qt.io/Boot2Qt-6.11/qtdc-supported-platforms.html", at: 2026-12-16}
-  - {claim: "Qt Widgets measured at 62 frames per second on the embedded gauge, against Codename One's 57", src: "ev:embedded-gauge-2026", at: 2026-12-16}
+  - {claim: "Qt Widgets drew 1.1 times Codename One's frame rate on the embedded gauge (same arm64 container, 2 pinned cores, no GPU)", src: "ev:embedded-gauge-2026", at: 2026-12-16}
   - {claim: "Commercial licensing and vendor support for closed-source devices, from the same vendor as the framework", src: "https://www.qt.io/licensing/open-source-lgpl-obligations", at: 2026-12-16}
 edge:
-  - {claim: "Cold first frame: 46 ms for Codename One against 73 ms for Qt 6.4 Widgets, on the embedded gauge.", src: ev:embedded-gauge-2026}
-  - {claim: "Warm first frame: 53 ms for Codename One against 100 ms for Qt 6.4 Widgets.", src: ev:embedded-gauge-2026}
-  - {claim: "Files mapped: 15 MB for Codename One against 73 MB for Qt 6.4 Widgets, and PSS 18 MB against 23 MB.", src: ev:embedded-gauge-2026}
+  - {claim: "Cold first frame: Qt 6.4 Widgets takes 1.6 times as long as Codename One, on the embedded gauge (same arm64 container, 2 pinned cores, no GPU).", src: ev:embedded-gauge-2026}
+  - {claim: "Warm first frame: Qt 6.4 Widgets takes 1.9 times as long as Codename One (same arm64 container, 2 pinned cores, no GPU).", src: ev:embedded-gauge-2026}
+  - {claim: "Disk: Qt 6.4 Widgets maps 4.9 times the files Codename One does, and uses 1.3 times its PSS memory (same arm64 container, 2 pinned cores, no GPU).", src: ev:embedded-gauge-2026}
   - {claim: "The Boot to Qt target OS is embedded Linux; iOS and Android are not target devices, while Codename One ships to both.", src: "https://doc.qt.io/Boot2Qt-6.11/qtdc-supported-platforms.html", at: 2026-12-16}
 when_they_win:
   - "A C++ team that already maintains Qt Widgets code for a Yocto-based device."

@@ -29,21 +29,21 @@ cells:
   build.ios_without_mac: {v: "No: net/http is a server package; its documentation describes no iOS build", r: win, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
   build.tool:     {v: "The go command: net/http is part of the Go distribution and is built with the go tool", r: par, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
   supply.registry: {v: "Standard library: net/http ships with the Go distribution and needs no module download", r: par, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
-  backend.startup: {v: "48 ms: Go net/http in the embedded JSON service on two cores (Codename One 40 ms in the same harness)", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  backend.rss:    {v: "Idle PSS 5.2 MB, steady PSS 10.2 MB, peak growth 12 MB: Go net/http in the same harness (Codename One idle PSS 9.2 MB, steady 9.2 MB, peak growth about 23 MB)", r: loss, src: "ev:embedded-json-service-2026", at: 2026-12-16}
-  backend.throughput: {v: "178,900 requests per second at peak: Go net/http on the same two cores (Codename One 379,900)", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
+  backend.startup: {v: "1.2 times Codename One's start time: Go net/http in the embedded JSON service (same arm64 container, 2 pinned cores)", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
+  backend.rss:    {v: "Idle PSS 0.57 times Codename One's, steady PSS 1.1 times, peak growth 0.52 times: Go net/http in the same harness", r: loss, src: "ev:embedded-json-service-2026", at: 2026-12-16}
+  backend.throughput: {v: "0.47 times Codename One's peak requests per second: Go net/http on the same two cores", r: win, src: "ev:embedded-json-service-2026", at: 2026-12-16}
   backend.image:  {v: "Static binary, stripped: 5.05 MB for the Go reference in the backend benchmark (Codename One's 8.18 MB)", r: loss, src: "ev:backend-go-readme", at: 2026-12-16}
   biz.license:    {v: "BSD-3-Clause", r: par, src: "https://github.com/golang/go", at: 2026-12-16}
   biz.cost:       {v: "Free: BSD-3-Clause open source, part of the Go distribution", r: par, src: "https://github.com/golang/go", at: 2026-12-16}
   biz.traction:   {v: "138.3k GitHub stars", r: loss, src: "https://github.com/golang/go", at: 2026-12-16}
 strengths:
   - {claim: "Part of the standard library, so an HTTP server needs no third-party module", src: "https://pkg.go.dev/net/http", at: 2026-12-16}
-  - {claim: "Lower memory than Codename One's backend in the embedded harness: 5.2 MB idle PSS against 9.2 MB, and 12 MB peak growth against about 23 MB", src: "ev:embedded-json-service-2026", at: 2026-12-16}
+  - {claim: "Lower memory than Codename One's backend in the embedded harness: 0.57 times its idle PSS and 0.52 times its peak growth (same arm64 container, 2 pinned cores)", src: "ev:embedded-json-service-2026", at: 2026-12-16}
   - {claim: "Static binary of 5.05 MB stripped in the backend benchmark, 1.6 times smaller than the Codename One backend's 8.18 MB", src: "ev:backend-go-readme", at: 2026-12-16}
   - {claim: "Garbage collector documented in an official guide, which describes its mark-sweep technique", src: "https://go.dev/doc/gc-guide", at: 2026-12-16}
 edge:
-  - {claim: "Throughput: Codename One's backend serves 379,900 requests per second at peak on two cores, 2.1 times the 178,900 of Go net/http in the same harness", src: "ev:embedded-json-service-2026"}
-  - {claim: "Cold start: 40 ms for Codename One's backend against 48 ms for Go net/http in the same harness", src: "ev:embedded-json-service-2026"}
+  - {claim: "Throughput: Codename One's backend serves 2.1 times Go net/http's peak requests per second on two cores in the same harness (same arm64 container, 2 pinned cores)", src: "ev:embedded-json-service-2026"}
+  - {claim: "Cold start: Go net/http takes 1.2 times as long as Codename One's backend in the same harness", src: "ev:embedded-json-service-2026"}
   - {claim: "In the backend benchmark's 64-connection run, Codename One's backend served a median 209,013 requests per second against 199,038 for Go net/http, a 5 percent lead", src: "ev:backend-go-readme"}
   - {claim: "net/http has no client UI target; Codename One builds one Java codebase for 11 client targets plus a server", src: "https://pkg.go.dev/net/http", at: 2026-12-16}
 when_they_win:

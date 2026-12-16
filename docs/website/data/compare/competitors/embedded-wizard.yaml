@@ -17,7 +17,7 @@ strengths:
   - {claim: "Lists microcontroller and microprocessor chipsets from STMicroelectronics, NXP, Renesas, Texas Instruments and others, which Codename One does not run on", src: "https://www.embedded-wizard.de/products/platform-packages", at: 2026-12-16}
 edge:
   - {claim: "Codename One runs on phones, tablets, desktops, the web, watches and TV from one codebase; Embedded Wizard's platform list names microcontroller and microprocessor chipsets, WebAssembly and Android.", src: "https://www.embedded-wizard.de/products/platform-packages"}
-  - {claim: "Codename One runs on embedded Linux with a framebuffer and no GPU, measured at 18 MB of memory on the embedded gauge.", src: ev:embedded-gauge-2026}
+  - {claim: "Codename One runs on embedded Linux with a framebuffer and no GPU, measured at about one twenty-second of a Chromium kiosk's memory on the embedded gauge (same arm64 container, 2 pinned cores, no GPU).", src: ev:embedded-gauge-2026}
   - {claim: "Codename One is free for commercial apps under GPL with Classpath Exception; Embedded Wizard's Studio is sold through a Buy button.", src: "https://www.embedded-wizard.de/"}
 when_they_win:
   - "A microcontroller product whose team already works in Embedded Wizard Studio and its platform packages."

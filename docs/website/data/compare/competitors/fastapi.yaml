@@ -28,9 +28,9 @@ cells:
   perf.runtime:   {v: "CPython interpreter in the deployment image (its Docker guide starts from the python:3.14 image)", r: win, src: "https://fastapi.tiangolo.com/deployment/docker/", at: 2026-12-16}
   build.ios_without_mac: {v: "No: the framework builds server applications and its documentation describes no iOS build", r: win, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
   build.tool:     {v: "pip or uv: its Docker guide installs dependencies from requirements.txt with pip, or from a uv export", r: par, src: "https://fastapi.tiangolo.com/deployment/docker/", at: 2026-12-16}
-  backend.startup: {v: "Start 270 ms: FastAPI and uvicorn on Python in the embedded JSON service on two cores (Codename One 40 ms in the same harness)", r: win, src: ev:embedded-json-service-2026, at: 2026-12-16}
-  backend.rss:    {v: "Idle PSS 42 MB: FastAPI and uvicorn in the same harness (steady PSS 42 MB; Codename One's idle PSS is 9.2 MB)", r: win, src: ev:embedded-json-service-2026, at: 2026-12-16}
-  backend.throughput: {v: "6,700 requests per second at peak: FastAPI and uvicorn on the same two cores (Codename One 379,900)", r: win, src: ev:embedded-json-service-2026, at: 2026-12-16}
+  backend.startup: {v: "Start 6.8 times Codename One's: FastAPI and uvicorn on Python in the embedded JSON service (same arm64 container, 2 pinned cores)", r: win, src: ev:embedded-json-service-2026, at: 2026-12-16}
+  backend.rss:    {v: "Idle PSS 4.6 times Codename One's: FastAPI and uvicorn in the same harness (steady PSS the same)", r: win, src: ev:embedded-json-service-2026, at: 2026-12-16}
+  backend.throughput: {v: "0.018 times Codename One's peak requests per second: FastAPI and uvicorn on the same two cores", r: win, src: ev:embedded-json-service-2026, at: 2026-12-16}
   biz.license:    {v: "MIT", r: par, src: "https://github.com/fastapi/fastapi", at: 2026-12-16}
   biz.traction:   {v: "105.4k GitHub stars", r: loss, src: "https://github.com/fastapi/fastapi", at: 2026-12-16}
   biz.cost:       {v: "Free: MIT license, no fee to use the framework", r: par, src: "https://github.com/fastapi/fastapi", at: 2026-12-16}
@@ -39,9 +39,9 @@ strengths:
   - {claim: "Built on standard Python type hints, so request and response types are declared in ordinary Python", src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
   - {claim: "Largest GitHub star count of the four server frameworks in this batch (105.4k), under the MIT license", src: "https://github.com/fastapi/fastapi", at: 2026-12-16}
 edge:
-  - {claim: "Codename One's backend starts in 40 ms against 270 ms for FastAPI with uvicorn, in the same embedded JSON service on two cores", src: ev:embedded-json-service-2026}
-  - {claim: "Idle memory is 9.2 MB PSS for Codename One's backend against 42 MB for FastAPI with uvicorn, in the same harness", src: ev:embedded-json-service-2026}
-  - {claim: "Peak throughput is 379,900 requests per second for Codename One's backend against 6,700 for FastAPI with uvicorn, on the same two cores", src: ev:embedded-json-service-2026}
+  - {claim: "Codename One's backend starts 6.8 times faster than FastAPI with uvicorn, in the same embedded JSON service (same arm64 container, 2 pinned cores)", src: ev:embedded-json-service-2026}
+  - {claim: "Idle PSS of FastAPI with uvicorn is 4.6 times Codename One's backend, in the same harness", src: ev:embedded-json-service-2026}
+  - {claim: "Peak throughput of Codename One's backend is 57 times FastAPI's with uvicorn, on the same two cores", src: ev:embedded-json-service-2026}
   - {claim: "FastAPI's Docker guide builds on a Python base image and runs the app with the fastapi command; Codename One's backend compiles to a native server binary", src: "https://fastapi.tiangolo.com/deployment/docker/", at: 2026-12-16}
   - {claim: "The server's entities and ORM are the same classes the client app ships, per the backend guide", src: ev:doc-backend}
 when_they_win:

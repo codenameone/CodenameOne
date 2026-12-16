@@ -31,7 +31,7 @@ strengths:
   - {claim: "The repository has 25.6k GitHub stars and describes itself as a Desktop, Android, HTML5 and iOS Java game development framework", src: "https://github.com/libgdx/libgdx", at: 2026-12-16}
 edge:
   - {claim: "The libGDX site names no watch or TV target; Codename One lists Apple Watch, Wear OS, Apple TV and Android TV", src: ev:doc-wearables}
-  - {claim: "The libGDX site names no Python or embedded target; Codename One ships Python applications, and its embedded Linux framebuffer target measured an 18 MB gauge", src: ev:embedded-gauge-2026}
+  - {claim: "The libGDX site names no Python or embedded target; Codename One ships Python applications, and its embedded Linux framebuffer target ran an animated gauge with no GPU", src: ev:embedded-gauge-2026}
 when_they_win:
   - "A Java team that wants a permissively licensed, mature game framework with a large open-source community and a long record of desktop and mobile releases."
   - "A 2D or 3D game built on libGDX's own rendering and asset pipeline, where the team wants to write to the framework's API directly."

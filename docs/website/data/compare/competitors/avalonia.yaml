@@ -27,7 +27,7 @@ strengths:
   - {claim: "Covers Windows, macOS, Linux, embedded Linux, iOS, Android and WebAssembly on the same page", src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
   - {claim: "Controls look the same on every target because they are drawn by Avalonia's own renderer", src: "https://docs.avaloniaui.net/docs/welcome", at: 2026-12-16}
 edge:
-  - {claim: "On embedded Linux, Codename One drew an animated gauge in 18 MB of memory with no GPU, at a first frame of 46 ms; the benchmark did not include Avalonia.", src: ev:embedded-gauge-2026}
+  - {claim: "On embedded Linux, Codename One drew an animated gauge with no GPU, in about one twenty-second of a Chromium kiosk's memory and with a first frame 16 times sooner (same arm64 container, 2 pinned cores, no GPU); the benchmark did not include Avalonia.", src: ev:embedded-gauge-2026}
   - {claim: "Codename One's app ships no VM: bytecode is compiled to C for iOS, while Avalonia apps are C# on the .NET runtime.", src: ev:casts-parparvm}
   - {claim: "Codename One's core includes camera, push, payments, biometrics, Bluetooth, NFC, AR, health and maps.", src: ev:cap-index}
 when_they_win:
