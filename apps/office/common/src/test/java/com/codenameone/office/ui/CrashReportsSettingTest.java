@@ -106,6 +106,9 @@ public class CrashReportsSettingTest {
     /// no pixel in the icon's bounds is near white.
     @Test
     public void theBannerIconHasNoLightBackgroundInDarkMode() throws Exception {
+        // measured on the EDT, asserted here: a failed assertion on the EDT opens the
+        // app's error dialog and blocks the test instead of failing it
+        final int[] found = {-1, -1};
         CN.callSeriallyAndWait(() -> {
             Appearance.setMode(Appearance.DARK);
             try {
@@ -125,7 +128,7 @@ public class CrashReportsSettingTest {
                 com.codename1.ui.Component icon = text.getIconStyleComponent();
                 int x0 = icon.getAbsoluteX();
                 int y0 = icon.getAbsoluteY();
-                assertTrue(icon.getWidth() > 0 && icon.getHeight() > 0, "the icon is laid out");
+                found[0] = icon.getWidth() * icon.getHeight();
                 int[] rgb = img.getRGB();
                 int light = 0;
                 for (int y = Math.max(0, y0); y < Math.min(h, y0 + icon.getHeight()); y++) {
@@ -136,11 +139,13 @@ public class CrashReportsSettingTest {
                         }
                     }
                 }
-                assertTrue(light == 0, light + " near-white pixels behind the banner's icon in dark mode");
+                found[1] = light;
             } finally {
                 Appearance.setMode(Appearance.LIGHT);
             }
         });
+        assertTrue(found[0] > 0, "the icon is laid out");
+        assertTrue(found[1] == 0, found[1] + " near-white pixels behind the banner's icon in dark mode");
     }
 
     private static void save(String name, Image img) {

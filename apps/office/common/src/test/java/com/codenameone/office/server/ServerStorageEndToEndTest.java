@@ -398,6 +398,8 @@ public class ServerStorageEndToEndTest {
         byte[] secret = utf8("quarterly numbers");
         String id = alice.save(null, "Numbers", secret);
         ServerStorageProvider bob = client(s, DeviceIdentity.generate("bob"), new KeyPins());
+        // bob is a member before he has keys, as in the flow above
+        assertEquals(ServerStorageProvider.NO_KEYS, alice.shareWith(id, "bob", "editor"));
         refused(bob, id); // publishes bob's device keys
 
         // a fresh provider of alice's: it has listed nothing, so it knows nothing locally
