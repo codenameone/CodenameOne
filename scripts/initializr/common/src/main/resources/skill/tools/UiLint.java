@@ -109,10 +109,10 @@ public class UiLint {
     /// Components that size themselves to the space they are given: a native peer,
     /// or something that scrolls its own content.
     static final Set<String> PEERS = Set.of("com/codename1/ui/BrowserComponent",
-            "com/codename1/components/MediaPlayer", "com/codename1/ui/PeerComponent",
-            "com/codename1/maps/MapComponent", "com/codename1/googlemaps/MapContainer");
+            "com/codename1/components/MediaPlayer", "com/codename1/ui/PeerComponent", "com/codename1/googlemaps/MapContainer");
     static final Set<String> SCROLLERS = Set.of("com/codename1/ui/List", "com/codename1/components/InfiniteContainer",
-            "com/codename1/ui/table/DataGrid", "com/codename1/ui/CodeEditor");
+            "com/codename1/ui/table/DataGrid", "com/codename1/ui/CodeEditor",
+            "com/codename1/maps/MapComponent");   // lightweight, but it fills what it is given
     static final Set<String> SIZE_SETTERS = Set.of("setPreferredSize", "setPreferredW", "setPreferredH",
             "setSize", "setWidth", "setHeight");
     static final Set<String> STYLE_ATTACH = Set.of("setUnselectedStyle", "setSelectedStyle", "setPressedStyle",
@@ -514,7 +514,8 @@ public class UiLint {
             // other arm (or the fall-through) left there. Before the join, keep a
             // value we know something about rather than overwrite it with nothing.
             V old = locals[i];
-            if (curPc < joinUntil && old.tag != null && v.tag == null && old.mutable()) return;
+            // A tracked layout is not kept: the other arm may have built a different container.
+            if (curPc < joinUntil && old.tag != null && v.tag == null && old.mutable() && old.layout == null) return;
             locals[i] = v;
         }
         void branch(int pc) {
@@ -886,6 +887,7 @@ public class UiLint {
             if (c.endsWith("/BorderLayout")) return "border";
             if (c.endsWith("/BoxLayout")) return "box";
             if (c.endsWith("/FlowLayout")) return "flow";
+            if (c.endsWith("/FoldLayout")) return "border";   // Form.setLayout turns scrolling off for it too
             return "other";
         }
 
@@ -978,7 +980,7 @@ public class UiLint {
             if (op != 184 && reachesCn1(owner) && (name.equals("setScrollable") || name.equals("setScrollableY")) && args.length == 1
                     && params.get(0).equals("Z")) {
                 if ("1".equals(args[0].str)) {
-                    if (recv != null && recv.mutable()) { recv.scrollY = !recv.form; recv.noScroll = false; }
+                    if (recv != null && recv.mutable()) { recv.scrollY = true; recv.noScroll = false; }
                     if (name.equals("setScrollable")) {
                         report("scrollable-both", false, pc, "setScrollable(true) scrolls on BOTH axes; a screen"
                                 + " scrolls on one. Use setScrollableY(true) (or setScrollableX(true) for a"
@@ -998,7 +1000,10 @@ public class UiLint {
                 // A literal pixel count is wrong on every other density; a size computed in
                 // millimetres (CN.convertToPixels) is at least density independent, and a media
                 // tile or avatar of a fixed physical size is a fair use of it.
+                // setPreferredSize(new Dimension(0, 0)) hides a component; core does it too
+                boolean zero = "0".equals(args[0].str) || "zero".equals(args[0].layout);
                 boolean literal = args[0].str != null || "const".equals(args[0].layout);
+                if (zero) preferred = false;
                 if (preferred) report("explicit-size", !literal, pc, literal
                         ? name + "(...) with a constant fixes a size in pixels: wrong on every other density, font"
                         + " scale and orientation. Let the layout manager size it: BorderLayout.CENTER to fill,"
@@ -1006,7 +1011,7 @@ public class UiLint {
                         : name + "(...) overrides what the layout would give this component. Prefer the layout's"
                         + " own constraints (BorderLayout.CENTER to fill, GridLayout/TableLayout for proportions,"
                         + " padding in theme.css); keep a fixed physical size, in mm, only for a media tile or avatar.");
-                else report("explicit-size", true, pc,
+                else if (!zero) report("explicit-size", true, pc,
                         name + "(...) on a component the layout manages is overwritten on the next layout pass."
                         + " Size it with its layout's constraints; this is only right for an offscreen render.");
             }
@@ -1015,7 +1020,7 @@ public class UiLint {
 
             if (name.equals("<init>") && owner.equals("com/codename1/ui/geom/Dimension") && args.length == 2
                     && args[0].str != null && args[1].str != null) {
-                recv.layout = "const";
+                recv.layout = "0".equals(args[0].str) && "0".equals(args[1].str) ? "zero" : "const";
                 return result;
             }
             // constructors and setLayout
