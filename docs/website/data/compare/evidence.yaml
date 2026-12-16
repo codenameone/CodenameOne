@@ -82,7 +82,7 @@ evidence:
     title: Linux distributed size, Swing and JavaFX samples, jlink image vs Codename One native build
     path: docs/developer-guide/desktop-compat-benchmarks.adoc
     harness: scripts/desktop-compat-benchmarks
-    competitors: [openjdk-jlink]
+    competitors: [openjdk-jlink, swing, javafx]
     numbers:
       - "Installed: native build is smaller in 8 applications, of the 8 measured"
       - "Installed, best result: 3.5x for Mandelbrot explorer (17.7 MB against 61.3 MB)"
@@ -94,7 +94,7 @@ evidence:
     title: macOS arm64 size, Swing and JavaFX samples, jlink image vs Codename One native app
     path: docs/developer-guide/desktop-compat-benchmarks.adoc
     harness: scripts/desktop-compat-benchmarks
-    competitors: [openjdk-jlink]
+    competitors: [openjdk-jlink, swing, javafx]
     numbers:
       - "Installed: native .app is smaller in 8 applications, of the 8 measured"
       - "Installed, best result: 2.5x for Mandelbrot explorer (23.2 MB against 56.8 MB)"
@@ -105,7 +105,7 @@ evidence:
     title: Linux cold start, Swing and JavaFX samples, default and tuned JVM vs Codename One native build
     path: docs/developer-guide/desktop-compat-benchmarks.adoc
     harness: scripts/desktop-compat-benchmarks
-    competitors: [openjdk-jlink]
+    competitors: [openjdk-jlink, swing, javafx]
     numbers:
       - "Against the default JVM the native build is quicker in 8 applications, of the 8 measured"
       - "Against the default JVM, best result: 6.0x for javafx-gallery sample (100 ms against 603 ms)"
@@ -117,7 +117,7 @@ evidence:
     title: Linux memory 10 seconds after first frame, Swing and JavaFX samples, default and tuned JVM vs Codename One native build
     path: docs/developer-guide/desktop-compat-benchmarks.adoc
     harness: scripts/desktop-compat-benchmarks
-    competitors: [openjdk-jlink]
+    competitors: [openjdk-jlink, swing, javafx]
     numbers:
       - "Against the default JVM the native build is smaller in 8 applications, of the 8 measured"
       - "Against the default JVM, best result: 4.2x for Address book (55.6 MB against 233.6 MB)"
@@ -128,7 +128,7 @@ evidence:
     title: Swing and JavaFX on phones, Linux zipped size against JVM image
     path: docs/website/content/blog/swing-and-javafx-on-phones.md
     date: 2026-11-01
-    competitors: [openjdk-jlink]
+    competitors: [openjdk-jlink, swing, javafx]
     numbers:
       - "SwingSet2, the JDK demo: JVM image zipped 34.1 MB, native zipped 8.2 MB, smaller by 4.2x"
       - "Notepad, the JDK demo: JVM image zipped 32.8 MB, native zipped 6.5 MB, smaller by 5.0x"

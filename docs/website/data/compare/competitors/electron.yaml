@@ -1,0 +1,41 @@
+name: Electron
+slug: electron
+category: desktop
+license: MIT
+languages: [JavaScript]
+website: https://www.electronjs.org
+traction:
+  value: "124.4k GitHub stars"
+  src: https://github.com/electron/electron
+  at: 2026-12-16
+summary: >-
+  Framework that packages a web front end with embedded Chromium and Node.js into a desktop application for Windows, macOS and Linux.
+cells:
+  reach.windows:   {v: "Yes: Windows", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  reach.macos:     {v: "Yes: macOS", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  reach.linux:     {v: "Yes: Linux", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  reach.ios:       {v: "No: Windows, macOS and Linux are the platforms the introduction names", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  reach.android:   {v: "No: Windows, macOS and Linux are the platforms the introduction names", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  reach.web:       {v: "No: the app ships as a desktop bundle; no web target is named", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  lang.primary:    {v: "JavaScript, with Node.js in the application process", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  lang.python:     {v: "No: JavaScript is the application language the introduction names", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  ui.model:        {v: "HTML and CSS rendered by the embedded Chromium", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  perf.runtime:    {v: "Chromium and Node.js embedded in the application binary", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: no iOS target is named", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  biz.license:     {v: "MIT", r: par, src: "https://github.com/electron/electron", at: 2026-12-16}
+  biz.traction:    {v: "124.4k GitHub stars", r: loss, src: "https://github.com/electron/electron", at: 2026-12-16}
+strengths:
+  - {claim: "One JavaScript codebase for Windows, macOS and Linux, with Chromium and Node.js embedded in the binary", src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  - {claim: "Renders the interface with Chromium, the browser engine that the web platform targets", src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
+  - {claim: "124.4k GitHub stars, the largest public repository of the four frameworks in this batch", src: "https://github.com/electron/electron", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds the same application for iOS and Android; Electron names no phone target.", src: ev:doc-ios}
+  - {claim: "Codename One ships no embedded Chromium or Node.js runtime; its bytecode is compiled to native code.", src: ev:casts-parparvm}
+  - {claim: "Codename One targets 12 client platforms from one codebase; Electron names three desktop platforms.", src: ev:doc-intro}
+when_they_win:
+  - "A team with an existing web front end that wants a Windows, macOS and Linux desktop build."
+  - "A desktop application that depends on npm packages running in its Node.js main process."
+faq:
+  - {q: "Can Codename One replace Electron for a desktop application?", a: "Codename One builds native desktop applications from Java, Kotlin or Python. It styles its interface with CSS compiled at build time, not with HTML pages."}
+  - {q: "Does Electron run on iOS or Android?", a: "No. The Electron introduction names Windows, macOS and Linux as the platforms its applications work on."}
+  - {q: "Is a runtime shipped inside each Electron application?", a: "Yes. The Electron introduction says it embeds Chromium and Node.js into its binary."}
