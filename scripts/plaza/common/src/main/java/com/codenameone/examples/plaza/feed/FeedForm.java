@@ -333,8 +333,8 @@ public class FeedForm implements Nav.Home {
         if (bell != null) {
             int count = Unread.count();
             bell.setBadgeText(count == 0 ? null : count > 99 ? "99+" : String.valueOf(count));
-            bell.setIcon(FontImage.createMaterial(count == 0 ? FontImage.MATERIAL_NOTIFICATIONS_NONE
-                    : FontImage.MATERIAL_NOTIFICATIONS_ACTIVE, bell.getUnselectedStyle()));
+            bell.setMaterialIcon(count == 0 ? FontImage.MATERIAL_NOTIFICATIONS_NONE
+                    : FontImage.MATERIAL_NOTIFICATIONS_ACTIVE);
             bell.repaint();
         }
     }

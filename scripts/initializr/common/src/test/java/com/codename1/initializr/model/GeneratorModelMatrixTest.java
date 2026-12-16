@@ -1308,6 +1308,8 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 ".agent-skills/codename-one/tools/README.md",
                 ".agent-skills/codename-one/tools/IsApiSupported.java",
                 ".agent-skills/codename-one/tools/IsCssValid.java",
+                ".agent-skills/codename-one/tools/UiLint.java",
+                ".agent-skills/codename-one/tools/UiShots.java",
                 ".agent-skills/codename-one/tools/Sim.java"
         };
         for (int i = 0; i < expectedSkillEntries.length; i++) {

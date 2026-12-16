@@ -215,8 +215,8 @@ npx playwright screenshot --viewport-size=1440,2000 path/to/Initializr.html desi
 
 Map the design's web layout to CN1 by hand - CN1 CSS has **no variables, flex, or grid**, so each
 `--color-*` becomes a hardcoded hex per UIID, a `flex-direction:row` becomes `BoxLayout.x()`, a
-`display:grid` becomes `GridLayout`, and every light token gets a parallel `FooDark` UIID for dark
-mode (toggled by re-skinning the tree, since CN1 bakes one theme at a time).
+`display:grid` becomes `GridLayout`, and every dark token goes into the same UIID's rule in an
+`@media (prefers-color-scheme: dark)` block (see `css.md`, *Dark mode*).
 
 > Capturing the **CN1 render** for the comparison is the same `templates/MockupComparisonTest.java`
 > flow, with two gotchas on the high-DPI phone skin. (1) Grab the built `Form` directly (not

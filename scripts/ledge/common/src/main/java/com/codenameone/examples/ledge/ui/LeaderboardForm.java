@@ -150,10 +150,10 @@ public final class LeaderboardForm {
                 Button watch = Ui.button("", "HudButton", "watch-" + who, e -> Api.runs().ghost(level, who,
                         Net.to(g -> Ui.later(() -> Runs.watch(LevelPack.indexOf(g.level()), g.seed(), g.log(), name)),
                                 Ui::failed)));
-                FontImage.setMaterialIcon(watch, FontImage.MATERIAL_PLAY_ARROW, Ui.iconMm(3.5f));
+                watch.setMaterialIcon(FontImage.MATERIAL_PLAY_ARROW, Ui.iconMm(3.5f));
                 Button race = Ui.button("", "HudButton", "race-" + who, e -> Api.runs().ghost(level, who,
                         Net.to(g -> Ui.later(() -> Runs.race(g.level(), g.seed(), g.log())), Ui::failed)));
-                FontImage.setMaterialIcon(race, FontImage.MATERIAL_DIRECTIONS_RUN, Ui.iconMm(3.5f));
+                race.setMaterialIcon(FontImage.MATERIAL_DIRECTIONS_RUN, Ui.iconMm(3.5f));
                 right = BoxLayout.encloseX(right, watch, race);
             }
             row.add(BorderLayout.EAST, right);

@@ -812,7 +812,7 @@ public final class Ui {
         box.setName("toast");
         if (error) {
             Label icon = new Label("", "ToastBarMessage");
-            FontImage.setMaterialIcon(icon, FontImage.MATERIAL_ERROR_OUTLINE, 3.4f);
+            icon.setMaterialIcon(FontImage.MATERIAL_ERROR_OUTLINE, 3.4f);
             icon.getAllStyles().setPaddingRight(2);
             box.add(BorderLayout.WEST, icon);
         }

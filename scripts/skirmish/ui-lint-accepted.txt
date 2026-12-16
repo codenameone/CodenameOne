@@ -1,0 +1,3 @@
+# Justified UiLint exceptions (java <skill>/tools/UiLint.java reads this from the working directory).
+baked-icon Desk#*  # the legend dot takes the chart series colour, which is data, not theme
+explicit-size Rewards#show  # a 1px-high strut that only gives the reward card its width; its height is meant to be nil

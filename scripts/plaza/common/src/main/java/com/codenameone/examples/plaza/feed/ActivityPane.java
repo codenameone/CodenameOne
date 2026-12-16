@@ -146,7 +146,7 @@ public final class ActivityPane {
         faceBox.add(face);
         Label badge = new Label("", "PzActivityBadge");
         badge.getAllStyles().setBgColor(colour);
-        FontImage.setMaterialIcon(badge, icon, 2.2f);
+        badge.setMaterialIcon(icon, 2.2f);
         faceBox.add(badge);
         ((com.codename1.ui.layouts.LayeredLayout) faceBox.getLayout()).setInsets(badge, "auto 0 0 auto");
         row.add(BorderLayout.WEST, faceBox);

@@ -474,7 +474,7 @@ final class AutomationEditor extends Container {
         problems.removeAll();
         for (int iter = 0; iter < errors.size(); iter++) {
             Label l = Ui.plain(errors.get(iter), "MeAutoProblem");
-            FontImage.setMaterialIcon(l, FontImage.MATERIAL_ERROR_OUTLINE, 2.8f);
+            l.setMaterialIcon(FontImage.MATERIAL_ERROR_OUTLINE, 2.8f);
             problems.add(l);
         }
         graph.repaint();

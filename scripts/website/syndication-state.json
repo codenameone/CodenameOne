@@ -3927,6 +3927,23 @@
         "url": "https://dev.to/codenameone/review-the-30000-lines-your-agent-wrote-without-reading-them-top-to-bottom-3j35",
         "syndicated_at": "2026-12-15T10:48:01+00:00"
       }
+    },
+    "launch-a-language-tutoring-app": {
+      "hashnode": {
+        "url": "https://debugagent.com/launch-your-own-language-tutoring-app-with-ai-and-human-teachers",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b21e2a105232bfd6a5b4f83",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-16T01:01:11+00:00"
+      },
+      "devto": {
+        "id": 5280225,
+        "url": "https://dev.to/codenameone/launch-your-own-language-tutoring-app-with-ai-and-human-teachers-2aoi",
+        "syndicated_at": "2026-12-16T07:14:20+00:00"
+      }
     }
   }
 }

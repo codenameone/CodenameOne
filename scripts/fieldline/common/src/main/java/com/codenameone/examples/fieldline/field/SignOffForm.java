@@ -88,7 +88,7 @@ public final class SignOffForm {
         final SpanLabel error = Ui.text("", "WlError");
         error.setName("error");
         final Button submit = Ui.primary("Seal and sign", "submitSignature", null);
-        FontImage.setMaterialIcon(submit, FontImage.MATERIAL_VERIFIED, 3.6f);
+        submit.setMaterialIcon(FontImage.MATERIAL_VERIFIED, 3.6f);
         submit.addActionListener(e -> {
             Image ink = pad.getSignatureImage();
             if (name.getText().trim().length() == 0) {

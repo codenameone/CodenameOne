@@ -67,7 +67,7 @@ final class QaForm {
         send.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
         send.getAllStyles().setPadding(3, 3, 3, 3);
         send.getAllStyles().setMargin(0, 0, 4, 0);
-        FontImage.setMaterialIcon(send, FontImage.MATERIAL_SEND, 4);
+        send.setMaterialIcon(FontImage.MATERIAL_SEND, 4);
         compose.add(BorderLayout.NORTH, replying);
         compose.add(BorderLayout.CENTER, field);
         compose.add(BorderLayout.EAST, BorderLayout.centerAbsolute(send));

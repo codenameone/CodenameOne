@@ -237,7 +237,7 @@ public final class HomeForm {
             } else {
                 Label l = new Label("Win one", "CrateSlotEmpty");
                 l.setTextPosition(Component.BOTTOM);
-                l.setIcon(FontImage.createMaterial(FontImage.MATERIAL_ADD_CIRCLE_OUTLINE, "CrateSlotEmpty", 3.6f));
+                l.setMaterialIcon(FontImage.MATERIAL_ADD_CIRCLE_OUTLINE, 3.6f);
                 c.add(l);
             }
         }
