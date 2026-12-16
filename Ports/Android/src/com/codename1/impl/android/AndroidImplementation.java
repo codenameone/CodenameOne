@@ -4335,12 +4335,19 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
      * before the central directory and return the Codename One channel pair's value.
      */
     private String readDistributionChannel() {
+        return distributionChannel(getContext());
+    }
+
+    /// The channel stamped into the installed APK, or null; see
+    /// `readDistributionChannel()`. Static so the billing selector can ask before
+    /// the implementation is up.
+    static String distributionChannel(Context ctx) {
         if (cn1DistributionChannelResolved) {
             return cn1DistributionChannel;
         }
         cn1DistributionChannelResolved = true;
         try {
-            cn1DistributionChannel = cn1ReadChannelFromApk(getContext().getApplicationInfo().sourceDir);
+            cn1DistributionChannel = cn1ReadChannelFromApk(ctx.getApplicationInfo().sourceDir);
         } catch (Throwable t) {
             cn1DistributionChannel = null;
         }
