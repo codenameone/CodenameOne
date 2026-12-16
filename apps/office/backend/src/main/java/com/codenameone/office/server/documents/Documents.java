@@ -1027,10 +1027,14 @@ public class Documents {
             if (read == null) {
                 return false;
             }
+            // The compare-and-set compares what was read, so it is taken from a copy:
+            // the row object may be the one the persistence session hands a write that
+            // lands meanwhile, and that write would change it under this fold.
+            OfficeDocument seen = copyOf(read);
             OfficeDocument next = copyOf(read);
             String content = loadData(read);
             String folded = fold(next, content);
-            boolean opsChanged = !next.getOps().equals(read.getOps());
+            boolean opsChanged = !next.getOps().equals(seen.getOps());
             if (!opsChanged && folded == null) {
                 return false;
             }
@@ -1038,11 +1042,11 @@ public class Documents {
             if (race != null) {
                 race.run();
             }
-            String data = folded == null ? read.getData() : stubFor(folded);
-            long contentVersion = read.getContentVersion() + (folded == null ? 0 : 1);
+            String data = folded == null ? seen.getData() : stubFor(folded);
+            long contentVersion = seen.getContentVersion() + (folded == null ? 0 : 1);
             if (documents.replaceFolded(id, next.getOps(), next.getSnapshot(), next.getSnapshotVersion(), data,
-                    contentVersion, read.getOps(), read.getSnapshotVersion(), read.getData(),
-                    read.getContentVersion()) == 1) {
+                    contentVersion, seen.getOps(), seen.getSnapshotVersion(), seen.getData(),
+                    seen.getContentVersion()) == 1) {
                 if (folded != null) {
                     putData(data, id, folded);
                 }
