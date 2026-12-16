@@ -29,3 +29,7 @@ inline-style PartEditors$SheetEditor#zoomTab  # sheet tabs scale their font with
 explicit-size ChartGrid#paintOverlay  # a chart picture is painted into its cell rectangle, never laid out
 inline-style SheetCharts#picture  # the chart is drawn in the grid's current ink and paper, passed in by the caller
 inline-style LiveEditing#refreshPeople  # each collaborator's avatar takes their own presence colour, which is data
+inline-style Presenting*  # the slide show is a fixed black stage with its own control strip; it must not follow the app's light/dark theme
+explicit-size AiSetup#show  # computed from the window: a packed dialog at a readable width, its list capped to the window height so it scrolls
+explicit-size MarkupExportWizard#run  # computed from the window: a packed dialog at a readable width, its list capped to the window height so it scrolls
+explicit-size DeckLayoutMode*  # the layout strip is a thumbnail's width, computed from the window like the deck's slide strip
