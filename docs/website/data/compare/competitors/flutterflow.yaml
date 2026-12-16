@@ -1,0 +1,37 @@
+name: FlutterFlow
+slug: flutterflow
+category: lowcode
+license: "Proprietary hosted visual builder; the Flutter code it generates can be downloaded on paid plans"
+languages: [Dart]
+website: https://www.flutterflow.io
+summary: >-
+  Hosted visual builder, Studio, that generates Flutter (Dart) code for iOS, Android and web apps.
+cells:
+  reach.ios:       {v: "Yes: iOS, through TestFlight and the App Store", r: par, src: "https://docs.flutterflow.io/ffx/platforms", at: 2026-12-16}
+  reach.android:   {v: "Yes: Android, through a direct install or Google Play", r: par, src: "https://docs.flutterflow.io/ffx/platforms", at: 2026-12-16}
+  reach.web:       {v: "Yes: web, published to a FlutterFlow subdomain by default", r: par, src: "https://docs.flutterflow.io/deployment/web-publishing", at: 2026-12-16}
+  reach.windows:   {v: "No: FlutterFlow does not build desktop apps", r: win, src: "https://docs.flutterflow.io/ffx/platforms", at: 2026-12-16}
+  reach.macos:     {v: "No: FlutterFlow does not build desktop apps", r: win, src: "https://docs.flutterflow.io/ffx/platforms", at: 2026-12-16}
+  reach.linux:     {v: "No: FlutterFlow does not build desktop apps", r: win, src: "https://docs.flutterflow.io/ffx/platforms", at: 2026-12-16}
+  lang.primary:    {v: "Dart: the export is a Flutter project, and the CLI export can run dart fix on it", r: par, src: "https://docs.flutterflow.io/flutterflow-cli/exporting", at: 2026-12-16}
+  dev.ide:         {v: "VS Code extension on the Growth plan and higher; Local Run opens the synced project in an IDE or Xcode", r: par, src: "https://docs.flutterflow.io/concepts/custom-code/vscode-extension", at: 2026-12-16}
+  dev.ai:          {v: "FFX AI agent writes and updates the app's code in threads", r: par, src: "https://docs.flutterflow.io/ffx/for-developers", at: 2026-12-16}
+  build.cloud:     {v: "Yes: App Store and Google Play deployment runs from Studio, with an App Store Connect API key", r: par, src: "https://docs.flutterflow.io/settings-and-integrations/app-settings/mobile-deployment", at: 2026-12-16}
+  biz.cost:        {v: "Free plan; Basic $39/mo ($29/mo billed yearly); Pro $80/mo ($60/mo yearly) plus $55/mo per extra seat; Max $150/mo ($113/mo yearly) plus $85/mo each for seats 2 to 5", r: win, src: "https://www.flutterflow.io/pricing", at: 2026-12-16}
+strengths:
+  - {claim: "Studio is a visual builder: screens and components are assembled visually, and the Flutter code is generated from them", src: "https://www.flutterflow.io/pricing", at: 2026-12-16}
+  - {claim: "The FFX AI agent writes and updates app code in threads, so a project can be started from a prompt", src: "https://docs.flutterflow.io/ffx/for-developers", at: 2026-12-16}
+  - {claim: "Lists iOS, Android and web as the platforms its generated project runs on by default", src: "https://docs.flutterflow.io/ffx/platforms", at: 2026-12-16}
+  - {claim: "Free plan includes 2 projects in Studio and a free AI allowance; Basic includes unlimited Studio projects", src: "https://www.flutterflow.io/pricing", at: 2026-12-16}
+edge:
+  - {claim: "Source you own: FlutterFlow's FFX docs say no one can download or export the source of a project built with FFX or send it to GitHub, while Codename One apps are Java or Kotlin source in your own tree", src: "https://docs.flutterflow.io/ffx/for-developers"}
+  - {claim: "Code download, GitHub push and APK download are not on the Free plan; Codename One's core framework needs no paid plan to ship", src: "https://www.flutterflow.io/pricing", at: 2026-12-16}
+  - {claim: "Application code is Dart in a Flutter project, so a Java or Kotlin team cannot write it in its own language; Codename One takes Java and Kotlin", src: "https://docs.flutterflow.io/flutterflow-cli/exporting"}
+when_they_win:
+  - "A non-developer team that must assemble screens visually and ship to iOS, Android and web from one Studio project."
+  - "A team that wants Flutter's widget set and the Dart package ecosystem."
+  - "A prototype that must reach the App Store quickly, on a paid plan."
+faq:
+  - {q: "Can I download the source of a FlutterFlow app?", a: "Projects built in Studio can be downloaded as a zip, through the Developer Menu, the CLI or the VS Code extension, on paid plans. FlutterFlow's FFX docs say no one can download or export the source of a project built with FFX."}
+  - {q: "What is the price of FlutterFlow?", a: "The public pricing page lists Free, Basic at $39 per month, Pro at $80 per month and Max at $150 per month, billed per plan, with extra seats charged per seat."}
+  - {q: "Does a FlutterFlow app run as Flutter?", a: "Yes. The exported project is a Flutter (Dart) project, so the shipped app is a Flutter app."}

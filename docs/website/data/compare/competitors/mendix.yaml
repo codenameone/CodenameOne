@@ -1,0 +1,31 @@
+name: Mendix
+slug: mendix
+category: lowcode
+license: "Proprietary low-code platform; the Native Mobile Builder and Studio Pro are Mendix products"
+website: https://www.mendix.com
+summary: >-
+  Low-code platform whose server runtime serves a model's pages and logic, with native mobile apps built on React Native.
+cells:
+  reach.web:       {v: "Yes: the Mendix Client runs in a browser", r: par, src: "https://docs.mendix.com/refguide/runtime/", at: 2026-12-16}
+  reach.ios:       {v: "Yes: native mobile apps built on React Native, distributed through app stores", r: par, src: "https://docs.mendix.com/refguide/mobile/", at: 2026-12-16}
+  reach.android:   {v: "Yes: native mobile apps built on React Native, distributed through app stores", r: par, src: "https://docs.mendix.com/refguide/mobile/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: local iOS builds need a Mac with Xcode, and the PWA wrapper needs a Mac for the signed IPA", r: win, src: "https://docs.mendix.com/refguide/mobile/distributing-mobile-apps/building-native-apps/native-build-locally/", at: 2026-12-16}
+  build.cloud:     {v: "No: App Center cloud builds were removed from the Native Mobile Builder; builds run locally or in third-party CI", r: win, src: "https://docs.mendix.com/releasenotes/mobile/mendix-native-mobile-builder/", at: 2026-12-16}
+  perf.runtime:    {v: "Native mobile apps bundle React Native with the pages, nanoflows and JavaScript actions from the model", r: win, src: "https://docs.mendix.com/refguide/mobile/", at: 2026-12-16}
+  biz.cost:        {v: "Free at EUR 0 per month; Standard (One App) starting at EUR 918 per month; Standard (Unlimited Apps) starting at EUR 2,295 per month; Premium by quote", r: win, src: "https://www.mendix.com/pricing/", at: 2026-12-16}
+strengths:
+  - {claim: "Native mobile apps are built on React Native and distributed through app stores", src: "https://docs.mendix.com/refguide/mobile/", at: 2026-12-16}
+  - {claim: "A free tier with no credit card required, as stated on the pricing page", src: "https://www.mendix.com/pricing/", at: 2026-12-16}
+  - {claim: "Export App Package writes the whole app to a .mpk file, optionally with its built-in database and uploaded files", src: "https://docs.mendix.com/refguide/export-app-package-dialog/", at: 2026-12-16}
+edge:
+  - {claim: "iOS: Mendix's local build guide requires a Mac with Xcode, while Codename One builds iOS in the cloud from Windows or Linux", src: "ev:doc-intro"}
+  - {claim: "Cloud builds were removed from Mendix's Native Mobile Builder; Codename One's BuildCloud builds iOS and Android on its own servers", src: "ev:doc-buildcloud-mcp"}
+  - {claim: "Mendix lists starting prices in euros with no billing unit; Codename One's core framework is free to ship with", src: "https://www.mendix.com/pricing/", at: 2026-12-16}
+when_they_win:
+  - "A team that wants model-driven low-code development in Mendix Studio Pro."
+  - "A business app with a web client and a React Native mobile app published through app stores."
+  - "A Mendix partner that distributes modules through the source package path."
+faq:
+  - {q: "Does a Mendix mobile app run as native code?", a: "Mendix's native mobile apps are based on React Native. The compiled app bundles React Native with the pages, nanoflows and JavaScript actions from the model."}
+  - {q: "Can I export a Mendix app?", a: "Studio Pro's Export App Package writes the app to a .mpk file. A source package is available only with publishing access through the Mendix Partner Program."}
+  - {q: "Does Mendix need a Mac for iOS?", a: "The local build guide lists a Mac with Xcode as a prerequisite for iOS builds, and the Native Mobile Builder release notes say App Center cloud builds have been removed."}
