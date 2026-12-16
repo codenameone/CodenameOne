@@ -417,7 +417,7 @@ They look right in the first screenshot and wrong after a dark-mode switch or a 
 | `Toolbar` side menu command | `f.getToolbar().addMaterialCommandToSideMenu("Profile", FontImage.MATERIAL_PERSON, e -> ...);` |
 | Floating action button | `FloatingActionButton fab = FloatingActionButton.createFAB(FontImage.MATERIAL_ADD); fab.bindFabToContainer(form.getContentPane()); fab.addActionListener(e -> add());` |
 
-`new Button(char)` and `new Button(String, char)` store the glyph like `setMaterialIcon` does, and so do the `Toolbar` material commands and `FloatingActionButton.createFAB`.
+`new Button(char)` and `new Button(String, char)` store the glyph like `setMaterialIcon` does, and so do the `Toolbar` material commands.
 
 The full Material icon catalog is exposed as `char` constants on `FontImage` — autocomplete on `FontImage.MATERIAL_` to discover them.
 

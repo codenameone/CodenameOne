@@ -136,11 +136,11 @@ public final class HomeForm implements Nav.Home {
         Container buttons = new Container(BoxLayout.x());
         com.codename1.ui.Button play = Ui.primary("Play", "heroPlay", e -> TitleForm.play(form, t.id(), null));
         play.setUIID("RlHeroPlay");
-        com.codename1.ui.play.setMaterialIcon(com.codename1.ui.FontImage.MATERIAL_PLAY_ARROW);
+        play.setMaterialIcon(com.codename1.ui.FontImage.MATERIAL_PLAY_ARROW);
         buttons.add(play);
         com.codename1.ui.Button more = Ui.secondary("More info", "heroInfo", e -> TitleForm.show(form, t.id()));
         more.setUIID("RlHeroMore");
-        com.codename1.ui.more.setMaterialIcon(com.codename1.ui.FontImage.MATERIAL_INFO_OUTLINE);
+        more.setMaterialIcon(com.codename1.ui.FontImage.MATERIAL_INFO_OUTLINE);
         buttons.add(more);
         info.add(buttons);
         if (Layouts.wide()) {
