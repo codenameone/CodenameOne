@@ -1,0 +1,11 @@
+
+#root{display:contents}
+body{margin:0;font:14px system-ui,sans-serif;display:flex;height:100vh}
+#l{width:360px;display:flex;flex-direction:column;border-right:1px solid #ccc}
+#q{margin:8px;padding:6px}
+#list{flex:1;overflow:auto}
+#list div{padding:6px 10px;cursor:pointer}
+#list div.sel{background:#cde}
+#d{padding:16px;flex:1}
+#d label{display:block;margin:6px 0;color:#555}
+#d b{display:block;color:#000;font-weight:500}
