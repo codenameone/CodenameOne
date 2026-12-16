@@ -1,0 +1,39 @@
+name: AppSheet
+slug: appsheet
+category: lowcode
+vendor: Google
+license: "Proprietary: a Google service sold by subscription plans"
+website: https://about.appsheet.com
+summary: >-
+  Google's no-code app builder for apps over spreadsheets, cloud files and databases, sold per user per month.
+cells:
+  reach.ios:      {v: "Yes: iOS 12.0 or higher", r: par, src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+  reach.android:  {v: "Yes: Android 9 or higher", r: par, src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+  reach.web:      {v: "Yes: browser apps; minimum Chrome 95, Firefox 131, Safari 18.4 and Edge 95 for creating apps in the AppSheet editor", r: par, src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+  reach.windows:  {v: "Via a browser only: the help page names no Windows desktop app", r: win, src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+  reach.macos:    {v: "Via a browser only: the help page names no macOS desktop app", r: win, src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+  reach.linux:    {v: "Via a browser only: the help page names no Linux desktop app", r: win, src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+  reach.watch:    {v: "No: the help page names no watch target", r: win, src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+  reach.tv:       {v: "No: the help page names no TV target", r: win, src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+  reach.embedded: {v: "No: the help page names no embedded-Linux target", r: win, src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+  reach.console:  {v: "No: the help page names no console target", r: par, src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+  biz.license:    {v: "Proprietary: a Google service sold by subscription plans; no open-source license", r: win, src: "https://about.appsheet.com/pricing", at: 2026-12-16}
+  biz.cost:       {v: "Starter $5USD /user/month; Core $10USD /user/month; Enterprise Plus $20USD /user/month; testing with up to 10 users at no cost", r: win, src: "https://about.appsheet.com/pricing", at: 2026-12-16}
+  biz.support:    {v: "Email customer support on Core; priority customer support on Enterprise Plus", r: par, src: "https://about.appsheet.com/pricing", at: 2026-12-16}
+strengths:
+  - {claim: "Test apps with up to 10 users at no cost, per its pricing page", src: "https://about.appsheet.com/pricing", at: 2026-12-16}
+  - {claim: "Core licenses are included in most paid Google Workspace plans, per its pricing page", src: "https://about.appsheet.com/pricing", at: 2026-12-16}
+  - {claim: "Enterprise Plus connects to cloud databases, APIs, SaaS services and enterprise data services, per its pricing page", src: "https://about.appsheet.com/pricing", at: 2026-12-16}
+  - {claim: "Supports iOS 12.0 or higher, Android 9 or higher and browser apps, per its help page", src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+edge:
+  - {claim: "AppSheet's help page lists barcode scanning, NFC scanning, offline caching, offline launch and push notifications as unavailable in a browser. Codename One's core API lists camera, push, Bluetooth and NFC among its device APIs", src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+  - {claim: "AppSheet's help page names no desktop, watch or TV app target. Codename One builds desktop, watch and TV targets from one codebase", src: "https://support.google.com/appsheet/answer/10105385?hl=en", at: 2026-12-16}
+  - {claim: "AppSheet's paid plans charge per user per month from $5USD. Codename One is free to ship, under GPL v2 with Classpath Exception", src: "https://about.appsheet.com/pricing", at: 2026-12-16}
+when_they_win:
+  - "A business team that wants an internal app over a spreadsheet with no code, using AppSheet's connectors to spreadsheets and cloud file storage."
+  - "A team that already holds Google Workspace subscriptions that include AppSheet Core licenses."
+  - "A team that wants to prototype with up to 10 test users at no cost before paying per user."
+faq:
+  - {q: "How much does AppSheet cost?", a: "AppSheet's pricing page lists Starter at $5USD /user/month, Core at $10USD /user/month (labeled Most Popular) and Enterprise Plus at $20USD /user/month. Testing with up to 10 users is free."}
+  - {q: "Does AppSheet run on desktop?", a: "Its help page lists iOS 12.0 or higher, Android 9 or higher and browser apps. It names no desktop app, so desktop access is through a browser."}
+  - {q: "Can Codename One replace AppSheet?", a: "AppSheet builds apps in its own editor over spreadsheets, cloud files and databases. Codename One compiles Java or Kotlin code to iOS, Android, desktop and web targets, so an AppSheet app would be rebuilt as code."}

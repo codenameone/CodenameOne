@@ -1,0 +1,48 @@
+name: Gin
+slug: gin
+category: backend
+license: MIT
+languages: [Go]
+website: https://github.com/gin-gonic/gin
+traction:
+  value: "89.7k GitHub stars"
+  src: https://github.com/gin-gonic/gin
+  at: 2026-12-16
+summary: >-
+  Go web framework for HTTP APIs, web applications and microservices, with a Martini-style routing API.
+cells:
+  reach.ios:      {v: "No: Gin is an HTTP web framework; its README names no iOS target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.android:  {v: "No: Gin is an HTTP web framework; its README names no Android target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.web:      {v: "No: Gin serves HTTP from a server process; its README names no browser-side target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its README; a Gin program runs as a server process", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its README; a Gin program runs as a server process", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its README; a Gin program runs as a server process", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.watch:    {v: "No: the README names no watch target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.tv:       {v: "No: the README names no TV target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.embedded: {v: "No: the README names no embedded-Linux target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.console:  {v: "No: the README names no console target", r: par, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.server:   {v: "Yes: HTTP web framework for REST APIs, web applications and microservices, run as a Go server process", r: par, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  lang.primary:   {v: "Go", r: par, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  lang.python:    {v: "No: Gin is a Go framework; its README names no Python API", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  ui.stability:   {v: "No: Gin is a server framework with no client UI; any templates or static files ship inside the application", r: par, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: Gin is a server framework; its README names no iOS build target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  build.tool:     {v: "Go toolchain: Gin requires Go version 1.26 or above, per its README", r: par, src: "https://raw.githubusercontent.com/gin-gonic/gin/master/README.md", at: 2026-12-16}
+  biz.license:    {v: "MIT license", r: par, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  biz.cost:       {v: "Free: MIT-licensed open source", r: par, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  biz.traction:   {v: "89.7k GitHub stars", r: loss, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+strengths:
+  - {claim: "Martini-style API with routing from httprouter; its README states it is up to 40 times faster than Martini", src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  - {claim: "89.7k GitHub stars on the repository, a public adoption signal", src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  - {claim: "Its README names REST APIs, web applications and microservices as its uses", src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+edge:
+  - {claim: "Gin's README names no client target: it describes an HTTP framework for REST APIs, web applications and microservices. Codename One compiles one Java codebase for its client targets and a server", src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  - {claim: "Gin's README names no watch, TV or console target, so a Gin team cannot ship the same Go code to a phone or a watch", src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  - {claim: "Gin's README requires Go version 1.26 or above, so its service is written in Go. Codename One's server is Java, compiled to a native server binary, and shares entity and ORM classes with the app", src: "https://raw.githubusercontent.com/gin-gonic/gin/master/README.md", at: 2026-12-16}
+when_they_win:
+  - "A Go team that wants a router and middleware API for REST services in the Go ecosystem."
+  - "A team that wants a Martini-style HTTP API framework and already writes Go."
+  - "A team building a web application or microservice in Go with no client app to ship."
+faq:
+  - {q: "Is Codename One faster than Gin?", a: "The evidence for this grid holds no measurement of Gin, so no speed comparison is stated. The go-net-http measurements are for the Go standard library package and do not apply to Gin."}
+  - {q: "Can Codename One replace Gin for a REST API?", a: "Gin is a Go framework for REST APIs, web applications and microservices. Codename One's server is in Java, with annotated controllers and an ORM, compiled to a native server binary, so the two stacks use different languages."}
+  - {q: "Does Gin build a mobile app?", a: "No. Gin's README describes an HTTP web framework and names no iOS or Android target."}
