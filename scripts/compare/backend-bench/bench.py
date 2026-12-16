@@ -5,7 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CN1 = os.path.join(HERE, "cn1"); ACT = os.path.join(HERE, "actix")
 REPO = os.environ["CN1_REPO"]; WORK = os.environ["WORK"]          # WORK: scratch dir with cp.txt, bin/, share/
 JAVA = os.path.join(os.environ["JAVA_HOME"], "bin")
-PORT = {"cn1": 18080, "actix": 18081}
+PORT = {"cn1": 18080, "actix": 18091}
 SRC = {"cn1": os.path.join(CN1, "src/main/java/bench/Api.java"), "actix": os.path.join(ACT, "src/lib.rs")}
 CP = open(os.path.join(WORK, "cp.txt")).read().strip()            # dependency:build-classpath, computed once
 CPTEST = open(os.path.join(WORK, "cptest.txt")).read().strip()
@@ -75,6 +75,9 @@ def container_round(tag):
     sh(["podman", "run", "-d", "--rm", "--name", name, "--cpus", "2", "--memory", "128m", "-v", WORK + "/bin:/bin2:ro",
         "-v", WORK + "/share:/share", IMAGE, "sh", "-c", "cp /bin2/* /tmp/ && chmod +x /tmp/cn1 /tmp/cn1-limit /tmp/actix && sleep 3600"])
     try:
+        for _ in range(200):   # `run -d` returns before the copy and chmod finish; a started binary would be "text file busy"
+            if subprocess.run(["podman", "exec", name, "sh", "-c", "test -x /tmp/actix && test -x /tmp/cn1-limit && sleep 0.5"]).returncode == 0: break
+            time.sleep(0.1)
         for arm, binary in ARMS_C:
             for f in os.listdir(WORK + "/share"):
                 if f != "inner.py": os.remove(os.path.join(WORK + "/share", f))
@@ -90,6 +93,8 @@ def container_round(tag):
         subprocess.run(["podman", "rm", "-f", name], capture_output=True)
     return out
 
+for _p in PORT.values():
+    if not port_free(_p): raise SystemExit("port %d is in use by something else" % _p)
 # ---- one-time, untimed preparation -------------------------------------------------------
 shutil.copy(os.path.join(HERE, "inner.py"), WORK + "/share/inner.py")
 os.makedirs(RUNNER_DIR, exist_ok=True)
