@@ -12086,7 +12086,11 @@ static int cn1BibopMaybeGc(CODENAME_ONE_THREAD_STATE, int ci) {
     // them over many checks -- eight request threads held 15MB of admitted, not yet
     // counted pages, and a 64MB process peaked at 77MB. The claim covers that window
     // until the next collection boundary. (Without a budget pendingBytes is unused.)
-    if(cn1ProcessHeadroom() < 0
+    // Only WHETHER there is a budget matters here, never how much is left, so ask
+    // that: cn1ProcessHeadroom() measures the footprint, which on Linux under a cgroup
+    // cap is an open/read/close of /proc/self/statm on every page acquire. A 128MB
+    // container serving POSTs made one every three requests, ~100us each.
+    if(!cn1ProcessHasMemoryBudget()
        || __atomic_load_n(&bibopPartialPool[ci], __ATOMIC_RELAXED) == 0) {
         cn1PacingBibopClass = ci;
         cn1PacingPark(threadStateData, CN1_PACE_BIBOP, CN1_BIBOP_PAGE_SIZE);
