@@ -10,6 +10,14 @@ summary: >-
 cells:
   lang.primary:    {v: "C#, the scripting language the Unity manual names for scripts", r: par, src: "https://docs.unity.com/en-us/engine/current/manual/scripting", at: 2026-12-16}
   biz.cost:        {v: "Personal is free for individuals and small businesses with less than $200K USD of revenue or funds raised in the prior 12 months; Unity Pro is listed at $210.00 per month per seat on the pricing page, and from $2,310.00 per year in the comparison table", r: par, src: "https://unity.com/pricing", at: 2026-12-16}
+  reach.ios: {v: "Yes: iOS listed among mobile targets", r: par, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
+  reach.android: {v: "Yes: Android listed among mobile targets", r: par, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
+  reach.windows: {v: "Yes: Windows listed as a desktop target", r: par, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
+  reach.linux: {v: "Yes: Linux listed as a desktop target", r: par, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
+  reach.macos: {v: "Yes: macOS listed as a desktop target", r: par, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
+  reach.web: {v: "Yes: web, including web on mobile and WebGPU", r: par, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
+  reach.console: {v: "Yes: PlayStation, Xbox and Nintendo Switch", r: loss, src: "https://unity.com/features/multiplatform", at: 2026-12-16}
+  biz.license: {v: "Proprietary (Unity Personal, Pro and Enterprise plans)", r: win, src: "https://unity.com/pricing", at: 2026-12-16}
 strengths:
   - {claim: "The Unity Pro page says Pro lets a team bring games to Nintendo Switch, PlayStation and Xbox platforms", src: "https://unity.com/products/unity-pro", at: 2026-12-16}
   - {claim: "The Unity Pro page says Pro also covers building 3D spatial apps for Apple Vision Pro", src: "https://unity.com/products/unity-pro", at: 2026-12-16}

@@ -13,6 +13,14 @@ summary: >-
   Microsoft's earlier C# mobile framework, whose cross-platform UI line Microsoft describes as continued by .NET MAUI.
 cells:
   migrate.import: {v: "Xamarin.Forms apps move to .NET MAUI, which Microsoft describes as its evolution", r: loss, src: "https://learn.microsoft.com/en-us/dotnet/maui/what-is-maui", at: 2026-12-16}
+  reach.ios: {v: "Yes: Xamarin.iOS 16.0.523 was the last supported version; support ended 1 May 2024", r: par, src: "https://dotnet.microsoft.com/en-us/platform/support/policy/xamarin", at: 2026-12-16}
+  reach.android: {v: "Yes: Xamarin.Android 13.2.2.0 was the last supported version; support ended 1 May 2024", r: par, src: "https://dotnet.microsoft.com/en-us/platform/support/policy/xamarin", at: 2026-12-16}
+  reach.macos: {v: "Yes: Xamarin.Mac, which moved into .NET as .NET for Mac", r: par, src: "https://dotnet.microsoft.com/en-us/platform/support/policy/xamarin", at: 2026-12-16}
+  reach.windows: {v: "No: the support policy lists Android, iOS, Forms and Mac only", r: win, src: "https://dotnet.microsoft.com/en-us/platform/support/policy/xamarin", at: 2026-12-16}
+  reach.linux: {v: "No: the support policy lists Android, iOS, Forms and Mac only", r: win, src: "https://dotnet.microsoft.com/en-us/platform/support/policy/xamarin", at: 2026-12-16}
+  reach.web: {v: "No: the support policy lists Android, iOS, Forms and Mac only", r: win, src: "https://dotnet.microsoft.com/en-us/platform/support/policy/xamarin", at: 2026-12-16}
+  lang.python: {v: "No: C# is the application language", r: win, src: "https://dotnet.microsoft.com/en-us/platform/support/policy/xamarin", at: 2026-12-16}
+  biz.support: {v: "No: Microsoft ended support for all Xamarin SDKs, including Xamarin.Forms, on 1 May 2024", r: win, src: "https://dotnet.microsoft.com/en-us/platform/support/policy/xamarin", at: 2026-12-16}
 strengths:
   - {claim: "Microsoft describes .NET MAUI as the evolution of the Xamarin.Forms UI line, so Xamarin.Forms apps have a documented path to it", src: https://learn.microsoft.com/en-us/dotnet/maui/what-is-maui, at: 2026-12-16}
 edge:

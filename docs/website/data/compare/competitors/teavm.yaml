@@ -19,6 +19,8 @@ cells:
   perf.runtime:    {v: "The output is JavaScript or a WebAssembly module that the browser's engine runs", r: win, src: "https://teavm.org/", at: 2026-12-16}
   biz.license:     {v: "Apache-2.0", r: par, src: "https://github.com/konsoletyper/teavm", at: 2026-12-16}
   biz.traction:    {v: "3.2k GitHub stars", r: loss, src: "https://github.com/konsoletyper/teavm", at: 2026-12-16}
+  reach.ios: {v: "No: the site names browser targets only", r: win, src: "https://teavm.org/", at: 2026-12-16}
+  reach.android: {v: "No: the site names browser targets only", r: win, src: "https://teavm.org/", at: 2026-12-16}
 strengths:
   - {claim: "Compiles Java bytecode to JavaScript and WebAssembly that runs in a browser", src: "https://teavm.org/", at: 2026-12-16}
   - {claim: "Accepts any JVM bytecode language: its site says Kotlin and Scala compile as well as Java", src: "https://teavm.org/", at: 2026-12-16}

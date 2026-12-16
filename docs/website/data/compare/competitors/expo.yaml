@@ -18,6 +18,13 @@ cells:
   dev.reload:             {v: "Development builds: a debug build includes expo-dev-client UI and tooling", r: par, src: "https://docs.expo.dev/guides/local-app-development/", at: 2026-12-16}
   biz.license:            {v: "MIT", r: par, src: "https://github.com/expo/expo", at: 2026-12-16}
   biz.traction:           {v: "54122 GitHub stars", r: loss, src: "https://github.com/expo/expo", at: 2026-12-16}
+  reach.android: {v: "Yes: Android 7 and later", r: par, src: "https://docs.expo.dev/faq/", at: 2026-12-16}
+  reach.ios: {v: "Yes: iOS 16.4 and later", r: par, src: "https://docs.expo.dev/faq/", at: 2026-12-16}
+  reach.web: {v: "Yes: Expo apps run on Android, iOS and the web", r: par, src: "https://docs.expo.dev/faq/", at: 2026-12-16}
+  reach.windows: {v: "No: the FAQ lists no desktop target for Expo", r: win, src: "https://docs.expo.dev/faq/", at: 2026-12-16}
+  reach.macos: {v: "No: the FAQ lists no desktop target for Expo", r: win, src: "https://docs.expo.dev/faq/", at: 2026-12-16}
+  reach.linux: {v: "No: the FAQ lists no desktop target for Expo", r: win, src: "https://docs.expo.dev/faq/", at: 2026-12-16}
+  test.unit: {v: "Jest with the jest-expo preset, which mocks the native part of the Expo SDK", r: par, src: "https://docs.expo.dev/develop/unit-testing/", at: 2026-12-16}
 strengths:
   - {claim: "Hosted cloud builds for Android and iOS, so the build runs off the developer's machine", src: "https://docs.expo.dev/build/introduction/", at: 2026-12-16}
   - {claim: "Local builds with eas build --local when a hosted build is not wanted", src: "https://docs.expo.dev/build/introduction/", at: 2026-12-16}

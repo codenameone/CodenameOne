@@ -17,6 +17,7 @@ cells:
   lang.python:     {v: "No: Java is the only application language the tutorial describes", r: win, src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
   ui.model:        {v: "Lightweight components written in Java, drawn by Swing and working the same on all platforms", r: par, src: "https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/javax/swing/package-summary.html", at: 2026-12-16}
   build.ios_without_mac: {v: "No: no iOS target, so no iOS build from any machine", r: win, src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
+  ui.stability: {v: "No: lightweight components are drawn by Swing in Java and work the same on all platforms", r: par, src: "https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/javax/swing/package-summary.html", at: 2026-12-16}
 strengths:
   - {claim: "Components are all-Java lightweight components that the package documentation says work the same on all platforms", src: "https://docs.oracle.com/en/java/javase/21/docs/api/java.desktop/javax/swing/package-summary.html", at: 2026-12-16}
   - {claim: "Pluggable look-and-feel architecture: Metal and Nimbus, plus the native platform look and feels, selected at run time", src: "https://docs.oracle.com/javase/tutorial/uiswing/lookandfeel/index.html", at: 2026-12-16}
