@@ -38,7 +38,11 @@ import com.codename1.ui.layouts.LayeredLayout;
 /// from the caret was beside the text, the height of the window.
 public final class Popover {
     private static final int ESCAPE = 27;
-    private final Container box = new Container(BoxLayout.y(), "PopupDialog");
+    // the frame paints the menu's rounded box and the items scroll inside its padding: a
+    // scrolling PopupDialog painted its last row over its own bottom edge, into the space
+    // its baked-in shadow takes, so the menu's frame draws no shadow
+    private final Container frame = new Container(new com.codename1.ui.layouts.BorderLayout(), "PopoverMenu");
+    private final Container box = new Container(BoxLayout.y());
     private Form form;
     private Container layer;
     private ActionListener<ActionEvent> outside;
@@ -50,6 +54,7 @@ public final class Popover {
         // a bar inside a narrow menu took its width from the labels and cut them off
         box.setScrollVisible(false);
         box.setName("popover");
+        frame.add(com.codename1.ui.layouts.BorderLayout.CENTER, box);
     }
 
     /// The box the items go in.
@@ -67,7 +72,7 @@ public final class Popover {
     ///
     /// true while shown
     public boolean isShowing() {
-        return box.getParent() != null;
+        return frame.getParent() != null;
     }
 
     /// Shows it by a rectangle of the screen.
@@ -84,16 +89,18 @@ public final class Popover {
         if (!(layer.getLayout() instanceof LayeredLayout)) {
             layer.setLayout(new LayeredLayout());
         }
-        layer.add(box);
+        layer.add(frame);
         if (layer.getWidth() == 0 || layer.getHeight() == 0) {
             // a layer made just now has no size until the form lays it out
             form.revalidate();
         }
         int gap = CN.convertToPixels(1);
-        int w = Math.min(box.getPreferredW(), layer.getWidth() - 2 * gap);
+        int w = Math.min(frame.getPreferredW(), layer.getWidth() - 2 * gap);
         int below = layer.getAbsoluteY() + layer.getHeight() - (at.getY() + at.getHeight()) - 2 * gap;
         int above = at.getY() - layer.getAbsoluteY() - 2 * gap;
-        int h = Math.min(box.getPreferredH(), CN.getDisplayHeight() * 11 / 20);
+        // the items' whole height: a scrolling container reports only part of it
+        int h = Math.min(box.getPreferredH() + frame.getStyle().getVerticalPadding(),
+                layer.getHeight() * 11 / 20);
         int y;
         if (h <= below || below >= above) {
             h = Math.min(h, below);
@@ -104,11 +111,11 @@ public final class Popover {
         }
         int x = Math.max(gap, Math.min(at.getX() - layer.getAbsoluteX(), layer.getWidth() - w - gap));
         LayeredLayout ll = (LayeredLayout) layer.getLayout();
-        ll.setInsets(box, y + "px auto auto " + x + "px");
-        box.setPreferredW(w);
-        box.setPreferredH(h);
+        ll.setInsets(frame, y + "px auto auto " + x + "px");
+        frame.setPreferredW(w);
+        frame.setPreferredH(h);
         outside = e -> {
-            if (!box.contains(e.getX(), e.getY())) {
+            if (!frame.contains(e.getX(), e.getY())) {
                 close();
             }
         };
@@ -133,8 +140,8 @@ public final class Popover {
             form.removePointerPressedListener(outside);
             form.removeKeyListener(ESCAPE, escape);
         }
-        if (box.getParent() != null) {
-            box.remove();
+        if (frame.getParent() != null) {
+            frame.remove();
             layer.repaint();
         }
     }

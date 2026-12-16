@@ -56,7 +56,8 @@ public final class InfoPanel {
             setName("info:" + label);
             Label l = new Label(label, "InfoLabel");
             this.label = l;
-            Label v = new Label(value, "InfoValue");
+            // a long value (the folder path) wraps instead of being cut off at the edge
+            com.codename1.components.SpanLabel v = new com.codename1.components.SpanLabel(value, "InfoValue");
             v.setTextSelectionEnabled(true);
             add(BorderLayout.WEST, l);
             add(BorderLayout.CENTER, v);

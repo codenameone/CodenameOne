@@ -218,6 +218,16 @@ PopupDialog {
     box-shadow: 0 0.6mm 3mm rgba(0,0,0,0.22);
 }
 
+/* a menu floating over the page (Popover): a hairline frame and no baked shadow, which
+   would take room inside the box that scrolled items paint into */
+PopoverMenu {
+    background-color: #ffffff;
+    border: 1px solid #d5d9e0;
+    border-radius: 2.5mm;
+    padding: 1.2mm;
+    margin: 0;
+}
+
 /* a popup's inner pane: the rounded PopupDialog is the only frame, so the native
    theme's square, bordered content pane must not show inside it -- in every
    direction the popup can open */
@@ -2944,6 +2954,12 @@ SearchResultTitle.pressed {
     PopupDialog {
         background-color: #171a20;
         border: 1px solid #2a2f38;
+        border-radius: 2.5mm;
+    }
+
+    PopoverMenu {
+        background-color: #171a20;
+        border: 1px solid #343a45;
         border-radius: 2.5mm;
     }
 
