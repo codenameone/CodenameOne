@@ -208,8 +208,12 @@ public final class MetricSchema {
                 "Classes currently loaded"));
         e.add(gauge("jvm.cpu.count", "{cpu}", INSTANT, JVM, "system.cpu.count",
                 "Processors available to the runtime"));
-        e.add(gauge("cn1.jvm.gc.collections", "{collection}", CUMULATIVE, JVM,
-                "jvm.gc.pause", "Garbage collections since start (the pause timer's count)"));
+        e.add(gauge("cn1.jvm.gc.collections", "{collection}", CUMULATIVE, ALWAYS,
+                "jvm.gc.pause", "Garbage collections since start (the pause timer's count on "
+                        + "the JVM, collector cycles natively)"));
+        e.add(gauge("cn1.jvm.gc.memory.allocated", "By", CUMULATIVE, NATIVE,
+                "jvm.gc.memory.allocated", "Bytes allocated since start, counted as each "
+                        + "collection cycle begins"));
         e.add(gauge("cn1.jvm.gc.time", "ms", CUMULATIVE, JVM, "jvm.gc.pause",
                 "Time spent collecting since start (the pause timer's total)"));
         ENTRIES = Collections.unmodifiableList(e);
@@ -217,8 +221,8 @@ public final class MetricSchema {
         List u = new ArrayList();
         u.add(unmeasured("jvm.gc.pause", "Not as a histogram of single pauses by collector and "
                 + "cause; cn1.jvm.gc.collections and cn1.jvm.gc.time carry its count and total "
-                + "on the JVM, and ParparVM's collector runs concurrently, without pauses to time."));
-        u.add(unmeasured("jvm.gc.memory.allocated", "Neither runtime counts allocated bytes."));
+                + "on the JVM; ParparVM's collector runs concurrently, without pauses to time, and "
+                + "reports its cycles as cn1.jvm.gc.collections."));
         u.add(unmeasured("jvm.gc.memory.promoted", "Neither runtime has generations to promote "
                 + "between that the server reads."));
         u.add(unmeasured("jvm.memory.used{area,id}", "Memory is reported for the heap as a whole, "

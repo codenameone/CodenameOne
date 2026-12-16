@@ -1073,6 +1073,16 @@ JAVA_LONG com_codename1_impl_backend_RuntimeGauges_nIoStat___int_R_long(CODENAME
     return (JAVA_LONG)cn1OffloadStat(which);
 }
 
+/*
+ * RuntimeGauges.nGcStat: 0 = collections since start, 1 = bytes allocated since
+ * start, as charged to those collections (cn1_globals.m).
+ */
+extern long long cn1GcStat(int which);
+JAVA_LONG com_codename1_impl_backend_RuntimeGauges_nGcStat___int_R_long(CODENAME_ONE_THREAD_STATE,
+        JAVA_INT which) {
+    return (JAVA_LONG)cn1GcStat(which);
+}
+
 #ifdef CN1_VIRTUAL_THREADS
 /* The translator's natives (host-name lookup) reach the offload through this
  * hook, so a plain app links without the backend. */

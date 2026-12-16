@@ -1601,6 +1601,15 @@ void cn1MarkDeadNow(JAVA_OBJECT o) {
 // two speeds rather than of either, so it reads the same on a loaded machine, unlike a
 // peak footprint. Tracer-gated, like the counters above.
 static _Atomic long long cn1GcAllocatedTotal = 0;
+// Always on, unlike the tracer above: collections since start and the bytes charged to
+// them (page heap plus large objects), for the backend's metrics (RuntimeGauges.nGcStat).
+// Two relaxed adds per CYCLE, never per allocation.
+static _Atomic long long cn1GcCyclesTotal = 0;
+static _Atomic long long cn1GcChargedBytesTotal = 0;
+long long cn1GcStat(int which) {
+    return atomic_load_explicit(which == 0 ? &cn1GcCyclesTotal : &cn1GcChargedBytesTotal,
+                                memory_order_relaxed);
+}
 static _Atomic int cn1GcOverflowTrace = -1;
 #ifdef CN1_GC_CONFORM
 void cn1RecordAllocation(struct clazz* parent, int size);
@@ -10199,6 +10208,10 @@ void cn1BibopBeginGcCycle(void) {
     // after it (charged to the next cycle) -- never dropped.
     legacyCycleAllocatedBytes = atomic_exchange_explicit(&cn1LegacyBytesSinceGc, 0,
                                                         memory_order_acq_rel);
+    atomic_fetch_add_explicit(&cn1GcCyclesTotal, 1, memory_order_relaxed);
+    atomic_fetch_add_explicit(&cn1GcChargedBytesTotal,
+                              (long long)bibopCycleAllocatedBytes + (long long)legacyCycleAllocatedBytes,
+                              memory_order_relaxed);
     // Latch AFTER the counter: an allocator racing between the two exchanges
     // still sees the old latch and skips, so the fresh latch can never be
     // consumed by bytes just charged to the cycle that is starting.
