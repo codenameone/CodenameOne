@@ -13,7 +13,7 @@
     <h1>{{ .Title }}</h1>
     <p>{{ $c.summary }}</p>
     {{- with $c.deep_dive }}<p class="cn1-vs-deep-dive">The long-form comparison, with screenshots and the full benchmark write-up: <a href="{{ .url }}">{{ .label }}</a>.</p>{{ end }}
-    <p class="cn1-vs-tally">Across {{ len $cells }} compared rows: Codename One ahead on {{ $wins }}, even on {{ $pars }}, behind on {{ $losses }}. Every row links the page or measurement it rests on.</p>
+    <p class="cn1-vs-tally">Across {{ add $wins $pars $losses }} compared rows: Codename One ahead on {{ $wins }}, even on {{ $pars }}, behind on {{ $losses }}. Every row links the page or measurement it rests on.</p>
     <div class="cn1-action-row">
       {{ partial "cn1-cta.html" (dict "label" "Create a project" "href" "/initializr/" "event" (printf "vs-%s-project" $slug)) }}
       {{ partial "cn1-cta.html" (dict "label" "See every comparison" "href" "/vs/" "variant" "secondary") }}
