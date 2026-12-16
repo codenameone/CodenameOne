@@ -75,4 +75,21 @@ public interface OfficeDocumentRepository extends CrudRepository<OfficeDocument,
             @Param("contentVersion") long contentVersion, @Param("readOps") String readOps,
             @Param("readVersion") String readVersion, @Param("readData") String readData,
             @Param("readContentVersion") long readContentVersion);
+
+    /// Writes a save: the title, the content (or its stub) and its version, only
+    /// while the row still holds the content and content version the save read
+    /// (`readData`, `readContentVersion`). The log and snapshot are left as they
+    /// are, so a fold that lands meanwhile is never undone; it changes the content,
+    /// so the save is refused and starts again from the row as it is now.
+    ///
+    /// #### Returns
+    ///
+    /// 1 when the row was written, 0 when it changed since it was read
+    @Modifying(clearAutomatically = true)
+    @Query("update com.codenameone.office.server.documents.OfficeDocument d set d.title = :title, "
+            + "d.data = :data, d.contentVersion = :contentVersion, d.updatedAt = :updatedAt "
+            + "where d.id = :id and d.data = :readData and d.contentVersion = :readContentVersion")
+    int replaceContent(@Param("id") String id, @Param("title") String title, @Param("data") String data,
+            @Param("contentVersion") long contentVersion, @Param("updatedAt") Instant updatedAt,
+            @Param("readData") String readData, @Param("readContentVersion") long readContentVersion);
 }

@@ -160,13 +160,28 @@ public class Documents {
         return storage != null;
     }
 
-    /// The object key a document's content is stored under.
-    static String blobKey(String id) {
-        return "documents/" + id + ".b64";
+    /// The object key the content a stub names is stored under.
+    ///
+    /// Every content version has a key of its own, the token in its stub
+    /// (`@<length>:<token>`), so a writer puts its content first under a fresh key and
+    /// then swaps the row to it with a compare-and-set: whoever loses the swap removes
+    /// only its own object, and the winner removes the one it replaced. With one key
+    /// per document, a write landing between another's row write and file write left
+    /// the row naming one version and the file holding another. A stub written before
+    /// tokens (`@<length>`) names the document's original key.
+    static String blobKey(String id, String stub) {
+        int tab = stub.indexOf('\t');
+        String head = tab < 0 ? stub : stub.substring(0, tab);
+        int colon = head.indexOf(':');
+        if (colon < 0) {
+            return "documents/" + id + ".b64";
+        }
+        return "documents/" + id + "/" + head.substring(colon + 1) + ".b64";
     }
 
     /// Writes `data` where content lives and records it on the row: the row's
-    /// `data` becomes `@<length>`, which no Base64 text can be.
+    /// `data` becomes `@<length>:<token>`, which no Base64 text can be. For a row
+    /// nobody else can write yet (a new document) or one written whole (a conversion).
     private void storeData(OfficeDocument document, String data) throws IOException {
         String stub = stubFor(data);
         putData(stub, document.getId(), data);
@@ -182,7 +197,7 @@ public class Documents {
             return data;
         }
         String dir = storageUrl.startsWith("file:") ? serverSettings.get(ServerSettings.STORAGE_DIR, storageDir) : storageDir;
-        return STORED + data.length() + (dir.equals(storageDir) ? "" : "\t" + dir);
+        return STORED + data.length() + ":" + Ids.next() + (dir.equals(storageDir) ? "" : "\t" + dir);
     }
 
     /// Writes `data` to [OfficeStorage] when `stub` says it lives there.
@@ -193,7 +208,22 @@ public class Documents {
         // The storage directory an administrator stores in the settings applies to a
         // file: store and to content written from then on; the stub names a directory
         // other than the configured one, so what was written before stays readable.
-        store(stubDir(stub)).put(blobKey(id), data.getBytes(StandardCharsets.ISO_8859_1));
+        store(stubDir(stub)).put(blobKey(id, stub), data.getBytes(StandardCharsets.ISO_8859_1));
+    }
+
+    /// Removes the stored content `stub` names: one a compare-and-set replaced, or
+    /// one a writer put and then lost the swap with. Nothing for content in the row.
+    /// A failure is not the caller's: the row is right either way, and what is left
+    /// is an object nothing names.
+    private void dropData(String stub, String id) {
+        if (stub == null || !stub.startsWith(STORED) || storage == null) {
+            return;
+        }
+        try {
+            store(stubDir(stub)).delete(blobKey(id, stub));
+        } catch (IOException ignored) {
+            // left behind; see above
+        }
     }
 
     /// The document's content, read from [OfficeStorage] when the row holds a stub.
@@ -205,12 +235,12 @@ public class Documents {
         if (storage == null) {
             throw new ResponseStatusException(503, "The document store is not configured");
         }
-        return new String(store(stubDir(d)).get(blobKey(document.getId())), StandardCharsets.ISO_8859_1);
+        return new String(store(stubDir(d)).get(blobKey(document.getId(), d)), StandardCharsets.ISO_8859_1);
     }
 
     private void removeData(OfficeDocument document) throws IOException {
         if (storage != null && document.getData().startsWith(STORED)) {
-            store(stubDir(document.getData())).delete(blobKey(document.getId()));
+            store(stubDir(document.getData())).delete(blobKey(document.getId(), document.getData()));
         }
     }
 
@@ -517,16 +547,54 @@ public class Documents {
         if (content == null) {
             throw new ResponseStatusException(400, "Send the content to save");
         }
-        OfficeDocument document = documents.findById(id);
-        document.setTitle(document.isEndToEnd() ? sealedTitle(content.title(), document.getTitle())
-                : title(content.title(), document.getTitle()));
         // no data at all renames: a client re-seals the title after a key rotation
-        if (content.data() != null) {
-            storeData(document, data(content.data()));
+        String data = content.data() == null ? null : data(content.data());
+        for (int attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+            OfficeDocument read = documents.findById(id);
+            if (read == null) {
+                throw notFound();
+            }
+            String readData = read.getData();
+            long readVersion = read.getContentVersion();
+            String title = read.isEndToEnd() ? sealedTitle(content.title(), read.getTitle())
+                    : title(content.title(), read.getTitle());
+            String stub = readData;
+            long version = readVersion;
+            if (data != null) {
+                // the content goes under a key of its own before the row names it
+                stub = stubFor(data);
+                putData(stub, id, data);
+                version++;
+            }
+            Runnable race = saveRace;
+            if (race != null) {
+                race.run();
+            }
+            Instant now = Instant.now();
+            if (documents.replaceContent(id, title, stub, version, now, readData, readVersion) == 1) {
+                if (data != null) {
+                    dropData(readData, id);
+                }
+                read.setTitle(title);
+                read.setData(stub);
+                read.setContentVersion(version);
+                read.setUpdatedAt(now);
+                return describe(read, role);
+            }
+            if (data != null) {
+                dropData(stub, id);
+            }
         }
-        document.setUpdatedAt(Instant.now());
-        documents.save(document);
-        return describe(document, role);
+        throw new ResponseStatusException(409, "The document is being changed by others; save it again");
+    }
+
+    /// Runs between a save's read of the row and its write; a test makes a fold land
+    /// there. Null in service.
+    private Runnable saveRace;
+
+    /// Sets [#saveRace]; for tests.
+    void setSaveRace(Runnable race) {
+        saveRace = race;
     }
 
     /// Switches a document between end-to-end encrypted and server processed.
@@ -555,12 +623,14 @@ public class Documents {
         document.setTitle(mode.endToEnd() ? sealedTitle(mode.title(), ENCRYPTED_TITLE)
                 : title(mode.title(), serverTitle(document)));
         document.setEndToEnd(mode.endToEnd());
+        String replaced = document.getData();
         storeData(document, data(mode.data()));
         document.setOps("");
         document.setSnapshot("");
         document.setSnapshotVersion("");
         document.setUpdatedAt(Instant.now());
         documents.save(document);
+        dropData(replaced, id);
         return describe(document, OWNER);
     }
 
@@ -1001,6 +1071,15 @@ public class Documents {
         foldRace = race;
     }
 
+    /// Runs right after a fold's row write, before it removes the content it replaced;
+    /// a test makes an upload land there. Null in service.
+    private Runnable foldWrittenRace;
+
+    /// Sets [#foldWrittenRace]; for tests.
+    void setFoldWrittenRace(Runnable race) {
+        foldWrittenRace = race;
+    }
+
     /// Folds the row of `document` and writes the result with a compare-and-set
     /// ([OfficeDocumentRepository#replaceFolded]) and copies it into `document`.
     ///
@@ -1011,9 +1090,11 @@ public class Documents {
     /// writes back is what it could not apply, so it trims exactly the operations it
     /// merged; an operation committed after the read fails the write, and the fold
     /// starts again from the row as it is now, so that operation is neither dropped
-    /// nor merged twice. Content kept in [OfficeStorage] is compared by its stub and
-    /// the row's content version (a same-length upload leaves the stub as it was) and
-    /// written only after the row, so a failed write leaves the stored file alone. A
+    /// nor merged twice. Content kept in [OfficeStorage] goes under a fresh key
+    /// ([#blobKey(String, String)]) before the row is written, so the row never names a
+    /// file another writer can overwrite; a lost write removes that file again and a
+    /// won one removes the file it replaced. The row's content version is compared as
+    /// well as its stub. A
     /// fold that keeps losing gives up: the row is consistent as it
     /// is, and the next fold catches up.
     private boolean foldAndSave(OfficeDocument document) throws IOException {
@@ -1034,6 +1115,10 @@ public class Documents {
             OfficeDocument next = copyOf(read);
             String content = loadData(read);
             String folded = fold(next, content);
+            if (folded != null && folded.equals(content)) {
+                // nothing to write: a fresh key for the same bytes would only churn the store
+                folded = null;
+            }
             boolean opsChanged = !next.getOps().equals(seen.getOps());
             if (!opsChanged && folded == null) {
                 return false;
@@ -1043,12 +1128,19 @@ public class Documents {
                 race.run();
             }
             String data = folded == null ? seen.getData() : stubFor(folded);
+            if (folded != null) {
+                putData(data, id, folded);
+            }
             long contentVersion = seen.getContentVersion() + (folded == null ? 0 : 1);
             if (documents.replaceFolded(id, next.getOps(), next.getSnapshot(), next.getSnapshotVersion(), data,
                     contentVersion, seen.getOps(), seen.getSnapshotVersion(), seen.getData(),
                     seen.getContentVersion()) == 1) {
+                Runnable written = foldWrittenRace;
+                if (written != null) {
+                    written.run();
+                }
                 if (folded != null) {
-                    putData(data, id, folded);
+                    dropData(seen.getData(), id);
                 }
                 document.setData(data);
                 document.setContentVersion(contentVersion);
@@ -1056,6 +1148,9 @@ public class Documents {
                 document.setSnapshot(next.getSnapshot());
                 document.setSnapshotVersion(next.getSnapshotVersion());
                 return true;
+            }
+            if (folded != null) {
+                dropData(data, id);
             }
         }
         return false;
@@ -1160,8 +1255,15 @@ public class Documents {
     private static long dataLength(String data) {
         if (data.startsWith(STORED)) {
             try {
-                int tab = data.indexOf('\t');
-                return Long.parseLong(data.substring(STORED.length(), tab < 0 ? data.length() : tab));
+                int end = data.length();
+                for (int i = STORED.length(); i < data.length(); i++) {
+                    char c = data.charAt(i);
+                    if (c == '\t' || c == ':') {
+                        end = i;
+                        break;
+                    }
+                }
+                return Long.parseLong(data.substring(STORED.length(), end));
             } catch (NumberFormatException bad) {
                 return 0;
             }

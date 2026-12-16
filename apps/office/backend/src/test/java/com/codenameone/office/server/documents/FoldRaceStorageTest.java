@@ -60,6 +60,8 @@ class FoldRaceStorageTest {
     @AfterEach
     void noRace() {
         documents.setFoldRace(null);
+        documents.setFoldWrittenRace(null);
+        documents.setSaveRace(null);
     }
 
     private static String officeFile(String marker) throws Exception {
@@ -131,5 +133,79 @@ class FoldRaceStorageTest {
 
         String stored = documents.content(owner, id).data();
         assertEquals("other", marker(stored), "the upload survives the fold");
+    }
+
+    /// A fold landing between an upload's read of the row and its write: the upload
+    /// once wrote the whole row back, putting the log the fold had merged and trimmed
+    /// back in and dropping the snapshot it wrote.
+    @Test
+    void aFoldDuringAnUploadIsNotUndone() throws Exception {
+        String owner = "bob@office.test";
+        String id = documents.create(owner, "Race", officeFile("first"), false).id();
+        documents.appendOps(id, typed("Hello"));
+        boolean[] raced = new boolean[1];
+        documents.setSaveRace(() -> {
+            if (!raced[0]) {
+                raced[0] = true;
+                try {
+                    documents.fold(id);
+                } catch (java.io.IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        documents.save(owner, id, new ContentDto("Race", officeFile("other")));
+        assertTrue(raced[0], "the fold landed inside the upload");
+        documents.setSaveRace(null);
+
+        assertEquals("", documents.log(id), "the log the fold merged stays merged");
+        assertTrue(documents.snapshot(id).length() > 0, "the fold's snapshot survives the upload");
+        assertEquals("other", marker(documents.content(owner, id).data()), "the upload is stored");
+    }
+
+    /// An upload landing right after a fold's row write: the fold once wrote its file
+    /// after the row, over the upload's file, so the row named the upload while the
+    /// file held the fold.
+    @Test
+    void anUploadAfterAFoldsRowWriteKeepsItsFile() throws Exception {
+        String owner = "bob@office.test";
+        String id = documents.create(owner, "Race", officeFile("first"), false).id();
+        documents.appendOps(id, typed("Hello"));
+        boolean[] raced = new boolean[1];
+        documents.setFoldWrittenRace(() -> {
+            if (!raced[0]) {
+                raced[0] = true;
+                try {
+                    documents.save(owner, id, new ContentDto("Race", officeFile("other")));
+                } catch (java.io.IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
+        documents.fold(id);
+        assertTrue(raced[0], "the upload landed inside the fold");
+        documents.setFoldWrittenRace(null);
+
+        assertEquals("other", marker(documents.content(owner, id).data()), "the upload's file survives the fold");
+    }
+
+    /// Every content version is a file of its own, and a write removes the one it
+    /// replaced, so the store holds one file per document however often it is saved.
+    @Test
+    void replacedContentIsRemoved() throws Exception {
+        String owner = "bob@office.test";
+        String id = documents.create(owner, "Race", officeFile("first"), false).id();
+        documents.save(owner, id, new ContentDto("Race", officeFile("other")));
+        documents.appendOps(id, typed("Hello"));
+        documents.fold(id);
+        java.io.File dir = new java.io.File("target/foldrace-blobs");
+        int[] files = new int[1];
+        java.nio.file.Files.walk(dir.toPath()).forEach(f -> {
+            if (f.toString().contains(id) && f.toString().endsWith(".b64")) {
+                files[0]++;
+            }
+        });
+        assertEquals(1, files[0], "only the current content is stored");
+        assertEquals("other", marker(documents.content(owner, id).data()));
     }
 }
