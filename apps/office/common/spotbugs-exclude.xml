@@ -23,6 +23,12 @@
     <Class name="com.codenameone.office.ui.ZoomControl"/>
     <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
   </Match>
+  <!-- crash reports keep the app's banner slot (a callback into the live app) and hand out
+       the banner on screen for tests: components and callbacks, not state to copy -->
+  <Match>
+    <Class name="com.codenameone.office.crash.CrashReports"/>
+    <Bug pattern="EI_EXPOSE_STATIC_REP2,MS_EXPOSE_REP"/>
+  </Match>
   <!-- Settings keeps the window it was opened over, the live form its changes apply to -->
   <Match>
     <Class name="com.codenameone.office.ui.OfficePreferences"/>

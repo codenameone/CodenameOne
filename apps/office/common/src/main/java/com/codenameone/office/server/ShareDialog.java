@@ -231,7 +231,7 @@ public final class ShareDialog {
                 }
             }
         } catch (IOException ex) {
-            rows.add(new com.codename1.components.SpanLabel(Trouble.explain(ex)));
+            rows.add(new SpanLabel(Trouble.explain(ex)));
         }
         rows.revalidateLater();
     }

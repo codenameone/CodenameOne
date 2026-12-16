@@ -128,13 +128,32 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         }
     }
 
-    /// Logs an exception the EDT did not handle and carries on, in place of Codename One's
-    /// "An internal application error occurred" dialog. Opening a deck once ended in that
-    /// dialog naming a NullPointerException; whatever goes wrong while a document is open,
-    /// the document stays open and the trace goes to the log, where it can be read.
+    /// Installs crash protection and logs an exception the EDT did not handle and carries on,
+    /// in place of Codename One's "An internal application error occurred" dialog. Opening a
+    /// deck once ended in that dialog naming a NullPointerException; whatever goes wrong
+    /// while a document is open, the document stays open and the trace goes to the log,
+    /// where it can be read.
+    ///
+    /// `Lifecycle.init` calls this, never `start`, as `CrashProtection.install` asks. The
+    /// crash reporter `CrashReports.install` registers runs before this handler on every
+    /// EDT exception (see `Display`), so a crash consumed here is still captured -- stored,
+    /// and uploaded only once the person agreed. The handler does not capture it again.
+    /// Reports from a local build are dropped by the cloud endpoint, which accepts only
+    /// builds the Codename One cloud build server made for a Pro account.
     @Override
     protected void bindCrashProtection() {
-        super.bindCrashProtection();
+        com.codenameone.office.crash.CrashReports.install(this::crashSecrets, this::crashBanner);
+        bindEdtHandler();
+    }
+
+    // one handler for the process, however many times a test builds the app
+    private static boolean edtHandlerBound;
+
+    private static void bindEdtHandler() {
+        if (edtHandlerBound) {
+            return;
+        }
+        edtHandlerBound = true;
         Display.getInstance().addEdtErrorHandler(e -> {
             Object err = e.getSource();
             if (err instanceof Throwable) {
@@ -144,6 +163,29 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             }
             e.consume();
         });
+    }
+
+    // what a crash report must not carry, read when the report is scrubbed
+    private void crashSecrets(List<String> out) {
+        OpenDoc d = openDoc;
+        if (d != null && d.shell != null) {
+            out.add(d.shell.getTitle());
+        }
+        out.add(OfficeServer.user());
+        // a server named without its scheme, as a failed connection names it
+        out.add(com.codenameone.office.crash.OfficeCrashScrubber.hostOf(OfficeServer.socketUrl()));
+        out.add(com.codenameone.office.crash.OfficeCrashScrubber.hostOf(OfficeServer.hostedServer()));
+        out.add(CN.getProperty("user.name", null));
+    }
+
+    // the crash banner goes where the tour banner does while an editor is open
+    private boolean crashBanner(com.codename1.ui.Component banner) {
+        OpenDoc d = openDoc;
+        if (d == null || d.shell == null) {
+            return false;
+        }
+        d.shell.setBanner(banner);
+        return true;
     }
 
     @Override
@@ -218,7 +260,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // only once a tooltip manager is installed - nothing installed one, so none ever showed
         enableTooltips();
         // a large workbook opens when there is memory for it, not at core's fixed million
-        com.codenameone.office.edit.PartEditors.sizeCellLimit();
+        PartEditors.sizeCellLimit();
         // the window's close button, Cmd-Q, the Dock's Quit and the app menu's Quit all ask
         // here first: an open file with unsaved changes gets Save / Don't Save / Cancel
         Display.getInstance().removeExitRequestListener(exitGate);

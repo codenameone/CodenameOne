@@ -271,8 +271,8 @@ public final class EditorShell {
         }
         // The document has the first focus, never a toolbar button the keyboard can
         // now reach: the caret and the selection live in it.
-        Component first = editor instanceof com.codename1.ui.Container
-                ? ((com.codename1.ui.Container) editor).findFirstFocusable() : editor;
+        Component first = editor instanceof Container
+                ? ((Container) editor).findFirstFocusable() : editor;
         if (first != null && first.isFocusable()) {
             form.setFocused(first);
         }

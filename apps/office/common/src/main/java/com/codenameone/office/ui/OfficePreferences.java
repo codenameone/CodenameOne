@@ -51,7 +51,7 @@ import com.codenameone.office.model.PartKind;
 
 /// Quantum Office's Settings window (App menu, Settings..., Cmd+,), built on
 /// `com.codename1.settings`. Every preference a person chooses is here, in the sections
-/// Pages and Keynote use: General, Appearance, Editing, Accounts, AI and Advanced. Each setting
+/// Pages and Keynote use: General, Appearance, Editing, Accounts, AI, Privacy and Advanced. Each setting
 /// keeps the key and the stored type the app always used, so nothing set before is lost.
 ///
 /// What is not here is state rather than a choice: window and panel sizes, which tours were
@@ -68,6 +68,8 @@ public final class OfficePreferences {
     public static final String ACCOUNTS = "Accounts";
     /// The AI section.
     public static final String AI = "AI";
+    /// The Privacy section.
+    public static final String PRIVACY = "Privacy";
     /// The Advanced section.
     public static final String ADVANCED = "Advanced";
 
@@ -109,6 +111,7 @@ public final class OfficePreferences {
         Settings.setGroupIcon(EDITING, FontImage.MATERIAL_EDIT);
         Settings.setGroupIcon(ACCOUNTS, FontImage.MATERIAL_ACCOUNT_CIRCLE);
         Settings.setGroupIcon(AI, FontImage.MATERIAL_AUTO_AWESOME);
+        Settings.setGroupIcon(PRIVACY, FontImage.MATERIAL_PRIVACY_TIP);
         Settings.setGroupIcon(ADVANCED, FontImage.MATERIAL_TUNE);
 
         ChoiceSetting kind = new ChoiceSetting(DEFAULT_KIND_KEY, "New document type",
@@ -168,6 +171,9 @@ public final class OfficePreferences {
                                 com.codename1.ui.Display.getInstance().getCurrent()))
                 .describe("The on-device, downloaded or server model the AI commands use")
                 .bool(com.codenameone.office.ai.DocumentAsk.CLOUD_PREF, "Search cloud files when asking", false);
+
+        // off until the person turns it on, here or from the banner after a crash
+        Settings.group(PRIVACY).setting(new com.codenameone.office.crash.CrashReportsSetting());
 
         Settings.group(ADVANCED).advanced()
                 .action("office.settings.reset", "Restore default settings", Settings::resetAll)

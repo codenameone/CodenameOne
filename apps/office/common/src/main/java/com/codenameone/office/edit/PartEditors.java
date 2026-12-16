@@ -95,7 +95,7 @@ public final class PartEditors {
 
     /// Sizes the spreadsheet cell limit to this device's heap; see [#cellLimitFor(long)].
     public static void sizeCellLimit() {
-        com.codename1.spreadsheet.Workbook.setCellLimit(cellLimitFor(Runtime.getRuntime().maxMemory()));
+        Workbook.setCellLimit(cellLimitFor(Runtime.getRuntime().maxMemory()));
     }
 
     /// The sheets in a spreadsheet editor's workbook.

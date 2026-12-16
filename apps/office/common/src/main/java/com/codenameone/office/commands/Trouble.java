@@ -36,7 +36,6 @@ import com.codenameone.office.storage.CloudException;
 import com.codenameone.office.storage.SignInException;
 import java.io.EOFException;
 import java.io.FileNotFoundException;
-import java.io.IOException;
 
 /// Turns a failure into words a person can act on. A dialog never shows an exception's own
 /// text as the explanation: it says what happened in plain terms and the step to take next
