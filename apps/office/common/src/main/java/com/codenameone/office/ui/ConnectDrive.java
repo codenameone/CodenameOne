@@ -334,8 +334,6 @@ public final class ConnectDrive {
     private int lastCurrent;
     private final Container footer = new Container(new FlowLayout(Component.RIGHT));
     private String pendingUrl;
-    // the current screen's sentence under its title, or null
-    private Component leadText;
     private int attempt;
     // the stepper, the screen and the button bar; sized by what it holds (see fit)
     private final Container root = new Container(new BorderLayout()) {
@@ -584,7 +582,6 @@ public final class ConnectDrive {
         t.getAllStyles().setFont(font(true, 4.6f));
         t.getAllStyles().setAlignment(Component.CENTER);
         hero.add(t);
-        leadText = null;
         if (lead != null) {
             SpanLabel l = new SpanLabel(lead);
             l.setName("Connect-lead");
@@ -593,7 +590,6 @@ public final class ConnectDrive {
             l.getTextAllStyles().setFont(font(false, 3.1f));
             l.getTextAllStyles().setAlignment(Component.CENTER);
             hero.add(l);
-            leadText = l;
         }
         body.add(hero);
     }
