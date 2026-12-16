@@ -184,7 +184,7 @@ public final class ChatsForm implements Nav.Home, Store.Listener {
         row.setUIID("PlChatRow");
         Label avatar = Ui.avatar(title);
         if (!"DIRECT".equals(Store.kind(id))) {
-            FontImage.setMaterialIcon(avatar, FontImage.MATERIAL_GROUP, 3.4f);
+            avatar.setMaterialIcon(FontImage.MATERIAL_GROUP, 3.4f);
             avatar.setText("");
         }
         Label name = new Label(title, "PlChatTitle");
@@ -204,12 +204,12 @@ public final class ChatsForm implements Nav.Home, Store.Listener {
             right.add(BoxLayout.encloseXRight(badge));
         } else if (Store.flag(id, "pinned")) {
             Label pin = new Label("", "PlChatTime");
-            FontImage.setMaterialIcon(pin, FontImage.MATERIAL_PUSH_PIN, 2.6f);
+            pin.setMaterialIcon(FontImage.MATERIAL_PUSH_PIN, 2.6f);
             right.add(BoxLayout.encloseXRight(pin));
         }
         if (Store.flag(id, "muted")) {
             Label muted = new Label("", "PlChatTime");
-            FontImage.setMaterialIcon(muted, FontImage.MATERIAL_VOLUME_OFF, 2.6f);
+            muted.setMaterialIcon(FontImage.MATERIAL_VOLUME_OFF, 2.6f);
             name.setIcon(muted.getIcon());
             name.setTextPosition(Component.LEFT);
         }

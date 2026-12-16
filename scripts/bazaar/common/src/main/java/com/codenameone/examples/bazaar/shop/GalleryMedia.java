@@ -60,7 +60,7 @@ public final class GalleryMedia {
         Button start = new Button(video ? Lang.tr("Play video") : Lang.tr("Open 3D model"),
                 "ShopGalleryImage");
         start.setName(video ? "gallery-video" : "gallery-model");
-        FontImage.setMaterialIcon(start, video ? FontImage.MATERIAL_PLAY_CIRCLE
+        start.setMaterialIcon(video ? FontImage.MATERIAL_PLAY_CIRCLE
                 : FontImage.MATERIAL_VIEW_IN_AR, 8f);
         start.setTextPosition(Component.BOTTOM);
         holder.add(BorderLayout.CENTER, start);

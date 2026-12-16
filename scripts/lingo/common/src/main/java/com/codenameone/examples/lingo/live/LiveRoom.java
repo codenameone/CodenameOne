@@ -187,29 +187,29 @@ public final class LiveRoom {
         row.setSafeArea(true);
         final Button mute = new Button("", "LnRoomButton");
         mute.setName("mute");
-        FontImage.setMaterialIcon(mute, FontImage.MATERIAL_MIC, 5);
+        mute.setMaterialIcon(FontImage.MATERIAL_MIC, 5);
         mute.addActionListener(e -> {
             muted = !muted;
             if (media != null && media.getAudio() != null) {
                 media.getAudio().setEnabled(!muted);
             }
-            FontImage.setMaterialIcon(mute, muted ? FontImage.MATERIAL_MIC_OFF
+            mute.setMaterialIcon(muted ? FontImage.MATERIAL_MIC_OFF
                     : FontImage.MATERIAL_MIC, 5);
         });
         final Button camera = new Button("", "LnRoomButton");
         camera.setName("camera");
-        FontImage.setMaterialIcon(camera, FontImage.MATERIAL_VIDEOCAM, 5);
+        camera.setMaterialIcon(FontImage.MATERIAL_VIDEOCAM, 5);
         camera.addActionListener(e -> {
             cameraOff = !cameraOff;
             if (media != null && media.getVideo() != null) {
                 media.getVideo().setEnabled(!cameraOff);
             }
-            FontImage.setMaterialIcon(camera, cameraOff ? FontImage.MATERIAL_VIDEOCAM_OFF
+            camera.setMaterialIcon(cameraOff ? FontImage.MATERIAL_VIDEOCAM_OFF
                     : FontImage.MATERIAL_VIDEOCAM, 5);
         });
         Button flip = new Button("", "LnRoomButton");
         flip.setName("flip");
-        FontImage.setMaterialIcon(flip, FontImage.MATERIAL_CAMERASWITCH, 5);
+        flip.setMaterialIcon(FontImage.MATERIAL_CAMERASWITCH, 5);
         flip.addActionListener(e -> {
             if (media != null && media.getVideo() != null) {
                 media.getVideo().switchCamera();
@@ -217,7 +217,7 @@ public final class LiveRoom {
         });
         Button end = new Button("", "LnRoomHangUp");
         end.setName("leave-room");
-        FontImage.setMaterialIcon(end, FontImage.MATERIAL_CALL_END, 5);
+        end.setMaterialIcon(FontImage.MATERIAL_CALL_END, 5);
         end.addActionListener(e -> leave(true));
         row.add(mute).add(camera).add(flip).add(end);
         return row;

@@ -122,14 +122,14 @@ public final class AdminConsole {
         side.setUIID("ConsoleSidebar");
         side.setName("consoleSidebar");
         Label brand = new Label("Brickyard", "ConsoleBrand");
-        FontImage.setMaterialIcon(brand, FontImage.MATERIAL_VIEW_IN_AR, 4);
+        brand.setMaterialIcon(FontImage.MATERIAL_VIEW_IN_AR, 4);
         side.add(brand);
         side.add(new Label("Operations console", "ConsoleBrandSub"));
         for (int i = 0; i < SECTIONS.length; i++) {
             final int k = i;
             Button b = new Button(SECTIONS[i][0], "ConsoleNav");
             b.setName("console-" + SECTIONS[i][1]);
-            FontImage.setMaterialIcon(b, ICONS[i], 3.2f);
+            b.setMaterialIcon(ICONS[i], 3.2f);
             b.setGap(CN.convertToPixels(1.5f));
             b.addActionListener(e -> open(k));
             nav.add(b);
@@ -149,10 +149,10 @@ public final class AdminConsole {
             }
         }
         Label who = new Label(me == null ? "" : me.displayName() + "  " + roles, "ConsoleWho");
-        FontImage.setMaterialIcon(who, FontImage.MATERIAL_ACCOUNT_CIRCLE, 3.2f);
+        who.setMaterialIcon(FontImage.MATERIAL_ACCOUNT_CIRCLE, 3.2f);
         Button refresh = new Button("Refresh", "ConsoleAction");
         refresh.setName("consoleRefresh");
-        FontImage.setMaterialIcon(refresh, FontImage.MATERIAL_REFRESH, 3);
+        refresh.setMaterialIcon(FontImage.MATERIAL_REFRESH, 3);
         refresh.addActionListener(e -> open(selected));
         h.add(BorderLayout.WEST, heading);
         h.add(BorderLayout.EAST, BoxLayout.encloseX(who, refresh));
@@ -308,7 +308,7 @@ public final class AdminConsole {
     private void attention(Container into, char icon, int n, String one, String many, final int section) {
         String label = n == 1 ? one : many;
         Button b = new Button(n + " " + label, n == 0 ? "ConsoleAttentionClear" : "ConsoleAttention");
-        FontImage.setMaterialIcon(b, icon, 3);
+        b.setMaterialIcon(icon, 3);
         b.setGap(CN.convertToPixels(1.5f));
         b.addActionListener(e -> open(section));
         into.add(b);

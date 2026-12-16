@@ -242,7 +242,7 @@ final class DashboardPane extends MerchantPane {
         int streak = SellerGoals.streak(cents);
         Container streakBox = new Container(BoxLayout.y());
         Label flame = new Label("", "MeStreakIcon");
-        FontImage.setMaterialIcon(flame, FontImage.MATERIAL_LOCAL_FIRE_DEPARTMENT, 9f);
+        flame.setMaterialIcon(FontImage.MATERIAL_LOCAL_FIRE_DEPARTMENT, 9f);
         streakBox.add(FlowLayout.encloseCenter(flame));
         Label days = new Label(String.valueOf(streak), "MeStreakValue");
         days.setShouldLocalize(false);
@@ -266,7 +266,7 @@ final class DashboardPane extends MerchantPane {
         Label n = new Label(next, "MeGoalNext");
         n.setShouldLocalize(false);
         n.setName("goal-next");
-        FontImage.setMaterialIcon(n, FontImage.MATERIAL_FLAG, 2.8f);
+        n.setMaterialIcon(FontImage.MATERIAL_FLAG, 2.8f);
         card.add(BorderLayout.SOUTH, FlowLayout.encloseCenter(n));
         return card;
     }

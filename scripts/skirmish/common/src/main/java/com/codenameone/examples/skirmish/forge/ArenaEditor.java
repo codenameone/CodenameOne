@@ -162,11 +162,11 @@ public final class ArenaEditor {
                 tool = t;
                 for (int j = 0; j < buttons.length; j++) {
                     buttons[j].setUIID(j == t ? "ForgeToolOn" : "ForgeTool");
-                    FontImage.setMaterialIcon(buttons[j], TOOL_ICONS[j], 4);
+                    buttons[j].setMaterialIcon(TOOL_ICONS[j], 4);
                 }
                 buttons[t].getParent().revalidate();
             });
-            FontImage.setMaterialIcon(buttons[i], TOOL_ICONS[i], 4);
+            buttons[i].setMaterialIcon(TOOL_ICONS[i], 4);
             buttons[i].setTextPosition(com.codename1.ui.Component.BOTTOM);
             tools.add(buttons[i]);
         }

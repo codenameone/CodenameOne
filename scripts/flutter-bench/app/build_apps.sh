@@ -262,9 +262,22 @@ print(name if name in targets else (targets[0] if targets else ""))' )"
     # SDK server ("Archive is not a ZIP archive", "Failed to install the
     # following SDK components") after earlier runs had fetched the same NDK
     # cleanly. Any other failure is a real one and is not retried.
+    # A failed install leaves the NDK directory behind without its
+    # source.properties, and the next attempt then fails on that ("did not
+    # have a source.properties file") instead of downloading again, so every
+    # attempt first removes an NDK that never finished installing.
     ( cd "$FL" && RETRY_ATTEMPTS=3 \
-        RETRY_ONLY_MATCHING='Failed to install the following SDK components|Archive is not a ZIP archive|Error on ZipFile unknown archive' \
-        bash "$HERE/../../ci/retry.sh" flutter build apk --release -t "$FLUTTER_ENTRY" )
+        RETRY_ONLY_MATCHING='Failed to install the following SDK components|Archive is not a ZIP archive|Error on ZipFile unknown archive|did not have a source.properties file' \
+        bash "$HERE/../../ci/retry.sh" bash -c '
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -n "$sdk" ] && [ -d "$sdk/ndk" ]; then
+            for d in "$sdk"/ndk/*/; do
+              [ -f "$d/source.properties" ] && continue
+              echo "build_apps.sh: removing incomplete NDK install $d" >&2
+              rm -rf "$d" || sudo rm -rf "$d"
+            done
+          fi
+          exec flutter build apk --release -t "$1"' _ "$FLUTTER_ENTRY" )
     cn1_build android android-source
     # As for iOS: the minimal layout puts it under common/target, the old one
     # under android/target.

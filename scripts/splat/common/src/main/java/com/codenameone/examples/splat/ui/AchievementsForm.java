@@ -62,8 +62,8 @@ public final class AchievementsForm {
         c.setUIID(a.unlocked() ? "AchievementRow" : "AchievementLocked");
         c.setName("achievement-" + a.id());
         Label icon = new Label("", "Container");
-        icon.setIcon(FontImage.createMaterial(a.unlocked() ? FontImage.MATERIAL_MILITARY_TECH : FontImage.MATERIAL_LOCK,
-                a.unlocked() ? "RewardAchievement" : "XpText", 7));
+        icon.setIconUIID(a.unlocked() ? "RewardAchievement" : "XpText");
+        icon.setMaterialIcon(a.unlocked() ? FontImage.MATERIAL_MILITARY_TECH : FontImage.MATERIAL_LOCK, 7);
         c.add(BorderLayout.WEST, icon);
         Container text = new Container(BoxLayout.y());
         text.add(new Label(a.title(), "QuestTitle"));

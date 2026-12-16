@@ -63,7 +63,7 @@ public final class PlayForm extends Form implements ArenaView.Host {
         view.setHost(this);
         hud = new Hud(view);
         Button pause = new Button("", "HudButton");
-        FontImage.setMaterialIcon(pause, FontImage.MATERIAL_PAUSE, 4);
+        pause.setMaterialIcon(FontImage.MATERIAL_PAUSE, 4);
         pause.addActionListener(e -> pause());
         layers = new Container(new LayeredLayout());
         layers.add(view).add(hud);

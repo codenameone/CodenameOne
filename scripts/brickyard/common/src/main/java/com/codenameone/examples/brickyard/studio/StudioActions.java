@@ -163,7 +163,7 @@ final class StudioActions {
     void installSideMenu(Form f, String title) {
         Toolbar tb = f.getToolbar();
         Label head = new Label(title, "StudioSideTitle");
-        FontImage.setMaterialIcon(head, FontImage.MATERIAL_CONSTRUCTION, 4);
+        head.setMaterialIcon(FontImage.MATERIAL_CONSTRUCTION, 4);
         tb.addComponentToSideMenu(head);
         String section = null;
         for (final Action a : all) {
@@ -200,7 +200,7 @@ final class StudioActions {
         for (int i = 0; i < labels.length; i++) {
             final int k = i;
             Button row = new Button(labels[i], "SideCommand");
-            FontImage.setMaterialIcon(row, icons[i], 3.6f);
+            row.setMaterialIcon(icons[i], 3.6f);
             row.setGap(CN.convertToPixels(2));
             row.setName("more-" + labels[i]);
             row.addActionListener(ev -> {
@@ -238,7 +238,7 @@ final class StudioActions {
         head.setUIID("StudioSheetHead");
         head.add(BorderLayout.WEST, new Label("Insert", "StudioSheetTitle"));
         Button close = new Button("", "StudioIcon");
-        FontImage.setMaterialIcon(close, FontImage.MATERIAL_CLOSE, 4);
+        close.setMaterialIcon(FontImage.MATERIAL_CLOSE, 4);
         close.setAccessibilityText("Close");
         close.setName("insertClose");
         close.addActionListener(ev -> d.dispose());
@@ -270,7 +270,7 @@ final class StudioActions {
         for (int i = 0; i < labels.length; i++) {
             final int k = i;
             Button tile = new Button(labels[i], i == selected ? "StudioToolSelected" : "StudioTile");
-            FontImage.setMaterialIcon(tile, icons[i], 6);
+            tile.setMaterialIcon(icons[i], 6);
             tile.setTextPosition(Component.BOTTOM);
             tile.setName("pick-" + labels[i]);
             tile.addActionListener(ev -> {
@@ -304,7 +304,7 @@ final class StudioActions {
                 continue;
             }
             Button tile = new Button(a.label, "StudioTile");
-            FontImage.setMaterialIcon(tile, a.icon, 6);
+            tile.setMaterialIcon(a.icon, 6);
             tile.setTextPosition(Component.BOTTOM);
             tile.setName("insert-" + a.label);
             tile.addActionListener(ev -> {

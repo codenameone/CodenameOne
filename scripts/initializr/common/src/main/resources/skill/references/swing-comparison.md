@@ -150,8 +150,8 @@ ImageIcon icon = new ImageIcon(MyClass.class.getResource("/icon.png"));
 
 // Codename One:
 Image icon = Image.createImage("/icon.png");
-// OR a Material font glyph (recommended for icons):
-Image icon = FontImage.createMaterial(FontImage.MATERIAL_FAVORITE, "Label", 6).toImage();
+// OR, for a component's icon, a Material font glyph that follows the theme colour:
+label.setMaterialIcon(FontImage.MATERIAL_FAVORITE, 6);
 ```
 
 Files placed in `common/src/main/resources/` are reachable as `/path/name` at runtime.

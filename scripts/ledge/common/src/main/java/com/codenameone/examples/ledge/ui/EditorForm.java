@@ -240,7 +240,7 @@ public final class EditorForm extends Form {
     private void setPainting(boolean on) {
         painting = on;
         modeButton.setText(on ? "Paint" : "Pan");
-        FontImage.setMaterialIcon(modeButton, on ? FontImage.MATERIAL_BRUSH : FontImage.MATERIAL_PAN_TOOL, 3.5f);
+        modeButton.setMaterialIcon(on ? FontImage.MATERIAL_BRUSH : FontImage.MATERIAL_PAN_TOOL, 3.5f);
         modeButton.getParent().revalidate();
     }
 
@@ -309,7 +309,7 @@ public final class EditorForm extends Form {
             if (icon != null) {
                 b.setIcon(icon);
             } else if (ch == '.') {
-                FontImage.setMaterialIcon(b, FontImage.MATERIAL_BACKSPACE, Ui.iconMm(4.5f));
+                b.setMaterialIcon(FontImage.MATERIAL_BACKSPACE, Ui.iconMm(4.5f));
             } else {
                 b.setText(String.valueOf(ch));
             }
@@ -390,7 +390,7 @@ public final class EditorForm extends Form {
         Button b = new Button(text, "EditorTool");
         b.setName(name);
         b.setTextPosition(Component.BOTTOM);
-        FontImage.setMaterialIcon(b, icon, 3.5f);
+        b.setMaterialIcon(icon, 3.5f);
         b.addActionListener(go);
         return b;
     }

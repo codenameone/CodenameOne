@@ -65,7 +65,7 @@ public final class ProgressViews {
         Label next = Ui.label((p.xp() - from) + " / " + (to - from) + " XP to level " + (p.level() + 1),
                 "CardMeta");
         Label streak = Ui.label(p.streak() + " day streak", "Streak");
-        FontImage.setMaterialIcon(streak, FontImage.MATERIAL_WHATSHOT, 3.2f);
+        streak.setMaterialIcon(FontImage.MATERIAL_WHATSHOT, 3.2f);
         streak.setName("streak");
         Container text = BoxLayout.encloseY(Ui.label("Level " + p.level(), "CardTitle"),
                 new Meter((double) (p.xp() - from) / Math.max(1, to - from), YELLOW), next, streak);
@@ -101,7 +101,7 @@ public final class ProgressViews {
         Component action = null;
         if (q.claimed() != 0) {
             Label l = Ui.label("Claimed", "Muted");
-            FontImage.setMaterialIcon(l, FontImage.MATERIAL_CHECK_CIRCLE, 3.5f);
+            l.setMaterialIcon(FontImage.MATERIAL_CHECK_CIRCLE, 3.5f);
             action = l;
         } else if (done) {
             action = Ui.button("Claim", "ClaimButton", "claim" + q.id(),
@@ -178,16 +178,16 @@ public final class ProgressViews {
         Container c = new Container(BoxLayout.y());
         c.setUIID(premium ? "TierRewardPlus" : "TierReward");
         Label amount = Ui.label(bricks + "", "TierAmount");
-        FontImage.setMaterialIcon(amount, FontImage.MATERIAL_VIEW_MODULE, 3f);
+        amount.setMaterialIcon(FontImage.MATERIAL_VIEW_MODULE, 3f);
         c.add(Ui.label(premium ? "PLUS" : "FREE", premium ? "TierTrackPlus" : "TierTrack"));
         c.add(amount);
         if (claimed) {
             Label l = Ui.label("Claimed", "TierState");
-            FontImage.setMaterialIcon(l, FontImage.MATERIAL_CHECK, 2.6f);
+            l.setMaterialIcon(FontImage.MATERIAL_CHECK, 2.6f);
             c.add(l);
         } else if (!open || !reached) {
             Label l = Ui.label(open ? "Locked" : "Plus", "TierState");
-            FontImage.setMaterialIcon(l, FontImage.MATERIAL_LOCK, 2.6f);
+            l.setMaterialIcon(FontImage.MATERIAL_LOCK, 2.6f);
             c.add(l);
         } else {
             Button b = Ui.button("Claim", "ClaimButton", "claimTier" + t.tier() + track,

@@ -216,7 +216,7 @@ Supported functions: `blur(<length>)`, `brightness(<number>)`, `contrast(<number
 
 Dark mode is **inherited automatically from the OS** on iOS and Android — you don't opt in. When the system reports dark mode, `Display.getInstance().isDarkMode()` returns `true` and CN1 applies any `$Dark<UIID>` variants in your theme. If a UIID has no `$Dark` variant the regular variant is used.
 
-To customize the dark appearance, write a `@media (prefers-color-scheme: dark)` block in `theme.css`. The CSS compiler walks rules inside that block and rewrites every selector into a `$Dark<UIID>` variant baked into `theme.res`. To force-override the platform's choice at runtime call `Display.getInstance().setDarkMode(Boolean)` (pass `null` to revert to the platform default).
+To customize the dark appearance, write a `@media (prefers-color-scheme: dark)` block in `theme.css`. The CSS compiler walks rules inside that block and rewrites every selector into a `$Dark<UIID>` variant baked into `theme.res`. To force-override the platform's choice at runtime call `Display.getInstance().setDarkMode(Boolean)` (pass `null` to revert to the platform default), then `UIManager.getInstance().refreshNativeThemeSettings()` to restyle the open forms (`form.refreshTheme()` alone keeps the old colours).
 
 ```css
 Form { background-color: #ffffff; color: #0f172a; }

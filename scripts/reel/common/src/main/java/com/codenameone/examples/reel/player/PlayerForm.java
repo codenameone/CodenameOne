@@ -319,7 +319,7 @@ public final class PlayerForm {
         if ("RlPlayerAction".equals(uiid)) {
             b.setTextPosition(Component.RIGHT);
         }
-        FontImage.setMaterialIcon(b, icon, "RlPlayerAction".equals(uiid) ? 3.6f : 4.6f);
+        b.setMaterialIcon(icon, "RlPlayerAction".equals(uiid) ? 3.6f : 4.6f);
         return b;
     }
 

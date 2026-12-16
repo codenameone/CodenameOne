@@ -69,7 +69,7 @@ public final class SignInGate {
         // A plain glyph in the accent, centred at its own size: no badge
         // behind it, and no gap reserved for text it does not have.
         Label icon = new Label("", "ShopGateIcon");
-        FontImage.setMaterialIcon(icon, FontImage.MATERIAL_LOCK_OUTLINE, 9f);
+        icon.setMaterialIcon(FontImage.MATERIAL_LOCK_OUTLINE, 9f);
         box.add(FlowLayout.encloseCenter(icon));
         // Wrapped, not cut: a long title ("Your Bazaar account") ran past a
         // phone's width into an ellipsis. The lines are centred by the
@@ -79,7 +79,7 @@ public final class SignInGate {
         box.add(Ui.text(title, "ShopGateTitle"));
         box.add(Ui.text(why, "ShopGateText"));
         Button in = Ui.primary("Sign in", "signIn", e -> SignInForm.show(form));
-        FontImage.setMaterialIcon(in, FontImage.MATERIAL_LOGIN, 3.4f);
+        in.setMaterialIcon(FontImage.MATERIAL_LOGIN, 3.4f);
         box.add(in);
         box.add(Ui.secondary("Create an account", "register", e -> RegisterForm.show(form)));
         if (AppConfig.serverSwitchable()) {

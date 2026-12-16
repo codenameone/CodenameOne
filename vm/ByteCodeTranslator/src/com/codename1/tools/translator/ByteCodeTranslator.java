@@ -808,10 +808,14 @@ public class ByteCodeTranslator {
             File resDir = new File(srcRoot, "cn1_resources");
             resDir.mkdirs();
             StringBuilder asm = new StringBuilder();
-            // A read-only data section; symbols are word-aligned so they survive
-            // any toolchain default alignment. Works with the GNU and clang
-            // integrated assemblers (gcc / clang / zig cc) alike.
-            asm.append("    .section .rodata\n");
+            // A read-only data section of its own; symbols are word-aligned so they
+            // survive any toolchain default alignment. Works with the GNU and clang
+            // integrated assemblers (gcc / clang / zig cc) alike. It is named, not
+            // .rodata, because a release build strips every symbol (objcopy
+            // --strip-all, or -s): the section header is what still says which
+            // bytes of the executable are the application's resources, and the
+            // flutter-bench size gate subtracts it by that name.
+            asm.append("    .section .cn1res,\"a\",@progbits\n");
             int id = 1;
             for (java.util.Map.Entry<String, File> e : resources.entrySet()) {
                 File staged = new File(resDir, "res" + id);

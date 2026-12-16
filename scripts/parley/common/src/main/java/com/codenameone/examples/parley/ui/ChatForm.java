@@ -127,7 +127,7 @@ public final class ChatForm extends Form implements Store.Listener, Messenger.Ty
         Label face = Ui.avatar(Store.title(conversationId));
         face.setUIID("PlTitleAvatar");
         if (!direct) {
-            FontImage.setMaterialIcon(face, FontImage.MATERIAL_GROUP, 2.6f);
+            face.setMaterialIcon(FontImage.MATERIAL_GROUP, 2.6f);
             face.setText("");
         }
         // The name gets whatever the call buttons leave and ends in an
@@ -230,7 +230,7 @@ public final class ChatForm extends Form implements Store.Listener, Messenger.Ty
 
         Button attach = new Button("", "PlComposerTool");
         attach.setName("attach");
-        FontImage.setMaterialIcon(attach, FontImage.MATERIAL_ATTACH_FILE, 4.4f);
+        attach.setMaterialIcon(FontImage.MATERIAL_ATTACH_FILE, 4.4f);
         attach.addActionListener(e -> attach(attach));
         if (Store.bridged(conversationId)) {
             attach.setEnabled(false);
@@ -259,7 +259,7 @@ public final class ChatForm extends Form implements Store.Listener, Messenger.Ty
     private void sendIcon() {
         boolean text = field.getText().trim().length() > 0 || editing != null
                 || Store.bridged(conversationId);
-        FontImage.setMaterialIcon(send, recording != null ? FontImage.MATERIAL_SEND
+        send.setMaterialIcon(recording != null ? FontImage.MATERIAL_SEND
                 : text ? FontImage.MATERIAL_SEND : FontImage.MATERIAL_MIC, 4f);
     }
 
@@ -408,7 +408,7 @@ public final class ChatForm extends Form implements Store.Listener, Messenger.Ty
         String time = (message.edited ? "edited  " : "") + Ui.clock(message.at);
         if (message.expiresAt > 0) {
             Label timer = new Label("", "PlBubbleMeta");
-            FontImage.setMaterialIcon(timer, FontImage.MATERIAL_TIMER, 2.2f);
+            timer.setMaterialIcon(FontImage.MATERIAL_TIMER, 2.2f);
             meta.add(timer);
         }
         meta.add(new Label(time, "PlBubbleMeta"));
@@ -454,7 +454,7 @@ public final class ChatForm extends Form implements Store.Listener, Messenger.Ty
                 : message.status == Message.SENT ? FontImage.MATERIAL_DONE
                 : message.status == Message.FAILED ? FontImage.MATERIAL_ERROR_OUTLINE
                 : FontImage.MATERIAL_DONE_ALL;
-        FontImage.setMaterialIcon(tick, icon, 2.6f);
+        tick.setMaterialIcon(icon, 2.6f);
         tick.setName("tick-" + message.clientId + "-" + message.status);
         return tick;
     }
@@ -468,10 +468,10 @@ public final class ChatForm extends Form implements Store.Listener, Messenger.Ty
                 int width = Math.min(CN.convertToPixels(55), Display.getInstance().getDisplayWidth() / 2);
                 picture.setIcon(thumb.scaledWidth(width));
             } else {
-                FontImage.setMaterialIcon(picture, FontImage.MATERIAL_IMAGE, 12);
+                picture.setMaterialIcon(FontImage.MATERIAL_IMAGE, 12);
             }
             if (Message.VIDEO.equals(message.kind)) {
-                FontImage.setMaterialIcon(picture, FontImage.MATERIAL_PLAY_CIRCLE_FILLED, 12);
+                picture.setMaterialIcon(FontImage.MATERIAL_PLAY_CIRCLE_FILLED, 12);
                 picture.setText(duration(Codec.num(media.get("duration"))));
             }
             return picture;
@@ -479,12 +479,12 @@ public final class ChatForm extends Form implements Store.Listener, Messenger.Ty
         if (Message.VOICE.equals(message.kind)) {
             Label voice = new Label("Voice message  " + duration(Codec.num(media.get("duration"))),
                     "PlBubbleText");
-            FontImage.setMaterialIcon(voice, FontImage.MATERIAL_PLAY_ARROW, 4);
+            voice.setMaterialIcon(FontImage.MATERIAL_PLAY_ARROW, 4);
             voice.setName("voice-" + message.clientId);
             return voice;
         }
         Label file = new Label(Codec.str(media.get("name")), "PlBubbleText");
-        FontImage.setMaterialIcon(file, FontImage.MATERIAL_INSERT_DRIVE_FILE, 4);
+        file.setMaterialIcon(FontImage.MATERIAL_INSERT_DRIVE_FILE, 4);
         return file;
     }
 

@@ -64,7 +64,7 @@ public final class CallsForm {
                     + (length > 0 ? Ui.DOT + length / 60 + ":" + (length % 60 < 10 ? "0" : "")
                     + length % 60 : "") + Ui.DOT + Ui.listTime(call.startedAt());
             Label kind = new Label("", missed && !outgoing ? "PlTickFailed" : "PlTick");
-            FontImage.setMaterialIcon(kind, call.video() ? FontImage.MATERIAL_VIDEOCAM
+            kind.setMaterialIcon(call.video() ? FontImage.MATERIAL_VIDEOCAM
                     : FontImage.MATERIAL_CALL, 3.4f);
             Container row = Ui.row(outgoing ? FontImage.MATERIAL_CALL_MADE
                     : missed ? FontImage.MATERIAL_CALL_MISSED : FontImage.MATERIAL_CALL_RECEIVED,

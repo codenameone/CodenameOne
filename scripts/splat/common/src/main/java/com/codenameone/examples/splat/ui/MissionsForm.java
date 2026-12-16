@@ -57,7 +57,7 @@ public final class MissionsForm {
             MissionsClient.list(rows -> {
                 list.removeAll();
                 if (rows.isEmpty()) {
-                    list.add(new Label("NOTHING YET. PUBLISH THE FIRST ONE.", "MissionRowSub"));
+                    list.add(new com.codename1.components.SpanLabel("NOTHING YET. PUBLISH THE FIRST ONE.", "MissionRowSub"));
                 }
                 for (MissionsClient.Row r : rows) {
                     list.add(row(r));

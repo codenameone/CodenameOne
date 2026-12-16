@@ -1,0 +1,2 @@
+# Justified UiLint exceptions (java <skill>/tools/UiLint.java reads this from the working directory).
+baked-icon Ui#glyph  # glyph() draws on a transparent copy of the style so a translucent label shows no darker square behind the icon

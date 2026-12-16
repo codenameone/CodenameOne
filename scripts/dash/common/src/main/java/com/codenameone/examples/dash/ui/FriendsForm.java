@@ -89,8 +89,9 @@ public final class FriendsForm {
             Container c = new Container(new BorderLayout());
             c.setUIID("AchievementRow");
             Label icon = new Label("", "Container");
-            icon.setIcon(FontImage.createMaterial(d.rewarded() ? FontImage.MATERIAL_MONETIZATION_ON
-                    : FontImage.MATERIAL_HOURGLASS_EMPTY, d.rewarded() ? "RewardAchievement" : "XpText", 6));
+            icon.setIconUIID(d.rewarded() ? "RewardAchievement" : "XpText");
+            icon.setMaterialIcon(d.rewarded() ? FontImage.MATERIAL_MONETIZATION_ON
+                    : FontImage.MATERIAL_HOURGLASS_EMPTY, 6);
             c.add(BorderLayout.WEST, icon);
             Container text = new Container(BoxLayout.y());
             text.add(new Label(d.displayName(), "QuestTitle"));

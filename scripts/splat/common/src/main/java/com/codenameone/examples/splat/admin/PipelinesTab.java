@@ -77,7 +77,7 @@ final class PipelinesTab {
         Container head = new Container(new BorderLayout());
         head.add(BorderLayout.CENTER, Desk.section("Pipelines"));
         Button add = Desk.primary("New pipeline", "pipelineNew", e -> edit(blank(null)));
-        FontImage.setMaterialIcon(add, FontImage.MATERIAL_ADD);
+        add.setMaterialIcon(FontImage.MATERIAL_ADD);
         head.add(BorderLayout.EAST, add);
         page.add(head);
         page.add(Desk.help("Each pipeline runs every hour. A player it acts on is left alone for its cool-down, "

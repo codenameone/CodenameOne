@@ -207,6 +207,11 @@ public class Command implements ActionListener<ActionEvent> {
     /// - `icon`: the new icon
     public void setIcon(Image icon) {
         this.icon = icon;
+        if (icon != null) {
+            // An explicit image replaces a glyph set earlier; buttons built from
+            // this command would otherwise keep showing the glyph.
+            materialIcon = 0;
+        }
     }
 
     /// Returns a string representation of the object

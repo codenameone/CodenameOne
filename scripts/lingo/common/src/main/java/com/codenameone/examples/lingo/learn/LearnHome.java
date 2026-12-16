@@ -84,7 +84,7 @@ public final class LearnHome implements Nav.Home {
             final String id = TABS[iter];
             Button b = new Button(Lang.tr(TAB_NAMES[iter]), "LnTab");
             b.setName("tab-" + id);
-            FontImage.setMaterialIcon(b, TAB_ICONS[iter], 3.8f);
+            b.setMaterialIcon(TAB_ICONS[iter], 3.8f);
             b.setTextPosition(Component.BOTTOM);
             b.setGap(CN.convertToPixels(0.4f));
             b.addActionListener(e -> select(id));
@@ -136,7 +136,7 @@ public final class LearnHome implements Nav.Home {
         for (int iter = 0; iter < TABS.length; iter++) {
             boolean on = TABS[iter].equals(id);
             tabs[iter].setUIID(on ? "LnTabOn" : "LnTab");
-            FontImage.setMaterialIcon(tabs[iter], TAB_ICONS[iter], 3.8f);
+            tabs[iter].setMaterialIcon(TAB_ICONS[iter], 3.8f);
         }
         Component next;
         if (COURSES.equals(id)) {
@@ -273,7 +273,7 @@ public final class LearnHome implements Nav.Home {
             go = new Button(Lang.tr("Browse courses"), "LnHeroButton");
             go.addActionListener(e -> select(COURSES));
         }
-        FontImage.setMaterialIcon(go, FontImage.MATERIAL_PLAY_ARROW, 3.4f);
+        go.setMaterialIcon(FontImage.MATERIAL_PLAY_ARROW, 3.4f);
         go.setName("practice");
         card.add(BorderLayout.CENTER, words);
         // Under both columns, so the label never competes with the ring.

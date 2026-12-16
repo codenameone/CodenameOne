@@ -1,0 +1,3 @@
+# Justified UiLint exceptions (java <skill>/tools/UiLint.java reads this from the working directory).
+baked-icon Classes#*  # the class glyph takes its colour from the class category (server data), which no theme UIID can know
+inline-style Classes#*  # same: the category colour is data, not theme

@@ -49,7 +49,7 @@ public final class AchievementsForm {
         for (AchievementDto a : rows) {
             Container row = new Container(new BorderLayout(), a.unlocked() ? "RowMe" : "Row");
             Label icon = new Label("", "Accent");
-            FontImage.setMaterialIcon(icon, a.unlocked() ? FontImage.MATERIAL_EMOJI_EVENTS
+            icon.setMaterialIcon(a.unlocked() ? FontImage.MATERIAL_EMOJI_EVENTS
                     : FontImage.MATERIAL_LOCK_OUTLINE, 5);
             row.add(BorderLayout.WEST, icon);
             Container text = BoxLayout.encloseY(new Label(a.name()), new Label(a.description(), "Muted"));

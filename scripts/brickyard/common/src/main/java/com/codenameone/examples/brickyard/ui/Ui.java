@@ -95,7 +95,7 @@ public final class Ui {
             Button b = new Button(SECTIONS[i], i == selected ? "SectionTabSelected" : "SectionTab");
             // A 4.5mm glyph over the label, the selected one tinted rather
             // than boxed: a filled pill around one tab outweighed the bar.
-            FontImage.setMaterialIcon(b, ICONS[i], 4.5f);
+            b.setMaterialIcon(ICONS[i], 4.5f);
             b.setTextPosition(Component.BOTTOM);
             b.setGap(CN.convertToPixels(0.4f));
             b.setName("section" + SECTIONS[i]);
@@ -207,7 +207,7 @@ public final class Ui {
     public static Label bricks() {
         AccountDto me = Session.user();
         Label l = new Label(me == null ? "" : me.bricks() + " Bricks", "Bricks");
-        FontImage.setMaterialIcon(l, FontImage.MATERIAL_VIEW_MODULE);
+        l.setMaterialIcon(FontImage.MATERIAL_VIEW_MODULE);
         l.setName("bricks");
         return l;
     }

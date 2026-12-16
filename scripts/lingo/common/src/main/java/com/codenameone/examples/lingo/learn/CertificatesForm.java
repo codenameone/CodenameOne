@@ -116,15 +116,15 @@ public final class CertificatesForm {
                 if (v.valid() && v.wholeDocument()) {
                     status.setUIID("LnVerified");
                     status.setText(Lang.tr("Genuine, signed by {0}", v.signer()));
-                    FontImage.setMaterialIcon(status, FontImage.MATERIAL_VERIFIED, 3);
+                    status.setMaterialIcon(FontImage.MATERIAL_VERIFIED, 3);
                 } else {
                     status.setText(Lang.tr("The signature does not match"));
-                    FontImage.setMaterialIcon(status, FontImage.MATERIAL_GPP_BAD, 3);
+                    status.setMaterialIcon(FontImage.MATERIAL_GPP_BAD, 3);
                 }
                 foot.revalidate();
             }, (code, message) -> status.setText(message)));
             Button share = Ui.primary(Lang.tr("Share certificate"), "share", e -> share(bytes, id));
-            FontImage.setMaterialIcon(share, FontImage.MATERIAL_IOS_SHARE, 3.6f);
+            share.setMaterialIcon(FontImage.MATERIAL_IOS_SHARE, 3.6f);
             foot.add(share);
             form.revalidate();
         }, Ui::fail));

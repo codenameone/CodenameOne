@@ -212,7 +212,7 @@ public final class HomeForm {
             } else {
                 Label l = new Label("Empty", "ChestSlotEmpty");
                 l.setTextPosition(Component.BOTTOM);
-                l.setIcon(FontImage.createMaterial(FontImage.MATERIAL_LOCK, "ChestSlotEmpty", 5));
+                l.setMaterialIcon(FontImage.MATERIAL_LOCK, 5);
                 c.add(l);
             }
         }

@@ -116,7 +116,7 @@ public final class StudioHome implements Nav.Home {
             Button people = new Button("", "LnClose");
             people.setName("accounts");
             people.setAccessibilityText(Lang.tr("Accounts"));
-            FontImage.setMaterialIcon(people, FontImage.MATERIAL_ADMIN_PANEL_SETTINGS, 4);
+            people.setMaterialIcon(FontImage.MATERIAL_ADMIN_PANEL_SETTINGS, 4);
             people.addActionListener(e -> com.codenameone.examples.lingo.learn.AccountsForm.show(
                     people.getComponentForm()));
             east.add(people);
@@ -124,14 +124,14 @@ public final class StudioHome implements Nav.Home {
         if (user != null && user.learner()) {
             Button learn = new Button(Lang.tr("Learn"), "LnKindTag");
             learn.setName("to-learn");
-            FontImage.setMaterialIcon(learn, FontImage.MATERIAL_SCHOOL, 3);
+            learn.setMaterialIcon(FontImage.MATERIAL_SCHOOL, 3);
             learn.addActionListener(e -> Nav.switchTo(Nav.LEARN));
             east.add(learn);
         } else {
             Button out = new Button("", "LnClose");
             out.setName("sign-out");
             out.setAccessibilityText(Lang.tr("Sign out"));
-            FontImage.setMaterialIcon(out, FontImage.MATERIAL_LOGOUT, 4);
+            out.setMaterialIcon(FontImage.MATERIAL_LOGOUT, 4);
             out.addActionListener(e -> Nav.signOut());
             east.add(out);
         }

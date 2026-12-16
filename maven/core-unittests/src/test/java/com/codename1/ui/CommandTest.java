@@ -139,4 +139,14 @@ class CommandTest extends UITestBase {
         plain.actionPerformed(new ActionEvent(plain));
         Command.createMaterial("Close", ' ', null).actionPerformed(new ActionEvent(plain));
     }
+
+    @Test
+    void explicitIconReplacesMaterialGlyph() {
+        Command cmd = new Command("Open");
+        cmd.setMaterialIcon(FontImage.MATERIAL_FOLDER);
+        Image img = Image.createImage(4, 4, 0xff0000ff);
+        cmd.setIcon(img);
+        assertEquals(0, cmd.getMaterialIcon());
+        assertSame(img, cmd.getIcon());
+    }
 }

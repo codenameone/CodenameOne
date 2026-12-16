@@ -461,7 +461,7 @@ final class CheckoutForm {
     private static Container option(char icon, String title, String detail, boolean picked,
             Component value) {
         Label check = new Label("", "ShopCheck");
-        FontImage.setMaterialIcon(check, FontImage.MATERIAL_CHECK_CIRCLE, 3.4f);
+        check.setMaterialIcon(FontImage.MATERIAL_CHECK_CIRCLE, 3.4f);
         check.setVisible(picked);
         Container east = new Container(BoxLayout.x());
         if (value != null) {

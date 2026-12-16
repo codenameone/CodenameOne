@@ -61,7 +61,7 @@ final class QueryTab {
     private Button run() {
         Button b = Desk.primary("Run query", "queryRun", e -> Api.admin().query(
                 new QueryDto(conditions.value()), Net.to(r -> Ui.later(() -> show(r)), Ui::failed)));
-        FontImage.setMaterialIcon(b, FontImage.MATERIAL_SEARCH);
+        b.setMaterialIcon(FontImage.MATERIAL_SEARCH);
         return b;
     }
 

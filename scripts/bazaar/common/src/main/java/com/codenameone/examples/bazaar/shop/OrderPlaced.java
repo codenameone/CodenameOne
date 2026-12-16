@@ -47,7 +47,7 @@ final class OrderPlaced {
         Container page = Ui.page();
         page.setName("order-placed");
         Label check = new Label("", "ShopPlacedIcon");
-        FontImage.setMaterialIcon(check, FontImage.MATERIAL_CHECK_CIRCLE, 16f);
+        check.setMaterialIcon(FontImage.MATERIAL_CHECK_CIRCLE, 16f);
         page.add(FlowLayout.encloseCenter(check));
         page.add(FlowLayout.encloseCenter(Ui.label("Order placed", "SvTitle")));
         Label number = Ui.plain(Lang.tr("Order #{0}", String.valueOf(order.number())),

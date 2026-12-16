@@ -112,7 +112,7 @@ public final class HomeForm extends Form {
     private Button tool(char icon, String name, com.codename1.ui.events.ActionListener<com.codename1.ui.events.ActionEvent> go) {
         Button b = new Button("", "HudButton");
         b.setName(name);
-        FontImage.setMaterialIcon(b, icon, 4.5f);
+        b.setMaterialIcon(icon, 4.5f);
         b.addActionListener(e -> {
             attract.stop();
             if (Session.user() == null && !"settings".equals(name)) {

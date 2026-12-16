@@ -143,7 +143,7 @@ public final class RestaurantForm implements Cart.Listener {
                 "favorite", e -> {
                     Net.Ok<RestaurantSummaryDto> done = summary -> {
                         liked[0] = summary.favorite();
-                        FontImage.setMaterialIcon(heart[0], liked[0] ? FontImage.MATERIAL_FAVORITE
+                        heart[0].setMaterialIcon(liked[0] ? FontImage.MATERIAL_FAVORITE
                                 : FontImage.MATERIAL_FAVORITE_BORDER);
                         heart[0].repaint();
                     };

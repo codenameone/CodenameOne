@@ -78,7 +78,7 @@ public class PlayForm extends Form implements LocalDriver.Screen {
         view.setFrameListener(() -> CN.callSerially(this::frame));
         Button pause = new Button("", "HudButton");
         pause.setName("pause");
-        FontImage.setMaterialIcon(pause, FontImage.MATERIAL_PAUSE, 4);
+        pause.setMaterialIcon(FontImage.MATERIAL_PAUSE, 4);
         pause.addActionListener(e -> pause());
         bar = new ActionBar() {
             @Override

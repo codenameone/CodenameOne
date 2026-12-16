@@ -36,8 +36,8 @@ events, and style it via UIIDs in `theme.css`.
 | header / body / footer | one `BorderLayout`: NORTH / CENTER / SOUTH |
 | sticky bottom bar | `form.add(BorderLayout.SOUTH, bar)` |
 | `position: sticky` top bar | the `Form` `Toolbar` (`form.getToolbar()`) |
-| `:root` light + `[data-theme=dark]` | a `Foo` UIID and a parallel `FooDark` UIID, swapped at runtime (see Dark mode) |
-| `<svg>` icon | a Material icon: `FontImage.setMaterialIcon(label, FontImage.MATERIAL_*, mm)` |
+| `:root` light + `[data-theme=dark]` | one `Foo` UIID, recoloured in an `@media (prefers-color-scheme: dark)` block (see Dark mode) |
+| `<svg>` icon | a Material icon: `label.setMaterialIcon(FontImage.MATERIAL_*, mm)` (the instance method; it follows the text colour into dark mode) |
 
 ## Components
 
@@ -106,12 +106,17 @@ toggle) must trigger it.
 
 ## Dark mode
 
-The web flips a `data-theme` attribute and the cascade does the rest. CN1 bakes one
-theme; there is no cascade. The robust pattern: author every themed UIID twice -
-`Foo` (light) and `FooDark` (dark) - and **re-skin the live tree** by walking it and
-swapping each component's UIID to/from its `Dark` variant, then `form.refreshTheme()`.
-When you re-skin, also rebuild anything whose internals depend on the mode (e.g. a
-live preview) BEFORE re-skinning, so the freshly built sub-tree gets themed too.
+The web flips a `data-theme` attribute and the cascade does the rest. CN1 CSS does
+the same with `@media (prefers-color-scheme: dark)`: write the dark colours of each
+UIID there and the compiler bakes them in as its dark variant, which the platform
+applies when the device is in dark mode (`references/css.md`, *Dark mode*). Keep one
+UIID per role; do not author `FooDark` UIIDs and swap them by walking the tree. A
+user-facing light/dark switch is `Display.getInstance().setDarkMode(Boolean)` (null
+follows the device) followed by `UIManager.getInstance().refreshNativeThemeSettings()`,
+which re-resolves the theme and refreshes every open form; `form.refreshTheme()` alone
+keeps the light colours.
+Start from the native theme's own UIIDs (`Label`, `Button`, `Toolbar`, `Title`...),
+which are dark-mode aware already, and add a UIID only for a role the theme lacks.
 
 ## Render it the way it ships, then inspect it
 

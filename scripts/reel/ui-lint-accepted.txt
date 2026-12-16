@@ -1,0 +1,5 @@
+# Justified UiLint exceptions (java <skill>/tools/UiLint.java reads this from the working directory).
+# The film mark is a placeholder that the downloaded picture replaces with setIcon. On the released
+# 7.0.290 this template builds against, setIcon does not clear a material icon, so setMaterialIcon
+# would bring the glyph back over the picture on the next theme refresh.
+baked-icon Art#load  # placeholder replaced by the downloaded picture

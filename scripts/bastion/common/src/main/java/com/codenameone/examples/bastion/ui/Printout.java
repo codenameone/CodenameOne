@@ -377,7 +377,7 @@ public final class Printout {
             return null;
         }
         Button print = new Button(Lang.tr("Print"), "BnSecondary");
-        FontImage.setMaterialIcon(print, FontImage.MATERIAL_PRINT);
+        print.setMaterialIcon(FontImage.MATERIAL_PRINT);
         print.addActionListener(evt -> print(source.get()));
         return print;
     }

@@ -39,7 +39,7 @@ public final class Stars {
             char icon = left >= 8 ? FontImage.MATERIAL_STAR
                     : left >= 3 ? FontImage.MATERIAL_STAR_HALF : FontImage.MATERIAL_STAR_BORDER;
             Label star = new Label("", "ShopStar");
-            FontImage.setMaterialIcon(star, icon, size);
+            star.setMaterialIcon(icon, size);
             row.add(star);
         }
         return row;
@@ -73,7 +73,7 @@ public final class Stars {
 
     private static void paint(Container row, int stars) {
         for (int iter = 0; iter < row.getComponentCount(); iter++) {
-            FontImage.setMaterialIcon((Label) row.getComponentAt(iter), iter < stars
+            ((Label) row.getComponentAt(iter)).setMaterialIcon(iter < stars
                     ? FontImage.MATERIAL_STAR : FontImage.MATERIAL_STAR_BORDER, 5f);
         }
     }

@@ -372,7 +372,7 @@ public final class Studio implements AgentTools.Studio {
     private static Button tool(String text, char icon, String uiid, String name,
             com.codename1.ui.events.ActionListener<ActionEvent> onClick) {
         Button b = new Button(text, uiid);
-        FontImage.setMaterialIcon(b, icon, 4);
+        b.setMaterialIcon(icon, 4);
         b.setTextPosition(com.codename1.ui.Component.BOTTOM);
         b.setGap(CN.convertToPixels(0.6f));
         b.setName(name);
@@ -1211,7 +1211,7 @@ public final class Studio implements AgentTools.Studio {
         Container body = new Container(BoxLayout.y());
         body.setScrollableY(true);
         Label status = new Label("MCP server running on localhost:" + mcpPort(), "StudioAgentOn");
-        FontImage.setMaterialIcon(status, FontImage.MATERIAL_HUB, 3);
+        status.setMaterialIcon(FontImage.MATERIAL_HUB, 3);
         body.add(status);
         body.add(new SpanLabel("Any MCP host -- Claude, Codex, Cursor -- can drive this studio. It reads "
                 + "the place, inserts parts and models, writes Luau, adds effects, playtests and publishes, "
@@ -1238,7 +1238,7 @@ public final class Studio implements AgentTools.Studio {
                 log("Connected " + h.getDisplayName() + " to the studio; restart it to load the tools", true);
             });
             Label name = new Label(h.getDisplayName(), "StudioDialogText");
-            FontImage.setMaterialIcon(name, FontImage.MATERIAL_SMART_TOY, 3);
+            name.setMaterialIcon(FontImage.MATERIAL_SMART_TOY, 3);
             body.add(BorderLayout.centerEastWest(name, connect, null));
         }
         body.add(new Label(AgentTools.toolCount() + " studio tools", "StudioDialogHeading"));
@@ -1301,7 +1301,7 @@ public final class Studio implements AgentTools.Studio {
                 }
                 select(target);
             });
-            FontImage.setMaterialIcon(b, icon(i), 3);
+            b.setMaterialIcon(icon(i), 3);
             b.setGap(CN.convertToPixels(1));
             b.getAllStyles().setPaddingLeft(CN.convertToPixels(2 + 3 * (depth - 1)));
             b.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_PIXELS);

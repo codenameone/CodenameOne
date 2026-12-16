@@ -1,3 +1,22 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to
+ * deal in the Software without restriction, including without limitation the
+ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+ * sell copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+ * IN THE SOFTWARE.
+ */
+
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -17,11 +36,15 @@ import java.util.List;
 ///     was intended -- blurry when scaled, bloats the theme)
 ///   - a restyled base `Container` UIID (background/border on the load-bearing
 ///     default style -- causes cascading surprises)
-///   - zero-size components that still carry text (a collapsed/clipped element)
+///   - zero-size components that still carry text (a collapsed/clipped element --
+///     typically squeezed out of a row by a SpanLabel that took the whole width)
+///   - a button stretched across a wide layout (a Button straight in a BoxLayout.Y
+///     on a desktop-width screen spans the whole column; wrap it in a FlowLayout)
 ///
 /// Usage:
 ///     java tools/DumpForm.java com.example.MyApp --out target/form-model.tsv
-///     java tools/GuiLint.java target/form-model.tsv
+///     java tools/GuiLint.java target/form-model.tsv [more.tsv ...]
+///   (`tools/UiShots.java` captures every screen and runs this over all of them)
 ///
 /// Self-contained; no Codename One jars needed.
 /// Exit codes: 0 clean, 1 issues found, 2 usage error.
@@ -38,10 +61,31 @@ public class GuiLint {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 1) { System.err.println("Usage: java GuiLint.java <form-model.tsv>"); System.exit(2); }
+        if (args.length < 1) { System.err.println("Usage: java GuiLint.java <form-model.tsv> [more.tsv ...]"); System.exit(2); }
+        int total = 0, components = 0;
+        for (String path : args) {
+            List<String> issues = new ArrayList<>();
+            components += lint(path, issues);
+            if (issues.isEmpty()) continue;
+            total += issues.size();
+            System.out.println((args.length > 1 ? path + ": " : "") + issues.size() + " issue(s) found:\n");
+            for (String s : issues) System.out.println(s);
+            System.out.println();
+        }
+        if (total == 0) {
+            System.out.println("CLEAN - no lint issues found in " + components + " components"
+                    + (args.length > 1 ? " across " + args.length + " screens." : "."));
+            System.exit(0);
+        }
+        System.exit(1);
+    }
+
+    static int lint(String path, List<String> issues) throws Exception {
         List<N> nodes = new ArrayList<>();
         N[] stack = new N[64];
-        for (String line : Files.readAllLines(Paths.get(args[0]))) {
+        int displayW = 0;
+        for (String line : Files.readAllLines(Paths.get(path))) {
+            if (line.startsWith("DISPLAY\t")) { displayW = pi(line.split("\t")[1]); continue; }
             if (!line.startsWith("C\t")) continue;
             String[] f = line.split("\t", -1);
             if (f.length < 18) continue;
@@ -57,7 +101,6 @@ public class GuiLint {
             nodes.add(n);
         }
 
-        List<String> issues = new ArrayList<>();
 
         for (N n : nodes) {
             // 1) nested scrolling (same axis). The Form/ContentPane is the natural
@@ -111,17 +154,22 @@ public class GuiLint {
             // 6) zero-size component that still carries text.
             if (!n.text.isEmpty() && (n.w <= 0 || n.h <= 0)) {
                 issue(issues, "ZERO-SIZE", n.label() + " has text but is " + n.w + "x" + n.h
-                        + " -- it is collapsed/clipped and will not be visible. Check its layout constraint or parent size.");
+                        + " -- it is collapsed/clipped and will not be visible. Check its layout constraint or parent size"
+                        + " (a SpanLabel in BorderLayout EAST/WEST, or before the end of a BoxLayout.X row, takes the"
+                        + " whole row and squeezes its neighbours to 0).");
+            }
+
+            // 7) a button stretched across a wide column. On a phone a full-width
+            //    primary action is normal; on a desktop-width screen it is a bar.
+            if (n.cls.equals("Button") && n.parent != null && n.parent.layout.equals("BoxLayout-Y")
+                    && displayW >= 900 && n.w >= displayW * 0.6) {
+                issue(issues, "STRETCHED-BUTTON", n.label() + " is " + n.w + " px wide on a " + displayW
+                        + " px screen: a Button added straight to a BoxLayout.Y spans the column. Wrap it:"
+                        + " FlowLayout.encloseIn(button) (or encloseRight) keeps its natural width.");
             }
         }
 
-        if (issues.isEmpty()) {
-            System.out.println("CLEAN - no lint issues found in " + nodes.size() + " components.");
-            System.exit(0);
-        }
-        System.out.println(issues.size() + " issue(s) found:\n");
-        for (String s : issues) System.out.println(s);
-        System.exit(1);
+        return nodes.size();
     }
 
     private static N scrollableAncestor(N n, boolean vertical) {

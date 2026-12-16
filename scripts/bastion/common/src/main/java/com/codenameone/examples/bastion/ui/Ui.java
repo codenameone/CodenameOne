@@ -189,7 +189,7 @@ public final class Ui {
         Container band = new Container(BoxLayout.y(), "BnBrandBand");
         band.setSafeArea(true);
         Label logo = new Label("", "BnBrandLogo");
-        FontImage.setMaterialIcon(logo, FontImage.MATERIAL_SHIELD, 9f);
+        logo.setMaterialIcon(FontImage.MATERIAL_SHIELD, 9f);
         band.add(logo);
         // Wraps rather than ending in "...": a longer translation, or a
         // narrow phone, gets a second line.
@@ -411,7 +411,7 @@ public final class Ui {
     /// (`keyGroups`, a QR code).
     public static Button copyButton(String title, final String value, final boolean secret) {
         Button copy = new Button("", "BnIconButton");
-        FontImage.setMaterialIcon(copy, FontImage.MATERIAL_CONTENT_COPY, 4f);
+        copy.setMaterialIcon(FontImage.MATERIAL_CONTENT_COPY, 4f);
         copy.setAccessibilityText(Lang.tr("Copy {0}", title));
         copy.addActionListener(evt -> copy(value, secret));
         return copy;

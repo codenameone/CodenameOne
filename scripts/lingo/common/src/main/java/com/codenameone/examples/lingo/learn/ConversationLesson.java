@@ -183,7 +183,7 @@ final class ConversationLesson {
         b.add(BorderLayout.CENTER, Ui.text(text, mine ? "LnBubbleTextMe" : "LnBubbleText"));
         if (!mine && Voice.canSpeak()) {
             Button again = new Button("", "LnBubbleSpeak");
-            FontImage.setMaterialIcon(again, FontImage.MATERIAL_VOLUME_UP, 3.6f);
+            again.setMaterialIcon(FontImage.MATERIAL_VOLUME_UP, 3.6f);
             again.addActionListener(e -> Voice.speak(text, course.language(), false));
             b.add(BorderLayout.EAST, BorderLayout.north(again));
         }
@@ -218,7 +218,7 @@ final class ConversationLesson {
         row.add(BorderLayout.EAST, BorderLayout.centerAbsolute(send));
         if (Voice.canListen()) {
             send.setName("mic");
-            FontImage.setMaterialIcon(send, FontImage.MATERIAL_MIC, 4.4f);
+            send.setMaterialIcon(FontImage.MATERIAL_MIC, 4.4f);
             send.addActionListener(e -> {
                 if (field.getText().trim().length() > 0) {
                     say(field.getText());
@@ -245,7 +245,7 @@ final class ConversationLesson {
             });
         } else {
             send.setName("send");
-            FontImage.setMaterialIcon(send, FontImage.MATERIAL_SEND, 4.4f);
+            send.setMaterialIcon(FontImage.MATERIAL_SEND, 4.4f);
             send.addActionListener(e -> say(field.getText()));
         }
         field.setDoneListener(e -> say(field.getText()));

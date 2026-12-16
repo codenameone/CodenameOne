@@ -303,7 +303,7 @@ public final class PlaySession {
         final Button send = new Button("", "GameChatButton");
         send.setName("chatSend");
         send.setAccessibilityText("Send");
-        FontImage.setMaterialIcon(send, FontImage.MATERIAL_SEND, 4);
+        send.setMaterialIcon(FontImage.MATERIAL_SEND, 4);
         send.setVisible(false);
         final com.codename1.ui.events.ActionListener<com.codename1.ui.events.ActionEvent> submit = ev -> {
             if (input.isEditing()) {
@@ -330,7 +330,7 @@ public final class PlaySession {
         Button open = new Button("", "GameChatButton");
         open.setName("chatButton");
         open.setAccessibilityText("Chat");
-        FontImage.setMaterialIcon(open, FontImage.MATERIAL_CHAT_BUBBLE, 4);
+        open.setMaterialIcon(FontImage.MATERIAL_CHAT_BUBBLE, 4);
         open.addActionListener(ev -> {
             input.setVisible(true);
             send.setVisible(true);

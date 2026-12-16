@@ -93,7 +93,7 @@ final class DesktopShell {
         header.setUIID("StudioPaneHeader");
         saveButton = new Button("Save", "StudioMiniButton");
         saveButton.setName("saveScript");
-        FontImage.setMaterialIcon(saveButton, FontImage.MATERIAL_SAVE, 2.6f);
+        saveButton.setMaterialIcon(FontImage.MATERIAL_SAVE, 2.6f);
         saveButton.addActionListener(ev -> studio.saveScript());
         header.add(BorderLayout.WEST, BoxLayout.encloseX(bottomOutputTab, bottomScriptTab, bottomLogicTab));
         bottomTitle = new Label("", "StudioPaneHeaderHint");
@@ -222,7 +222,7 @@ final class DesktopShell {
         for (int i = 0; i < TOOLS.length; i++) {
             final int k = i;
             Button b = new Button("", i == activeTool ? "StudioIconSelected" : "StudioIcon");
-            FontImage.setMaterialIcon(b, TOOL_ICONS[i], 3.2f);
+            b.setMaterialIcon(TOOL_ICONS[i], 3.2f);
             b.setName("tool" + TOOLS[i]);
             b.setAccessibilityText(TOOLS[i] + " tool");
             b.setTooltip(TOOLS[i]);
@@ -238,7 +238,7 @@ final class DesktopShell {
 
     private static Button icon(char glyph, String label, String name, final Runnable run) {
         Button b = new Button("", "StudioIcon");
-        FontImage.setMaterialIcon(b, glyph, 3.2f);
+        b.setMaterialIcon(glyph, 3.2f);
         b.setName(name);
         // An icon-only button still says what it does, to a screen reader
         // and as the tool tip a desktop shows.
@@ -256,7 +256,7 @@ final class DesktopShell {
 
     private static Container pane(String name, char glyph, Component content, String uiid) {
         Label header = new Label(name, "StudioPaneHeader");
-        FontImage.setMaterialIcon(header, glyph, 2.6f);
+        header.setMaterialIcon(glyph, 2.6f);
         Container p = new Container(new BorderLayout());
         p.setUIID(uiid);
         p.add(BorderLayout.NORTH, header);

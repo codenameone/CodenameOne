@@ -76,7 +76,7 @@ final class VideoLesson {
                 row.add(BorderLayout.CENTER, words);
                 if (Voice.canSpeak()) {
                     Button hear = new Button("", "LnListen");
-                    FontImage.setMaterialIcon(hear, FontImage.MATERIAL_VOLUME_UP, 3.6f);
+                    hear.setMaterialIcon(FontImage.MATERIAL_VOLUME_UP, 3.6f);
                     hear.addActionListener(e -> Voice.speak(p.text(), course.language(), false));
                     row.add(BorderLayout.EAST, BorderLayout.centerAbsolute(hear));
                 }

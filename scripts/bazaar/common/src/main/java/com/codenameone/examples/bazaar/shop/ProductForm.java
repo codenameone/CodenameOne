@@ -302,7 +302,7 @@ final class ProductForm {
         Button b = new Button("", "ShopGalleryArrow");
         b.setName(name);
         b.setAccessibilityText(says);
-        FontImage.setMaterialIcon(b, icon, 3.6f);
+        b.setMaterialIcon(icon, 3.6f);
         b.addActionListener(onClick);
         return b;
     }
@@ -342,7 +342,7 @@ final class ProductForm {
         Container actions = new Container(BoxLayout.x());
         final Button heart = new Button("", "ShopIconButton");
         heart.setName("wishlist");
-        FontImage.setMaterialIcon(heart, ProductCard.wishIcon(ShopState.wished(product.id())), 3.8f);
+        heart.setMaterialIcon(ProductCard.wishIcon(ShopState.wished(product.id())), 3.8f);
         heart.addActionListener(e -> {
             if (com.codenameone.examples.bazaar.ui.Nav.guest()) {
                 // The wishlist is an account's: saved once signed in.
@@ -357,7 +357,7 @@ final class ProductForm {
             }
             boolean on = ShopState.toggleWish(product.id());
             ShopUi.tap();
-            FontImage.setMaterialIcon(heart, ProductCard.wishIcon(on), 3.8f);
+            heart.setMaterialIcon(ProductCard.wishIcon(on), 3.8f);
             if (on) {
                 ShopFx.pop(heart);
             }
@@ -365,7 +365,7 @@ final class ProductForm {
         });
         Button share = new Button("", "ShopIconButton");
         share.setName("share");
-        FontImage.setMaterialIcon(share, FontImage.MATERIAL_SHARE, 3.8f);
+        share.setMaterialIcon(FontImage.MATERIAL_SHARE, 3.8f);
         share.setAccessibilityText(Lang.tr("Share"));
         share.addActionListener(e -> ShopSections.share(share, product.storeId(),
                 product.title(), product.handle()));
@@ -435,11 +435,11 @@ final class ProductForm {
         Button down = new Button("", "ShopStepButton");
         down.setName(name + "-less");
         down.setAccessibilityText(Lang.tr("Decrease quantity"));
-        FontImage.setMaterialIcon(down, FontImage.MATERIAL_REMOVE, 3.2f);
+        down.setMaterialIcon(FontImage.MATERIAL_REMOVE, 3.2f);
         Button up = new Button("", "ShopStepButton");
         up.setName(name + "-more");
         up.setAccessibilityText(Lang.tr("Increase quantity"));
-        FontImage.setMaterialIcon(up, FontImage.MATERIAL_ADD, 3.2f);
+        up.setMaterialIcon(FontImage.MATERIAL_ADD, 3.2f);
         value.setUIID("ShopStepValue");
         value.setName(name);
         down.addActionListener(less);

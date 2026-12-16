@@ -67,7 +67,7 @@ public final class ConversationInfoForm {
         Label face = Ui.avatar(row.title());
         face.setUIID("PlCallAvatar");
         if (!direct) {
-            FontImage.setMaterialIcon(face, FontImage.MATERIAL_GROUP, 9f);
+            face.setMaterialIcon(FontImage.MATERIAL_GROUP, 9f);
             face.setText("");
         }
         page.add(FlowLayout.encloseCenter(face));

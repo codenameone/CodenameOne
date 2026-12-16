@@ -70,7 +70,7 @@ public final class Lessons {
         top.setSafeArea(true);
         Button close = new Button("", "LnClose");
         close.setName("close-lesson");
-        FontImage.setMaterialIcon(close, FontImage.MATERIAL_CLOSE, 4.4f);
+        close.setMaterialIcon(FontImage.MATERIAL_CLOSE, 4.4f);
         close.addActionListener(e -> {
             Voice.stop();
             previous.showBack();

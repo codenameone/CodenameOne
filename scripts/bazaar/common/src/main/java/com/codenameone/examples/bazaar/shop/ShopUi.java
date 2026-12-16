@@ -55,7 +55,7 @@ final class ShopUi {
             char icon = filled >= 8 ? FontImage.MATERIAL_STAR
                     : filled >= 3 ? FontImage.MATERIAL_STAR_HALF : FontImage.MATERIAL_STAR_BORDER;
             Label star = new Label("", "ShopStar");
-            FontImage.setMaterialIcon(star, icon, 2.4f);
+            star.setMaterialIcon(icon, 2.4f);
             row.add(star);
         }
         row.add(Ui.plain((rating / 10) + "." + (rating % 10) + " (" + count + ")", "SvMutedSmall"));

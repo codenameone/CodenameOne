@@ -90,7 +90,7 @@ final class Conditions {
                 lines.add(new ConditionDto("daysAway", ">=", 7));
                 build();
             });
-            FontImage.setMaterialIcon(add, FontImage.MATERIAL_ADD);
+            add.setMaterialIcon(FontImage.MATERIAL_ADD);
             box.add(Desk.actions(add));
         }
         if (box.getComponentForm() != null) {
@@ -116,7 +116,7 @@ final class Conditions {
             lines.remove(i);
             build();
         });
-        FontImage.setMaterialIcon(remove, FontImage.MATERIAL_CLOSE);
+        remove.setMaterialIcon(FontImage.MATERIAL_CLOSE);
         Container row = new Container(new BorderLayout());
         row.setUIID("DeskConditionRow");
         // One width for "Where" and "and", so the rows' fields line up.

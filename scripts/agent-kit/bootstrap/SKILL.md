@@ -102,7 +102,9 @@ For each screen in the spec:
    Open the PNG and compare it with the spec. Drive the flow with
    `java $S tap`, `java $S type`, and `java $S settle` after each tap that
    navigates (never sleep); the project skill's tools
-   (`GuiLint`, `AlignmentCheck`, `CompareToMockup`) catch layout mistakes.
+   (`UiLint` on the compiled classes, `UiShots` for every screen at phone and
+   desktop size in light and dark, `GuiLint`, `AlignmentCheck`,
+   `CompareToMockup`) catch layout mistakes.
 3. Fix until it matches, then move on.
 
 When every screen is done, record the main flow

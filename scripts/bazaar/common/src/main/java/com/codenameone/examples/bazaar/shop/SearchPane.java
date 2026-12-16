@@ -156,10 +156,10 @@ final class SearchPane extends ShopPane {
         });
 
         filters.setName("filters-open");
-        FontImage.setMaterialIcon(filters, FontImage.MATERIAL_TUNE, 3.4f);
+        filters.setMaterialIcon(FontImage.MATERIAL_TUNE, 3.4f);
         filters.addActionListener(e -> openFilters());
         sort.setName("sort-open");
-        FontImage.setMaterialIcon(sort, FontImage.MATERIAL_SORT, 3.4f);
+        sort.setMaterialIcon(FontImage.MATERIAL_SORT, 3.4f);
         sort.addActionListener(e -> openSort());
 
         Container bar = new Container(new BorderLayout());
@@ -167,7 +167,7 @@ final class SearchPane extends ShopPane {
         Container box = new Container(new BorderLayout());
         box.setUIID("SvSearchField");
         Label glass = new Label("", "SvSearchIcon");
-        FontImage.setMaterialIcon(glass, FontImage.MATERIAL_SEARCH, 3.2f);
+        glass.setMaterialIcon(FontImage.MATERIAL_SEARCH, 3.2f);
         box.add(BorderLayout.WEST, glass);
         box.add(BorderLayout.CENTER, words);
         bar.add(BorderLayout.CENTER, box);

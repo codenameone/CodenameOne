@@ -331,6 +331,13 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_webauthnCreate___java_lang_String_R
     dispatch_semaphore_t sem = dispatch_semaphore_create(0);
 
     dispatch_async(dispatch_get_main_queue(), ^{
+        // The early return above does not fence this block for clang's
+        // availability analysis, so check again here; it never fails.
+        if (@available(iOS 16.0, macOS 12.0, tvOS 16.0, *)) {
+        } else {
+            dispatch_semaphore_signal(sem);
+            return;
+        }
         ASAuthorizationPlatformPublicKeyCredentialProvider *provider =
             [[ASAuthorizationPlatformPublicKeyCredentialProvider alloc]
                 initWithRelyingPartyIdentifier:rpId];

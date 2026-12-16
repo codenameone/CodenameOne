@@ -54,7 +54,7 @@ public final class WorldMapForm {
         Form f = Ui.form("Worlds", "worlds");
         Ui.back(f, Nav::home);
         Label total = new Label(Runs.totalStars() + " / " + LevelPack.IDS.length * 3, "Accent");
-        FontImage.setMaterialIcon(total, FontImage.MATERIAL_STAR, Ui.iconMm(3.5f));
+        total.setMaterialIcon(FontImage.MATERIAL_STAR, Ui.iconMm(3.5f));
         f.add(FlowLayout.encloseRight(total));
         for (int w = 0; w < WORLD_THEMES.length; w++) {
             f.add(world(w));

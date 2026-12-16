@@ -172,7 +172,7 @@ final class AccountPane extends ShopPane {
         for (final AddressDto a : saved) {
             Button forget = new Button("", "ShopIconButton");
             forget.setName("address-forget");
-            FontImage.setMaterialIcon(forget, FontImage.MATERIAL_DELETE, 3f);
+            forget.setMaterialIcon(FontImage.MATERIAL_DELETE, 3f);
             forget.addActionListener(e -> {
                 ShopState.forgetAddress(a);
                 reload();
