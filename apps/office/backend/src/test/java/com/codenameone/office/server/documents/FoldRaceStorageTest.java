@@ -53,6 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         "office.storage.url=file:",
         "office.storage.dir=target/foldrace-blobs",
         // a second connection, for the fold that races a save on another thread
+        "cn1.datasource.url=jdbc:sqlite:target/foldrace.db",
         "cn1.datasource.pool.size=2"
 })
 class FoldRaceStorageTest {
