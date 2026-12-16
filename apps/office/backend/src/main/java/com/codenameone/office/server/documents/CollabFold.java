@@ -83,7 +83,7 @@ final class CollabFold {
         }
         byte[] wanted = snapshot.getBytes(StandardCharsets.UTF_8);
         byte[] had = entries.get(SNAPSHOT_ENTRY);
-        if (had != null && java.util.Arrays.equals(had, wanted)) {
+        if (java.util.Arrays.equals(had, wanted)) { // null-safe: a missing entry differs
             return null;
         }
         // collab.log stays: the app merges the snapshot and then the log, and drops
