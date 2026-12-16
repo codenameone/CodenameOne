@@ -870,6 +870,23 @@ PathMenuItem.pressed {
     background-color: #0a64e0;
 }
 
+/* the folder the file is in now, ticked in the accent */
+PathMenuItemCurrent {
+    color: #0a84ff;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 9.6pt;
+    text-align: left;
+    padding: 1.06mm 3.5mm 1.06mm 3.5mm;
+    margin: 0 1.4mm;
+    border-radius: 1.4mm;
+}
+
+PathMenuItemCurrent.pressed {
+    color: #ffffff;
+    background-color: #0a64e0;
+}
+
 PathMenuRule {
     background-color: #e1e3e8;
     padding: 0;
@@ -2192,6 +2209,29 @@ CommentCardResolved {
     font-family: "native:MainRegular";
     font-size: 7.2pt;
 }
+
+/* the thread the selection is in: the card's own look, ringed in the accent */
+CommentCardCurrent {
+    color: #1a1d23;
+    background-color: #ffffff;
+    border: 2px solid #3b63d1;
+    border-radius: 1.5mm;
+    padding: 1.5mm;
+    margin: 1mm 1.5mm 1mm 1.5mm;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+}
+
+CommentCardResolvedCurrent {
+    color: #5f6673;
+    background-color: #f4f5f7;
+    border: 2px solid #3b63d1;
+    border-radius: 1.5mm;
+    padding: 1.5mm;
+    margin: 1mm 1.5mm 1mm 1.5mm;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+}
 CommentAnchor {
     color: #3b63d1;
     background-color: transparent;
@@ -2454,6 +2494,16 @@ TroubleDetails {
         color: #9aa1ad;
         background-color: #1c1f25;
         border: 1px solid #2c3038;
+    }
+    CommentCardCurrent {
+        color: #e6e8ec;
+        background-color: #24272e;
+        border: 2px solid #6b8cff;
+    }
+    CommentCardResolvedCurrent {
+        color: #9aa1ad;
+        background-color: #1c1f25;
+        border: 2px solid #6b8cff;
     }
     CommentAnchor {
         color: #8aa8ff;

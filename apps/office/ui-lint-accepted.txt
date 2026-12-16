@@ -1,1 +1,31 @@
 inline-style PresenterView*  # the presenter display is a fixed dark stage, like the show itself; it must not follow the app's light/dark theme
+# Home, shell, Docs and Sheets
+explicit-size Ask#prompt  # the command dialog is clamped to the window: at most 110mm, never wider than the screen less a margin
+explicit-size Ask#pick  # the same clamp for the pick list
+explicit-size Trouble#show  # the trouble dialog's width is the same window clamp as Ask
+explicit-size CommandBar#*  # the command panel is a docked side panel (width from its longest command) or a bottom sheet of three fifths of the screen
+explicit-size Popover#show  # a popover is placed in a LayeredLayout at the anchor; its width is the anchor's menu width
+explicit-size DockedPanel#attach  # a docked side panel's width is the user's dragged width
+explicit-size HelpViewer#open  # the help viewer floats over the app, 85mm or the screen width
+explicit-size HomeScreen#build  # the search pill is a fixed-width centred field on desktop, the full bar on a phone
+explicit-size HomeScreen#sidebar  # the sidebar is a fixed 44mm column, as Finder's
+explicit-size HomeScreen#fileCard  # file cards are uniform thumbnail tiles in a wrapping grid
+explicit-size HomeScreen#empty  # the empty state's wrapped text is measured at the box's own width so its height fits its lines
+inline-style HomeScreen#fileCard  # the kind badge takes the document kind's colour (blue Docs, green Sheets), which is data, not theme
+explicit-size InfoPanel#show  # rows align their labels in one column; the panel is clamped to the window
+explicit-size InspectorPane#*  # the inspector is a side panel of the user's dragged width with a fixed label column and a thin grip
+explicit-size InspectorSection#rule  # a hairline rule, 0.2mm high
+explicit-size RenamePopover$Popover#menuRule  # a hairline rule between menu groups
+explicit-size Shell#divider  # a hairline toolbar divider, 0.25mm wide
+explicit-size TourPlayer#place  # the tour bubble is positioned and sized next to the control it points at, in an overlay layer
+inline-style TourPlayer#<init>  # the shade layer must be fully transparent and borderless whatever the base Container UIID looks like
+explicit-size WrappingBanner#calcPreferredSize  # offscreen measurement of the wrapped text at a candidate width
+explicit-size ConnectDrive#fit  # offscreen measurement of the illustration at a candidate width
+inline-style ConnectDrive#*  # the wizard's badges, stepper and picture take the appearance's accent colour (Appearance.accent), recoloured on every appearance change
+explicit-size ConnectDrive#stepper  # the stepper's connecting lines are hairlines between dots
+inline-style Appearance#preInvert  # the appearance engine itself: it rewrites style colours to produce the dark and high-contrast variants
+inline-style PartEditors$SheetEditor#buildTabs  # a sheet tab's underline is the sheet's own tab colour from the workbook, which is data
+inline-style PartEditors$SheetEditor#zoomTab  # sheet tabs scale their font with the sheet's zoom
+explicit-size ChartGrid#paintOverlay  # a chart picture is painted into its cell rectangle, never laid out
+inline-style SheetCharts#picture  # the chart is drawn in the grid's current ink and paper, passed in by the caller
+inline-style LiveEditing#refreshPeople  # each collaborator's avatar takes their own presence colour, which is data

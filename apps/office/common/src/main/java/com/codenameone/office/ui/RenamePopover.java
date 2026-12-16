@@ -330,7 +330,6 @@ public final class RenamePopover {
                 rows.add(whereMenu);
                 problem = new Label("", "RenameProblem");
                 problem.setName("renameProblem");
-                problem.getAllStyles().setFgColor(0xd8342c);
                 problem.setHidden(true);
                 rows.add(problem);
             } else if (where != null && where.length() > 0) {
@@ -363,14 +362,13 @@ public final class RenamePopover {
                     if (i == ancestors) {
                         whereMenu.add(menuRule());
                     }
-                    Button b = new Button(TitlePathMenu.label(f), "PathMenuItem");
+                    Button b = new Button(TitlePathMenu.label(f), f.equals(folder) ? "PathMenuItemCurrent" : "PathMenuItem");
                     b.setName("renameFolder" + i);
                     b.setFocusable(false);
                     b.setIcon(FolderIcons.icon(f, true));
                     b.setGap(TitlePathMenu.gap());
                     if (f.equals(folder)) {
                         b.setTextPosition(Component.RIGHT);
-                        b.getAllStyles().setFgColor(0x0a84ff);
                     }
                     b.addActionListener(e -> choose(f));
                     whereMenu.add(b);

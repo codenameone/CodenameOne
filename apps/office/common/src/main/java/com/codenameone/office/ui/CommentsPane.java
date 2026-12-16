@@ -235,10 +235,7 @@ public final class CommentsPane extends Container {
 
     private Container card(final CommentStore.Thread t, boolean current) {
         Container c = new Container(BoxLayout.y());
-        c.setUIID(t.resolved ? "CommentCardResolved" : "CommentCard");
-        if (current) {
-            c.getAllStyles().setBorder(com.codename1.ui.plaf.Border.createLineBorder(2, 0x3b63d1));
-        }
+        c.setUIID((t.resolved ? "CommentCardResolved" : "CommentCard") + (current ? "Current" : ""));
         Button anchor = new Button(t.anchor + (t.resolved ? "  -  Resolved" : ""));
         anchor.setUIID("CommentAnchor");
         anchor.addActionListener(e -> store.reveal(t.id));
