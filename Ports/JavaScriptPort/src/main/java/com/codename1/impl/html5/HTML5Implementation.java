@@ -14676,6 +14676,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
             
         }
         
+        private int unloadedMeasures;
+
         public int fontAscent() {
             if (ascent != 0) {
                 return ascent;
@@ -14693,14 +14695,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
             int h = fontHeight();
             String css = getCSS();
             double boxAscent = fontBoxAscent(css);
-            double boxDescent = fontBoxDescent(css);
+            double boxDescent = fontBoxDescent();
             // Material icon fonts keep the family ratio: DrawString draws them from the top
             // (#2631), so their ascent never placed a glyph and FontImage sizing relies on it.
             if (boxAscent > 0 && boxDescent >= 0 && css.indexOf("Material") < 0) {
                 int measured = (int) Math.round((h - (boxAscent + boxDescent)) / 2.0 + boxAscent);
-                if (fontBoxIsFinal(css)) {
+                if (fontBoxIsFinal(css) || ++unloadedMeasures >= MAX_UNLOADED_MEASURES) {
                     // A web font still loading is measured as its fallback; keep asking until
                     // the real face is in, or every later baseline would be the fallback's.
+                    // Bounded, so a face that never loads does not cost a measurement per draw.
                     ascent = measured;
                 }
                 return measured;
@@ -14727,22 +14730,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
             + "var f = (typeof jvm !== 'undefined' && typeof jvm.toNativeString === 'function' && css && css.__class === 'java_lang_String') ? jvm.toNativeString(css) : String(css);"
             + "if (c.font !== f) c.font = f;"
             + "var m = c.measureText('H');"
+            + "self.__cn1FontBoxDescent = typeof m.fontBoundingBoxDescent === 'number' ? m.fontBoundingBoxDescent : -1;"
             + "return typeof m.fontBoundingBoxAscent === 'number' ? m.fontBoundingBoxAscent : -1;")
     native static double fontBoxAscent(String css);
 
-    @JSBody(params={"css"}, script="if (typeof OffscreenCanvas !== 'function') return -1;"
-            + "var c = self.__cn1FontBoxCtx;"
-            + "if (c === null) return -1;"
-            + "if (c === undefined) {"
-            + "  try { c = new OffscreenCanvas(1, 1).getContext('2d'); } catch (e) { c = null; }"
-            + "  self.__cn1FontBoxCtx = c;"
-            + "  if (!c) return -1;"
-            + "}"
-            + "var f = (typeof jvm !== 'undefined' && typeof jvm.toNativeString === 'function' && css && css.__class === 'java_lang_String') ? jvm.toNativeString(css) : String(css);"
-            + "if (c.font !== f) c.font = f;"
-            + "var m = c.measureText('H');"
-            + "return typeof m.fontBoundingBoxDescent === 'number' ? m.fontBoundingBoxDescent : -1;")
-    native static double fontBoxDescent(String css);
+    static final int MAX_UNLOADED_MEASURES = 50;
+
+    // The descent measured by the fontBoxAscent call just before it, which measures both.
+    @JSBody(params={}, script="var d = self.__cn1FontBoxDescent; return typeof d === 'number' ? d : -1;")
+    native static double fontBoxDescent();
 
     // Whether the face a CSS font string names is loaded, so its measurement is its own and
     // not a fallback's. True where the browser cannot say.
