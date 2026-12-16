@@ -51,7 +51,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// (through the row's content version) and fold into it rather than overwrite it.
 @BackendTest(properties = {
         "office.storage.url=file:",
-        "office.storage.dir=target/foldrace-blobs"
+        "office.storage.dir=target/foldrace-blobs",
+        // a second connection, for the fold that races a save on another thread
+        "cn1.datasource.pool.size=2"
 })
 class FoldRaceStorageTest {
     @Autowired
