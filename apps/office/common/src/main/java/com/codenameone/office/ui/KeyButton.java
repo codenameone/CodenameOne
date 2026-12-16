@@ -63,7 +63,11 @@ public class KeyButton extends Button {
 
     @Override
     public boolean isFocusable() {
-        return super.isFocusable() && !isPointing();
+        // Never the form's first focus: with nothing focused yet the form picks the
+        // first focusable component, and a toolbar button there took the caret away
+        // from the document an editor opens on.
+        Form f = getComponentForm();
+        return super.isFocusable() && !isPointing() && (f == null || f.getFocused() != null);
     }
 
     @Override

@@ -66,7 +66,7 @@ public final class Shell {
     ///
     /// the button
     public static Button button(String text, char icon, String uiid, ActionListener action) {
-        Button b = new KeyButton(text == null ? "" : text, uiid);
+        Button b = new Button(text == null ? "" : text, uiid);
         if (text != null && text.length() > 0) {
             // read aloud by its label; an icon-only button must be given one by its caller
             b.setAccessibilityText(text);

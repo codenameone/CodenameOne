@@ -77,8 +77,8 @@ public final class OfficeServer {
             return null;
         }
         s = s.trim();
-        if (!(s.startsWith("https://") || s.startsWith("http://")) || s.indexOf("://localhost") > 0
-                || s.indexOf("://127.0.0.1") > 0) {
+        if (!(s.startsWith("https://") || s.startsWith("http://")) || s.indexOf("://localhost") >= 0
+                || s.indexOf("://127.0.0.1") >= 0) {
             return null;
         }
         return s;
