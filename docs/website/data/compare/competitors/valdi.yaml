@@ -1,0 +1,45 @@
+name: Valdi
+slug: valdi
+category: mobile
+vendor: Snap (Snapchat)
+license: MIT
+languages: [TypeScript, C++, Swift, Kotlin, Objective-C]
+website: https://github.com/Snapchat/Valdi
+traction:
+  value: "16.4k GitHub stars"
+  src: https://github.com/Snapchat/Valdi
+  at: 2026-12-16
+summary: >-
+  TypeScript UI framework whose components compile to the native views of iOS, Android and macOS.
+cells:
+  reach.ios:       {v: "Yes: iOS, built with Xcode 26.5 or 27 on an Apple Silicon Mac", r: par, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  reach.android:   {v: "Yes: Android, through valdi install android", r: par, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  reach.macos:     {v: "Yes: macOS, native views", r: par, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  reach.web:       {v: "Beta: the README says the web target remains in beta", r: win, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  lang.primary:    {v: "TypeScript, with TSX components; C++, Swift, Kotlin or Objective-C for polyglot modules", r: par, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  lang.python:     {v: "No: the README names TypeScript and C++, Swift, Kotlin or Objective-C as its languages", r: win, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  lang.static_typing: {v: "Yes: TypeScript, with type-safe bindings to the native modules", r: par, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  ui.model:        {v: "Components compile to native platform views on iOS, Android and macOS, with no web views or JavaScript bridge", r: loss, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  ui.stability:    {v: "Yes: the components are native platform views, so an OS update can change how they draw", r: win, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  native.interop:  {v: "Polyglot modules in C++, Swift, Kotlin or Objective-C, with type-safe bindings to TypeScript", r: par, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the README lists Xcode 26.5 or 27 as required on macOS for iOS builds", r: win, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  build.tool:      {v: "valdi command-line tool, with valdi dev_setup and valdi install", r: par, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  biz.license:     {v: "MIT", r: par, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  biz.cost:        {v: "Free under the MIT license", r: par, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  biz.traction:    {v: "16.4k GitHub stars", r: loss, src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+strengths:
+  - {claim: "Compiles components to the native views of iOS, Android and macOS, with no web views or JavaScript bridge, per its README", src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  - {claim: "Lets TypeScript code call C++, Swift, Kotlin or Objective-C modules through type-safe bindings", src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  - {claim: "Its README calls version 1.0 the first stable release", src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+  - {claim: "16.4k GitHub stars on its public repository", src: "https://github.com/Snapchat/Valdi", at: 2026-12-16}
+edge:
+  - {claim: "Codename One's iOS build runs from a Windows or Linux machine through its cloud build; Valdi's README requires Xcode on macOS for iOS", src: ev:doc-intro}
+  - {claim: "Codename One's UI ships inside the app, so an OS update cannot restyle it; Valdi's components are native views drawn by the OS", src: ev:doc-ios}
+  - {claim: "Codename One targets 12 client platforms from one codebase; Valdi's README names iOS, Android and macOS as its platforms", src: ev:doc-intro}
+when_they_win:
+  - "A TypeScript team that wants native views on iOS and Android and is willing to work on Apple Silicon Macs for iOS builds."
+  - "A team with existing C++, Swift or Kotlin modules that want TypeScript UI calling them through typed bindings."
+faq:
+  - {q: "Does Valdi need a Mac for iOS?", a: "The Valdi README lists Xcode 26.5 or 27 as required on macOS and an Apple Silicon Mac as the machine. It does not describe an iOS build from Linux."}
+  - {q: "Is Valdi stable?", a: "The README says version 1.0 is the first stable release and that the web target remains in beta."}
+  - {q: "Can Codename One replace Valdi?", a: "Codename One compiles Java, Kotlin or Python apps to iOS and Android and renders its own UI. Valdi compiles TypeScript components to the native views of iOS, Android and macOS."}
