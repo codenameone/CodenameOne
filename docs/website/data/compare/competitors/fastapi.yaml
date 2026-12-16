@@ -1,0 +1,53 @@
+name: FastAPI
+slug: fastapi
+category: backend
+vendor: Sebastian Ramirez (tiangolo)
+license: MIT
+languages: [Python]
+website: https://fastapi.tiangolo.com/
+traction:
+  value: "105.4k GitHub stars"
+  src: https://github.com/fastapi/fastapi
+  at: 2026-12-16
+summary: >-
+  Python web framework for building APIs from standard Python type hints, served by Uvicorn.
+cells:
+  reach.ios:      {v: "No: the framework builds HTTP API servers and its documentation describes no iOS target", r: win, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  reach.android:  {v: "No: the framework builds HTTP API servers and its documentation describes no Android target", r: win, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  reach.web:      {v: "No: the framework serves HTTP requests; its documentation describes no browser client target", r: win, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its documentation; it runs as a server process", r: win, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: win, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: win, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  reach.watch:    {v: "No: the framework has no watch target in its documentation", r: win, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  reach.tv:       {v: "No: the framework has no TV target in its documentation", r: win, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  reach.embedded: {v: "No: the framework has no embedded-Linux target in its documentation", r: win, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  reach.server:   {v: "Yes: HTTP API servers, run by Uvicorn under a Python interpreter", r: par, src: "https://fastapi.tiangolo.com/deployment/docker/", at: 2026-12-16}
+  lang.primary:   {v: "Python", r: par, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  lang.python:    {v: "Yes: the framework and its applications are Python", r: par, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  ui.stability:   {v: "No: the framework has no client UI; its documentation pages are served from the application", r: par, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  perf.runtime:   {v: "CPython interpreter in the deployment image (its Docker guide starts from the python:3.14 image)", r: win, src: "https://fastapi.tiangolo.com/deployment/docker/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the framework builds server applications and its documentation describes no iOS build", r: win, src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  build.tool:     {v: "pip or uv: its Docker guide installs dependencies from requirements.txt with pip, or from a uv export", r: par, src: "https://fastapi.tiangolo.com/deployment/docker/", at: 2026-12-16}
+  backend.startup: {v: "Start 270 ms: FastAPI and uvicorn on Python in the embedded JSON service on two cores (Codename One 40 ms in the same harness)", r: win, src: ev:embedded-json-service-2026, at: 2026-12-16}
+  backend.rss:    {v: "Idle PSS 42 MB: FastAPI and uvicorn in the same harness (steady PSS 42 MB; Codename One's idle PSS is 9.2 MB)", r: win, src: ev:embedded-json-service-2026, at: 2026-12-16}
+  backend.throughput: {v: "6,700 requests per second at peak: FastAPI and uvicorn on the same two cores (Codename One 379,900)", r: win, src: ev:embedded-json-service-2026, at: 2026-12-16}
+  biz.license:    {v: "MIT", r: par, src: "https://github.com/fastapi/fastapi", at: 2026-12-16}
+  biz.traction:   {v: "105.4k GitHub stars", r: loss, src: "https://github.com/fastapi/fastapi", at: 2026-12-16}
+  biz.cost:       {v: "Free: MIT license, no fee to use the framework", r: par, src: "https://github.com/fastapi/fastapi", at: 2026-12-16}
+strengths:
+  - {claim: "Generates interactive Swagger UI and ReDoc documentation from the code's type hints", src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  - {claim: "Built on standard Python type hints, so request and response types are declared in ordinary Python", src: "https://fastapi.tiangolo.com/", at: 2026-12-16}
+  - {claim: "Largest GitHub star count of the four server frameworks in this batch (105.4k), under the MIT license", src: "https://github.com/fastapi/fastapi", at: 2026-12-16}
+edge:
+  - {claim: "Codename One's backend starts in 40 ms against 270 ms for FastAPI with uvicorn, in the same embedded JSON service on two cores", src: ev:embedded-json-service-2026}
+  - {claim: "Idle memory is 9.2 MB PSS for Codename One's backend against 42 MB for FastAPI with uvicorn, in the same harness", src: ev:embedded-json-service-2026}
+  - {claim: "Peak throughput is 379,900 requests per second for Codename One's backend against 6,700 for FastAPI with uvicorn, on the same two cores", src: ev:embedded-json-service-2026}
+  - {claim: "FastAPI's Docker guide builds on a Python base image and runs the app with the fastapi command; Codename One's backend compiles to a native server binary", src: "https://fastapi.tiangolo.com/deployment/docker/", at: 2026-12-16}
+  - {claim: "The server's entities and ORM are the same classes the client app ships, per the backend guide", src: ev:doc-backend}
+when_they_win:
+  - "A Python team with existing data-science or machine-learning code that must be served as an HTTP API."
+  - "A team that wants a Python service with type-hint-driven validation and generated OpenAPI documentation."
+faq:
+  - {q: "Is Codename One faster than FastAPI?", a: "In the embedded JSON service benchmark on two cores, Codename One's backend peaked at 379,900 requests per second against 6,700 for FastAPI with uvicorn, and started in 40 ms against 270 ms. The benchmark compares a JSON endpoint only."}
+  - {q: "Can Codename One replace FastAPI for a Python backend?", a: "Codename One runs Python applications on its targets, per its Python guide. The measured comparison covers its Java backend, not a FastAPI service."}
+  - {q: "Can one codebase serve FastAPI-style HTTP routes and a mobile app?", a: "FastAPI's documentation describes an HTTP API server and no mobile target. Codename One builds one codebase for 12 client targets plus a server."}

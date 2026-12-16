@@ -1,0 +1,46 @@
+name: Django
+slug: django
+category: backend
+vendor: Django Software Foundation
+license: BSD-3-Clause
+languages: [Python]
+website: https://www.djangoproject.com/
+traction:
+  value: "90.1k GitHub stars"
+  src: https://github.com/django/django
+  at: 2026-12-16
+summary: >-
+  High-level Python web framework for building database-backed web applications, with a support table of Python versions per release.
+cells:
+  reach.ios:      {v: "No: the framework builds web applications on a server and its documentation describes no iOS target", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.android:  {v: "No: the framework builds web applications on a server and its documentation describes no Android target", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.web:      {v: "No: the framework serves web applications from a server; its documentation names no browser client target", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its documentation; it runs as a server process", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.watch:    {v: "No: the framework has no watch target in its documentation", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.tv:       {v: "No: the framework has no TV target in its documentation", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.embedded: {v: "No: the framework has no embedded-Linux target in its documentation", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.server:   {v: "Yes: Python web applications served from a server", r: par, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  lang.primary:   {v: "Python", r: par, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  lang.python:    {v: "Yes: the framework and its applications are Python", r: par, src: "https://docs.djangoproject.com/en/stable/faq/install/", at: 2026-12-16}
+  ui.stability:   {v: "No: the framework has no client UI; its templates ship inside the application", r: par, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  perf.runtime:   {v: "Django requires a Python interpreter at run time, per its install FAQ", r: win, src: "https://docs.djangoproject.com/en/stable/faq/install/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the framework builds server applications and its documentation describes no iOS build", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  biz.license:    {v: "BSD-3-Clause", r: par, src: "https://github.com/django/django", at: 2026-12-16}
+  biz.traction:   {v: "90.1k GitHub stars", r: loss, src: "https://github.com/django/django", at: 2026-12-16}
+  biz.cost:       {v: "Free: BSD-3-Clause license, no fee to use the framework", r: par, src: "https://github.com/django/django", at: 2026-12-16}
+strengths:
+  - {claim: "Publishes a table of supported Python versions for each release, from 4.2 through 6.1", src: "https://docs.djangoproject.com/en/stable/faq/install/", at: 2026-12-16}
+  - {claim: "90.1k GitHub stars, the second-largest count of the four server frameworks in this batch, under the BSD-3-Clause license", src: "https://github.com/django/django", at: 2026-12-16}
+edge:
+  - {claim: "Django requires a Python interpreter at run time, per its install FAQ; Codename One's backend compiles to a native server binary", src: "https://docs.djangoproject.com/en/stable/faq/install/", at: 2026-12-16}
+  - {claim: "Codename One builds one codebase for 12 client targets plus a server; Django's documentation describes server-side web applications only", src: ev:doc-intro}
+  - {claim: "The server's entities and ORM are the same classes the client app ships, per the backend guide", src: ev:doc-backend}
+when_they_win:
+  - "A team that wants a database-backed Python web application with a long-running release line and a per-release Python support table."
+  - "A team whose existing Python web codebase is already built on Django."
+faq:
+  - {q: "Is Codename One a replacement for Django?", a: "Django is a Python web framework that requires a Python interpreter at run time. Codename One builds Java, Kotlin or Python applications for 12 client targets plus a server, and this comparison records no measured Django numbers."}
+  - {q: "Does Codename One run Python applications?", a: "Codename One's developer guide has a Python section, and the grid rates Python applications as supported. Django's own documentation covers only Django."}
+  - {q: "Which Python versions does Django support?", a: "Django 6.1 supports Python 3.12, 3.13, 3.14 and 3.15, according to its install FAQ table. Each release lists its own Python versions."}
