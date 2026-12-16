@@ -258,15 +258,17 @@ def _fat(*slices):
 def _elf(text, rodata, symbols=()):
     """A minimal ELF64 with an executable .text and a non-executable .rodata.
 
-    `symbols` are (name, st_size, defined) for a .dynsym; a defined one lives
-    in .rodata.
+    `symbols` are (name, st_size, defined[, st_value]) for a .dynsym; a
+    defined one lives in .rodata.
     """
     import struct
     if symbols:
-        strings = b"\0" + b"".join(name + b"\0" for name, _, _ in symbols)
+        strings = b"\0" + b"".join(sym[0] + b"\0" for sym in symbols)
         dynsym, at = bytearray(24), 1
-        for name, size, defined in symbols:
-            dynsym += struct.pack("<IBBHQQ", at, 0x11, 0, 2 if defined else 0, 0, size)
+        for sym in symbols:
+            name, size, defined = sym[:3]
+            value = sym[3] if len(sym) > 3 else 0
+            dynsym += struct.pack("<IBBHQQ", at, 0x11, 0, 2 if defined else 0, value, size)
             at += len(name) + 1
         header = bytearray(64)
         header[:4] = b"\x7fELF"
@@ -295,8 +297,8 @@ def _elf(text, rodata, symbols=()):
     return bytes(header + sections) + b"\0" * (text + rodata)
 
 
-def _pe(code, data):
-    """A minimal PE with one executable and one data section."""
+def _pe(code, data, data_name=b".data"):
+    """A minimal PE with one executable and one data section named `data_name`."""
     import struct
     image = bytearray(0x40 + 24 + 80)
     image[:2] = b"MZ"
@@ -307,6 +309,7 @@ def _pe(code, data):
     table = 0x40 + 24
     struct.pack_into("<I", image, table + 16, code)
     struct.pack_into("<I", image, table + 36, 0x60000020)   # CODE|EXECUTE|READ
+    image[table + 40:table + 40 + len(data_name)] = data_name
     struct.pack_into("<I", image, table + 40 + 16, data)
     struct.pack_into("<I", image, table + 40 + 36, 0x40000040)  # INITIALIZED_DATA|READ
     return bytes(image) + b"\0" * (code + data)
@@ -328,63 +331,49 @@ class DesktopArtifacts(unittest.TestCase):
         return path
 
     def test_linux_bundle_launches_the_executable_and_sizes_every_elf(self):
-        exe = self._write("gallery", _elf(100, 50), executable=True)
-        self._write("lib/libapp.so", _elf(5000, 3000), executable=True)
-        self._write("lib/libflutter_linux_gtk.so", _elf(7000, 1000))
+        launcher, dart, engine = _elf(100, 50), _elf(5000, 3000), _elf(7000, 1000)
+        exe = self._write("gallery", launcher, executable=True)
+        self._write("lib/libapp.so", dart, executable=True)
+        self._write("lib/libflutter_linux_gtk.so", engine)
         self._write("data/flutter_assets/AssetManifest.json", b"{}")
         adapter = platforms.LinuxAdapter(self.dir, self.dir)
         self.assertEqual(exe, adapter._executable("flutter"),
                          "a shared library with an executable bit is not the app")
-        self.assertEqual(12100, adapter.code_size("flutter"),
-                         "the Dart image and the engine are code too, not just the launcher")
+        self.assertEqual(len(launcher) + len(dart) + len(engine), adapter.code_size("flutter"),
+                         "the Dart image and the engine count whole, data included")
 
     def test_resources_linked_into_the_executable_are_not_code(self):
         # Codename One's native Linux port .incbin's the application's resources
-        # into .rodata; counting whole files reported the artwork as code.
-        self._write("Bench", _elf(4000, 90000), executable=True)
-        self.assertEqual(4000, platforms.LinuxAdapter(self.dir, self.dir).code_size("codenameone"))
+        # between cn1res_<n> and cn1res_<n>_end; only those ranges are removed.
+        binary = _elf(4000, 90000, symbols=[
+            (b"cn1res_1", 0, True, 0x1000), (b"cn1res_1_end", 0, True, 0x1000 + 60000),
+            (b"cn1res_2", 0, True, 0x20000), (b"cn1res_2_end", 0, True, 0x20000 + 25000)])
+        self._write("Bench", binary, executable=True)
+        self.assertEqual(len(binary) - 85000,
+                         platforms.LinuxAdapter(self.dir, self.dir).code_size("codenameone"))
 
-    def test_apple_bundle_counts_instruction_sections_of_every_macho(self):
-        # Whole files counted ParparVM's class tables and string pools (__DATA,
-        # __const) as code; only instruction sections are, as on Linux and Windows.
-        self._write("Runner.app/Runner", _macho(100, 9000), executable=True)
-        self._write("Runner.app/Frameworks/App.framework/App", _macho(5000, 40000))
-        self._write("Runner.app/Frameworks/Flutter.framework/Flutter", _macho(7000, 1000))
+    def test_apple_bundle_counts_every_macho_whole(self):
+        # Class tables, string pools and Dart snapshot data are all part of the
+        # compiled program; neither side embeds resources in a Mach-O.
+        runner, app, engine = _macho(100, 9000), _macho(5000, 40000), _macho(7000, 1000)
+        self._write("Runner.app/Runner", runner, executable=True)
+        self._write("Runner.app/Frameworks/App.framework/App", app)
+        self._write("Runner.app/Frameworks/Flutter.framework/Flutter", engine)
         self._write("Runner.app/Info.plist", b"<plist/>")
-        self.assertEqual(12100, benchlib.macho_code_size(os.path.join(self.dir, "Runner.app")))
-
-    def test_dart_snapshot_data_is_code(self):
-        # gen_snapshot's data half (object pools, stack maps) sits in __const;
-        # it is the compiled program, so the section defining it counts, once,
-        # and only where it is DEFINED: the engine merely references it.
-        dart = [(b"_kDartVmSnapshotData", 2), (b"_kDartIsolateSnapshotData", 2)]
-        self._write("Runner.app/Frameworks/App.framework/App", _macho(5000, 40000, symbols=dart))
-        self._write("Runner.app/Frameworks/Flutter.framework/Flutter",
-                    _macho(7000, 1000, symbols=[(b"_kDartIsolateSnapshotData", 0)]))
-        self.assertEqual(52000, benchlib.macho_code_size(os.path.join(self.dir, "Runner.app")))
-
-    def test_dart_snapshot_data_in_an_elf_counts_by_symbol_size(self):
-        self._write("lib/libapp.so", _elf(5000, 30000, symbols=[
-            (b"kDartVmSnapshotData", 1000, True), (b"kDartIsolateSnapshotData", 20000, True),
-            (b"unrelated", 9000, True)]))
-        self._write("lib/libflutter.so", _elf(7000, 100, symbols=[(b"kDartVmSnapshotData", 0, False)]))
-        self.assertEqual(33000, benchlib.elf_code_size(self.dir))
-
-    def test_windows_counts_the_dart_elf_beside_the_pe_images(self):
-        # Flutter on Windows ships its Dart image as data/app.so, an ELF.
-        self._write("gallery.exe", _pe(100, 50))
-        self._write("data/app.so", _elf(5000, 3000, symbols=[(b"kDartIsolateSnapshotData", 2000, True)]))
-        self.assertEqual(7100, benchlib.pe_code_size(self.dir))
+        self.assertEqual(len(runner) + len(app) + len(engine),
+                         benchlib.macho_code_size(os.path.join(self.dir, "Runner.app")))
 
     def test_a_universal_binary_counts_the_arm64_slice_only(self):
-        self._write("Bench.app/Bench", _fat((0x01000007, _macho(9000, 10)), (0x0100000C, _macho(4000, 10))))
-        self.assertEqual(4000, benchlib.macho_code_size(os.path.join(self.dir, "Bench.app")))
+        arm = _macho(4000, 10)
+        self._write("Bench.app/Bench", _fat((0x01000007, _macho(9000, 10)), (0x0100000C, arm)))
+        self.assertEqual(len(arm), benchlib.macho_code_size(os.path.join(self.dir, "Bench.app")))
 
     def test_a_java_class_file_is_not_a_universal_binary(self):
         # 0xCAFEBABE is also a class file; its version field is no slice count.
         self._write("Bench.app/A.class", b"\xca\xfe\xba\xbe\x00\x00\x00\x34" + b"\0" * 64)
-        self._write("Bench.app/Bench", _macho(300, 10))
-        self.assertEqual(300, benchlib.macho_code_size(os.path.join(self.dir, "Bench.app")))
+        binary = _macho(300, 10)
+        self._write("Bench.app/Bench", binary)
+        self.assertEqual(len(binary), benchlib.macho_code_size(os.path.join(self.dir, "Bench.app")))
 
     def test_linux_ambiguity_fails_loudly(self):
         self._write("one", _elf(10, 0), executable=True)
@@ -393,13 +382,20 @@ class DesktopArtifacts(unittest.TestCase):
             platforms.LinuxAdapter(self.dir, self.dir)._executable("flutter")
 
     def test_windows_release_directory_sizes_every_pe_image(self):
-        exe = self._write("gallery.exe", _pe(100, 400))
-        self._write("flutter_windows.dll", _pe(9000, 2000))
-        self._write("data/app.so", _elf(4000, 0))
+        gallery, engine, dart = _pe(100, 400), _pe(9000, 2000), _elf(4000, 0)
+        exe = self._write("gallery.exe", gallery)
+        self._write("flutter_windows.dll", engine)
+        # data/app.so is Flutter's Dart image, an ELF; it counts too.
+        self._write("data/app.so", dart)
         adapter = platforms.WindowsAdapter(self.dir, self.dir)
         self.assertEqual(exe, adapter._executable("flutter"))
-        # data/app.so is Flutter's Dart image, an ELF; it is code too.
-        self.assertEqual(13100, benchlib.pe_code_size(self.dir))
+        self.assertEqual(len(gallery) + len(engine) + len(dart), benchlib.pe_code_size(self.dir))
+
+    def test_windows_resources_section_is_not_code(self):
+        # Codename One's Windows build embeds its resources as RCDATA in .rsrc.
+        image = _pe(3000, 70000, data_name=b".rsrc")
+        self._write("Bench.exe", image)
+        self.assertEqual(len(image) - 70000, benchlib.pe_code_size(self.dir))
 
     def test_a_file_artifact_is_used_as_is(self):
         exe = self._write("Bench", _elf(10, 0), executable=True)

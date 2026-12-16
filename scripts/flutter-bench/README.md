@@ -111,19 +111,17 @@ result, and several were caught only after being measured the wrong way first.
   (`FIRSTCONTENT`..`RASTERDONE`), and the ratio is taken from the end least
   favorable to Codename One.
 
-- **Executable code is every Mach-O in the bundle**, not the main executable.
-  On iOS a Flutter application's own code is not in the executable at all --
-  `Runner` is a thin launcher and the Dart image lives in
-  `Frameworks/App.framework`. Sizing the executable alone compared our whole
-  runtime against their stub and reported a loss that did not exist.
-  Within each Mach-O only the instruction sections count (`__text`, the
-  stubs), the rule the ELF and PE rows already used: whole files counted
-  ParparVM's class tables and string pools as code, and a lead on Linux read
-  as a loss on iOS. A universal binary counts its arm64 slice.
-  Dart's AOT snapshot data (`kDartVmSnapshotData`, `kDartIsolateSnapshotData`)
-  is counted as well: it is the other half of the compiled program (object
-  pools, stack maps, code metadata), not assets. On Windows the Dart image is
-  an ELF (`data/app.so`), so that row reads ELF images beside the PE ones.
+- **Executable code is every binary, whole, minus embedded resources.**
+  Every Mach-O, ELF and PE image the app ships counts, not just the main
+  executable: on iOS Flutter's `Runner` is a thin launcher and its code is in
+  `Frameworks/App.framework` and `Flutter.framework`; on Windows the Dart
+  image is an ELF, `data/app.so`. A binary's data counts with its code --
+  ParparVM's class tables and string pools, Dart's AOT snapshot data -- since
+  both are the compiled program. Only the application's own resources are
+  subtracted, where a build embeds them in a binary: Codename One's Linux
+  port `.incbin`s them between `cn1res_<n>` and `cn1res_<n>_end`, and its
+  Windows build puts them in `.rsrc`. A universal binary counts its arm64
+  slice.
 
 - **Assets are staged from Flutter's own bundle.** Staging the whole
   `flutter_gallery_assets` package ships files Flutter tree-shakes away, which

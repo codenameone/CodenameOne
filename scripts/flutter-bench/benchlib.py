@@ -146,43 +146,27 @@ _MACHO_MAGIC = (
 
 
 def macho_code_size(bundle):
-    """Machine code in every Mach-O in an Apple bundle: its INSTRUCTION sections.
+    """Bytes of every Mach-O in an Apple bundle, whole: the shipped binary.
 
-    Every Mach-O, not just the main executable. On iOS a Flutter application's
-    own code is not in the executable at all: `Runner` is a thin launcher, and
-    the Dart AOT image and the engine live in Frameworks/App.framework and
-    Frameworks/Flutter.framework. Sizing only the executable compared our whole
-    runtime against Flutter's stub and reported a 700x loss that did not exist.
+    The rule on every platform is the same: what the binaries weigh, minus
+    the application's embedded resources (images, themes, fonts). A binary's
+    data -- ParparVM's class tables and string pools, Dart's AOT snapshot
+    data -- is part of the compiled program and is counted, on both sides.
+    On Apple platforms neither side embeds resources in a binary (they are
+    files in the bundle), so nothing is subtracted.
 
-    And only instruction sections, the rule elf_code_size and pe_code_size apply,
-    for the same reason. Whole files counted ParparVM's class tables, string
-    pools and static arrays (__DATA, __TEXT,__const) and the link edit tables as
-    Codename One "code", and a 1.20x lead on Linux read as a 0.99x loss on iOS.
-    A section carrying S_ATTR_PURE_INSTRUCTIONS or S_ATTR_SOME_INSTRUCTIONS
-    (__text, __stubs, ...) is compiled code on both sides.
-
-    Plus Dart's AOT snapshot data. gen_snapshot splits the compiled program in
-    two: the instructions (__text) and the snapshot data (__TEXT,__const behind
-    kDartVmSnapshotData / kDartIsolateSnapshotData), which holds the object
-    pools, stack maps and code metadata the instructions cannot run without.
-    It is the compiled program, not assets -- Flutter's images and fonts are
-    separate files in flutter_assets -- so dropping it measured only part of
-    Flutter's code. The section defining those symbols is counted whole.
-
-    A universal binary counts ONE slice (arm64 when present), as the Linux and
-    Windows rows count one architecture.
+    Every Mach-O, not just the main executable: a Flutter app's code is in
+    Frameworks/App.framework and Frameworks/Flutter.framework, not in the
+    `Runner` stub. A universal binary counts ONE slice (arm64 when present).
     """
-    return _sum_by_magic(bundle, lambda head: head[:4] in _MACHO_MAGIC, _macho_exec_bytes)
+    return _sum_by_magic(bundle, lambda head: head[:4] in _MACHO_MAGIC, _macho_bytes)
 
 
-_S_ATTR_PURE_INSTRUCTIONS = 0x80000000
-_S_ATTR_SOME_INSTRUCTIONS = 0x00000400
-_S_ZEROFILL_TYPES = (0x1, 0xC, 0x12)  # S_ZEROFILL, S_GB_ZEROFILL, S_THREAD_LOCAL_ZEROFILL
 _CPU_TYPE_ARM64 = 0x0100000C
 
 
-def _macho_exec_bytes(data):
-    """Total size of instruction sections of one Mach-O (one slice of a fat one), or None."""
+def _macho_bytes(data):
+    """Size of one Mach-O, or of its arm64 (else first) slice when universal; None if not one."""
     import struct
     magic = data[:4]
     try:
@@ -195,123 +179,42 @@ def _macho_exec_bytes(data):
                 return None
             slices = [struct.unpack_from(order + "iiIII", data, 8 + 20 * i) for i in range(count)]
             chosen = next((sl for sl in slices if sl[0] == _CPU_TYPE_ARM64), slices[0])
-            offset, size = chosen[2], chosen[3]
-            return _macho_exec_bytes(data[offset:offset + size])
-        if magic in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf"):
-            wide, order = True, "<" if magic[0] == 0xCF else ">"
-        elif magic in (b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xce"):
-            wide, order = False, "<" if magic[0] == 0xCE else ">"
-        else:
-            return None
-        ncmds, = struct.unpack_from(order + "I", data, 16)
-        offset = 32 if wide else 28
-        total = 0
-        # Every section in load-command order: nlist n_sect is a 1-based index
-        # into this list. Entries are (size, counted-as-instructions).
-        sections = []
-        symtab = None
-        for _ in range(ncmds):
-            cmd, cmdsize = struct.unpack_from(order + "II", data, offset)
-            if cmdsize < 8:
-                return None
-            if wide and cmd == 0x19:      # LC_SEGMENT_64
-                nsects, = struct.unpack_from(order + "I", data, offset + 64)
-                section, step, size_fmt, flags_at = offset + 72, 80, "Q", 64
-            elif not wide and cmd == 0x1:  # LC_SEGMENT
-                nsects, = struct.unpack_from(order + "I", data, offset + 48)
-                section, step, size_fmt, flags_at = offset + 56, 68, "I", 56
-            else:
-                if cmd == 0x2:  # LC_SYMTAB
-                    symtab = struct.unpack_from(order + "IIII", data, offset + 8)
-                offset += cmdsize
-                continue
-            for index in range(nsects):
-                base = section + index * step
-                size, = struct.unpack_from(order + size_fmt, data, base + (40 if wide else 36))
-                flags, = struct.unpack_from(order + "I", data, base + flags_at)
-                if (flags & 0xFF) in _S_ZEROFILL_TYPES:
-                    sections.append((0, True))
-                    continue
-                code = bool(flags & (_S_ATTR_PURE_INSTRUCTIONS | _S_ATTR_SOME_INSTRUCTIONS))
-                sections.append((size, code))
-                if code:
-                    total += size
-            offset += cmdsize
-        for ordinal in _macho_dart_data_sections(data, order, wide, symtab):
-            if 0 < ordinal <= len(sections) and not sections[ordinal - 1][1]:
-                total += sections[ordinal - 1][0]
-                sections[ordinal - 1] = (0, True)  # two symbols, one section: count it once
-        return total
+            return chosen[3]
+        return len(data) if magic in _MACHO_MAGIC else None
     except struct.error:
         return None
 
 
-# The snapshot data gen_snapshot emits beside the AOT instructions; see
-# macho_code_size. Mach-O prefixes C symbols with an underscore.
-_DART_SNAPSHOT_DATA = (b"kDartVmSnapshotData", b"kDartIsolateSnapshotData")
-
-
-def _macho_dart_data_sections(data, order, wide, symtab):
-    """Section ordinals that DEFINE a Dart snapshot data symbol.
-
-    Defined, not referenced: Flutter's engine names the same symbols to look
-    them up, and an undefined entry has no section.
-    """
-    import struct
-    if symtab is None:
-        return set()
-    symoff, nsyms, stroff, strsize = symtab
-    entry = 16 if wide else 12
-    found = set()
-    for index in range(nsyms):
-        base = symoff + index * entry
-        strx, ntype, nsect = struct.unpack_from(order + "IBB", data, base)
-        if (ntype & 0x0E) != 0x0E or nsect == 0 or strx >= strsize:  # not N_SECT
-            continue
-        start = stroff + strx
-        end = data.find(b"\0", start)
-        if data[start:end].lstrip(b"_") in _DART_SNAPSHOT_DATA:
-            found.add(nsect)
-    return found
-
-
 def elf_code_size(tree):
-    """Machine code in every ELF under `tree`: the bytes of its EXECUTABLE sections.
+    """Bytes of every ELF under `tree`, minus embedded application resources.
 
-    Not whole files, for two reasons that pull the same way. Flutter's bundle
-    puts the Dart AOT image in lib/libapp.so beside the engine library, so the
-    `gallery` launcher alone would repeat the iOS mistake; every ELF is walked.
-    And Codename One's native Linux port links the application's resources INTO
-    the executable (an .incbin'd blob in .rodata), so whole-file bytes counted
-    the gallery's artwork as Codename One code -- 114 MB against Flutter's
-    51 MB, a comparison of pictures. Executable sections (SHF_EXECINSTR) are
-    compiled code on both sides; other read-only data is excluded, except
-    Dart's AOT snapshot data, the compiled program's other half (see
-    macho_code_size), counted by the sizes of the symbols that define it.
+    See macho_code_size for the rule. Flutter's bundle puts the Dart image in
+    lib/libapp.so beside the engine library, so every ELF is walked. Codename
+    One's native Linux port links the application's resources INTO the
+    executable (ByteCodeTranslator .incbin's each between the symbols
+    cn1res_<n> and cn1res_<n>_end), and those ranges are subtracted: they are
+    the gallery's artwork, not code.
     """
-    return _sum_by_magic(tree, lambda head: head[:4] == b"\x7fELF", _elf_exec_bytes)
+    return _sum_by_magic(tree, lambda head: head[:4] == b"\x7fELF", _elf_bytes)
 
 
 def pe_code_size(tree):
-    """Machine code in every PE image under `tree`; see elf_code_size.
+    """Bytes of every PE and ELF image under `tree`, minus resources.
 
-    The same argument: Flutter's code is flutter_windows.dll plus the Dart image
-    beside gallery.exe, and Codename One's Windows build embeds its resources in
-    the executable. Sections marked IMAGE_SCN_MEM_EXECUTE are counted.
-
-    The Dart image on Windows is not a PE at all: Flutter ships it as an ELF,
-    data/app.so, loaded by the engine's own loader. Reading PE files alone left
-    Flutter's whole application out of its code, so ELF images count as well.
+    See macho_code_size for the rule. Codename One's Windows build embeds its
+    resources as RCDATA, so each PE's .rsrc section is subtracted (on both
+    sides; Flutter's holds only an icon and a manifest). Flutter ships its Dart
+    image as an ELF, data/app.so, so ELF images count as well.
     """
-    pe = _sum_by_magic(tree, lambda head: head[:2] == b"MZ", _pe_exec_bytes)
-    elf = _sum_by_magic(tree, lambda head: head[:4] == b"\x7fELF", _elf_exec_bytes)
+    pe = _sum_by_magic(tree, lambda head: head[:2] == b"MZ", _pe_bytes)
+    elf = _sum_by_magic(tree, lambda head: head[:4] == b"\x7fELF", _elf_bytes)
     if pe is None and elf is None:
         return None
     return (pe or 0) + (elf or 0)
 
 
-def _elf_exec_bytes(data):
-    """Total size of SHF_EXECINSTR sections that occupy file bytes, or None."""
+def _elf_bytes(data):
+    """File size minus the cn1res_<n>..cn1res_<n>_end ranges, or None if not an ELF."""
     import struct
     if len(data) < 64 or data[:4] != b"\x7fELF":
         return None
@@ -324,61 +227,46 @@ def _elf_exec_bytes(data):
         else:
             shoff, = struct.unpack_from(order + "I", data, 0x20)
             shentsize, shnum = struct.unpack_from(order + "HH", data, 0x2E)
-        total = 0
-        for index in range(shnum):
+
+        def header(index):
             base = shoff + index * shentsize
+            sh_type, = struct.unpack_from(order + "I", data, base + 4)
             if wide:
-                sh_type, sh_flags = struct.unpack_from(order + "IQ", data, base + 4)
-                sh_size, = struct.unpack_from(order + "Q", data, base + 0x20)
+                off, size, link, _i, _a, entsize = struct.unpack_from(order + "QQIIQQ", data, base + 0x18)
             else:
-                sh_type, sh_flags = struct.unpack_from(order + "II", data, base + 4)
-                sh_size, = struct.unpack_from(order + "I", data, base + 0x14)
-            if sh_flags & 0x4 and sh_type != 8:  # SHF_EXECINSTR, not SHT_NOBITS
-                total += sh_size
-        return total + _elf_dart_data_bytes(data, wide, order, shoff, shentsize, shnum)
+                off, size, link, _i, _a, entsize = struct.unpack_from(order + "IIIIII", data, base + 0x10)
+            return sh_type, off, size, link, entsize
+
+        values = {}
+        for index in range(shnum):
+            sh_type, off, size, link, entsize = header(index)
+            if sh_type not in (2, 11) or not entsize:  # SHT_SYMTAB, SHT_DYNSYM
+                continue
+            _t, stroff, strsize, _l, _e = header(link)
+            for sym in range(size // entsize):
+                base = off + sym * entsize
+                if wide:
+                    name, _info, _other, shndx, value = struct.unpack_from(order + "IBBHQ", data, base)
+                else:
+                    name, value, _size, _info, _other, shndx = struct.unpack_from(order + "IIIBBH", data, base)
+                if shndx == 0 or name >= strsize:
+                    continue
+                start = stroff + name
+                label = data[start:data.find(b"\0", start)]
+                if label.startswith(b"cn1res_"):
+                    values[label] = value
+        embedded = 0
+        for label, value in values.items():
+            end = values.get(label + b"_end")
+            if end is not None and end > value:
+                embedded += end - value
+        return len(data) - embedded
     except struct.error:
         return None
 
 
-def _elf_dart_data_bytes(data, wide, order, shoff, shentsize, shnum):
-    """st_size of the Dart snapshot data symbols an ELF defines (see macho_code_size).
-
-    Reads .dynsym and .symtab; a name found in both counts once.
-    """
-    import struct
-    def header(index):
-        base = shoff + index * shentsize
-        if wide:
-            sh_type, = struct.unpack_from(order + "I", data, base + 4)
-            off, size, link, _info, _align, entsize = struct.unpack_from(order + "QQIIQQ", data, base + 0x18)
-        else:
-            sh_type, = struct.unpack_from(order + "I", data, base + 4)
-            off, size, link, _info, _align, entsize = struct.unpack_from(order + "IIIIII", data, base + 0x10)
-        return sh_type, off, size, link, entsize
-    sizes = {}
-    for index in range(shnum):
-        sh_type, off, size, link, entsize = header(index)
-        if sh_type not in (2, 11) or not entsize:  # SHT_SYMTAB, SHT_DYNSYM
-            continue
-        _t, stroff, strsize, _l, _e = header(link)
-        for sym in range(size // entsize):
-            base = off + sym * entsize
-            if wide:
-                name, _info, _other, shndx = struct.unpack_from(order + "IBBH", data, base)
-                st_size, = struct.unpack_from(order + "Q", data, base + 16)
-            else:
-                name, _value, st_size, _info, _other, shndx = struct.unpack_from(order + "IIIBBH", data, base)
-            if shndx == 0 or name >= strsize:
-                continue
-            start = stroff + name
-            label = data[start:data.find(b"\0", start)]
-            if label in _DART_SNAPSHOT_DATA:
-                sizes[label] = st_size
-    return sum(sizes.values())
-
-
-def _pe_exec_bytes(data):
-    """Total raw size of IMAGE_SCN_MEM_EXECUTE sections, or None."""
+def _pe_bytes(data):
+    """File size minus the raw size of its .rsrc section, or None if not a PE."""
     import struct
     try:
         pe, = struct.unpack_from("<I", data, 0x3C)
@@ -387,14 +275,12 @@ def _pe_exec_bytes(data):
         sections, = struct.unpack_from("<H", data, pe + 6)
         optional, = struct.unpack_from("<H", data, pe + 20)
         table = pe + 24 + optional
-        total = 0
+        resources = 0
         for index in range(sections):
             base = table + index * 40
-            raw, = struct.unpack_from("<I", data, base + 16)
-            flags, = struct.unpack_from("<I", data, base + 36)
-            if flags & 0x20000000:
-                total += raw
-        return total
+            if data[base:base + 8].rstrip(b"\0") == b".rsrc":
+                resources += struct.unpack_from("<I", data, base + 16)[0]
+        return len(data) - resources
     except struct.error:
         return None
 
