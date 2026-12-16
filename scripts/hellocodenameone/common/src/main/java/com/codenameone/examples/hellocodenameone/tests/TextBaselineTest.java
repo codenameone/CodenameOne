@@ -31,7 +31,7 @@ import com.codename1.ui.Image;
 /// `drawString(s, x, y)` has its baseline at `y + getAscent()`, so `drawStringBaseline(s, x, b)`
 /// puts the glyphs on `b`. Screenshot goldens cannot see this -- each port's golden is its own
 /// rendering, so a port whose glyphs sit a fifth of the font size below where its ascent says
-/// passes them every time. That is how the JavaScript port shipped exactly that (#6258).
+/// passes them every time. That is how the JavaScript port shipped exactly that (#6258, #6469).
 ///
 /// "H" has no descender and a flat foot, so the lowest inked row of a run of them is the row just
 /// above the baseline. Measured in a mutable image, whose pixels every port can read back.
@@ -48,6 +48,11 @@ public class TextBaselineTest extends BaseTest {
             String problem = check(Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_PLAIN, Font.SIZE_LARGE), "system large");
             if (problem == null) {
                 problem = check(Font.createSystemFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_MEDIUM), "system medium bold");
+            }
+            if (problem == null) {
+                // The reproducer of #6469: a proportional system font derived to 50 pixels.
+                problem = check(Font.createSystemFont(Font.FACE_PROPORTIONAL, Font.STYLE_PLAIN, Font.SIZE_MEDIUM)
+                        .derive(50, Font.STYLE_PLAIN), "proportional 50px");
             }
             if (problem == null && Font.isTrueTypeFileSupported()) {
                 Font main = null;
