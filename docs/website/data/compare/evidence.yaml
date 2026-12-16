@@ -1,4 +1,5 @@
 evidence:
+  - {id: supply-chain-2026-12, kind: benchmark, title: "Third-party packages in a hello-world project, counted by each ecosystem's own resolver (scripts/compare/supply-chain)", path: scripts/compare/supply-chain/RESULTS.md}
   - id: flutter-gallery-2026-10
     title: Flutter Gallery, same Dart source, Flutter vs Codename One (CI table)
     path: docs/website/layouts/_default/compare.html

@@ -56,6 +56,19 @@ FORBIDDEN = [
 ]
 
 
+# A strength is a reason a buyer picks the competitor over Codename One. Its own
+# license, the libraries it is built on, the compiler version it needs, or a
+# restatement of what it is are facts about it, not advantages.
+NOT_A_STRENGTH = [
+    (re.compile(r"\b(licen[sc]ed?|Apache-2\.0|MIT\b|BSD|dual-licensed|open source)", re.I),
+     "a license is not a strength (the GPL sheet argues ours)"),
+    (re.compile(r"\b(requires|runs on|needs) (stable )?\w+ \d+(\.\d+)* or (later|newer)", re.I),
+     "a version requirement is not a strength"),
+    (re.compile(r"\b(compatib(le|ility) with|built on|based on) (the )?Tokio\b", re.I),
+     "the library it is built on is not a strength"),
+]
+
+
 def load(path):
     with open(path, encoding="utf-8") as f:
         return yaml.safe_load(f)
@@ -194,9 +207,15 @@ def validate():
             errors.append("%s: unknown category %r" % (w, c.get("category")))
         if c.get("traction"):
             check_src(w + " traction", c["traction"])
+        view = (dims.get("views") or {}).get(c.get("category"))
         for dim, cell in (c.get("cells") or {}).items():
             if dim not in dim_ids:
                 errors.append("%s: unknown dimension %s" % (w, dim))
+                continue
+            if view and dim not in view:
+                # A server framework is compared with the backend only; a row about
+                # iOS or watches on its page is the wrong comparison, not a win.
+                errors.append("%s %s: not a row for category %s (dimensions.yaml views)" % (w, dim, c.get("category")))
                 continue
             if cell.get("r") not in VERDICTS:
                 errors.append("%s %s: verdict must be one of %s" % (w, dim, sorted(VERDICTS)))
@@ -209,10 +228,14 @@ def validate():
             errors.append(w + ": concede at least one strength")
         for i, s in enumerate(c.get("strengths") or []):
             check_src("%s strength %d" % (w, i), s)
+            for pattern, why in NOT_A_STRENGTH:
+                if pattern.search(s.get("claim", "")):
+                    errors.append("%s strength %d: %s" % (w, i, why))
         for i, s in enumerate(c.get("edge") or []):
             check_src("%s edge %d" % (w, i), s, need_date=False)
-        if not c.get("when_they_win"):
-            errors.append(w + ": needs when_they_win")
+        for i, t in enumerate(c.get("when_they_win") or []):
+            if re.search(r"\b(written in|already (use|uses|has)|needs? (its|the) .{0,30}licens)", t, re.I):
+                errors.append("%s when_they_win %d: a tautology, not a capability Codename One lacks" % (w, i))
         body = text_of(c)
         for pattern, why in FORBIDDEN:
             if pattern.search(body):
@@ -348,7 +371,10 @@ def rule_verdict(dim, value, category=None):
         # The row asks whether an OS update can restyle the shipped UI.
         return "win" if FIRST_PARTY.match(v) else ("par" if ABSENT.match(v) else None)
     if dim == "biz.license":
-        return "par" if PERMISSIVE.search(v) and not re.search(r"proprietary|commercial", v, re.I) else None
+        # GPL with the Classpath Exception keeps the framework from being taken
+        # closed while leaving the app proprietary; a permissive license gives no
+        # such guarantee. The case is argued on /vs/why/gpl-license/.
+        return "win" if PERMISSIVE.search(v) and not re.search(r"proprietary|commercial", v, re.I) else None
     if dim == "biz.traction":
         m = re.search(r"([\d.,]+)\s*(k)?\s*(GitHub )?stars", v, re.I)
         if m:

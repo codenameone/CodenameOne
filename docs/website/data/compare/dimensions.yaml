@@ -28,6 +28,11 @@ groups:
   - id: biz
     label: License and support
 
+# The rows a category's pages show, in place of every row. A server framework is
+# compared with Codename One's backend, not with its client targets.
+views:
+  backend: [reach.server, lang.primary, lang.static_typing, perf.gc, backend.dev_loop, backend.protocols, backend.included, backend.shared_code, backend.startup, backend.rss, backend.throughput, backend.image, supply.deps, supply.registry, dev.ai, biz.license, biz.cost, biz.traction]
+
 dimensions:
   - {id: reach.ios, group: reach, label: iOS and iPadOS, cn1: {v: "Yes", src: "ev:doc-ios"}}
   - {id: reach.android, group: reach, label: Android, cn1: {v: "Yes: runs on the OS's own ART runtime", src: "ev:flutter-gallery-2026-10"}}
@@ -65,7 +70,7 @@ dimensions:
   - {id: build.time, group: build, label: Build time, cn1: {v: "Cold build plus full test suite in 97 s, against 961 s for the Rust equivalent", src: "ev:rust-wordcraft-2026-10"}}
   - {id: build.tool, group: build, label: Build tool, cn1: {v: "Maven or Gradle", src: "ev:doc-gradle"}}
 
-  - {id: supply.deps, group: supply, label: Third-party packages in a new project, cn1: {v: "One framework dependency: runtime, UI and ports come from one repository", src: "ev:cap-index"}}
+  - {id: supply.deps, group: supply, label: Third-party packages in a new project, cn1: {v: "One framework dependency: runtime, UI and ports come from one repository", src: "ev:cap-index"}, by_category: {backend: {v: "None: the backend runtime has no third-party runtime dependency (SQLite's JDBC driver is optional, for the JVM run)", src: "ev:supply-chain-2026-12"}}}
   - {id: supply.registry, group: supply, label: Package registry exposure, cn1: {v: "Maven repository run by Codename One", src: "ev:cap-index"}}
   - {id: supply.reproducible, group: supply, label: One vendor owns the runtime and UI, cn1: {v: "Yes", src: "ev:cap-index"}}
 
@@ -83,11 +88,14 @@ dimensions:
   - {id: migrate.import, group: migrate, label: Imports existing projects, cn1: {v: "Imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects", src: "ev:doc-android-interop"}}
 
   - {id: backend.model, group: backend, label: Programming model, cn1: {v: "Annotated controllers, ORM, DI, compiled to a native binary", src: "ev:doc-backend"}}
+  - {id: backend.dev_loop, group: backend, label: Development loop, cn1: {v: "Run and debug the server on the JVM with any Java debugger, then build the same code into a native binary", src: "ev:doc-backend"}}
+  - {id: backend.protocols, group: backend, label: Protocols and concurrency, cn1: {v: "HTTP/1.1, HTTP/2 and TLS built in; every connection runs on its own virtual thread", src: "ev:doc-backend"}}
+  - {id: backend.included, group: backend, label: Included in the framework, cn1: {v: "Web controllers, ORM with migrations, dependency injection, security, sessions, scheduling, mail, messaging, GraphQL, gRPC and observability, all from one dependency", src: "ev:doc-backend"}}
   - {id: backend.startup, group: backend, label: Server cold start, cn1: {v: "40 ms", src: "ev:embedded-json-service-2026"}}
   - {id: backend.rss, group: backend, label: Server memory, cn1: {v: "9.2 MB idle", src: "ev:embedded-json-service-2026"}}
   - {id: backend.throughput, group: backend, label: Requests per second, cn1: {v: "379,900 req/s peak on two cores", src: "ev:embedded-json-service-2026"}}
   - {id: backend.image, group: backend, label: Deployable size, cn1: {v: "8.18 MB static binary", src: "ev:backend-go-readme"}}
-  - {id: backend.shared_code, group: backend, label: Same classes on client and server, cn1: {v: "Yes: entities and ORM shared by app and server", src: "ev:doc-backend"}}
+  - {id: backend.shared_code, group: backend, label: Full stack in one language, cn1: {v: "Yes: the same entity and ORM classes run in the app and on the server", src: "ev:doc-backend"}}
 
   - {id: biz.license, group: biz, label: License, cn1: {v: "GPL v2 with Classpath Exception; free for commercial apps", src: "ev:license"}}
   - {id: biz.cost, group: biz, label: Cost to ship, cn1: {v: "Free, including native desktop builds; the hosted build cloud, which other frameworks do not offer, has a free tier and per-developer paid plans", src: "https://www.codenameone.com/pricing.html", at: 2026-12-16}}

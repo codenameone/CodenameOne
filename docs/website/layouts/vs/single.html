@@ -3,7 +3,8 @@
 {{- $slug := .Params.competitor -}}
 {{- $c := index hugo.Data.compare.competitors $slug -}}
 {{- $dims := hugo.Data.compare.dimensions -}}
-{{- $cells := $c.cells | default dict -}}
+{{- $view := index ($dims.views | default dict) $c.category -}}
+{{- $cells := dict }}{{ range $k, $v := $c.cells | default dict }}{{ if or (not $view) (in $view $k) }}{{ $cells = merge $cells (dict $k $v) }}{{ end }}{{ end -}}
 {{- $wins := 0 }}{{ $losses := 0 }}{{ $pars := 0 -}}
 {{- range $k, $v := $cells }}{{ if eq $v.r "win" }}{{ $wins = add $wins 1 }}{{ else if eq $v.r "loss" }}{{ $losses = add $losses 1 }}{{ else if eq $v.r "par" }}{{ $pars = add $pars 1 }}{{ end }}{{ end -}}
 <article class="cn1-compare-page cn1-vs-page">
@@ -40,7 +41,7 @@
           {{- range . }}{{ $cell := index $cells .id }}
           <tr>
             <th scope="row">{{ .label }}</th>
-            <td>{{ with .cn1 }}{{ .v | markdownify }} {{ partial "vs/src.html" .src }}{{ end }}</td>
+            <td>{{ with (index (.by_category | default dict) $c.category) | default .cn1 }}{{ .v | markdownify }} {{ partial "vs/src.html" .src }}{{ end }}</td>
             <td>{{ $cell.v | markdownify }} {{ partial "vs/src.html" $cell.src }}</td>
             <td>{{ partial "vs/verdict.html" $cell.r }}</td>
           </tr>
@@ -70,8 +71,10 @@
   <section class="cn1-compare-detail" id="where-they-are-ahead">
     <h2>Where {{ $c.name }} is ahead</h2>
     <ul>{{ range $c.strengths }}<li>{{ .claim | markdownify }} {{ partial "vs/src.html" .src }}</li>{{ end }}</ul>
+    {{- with $c.when_they_win }}
     <h3>When {{ $c.name }} is the better choice</h3>
-    <ul>{{ range $c.when_they_win }}<li>{{ . | markdownify }}</li>{{ end }}</ul>
+    <ul>{{ range . }}<li>{{ . | markdownify }}</li>{{ end }}</ul>
+    {{- end }}
   </section>
 
   {{- with $c.faq }}
