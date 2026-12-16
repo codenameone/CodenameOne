@@ -1,0 +1,49 @@
+name: GraalVM Native Image
+slug: graalvm-native-image
+category: jvm-native
+vendor: Oracle (GraalVM project)
+license: GPL-2.0 with Classpath Exception (Community Edition)
+languages: [Java]
+website: https://www.graalvm.org
+traction:
+  value: "21.8k GitHub stars"
+  src: https://github.com/oracle/graal
+  at: 2026-12-16
+summary: >-
+  Ahead-of-time compiler that turns Java code into a native executable, distributed as GraalVM Community Edition and Oracle GraalVM.
+cells:
+  reach.ios:       {v: "No: the getting-started page lists Linux, macOS and Windows as the available platforms", r: win, src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
+  reach.android:   {v: "No: the getting-started page lists Linux, macOS and Windows as the available platforms", r: win, src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
+  reach.web:       {v: "No: Native Image produces native executables, and the page names no browser target", r: win, src: "https://www.graalvm.org/latest/reference-manual/native-image/", at: 2026-12-16}
+  reach.windows:   {v: "Yes: the getting-started page lists Windows among the available platforms", r: par, src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
+  reach.macos:     {v: "Yes: macOS on AArch64 (Apple silicon) only; GraalVM 25.0.2 dropped macOS x64 support", r: par, src: "https://www.graalvm.org/release-notes/JDK_25/", at: 2026-12-16}
+  reach.linux:     {v: "Yes: the getting-started page lists Linux among the available platforms", r: par, src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
+  reach.watch:     {v: "No: no watch target is named on the supported-platform list", r: win, src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
+  reach.tv:        {v: "No: no TV target is named on the supported-platform list", r: win, src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
+  reach.embedded:  {v: "No: no embedded target is named on the supported-platform list", r: win, src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
+  reach.server:    {v: "Yes: Native Image compiles Java code ahead of time to a native executable", r: par, src: "https://www.graalvm.org/latest/reference-manual/native-image/", at: 2026-12-16}
+  lang.primary:    {v: "Java", r: par, src: "https://www.graalvm.org/latest/reference-manual/native-image/", at: 2026-12-16}
+  lang.python: {v: "Yes: GraalPy runs Python on GraalVM and can build native executables", r: par, src: "https://www.graalvm.org/python/", at: 2026-12-16}
+  ui.stability:    {v: "No: Native Image adds no UI toolkit, so any UI ships inside the application", r: par, src: "https://www.graalvm.org/latest/reference-manual/native-image/", at: 2026-12-16}
+  perf.runtime:    {v: "Native executable that includes only the code required at run time", r: par, src: "https://www.graalvm.org/latest/reference-manual/native-image/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the supported-platform list has no iOS target", r: win, src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
+  build.tool:      {v: "native-image depends on the local toolchain; the getting-started page says to meet the prerequisites", r: par, src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
+  supply.registry: {v: "Maven Central is the repository Maven resolves from by default", r: par, src: "https://central.sonatype.org/", at: 2026-12-16}
+  biz.license:     {v: "GPL-2.0 with Classpath Exception; the repository page notes components vary, such as the Universal Permissive License for the SDK and Truffle", r: par, src: "https://github.com/oracle/graal", at: 2026-12-16}
+  biz.traction:    {v: "21.8k GitHub stars", r: loss, src: "https://github.com/oracle/graal", at: 2026-12-16}
+  backend.image: {v: "GraalVM Native Image executable: 8.18 MB (ParparVM executable in the same run: 392 KB)", r: win, src: "ev:why-another-java-server-2026-09"}
+strengths:
+  - {claim: "Compiles Java to a native executable that includes only the code required at run time", src: "https://www.graalvm.org/latest/reference-manual/native-image/", at: 2026-12-16}
+  - {claim: "Community Edition 25 is built on OpenJDK 25; Oracle GraalVM 25 is built on Oracle JDK 25", src: "https://www.graalvm.org/release-notes/JDK_25/", at: 2026-12-16}
+  - {claim: "Publishes its supported-platform list on the getting-started page for Linux, macOS and Windows", src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
+edge:
+  - {claim: "The ParparVM server executable is 392 KB, against 8.18 MB for the GraalVM Native Image executable in the same run.", src: "ev:why-another-java-server-2026-09"}
+  - {claim: "GraalVM's getting-started page lists Linux, macOS and Windows as its available platforms; Codename One also targets iOS, Android, web, watch and TV.", src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
+  - {claim: "Codename One's core has 3,123 public API entries in 107 areas, including its UI components; Native Image adds no UI toolkit.", src: "ev:cap-index"}
+when_they_win:
+  - "A team that wants one Java program as a native executable on Linux, Windows or macOS on Apple silicon, with no JVM installed on the target."
+  - "A team on Oracle GraalVM that needs the Oracle-only features listed in the JDK 25 release notes, such as advanced obfuscation."
+faq:
+  - {q: "Is the Codename One server binary smaller than a GraalVM Native Image executable?", a: "Yes in the September 2026 run: the ParparVM server executable was 392 KB, against 8.18 MB for the GraalVM Native Image executable."}
+  - {q: "Does GraalVM Native Image build mobile or web apps?", a: "No: its getting-started page lists Linux, macOS and Windows as the available platforms."}
+  - {q: "Can Codename One replace GraalVM Native Image for a Java server?", a: "The Codename One backend compiles annotated Java controllers, an ORM and dependency injection to a native binary, and its entities and ORM are shared with the client app."}

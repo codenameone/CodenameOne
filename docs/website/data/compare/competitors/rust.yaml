@@ -1,0 +1,61 @@
+name: Rust
+slug: rust
+category: jvm-native
+vendor: Rust project (rust-lang)
+license: Apache-2.0 and MIT
+languages: [Rust]
+website: https://www.rust-lang.org
+traction:
+  value: "121.5k GitHub stars"
+  src: https://github.com/rust-lang/rust
+  at: 2026-12-16
+summary: >-
+  Systems programming language with a compiler, Cargo build tool and crates.io registry; targets are listed by tier in the platform support page.
+cells:
+  reach.ios:       {v: "Community: aarch64-apple-ios and aarch64-apple-ios-sim are Tier 2 without host tools; the page lists no iOS host toolchain", r: win, src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  reach.android:   {v: "Community: aarch64-linux-android, armv7-linux-androideabi, i686-linux-android and x86_64-linux-android are Tier 2 without host tools", r: win, src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  reach.web:       {v: "Community: wasm32-unknown-unknown is Tier 2 without host tools; std is available", r: win, src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  reach.windows:   {v: "Yes: x86_64-pc-windows-msvc and aarch64-pc-windows-msvc are Tier 1 with host tools", r: par, src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  reach.macos:     {v: "Yes: aarch64-apple-darwin is Tier 1 with host tools; x86_64-apple-darwin is Tier 2 with host tools", r: par, src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  reach.linux:     {v: "Yes: x86_64-unknown-linux-gnu and aarch64-unknown-linux-gnu are Tier 1 with host tools", r: par, src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  reach.watch:     {v: "Community: aarch64-apple-watchos is Tier 2 without host tools", r: win, src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  reach.tv:        {v: "Community: aarch64-apple-tvos is Tier 2 without host tools; Android TV is not listed as a separate target", r: win, src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  reach.embedded:  {v: "Yes: Tier 2 targets include riscv64gc-unknown-linux-gnu and armv7-unknown-linux-gnueabihf", r: par, src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  reach.server:    {v: "Yes: x86_64-unknown-linux-gnu and x86_64-pc-windows-msvc are Tier 1 with host tools", r: par, src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  lang.primary:    {v: "Rust", r: par, src: "https://doc.rust-lang.org/reference/types.html", at: 2026-12-16}
+  lang.python:     {v: "No: the Rust reference describes Rust as the language; the page names no Python target", r: win, src: "https://doc.rust-lang.org/reference/types.html", at: 2026-12-16}
+  lang.static_typing: {v: "Yes: the Rust reference states that every variable, item and value has a type", r: par, src: "https://doc.rust-lang.org/reference/types.html", at: 2026-12-16}
+  ui.model:        {v: "No standard UI toolkit; third-party crates/libraries", r: win, src: "https://doc.rust-lang.org/std/index.html", at: 2026-12-16}
+  ui.stability:    {v: "No: the standard library has no UI module, so any UI ships inside the application", r: par, src: "https://doc.rust-lang.org/std/index.html", at: 2026-12-16}
+  perf.runtime:    {v: "Native code; memory is returned when the owning variable goes out of scope, as the Rust book describes ownership", r: loss, src: "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: iOS targets are Tier 2 without host tools; the platform page lists no iOS host toolchain", r: win, src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  build.tool:      {v: "Cargo builds Rust code and resolves crates from crates.io", r: par, src: "https://doc.rust-lang.org/cargo/reference/registries.html", at: 2026-12-16}
+  supply.deps:     {v: "Dependencies are crates declared for Cargo and fetched from the default registry, crates.io", r: win, src: "https://doc.rust-lang.org/cargo/reference/registries.html", at: 2026-12-16}
+  supply.registry: {v: "crates.io is the default registry", r: par, src: "https://doc.rust-lang.org/cargo/reference/registries.html", at: 2026-12-16}
+  biz.license:     {v: "Apache-2.0 and MIT; the repository page reports Apache-2.0 and 2 other licenses found", r: par, src: "https://github.com/rust-lang/rust", at: 2026-12-16}
+  biz.traction:    {v: "121.5k GitHub stars", r: loss, src: "https://github.com/rust-lang/rust", at: 2026-12-16}
+  perf.app_size: {v: "Wordcraft on macOS: the Rust executable is 1.6 times the size of the Java executable (ratio only; the evidence gives no absolute sizes)", r: win, src: "ev:rust-wordcraft-2026-10"}
+  perf.startup: {v: "Wordcraft, one-paragraph document. Rust: Linux 170 ms, macOS 651 ms, Windows 343 ms. Codename One: 166 ms, 320 ms, 189 ms", r: win, src: "ev:rust-wordcraft-2026-10"}
+  perf.memory: {v: "Wordcraft, 10,000-paragraph document: Rust needs between 65% and 95% more memory than the Java app", r: win, src: "ev:rust-wordcraft-2026-10"}
+  build.time: {v: "Cold build plus full test suite on the same runner: 961 s for the Rust version (Wordcraft), 97 s for the Java app", r: win, src: "ev:rust-wordcraft-2026-10"}
+  backend.startup: {v: "35 ms for axum (embedded JSON service, two cores)", r: loss, src: "ev:embedded-json-service-2026"}
+  backend.rss: {v: "Idle PSS 1.6 MB for axum; about 2 MB at peak load", r: loss, src: "ev:embedded-json-service-2026"}
+  backend.throughput: {v: "290,200 requests/s at peak for axum, p99 0.25 ms", r: win, src: "ev:embedded-json-service-2026"}
+strengths:
+  - {claim: "Lists Tier 1 host toolchains for Windows, macOS and Linux on one page, with tiers defined", src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  - {claim: "Tier 1 targets are built and tested automatically after each change, per the page's tier definition", src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  - {claim: "Cargo resolves dependencies from crates.io, the default registry, from one command-line tool", src: "https://doc.rust-lang.org/cargo/reference/registries.html", at: 2026-12-16}
+edge:
+  - {claim: "Serves 379,900 requests per second at peak on two cores, against 290,200 for Rust's axum: 1.3 times its peak.", src: "ev:embedded-json-service-2026"}
+  - {claim: "Wordcraft startup with a one-paragraph document: 166 ms against 170 ms on Linux, 320 ms against 651 ms on macOS, and 189 ms against 343 ms on Windows.", src: "ev:rust-wordcraft-2026-10"}
+  - {claim: "On a 10,000-paragraph document the Rust version of Wordcraft needs between 65% and 95% more memory.", src: "ev:rust-wordcraft-2026-10"}
+  - {claim: "Cold build plus full test suite on the same runner: 97 seconds for the Java app against 961 seconds for the Rust version.", src: "ev:rust-wordcraft-2026-10"}
+  - {claim: "Rust's platform page lists its iOS targets as Tier 2 without host tools and names no iOS host toolchain.", src: "https://doc.rust-lang.org/rustc/platform-support.html", at: 2026-12-16}
+  - {claim: "A new Codename One project has one framework dependency: runtime, UI and ports come from one repository.", src: "ev:cap-index"}
+when_they_win:
+  - "A team building command-line tools, servers or Linux programs in Rust, where a desktop or mobile UI is not required."
+  - "A project that depends on crates from crates.io for systems code and wants Cargo's dependency resolution."
+faq:
+  - {q: "Is Codename One faster than Rust?", a: "On the embedded JSON service, Codename One serves 379,900 requests per second at peak on two cores against 290,200 for Rust's axum. Rust uses less memory, with 1.6 MB idle for axum against 9.2 MB for the Codename One backend, and starts in 35 ms against 40 ms."}
+  - {q: "Does Codename One build iOS apps without a Mac?", a: "Yes: iOS builds run in the cloud build service, so a Mac is not needed. Rust's platform page lists its iOS targets as Tier 2 without host tools and names no iOS host toolchain."}
+  - {q: "Can the Codename One backend replace a Rust server?", a: "The Codename One backend compiles annotated Java controllers, an ORM and dependency injection to a native binary, and its entities and ORM are shared with the client app. Under the same two-core load it serves 379,900 requests per second at peak, against 290,200 for axum."}

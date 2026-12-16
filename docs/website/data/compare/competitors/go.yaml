@@ -1,0 +1,57 @@
+name: Go
+slug: go
+category: jvm-native
+vendor: Go project (golang)
+license: BSD-3-Clause
+languages: [Go]
+website: https://go.dev
+traction:
+  value: "138.3k GitHub stars"
+  src: https://github.com/golang/go
+  at: 2026-12-16
+summary: >-
+  Compiled language with a garbage-collected runtime, a standard toolchain and a module system; the supported GOOS and GOARCH values are listed on the install source page.
+cells:
+  reach.ios:       {v: "Community: GOOS ios with GOARCH arm64 is a listed value; the install page names no iOS UI toolkit or iOS host toolchain", r: win, src: "https://go.dev/doc/install/source", at: 2026-12-16}
+  reach.android:   {v: "Community: GOOS android with GOARCH 386, amd64, arm and arm64 is a listed value; the page names no Android UI toolkit", r: win, src: "https://go.dev/doc/install/source", at: 2026-12-16}
+  reach.web:       {v: "Community: GOOS js with GOARCH wasm is a listed value; the page names no browser UI toolkit", r: win, src: "https://go.dev/doc/install/source", at: 2026-12-16}
+  reach.windows:   {v: "Yes: GOOS windows with GOARCH 386, amd64, arm and arm64 is listed", r: par, src: "https://go.dev/doc/install/source", at: 2026-12-16}
+  reach.macos:     {v: "Yes: GOOS darwin with GOARCH amd64 and arm64 is listed", r: par, src: "https://go.dev/doc/install/source", at: 2026-12-16}
+  reach.linux:     {v: "Yes: GOOS linux with 13 GOARCH values, including amd64 and arm64, is listed", r: par, src: "https://go.dev/doc/install/source", at: 2026-12-16}
+  reach.watch:     {v: "No: the GOOS list has no watchOS value and no separate Wear OS value", r: win, src: "https://go.dev/doc/install/source", at: 2026-12-16}
+  reach.tv:        {v: "No: the GOOS list has no tvOS value and no separate Android TV target", r: win, src: "https://go.dev/doc/install/source", at: 2026-12-16}
+  reach.embedded:  {v: "Yes: GOOS linux with GOARCH arm, arm64, mips, mipsle, riscv64 and loong64 is listed", r: par, src: "https://go.dev/doc/install/source", at: 2026-12-16}
+  reach.server:    {v: "Yes: GOOS linux with GOARCH amd64 and arm64 is listed", r: par, src: "https://go.dev/doc/install/source", at: 2026-12-16}
+  lang.primary:    {v: "Go", r: par, src: "https://go.dev/ref/spec", at: 2026-12-16}
+  lang.python:     {v: "No: the Go specification and standard toolchain define Go only; the page names no Python target", r: win, src: "https://go.dev/ref/spec", at: 2026-12-16}
+  lang.static_typing: {v: "Yes: the Go specification introduction describes Go as strongly typed", r: par, src: "https://go.dev/ref/spec", at: 2026-12-16}
+  ui.model:        {v: "No standard UI toolkit; third-party libraries", r: win, src: "https://pkg.go.dev/std", at: 2026-12-16}
+  ui.stability:    {v: "No: the standard library has no GUI package, so any UI ships inside the application", r: par, src: "https://pkg.go.dev/std", at: 2026-12-16}
+  perf.runtime:    {v: "Native executables; the runtime library ships with every application", r: par, src: "https://go.dev/doc/gc-guide", at: 2026-12-16}
+  perf.gc:         {v: "Yes: the runtime library includes a garbage collector", r: par, src: "https://go.dev/doc/gc-guide", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the install source page lists prerequisites for Linux, macOS and Windows and names no iOS build host", r: win, src: "https://go.dev/doc/install/source", at: 2026-12-16}
+  build.tool:      {v: "The go command builds, tests and fetches modules", r: par, src: "https://go.dev/ref/mod", at: 2026-12-16}
+  supply.deps:     {v: "Dependencies are modules listed in go.mod and fetched through GOPROXY", r: par, src: "https://go.dev/ref/mod", at: 2026-12-16}
+  supply.registry: {v: "GOPROXY defaults to https://proxy.golang.org,direct", r: par, src: "https://go.dev/ref/mod", at: 2026-12-16}
+  biz.license:     {v: "BSD-3-Clause", r: par, src: "https://github.com/golang/go", at: 2026-12-16}
+  biz.traction:    {v: "138.3k GitHub stars", r: loss, src: "https://github.com/golang/go", at: 2026-12-16}
+  backend.startup: {v: "48 ms for Go net/http (embedded JSON service, two cores)", r: win, src: "ev:embedded-json-service-2026"}
+  backend.rss: {v: "RSS under load: 11 to 15 MB for Go, against 289 to 550 MB for the Codename One backend, about 30 times lower", r: loss, src: "ev:backend-go-readme"}
+  backend.image: {v: "Static binary, stripped: 5.05 MB for Go", r: loss, src: "ev:backend-go-readme"}
+  backend.throughput: {v: "178,900 requests/s at peak for Go net/http, p99 0.59 ms", r: win, src: "ev:embedded-json-service-2026"}
+strengths:
+  - {claim: "Lists GOOS values for iOS, Android, js/wasm, Windows, macOS and Linux on one page", src: "https://go.dev/doc/install/source", at: 2026-12-16}
+  - {claim: "The runtime library that ships with every application includes a garbage collector", src: "https://go.dev/doc/gc-guide", at: 2026-12-16}
+  - {claim: "The module proxy is the default GOPROXY, with direct version control as the fallback", src: "https://go.dev/ref/mod", at: 2026-12-16}
+edge:
+  - {claim: "Peak throughput on two cores: 379,900 requests per second against 178,900 for Go net/http, 2.1 times Go's peak.", src: "ev:embedded-json-service-2026"}
+  - {claim: "Median 209,013 requests per second at 64 connections over five interleaved repetitions, against 199,038 for go net/http.", src: "ev:backend-go-readme"}
+  - {claim: "Cold start, mean of 15: 2.69 ms against 4.56 ms for Go, 1.7 times faster.", src: "ev:backend-go-readme"}
+  - {claim: "Go's install page lists no watchOS or tvOS value; Codename One targets Apple Watch, Wear OS, Apple TV and Android TV.", src: "https://go.dev/doc/install/source", at: 2026-12-16}
+when_they_win:
+  - "A team that wants a single-language server or command-line program with a standard library and no client UI."
+  - "A team already running Go services that adds a companion command-line tool."
+faq:
+  - {q: "Is the Codename One backend faster than Go?", a: "On two cores the Codename One backend serves 379,900 requests per second at peak against 178,900 for Go net/http, and a median of 209,013 against 199,038 at 64 connections. Go uses far less memory under load, with 11 to 15 MB of RSS against 289 to 550 MB for Codename One, about 30 times lower."}
+  - {q: "Is a Codename One server binary smaller than a Go binary?", a: "No: a stripped static Codename One backend binary is 8.18 MB and Go's is 5.05 MB, 1.6 times smaller."}
+  - {q: "Can the Codename One backend share classes with the client app?", a: "Yes: entities and the ORM are shared by the app and the server, and the backend compiles annotated Java controllers, ORM and dependency injection to a native binary. The Go standard library has no GUI package."}

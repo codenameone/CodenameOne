@@ -1,0 +1,40 @@
+name: C++
+slug: cpp
+category: jvm-native
+vendor: ISO/IEC standard; implementations from compiler vendors
+license: "Not a software license: an ISO/IEC standard; each compiler vendor licenses its own implementation"
+languages: [C++]
+website: https://isocpp.org
+summary: >-
+  Compiled, standardized language; the standard library headers define containers, I/O and threads, and no user interface.
+cells:
+  reach.ios:       {v: "Community: the standard library index names no platform; iOS targets come from compiler and SDK vendors", r: win, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  reach.android:   {v: "Community: the standard library index names no platform; Android targets come from compiler and NDK vendors", r: win, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  reach.web:       {v: "Community: the standard library index names no browser target", r: win, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  reach.windows:   {v: "Community: the standard library index names no platform; Windows targets come from compiler vendors", r: win, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  reach.macos:     {v: "Community: the standard library index names no platform; macOS targets come from compiler vendors", r: win, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  reach.linux:     {v: "Community: the standard library index names no platform; Linux targets come from compiler vendors", r: win, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  reach.watch:     {v: "Community: the standard library index names no watch target", r: win, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  reach.tv:        {v: "Community: the standard library index names no TV target", r: win, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  reach.embedded:  {v: "Community: the standard library index names no embedded target; embedded toolchains come from vendors", r: win, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  reach.server:    {v: "Community: the standard library index names no server target; server programs use the standard headers", r: win, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  lang.primary:    {v: "C++", r: par, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  lang.python:     {v: "No: the standard defines C++ only; the standard library index names no Python target", r: win, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  ui.model:        {v: "No standard UI toolkit; third-party libraries", r: win, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  ui.stability:    {v: "No: the standard library index has no GUI header, so any UI ships inside the application", r: par, src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+strengths:
+  - {claim: "The standard library interface is defined by a published collection of headers, listed on one index page", src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  - {claim: "Standard headers cover I/O, formatted output and standard containers without a third-party library", src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+edge:
+  - {claim: "The C++ standard library index names no platform, so iOS, Android, Windows and Linux targets come from compiler and SDK vendors.", src: "https://en.cppreference.com/w/cpp/header", at: 2026-12-16}
+  - {claim: "Codename One's core has 3,123 public API entries in 107 areas, including its UI components.", src: "ev:cap-index"}
+  - {claim: "Codename One builds iOS apps without a Mac through its cloud build service.", src: "ev:doc-intro"}
+  - {claim: "Codename One runs Python apps on the same targets as its Java apps.", src: "ev:doc-python"}
+  - {claim: "A new Codename One project has one framework dependency: runtime, UI and ports come from one repository.", src: "ev:cap-index"}
+when_they_win:
+  - "A team with existing C++ code that must call platform libraries directly."
+  - "A team building an engine or library with no UI layer of its own."
+faq:
+  - {q: "Is Codename One faster than C++?", a: "The files hold no measured comparison between Codename One and C++, so this page makes no speed claim."}
+  - {q: "Does the C++ standard library include a GUI?", a: "No: the standard library index has no GUI header, so any UI comes from the application or a third-party library."}
+  - {q: "Can Codename One apps be written in C++?", a: "Codename One's application languages are Java and Kotlin, with Python also supported, and the dimensions do not list C++ as an application language."}
