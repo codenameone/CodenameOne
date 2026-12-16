@@ -21,6 +21,9 @@ cells:
   perf.memory:     {v: "JavaFX 26, software pipeline: 116 MB PSS, 115 MB private, 102 MB files mapped", r: win, src: ev:embedded-gauge-2026, at: 2026-12-16}
   biz.license:     {v: "GPL with the class path exception", r: par, src: "https://openjfx.io/", at: 2026-12-16}
   biz.traction:    {v: "3.3k GitHub stars", r: loss, src: "https://github.com/openjdk/jfx", at: 2026-12-16}
+  lang.python:     {v: "No: the page says JavaFX is built on Java and names no Python API", r: win, src: "https://openjfx.io/", at: 2026-12-16}
+  reach.web:       {v: "No: the page names desktop, mobile and embedded targets and no browser target", r: win, src: "https://openjfx.io/", at: 2026-12-16}
+  reach.console:   {v: "No: the page names desktop, mobile and embedded targets and no console", r: par, src: "https://openjfx.io/", at: 2026-12-16}
 strengths:
   - {claim: "The OpenJFX page says JavaFX applications can target desktop, mobile and embedded systems", src: "https://openjfx.io/", at: 2026-12-16}
   - {claim: "Declarative FXML documents separate layout from application code", src: "https://openjfx.io/", at: 2026-12-16}
