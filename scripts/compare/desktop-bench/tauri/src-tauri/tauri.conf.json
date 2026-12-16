@@ -1,0 +1,4 @@
+{"productName":"bench-app","version":"1.0.0","identifier":"org.example.benchapp",
+ "build":{"frontendDist":"../src"},
+ "app":{"withGlobalTauri":true,"windows":[{"title":"Records","width":900,"height":600}],"security":{"csp":null}},
+ "bundle":{"active":true,"targets":["deb"],"icon":["icons/icon.png"]}}

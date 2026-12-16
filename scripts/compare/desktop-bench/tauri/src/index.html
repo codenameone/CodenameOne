@@ -1,0 +1,38 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Records</title>
+<style>
+body{margin:0;font:14px system-ui,sans-serif;display:flex;height:100vh}
+#l{width:360px;display:flex;flex-direction:column;border-right:1px solid #ccc}
+#q{margin:8px;padding:6px}
+#list{flex:1;overflow:auto}
+#list div{padding:6px 10px;cursor:pointer}
+#list div.sel{background:#cde}
+#d{padding:16px;flex:1}
+#d label{display:block;margin:6px 0;color:#555}
+#d b{display:block;color:#000;font-weight:500}
+</style></head>
+<body>
+<div id="l"><input id="q" placeholder="Filter"><div id="list"></div></div>
+<div id="d"><label>Name<b id="fn"></b></label><label>Email<b id="fe"></b></label>
+<label>Company<b id="fc"></b></label><label>City<b id="fy"></b></label><label>Notes<b id="fo"></b></label></div>
+<script src="shim.js"></script><script>
+let all=[], shown=[];
+const q=document.getElementById('q'), list=document.getElementById('list');
+function render(){
+  const s=q.value.toLowerCase();
+  shown=all.filter(r=>!s||r.name.toLowerCase().includes(s));
+  list.replaceChildren(...shown.map((r,i)=>{const d=document.createElement('div');d.textContent=r.name;d.onclick=()=>pick(d,r);return d;}));
+}
+function pick(el,r){
+  list.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'));el.classList.add('sel');
+  fn.textContent=r.name;fe.textContent=r.email;fc.textContent=r.company;fy.textContent=r.city;fo.textContent=r.notes;
+}
+q.addEventListener('input',render);
+fetch('records.json').then(r=>r.json()).then(j=>{all=j;render();
+  requestAnimationFrame(()=>requestAnimationFrame(()=>window.bench.mark('first_frame')));
+  if(window.bench.auto){setTimeout(()=>{
+    const t=['a','an','ann','o','or','','ch','e','el','k'];
+    for(let i=0;i<50;i++){q.value=t[i%t.length];render();}
+    q.value='';render();window.bench.mark('filtered');},6000);}
+});
+</script></body></html>

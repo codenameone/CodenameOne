@@ -1,0 +1,179 @@
+{
+ "sizes": {
+  "codenameone": {
+   "unpacked_bytes": 9378456,
+   "tar_gz_bytes": 3316381
+  },
+  "electron": {
+   "unpacked_bytes": 289933593,
+   "tar_gz_bytes": 111444004
+  },
+  "tauri": {
+   "unpacked_bytes": 4396264,
+   "tar_gz_bytes": 1339147
+  }
+ },
+ "metrics": {
+  "cold_start_ms": {
+   "codenameone": {
+    "median": 189,
+    "min": 158,
+    "max": 355,
+    "n": 5
+   },
+   "electron": {
+    "median": 973,
+    "min": 718,
+    "max": 1352,
+    "n": 5
+   },
+   "tauri": {
+    "median": 1124,
+    "min": 820,
+    "max": 1291,
+    "n": 5
+   }
+  },
+  "warm_start_ms": {
+   "codenameone": {
+    "median": 92,
+    "min": 74,
+    "max": 121,
+    "n": 5
+   },
+   "electron": {
+    "median": 302,
+    "min": 244,
+    "max": 342,
+    "n": 5
+   },
+   "tauri": {
+    "median": 406,
+    "min": 335,
+    "max": 430,
+    "n": 5
+   }
+  },
+  "idle_pss_mb": {
+   "codenameone": {
+    "median": 40.755859375,
+    "min": 40.744140625,
+    "max": 40.763671875,
+    "n": 5
+   },
+   "electron": {
+    "median": 259.2294921875,
+    "min": 259.10546875,
+    "max": 260.5830078125,
+    "n": 5
+   },
+   "tauri": {
+    "median": 289.458984375,
+    "min": 286.2392578125,
+    "max": 291.2353515625,
+    "n": 5
+   }
+  },
+  "idle_rss_mb": {
+   "codenameone": {
+    "median": 44.4765625,
+    "min": 44.46484375,
+    "max": 44.53125,
+    "n": 5
+   },
+   "electron": {
+    "median": 518.15234375,
+    "min": 516.71484375,
+    "max": 522.57421875,
+    "n": 5
+   },
+   "tauri": {
+    "median": 451.3125,
+    "min": 448.05859375,
+    "max": 453.08203125,
+    "n": 5
+   }
+  },
+  "filtered_pss_mb": {
+   "codenameone": {
+    "median": 49.783203125,
+    "min": 49.775390625,
+    "max": 49.787109375,
+    "n": 5
+   },
+   "electron": {
+    "median": 282.6611328125,
+    "min": 282.4501953125,
+    "max": 282.9892578125,
+    "n": 5
+   },
+   "tauri": {
+    "median": 313.0771484375,
+    "min": 309.1328125,
+    "max": 314.4521484375,
+    "n": 5
+   }
+  },
+  "filtered_rss_mb": {
+   "codenameone": {
+    "median": 53.50390625,
+    "min": 53.4921875,
+    "max": 53.5546875,
+    "n": 5
+   },
+   "electron": {
+    "median": 542.2265625,
+    "min": 540.98046875,
+    "max": 545.09765625,
+    "n": 5
+   },
+   "tauri": {
+    "median": 475.0546875,
+    "min": 471.078125,
+    "max": 476.4375,
+    "n": 5
+   }
+  },
+  "idle_cpu_pct": {
+   "codenameone": {
+    "median": 0.33,
+    "min": 0.0,
+    "max": 0.67,
+    "n": 5
+   },
+   "electron": {
+    "median": 0.33,
+    "min": 0.0,
+    "max": 0.67,
+    "n": 5
+   },
+   "tauri": {
+    "median": 78.65,
+    "min": 76.55,
+    "max": 81.38,
+    "n": 5
+   }
+  },
+  "processes": {
+   "codenameone": {
+    "median": 1,
+    "min": 1,
+    "max": 1,
+    "n": 5
+   },
+   "electron": {
+    "median": 6,
+    "min": 6,
+    "max": 6,
+    "n": 5
+   },
+   "tauri": {
+    "median": 3,
+    "min": 3,
+    "max": 3,
+    "n": 5
+   }
+  }
+ },
+ "errors": []
+}

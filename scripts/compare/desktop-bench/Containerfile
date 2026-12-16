@@ -1,0 +1,23 @@
+# One Debian bookworm image holds all three desktop apps and the display (Xvfb),
+# the same base as scripts/embedded/bench. Native arm64 on Apple silicon.
+FROM debian:bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential cmake pkg-config git ca-certificates curl xz-utils procps python3 xvfb xauth \
+        libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev \
+        libfreetype-dev libpng-dev libjpeg-dev libssl-dev libcurl4-openssl-dev libepoxy-dev libegl-dev libgles-dev \
+        libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libsecret-1-dev libnotify-dev libgeoclue-2-dev \
+        libnghttp2-dev zlib1g-dev fonts-dejavu-core libnss3 libatk-bridge2.0-0 libgbm1 libasound2 libxss1 libxtst6 \
+        libcups2 libxkbcommon0 libdrm2 libegl-mesa0 libgl1-mesa-dri \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -sSL https://nodejs.org/dist/v20.18.1/node-v20.18.1-linux-arm64.tar.xz | tar xJ -C /usr/local --strip-components=1
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+ENV PATH=/root/.cargo/bin:$PATH
+COPY electron /w/electron
+COPY tauri /w/tauri
+COPY build/out/dist /w/cn1dist
+RUN cd /w/electron && npm install --no-audit --no-fund 2>&1 | tail -2 \
+    && npx electron-packager . benchapp --platform=linux --arch=arm64 --out=/w/electron-out --asar --prune=true 2>&1 | tail -2
+RUN cd /w/tauri/src-tauri && cargo build --release --features tauri/custom-protocol 2>&1 | tail -2
+RUN sed -i "s|^set(CN1_APP_SOURCE_ROOT .*|set(CN1_APP_SOURCE_ROOT /w/cn1dist/BenchApp-src)|" /w/cn1dist/CMakeLists.txt \
+    && sed -i "s|/Users/shai/dev/cn8/cn8-compare/scripts/compare/desktop-bench/build/out/dist|/w/cn1dist|g" /w/cn1dist/BenchApp-src/cn1_resources_data.S \
+    && cmake -S /w/cn1dist -B /w/cn1build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build /w/cn1build -j12 2>&1 | tail -2 && test -x /w/cn1build/BenchApp
