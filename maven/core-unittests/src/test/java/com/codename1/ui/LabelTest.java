@@ -579,4 +579,15 @@ class LabelTest extends UITestBase {
         assertNotNull(label.getIcon());
         assertNotSame(before, label.getIcon(), "the glyph is regenerated from the current style");
     }
+
+    @FormTest
+    void materialGlyphDoesNotCopyTheComponentBackground() throws Exception {
+        Label label = new Label("Opaque");
+        label.getAllStyles().setBgColor(0xff0000);
+        label.getAllStyles().setBgTransparency(255);
+        label.setMaterialIcon(FontImage.MATERIAL_HOME, 4);
+        java.lang.reflect.Field f = FontImage.class.getDeclaredField("backgroundOpacity");
+        f.setAccessible(true);
+        assertEquals((byte) 0, f.get(label.getIcon()), "the glyph is transparent; the label paints its own background");
+    }
 }
