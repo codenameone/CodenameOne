@@ -31,14 +31,15 @@ cells:
   dev.reload:     {v: "Yes: spring-boot-devtools restarts the application when classpath files change; LiveReload is deprecated as of Spring Boot 4.1.0", r: par, src: "https://docs.spring.io/spring-boot/reference/using/devtools.html", at: 2026-12-16}
   biz.license:    {v: "Apache-2.0", r: par, src: "https://github.com/spring-projects/spring-boot", at: 2026-12-16}
   biz.traction:   {v: "81.9k GitHub stars", r: loss, src: "https://github.com/spring-projects/spring-boot", at: 2026-12-16}
-  backend.startup: {v: "Start 1,340 ms: Spring Boot 3.5 on JDK 21 in the embedded JSON service on two cores (Codename One 40 ms in the same harness)", r: win, src: ev:embedded-json-service-2026}
-  backend.rss: {v: "Idle PSS 164 MB: Spring Boot 3.5 on JDK 21 in the same harness (steady PSS 181 MB under load; Codename One's idle PSS is 9.2 MB)", r: win, src: ev:embedded-json-service-2026}
-  backend.throughput: {v: "33,300 requests per second at peak: Spring Boot 3.5 on JDK 21 on the same two cores (Codename One 379,900)", r: win, src: ev:embedded-json-service-2026}
+  backend.startup: {v: "1,471 ms on the JVM, 200 ms as a native image; Codename One 14 ms", r: win, src: "ev:server-frameworks-2026-12"}
+  backend.rss: {v: "172.9 MB idle on the JVM (537.6 MB at peak), 78.5 MB native; Codename One 6.2 MB idle, 18.1 MB at peak", r: win, src: "ev:server-frameworks-2026-12"}
+  backend.throughput: {v: "46,306 req/s on the JVM, 36,903 native; Codename One 245,463", r: win, src: "ev:server-frameworks-2026-12"}
 strengths:
   - {claim: "Starter test module puts JUnit Jupiter, AssertJ and Hamcrest in one dependency", src: "https://docs.spring.io/spring-boot/reference/testing/index.html", at: 2026-12-16}
   - {claim: "Automatic restart on classpath change is a documented devtools feature with a Maven and Gradle path", src: "https://docs.spring.io/spring-boot/reference/using/devtools.html", at: 2026-12-16}
   - {claim: "Largest GitHub star count of the five server frameworks compared here (81.9k)", src: "https://github.com/spring-projects/spring-boot", at: 2026-12-16}
 edge:
+  - {claim: "In one interleaved series on the same machine, the Codename One backend started in 14 ms, idled at 6.2 MB and served 245,463 req/s; see the row-by-row figures for spring boot.", src: "ev:server-frameworks-2026-12"}
   - {claim: "Codename One's backend starts in 40 ms against 1,340 ms for Spring Boot 3.5 on JDK 21, in the same embedded JSON service on two cores", src: ev:embedded-json-service-2026}
   - {claim: "Idle memory is 9.2 MB PSS for Codename One's backend against 164 MB for Spring Boot 3.5 on JDK 21, in the same harness", src: ev:embedded-json-service-2026}
   - {claim: "Peak throughput is 379,900 requests per second for Codename One's backend against 33,300 for Spring Boot 3.5 on the same two cores", src: ev:embedded-json-service-2026}

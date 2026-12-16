@@ -27,9 +27,9 @@ cells:
   perf.runtime:   {v: "Native executable built with a GraalVM distribution (Mandrel is the Quarkus downstream); JVM mode also available", r: par, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
   backend.model:  {v: "CDI-based: tests are full CDI beans run inside the booted application", r: par, src: "https://quarkus.io/guides/getting-started-testing", at: 2026-12-16}
   build.ci_cost:  {v: "First container-based native build takes 3-10 minutes and 4-8 GB of RAM on the build host", r: par, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  backend.startup: {v: "581 ms time to first request, native (Quarkus 3.34.3, JDK 25.0.2, GraalVM 25.0.2-graalce, 4 CPUs, -Xmx512m; perf-lab tuned benchmark dated 2026-04-21)", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  backend.rss:    {v: "95 MiB resident memory, native; same benchmark setup as backend.startup", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  backend.throughput: {v: "5,411 tps peak, native, about 59% below JVM; same benchmark setup as backend.startup", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
+  backend.startup: {v: "636 ms on the JVM, 146 ms native; Codename One 14 ms", r: win, src: "ev:server-frameworks-2026-12"}
+  backend.rss: {v: "118.0 MB idle on the JVM (401.0 MB at peak), 38.1 MB native; Codename One 6.2 MB idle, 18.1 MB at peak", r: win, src: "ev:server-frameworks-2026-12"}
+  backend.throughput: {v: "107,834 req/s on the JVM, 83,057 native; Codename One 245,463", r: win, src: "ev:server-frameworks-2026-12"}
   backend.image:  {v: "244 MB container image, native (vendor table; setup not stated, and the same page also says native binaries produce images under 50MB)", r: par, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
   test.unit:      {v: "Yes: quarkus-junit provides @QuarkusTest; the application starts before the tests run", r: par, src: "https://quarkus.io/guides/getting-started-testing", at: 2026-12-16}
   dev.reload:     {v: "Yes: built-in dev mode with hot deployment and background compilation; changes appear in the running application", r: par, src: "https://quarkus.io/guides/maven-tooling", at: 2026-12-16}
@@ -40,14 +40,12 @@ strengths:
   - {claim: "Publishes the setup behind its native memory and time-to-first-request figures (JDK, GraalVM, CPUs, heap)", src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
   - {claim: "Native build path through Mandrel, a downstream GraalVM distribution maintained for Quarkus", src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
 edge:
-  - {claim: "Idle memory: Codename One's backend measures 9.2 MB PSS in its embedded harness on two cores; Quarkus's own native guide reports 95 MiB resident for its native build, in a different harness", src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  - {claim: "Startup: Codename One's backend starts in 40 ms in its embedded harness; Quarkus's perf-lab run reports 581 ms to first request for its native build on 4 CPUs, a different measure and setup", src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  - {claim: "Throughput: Codename One's backend serves 379,900 requests per second at peak on two cores; Quarkus's own native run reports 5,411 tps at peak in a different harness and metric", src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
+  - {claim: "In one interleaved series on the same machine, the Codename One backend started in 14 ms, idled at 6.2 MB and served 245,463 req/s; see the row-by-row figures for quarkus.", src: "ev:server-frameworks-2026-12"}
   - {claim: "Quarkus's guides describe server executables and no client target; Codename One builds one Java codebase for 12 client targets plus a server", src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
 when_they_win:
   - "A team that wants GraalVM native executables with a published memory and startup setup and a documented dev mode."
   - "A team that already builds Java server services with CDI and wants native binaries for container deployment."
 faq:
-  - {q: "Is Codename One faster than Quarkus?", a: "Quarkus's own native guide reports 581 ms to first request and 95 MiB resident memory on 4 CPUs. Codename One's backend measured 40 ms to start and 9.2 MB idle on two cores in its embedded harness; the two figures come from different harnesses and measure different things."}
+  - {q: "Is Codename One faster than Quarkus?", a: "In one interleaved series on the same machine, the Codename One backend started in 14 ms against 636 ms for Quarkus on the JVM and 146 ms as a native image, idled at 6.2 MB against 118.0 MB and 38.1 MB, and served 245,463 req/s against 107,834 and 83,057."}
   - {q: "Can Codename One replace Quarkus for a server?", a: "Both compile Java server code to a native executable. Quarkus documents a development mode with hot deployment, and the Codename One rows for hot reload cover the simulator for client apps."}
   - {q: "What does a Quarkus native build need on the build host?", a: "Quarkus's guide says its first container-based native build takes 3 to 10 minutes and 4 to 8 GB of RAM. Codename One's iOS build runs in the cloud, so it needs no Mac."}

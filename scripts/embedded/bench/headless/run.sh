@@ -24,7 +24,7 @@
 # every distinct file the tree maps, counted once at full size.
 set -uo pipefail
 RUNS="${2:-3}"
-RUNTIMES="${RUNTIMES:-codenameone go rust node python spring}"
+RUNTIMES="${RUNTIMES:-codenameone go rust node python spring quarkus quarkus-native micronaut spring-native aspnet-core}"
 PORT=8080
 URL="http://127.0.0.1:$PORT/json"
 SERVER_CPUS=0-1
@@ -121,5 +121,10 @@ for i in $(seq "$RUNS"); do
         run_one node $mode node /bench/node/server.js
         run_one python $mode /opt/py/bin/uvicorn --app-dir /bench/python --host 127.0.0.1 --port $PORT --log-level warning app:app
         run_one spring $mode /opt/jdk/bin/java -jar /bench/spring/target/springbench.jar --server.port=$PORT
+        run_one quarkus $mode /opt/jdk/bin/java -jar /bench/quarkus/target/quarkus-app/quarkus-run.jar
+        run_one quarkus-native $mode /bench/quarkus/target/quarkusbench-1-runner
+        run_one micronaut $mode /opt/jdk25/bin/java -jar /bench/micronaut/target/microbench.jar
+        run_one spring-native $mode /bench/spring-native/target/springnative --server.port=$PORT
+        run_one aspnet-core $mode /opt/dotnet/dotnet /bench/aspnet-core/out/aspnetbench.dll
     done
 done

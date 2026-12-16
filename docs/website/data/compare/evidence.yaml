@@ -273,3 +273,19 @@ evidence:
   - {id: ci-screenshots, kind: doc, title: "CI: screenshot suites on every target", path: .github/workflows/ci.yml}
   - {id: doc-intro, kind: doc, title: "Developer guide: introduction (cloud builds)", path: docs/developer-guide/Introduction.asciidoc}
   - {id: doc-gradle, kind: doc, title: "Developer guide: project workflow and hot reload", path: docs/developer-guide/Gradle-Project-Workflow.asciidoc}
+  - id: server-frameworks-2026-12
+    kind: benchmark
+    title: JSON service, one interleaved series - Codename One against Spring Boot, Quarkus, Micronaut and ASP.NET Core, JVM and native
+    path: scripts/embedded/bench/headless/results.txt
+    harness: scripts/embedded/bench/headless
+    date: 2026-12-16
+    competitors: [spring-boot, quarkus, micronaut, aspnet-core, graalvm-native-image]
+    note: "Medians of 3 warm runs from scripts/embedded/bench/headless/summary.py; podman VM on Apple silicon, Debian arm64."
+    numbers:
+      - "Codename One: start 14 ms, idle 6.2 MB, 245,463 req/s, p99 0.30 ms, peak 18.1 MB"
+      - "Spring Boot 3.5.6 (JVM): start 1,471 ms, idle 172.9 MB, 46,306 req/s, p99 2.91 ms, peak 537.6 MB"
+      - "Spring Boot 3.5.6 native (Mandrel): start 200 ms, idle 78.5 MB, 36,903 req/s, p99 3.86 ms, peak 75.4 MB"
+      - "Quarkus 4.0.2 (JVM): start 636 ms, idle 118.0 MB, 107,834 req/s, p99 1.59 ms, peak 401.0 MB"
+      - "Quarkus 4.0.2 native (Mandrel): start 146 ms, idle 38.1 MB, 83,057 req/s, p99 2.48 ms, peak 45.3 MB"
+      - "Micronaut 5.2.10 (JDK 25): start 862 ms, idle 114.0 MB, 186,690 req/s, p99 0.46 ms, peak 482.7 MB"
+      - "ASP.NET Core (.NET 10): start 1,713 ms, idle 68.8 MB, 144,992 req/s, p99 0.57 ms, peak 73.5 MB"

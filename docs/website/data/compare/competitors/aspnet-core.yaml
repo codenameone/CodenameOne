@@ -12,6 +12,9 @@ traction:
 summary: >-
   Cross-platform .NET framework for web applications and APIs, with Native AOT publishing for minimal APIs, gRPC and worker services.
 cells:
+  backend.throughput: {v: "144,992 req/s; Codename One 245,463", r: win, src: "ev:server-frameworks-2026-12"}
+  backend.rss: {v: "68.8 MB idle (73.5 MB at peak); Codename One 6.2 MB idle, 18.1 MB at peak", r: win, src: "ev:server-frameworks-2026-12"}
+  backend.startup: {v: "1,713 ms on .NET 10; Codename One 14 ms", r: win, src: "ev:server-frameworks-2026-12"}
   reach.web:      {v: "Yes: Blazor WebAssembly runs Razor components in the browser; the ASP.NET Core server is a separate host", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/hosting-models", at: 2026-12-16}
   reach.windows:  {v: "Yes: Blazor Hybrid apps run in WPF and Windows Forms windows", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/hosting-models", at: 2026-12-16}
   reach.server:   {v: "Yes: server applications, as .NET programs or as Native AOT executables for minimal APIs, gRPC and worker services", r: par, src: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot", at: 2026-12-16}
@@ -27,6 +30,7 @@ strengths:
   - {claim: "Blazor's hosting models let the same Razor components run on the server, in the browser, or in WPF, Windows Forms and .NET MAUI apps", src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/hosting-models", at: 2026-12-16}
   - {claim: "The Web API (Native AOT) template produces one executable file from a project with the PublishAot property set", src: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot", at: 2026-12-16}
 edge:
+  - {claim: "In one interleaved series on the same machine, the Codename One backend started in 14 ms, idled at 6.2 MB and served 245,463 req/s; see the row-by-row figures for aspnet core.", src: "ev:server-frameworks-2026-12"}
   - {claim: "Blazor WebAssembly components are limited to a subset of .NET APIs, so a component that needs the full API must render on the server or in a Blazor Hybrid app", src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/hosting-models", at: 2026-12-16}
   - {claim: "Native AOT disables ASP.NET Core features that are not compatible with it, and reflection is not available in a Native AOT app", src: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot", at: 2026-12-16}
   - {claim: "Codename One builds one codebase for 12 client targets plus a server, where ASP.NET Core's Blazor splits client targets across separate hosting models", src: ev:doc-intro}

@@ -12,6 +12,9 @@ traction:
 summary: >-
   Ahead-of-time compiler that turns Java code into a native executable, distributed as GraalVM Community Edition and Oracle GraalVM.
 cells:
+  backend.throughput: {v: "83,057 req/s (Quarkus native), 36,903 (Spring Boot native); Codename One 245,463", r: win, src: "ev:server-frameworks-2026-12"}
+  backend.rss: {v: "38.1 MB idle (Quarkus native), 78.5 MB (Spring Boot native); Codename One 6.2 MB", r: win, src: "ev:server-frameworks-2026-12"}
+  backend.startup: {v: "146 ms (Quarkus native), 200 ms (Spring Boot native); Codename One 14 ms", r: win, src: "ev:server-frameworks-2026-12"}
   reach.ios:       {v: "No: the getting-started page lists Linux, macOS and Windows as the available platforms", r: win, src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
   reach.android:   {v: "No: the getting-started page lists Linux, macOS and Windows as the available platforms", r: win, src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
   reach.web:       {v: "No: Native Image produces native executables, and the page names no browser target", r: win, src: "https://www.graalvm.org/latest/reference-manual/native-image/", at: 2026-12-16}
@@ -37,6 +40,7 @@ strengths:
   - {claim: "Community Edition 25 is built on OpenJDK 25; Oracle GraalVM 25 is built on Oracle JDK 25", src: "https://www.graalvm.org/release-notes/JDK_25/", at: 2026-12-16}
   - {claim: "Publishes its supported-platform list on the getting-started page for Linux, macOS and Windows", src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
 edge:
+  - {claim: "In one interleaved series on the same machine, the Codename One backend started in 14 ms, idled at 6.2 MB and served 245,463 req/s; see the row-by-row figures for graalvm native image.", src: "ev:server-frameworks-2026-12"}
   - {claim: "The ParparVM server executable is 392 KB, against 8.18 MB for the GraalVM Native Image executable in the same run.", src: "ev:why-another-java-server-2026-09"}
   - {claim: "GraalVM's getting-started page lists Linux, macOS and Windows as its available platforms; Codename One also targets iOS, Android, web, watch and TV.", src: "https://www.graalvm.org/latest/getting-started/", at: 2026-12-16}
   - {claim: "Codename One's core has 3,123 public API entries in 107 areas, including its UI components; Native Image adds no UI toolkit.", src: "ev:cap-index"}
