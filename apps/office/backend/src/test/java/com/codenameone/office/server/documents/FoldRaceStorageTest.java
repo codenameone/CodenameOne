@@ -43,7 +43,9 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /// A fold and an upload that overlap, with content kept in OfficeStorage: the row
 /// holds only a stub naming the content's length, so an upload of the same length
@@ -143,23 +145,39 @@ class FoldRaceStorageTest {
     /// back in and dropping the snapshot it wrote.
     @Test
     void aFoldDuringAnUploadIsNotUndone() throws Exception {
+        // SQLite opens every transaction with BEGIN IMMEDIATE, so a fold cannot commit
+        // while a save is open there and this race exists only on a database server
+        assumeTrue(System.getenv("OFFICE_TEST_DATABASE_URL") != null,
+                "needs OFFICE_TEST_DATABASE_URL (PostgreSQL or MySQL)");
         String owner = "bob@office.test";
         String id = documents.create(owner, "Race", officeFile("first"), false).id();
         documents.appendOps(id, typed("Hello"));
         long before = rows.findById(id).getContentVersion();
         boolean[] raced = new boolean[1];
+        Throwable[] failed = new Throwable[1];
         documents.setSaveRace(() -> {
             if (!raced[0]) {
                 raced[0] = true;
+                // Another thread, so the fold commits in a transaction and persistence
+                // session of its own while the save's is open.
+                Thread other = new Thread(() -> {
+                    try {
+                        documents.fold(id);
+                    } catch (Throwable e) {
+                        failed[0] = e;
+                    }
+                });
+                other.start();
                 try {
-                    documents.fold(id);
-                } catch (java.io.IOException e) {
+                    other.join(30000);
+                } catch (InterruptedException e) {
                     throw new IllegalStateException(e);
                 }
             }
         });
         documents.save(owner, id, new ContentDto("Race", officeFile("other")));
         assertTrue(raced[0], "the fold landed inside the upload");
+        assertNull(failed[0], "the fold ran");
         documents.setSaveRace(null);
 
         // Two writes of the content from one version: a save written over the fold kept
