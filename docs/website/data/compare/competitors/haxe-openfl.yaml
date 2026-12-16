@@ -1,0 +1,44 @@
+name: OpenFL
+slug: haxe-openfl
+category: mobile
+vendor: OpenFL project (open source)
+license: MIT
+languages: [Haxe]
+website: https://www.openfl.org
+traction:
+  value: "2.2k GitHub stars"
+  src: https://github.com/openfl/openfl
+  at: 2026-12-16
+summary: >-
+  Open-source Haxe framework for 2D and 3D applications that compiles one codebase to iOS, Android, desktop and web (JavaScript and WebGL) targets.
+cells:
+  reach.ios:       {v: "Yes: iOS and Android phones and tablets listed on the home page", r: par, src: "https://www.openfl.org/", at: 2026-12-16}
+  reach.android:   {v: "Yes: iOS and Android phones and tablets listed on the home page", r: par, src: "https://www.openfl.org/", at: 2026-12-16}
+  reach.web:       {v: "Yes: web browsers with JavaScript and WebGL listed on the home page", r: par, src: "https://www.openfl.org/", at: 2026-12-16}
+  reach.windows:   {v: "Yes: Windows, macOS and Linux desktops listed on the home page", r: par, src: "https://www.openfl.org/", at: 2026-12-16}
+  reach.macos:     {v: "Yes: Windows, macOS and Linux desktops listed on the home page", r: par, src: "https://www.openfl.org/", at: 2026-12-16}
+  reach.linux:     {v: "Yes: Windows, macOS and Linux desktops listed on the home page", r: par, src: "https://www.openfl.org/", at: 2026-12-16}
+  reach.watch:     {v: "No: no watch target named on the home page", r: win, src: "https://www.openfl.org/", at: 2026-12-16}
+  reach.tv:        {v: "No: no TV target named on the home page", r: win, src: "https://www.openfl.org/", at: 2026-12-16}
+  reach.embedded:  {v: "No: no embedded Linux target named on the home page", r: win, src: "https://www.openfl.org/", at: 2026-12-16}
+  lang.primary:    {v: "Haxe", r: par, src: "https://github.com/openfl/openfl", at: 2026-12-16}
+  lang.python:     {v: "No: the language is Haxe, not Python", r: win, src: "https://github.com/openfl/openfl", at: 2026-12-16}
+  ui.model:        {v: "Draws its own 2D and 3D graphics; GPU acceleration via the Starling Framework", r: par, src: "https://www.openfl.org/", at: 2026-12-16}
+  biz.license:     {v: "MIT", r: par, src: "https://github.com/openfl/openfl", at: 2026-12-16}
+  biz.cost:        {v: "Free and open source under the MIT license", r: par, src: "https://github.com/openfl/openfl", at: 2026-12-16}
+  biz.traction:    {v: "2.2k GitHub stars", r: par, src: "https://github.com/openfl/openfl", at: 2026-12-16}
+strengths:
+  - {claim: "One codebase for iOS, Android, Windows, macOS, Linux and web browsers, as listed on the home page", src: "https://www.openfl.org/", at: 2026-12-16}
+  - {claim: "Native C++ builds for desktop and mobile, with JavaScript and WebGL builds for the web, as stated on the home page", src: "https://www.openfl.org/", at: 2026-12-16}
+  - {claim: "MIT license", src: "https://github.com/openfl/openfl", at: 2026-12-16}
+edge:
+  - {claim: "OpenFL's home page lists no watch or TV target; Codename One ships Apple Watch, Wear OS, Apple TV and Android TV targets", src: ev:doc-wearables}
+  - {claim: "OpenFL's home page lists no embedded Linux target; Codename One runs on embedded Linux without a desktop in 18 MB of memory", src: ev:embedded-gauge-2026}
+  - {claim: "Codename One builds 12 client targets plus a server from one codebase; OpenFL's home page lists iOS, Android, desktop and web", src: ev:doc-intro}
+when_they_win:
+  - "A Haxe team with an existing OpenFL or HaxeFlixel 2D game that needs the same codebase on mobile, desktop and browsers."
+  - "A project that needs Haxe as the application language rather than Java or Kotlin."
+faq:
+  - {q: "Is OpenFL open source?", a: "Yes. The openfl repository on GitHub is released under the MIT license."}
+  - {q: "Does OpenFL run in a browser?", a: "Yes. Web browsers with JavaScript and WebGL are a listed target on the OpenFL home page."}
+  - {q: "Does OpenFL target TV devices?", a: "The OpenFL home page does not name a TV target."}
