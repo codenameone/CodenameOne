@@ -16,7 +16,6 @@ cells:
   reach.web:       {v: "Yes: desktop, mobile and web apps under the GPLv3 and royalty-free tiers", r: par, src: "https://slint.dev/pricing", at: 2026-12-16}
   perf.startup:    {v: "Cold first frame 45 ms, warm 103 ms, on the embedded gauge (Slint 1.8, software renderer); Codename One 46 ms cold, 53 ms warm", r: par, src: "ev:embedded-gauge-2026", at: 2026-12-16}
   perf.memory:     {v: "PSS 23 MB, private 22 MB on the embedded gauge (Slint 1.8, software renderer), against Codename One's PSS 18 MB", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
-  perf.app_size:   {v: "Files mapped 4.3 MB (6 files) on the embedded gauge (Slint 1.8, software renderer), against Codename One's 15 MB (15 files)", r: loss, src: "ev:embedded-gauge-2026", at: 2026-12-16}
   biz.license:     {v: "GPLv3 for open source apps; royalty-free for proprietary desktop, mobile and web apps that show #MadeWithSlint; commercial license for embedded", r: win, src: "https://slint.dev/pricing", at: 2026-12-16}
   biz.cost:        {v: "Free under GPLv3 or the royalty-free tier; embedded needs a paid plan (Micro Enterprise: fewer than 10 people and up to EUR 2M a year, 1,000 devices a year included)", r: win, src: "https://slint.dev/pricing", at: 2026-12-16}
   biz.traction:    {v: "25012 GitHub stars", r: loss, src: "https://github.com/slint-ui/slint", at: 2026-12-16}

@@ -1,0 +1,33 @@
+name: Chromium kiosk
+slug: chromium-kiosk
+category: embedded
+vendor: Google and the Chromium Authors
+license: BSD 3-Clause
+languages: [HTML, CSS, JavaScript]
+website: https://github.com/chromium/chromium
+summary: >-
+  Chromium web browser run in kiosk mode, which shows one full-screen web page with no browser chrome, used here as the screen of an embedded Linux display.
+cells:
+  reach.embedded: {v: "Yes: measured kiosk drew the gauge on embedded Linux with a framebuffer", r: par, src: "ev:embedded-gauge-2026"}
+  reach.web:      {v: "Yes: a web browser; the measured gauge ran as a canvas page", r: par, src: "ev:embedded-gauge-2026"}
+  perf.startup:   {v: "Cold first frame 717 ms, warm 419 ms, on the embedded gauge; Codename One 46 ms cold, 53 ms warm", r: win, src: "ev:embedded-gauge-2026"}
+  perf.memory:    {v: "PSS 398 MB, private 224 MB, on the embedded gauge, against Codename One's PSS 18 MB", r: win, src: "ev:embedded-gauge-2026"}
+  biz.license:    {v: "BSD 3-Clause", r: par, src: "https://github.com/chromium/chromium/blob/main/LICENSE", at: 2026-12-16}
+  biz.cost:       {v: "Free, BSD 3-Clause", r: par, src: "https://github.com/chromium/chromium/blob/main/LICENSE", at: 2026-12-16}
+strengths:
+  - {claim: "Held 60 frames per second on the embedded gauge, against Codename One's 57 frames per second", src: "ev:embedded-gauge-2026"}
+  - {claim: "Open-source browser project that renders web pages, so a kiosk screen can be any web page", src: "https://github.com/chromium/chromium", at: 2026-12-16}
+  - {claim: "Free under the BSD 3-Clause license, with the source published", src: "https://github.com/chromium/chromium/blob/main/LICENSE", at: 2026-12-16}
+edge:
+  - {claim: "Cold first frame: 46 ms for Codename One against 717 ms for the Chromium kiosk, on the embedded gauge.", src: ev:embedded-gauge-2026}
+  - {claim: "Memory: PSS 18 MB for Codename One against 398 MB for the Chromium kiosk; the write-up gives the kiosk 22 times Codename One's memory.", src: ev:embedded-linux-blog-2026-11}
+  - {claim: "Disk: files mapped 15 MB for Codename One against 378 MB for the Chromium kiosk; the write-up gives the kiosk 25 times the disk.", src: ev:embedded-linux-blog-2026-11}
+  - {claim: "CPU on the embedded gauge: the Chromium kiosk used 50 or more percent, and Codename One used 6%, on the same animation.", src: ev:embedded-gauge-2026}
+when_they_win:
+  - "A kiosk whose screen is an existing web application, shown unchanged on an embedded display."
+  - "A team that accepts several hundred megabytes of memory on the device in return for running a web page as the UI."
+  - "A product whose screens are authored in HTML and CSS by a web team."
+faq:
+  - {q: "Is Codename One faster than a Chromium kiosk on embedded Linux?", a: "Yes, on the embedded gauge. Codename One drew its first frame in 46 ms cold and the Chromium kiosk in 717 ms. The kiosk held 60 frames per second against Codename One's 57."}
+  - {q: "How much memory does a Chromium kiosk need for one animated gauge?", a: "On the embedded gauge the kiosk used PSS 398 MB and private 224 MB, against Codename One's PSS 18 MB. The embedded write-up gives the kiosk 22 times Codename One's memory."}
+  - {q: "Can a Chromium kiosk run on a microcontroller?", a: "No. The kiosk was measured on embedded Linux with a framebuffer, not on a microcontroller."}

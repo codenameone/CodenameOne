@@ -1,0 +1,29 @@
+name: Embedded Wizard
+slug: embedded-wizard
+category: embedded
+vendor: TARA Systems
+license: Commercial Studio license
+website: https://www.embedded-wizard.de
+summary: >-
+  Commercial GUI development tool, Studio, with platform packages that deploy one GUI to microcontrollers, microprocessors and WebAssembly from TARA Systems.
+cells:
+  reach.embedded: {v: "Yes: platform packages for microcontrollers and microprocessors; the page names no Linux package", r: par, src: "https://www.embedded-wizard.de/products/platform-packages", at: 2026-12-16}
+  reach.ios:      {v: "No: the platform package page lists no iOS package", r: win, src: "https://www.embedded-wizard.de/products/platform-packages", at: 2026-12-16}
+  reach.macos:    {v: "No: the platform package page lists no macOS package", r: win, src: "https://www.embedded-wizard.de/products/platform-packages", at: 2026-12-16}
+  biz.cost:       {v: "Commercial: Studio is sold through a Buy button on the vendor homepage, which states no price", r: win, src: "https://www.embedded-wizard.de/", at: 2026-12-16}
+  biz.license:    {v: "Commercial: sold through a Buy button on the vendor homepage; no open-source license is named there", r: win, src: "https://www.embedded-wizard.de/", at: 2026-12-16}
+strengths:
+  - {claim: "Offers 90+ platform packages to deploy one GUI to a target, per its homepage", src: "https://www.embedded-wizard.de/", at: 2026-12-16}
+  - {claim: "Lists microcontroller and microprocessor chipsets from STMicroelectronics, NXP, Renesas, Texas Instruments and others, which Codename One does not run on", src: "https://www.embedded-wizard.de/products/platform-packages", at: 2026-12-16}
+edge:
+  - {claim: "Codename One runs on phones, tablets, desktops, the web, watches and TV from one codebase; Embedded Wizard's platform list names microcontroller and microprocessor chipsets, WebAssembly and Android.", src: "https://www.embedded-wizard.de/products/platform-packages"}
+  - {claim: "Codename One runs on embedded Linux with a framebuffer and no GPU, measured at 18 MB of memory on the embedded gauge.", src: ev:embedded-gauge-2026}
+  - {claim: "Codename One is free for commercial apps under GPL with Classpath Exception; Embedded Wizard's Studio is sold through a Buy button.", src: "https://www.embedded-wizard.de/"}
+when_they_win:
+  - "A microcontroller product whose team already works in Embedded Wizard Studio and its platform packages."
+  - "A team that needs the vendor's chip-level platform packages for microcontrollers and microprocessors."
+  - "A product that targets WebAssembly or Android from the same GUI model as its microcontroller screens."
+faq:
+  - {q: "Can Codename One run on a microcontroller like Embedded Wizard?", a: "No. Codename One targets phones, tablets, desktops, the web, watches, TV and embedded Linux with a framebuffer. Embedded Wizard's platform packages cover microcontrollers and microprocessors."}
+  - {q: "Is Embedded Wizard free?", a: "Its homepage shows a Buy button and gives no price. Codename One is free for commercial apps under GPL with Classpath Exception."}
+  - {q: "Can an Embedded Wizard GUI move to Codename One?", a: "Only if the target is one Codename One supports. The GUI is built in Embedded Wizard Studio, so it is rebuilt in Codename One rather than imported."}

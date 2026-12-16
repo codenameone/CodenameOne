@@ -1,0 +1,30 @@
+name: Android Open Source Project
+slug: aosp
+category: embedded
+vendor: Google
+license: Apache 2.0
+website: https://source.android.com
+summary: >-
+  Source code of the Android operating system, released under the Apache 2.0 license, from which device makers build system images.
+cells:
+  reach.android:   {v: "Yes: AOSP is the Android operating system; a Codename One Android build runs on it", r: par, src: "https://source.android.com/docs/setup/about", at: 2026-12-16}
+  reach.ios:       {v: "No: AOSP describes Android as the operating system for devices of different form factors, with no iOS target", r: win, src: "https://source.android.com/docs/setup/about", at: 2026-12-16}
+  build.ci_cost:   {v: "A 64-bit Linux host with at least 400 GB of free disk and 64 GB of RAM for a full build (250 GB to check out, 150 GB to build)", r: win, src: "https://source.android.com/docs/setup/start/requirements", at: 2026-12-16}
+  biz.license:     {v: "Apache License 2.0", r: par, src: "https://source.android.com/docs/setup/about/licenses", at: 2026-12-16}
+  biz.cost:        {v: "Free, Apache 2.0", r: par, src: "https://source.android.com/docs/setup/about/licenses", at: 2026-12-16}
+strengths:
+  - {claim: "Full operating system source open for customization and porting, per its own about page", src: "https://source.android.com/docs/setup/about", at: 2026-12-16}
+  - {claim: "The reference platform that Android devices of many form factors are built from", src: "https://source.android.com/docs/setup/about", at: 2026-12-16}
+  - {claim: "Apache 2.0 license, the preferred license for AOSP", src: "https://source.android.com/docs/setup/about/licenses", at: 2026-12-16}
+edge:
+  - {claim: "A full AOSP build needs a 64-bit Linux host with at least 400 GB of free disk and 64 GB of RAM; a Codename One app is built with Maven or Gradle.", src: ev:doc-gradle}
+  - {claim: "Codename One targets 12 client platforms from one codebase, while AOSP is the Android platform only.", src: ev:doc-intro}
+  - {claim: "Codename One builds an iOS app without a Mac through its cloud build; AOSP has no iOS target.", src: ev:doc-intro}
+when_they_win:
+  - "An OEM or device maker that must change the operating system image itself."
+  - "A team building a custom Android system image for its own hardware."
+  - "A product that depends on platform code below the application layer."
+faq:
+  - {q: "Does a Codename One Android app run on an AOSP device?", a: "Yes. A Codename One Android build is an ordinary Android app. The AOSP about page names the ART runtime as the application runtime, and Codename One's reach.android row says its Android build runs on that runtime."}
+  - {q: "Can AOSP build an app for iOS?", a: "No. The AOSP about page describes Android as the operating system for devices of different form factors and names no iOS target."}
+  - {q: "What does a full AOSP build need?", a: "A 64-bit x86 Linux host with glibc 2.17 or later, at least 400 GB of free disk space (250 GB to check out and 150 GB to build) and 64 GB of RAM."}

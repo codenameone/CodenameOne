@@ -1,0 +1,33 @@
+name: TouchGFX
+slug: touchgfx
+category: embedded
+vendor: STMicroelectronics
+license: Free of charge under an ST software license agreement
+languages: [C++]
+website: https://www.st.com/en/embedded-software/x-cube-touchgfx.html
+summary: >-
+  Free GUI framework from STMicroelectronics for STM32 microcontrollers, with a PC designer that generates C++ code for the device firmware.
+cells:
+  reach.embedded:  {v: "No: built for STM32 microcontrollers, and the data brief names no Linux or framebuffer target", r: win, src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf", at: 2026-12-16}
+  reach.ios:       {v: "No: built for STM32 microcontrollers; the data brief names no phone platform", r: win, src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf", at: 2026-12-16}
+  reach.android:   {v: "No: built for STM32 microcontrollers; the data brief names no Android target", r: win, src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf", at: 2026-12-16}
+  reach.web:       {v: "No: built for STM32 microcontrollers; the data brief names no web target", r: win, src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf", at: 2026-12-16}
+  lang.primary:    {v: "C++: TouchGFXDesigner generates C++ code, kept separate from user code", r: par, src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf", at: 2026-12-16}
+  lang.python:     {v: "No: the data brief names C++ code generation only", r: win, src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf", at: 2026-12-16}
+  biz.cost:        {v: "Free of charge: the data brief says TouchGFXDesigner is available for free download", r: par, src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf", at: 2026-12-16}
+strengths:
+  - {claim: "Runs on STM32 microcontrollers, which Codename One does not target; the data brief calls it a framework optimized for STM32 microcontrollers", src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf", at: 2026-12-16}
+  - {claim: "Free of charge, and distributed within STM32Cube MCU Packages", src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf", at: 2026-12-16}
+  - {claim: "Generates C++ code and supports the IAR Embedded Workbench, Arm Keil and GCC-based IDEs", src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf", at: 2026-12-16}
+edge:
+  - {claim: "Codename One runs on phones, tablets, desktops, the web and watches from one Java or Kotlin codebase, with 12 client targets; TouchGFX targets STM32 microcontrollers.", src: ev:doc-intro}
+  - {claim: "TouchGFX's own data brief names STM32 microcontrollers as its target and names no phone, desktop or web platform.", src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf"}
+  - {claim: "Codename One builds an iOS app without a Mac through its cloud build, and its Java and Kotlin code is shared across the client targets.", src: ev:doc-intro}
+when_they_win:
+  - "A firmware team shipping a touch screen on an STM32 microcontroller, where the UI is compiled into the device firmware."
+  - "A team that already builds with STM32CubeMX and wants ST's own GUI package in the same project."
+  - "A C++ team whose product is a single STM32 device with no phone, desktop or web screen."
+faq:
+  - {q: "Can Codename One run on an STM32 microcontroller like TouchGFX?", a: "No. Codename One targets phones, tablets, desktops, the web, watches, TV and embedded Linux with a framebuffer. TouchGFX is built for STM32 microcontrollers, which Codename One does not target."}
+  - {q: "Is TouchGFX free?", a: "Its data brief says TouchGFXDesigner is available for free download and calls the framework free of charge. Codename One is also free for commercial apps."}
+  - {q: "Can a TouchGFX project move to Codename One?", a: "Only if the target is one Codename One supports. TouchGFX projects are C++, so the UI is rewritten in Java or Kotlin rather than imported."}
