@@ -170,6 +170,13 @@ public class UiShots {
     static Path findTools(String given) {
         List<String> candidates = new ArrayList<>();
         if (given != null) candidates.add(given);
+        // Source-file mode: the directory this tool was started from holds DumpForm too.
+        for (String a : ProcessHandle.current().info().arguments().orElse(new String[0])) {
+            if (a.endsWith("UiShots.java")) {
+                Path dir = Paths.get(a).toAbsolutePath().getParent();
+                if (dir != null) candidates.add(dir.toString());
+            }
+        }
         candidates.addAll(List.of("tools", ".agent-skills/codename-one/tools", ".claude/skills/codename-one/tools",
                 ".agents/skills/codename-one/tools"));
         for (String c : candidates) {
