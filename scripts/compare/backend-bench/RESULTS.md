@@ -209,3 +209,90 @@ because nothing capped it. Each choice below replaces one of those.
 
 Release rebuild time (dropped: not asked this time), tail latency, a JIT-warmed JVM under load,
 Actix built for musl, and any round beyond the two the calibration rule kept.
+
+
+## orders: all frameworks
+
+The same orders API (POST /orders with validation, GET /orders/{id}, GET /orders?limit=100, 1,000 prefilled orders, same JSON shapes,
+400 on empty `sku` or `quantity` < 1, 404 on a missing id, list ordered by id) in 11 more arms, run by `orders_grid.py` with the
+`orders_cells.py` method: one container `--cpus 3 --memory 128m`, server on cores 0,1, `oha` on core 2, a fresh server process for every
+cell, 5 s cells after a 2 s c4 warm-up, arm order rotated per (round, cell), calibration filter. Sources and the container build scripts (`build-java.sh`, `build-other.sh`; Node, Python and .NET arms build in their own images) are in `grid/`. Every arm passed the
+conformance requests (`orders_grid.py ... check`: 400/400/404, same totals as Actix, list of 100 ordered by id) except Spring JVM, which
+is killed before it answers (below).
+
+**Read before quoting:**
+
+- **3 rounds, not 7** (12 arms x 10 cells x 3 rounds is already about 2 hours); all 3 kept by the calibration filter. Medians of 3.
+- **CN1 column: pending re-run after runtime fixes.** The CN1 server is not in this table. Its earlier numbers (above and in
+  `orders-cells-results.json`, e.g. POST c8 22,338 req/s, list c8 1,348 req/s) are kept as they were and are from before those fixes.
+- **JVMs run with `-Xmx96m`** (both JVM and the two GraalVM native images, which take the same flag) so the heap fits the 128 MB cap; metaspace,
+  stacks and code cache come on top. No other flag was added. JDK 21 (Temurin), default GC for the container (Serial).
+- **Spring Boot on the JVM is OOM-killed by the cgroup during startup in 27 of 30 cells** and never answers; at `--memory 512m` the same
+  jar answers in 4 s. That is a result about a 128 MB cap, not a bug. Quarkus and Micronaut on the JVM fit but sit at the cap
+  (idle RSS 112 MB) and the cells with 5 ms-class collections turn into thrash: req/s of tens, p99 of seconds.
+- **Express and NestJS (Node 18) show the same thrash** (idle RSS 108 MB, 20 to 40 req/s on the large cells, some cells killed). Node was
+  not tuned (`--max-old-space-size`); the arms are "as launched". Node is 18 because that is what the harness image carries.
+- **A fresh process per cell with a 2 s warm-up penalizes every JIT runtime** (the JVM, Node, Python); the native arms do not pay it.
+- Single-process arms (Node, uvicorn with one worker) use one of the two server cores. Django (gunicorn) was skipped for time.
+- ASP.NET is .NET 8 Native AOT with hand-written validation (minimal APIs have no declarative validation before .NET 10). Go's net/http
+  arm validates by hand; Gin uses `binding` tags (validator); Spring, Quarkus and Micronaut use Jakarta Bean Validation; FastAPI pydantic;
+  Express express-validator; NestJS class-validator. Every arm has no access log.
+- FastAPI maps its default 422 to 400 with an exception handler.
+- App LOC: non-blank source lines excluding the `/hello` reference endpoint (Actix also excludes its count-alloc feature); build files
+  and properties are not counted. Dependencies: transitive third-party packages from each arm's own manifest, framework included (Actix:
+  crates in Cargo.lock minus the project; .NET: no NuGet packages, the shared framework is not counted). Artifact: the deployable only
+  (jar, binary or app dir with node_modules / site-packages); runtimes are separate (`_runtime_mb` in `grid-meta.json`: JDK 347 MB, Python
+  stdlib 31 MB; Node not measured). Start = process start to first 200 on `/hello` in a warm container, not a cold page cache.
+- Skipped: Django; the Quarkus/Spring native images were built with Oracle GraalVM 21, not Mandrel.
+
+| Arm | start ms | idle RSS / PSS MB | steady 200 req/s: CPU% / PSS MB | OOM or dead cells | artifact MB | app LOC | runtime deps |
+|---|---|---|---|---|---|---|---|
+| Actix Web 4 (Rust) | 13 | 7.6 / 7.2 | 1.0 / 7.2 | 0 of 30 | 3.5 | 63 | 156 |
+| Go net/http + encoding/json | 14 | 12.2 / 12.3 | 2.9 / 12.2 | 0 of 30 | 5.2 | 89 | 0 |
+| Gin (Go) | 19 | 19.7 / 19.8 | 2.0 / 18.9 | 0 of 30 | 7.9 | 81 | 16 |
+| Express 4 (Node 18) | 301 | 108.2 / 107.5 | 51.9 / 109.8 | 6 of 30 | 10.4 | 39 | 72 |
+| NestJS 10 (Node 18) | 627 | 107.5 / 107.3 | 52.9 / 107.7 | 4 of 30 | 44.3 | 66 | 117 |
+| FastAPI + uvicorn (Py 3.11) | 314 | 59.1 / 54.9 | 4.1 / 55.0 | 0 of 30 | 38.8 | 54 | 17 |
+| ASP.NET Core 8 minimal API, Native AOT | 56 | 27.4 / 27.0 | 5.0 / 27.3 | 0 of 30 | 10.8 | 37 | 0 |
+| Spring Boot 3.3 (JVM 21) | - | 112.0 / 111.9 | 106.4 / 111.0 | 27 of 30 | 20.6 | 56 | 39 |
+| Spring Boot 3.3 (GraalVM native) | 156 | 97.7 / 97.3 | 4.8 / 96.9 | 0 of 30 | 91.4 | 56 | 39 |
+| Quarkus 3.15 (JVM 21) | 795 | 112.2 / 112.1 | 136.3 / 113.8 | 5 of 30 | 19.3 | 72 | 121 |
+| Quarkus 3.15 (GraalVM native) | 61 | 68.7 / 68.2 | 4.3 / 60.9 | 0 of 30 | 65.0 | 72 | 121 |
+| Micronaut 4.6 (JVM 21) | 728 | 113.4 / 112.7 | 134.4 / 114.9 | 0 of 30 | 10.6 | 57 | 36 |
+
+req/s (median)
+
+| Arm | POST c1 | POST c8 | POST c64 | GET c1 | GET c8 | GET c64 | list c1 | list c8 | list c64 |
+|---|---|---|---|---|---|---|---|---|---|
+| Actix Web 4 (Rust) | 16,565 | 184,863 | 131,920 | 17,402 | 144,461 | 232,029 | 3,380 | 6,367 | 7,493 |
+| Go net/http + encoding/json | 11,583 | 43,561 | 45,579 | 15,067 | 108,041 | 186,797 | 2,966 | 6,867 | 6,705 |
+| Gin (Go) | 10,959 | 22,291 | 42,216 | 16,066 | 122,704 | 164,948 | 2,781 | 5,610 | 5,148 |
+| Express 4 (Node 18) | 24 | 28 | 35 | 30 | 35 | 40 | 432 | 989 | 215 |
+| NestJS 10 (Node 18) | 22 | 23 | 39 | 21 | 20 | 25 | 704 | 185 | 34 |
+| FastAPI + uvicorn (Py 3.11) | 6,198 | 12,114 | 12,036 | 8,617 | 15,425 | 16,301 | 502 | 467 | 565 |
+| ASP.NET Core 8 minimal API, Native AOT | 15,555 | 63,500 | 66,544 | 23,377 | 75,664 | 154,044 | 2,060 | 4,155 | 2,178 |
+| Spring Boot 3.3 (JVM 21) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Spring Boot 3.3 (GraalVM native) | 7,762 | 14,037 | 23,502 | 10,858 | 26,882 | 27,387 | 1,203 | 2,861 | 3,035 |
+| Quarkus 3.15 (JVM 21) | 49 | 45 | 13 | 364 | 1,188 | 78 | 57 | 63 | 32 |
+| Quarkus 3.15 (GraalVM native) | 4,822 | 22,164 | 17,875 | 9,989 | 40,565 | 94,094 | 1,114 | 1,971 | 2,833 |
+| Micronaut 4.6 (JVM 21) | 724 | 1,703 | 3,204 | 5,321 | 10,430 | 15,876 | 277 | 301 | 629 |
+
+p99 latency ms (median)
+
+| Arm | POST c1 | POST c8 | POST c64 | GET c1 | GET c8 | GET c64 | list c1 | list c8 | list c64 |
+|---|---|---|---|---|---|---|---|---|---|
+| Actix Web 4 (Rust) | 0.10 | 0.08 | 4.29 | 0.10 | 0.19 | 0.44 | 0.41 | 5.45 | 18.63 |
+| Go net/http + encoding/json | 0.20 | 0.69 | 5.46 | 0.16 | 0.29 | 1.48 | 0.41 | 2.61 | 26.89 |
+| Gin (Go) | 0.19 | 4.54 | 6.04 | 0.09 | 0.21 | 1.86 | 0.60 | 4.25 | 44.49 |
+| Express 4 (Node 18) | 100.55 | 452.01 | 3,196.41 | 156.79 | 426.20 | 3,357.71 | 49.64 | 30.69 | 936.74 |
+| NestJS 10 (Node 18) | 83.97 | 532.56 | 2,890.28 | 85.71 | 764.05 | 3,784.68 | 2.74 | 280.15 | 1,634.95 |
+| FastAPI + uvicorn (Py 3.11) | 0.41 | 1.23 | 10.27 | 0.15 | 1.00 | 7.61 | 3.02 | 31.74 | 224.02 |
+| ASP.NET Core 8 minimal API, Native AOT | 0.18 | 0.54 | 4.79 | 0.09 | 0.38 | 1.41 | 2.52 | 5.35 | 49.97 |
+| Spring Boot 3.3 (JVM 21) | - | - | - | - | - | - | - | - | - |
+| Spring Boot 3.3 (GraalVM native) | 0.37 | 3.46 | 7.96 | 0.54 | 1.21 | 6.82 | 1.96 | 14.24 | 71.62 |
+| Quarkus 3.15 (JVM 21) | 56.96 | 796.56 | 4,832.21 | 38.17 | 51.80 | 3,789.97 | 69.85 | 422.65 | 1,305.30 |
+| Quarkus 3.15 (GraalVM native) | 0.41 | 3.01 | 11.51 | 0.26 | 1.26 | 4.14 | 3.87 | 11.10 | 56.55 |
+| Micronaut 4.6 (JVM 21) | 46.27 | 88.52 | 53.36 | 2.80 | 14.17 | 29.76 | 25.21 | 61.69 | 226.47 |
+
+
+**Files:** `orders_grid.py` (driver), `grid_inner.py` (container halves, from `orders_inner.py`), `grid_meta.sh` (LOC, deps, artifact size), `grid_report.py` (tables and `results.json` merge), `grid/` (the 11 apps; `orders-grid-results.json` has all samples, `grid-meta.json` the static metrics).
