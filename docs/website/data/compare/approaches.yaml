@@ -29,7 +29,6 @@ approaches:
       - {claim: "Peer components are drawn by the OS above or below the lightweight layer, so overlapping one with lightweight content needs care.", src: "ev:blog-peers"}
     applies_to:
       cell: {dim: ui.stability, starts: ["Yes"]}
-      slugs: [xamarin, expo]   # Xamarin.Forms and React Native views; neither file has a ui.model row yet
 
   - id: bytecode-compilation
     title: Compiling bytecode instead of translating source

@@ -31,7 +31,7 @@ groups:
 # The rows a category's pages show, in place of every row. A server framework is
 # compared with Codename One's backend, not with its client targets.
 views:
-  backend: [reach.server, lang.primary, lang.static_typing, perf.gc, backend.dev_loop, backend.protocols, backend.included, backend.shared_code, backend.startup, backend.rss, backend.throughput, backend.image, supply.deps, supply.registry, dev.ai, biz.license, biz.cost, biz.traction]
+  backend: [reach.server, lang.primary, lang.python, lang.static_typing, perf.gc, backend.dev_loop, backend.protocols, backend.included, backend.shared_code, backend.startup, backend.rss, backend.throughput, backend.image, supply.deps, supply.registry, dev.ai, biz.cost]
 
 dimensions:
   - {id: reach.ios, group: reach, label: iOS and iPadOS, cn1: {v: "Yes", src: "ev:doc-ios"}}
@@ -48,7 +48,7 @@ dimensions:
   - {id: reach.count, group: reach, label: Targets from one codebase, cn1: {v: "11 client targets: iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV, embedded Linux; plus a server in the same language", src: "ev:doc-intro"}}
 
   - {id: lang.primary, group: lang, label: Application language, cn1: {v: "Java; Kotlin supported", src: "ev:cap-index"}}
-  - {id: lang.python, group: lang, label: Python applications, cn1: {v: "Yes: Python apps on the same targets", src: "ev:doc-python"}}
+  - {id: lang.python, group: lang, label: Python applications, cn1: {v: "Yes: Python apps on the same targets", src: "ev:doc-python"}, by_category: {backend: {v: "Yes: a Flask or FastAPI application builds into the same native server executable", src: "ev:doc-python-backend"}}}
   - {id: lang.static_typing, group: lang, label: Static typing checked at build time, cn1: {v: "Yes (Java, Kotlin)", src: "ev:cap-index"}}
 
   - {id: ui.model, group: ui, label: How the UI is drawn, cn1: {v: "Own renderer, statically linked into the app", src: "ev:doc-ios"}}

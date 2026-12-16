@@ -233,6 +233,8 @@ def validate():
                     errors.append("%s strength %d: %s" % (w, i, why))
         for i, s in enumerate(c.get("edge") or []):
             check_src("%s edge %d" % (w, i), s, need_date=False)
+            if re.search(r"\b(GPL|licen[sc]e|GitHub stars)\b", s.get("claim", ""), re.I):
+                errors.append("%s edge %d: license and adoption stay out of the comparison; the page footer links the GPL sheet" % (w, i))
         for i, t in enumerate(c.get("when_they_win") or []):
             if re.search(r"\b(written in|already (use|uses|has)|needs? (its|the) .{0,30}licens)", t, re.I):
                 errors.append("%s when_they_win %d: a tautology, not a capability Codename One lacks" % (w, i))

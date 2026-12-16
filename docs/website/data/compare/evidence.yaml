@@ -36,7 +36,7 @@ evidence:
     title: Embedded Linux animated gauge, Codename One vs Slint, Qt, JavaFX, Chromium, flutter-pi
     path: docs/developer-guide/embedded-benchmarks.adoc
     harness: scripts/embedded/bench
-    competitors: [slint, qt, javafx, chromium-kiosk, flutter-pi, boot2qt]
+    competitors: [slint, qt, javafx, chromium-kiosk, flutter-pi]
     numbers:
       - "Codename One: first frame cold 46 ms, warm 53 ms, 57 frames per second, CPU 6%, memory PSS 18 MB, private 17 MB, files mapped 15 MB (15 files)"
       - "Slint 1.8, software renderer: first frame cold 45 ms, warm 103 ms, 51 frames per second, CPU 2%, PSS 23 MB, private 22 MB, files mapped 4.3 MB (6 files)"
@@ -202,7 +202,7 @@ evidence:
     title: Base64 on iOS, Codename One SIMD against Apple's native implementation
     path: docs/website/content/blog/ios-density-scroll-and-accessibility.md
     date: 2026-04-24
-    competitors: [uikit]
+    competitors: [swiftui]
     numbers:
       - "Base64 native encode 1078 ms, Codename One scalar 1224 ms, Codename One SIMD 379 ms"
       - "Base64 native decode 713 ms, Codename One scalar 903 ms, Codename One SIMD 365 ms"
@@ -211,7 +211,7 @@ evidence:
     title: Keynote Compose app, Codename One vs Compose Multiplatform on iOS simulator
     path: scripts/kmp-bench/README.md
     harness: scripts/kmp-bench
-    competitors: [compose-multiplatform]
+    competitors: [kotlin-multiplatform]
     numbers:
       - "iPhone 17 Pro simulator, Xcode 27, Apple silicon, Release builds, 5 runs"
       - "Cold start: Codename One Compose 961 ms, Codename One Java 805 ms, Compose Multiplatform 1008 ms"
@@ -255,6 +255,7 @@ evidence:
   - {id: doc-tv, kind: doc, title: "Developer guide: TV platforms", path: docs/developer-guide/TVPlatforms.asciidoc}
   - {id: doc-embedded-linux, kind: doc, title: "Developer guide: embedded Linux", path: docs/developer-guide/Embedded-Linux.asciidoc}
   - {id: doc-backend, kind: doc, title: "Developer guide: the backend", path: docs/developer-guide/Backend.asciidoc}
+  - {id: doc-python-backend, kind: doc, title: "Developer guide: Python servers (Flask and FastAPI)", path: docs/developer-guide/Python-Backend.asciidoc}
   - {id: doc-python, kind: doc, title: "Developer guide: Python", path: docs/developer-guide/Python-Getting-Started.asciidoc}
   - {id: doc-javascript, kind: doc, title: "Developer guide: the web target", path: docs/developer-guide/Working-With-Javascript.asciidoc}
   - {id: doc-linux, kind: doc, title: "Developer guide: Linux", path: docs/developer-guide/Working-With-Linux.asciidoc}

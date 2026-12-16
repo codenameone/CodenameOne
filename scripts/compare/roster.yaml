@@ -5,11 +5,8 @@
 mobile:
   - {slug: flutter, name: Flutter}
   - {slug: react-native, name: React Native}
-  - {slug: expo, name: Expo}
   - {slug: dotnet-maui, name: .NET MAUI}
-  - {slug: xamarin, name: Xamarin}
   - {slug: kotlin-multiplatform, name: Kotlin Multiplatform}
-  - {slug: compose-multiplatform, name: Compose Multiplatform}
   - {slug: nativescript, name: NativeScript}
   - {slug: lynx, name: Lynx}
   - {slug: uno-platform, name: Uno Platform}
@@ -17,19 +14,14 @@ mobile:
   - {slug: qt, name: Qt}
   - {slug: delphi-firemonkey, name: Delphi FireMonkey}
   - {slug: b4x, name: B4X}
-  - {slug: gluon-mobile, name: Gluon Mobile}
   - {slug: skip, name: Skip}
   - {slug: valdi, name: Valdi}
-  - {slug: tauri-mobile, name: Tauri (mobile)}
   - {slug: dioxus, name: Dioxus}
-  - {slug: kivy-mobile, name: Kivy}
   - {slug: solar2d, name: Solar2D}
   - {slug: haxe-openfl, name: OpenFL}
 native:
   - {slug: swiftui, name: SwiftUI}
-  - {slug: uikit, name: UIKit}
   - {slug: jetpack-compose, name: Jetpack Compose}
-  - {slug: android-views, name: Android Views}
   - {slug: winui, name: WinUI 3}
   - {slug: wpf, name: WPF}
   - {slug: appkit, name: AppKit}
@@ -42,7 +34,6 @@ desktop:
   - {slug: tauri, name: Tauri}
   - {slug: neutralinojs, name: Neutralinojs}
   - {slug: wails, name: Wails}
-  - {slug: compose-desktop, name: Compose for Desktop}
   - {slug: wxwidgets, name: wxWidgets}
   - {slug: fyne, name: Fyne}
   - {slug: egui, name: egui}
@@ -55,13 +46,11 @@ desktop:
 embedded:
   - {slug: slint, name: Slint}
   - {slug: lvgl, name: LVGL}
-  - {slug: boot2qt, name: Qt for Device Creation}
   - {slug: touchgfx, name: TouchGFX}
   - {slug: embedded-wizard, name: Embedded Wizard}
   - {slug: flutter-pi, name: flutter-pi}
   - {slug: aosp, name: Android Open Source Project}
   - {slug: chromium-kiosk, name: Chromium kiosk}
-  - {slug: gtk-embedded, name: GTK on embedded Linux}
   - {slug: altia, name: Altia}
   - {slug: kanzi, name: Kanzi}
 web:
@@ -71,7 +60,6 @@ web:
   - {slug: vaadin, name: Vaadin}
   - {slug: gwt, name: GWT}
   - {slug: j2cl, name: J2CL}
-  - {slug: teavm, name: TeaVM}
   - {slug: blazor, name: Blazor}
   - {slug: kotlin-js, name: Kotlin/JS and Kotlin/Wasm}
   - {slug: leptos, name: Leptos}
@@ -84,8 +72,6 @@ jvm-native:
   - {slug: robovm, name: RoboVM and MobiVM}
   - {slug: j2objc, name: J2ObjC}
   - {slug: multi-os-engine, name: Multi-OS Engine}
-  - {slug: gluonfx, name: GluonFX}
-  - {slug: kotlin-native, name: Kotlin/Native}
   - {slug: openjdk-jlink, name: OpenJDK with jlink and jpackage}
   - {slug: rust, name: Rust}
   - {slug: go, name: Go}
