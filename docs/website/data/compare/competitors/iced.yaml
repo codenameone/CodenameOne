@@ -1,0 +1,49 @@
+name: iced
+slug: iced
+category: desktop
+vendor: iced-rs contributors
+license: MIT
+languages: [Rust]
+website: https://github.com/iced-rs/iced
+traction:
+  value: "32.3k GitHub stars"
+  src: "https://github.com/iced-rs/iced"
+  at: 2026-12-16
+summary: >-
+  Rust cross-platform GUI library inspired by The Elm Architecture, rendered through wgpu or tiny-skia.
+cells:
+  reach.windows: {v: "Yes: the README lists Windows among the supported platforms", r: par, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  reach.macos: {v: "Yes: the README lists macOS among the supported platforms", r: par, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  reach.linux: {v: "Yes: the README lists Linux among the supported platforms", r: par, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  reach.web: {v: "Yes: the README lists the Web among the supported platforms", r: par, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  reach.ios: {v: "No: the README's supported platform list names no iOS target", r: win, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  reach.android: {v: "No: the README's supported platform list names no Android target", r: win, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  reach.watch: {v: "No: the README's supported platform list names no watch target", r: win, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  reach.tv: {v: "No: the README's supported platform list names no TV target", r: win, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  reach.embedded: {v: "No: the README's supported platform list names no embedded target", r: win, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  reach.server: {v: "No: a GUI library; the README names no server target", r: win, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  reach.count: {v: "4 platforms named in the README: Windows, macOS, Linux and the Web", r: win, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  lang.primary: {v: "Rust", r: par, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  lang.python: {v: "No: the README names Rust as the language of the library", r: win, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  lang.static_typing: {v: "Yes: Rust is statically typed", r: par, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  ui.model: {v: "Elm-inspired: the README splits a user interface into state, messages, view logic and update logic", r: par, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  ui.stability: {v: "No: the README says iced_wgpu and iced_tiny_skia draw the interface, so the platform's controls are not used", r: par, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  biz.license: {v: "MIT", r: par, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  biz.cost: {v: "Free: MIT licence", r: par, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  biz.traction: {v: "32.3k GitHub stars, read 2026-12-16", r: loss, src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+strengths:
+  - {claim: "Inspired by The Elm Architecture, with a fixed split into state, messages, view and update", src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  - {claim: "GPU rendering through iced_wgpu on Vulkan, Metal and DX12, with iced_tiny_skia as a software fallback", src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  - {claim: "MIT licence, free to use", src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+edge:
+  - {claim: "The README names no iOS or Android target; Codename One builds iOS and Android from one Java codebase (ev:doc-ios).", src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  - {claim: "The README's platform list has no watch or TV target; Codename One ships to Apple Watch, Wear OS, Apple TV and Android TV (ev:doc-wearables, ev:doc-tv).", src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+  - {claim: "The README names Rust only as the library language; Codename One runs Python apps on the same targets (ev:doc-python).", src: "https://github.com/iced-rs/iced", at: 2026-12-16}
+when_they_win:
+  - "A Rust team that wants one desktop and web GUI in a single crate, and accepts experimental software."
+  - "A tool that must render through wgpu on Vulkan, Metal or DX12, or fall back to a software renderer."
+  - "A project that wants an Elm-style state and message model in Rust."
+faq:
+  - {q: "Is iced production ready?", a: "The README says: Iced is currently experimental software. It lists Windows, macOS, Linux and the Web as the supported platforms."}
+  - {q: "Does iced run on iOS or Android?", a: "The README's supported platform list names Windows, macOS, Linux and the Web and no iOS or Android target."}
+  - {q: "Can Codename One replace iced for a Rust app?", a: "Codename One apps are written in Java, Kotlin or Python, so Rust code is not reused (lang.primary)."}
