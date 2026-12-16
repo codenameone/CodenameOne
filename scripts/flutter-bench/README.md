@@ -119,7 +119,8 @@ result, and several were caught only after being measured the wrong way first.
   ParparVM's class tables and string pools, Dart's AOT snapshot data -- since
   both are the compiled program. Only the application's own resources are
   subtracted, where a build embeds them in a binary: Codename One's Linux
-  port `.incbin`s them between `cn1res_<n>` and `cn1res_<n>_end`, and its
+  port `.incbin`s them into a section named `.cn1res`, which the release
+  build's strip keeps (the `cn1res_<n>` symbols it does not), and its
   Windows build puts them in `.rsrc`. A universal binary counts its arm64
   slice.
 

@@ -214,7 +214,13 @@ def pe_code_size(tree):
 
 
 def _elf_bytes(data):
-    """File size minus the cn1res_<n>..cn1res_<n>_end ranges, or None if not an ELF."""
+    """File size minus ParparVM's embedded resources, or None if not an ELF.
+
+    The resources live in a section named .cn1res, which survives the release
+    build's strip. An executable from before that section existed is read by
+    its cn1res_<n>..cn1res_<n>_end symbol ranges instead, which only an
+    unstripped build still has.
+    """
     import struct
     if len(data) < 64 or data[:4] != b"\x7fELF":
         return None
@@ -223,10 +229,10 @@ def _elf_bytes(data):
     try:
         if wide:
             shoff, = struct.unpack_from(order + "Q", data, 0x28)
-            shentsize, shnum = struct.unpack_from(order + "HH", data, 0x3A)
+            shentsize, shnum, shstrndx = struct.unpack_from(order + "HHH", data, 0x3A)
         else:
             shoff, = struct.unpack_from(order + "I", data, 0x20)
-            shentsize, shnum = struct.unpack_from(order + "HH", data, 0x2E)
+            shentsize, shnum, shstrndx = struct.unpack_from(order + "HHH", data, 0x2E)
 
         def header(index):
             base = shoff + index * shentsize
@@ -236,6 +242,15 @@ def _elf_bytes(data):
             else:
                 off, size, link, _i, _a, entsize = struct.unpack_from(order + "IIIIII", data, base + 0x10)
             return sh_type, off, size, link, entsize
+
+        if 0 < shstrndx < shnum:
+            _t, names, _s, _l, _e = header(shstrndx)
+            for index in range(shnum):
+                name, = struct.unpack_from(order + "I", data, shoff + index * shentsize)
+                start = names + name
+                if data[start:data.find(b"\0", start)] == b".cn1res":
+                    sh_type, _o, size, _l, _e = header(index)
+                    return len(data) - (0 if sh_type == 8 else size)  # SHT_NOBITS
 
         values = {}
         for index in range(shnum):

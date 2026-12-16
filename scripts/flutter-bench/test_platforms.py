@@ -255,6 +255,25 @@ def _fat(*slices):
     return head + table + bodies
 
 
+def _stripped_elf(text, rodata, cn1res):
+    """A symbol-less ELF64 with .text, .rodata, .cn1res and a .shstrtab."""
+    import struct
+    names = b"\0.text\0.rodata\0.cn1res\0.shstrtab\0"
+    header = bytearray(64)
+    header[:4] = b"\x7fELF"
+    header[4], header[5] = 2, 1
+    struct.pack_into("<Q", header, 0x28, 64)
+    struct.pack_into("<HHH", header, 0x3A, 64, 5, 4)
+    sections = bytearray(64 * 5)
+    base = 64 + 64 * 5
+    for index, (name, flags, size) in enumerate(
+            [(1, 0x6, text), (7, 0x2, rodata), (15, 0x2, cn1res)], start=1):
+        struct.pack_into("<IIQ", sections, 64 * index, name, 1, flags)
+        struct.pack_into("<Q", sections, 64 * index + 0x20, size)
+    struct.pack_into("<IIQQQQ", sections, 256, 23, 3, 0, 0, base, len(names))
+    return bytes(header + sections) + names + b"\0" * (text + rodata + cn1res)
+
+
 def _elf(text, rodata, symbols=()):
     """A minimal ELF64 with an executable .text and a non-executable .rodata.
 
@@ -348,6 +367,14 @@ class DesktopArtifacts(unittest.TestCase):
         binary = _elf(4000, 90000, symbols=[
             (b"cn1res_1", 0, True, 0x1000), (b"cn1res_1_end", 0, True, 0x1000 + 60000),
             (b"cn1res_2", 0, True, 0x20000), (b"cn1res_2_end", 0, True, 0x20000 + 25000)])
+        self._write("Bench", binary, executable=True)
+        self.assertEqual(len(binary) - 85000,
+                         platforms.LinuxAdapter(self.dir, self.dir).code_size("codenameone"))
+
+    def test_stripped_release_executable_subtracts_the_resource_section(self):
+        # A release build strips every symbol, so the cn1res_<n> ranges are gone;
+        # the .cn1res section header survives the strip and names the bytes.
+        binary = _stripped_elf(4000, 3000, 85000)
         self._write("Bench", binary, executable=True)
         self.assertEqual(len(binary) - 85000,
                          platforms.LinuxAdapter(self.dir, self.dir).code_size("codenameone"))
