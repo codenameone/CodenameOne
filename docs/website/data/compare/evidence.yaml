@@ -305,3 +305,14 @@ evidence:
       - "Startup wall time: Codename One 6.1 ms, CPython 18.1 ms, PyPy 16.5 ms, GraalPy 31.9 ms"
       - "Startup peak footprint: Codename One 4.5 MB, CPython 6.6 MB, PyPy 21.9 MB, GraalPy 30.0 MB"
       - "AWFY geometric mean of run time relative to CPython: Codename One 0.09, PyPy 0.13 (lower is faster)"
+  - id: rust-commonworkloads-2026-12
+    kind: benchmark
+    title: "CommonWorkloads in idiomatic safe Rust against Codename One (ParparVM) and HotSpot, 11 workloads with identical checksums, 5 interleaved rounds"
+    path: vm/benchmarks/rust/RESULTS.md
+    harness: vm/benchmarks/rust/run.sh
+    competitors: [rust]
+    numbers:
+      - "Integer, long, array and sort workloads: Codename One within 1% of Rust (ratios 1.00 to 1.01)"
+      - "Allocation-heavy workloads: Codename One faster (object allocation 0.17 of Rust's time, string building 0.45, map churn 0.84)"
+      - "Deep recursion: Codename One takes 1.52 times Rust's time"
+      - "Geometric mean, Codename One time over Rust time: 0.74 (idiomatic Rust with a Box or String per allocation; an arena allocator would change the allocation rows)"
