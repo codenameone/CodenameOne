@@ -80,7 +80,7 @@ final class BuildHintsDesktop {
                 .type(HintType.BOOLEAN)
                 .platform("javascript")
                 .doc("Whether the JavaScript build also writes `<Main>-extension.zip`, the companion browser"
-                        + " extension. Unset, it is written when the app uses `com.codename1.extension.BrowserExtension`"
+                        + " extension. Unset, the build writes it when the app uses `com.codename1.extension.BrowserExtension`"
                         + " or sets `@WebExtension(appUrls)`; `false` turns it off, `true` forces it."));
 
         h.add(new Hint("javascript.includeVideoJS")
