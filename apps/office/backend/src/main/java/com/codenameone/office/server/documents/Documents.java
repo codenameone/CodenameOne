@@ -168,16 +168,30 @@ public class Documents {
     /// Writes `data` where content lives and records it on the row: the row's
     /// `data` becomes `@<length>`, which no Base64 text can be.
     private void storeData(OfficeDocument document, String data) throws IOException {
+        String stub = stubFor(data);
+        putData(stub, document.getId(), data);
+        document.setData(stub);
+    }
+
+    /// What the row holds for content `data`: the content itself, or the stub naming
+    /// where [OfficeStorage] keeps it.
+    private String stubFor(String data) throws IOException {
         if (storage == null) {
-            document.setData(data);
+            return data;
+        }
+        String dir = storageUrl.startsWith("file:") ? serverSettings.get(ServerSettings.STORAGE_DIR, storageDir) : storageDir;
+        return STORED + data.length() + (dir.equals(storageDir) ? "" : "\t" + dir);
+    }
+
+    /// Writes `data` to [OfficeStorage] when `stub` says it lives there.
+    private void putData(String stub, String id, String data) throws IOException {
+        if (!stub.startsWith(STORED)) {
             return;
         }
         // The storage directory an administrator stores in the settings applies to a
         // file: store and to content written from then on; the stub names a directory
         // other than the configured one, so what was written before stays readable.
-        String dir = storageUrl.startsWith("file:") ? serverSettings.get(ServerSettings.STORAGE_DIR, storageDir) : storageDir;
-        store(dir).put(blobKey(document.getId()), data.getBytes(StandardCharsets.ISO_8859_1));
-        document.setData(STORED + data.length() + (dir.equals(storageDir) ? "" : "\t" + dir));
+        store(stubDir(stub)).put(blobKey(id), data.getBytes(StandardCharsets.ISO_8859_1));
     }
 
     /// The document's content, read from [OfficeStorage] when the row holds a stub.
@@ -784,20 +798,45 @@ public class Documents {
     /// The log is read whole to check for duplicates, which is linear in its
     /// length; compaction is what keeps that length bounded.
     @Transactional(rollbackFor = IOException.class)
+    ///
+    /// The new log is written with a compare-and-set
+    /// ([OfficeDocumentRepository#replaceOps]): when a fold or another append changed
+    /// the row since it was read, the lines are checked again against the row as it is
+    /// now, so none is lost and none is appended to a log a fold already merged.
     public String appendOps(String id, String text) throws IOException {
-        synchronized (FOLDING) {
-            return appendOpsLocked(id, text);
+        for (int attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+            OfficeDocument document = documents.findById(id);
+            if (document == null || text == null) {
+                return "";
+            }
+            String accepted = document.isEndToEnd() ? acceptSealed(document, text) : acceptPlain(document, text);
+            if (accepted.isEmpty()) {
+                return accepted;
+            }
+            String log = document.getOps();
+            if (documents.replaceOps(id, log + accepted, Instant.now(), log, document.getSnapshotVersion()) == 1) {
+                if (!document.isEndToEnd() && compactAfter > 0 && lines(log + accepted) > compactAfter) {
+                    foldAndSave(id);
+                }
+                return accepted;
+            }
         }
+        throw new ResponseStatusException(409, "The document is being changed by others; send the operations again");
     }
 
-    private String appendOpsLocked(String id, String text) throws IOException {
-        OfficeDocument document = documents.findById(id);
-        if (document == null || text == null) {
-            return "";
+    /// How often a compare-and-set write is tried before the caller is told to retry.
+    private static final int WRITE_ATTEMPTS = 8;
+
+    private static int lines(String log) {
+        int n = 0;
+        for (int at = log.indexOf('\n'); at >= 0; at = log.indexOf('\n', at + 1)) {
+            n++;
         }
-        if (document.isEndToEnd()) {
-            return appendSealed(document, text);
-        }
+        return n;
+    }
+
+    /// The lines of `text` a plain document's log does not have yet.
+    private static String acceptPlain(OfficeDocument document, String text) {
         String log = document.getOps();
         Map<String, Long> covered = OpCodec.decodeVersion(document.getSnapshotVersion());
         Set<String> seen = new HashSet<String>();
@@ -821,21 +860,13 @@ public class Documents {
             }
             at = end + 1;
         }
-        if (accepted.length() > 0) {
-            document.setOps(log + accepted);
-            document.setUpdatedAt(Instant.now());
-            if (compactAfter > 0 && seen.size() > compactAfter) {
-                fold(document);
-            }
-            documents.save(document);
-        }
         return accepted.toString();
     }
 
     /// Stores sealed lines of an end-to-end encrypted document as they are: the server
     /// reads only the id slot (`seq@replica`) to drop duplicates and acknowledge, and
     /// refuses a plain operation line, which would put plaintext in the store.
-    private String appendSealed(OfficeDocument document, String text) throws IOException {
+    private static String acceptSealed(OfficeDocument document, String text) {
         String log = document.getOps();
         Set<String> seen = new HashSet<String>();
         int at = 0;
@@ -857,11 +888,6 @@ public class Documents {
                 accepted.append(text, at, stop).append('\n');
             }
             at = end + 1;
-        }
-        if (accepted.length() > 0) {
-            document.setOps(log + accepted);
-            document.setUpdatedAt(Instant.now());
-            documents.save(document);
         }
         return accepted.toString();
     }
@@ -920,11 +946,6 @@ public class Documents {
         return upTo == null || op.getSeq() > upTo.longValue();
     }
 
-    /// Serializes everything that reads and rewrites a document's log: [#appendOps]
-    /// and the folds. Both read the row, change it and save it whole, so without it a
-    /// fold could write back a log missing the lines appended meanwhile.
-    private static final Object FOLDING = new Object();
-
     /// How often [#foldIdle] runs, in milliseconds: every five minutes.
     static final long FOLD_INTERVAL = 300000L;
 
@@ -963,28 +984,87 @@ public class Documents {
         return folded;
     }
 
+    private boolean foldAndSave(String id) throws IOException {
+        OfficeDocument document = documents.findById(id);
+        return document != null && foldAndSave(document);
+    }
+
+    /// Runs between a fold's read of the row and its write; a test makes an operation
+    /// land there. Null in service.
+    private Runnable foldRace;
+
+    /// Sets [#foldRace]; for tests.
+    void setFoldRace(Runnable race) {
+        foldRace = race;
+    }
+
+    /// Folds the row of `document` and writes the result with a compare-and-set
+    /// ([OfficeDocumentRepository#replaceFolded]) and copies it into `document`.
+    ///
+    /// A lock in this process could not make this safe: the write commits with the
+    /// caller's transaction, after any lock is released, and another server may share
+    /// the database. So the fold works on a copy of the row and writes only while the
+    /// row still holds the log, snapshot version and content it read. The log it
+    /// writes back is what it could not apply, so it trims exactly the operations it
+    /// merged; an operation committed after the read fails the write, and the fold
+    /// starts again from the row as it is now, so that operation is neither dropped
+    /// nor merged twice. Content kept in [OfficeStorage] is compared by its stub and
+    /// written only after the row, so a failed write leaves the stored file alone. A
+    /// fold that keeps losing gives up: the row is consistent as it
+    /// is, and the next fold catches up.
     private boolean foldAndSave(OfficeDocument document) throws IOException {
         if (document == null || document.isEndToEnd()) {
             return false;
         }
-        synchronized (FOLDING) {
-            // read again under the lock: an append may have landed since the caller read it
-            OfficeDocument current = documents.findById(document.getId());
-            if (current == null || !fold(current)) {
+        String id = document.getId();
+        for (int attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+            // a fresh read: the session was cleared by any earlier write here
+            OfficeDocument read = documents.findById(id);
+            if (read == null) {
                 return false;
             }
-            documents.save(current);
-            document.setData(current.getData());
-            document.setOps(current.getOps());
-            document.setSnapshot(current.getSnapshot());
-            document.setSnapshotVersion(current.getSnapshotVersion());
-            return true;
+            OfficeDocument next = copyOf(read);
+            String content = loadData(read);
+            String folded = fold(next, content);
+            boolean opsChanged = !next.getOps().equals(read.getOps());
+            if (!opsChanged && folded == null) {
+                return false;
+            }
+            Runnable race = foldRace;
+            if (race != null) {
+                race.run();
+            }
+            String data = folded == null ? read.getData() : stubFor(folded);
+            if (documents.replaceFolded(id, next.getOps(), next.getSnapshot(), next.getSnapshotVersion(), data,
+                    read.getOps(), read.getSnapshotVersion(), read.getData()) == 1) {
+                if (folded != null) {
+                    putData(data, id, folded);
+                }
+                document.setData(data);
+                document.setOps(next.getOps());
+                document.setSnapshot(next.getSnapshot());
+                document.setSnapshotVersion(next.getSnapshotVersion());
+                return true;
+            }
         }
+        return false;
+    }
+
+    private static OfficeDocument copyOf(OfficeDocument row) {
+        OfficeDocument copy = new OfficeDocument();
+        copy.setId(row.getId());
+        copy.setEndToEnd(row.isEndToEnd());
+        copy.setData(row.getData());
+        copy.setOps(row.getOps());
+        copy.setSnapshot(row.getSnapshot());
+        copy.setSnapshotVersion(row.getSnapshotVersion());
+        return copy;
     }
 
     /// Folds the log into the snapshot ([#compact]) and writes the snapshot into the
     /// stored Office file ([CollabFold]), so the content is the document as the live
-    /// session left it. The caller saves the row.
+    /// session left it. `document` is a copy of the row whose log and snapshot this
+    /// changes; the content is answered, not stored.
     ///
     /// The server does this only for a document it may read. An end-to-end encrypted
     /// document's log is ciphertext the server cannot apply, so there the owner's app
@@ -994,26 +1074,21 @@ public class Documents {
     ///
     /// #### Returns
     ///
-    /// true when the row changed
-    private boolean fold(OfficeDocument document) throws IOException {
+    /// the new content, or null when it stays as it is
+    private static String fold(OfficeDocument document, String content) throws IOException {
         if (document.isEndToEnd()) {
-            return false;
+            return null;
         }
-        boolean changed = false;
         if (document.getOps().length() > 0) {
-            String before = document.getOps();
             compact(document);
-            changed = !before.equals(document.getOps());
         }
         if (document.getSnapshot().length() > 0) {
-            String data = loadData(document);
-            String folded = CollabFold.withSnapshot(data, document.getSnapshot());
+            String folded = CollabFold.withSnapshot(content, document.getSnapshot());
             if (folded != null && folded.length() <= MAX_DATA) {
-                storeData(document, folded);
-                changed = true;
+                return folded;
             }
         }
-        return changed;
+        return null;
     }
 
     /// Folds the log into the snapshot. The server is just another replica that

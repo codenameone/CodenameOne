@@ -23,12 +23,49 @@
 package com.codenameone.office.server.documents;
 
 import com.codename1.orm.repository.CrudRepository;
+import com.codename1.orm.repository.Modifying;
+import com.codename1.orm.repository.Param;
+import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
 
+import java.time.Instant;
 import java.util.List;
 
 /// The documents.
 @Repository(entity = OfficeDocument.class, key = String.class)
 public interface OfficeDocumentRepository extends CrudRepository<OfficeDocument, String> {
     List<OfficeDocument> findByOwner(String owner);
+
+    /// Replaces a document's log with `ops`, only while the row still holds the log
+    /// and snapshot version the caller read (`readOps`, `readVersion`): a
+    /// compare-and-set at the database, so an append never writes back a log a fold
+    /// has already merged, nor drops lines another append committed meanwhile.
+    ///
+    /// #### Returns
+    ///
+    /// 1 when the row was written, 0 when it changed since it was read
+    @Modifying(clearAutomatically = true)
+    @Query("update com.codenameone.office.server.documents.OfficeDocument d set d.ops = :ops, "
+            + "d.updatedAt = :updatedAt where d.id = :id and d.ops = :readOps "
+            + "and d.snapshotVersion = :readVersion")
+    int replaceOps(@Param("id") String id, @Param("ops") String ops, @Param("updatedAt") Instant updatedAt,
+            @Param("readOps") String readOps, @Param("readVersion") String readVersion);
+
+    /// Writes a fold: the merged snapshot, its version, the content carrying it and
+    /// the log left after it (empty, or what the fold could not apply yet), only
+    /// while the row still holds the log, snapshot version and content the fold read.
+    /// An operation appended after the read changes the log, so the write is refused
+    /// and the fold starts again from the row as it is now.
+    ///
+    /// #### Returns
+    ///
+    /// 1 when the row was written, 0 when it changed since it was read
+    @Modifying(clearAutomatically = true)
+    @Query("update com.codenameone.office.server.documents.OfficeDocument d set d.ops = :ops, "
+            + "d.snapshot = :snapshot, d.snapshotVersion = :version, d.data = :data "
+            + "where d.id = :id and d.ops = :readOps and d.snapshotVersion = :readVersion "
+            + "and d.data = :readData")
+    int replaceFolded(@Param("id") String id, @Param("ops") String ops, @Param("snapshot") String snapshot,
+            @Param("version") String version, @Param("data") String data, @Param("readOps") String readOps,
+            @Param("readVersion") String readVersion, @Param("readData") String readData);
 }
