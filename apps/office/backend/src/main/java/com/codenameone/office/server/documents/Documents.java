@@ -24,6 +24,7 @@ package com.codenameone.office.server.documents;
 
 import com.codename1.backend.Config;
 import com.codename1.backend.ResponseStatusException;
+import com.codename1.backend.Transactions;
 import com.codename1.backend.annotations.Scheduled;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
@@ -211,6 +212,31 @@ public class Documents {
         store(stubDir(stub)).put(blobKey(id, stub), data.getBytes(StandardCharsets.ISO_8859_1));
     }
 
+    /// After a compare-and-set moved the row from `replaced` to `written`: removes
+    /// the replaced content once the transaction commits, or the written one if it
+    /// rolls back. Never before the commit: until then every other reader still sees
+    /// the old row, and a rollback (a later document of [#foldIdle] failing) puts it
+    /// back. An outcome nobody can know removes neither.
+    private void swapped(final String replaced, final String written, final String id) {
+        if (replaced == null || replaced.equals(written)) {
+            return;
+        }
+        if (!Transactions.isActive()) {
+            dropData(replaced, id);
+            return;
+        }
+        Transactions.registerSynchronization(new Transactions.Synchronization() {
+            @Override
+            public void afterCompletion(Transactions.Outcome outcome) {
+                if (outcome == Transactions.Outcome.COMMITTED) {
+                    dropData(replaced, id);
+                } else if (outcome == Transactions.Outcome.ROLLED_BACK) {
+                    dropData(written, id);
+                }
+            }
+        });
+    }
+
     /// Removes the stored content `stub` names: one a compare-and-set replaced, or
     /// one a writer put and then lost the swap with. Nothing for content in the row.
     /// A failure is not the caller's: the row is right either way, and what is left
@@ -235,7 +261,24 @@ public class Documents {
         if (storage == null) {
             throw new ResponseStatusException(503, "The document store is not configured");
         }
-        return new String(store(stubDir(d)).get(blobKey(document.getId(), d)), StandardCharsets.ISO_8859_1);
+        String id = document.getId();
+        for (int attempt = 0; ; attempt++) {
+            try {
+                return new String(store(stubDir(d)).get(blobKey(id, d)), StandardCharsets.ISO_8859_1);
+            } catch (IOException gone) {
+                // A write that committed after this row was read removes the content it
+                // replaced, so a stale stub can name nothing; the row as it is now names
+                // the current content. Anything else is a real failure.
+                OfficeDocument now = attempt < WRITE_ATTEMPTS ? documents.findById(id) : null;
+                if (now == null || now.getData().equals(d)) {
+                    throw gone;
+                }
+                d = now.getData();
+                if (!d.startsWith(STORED)) {
+                    return d;
+                }
+            }
+        }
     }
 
     private void removeData(OfficeDocument document) throws IOException {
@@ -573,7 +616,7 @@ public class Documents {
             Instant now = Instant.now();
             if (documents.replaceContent(id, title, stub, version, now, readData, readVersion) == 1) {
                 if (data != null) {
-                    dropData(readData, id);
+                    swapped(readData, stub, id);
                 }
                 read.setTitle(title);
                 read.setData(stub);
@@ -630,7 +673,7 @@ public class Documents {
         document.setSnapshotVersion("");
         document.setUpdatedAt(Instant.now());
         documents.save(document);
-        dropData(replaced, id);
+        swapped(replaced, document.getData(), id);
         return describe(document, OWNER);
     }
 
@@ -1140,7 +1183,7 @@ public class Documents {
                     written.run();
                 }
                 if (folded != null) {
-                    dropData(seen.getData(), id);
+                    swapped(seen.getData(), data, id);
                 }
                 document.setData(data);
                 document.setContentVersion(contentVersion);

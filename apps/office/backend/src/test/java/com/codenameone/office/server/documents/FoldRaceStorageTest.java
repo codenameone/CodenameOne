@@ -171,12 +171,13 @@ class FoldRaceStorageTest {
         String owner = "bob@office.test";
         String id = documents.create(owner, "Race", officeFile("first"), false).id();
         documents.appendOps(id, typed("Hello"));
+        String upload = officeFile("other");
         boolean[] raced = new boolean[1];
         documents.setFoldWrittenRace(() -> {
             if (!raced[0]) {
                 raced[0] = true;
                 try {
-                    documents.save(owner, id, new ContentDto("Race", officeFile("other")));
+                    documents.save(owner, id, new ContentDto("Race", upload));
                 } catch (java.io.IOException e) {
                     throw new IllegalStateException(e);
                 }
@@ -200,11 +201,13 @@ class FoldRaceStorageTest {
         documents.fold(id);
         java.io.File dir = new java.io.File("target/foldrace-blobs");
         int[] files = new int[1];
-        java.nio.file.Files.walk(dir.toPath()).forEach(f -> {
-            if (f.toString().contains(id) && f.toString().endsWith(".b64")) {
-                files[0]++;
-            }
-        });
+        try (java.util.stream.Stream<java.nio.file.Path> walk = java.nio.file.Files.walk(dir.toPath())) {
+            walk.forEach(f -> {
+                if (f.toString().contains(id) && f.toString().endsWith(".b64")) {
+                    files[0]++;
+                }
+            });
+        }
         assertEquals(1, files[0], "only the current content is stored");
         assertEquals("other", marker(documents.content(owner, id).data()));
     }
