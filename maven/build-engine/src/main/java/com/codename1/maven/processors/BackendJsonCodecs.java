@@ -1402,11 +1402,36 @@ final class BackendJsonCodecs {
                     sb.append(ind).append("out.putNumber(").append(expr).append(");\n");
                 }
                 return;
-            case BOX:
             case STRING:
-                sb.append(ind).append(JSON).append(".writeValue(").append(expr)
-                  .append(", out);\n");
+                // Typed call: Json.writeValue would rediscover the type through an
+                // instanceof chain that asks about Writable first.
+                // The cast: expr may be an element read off an erased collection.
+                sb.append(ind).append(JSON).append(".writeString((java.lang.String) (").append(expr)
+                  .append("), out);\n");
                 return;
+            case BOX: {
+                String v = fresh("x");
+                String unboxed;
+                if ("java.lang.Double".equals(type)) {
+                    unboxed = JSON + ".writeDouble(" + v + ".doubleValue(), out);";
+                } else if ("java.lang.Boolean".equals(type)) {
+                    unboxed = "out.putAscii(" + v + ".booleanValue() ? \"true\" : \"false\");";
+                } else if ("java.lang.Float".equals(type) || "java.lang.Character".equals(type)) {
+                    sb.append(ind).append(JSON).append(".writeValue(").append(expr)
+                      .append(", out);\n");
+                    return;
+                } else {
+                    unboxed = "out.putNumber(" + v + ".longValue());";
+                }
+                sb.append(ind).append(type).append(' ').append(v).append(" = (").append(type)
+                  .append(") (").append(expr).append(");\n");
+                sb.append(ind).append("if (").append(v).append(" == null) {\n");
+                sb.append(ind).append("    out.putAscii(\"null\");\n");
+                sb.append(ind).append("} else {\n");
+                sb.append(ind).append("    ").append(unboxed).append('\n');
+                sb.append(ind).append("}\n");
+                return;
+            }
             case ANY:
             case RAW_MAP:
             case RAW_LIST:
@@ -2054,7 +2079,10 @@ final class BackendJsonCodecs {
         sb.append("public final class ").append(simple).append(" {\n");
         sb.append("    private ").append(simple).append("() {\n    }\n");
         if (dto.write) {
+            nameConsts.setLength(0);
+            int constsAt = sb.length();
             writerSource(sb, dto, type);
+            sb.insert(constsAt, nameConsts);
         }
         if (dto.read && dto.readProblem == null) {
             readerSource(sb, dto, type);
@@ -2122,8 +2150,17 @@ final class BackendJsonCodecs {
             boolean comma = !dynamic && !first;
             sb.append(ind);
             if (plainName(p.json)) {
-                sb.append("out.putAscii(\"").append(comma ? "," : "").append("\\\"")
-                  .append(p.json).append("\\\":\");\n");
+                // A byte[] constant per member: one arraycopy, where putAscii
+                // would copy the literal a charAt at a time on every write.
+                String key = (comma ? "," : "") + "\"" + p.json + "\":";
+                String c = "K$" + nameConsts.length();
+                nameConsts.append("    private static final byte[] ").append(c).append(" = {");
+                for (int i = 0; i < key.length(); i++) {
+                    nameConsts.append(i == 0 ? "" : ", ").append((int) key.charAt(i));
+                }
+                nameConsts.append("};\n");
+                sb.append("out.put(").append(c).append(", 0, ").append(key.length())
+                  .append(");\n");
             } else {
                 if (comma) {
                     sb.append("out.put(',');\n").append(ind);
@@ -2771,6 +2808,9 @@ final class BackendJsonCodecs {
         simple.append("Cn1Json");
         return pkg.length() == 0 ? simple.toString() : pkg + "." + simple;
     }
+
+    /// The member-name byte arrays of the codec being written; see writerSource.
+    private final StringBuilder nameConsts = new StringBuilder();
 
     private String fresh(String prefix) {
         return prefix + (counter++) + "$";
