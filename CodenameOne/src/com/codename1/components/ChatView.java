@@ -186,10 +186,23 @@ public class ChatView extends Container {
         @Override
         protected Dimension calcPreferredSize() {
             Container p = getParent();
-            int w = p == null ? 0 : p.getInnerWidth() - getStyle().getHorizontalMargins();
-            if (w <= 0 || measuring) {
-                // a layout manager asking for this size during the measuring
-                // layout below gets the plain one
+            // the width BoxLayout.layoutContainer gives a child, scrollbar
+            // gap included; measured wider, the text wraps to fewer lines
+            // than it is laid out in and the row comes up short
+            if (p == null || measuring) {
+                // a layout during this row's own measuring layout gets the
+                // plain size
+                return super.calcPreferredSize();
+            }
+            // Container.getSideGap() before the list knows its content
+            // height, without asking it (that measures every row): the list
+            // always scrolls, so the gap is the scrollbar's. Measuring a few
+            // pixels narrower than a list too short to scroll can only make a
+            // bubble a line taller, never clip it.
+            int gap = p.isScrollVisible() ? p.getUIManager().getLookAndFeel().getVerticalScrollWidth() : 0;
+            int w = p.getLayoutWidth() - gap
+                    - p.getStyle().getHorizontalPadding() - getStyle().getHorizontalMargins();
+            if (w <= 0) {
                 return super.calcPreferredSize();
             }
             measuring = true;

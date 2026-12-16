@@ -88,6 +88,10 @@ class ChatViewTest extends UITestBase {
         ChatBubble longOne = v.addMessage(ChatMessage.user(text.toString()));
         assertTrue(longOne.getHeight() > 2 * shortOne.getHeight(),
                 "wrapped on the first layout: " + longOne.getHeight() + " vs " + shortOne.getHeight());
+        com.codename1.ui.Component body = longOne.getComponentAt(0);
+        body.setShouldCalcPreferredSize(true);
+        assertTrue(body.getPreferredH() <= body.getHeight(),
+                "the text fits the height it was laid out in: " + body.getPreferredH() + " > " + body.getHeight());
         int first = longOne.getHeight();
         int firstBody = longOne.getComponentAt(0).getHeight();
         f.revalidate();
