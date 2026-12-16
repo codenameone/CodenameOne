@@ -1,0 +1,45 @@
+name: Nuitka
+slug: nuitka
+category: python
+vendor: Nuitka project (open source)
+license: AGPL-3.0
+languages: [Python, C]
+website: https://nuitka.net
+traction:
+  value: "15.3k GitHub stars"
+  src: https://github.com/Nuitka/Nuitka
+  at: 2026-12-16
+summary: >-
+  Python compiler that translates Python programs to C and builds them into standalone executables on the operating systems its user manual lists.
+cells:
+  reach.windows:   {v: "Yes: Windows (32 bits, 64 bits and ARM) is a supported operating system", r: par, src: "https://nuitka.net/user-documentation/user-manual.html", at: 2026-12-16}
+  reach.macos:     {v: "Yes: macOS is a supported operating system", r: par, src: "https://nuitka.net/user-documentation/user-manual.html", at: 2026-12-16}
+  reach.linux:     {v: "Yes: Linux is a supported operating system", r: par, src: "https://nuitka.net/user-documentation/user-manual.html", at: 2026-12-16}
+  reach.ios:       {v: "No: iOS is not among the operating systems the user manual lists as supported", r: win, src: "https://nuitka.net/user-documentation/user-manual.html", at: 2026-12-16}
+  reach.web:       {v: "No: WebAssembly and browsers are not among the operating systems the user manual lists as supported", r: win, src: "https://nuitka.net/user-documentation/user-manual.html", at: 2026-12-16}
+  reach.watch:     {v: "No: no watch platform is among the operating systems the user manual lists", r: win, src: "https://nuitka.net/user-documentation/user-manual.html", at: 2026-12-16}
+  reach.tv:        {v: "No: no TV platform is among the operating systems the user manual lists", r: win, src: "https://nuitka.net/user-documentation/user-manual.html", at: 2026-12-16}
+  reach.server:    {v: "Yes: Linux and Windows are supported operating systems, so a compiled program runs as a server process", r: par, src: "https://nuitka.net/user-documentation/user-manual.html", at: 2026-12-16}
+  lang.primary:    {v: "Python", r: par, src: "https://github.com/Nuitka/Nuitka", at: 2026-12-16}
+  lang.python:     {v: "Yes: Nuitka compiles Python programs", r: par, src: "https://github.com/Nuitka/Nuitka", at: 2026-12-16}
+  ui.stability:    {v: "No: Nuitka adds no UI of its own; a compiled program keeps the toolkit it imports", r: par, src: "https://nuitka.net/user-documentation/user-manual.html", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: iOS is not a supported operating system, so no iOS build runs on Windows or Linux", r: win, src: "https://nuitka.net/user-documentation/user-manual.html", at: 2026-12-16}
+  biz.license:     {v: "AGPL-3.0, a copyleft license on the repository", r: par, src: "https://raw.githubusercontent.com/Nuitka/Nuitka/main/LICENSE.txt", at: 2026-12-16}
+  biz.traction:    {v: "15.3k GitHub stars", r: loss, src: "https://github.com/Nuitka/Nuitka", at: 2026-12-16}
+  biz.cost:        {v: "Free and open source; Nuitka Commercial is a paid add-on at 250 EUR per year", r: par, src: "https://nuitka.net/pages/commercial.html", at: 2026-12-16}
+strengths:
+  - {claim: "Lists Android, Linux, FreeBSD, NetBSD, OpenBSD, macOS and Windows among its supported operating systems", src: "https://nuitka.net/user-documentation/user-manual.html", at: 2026-12-16}
+  - {claim: "Builds standalone executables for the operating systems its user manual lists as supported", src: "https://nuitka.net/user-documentation/user-manual.html", at: 2026-12-16}
+  - {claim: "Nuitka Commercial adds commercial-only features, including plugins for protecting application code", src: "https://nuitka.net/pages/commercial.html", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds Python apps for iOS; the Nuitka user manual lists no iOS platform", src: ev:doc-ios}
+  - {claim: "Codename One builds Python apps for the browser; the Nuitka user manual lists no WebAssembly platform", src: ev:doc-javascript}
+  - {claim: "One Python codebase builds for iOS, Android, desktop, web, watch and TV", src: ev:doc-python}
+when_they_win:
+  - "A command-line or desktop program on Windows, macOS or Linux that should ship as one compiled executable."
+  - "A Python server program on Linux or Windows that is distributed as a compiled binary."
+  - "An Android build of a Python program where the AGPL-3.0 license terms are acceptable."
+faq:
+  - {q: "Does Nuitka build iOS apps?", a: "The Nuitka user manual lists Android, Linux, FreeBSD, NetBSD, OpenBSD, macOS and Windows as supported operating systems. It does not list iOS."}
+  - {q: "Does Nuitka compile Python to C?", a: "Yes. Nuitka is a Python compiler that translates Python programs to C before it builds them."}
+  - {q: "Which license does Nuitka use?", a: "The repository's LICENSE file is the GNU Affero General Public License, version 3."}

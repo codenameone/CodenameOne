@@ -1,0 +1,47 @@
+name: Streamlit
+slug: streamlit
+category: python
+vendor: Streamlit (open source project)
+license: Apache-2.0
+languages: [Python]
+website: https://streamlit.io
+traction:
+  value: "46.8k GitHub stars"
+  src: https://github.com/streamlit/streamlit
+  at: 2026-12-16
+summary: >-
+  Python framework that runs a Streamlit server process and serves data apps and dashboards to browsers that connect to it.
+cells:
+  reach.web:       {v: "Yes: a browser connects to the Streamlit server that streamlit run starts", r: par, src: "https://docs.streamlit.io/develop/concepts/architecture/architecture", at: 2026-12-16}
+  reach.windows:   {v: "No: no desktop window target; viewers use a browser connected to the Streamlit server", r: win, src: "https://docs.streamlit.io/develop/concepts/architecture/architecture", at: 2026-12-16}
+  reach.macos:     {v: "No: no desktop window target; viewers use a browser connected to the Streamlit server", r: win, src: "https://docs.streamlit.io/develop/concepts/architecture/architecture", at: 2026-12-16}
+  reach.linux:     {v: "No: no desktop window target; viewers use a browser connected to the Streamlit server", r: win, src: "https://docs.streamlit.io/develop/concepts/architecture/architecture", at: 2026-12-16}
+  reach.ios:       {v: "No: the iPhone reaches the app as a browser client of the Streamlit server", r: win, src: "https://docs.streamlit.io/develop/concepts/architecture/architecture", at: 2026-12-16}
+  reach.android:   {v: "No: the Android device reaches the app as a browser client of the Streamlit server", r: win, src: "https://docs.streamlit.io/develop/concepts/architecture/architecture", at: 2026-12-16}
+  reach.watch:     {v: "No: the docs list no watch target", r: win, src: "https://docs.streamlit.io/develop/concepts/architecture/architecture", at: 2026-12-16}
+  reach.tv:        {v: "No: the docs list no TV target", r: win, src: "https://docs.streamlit.io/develop/concepts/architecture/architecture", at: 2026-12-16}
+  reach.server:    {v: "Yes: the Python backend of the app is the server, started by streamlit run", r: par, src: "https://docs.streamlit.io/develop/concepts/architecture/architecture", at: 2026-12-16}
+  lang.primary:    {v: "Python", r: par, src: "https://github.com/streamlit/streamlit", at: 2026-12-16}
+  lang.python:     {v: "Yes: Python-only framework; the app script is Python", r: par, src: "https://github.com/streamlit/streamlit", at: 2026-12-16}
+  ui.stability:    {v: "Yes: the page is drawn by the viewer's browser, so a browser or OS update can restyle it", r: win, src: "https://docs.streamlit.io/develop/concepts/architecture/architecture", at: 2026-12-16}
+  perf.runtime:    {v: "CPython runs the app in a Streamlit server process; the browser client receives the rendered page, and the server must be running", r: win, src: "https://docs.streamlit.io/develop/concepts/architecture/architecture", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: Streamlit builds no iOS app; iPhone users reach the app through a browser", r: win, src: "https://docs.streamlit.io/develop/concepts/architecture/architecture", at: 2026-12-16}
+  biz.license:     {v: "Apache-2.0", r: par, src: "https://github.com/streamlit/streamlit", at: 2026-12-16}
+  biz.traction:    {v: "46.8k GitHub stars", r: loss, src: "https://github.com/streamlit/streamlit", at: 2026-12-16}
+  biz.cost:        {v: "Free: Streamlit Community Cloud lets you create, deploy and manage apps for free", r: par, src: "https://docs.streamlit.io/deploy/streamlit-community-cloud", at: 2026-12-16}
+strengths:
+  - {claim: "Data apps need no frontend code; a Python script becomes a browser UI", src: "https://github.com/streamlit/streamlit", at: 2026-12-16}
+  - {claim: "Streamlit Community Cloud deploys apps for free and runs the hosting", src: "https://docs.streamlit.io/deploy/streamlit-community-cloud", at: 2026-12-16}
+  - {claim: "The Apache-2.0 license permits use, modification and redistribution", src: "https://github.com/streamlit/streamlit", at: 2026-12-16}
+edge:
+  - {claim: "Codename One apps run without a Python server; Streamlit apps need the server process running", src: ev:doc-python}
+  - {claim: "Codename One builds iOS and Android apps; Streamlit has no iOS or Android app target", src: ev:doc-ios}
+  - {claim: "Codename One builds desktop apps for Windows, macOS and Linux; Streamlit has no desktop window target", src: ev:doc-windows}
+when_they_win:
+  - "A data dashboard that a team shares by link from a Streamlit Community Cloud or self-hosted server."
+  - "An analysis notebook turned into a shared, browser-based tool for people who already use Python."
+  - "A prototype where the data script matters more than the app's packaging."
+faq:
+  - {q: "Does Streamlit need a running Python server?", a: "Yes. streamlit run starts a Streamlit server, and each browser viewer is a client of that server."}
+  - {q: "Can a Streamlit app be installed as a phone or desktop app?", a: "The Streamlit architecture documentation describes browser clients only. It names no iOS, Android or desktop app target."}
+  - {q: "Which license does Streamlit use?", a: "Streamlit is released under the Apache-2.0 license."}
