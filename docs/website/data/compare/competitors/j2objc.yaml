@@ -1,0 +1,49 @@
+name: J2ObjC
+slug: j2objc
+category: jvm-native
+vendor: Google
+license: Apache-2.0
+languages: [Java]
+website: https://github.com/google/j2objc
+traction:
+  value: "6.0k GitHub stars"
+  src: https://github.com/google/j2objc
+  at: 2026-12-16
+summary: >-
+  Command-line tool that translates Java source code to Objective-C for the iOS platform, with a runtime library.
+cells:
+  reach.ios:       {v: "Yes: the repository describes J2ObjC as a Java to iOS Objective-C translation tool and runtime", r: par, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  reach.android:   {v: "No: the repository describes a translator to iOS Objective-C and names no Android target", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  reach.web:       {v: "No: the repository names no browser target", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  reach.windows:   {v: "No: the requirements name a Mac workstation", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  reach.macos:     {v: "No: the only target named is iOS; the Mac is the build host", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  reach.linux:     {v: "No: the requirements name a Mac workstation", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  reach.watch:     {v: "No: the repository names only iOS", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  reach.tv:        {v: "No: the repository names only iOS", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  reach.embedded:  {v: "No: the repository names only iOS", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  reach.server:    {v: "No: the repository names only iOS", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  reach.count:     {v: "1 target in the repository: iOS", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  lang.primary:    {v: "Java", r: par, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  lang.python:     {v: "No: the repository names no Python input or target", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  lang.static_typing: {v: "Yes: the input is Java source, which is statically typed", r: par, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  ui.model:        {v: "No UI toolkit: the repository says J2ObjC provides no platform-independent UI toolkit, and iOS UI code is written against Apple's iOS SDK", r: loss, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  ui.stability:    {v: "Yes: the UI is written against Apple's iOS SDK, so an OS update can restyle it", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  supply.registry: {v: "Maven artifacts for j2objc-annotations are published to Maven Central", r: par, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the requirements list a Mac workstation running OS X 15.6.1 or higher with Xcode 16.3 or higher", r: win, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  biz.license:     {v: "Apache-2.0", r: par, src: "https://github.com/google/j2objc", at: 2026-12-16}
+  biz.traction:    {v: "6.0k GitHub stars", r: loss, src: "https://github.com/google/j2objc", at: 2026-12-16}
+strengths:
+  - {claim: "Backed by Google and published under the Apache-2.0 license", src: "https://github.com/google/j2objc", at: 2026-12-16}
+  - {claim: "Translates Java business logic into Objective-C that runs alongside Apple's own SDK, so the iOS UI stays in Apple's toolkit", src: "https://github.com/google/j2objc", at: 2026-12-16}
+  - {claim: "Its latest GitHub release, 3.1, is marked pre-release", src: "https://github.com/google/j2objc/releases", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds the iOS app and its UI from one codebase; J2ObjC gives no UI toolkit, so the iOS UI is a separate Objective-C or Swift layer.", src: "https://github.com/google/j2objc", at: 2026-12-16}
+  - {claim: "Codename One compiles the same Java to Android, web, desktop, watch and TV, where J2ObjC names only iOS.", src: "https://github.com/google/j2objc", at: 2026-12-16}
+  - {claim: "Codename One's iOS build runs without a Mac through its cloud build service; J2ObjC's requirements list a Mac workstation.", src: "ev:doc-intro"}
+when_they_win:
+  - "A team that already has a Java library shared with a server or Android, and wants that business logic in an iOS app whose UI is written in Swift or Objective-C."
+  - "A team that wants a translator for the business-logic layer only, with the iOS interface left to Apple's SDK."
+faq:
+  - {q: "Does J2ObjC provide a UI toolkit?", a: "No: the repository says J2ObjC provides no platform-independent UI toolkit and has no plans to add one."}
+  - {q: "What does J2ObjC need to build an iOS app?", a: "The repository's requirements list a Mac workstation running OS X 15.6.1 or higher and Xcode 16.3 or higher."}
+  - {q: "Can Codename One replace J2ObjC for shared Java logic?", a: "Codename One compiles the Java application, including its UI, to the native targets and has a cloud build, so the iOS build does not need a local Mac."}

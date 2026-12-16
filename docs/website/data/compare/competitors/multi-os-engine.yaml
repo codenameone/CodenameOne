@@ -1,0 +1,48 @@
+name: Multi-OS Engine
+slug: multi-os-engine
+category: jvm-native
+vendor: Open-source project; the repository names no company
+license: Apache-2.0
+languages: [Java, Kotlin]
+website: https://github.com/multi-os-engine/multi-os-engine
+traction:
+  value: "598 GitHub stars"
+  src: https://github.com/multi-os-engine/multi-os-engine
+  at: 2026-12-16
+summary: >-
+  Java runtime and Java interfaces to the iOS platform API, for building native iOS apps from Java or Kotlin, integrated with Android Studio.
+cells:
+  reach.ios:       {v: "Yes: the repository describes a Java runtime and Java interfaces to the iOS platform API", r: par, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  reach.android:   {v: "No: the repository names iOS as its only target", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  reach.web:       {v: "No: the repository names no browser target", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  reach.windows:   {v: "No: the requirements name Apple macOS 10.14 or higher as the build host", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  reach.macos:     {v: "No: the only target named is iOS", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  reach.linux:     {v: "No: the only target named is iOS", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  reach.watch:     {v: "No: the repository names only iOS", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  reach.tv:        {v: "No: the repository names only iOS", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  reach.embedded:  {v: "No: the repository names only iOS", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  reach.server:    {v: "No: the repository names only iOS", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  reach.count:     {v: "1 target in the repository: iOS", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  lang.primary:    {v: "Java", r: par, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  lang.python:     {v: "No: the repository names no Python input or target", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  lang.static_typing: {v: "Yes: the input is Java, which is statically typed", r: par, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  ui.model:        {v: "Java interfaces to the iOS platform API, so the UI is written against UIKit", r: loss, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  ui.stability:    {v: "Yes: the UI is written against the iOS platform API, so an OS update can restyle it", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the requirements name Apple macOS 10.14 or higher as the build host", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  biz.license:     {v: "Apache-2.0", r: par, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  biz.traction:    {v: "598 GitHub stars", r: win, src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+strengths:
+  - {claim: "Integrates with Android Studio on macOS or Windows, as the repository states", src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  - {claim: "Provides Java interfaces to the iOS platform API, so Java code calls UIKit directly", src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  - {claim: "Published under the Apache-2.0 license", src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+edge:
+  - {claim: "The latest Multi-OS Engine release, 1.0.853, was published on 12 August 2016; Codename One has releases in 2026.", src: "https://api.github.com/repos/multi-os-engine/multi-os-engine/releases/latest", at: 2026-12-16}
+  - {claim: "Codename One targets Android, iOS, web, desktop, watch, TV and embedded Linux from one codebase; the Multi-OS Engine repository names only iOS.", src: "https://github.com/multi-os-engine/multi-os-engine", at: 2026-12-16}
+  - {claim: "Codename One's iOS build runs without a local Mac through its cloud build service; the Multi-OS Engine repository requires macOS 10.14 or higher as the build host.", src: "ev:doc-intro"}
+when_they_win:
+  - "A team working on an existing Multi-OS Engine iOS codebase that needs Java calls into UIKit and accepts the 2016 last release."
+  - "A team that wants a Java-to-UIKit binding layer and Android Studio integration on macOS."
+faq:
+  - {q: "Is Multi-OS Engine still maintained?", a: "The latest release on the repository is 1.0.853, published on 12 August 2016, and the repository shows no later release."}
+  - {q: "Can Multi-OS Engine build Android apps?", a: "No: the repository names iOS as its only target."}
+  - {q: "Does Multi-OS Engine need a Mac?", a: "Yes: the repository lists Apple macOS 10.14 or higher as the build host."}

@@ -1,0 +1,50 @@
+name: RoboVM and MobiVM
+slug: robovm
+category: jvm-native
+vendor: MobiVM (community maintainers; RoboVM's original company is no longer named on the project)
+license: GPL-2.0 with the runtime under Apache-2.0
+languages: [Java]
+website: https://github.com/MobiVM/robovm
+traction:
+  value: "1.0k GitHub stars"
+  src: https://github.com/MobiVM/robovm
+  at: 2026-12-16
+summary: >-
+  Ahead-of-time compiler from Java bytecode to native executables for iOS, Linux and Mac OS X, with Java bindings to the iOS frameworks.
+cells:
+  reach.ios:       {v: "Yes: the README lists iOS among the targets and states iOS 16 and Xcode 14 are fully supported", r: par, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  reach.android:   {v: "No: the README names Linux, Mac OS X and iOS as its targets", r: win, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  reach.web:       {v: "No: the README names Linux, Mac OS X and iOS as its targets, and no browser target", r: win, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  reach.windows:   {v: "No: the README names Linux, Mac OS X and iOS as its targets", r: win, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  reach.macos:     {v: "Yes: the README lists Mac OS X among the targets", r: par, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  reach.linux:     {v: "Yes: the README lists Linux among the targets", r: par, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  reach.watch:     {v: "No: no watch target is named in the README", r: win, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  reach.tv:        {v: "No: no TV target is named in the README", r: win, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  reach.embedded:  {v: "No: no embedded target is named in the README", r: win, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  reach.server:    {v: "No: the README names no server framework or server target", r: win, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  reach.count:     {v: "3 targets in the README: Linux, Mac OS X and iOS", r: win, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  lang.primary:    {v: "Java", r: par, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  lang.python:     {v: "No: the README names no Python target", r: win, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  lang.static_typing: {v: "Yes: the input is Java bytecode, compiled ahead of time", r: par, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  ui.model:        {v: "Java calls UIKit and the other Cocoa Touch frameworks directly through generated bindings", r: loss, src: "https://central.sonatype.com/artifact/org.robovm/robovm-cocoatouch/1.14.0", at: 2026-12-16}
+  ui.stability:    {v: "Yes: the app draws with UIKit, so an OS update can restyle it", r: win, src: "https://central.sonatype.com/artifact/org.robovm/robovm-cocoatouch/1.14.0", at: 2026-12-16}
+  perf.runtime:    {v: "AOT-compiled native code; the README says the runtime code is Apache 2 for distribution on iOS", r: par, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the README states iOS support against Xcode 14, and the iOS toolchain is Xcode on macOS", r: win, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  supply.registry: {v: "Maven Central hosts the robovm-cocoatouch bindings, version 1.14.0", r: par, src: "https://central.sonatype.com/artifact/org.robovm/robovm-cocoatouch/1.14.0", at: 2026-12-16}
+  biz.license:     {v: "GPL-2.0 with the runtime under Apache-2.0", r: par, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  biz.traction:    {v: "1.0k GitHub stars", r: win, src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+strengths:
+  - {claim: "Exposes the iOS frameworks to Java through generated bindings, published as robovm-cocoatouch on Maven Central", src: "https://central.sonatype.com/artifact/org.robovm/robovm-cocoatouch/1.14.0", at: 2026-12-16}
+  - {claim: "Builds the same Java bytecode for Linux and Mac OS X as well as iOS, as the README's target list states", src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  - {claim: "States that iOS 16 and Xcode 14 are fully supported", src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+edge:
+  - {claim: "Codename One targets Android, iOS, web, desktop, watch, TV and embedded Linux from one codebase; the RoboVM README names Linux, Mac OS X and iOS.", src: "https://github.com/MobiVM/robovm", at: 2026-12-16}
+  - {claim: "Codename One renders its own UI, so an OS update cannot restyle a shipped Codename One UI; RoboVM's UI is UIKit, which an OS update can restyle.", src: "ev:doc-ios"}
+  - {claim: "Codename One's iOS build runs on Linux and Windows through its cloud build service, and RoboVM's iOS build needs Xcode on macOS.", src: "ev:doc-intro"}
+when_they_win:
+  - "A team with an existing RoboVM or MobiVM codebase on iOS that wants Java code to call UIKit directly."
+  - "A team that needs Java code on Linux or Mac OS X desktop as well as iOS, with the UI written against Cocoa Touch."
+faq:
+  - {q: "Is RoboVM still maintained?", a: "The MobiVM repository's latest release, robovm-3.0.2, is dated December 2026; the original robovm/robovm repository was last pushed on 18 December 2023, and its README points to robovm.com, which did not resolve when checked."}
+  - {q: "Can RoboVM build an Android app?", a: "No: the README names Linux, Mac OS X and iOS as its targets."}
+  - {q: "Does a RoboVM app need a Mac to build for iOS?", a: "Yes: the iOS toolchain runs on macOS with Xcode, and the README states support against Xcode 14."}
