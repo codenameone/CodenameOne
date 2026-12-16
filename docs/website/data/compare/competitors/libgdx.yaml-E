@@ -1,0 +1,42 @@
+name: libGDX
+slug: libgdx
+category: game
+vendor: libGDX project
+license: Apache-2.0
+languages: [Java]
+website: https://libgdx.com
+traction:
+  value: "25.6k GitHub stars"
+  src: https://github.com/libgdx/libgdx
+  at: 2026-12-16
+summary: >-
+  Java game development framework with one codebase for desktop, Android, iOS and the browser, under the Apache-2.0 license.
+cells:
+  reach.windows:  {v: "Yes: the site lists Windows", r: par, src: "https://libgdx.com/", at: 2026-12-16}
+  reach.macos:    {v: "Yes: the site lists macOS", r: par, src: "https://libgdx.com/", at: 2026-12-16}
+  reach.linux:    {v: "Yes: the site lists Linux, including the Raspberry Pi", r: par, src: "https://libgdx.com/", at: 2026-12-16}
+  reach.android:  {v: "Yes: the site lists Android", r: par, src: "https://libgdx.com/", at: 2026-12-16}
+  reach.ios:      {v: "Yes: the site lists iOS", r: par, src: "https://libgdx.com/", at: 2026-12-16}
+  reach.web:      {v: "Yes: the site lists HTML5 (browser)", r: par, src: "https://libgdx.com/", at: 2026-12-16}
+  reach.watch:    {v: "No: the site names no watch target", r: win, src: "https://libgdx.com/", at: 2026-12-16}
+  reach.tv:       {v: "No: the site names no TV target and no console", r: win, src: "https://libgdx.com/", at: 2026-12-16}
+  lang.primary:   {v: "Java, per the repository description", r: tbd, src: "https://github.com/libgdx/libgdx", at: 2026-12-16}
+  lang.python:    {v: "No: the site and the repository description name no Python support", r: win, src: "https://github.com/libgdx/libgdx", at: 2026-12-16}
+  biz.license:    {v: "Apache-2.0 license, per the site", r: par, src: "https://libgdx.com/", at: 2026-12-16}
+  biz.cost:       {v: "No price: the site states the license and gives no cost", r: tbd, src: "https://libgdx.com/", at: 2026-12-16}
+  biz.traction:   {v: "25.6k GitHub stars", r: loss, src: "https://github.com/libgdx/libgdx", at: 2026-12-16}
+strengths:
+  - {claim: "The libGDX site says one codebase works on Windows, macOS, Linux, Android, iOS and the browser", src: "https://libgdx.com/", at: 2026-12-16}
+  - {claim: "The site states that libGDX is licensed under Apache 2.0", src: "https://libgdx.com/", at: 2026-12-16}
+  - {claim: "The repository has 25.6k GitHub stars and describes itself as a Desktop, Android, HTML5 and iOS Java game development framework", src: "https://github.com/libgdx/libgdx", at: 2026-12-16}
+edge:
+  - {claim: "The libGDX site names no watch or TV target; Codename One lists Apple Watch, Wear OS, Apple TV and Android TV", src: ev:doc-wearables}
+  - {claim: "The libGDX site names no Python or embedded target; Codename One ships Python applications, and its embedded Linux framebuffer target measured an 18 MB gauge", src: ev:embedded-gauge-2026}
+  - {claim: "The libGDX site states no iOS build path; Codename One cloud builds iOS without a Mac", src: ev:doc-intro}
+when_they_win:
+  - "A Java team that wants a permissively licensed, mature game framework with a large open-source community and a long record of desktop and mobile releases."
+  - "A 2D or 3D game built on libGDX's own rendering and asset pipeline, where the team wants to write to the framework's API directly."
+faq:
+  - {q: "Can Codename One run a libGDX game?", a: "Not as a libGDX project. Codename One compiles Java applications for its own targets and renders its own UI, and it does not run the libGDX API."}
+  - {q: "Which platforms does libGDX list?", a: "The libGDX site lists Windows, macOS, Linux, Android, iOS and HTML5 (the browser)."}
+  - {q: "Does libGDX have a stated cost?", a: "The site gives no price. It names the Apache-2.0 license."}

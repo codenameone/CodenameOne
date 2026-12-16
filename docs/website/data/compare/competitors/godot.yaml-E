@@ -1,0 +1,44 @@
+name: Godot
+slug: godot
+category: game
+vendor: Godot Foundation and contributors
+license: MIT
+languages: [GDScript, C#, C++]
+website: https://godotengine.org
+traction:
+  value: "122.2k GitHub stars"
+  src: https://github.com/godotengine/godot
+  at: 2026-12-16
+summary: >-
+  Open-source 2D and 3D game engine with its own editor, scene system and the GDScript language, exporting to desktop, Android, iOS and the web.
+cells:
+  reach.windows:  {v: "Yes: Windows is a listed export platform", r: par, src: "https://docs.godotengine.org/en/stable/about/faq.html", at: 2026-12-16}
+  reach.macos:    {v: "Yes: macOS is a listed export platform", r: par, src: "https://docs.godotengine.org/en/stable/about/faq.html", at: 2026-12-16}
+  reach.linux:    {v: "Yes: Linux is a listed export platform", r: par, src: "https://docs.godotengine.org/en/stable/about/faq.html", at: 2026-12-16}
+  reach.android:  {v: "Yes: Android is a listed export platform", r: par, src: "https://docs.godotengine.org/en/stable/about/faq.html", at: 2026-12-16}
+  reach.ios:      {v: "Yes: iOS is a listed export platform", r: par, src: "https://docs.godotengine.org/en/stable/about/faq.html", at: 2026-12-16}
+  reach.web:      {v: "Yes: Web is a listed export platform; the FAQ says C# support is missing on the web platform", r: par, src: "https://docs.godotengine.org/en/stable/about/faq.html", at: 2026-12-16}
+  reach.watch:    {v: "No: the export platform list names no watch target", r: win, src: "https://docs.godotengine.org/en/stable/about/faq.html", at: 2026-12-16}
+  reach.tv:       {v: "No: the export platform list names no TV target; the Godot home page says consoles are supported through third-party publishers", r: win, src: "https://docs.godotengine.org/en/stable/about/faq.html", at: 2026-12-16}
+  lang.primary:   {v: "GDScript, C# and C++, with GDScript recommended by the FAQ", r: tbd, src: "https://docs.godotengine.org/en/stable/about/faq.html", at: 2026-12-16}
+  lang.python:    {v: "No: Python is not an officially supported language; the FAQ says unofficial bindings are under work", r: win, src: "https://docs.godotengine.org/en/stable/about/faq.html", at: 2026-12-16}
+  biz.license:    {v: "MIT license, which the license page calls free and open source software", r: par, src: "https://godotengine.org/license/", at: 2026-12-16}
+  biz.cost:       {v: "Free: the home page calls it a free, open-source game engine", r: tbd, src: "https://godotengine.org/", at: 2026-12-16}
+  biz.traction:   {v: "122.2k GitHub stars", r: loss, src: "https://github.com/godotengine/godot", at: 2026-12-16}
+strengths:
+  - {claim: "The FAQ lists Windows, macOS, Linux, BSD, Android, iOS and Web as export platforms from one editor", src: "https://docs.godotengine.org/en/stable/about/faq.html", at: 2026-12-16}
+  - {claim: "The FAQ names three officially supported languages, GDScript, C# and C++, and calls GDScript native to the engine", src: "https://docs.godotengine.org/en/stable/about/faq.html", at: 2026-12-16}
+  - {claim: "The Godot home page says consoles are supported through third-party publishers", src: "https://godotengine.org/", at: 2026-12-16}
+  - {claim: "The license page says the engine is released under the permissive MIT license and that users are free to use it for any purpose", src: "https://godotengine.org/license/", at: 2026-12-16}
+edge:
+  - {claim: "The Godot FAQ says C# support is missing on the web platform; Codename One lists a web target compiled to JavaScript for its Java code", src: ev:doc-javascript}
+  - {claim: "The Godot export list names no watch or TV target; Codename One lists Apple Watch, Wear OS, Apple TV and Android TV", src: ev:doc-wearables}
+  - {claim: "The Godot FAQ names no Python support, only unofficial bindings under work; Codename One ships Python applications on the same targets", src: ev:doc-python}
+when_they_win:
+  - "A 2D or 3D game that is built in an editor designed around the engine's scene system, with GDScript as the main language."
+  - "An indie game that needs a free, MIT-licensed engine with one codebase exported to desktop, mobile and the web."
+  - "A team that wants to build a game in C# or C++ inside the engine's own editor rather than in Java."
+faq:
+  - {q: "Can Codename One run a Godot game?", a: "No. Codename One builds Java, Kotlin and Python applications, and the Godot project format, GDScript and the Godot editor are outside its scope."}
+  - {q: "Does Godot export to Apple Watch or Apple TV?", a: "The Godot FAQ export platform list names no watch or TV target; the home page says consoles are supported through third-party publishers."}
+  - {q: "Is Godot free to ship a commercial game?", a: "The license page says the engine is released under the MIT license and that users are free to use it for any purpose; the home page calls it a free, open-source game engine."}
