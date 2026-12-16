@@ -101,7 +101,7 @@ public final class OfficePreferences {
         }
         installed = true;
         Settings.setTitle("Settings");
-        Settings.setVersionText("Quantum Office");
+        Settings.setVersionText("Quantum Office " + com.codenameone.office.OfficeVersion.describe());
         // nothing of the debug tier ships to people using the app
         Settings.setDebugUnlock(DebugUnlock.never());
         Settings.setGroupIcon(GENERAL, FontImage.MATERIAL_SETTINGS);

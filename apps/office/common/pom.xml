@@ -1367,7 +1367,11 @@
                         <configuration>
                             <mainClass>com.codename1.tools.javac.BuildStubLibrary</mainClass>
                             <classpathScope>compile</classpathScope>
-                            <arguments>
+                            <!-- override, not merge: the javase profile gives exec-maven-plugin
+                                 plugin-level exec:exec arguments that include a <classpath/>
+                                 element, and merged into exec:java's String[] arguments it fails
+                                 with "Cannot store value into array ... String". -->
+                            <arguments combine.self="override">
                                 <argument>${project.build.outputDirectory}/office-java-macros.cn1stubs</argument>
                                 <argument>--exclude</argument>
                                 <argument>com/</argument>

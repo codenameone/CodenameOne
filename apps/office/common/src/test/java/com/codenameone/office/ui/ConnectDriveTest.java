@@ -67,7 +67,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @CodenameOneTest
 public class ConnectDriveTest {
     private static final String MS_ID = "1a2b3c4d-1111-2222-3333-123456789abc";
-    private static final String GOOD_SECRET = "GOCSPX-abcDEF_123";
+    private static final String GOOD_SECRET = "client-secret-abcDEF_123";
 
     private static final class Fake implements Http {
         final List<String> calls = new ArrayList<String>();
@@ -179,7 +179,7 @@ public class ConnectDriveTest {
 
     private static void clear() {
         CN.setProperty("office.os", "");
-        for (String k : new String[] {"google", "microsoft"}) {
+        for (String k : new String[] {"microsoft"}) {
             CN.setProperty("office." + k + ".clientId", "");
             Preferences.delete("office.cloud." + k + ".userClientId");
             Preferences.delete("office.cloud." + k + ".connected");
@@ -194,9 +194,6 @@ public class ConnectDriveTest {
         assertNotNull(ConnectDrive.checkClientId("microsoft", ""));
         assertNotNull(ConnectDrive.checkClientId("microsoft", "1a2b3c4d-1111-2222-3333-123456789ab"));
         assertNotNull(ConnectDrive.checkClientId("microsoft", "123456789012-abc123def.apps.googleusercontent.com"));
-        assertNull(ConnectDrive.checkSecret(GOOD_SECRET));
-        assertNotNull(ConnectDrive.checkSecret("GOCSPX- spaced"));
-        assertNotNull(ConnectDrive.checkSecret("secret"));
     }
 
     @Test

@@ -867,8 +867,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
     }
 
     private static void about() {
-        Dialog.show("Quantum Office", "Documents, spreadsheets, presentations and drawings, "
-                + "on every device, online or offline.", "OK", null);
+        String text = "Documents, spreadsheets, presentations and drawings, on every device, online "
+                + "or offline.\n\n" + OfficeVersion.describe() + "\n\nLicense: " + OfficeVersion.LICENSE;
+        if (Dialog.show("Quantum Office", text, "OK", "Notices")) {
+            return;
+        }
+        Dialog.show("Third-party notices", OfficeVersion.NOTICES, "OK", null);
     }
 
     // the File menu; `doc` is null on the file list

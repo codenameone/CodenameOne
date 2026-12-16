@@ -55,10 +55,10 @@ import java.util.List;
 /// The guided connection to Google Drive or OneDrive, as a centred step sheet on a desktop
 /// and the whole screen on a phone. Nothing here ends at an error:
 ///
-/// - Google Drive with no client id starts with installing Google Drive for desktop, whose
-///   synced folder needs no setup at all (see [SyncedFolders]); the sheet notices the
-///   folder appear by itself. Registering a client of one's own is folded under Advanced.
-/// - With a client id built in, it goes straight to the browser and waits there with a
+/// - Google Drive starts with installing Google Drive for desktop, whose synced folder
+///   needs no setup at all (see [SyncedFolders]); the sheet notices the folder appear by
+///   itself. There is no Google client, sign-in or server call.
+/// - OneDrive with a client id built in, it goes straight to the browser and waits there with a
 ///   screen that says what to do, can open the page again, start over or cancel.
 /// - With none, it walks the person through registering their own client in the
 ///   provider's console, one step at a time with the exact values to enter, then takes
@@ -121,14 +121,12 @@ public final class ConnectDrive {
         final String name;
         final String why;
         final List<Step> steps = new ArrayList<Step>();
-        final boolean secret;
         // an error the provider shows in the browser, and the step that fixes it
         final List<String[]> browserErrors = new ArrayList<String[]>();
 
-        Provider(String key, String name, boolean secret, String why) {
+        Provider(String key, String name, String why) {
             this.key = key;
             this.name = name;
-            this.secret = secret;
             this.why = why;
         }
 
@@ -155,7 +153,7 @@ public final class ConnectDrive {
     /// the provider's guide
     public static Provider provider(String key, String redirectUri) {
         if (CloudLocations.MICROSOFT.equals(key)) {
-            Provider p = new Provider(key, "OneDrive", false, "Microsoft lets an app open OneDrive only "
+            Provider p = new Provider(key, "OneDrive", "Microsoft lets an app open OneDrive only "
                     + "once it is registered with Microsoft. This copy of Quantum Office has no registration "
                     + "built in, so you register it yourself, for free, in about three minutes. The "
                     + "registration is yours, and sign-in then goes straight from this computer to Microsoft: "
@@ -182,7 +180,7 @@ public final class ConnectDrive {
         }
         // Google Drive is reached only through Drive for desktop's synced folder: no client,
         // no sign-in and no Google server call from this app, so its guide has no setup steps
-        return new Provider(CloudLocations.GOOGLE, "Google Drive", false, "Google Drive opens here through "
+        return new Provider(CloudLocations.GOOGLE, "Google Drive", "Google Drive opens here through "
                 + "the folder Google Drive for desktop keeps on this computer.");
     }
 
@@ -216,29 +214,6 @@ public final class ConnectDrive {
         return isGuid(v) ? null : "A Microsoft client ID is five groups of letters and digits, "
                 + "8-4-4-4-12, such as 1a2b3c4d-1111-2222-3333-123456789abc. Copy the Application "
                 + "(client) ID from the Overview page.";
-    }
-
-    /// Checks a pasted client secret's shape, for a service whose client has one.
-    ///
-    /// #### Parameters
-    ///
-    /// - `secret`: what was pasted
-    ///
-    /// #### Returns
-    ///
-    /// null when it looks right, else what is wrong
-    public static String checkSecret(String secret) {
-        String v = secret == null ? "" : secret.trim();
-        if (v.length() == 0) {
-            return "Paste the client secret shown next to the client ID.";
-        }
-        for (int i = 0; i < v.length(); i++) {
-            if (v.charAt(i) <= ' ') {
-                return "The client secret has no spaces; copy it again.";
-            }
-        }
-        return v.startsWith("GOCSPX-") ? null : "A Google client secret starts with GOCSPX-. Copy it from "
-                + "the client's page in the console.";
     }
 
     private static boolean isGuid(String v) {
@@ -974,45 +949,30 @@ public final class ConnectDrive {
     void paste() {
         final int index = provider.steps.size();
         reset("Connect-step-" + index, setupSteps(), index, FontImage.MATERIAL_VPN_KEY, "Paste the client ID",
-                provider.secret
-                ? "Copy the Client ID and Client secret from the console and paste them here. They are "
-                    + "kept on this computer only, the secret in its secure storage."
-                : "Paste the Application (client) ID from the registration's Overview page. It is kept on "
+                "Paste the Application (client) ID from the registration's Overview page. It is kept on "
                     + "this computer only.");
         final Container c = card();
         Label il = new Label("Client ID");
         il.setUIID("FieldLabel");
         final TextField id = new TextField(account.usesUserClient() ? account.clientId() : "",
-                CloudLocations.MICROSOFT.equals(provider.key) ? "1a2b3c4d-1111-2222-3333-123456789abc"
-                        : "123456789012-abc123.apps.googleusercontent.com", 40, TextField.ANY);
+                "1a2b3c4d-1111-2222-3333-123456789abc", 40, TextField.ANY);
         id.setName("Connect-clientId");
         c.add(il).add(id);
-        final TextField secret = new TextField("", "GOCSPX-...", 40, TextField.ANY);
-        secret.setName("Connect-secret");
-        if (provider.secret) {
-            Label sl = new Label("Client secret");
-            sl.setUIID("FieldLabel");
-            c.add(sl).add(secret);
-        }
         final SpanLabel problem = new SpanLabel("");
         problem.setName("Connect-validation");
         c.add(problem);
         final Button go = primary("Connect " + provider.name, "Connect-go", () -> {
-            account.setUserClient(id.getText(), provider.secret ? secret.getText() : null);
+            account.setUserClient(id.getText(), null);
             signIn();
         });
         Runnable check = () -> {
             String why = checkClientId(provider.key, id.getText());
-            if (why == null && provider.secret) {
-                why = checkSecret(secret.getText());
-            }
             boolean typed = id.getText().trim().length() > 0;
             problem.setText(why == null || !typed ? "" : why);
             go.setEnabled(why == null);
             c.revalidate();
         };
         id.addDataChangedListener((type, i) -> check.run());
-        secret.addDataChangedListener((type, i) -> check.run());
         check.run();
         buttons(secondary("Back", "Connect-back", () -> {
             if (index == 0) {

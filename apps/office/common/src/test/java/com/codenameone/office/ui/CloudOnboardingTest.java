@@ -25,7 +25,6 @@ package com.codenameone.office.ui;
 
 import com.codename1.testing.junit.CodenameOneTest;
 import com.codename1.ui.Button;
-import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.components.SpanLabel;
@@ -48,7 +47,6 @@ public class CloudOnboardingTest {
     @AfterEach
     public void tearDown() {
         CloudOnboarding.use(null);
-        CN.setProperty("office.google.clientId", "");
     }
 
     @Test

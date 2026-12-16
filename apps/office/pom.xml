@@ -269,66 +269,9 @@
         </plugins>
       </build>
     </profile>
-    <profile>
-      <id>javascript</id>
-      <activation>
-        <property>
-          <name>codename1.platform</name>
-          <value>javascript</value>
-        </property>
-        <file>
-          <exists>${basedir}/javascript/pom.xml</exists>
-        </file>
-      </activation>
-      <modules>
-        <module>javascript</module>
-      </modules>
-    </profile>
-    <profile>
-      <id>ios</id>
-      <activation>
-        <property>
-          <name>codename1.platform</name>
-          <value>ios</value>
-        </property>
-        <file>
-          <exists>${basedir}/ios/pom.xml</exists>
-        </file>
-      </activation>
-      <modules>
-        <module>ios</module>
-      </modules>
-    </profile>
-    <profile>
-      <id>win</id>
-      <activation>
-        <property>
-          <name>codename1.platform</name>
-          <value>win</value>
-        </property>
-        <file>
-          <exists>${basedir}/win/pom.xml</exists>
-        </file>
-      </activation>
-      <modules>
-        <module>win</module>
-      </modules>
-    </profile>
-    <profile>
-      <id>linux</id>
-      <activation>
-        <property>
-          <name>codename1.platform</name>
-          <value>linux</value>
-        </property>
-        <file>
-          <exists>${basedir}/linux/pom.xml</exists>
-        </file>
-      </activation>
-      <modules>
-        <module>linux</module>
-      </modules>
-    </profile>
+    <!-- No per-target modules (javase, ios, android, ...): every client target is
+         built from common with -Dcodename1.platform=X, by common/pom.xml's
+         cn1-host-* profiles. -->
     <profile>
       <!--
               The real-backend end-to-end test: two clients over HTTP against a
@@ -366,47 +309,6 @@
       </activation>
       <modules>
         <module>backend</module>
-      </modules>
-    </profile>
-    <profile>
-      <id>android</id>
-      <activation>
-        <property>
-          <name>codename1.platform</name>
-          <value>android</value>
-        </property>
-        <file>
-          <exists>${basedir}/android/pom.xml</exists>
-        </file>
-      </activation>
-      <modules>
-        <module>android</module>
-      </modules>
-    </profile>
-    <profile>
-      <id>javase</id>
-      <activation>
-        <property>
-          <name>codename1.platform</name>
-          <value>javase</value>
-        </property>
-        <file>
-          <exists>${basedir}/javase/pom.xml</exists>
-        </file>
-      </activation>
-      <modules>
-        <module>javase</module>
-      </modules>
-    </profile>
-    <profile>
-      <id>cn1libs</id>
-      <activation>
-        <file>
-          <exists>${basedir}/cn1libs/pom.xml</exists>
-        </file>
-      </activation>
-      <modules>
-        <module>cn1libs</module>
       </modules>
     </profile>
   </profiles>

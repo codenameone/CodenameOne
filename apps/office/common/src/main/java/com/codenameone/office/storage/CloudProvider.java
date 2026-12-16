@@ -34,8 +34,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
 
-/// What the Google Drive and OneDrive providers share: a bearer token, JSON, and
-/// ISO 8601 times.
+/// What a signed-in web storage provider (OneDrive) needs: a bearer token, JSON, and
+/// ISO 8601 times. Google Drive is not one: it is reached through Drive for desktop's
+/// synced folder.
 public abstract class CloudProvider implements StorageProvider {
     /// The file extension the suite stores under.
     public static final String EXTENSION = ".cn1office";
@@ -366,8 +367,7 @@ public abstract class CloudProvider implements StorageProvider {
     ///
     /// #### Returns
     ///
-    /// the cache file, or null when the file can only be loaded whole (a Google file,
-    /// which is exported)
+    /// the cache file, or null when the file can only be loaded whole
     ///
     /// #### Throws
     ///

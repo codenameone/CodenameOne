@@ -69,7 +69,6 @@ public class CloudLocationsJourneyTest {
             dismiss();
             com.codename1.ui.Toolbar.setGlobalToolbar(false);
         });
-        Preferences.delete("office.advertised.office.google.clientId");
         OfficeScreensTest.restoreMode();
     }
 

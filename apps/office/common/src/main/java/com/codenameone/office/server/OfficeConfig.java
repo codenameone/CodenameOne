@@ -29,16 +29,14 @@ import java.util.Map;
 
 /// Settings a device cannot be given any other way.
 ///
-/// A desktop build reads `office.google.clientId`, `office.microsoft.clientId` and
-/// `office.ai.catalog` from the app's properties, but nothing sets those on a phone. An
+/// A desktop build reads `office.microsoft.clientId` and `office.ai.catalog` from the app's properties, but nothing sets those on a phone. An
 /// Office server advertises them in its discovery document instead, and what it said is
 /// kept here, ahead of the properties. The cloud client ids are the exception: the build's
 /// own wins ([com.codenameone.office.storage.CloudAccounts#clientId()]) and the server's is
-/// only a fallback, because Drive and OneDrive never need a server.
+/// only a fallback, because OneDrive never needs a server.
 public final class OfficeConfig {
     private static final String PREFIX = "office.advertised.";
     private static final String[][] ADVERTISED = {
-        {"googleClientId", "office.google.clientId"},
         {"microsoftClientId", "office.microsoft.clientId"},
         {"aiCatalog", "office.ai.catalog"},
     };
@@ -50,7 +48,7 @@ public final class OfficeConfig {
     ///
     /// #### Parameters
     ///
-    /// - `key`: the property name, for example `office.google.clientId`
+    /// - `key`: the property name, for example `office.microsoft.clientId`
     ///
     /// #### Returns
     ///

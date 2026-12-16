@@ -46,7 +46,17 @@ What isn't there yet: adding, removing and renaming sheets isn't mirrored; and a
 
 === Storage
 
-`StorageProvider` has four implementations: the device, Google Drive (Drive v3, limited to the files the app created), OneDrive (the app's own folder in Microsoft Graph) and the Office server. Client ids for Google and Microsoft come from the server's `/.well-known/cn1-office` when one is connected, and otherwise from the app's properties.
+`StorageProvider` has four implementations: the device, synced cloud folders, OneDrive (the app's own folder in Microsoft Graph) and the Office server.
+
+`SyncedFolders` finds the folders a cloud service's desktop app keeps in sync, Google Drive for desktop, OneDrive, Dropbox, iCloud Drive and Box, by directory names alone: it reads no file contents and downloads nothing. Each folder it finds is a `SyncedFolderProvider`, a device folder with the service's name. The app makes no sign-in and no network call for these; the service's own app moves the bytes. Google Drive is reached only this way, and a Google Docs, Sheets or Slides shortcut in the folder (`.gdoc`, `.gsheet`, `.gslides`, `.gdraw`) opens in the browser.
+
+OneDrive's Graph provider needs a Microsoft client id. It comes from the build's `office.microsoft.clientId` property first and from the server's `/.well-known/cn1-office` second; with neither, `ConnectDrive` walks the person through registering their own public client and keeps its id on the device.
+
+A password-protected file is encrypted before it reaches any provider. A save writes the encrypted bytes in place, with no plaintext temporary file, backup or card thumbnail, so a sync client never sees readable content. The OneDrive encrypted session and the server's end-to-end encryption (`com.codenameone.office.e2ee`) encrypt each edit on the device; the server's device chain is anchored by a recovery key that the user keeps and that neither the app nor the server stores.
+
+=== Settings
+
+`OfficePreferences` builds the Settings window on the declarative `com.codename1.settings` API: the app declares each setting with its section, kind and default, and the framework persists the value and generates the window and its search. Storage and cloud providers add their panes to the Accounts section. A new option is a declaration, not a new screen.
 
 === Running and testing
 

@@ -1,7 +1,7 @@
 [[office-users-guide]]
 == Quantum Office: Documents, sheets, slides and drawings
 
-Quantum Office is an office suite written in Codename One: one app that edits word processing documents (Quantum Docs), spreadsheets (Quantum Sheets), slide decks (Quantum Slides) and drawings (Quantum Draw), on phones, tablets, desktops and in the browser. Several people can edit the same file at once, online or offline, and their changes merge without conflicts. Files live on the device, in Google Drive, in OneDrive, or on a server you run yourself.
+Quantum Office is an office suite written in Codename One: one app that edits word processing documents (Quantum Docs), spreadsheets (Quantum Sheets), slide decks (Quantum Slides) and drawings (Quantum Draw), on phones, tablets, desktops and in the browser. Several people can edit the same file at once, online or offline, and their changes merge without conflicts. Files live on the device, in the folder a cloud service's desktop app keeps in sync (Google Drive, OneDrive, Dropbox, iCloud Drive or Box), in OneDrive through a sign-in, or on a server you run yourself.
 
 The suite lives in `apps/office`. This chapter is about using it. The next chapter, <<office-implementors-guide>>, is about how it's built.
 
@@ -25,7 +25,13 @@ The development profile creates two accounts, `alice@office.example` and `bob@of
 
 === Files and storage
 
-The file list shows the files of the current storage. The storage menu switches between the device, Google Drive and OneDrive, and *Connect to server* adds a server by its host name. Each choice is remembered.
+The file list shows the files of the current storage. *Locations* in the sidebar lists the device, every synced cloud folder the app finds, OneDrive and your servers, and *Connect to server* adds a server by its host name. Each choice is remembered.
+
+A synced folder is the folder a cloud service's own desktop app keeps on the computer: Google Drive for desktop, OneDrive, Dropbox, iCloud Drive and Box. The app finds these folders by itself and lists each one under *Locations*, with no sign-in and nothing to register, because the service's app already signed in and moves the files. Word, Excel and PowerPoint files there open and save in place.
+
+Google Drive is reached only this way. Choosing Google Drive before Drive for desktop is installed walks you through installing it, and the app notices the folder once it appears. A Google Docs, Sheets or Slides file in that folder lives online in Google's own format: opening it explains that and opens it in your browser. To edit one here, download it from Google as a Word, Excel or PowerPoint file into the folder.
+
+OneDrive can also be opened through a sign-in, which works where its desktop app isn't installed. When your copy of the app comes with a registration, the browser opens the Microsoft sign-in page at once. Otherwise the app walks you through registering it with Microsoft yourself, step by step, and then signs in.
 
 A file holds one main part, a document, a sheet, a deck or a drawing, and any number of embedded parts. *Insert* places a sheet, a chart or a drawing inside a document or a slide, and the embedded part stays editable where it sits.
 
@@ -34,6 +40,18 @@ A file holds one main part, a document, a sheet, a deck or a drawing, and any nu
 A file on a server can be shared with other accounts as an editor or a reader. Everyone who opens it edits it live: they see the others' changes as they type, a colored caret with a name for each person, and the people who have it open at the top. The status beside them says *All changes saved* once the server has every edit. When the file first opens, and after the connection comes back, the editor waits until it has caught up. Closing the file waits until your edits are saved on the server, or you can choose to leave them on the device, to be sent next time.
 
 Signing in to a server takes an e-mail and password, or *Organization sign-in* for an account at Google, Microsoft or your company's own identity provider. *Create account* opens the server's registration page; a server may accept only invited people or some e-mail domains. If your address already has a password account on the server, the first organization sign-in asks for that password once and then links the two. Editing works offline as well: changes are kept on the device and sent when the connection comes back, and edits made by two people at the same time are both kept. Undo reverts your own last change and leaves other people's alone.
+
+=== Passwords and encryption
+
+*Encrypt* in the File menu sets a password on a file; from then on it can't be opened without it, and running the command again removes the password. Nobody can recover a lost password, so keep it somewhere safe. A protected file stays encrypted wherever it's saved. In a synced folder the file holds only encrypted bytes, with no readable copy, backup or preview picture beside it for the sync app to upload. A copy exported from a protected file is encrypted with the same password, and a format that can't be encrypted refuses the export rather than writing a readable copy.
+
+A file opened from OneDrive can be edited by several people in an *encrypted session*: *Share*, then *Start encrypted session*, creates a folder for the session on your drive and shows a join code to send to the people you invite. Each device encrypts its edits before they reach the folder, so the drive stores only what it can't read. Removing a person changes the key, so they can't read anything written afterwards.
+
+On a server with end-to-end encryption, a file's content is encrypted on the devices of the people it's shared with, and the server stores and relays only encrypted data. A new device of yours is let in by one you already use. The first device shows a recovery key once: write it down and keep it, because it's the only way to let in a new device after every old one is lost, and neither the app nor the server keeps a copy.
+
+=== Settings
+
+*Settings* (in the Quantum Office menu on a Mac, Command and comma) opens one window with every choice the app remembers, in sections: General (what *New* makes, how many recent files to list, saving automatically, the default app), Appearance, Editing, Accounts (cloud and server accounts), AI (the assistant's model) and Advanced (restoring the defaults). The search field filters every section at once.
 
 === The assistant
 

@@ -139,7 +139,7 @@ class DocumentAccessTest {
         assertEquals("Quantum Office", info.get("name"));
         assertTrue(String.valueOf(info.get("ws")).endsWith("/ws/doc"), info.toString());
         assertTrue(info.get("api") instanceof String);
-        // the client ids and the model catalog are advertised only when configured
-        assertTrue(!info.containsKey("googleClientId") && !info.containsKey("aiCatalog"), info.toString());
+        // the client id and the model catalog are advertised only when configured
+        assertTrue(!info.containsKey("microsoftClientId") && !info.containsKey("aiCatalog"), info.toString());
     }
 }
