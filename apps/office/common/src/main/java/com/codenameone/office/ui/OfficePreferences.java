@@ -44,6 +44,7 @@ import com.codename1.ui.Dialog;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
+import com.codename1.components.SpanLabel;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.wordprocessing.DocumentView;
@@ -252,7 +253,7 @@ public final class OfficePreferences {
         Runnable close = d::dispose;
         Button x = new Button("", "SettingsWindowClose");
         x.setName("settingsClose");
-        FontImage.setMaterialIcon(x, FontImage.MATERIAL_CLOSE, 3);
+        x.setMaterialIcon(FontImage.MATERIAL_CLOSE, 3);
         x.addActionListener(e -> close.run());
         Container bar = new Container(new BorderLayout(BorderLayout.CENTER_BEHAVIOR_CENTER_ABSOLUTE));
         bar.add(BorderLayout.CENTER, title);
@@ -260,7 +261,7 @@ public final class OfficePreferences {
         bar.add(isMac() ? BorderLayout.WEST : BorderLayout.EAST, x);
         d.add(BorderLayout.NORTH, bar);
         d.add(BorderLayout.CENTER, panel);
-        Label note = new Label("Changes are saved as you make them.", "SettingsFootnote");
+        SpanLabel note = new SpanLabel("Changes are saved as you make them.", "SettingsFootnote");
         note.setName("settingsFootnote");
         Container foot = new Container(new BorderLayout(), "SettingsFooter");
         foot.add(BorderLayout.CENTER, note);

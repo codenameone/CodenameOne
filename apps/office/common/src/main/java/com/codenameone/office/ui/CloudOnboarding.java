@@ -297,7 +297,7 @@ public final class CloudOnboarding {
         c.setUIID("PageCard");
         Label t = new Label(title);
         t.setUIID("CardTitle");
-        FontImage.setMaterialIcon(t, icon);
+        t.setMaterialIcon(icon);
         c.add(t).add(new SpanLabel(body));
         if (action != null) {
             Button b = new Button(action);

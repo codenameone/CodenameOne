@@ -587,7 +587,7 @@ public final class ConnectDrive {
         st.setPadding(2.5f, 2.5f, 2.5f, 2.5f);
         st.setMarginUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
         st.setMargin(1, 2, 0, 0);
-        b.setIcon(FontImage.createMaterial(icon, iconStyle(accent()), 8));
+        b.setMaterialIcon(icon, 8);
     }
 
     // the stepper and the picture again, in the accent of the current appearance
@@ -610,15 +610,6 @@ public final class ConnectDrive {
                 recolor((Container) k);
             }
         }
-    }
-
-    // a transparent icon in one colour: the all-styles proxy is write-only, so the icon is
-    // drawn from a style of its own
-    private static com.codename1.ui.plaf.Style iconStyle(int color) {
-        com.codename1.ui.plaf.Style is = new com.codename1.ui.plaf.Style();
-        is.setFgColor(color);
-        is.setBgTransparency(0);
-        return is;
     }
 
     // numbered dots joined by lines: done steps are ticked, the current one filled
@@ -657,7 +648,7 @@ public final class ConnectDrive {
                 ds.setBorder(RoundBorder.create().color(accent()));
                 ds.setFgColor(0xffffff);
                 if (i < current) {
-                    dot.setIcon(FontImage.createMaterial(FontImage.MATERIAL_CHECK, iconStyle(0xffffff), 2.6f));
+                    dot.setMaterialIcon(FontImage.MATERIAL_CHECK, 2.6f);
                 }
             } else {
                 ds.setBorder(RoundBorder.create().color(muted).opacity(0).strokeColor(muted).stroke(1, false));
@@ -709,7 +700,7 @@ public final class ConnectDrive {
         Label t = new Label(text);
         t.setUIID("CardTitle");
         if (icon != 0) {
-            FontImage.setMaterialIcon(t, icon);
+            t.setMaterialIcon(icon);
         }
         c.add(t);
         return t;
@@ -914,7 +905,7 @@ public final class ConnectDrive {
         if (st.url != null) {
             final String url = st.url;
             Button open = primary(st.urlLabel, "Connect-open-console", () -> CN.execute(url));
-            FontImage.setMaterialIcon(open, FontImage.MATERIAL_OPEN_IN_NEW);
+            open.setMaterialIcon(FontImage.MATERIAL_OPEN_IN_NEW);
             c.add(FlowLayout.encloseIn(open));
         }
         if (st.values.length > 0) {
@@ -927,7 +918,7 @@ public final class ConnectDrive {
                 SpanLabel val = new SpanLabel(value);
                 Button copy = new Button("Copy");
                 copy.setName("Connect-copy-" + i / 2);
-                FontImage.setMaterialIcon(copy, FontImage.MATERIAL_CONTENT_COPY);
+                copy.setMaterialIcon(FontImage.MATERIAL_CONTENT_COPY);
                 copy.addActionListener(e -> {
                     Display.getInstance().copyToClipboard(value);
                     copy.setText("Copied");

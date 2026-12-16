@@ -737,7 +737,7 @@ public final class PartEditors {
                 }
                 float zoom = grid.getZoom();
                 if (tab.isProtected()) {
-                    FontImage.setMaterialIcon(b, FontImage.MATERIAL_LOCK, 2.6f * zoom);
+                    b.setMaterialIcon(FontImage.MATERIAL_LOCK, 2.6f * zoom);
                 }
                 zoomTab(b, zoom);
                 tabs.add(b);

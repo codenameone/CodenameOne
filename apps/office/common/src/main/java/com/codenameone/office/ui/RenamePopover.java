@@ -317,8 +317,7 @@ public final class RenamePopover {
                 whereButton.setUIID("RenameWhereText");
                 // the pop-up's up-and-down chevron at its right edge, as a Mac pop-up button has
                 Label chevron = new Label("", "RenameWhereText");
-                com.codename1.ui.FontImage.setMaterialIcon(chevron, com.codename1.ui.FontImage.MATERIAL_UNFOLD_MORE,
-                        3.2f);
+                chevron.setMaterialIcon(com.codename1.ui.FontImage.MATERIAL_UNFOLD_MORE, 3.2f);
                 Container popup = new Container(new BorderLayout(), "RenameWhere");
                 popup.add(BorderLayout.CENTER, whereButton);
                 popup.add(BorderLayout.EAST, chevron);
