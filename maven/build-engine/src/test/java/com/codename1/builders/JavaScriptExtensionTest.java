@@ -1,0 +1,136 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.builders;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class JavaScriptExtensionTest {
+
+    private static BuildRequest request() {
+        BuildRequest r = new BuildRequest();
+        r.setDisplayName("Demo App");
+        r.setPackageName("com.example.demo");
+        r.setVersion("2.3");
+        r.putArgument("javascript.extension", "true");
+        r.putArgument("javascript.extension.appUrls", "https://app.example.com/*, http://localhost/*");
+        r.putArgument("javascript.extension.guideHosts", "https://portal.example.org/*");
+        return r;
+    }
+
+    @Test
+    void manifestCoversBothBrowsers() throws Exception {
+        JSONObject m = new JSONObject(JavaScriptExtension.manifest(request()));
+        assertEquals(3, m.getInt("manifest_version"));
+        assertEquals("Demo App", m.getString("name"));
+        assertEquals("2.3", m.getString("version"));
+        assertEquals("https://app.example.com/", m.getString("homepage_url"));
+        JSONObject bg = m.getJSONObject("background");
+        assertEquals("background.js", bg.getString("service_worker"));
+        assertEquals("background.js", bg.getJSONArray("scripts").getString(0));
+        assertEquals("com.example.demo@extension",
+                m.getJSONObject("browser_specific_settings").getJSONObject("gecko").getString("id"));
+        JSONArray hosts = m.getJSONArray("host_permissions");
+        assertEquals(3, hosts.length());
+        JSONArray scripts = m.getJSONArray("content_scripts");
+        assertEquals("bridge.js", scripts.getJSONObject(0).getJSONArray("js").getString(0));
+        assertEquals("guide.js", scripts.getJSONObject(1).getJSONArray("js").getString(1));
+        assertEquals("panel.html", m.getJSONArray("web_accessible_resources").getJSONObject(0)
+                .getJSONArray("resources").getString(0));
+        assertFalse(m.getJSONObject("content_security_policy").getString("extension_pages").contains("unsafe"));
+    }
+
+    @Test
+    void withoutGuideHostsThereIsNoGuideScript() throws Exception {
+        BuildRequest r = request();
+        r.putArgument("javascript.extension.guideHosts", "");
+        Map<String, Object> m = JavaScriptExtension.manifest(r);
+        assertFalse(m.containsKey("web_accessible_resources"));
+        assertEquals(1, new JSONObject(m).getJSONArray("content_scripts").length());
+    }
+
+    @Test
+    void rejectsBadHints() {
+        final List<String[]> bad = new ArrayList<String[]>();
+        bad.add(new String[]{"javascript.extension.appUrls", ""});
+        bad.add(new String[]{"javascript.extension.appUrls", "<all_urls>"});
+        bad.add(new String[]{"javascript.extension.appUrls", "https://app.example.com:8080/*"});
+        bad.add(new String[]{"javascript.extension.guideHosts", "*://*/*"});
+        bad.add(new String[]{"javascript.extension.version", "1.2.3.4.5"});
+        bad.add(new String[]{"javascript.extension.version", "70000"});
+        bad.add(new String[]{"javascript.extension.geckoId", "not an id"});
+        bad.add(new String[]{"javascript.extension.startUrl", "file:///x"});
+        for (final String[] hint : bad) {
+            final BuildRequest r = request();
+            r.putArgument(hint[0], hint[1]);
+            assertThrows(IOException.class, () -> JavaScriptExtension.manifest(r), hint[0] + "=" + hint[1]);
+        }
+        BuildRequest wild = request();
+        wild.putArgument("javascript.extension.appUrls", "https://*.example.com/*");
+        assertThrows(IOException.class, () -> JavaScriptExtension.manifest(wild));
+    }
+
+    @Test
+    void versionFallsBackToNumericPrefix() throws Exception {
+        BuildRequest r = request();
+        r.setVersion("4.1-SNAPSHOT");
+        assertEquals("4.1", JavaScriptExtension.version(r));
+        r.setVersion("beta");
+        assertEquals("1.0", JavaScriptExtension.version(r));
+    }
+
+    @Test
+    void writesRuntimeIconsAndReproducibleZip(@TempDir File dir) throws Exception {
+        File zip = JavaScriptExtension.write(dir, "Demo", request());
+        List<String> names = new ArrayList<String>();
+        try (ZipFile z = new ZipFile(zip)) {
+            for (ZipEntry e : Collections.list(z.entries())) {
+                names.add(e.getName());
+            }
+        }
+        assertTrue(names.contains("manifest.json"));
+        assertTrue(names.contains("icons/icon-128.png"));
+        for (String f : JavaScriptExtension.RUNTIME) {
+            assertTrue(names.contains(f), f);
+        }
+        byte[] first = java.nio.file.Files.readAllBytes(zip.toPath());
+        File again = JavaScriptExtension.write(dir, "Demo", request());
+        assertTrue(java.util.Arrays.equals(first, java.nio.file.Files.readAllBytes(again.toPath())));
+    }
+}

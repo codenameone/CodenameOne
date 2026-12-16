@@ -7399,6 +7399,17 @@ public abstract class CodenameOneImplementation {
         return null;
     }
 
+    /// Returns the bridge the `com.codename1.extension` API uses to reach the application's
+    /// companion browser extension. The JavaScript port overrides this; the base implementation
+    /// returns null, which makes the whole API an inert no-op.
+    ///
+    /// #### Returns
+    ///
+    /// the extension bridge, or null when unsupported
+    public com.codename1.extension.spi.ExtensionBridge getExtensionBridge() {
+        return null;
+    }
+
     /// Returns the platform bridge used by the `com.codename1.documents` API to expose the
     /// application's documents to the system file browser. Ports supporting document providers
     /// override this; the base implementation returns null which renders the whole API an inert

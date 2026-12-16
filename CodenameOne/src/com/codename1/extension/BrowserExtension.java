@@ -1,0 +1,315 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.extension;
+
+import com.codename1.extension.spi.ExtensionBridge;
+import com.codename1.io.JSONParser;
+import com.codename1.io.Log;
+import com.codename1.surfaces.Surfaces;
+import com.codename1.ui.Display;
+
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/// The application's side of its companion browser extension. See the package documentation for
+/// what the extension offers and how it is built.
+///
+/// Every method is safe to call on any platform: without an extension `isInstalled()` answers
+/// false, `setBadge(String, int)` does nothing, and `startGuide(Guide, GuideListener)` cancels the
+/// session at once with the reason `unavailable`.
+public final class BrowserExtension {
+    private static final long NEGATIVE_PROBE_MILLIS = 3000;
+
+    private static ExtensionBridge bridge;
+    private static boolean bridgeOverridden;
+    private static String version;
+    private static long lastProbe;
+    private static int sessionCounter;
+    private static final Map<String, GuideSession> SESSIONS = new HashMap<String, GuideSession>();
+
+    private BrowserExtension() {
+    }
+
+    /// Returns true when the companion extension is installed in this browser and answers the
+    /// application. The first call may wait briefly for the extension; a positive answer is
+    /// remembered, a negative one is asked again after a few seconds, so an application can offer
+    /// to install the extension and notice once the user has.
+    ///
+    /// #### Returns
+    ///
+    /// true when the extension answers
+    public static boolean isInstalled() {
+        return getVersion() != null;
+    }
+
+    /// Returns the version of the installed extension.
+    ///
+    /// #### Returns
+    ///
+    /// the version, or null when no extension answers
+    public static String getVersion() {
+        ExtensionBridge b = bridgeInternal();
+        if (b == null) {
+            return null;
+        }
+        synchronized (SESSIONS) {
+            if (version != null) {
+                return version;
+            }
+            long now = System.currentTimeMillis();
+            if (lastProbe != 0 && now - lastProbe < NEGATIVE_PROBE_MILLIS) {
+                return null;
+            }
+            lastProbe = now;
+        }
+        String v = b.getVersion();
+        synchronized (SESSIONS) {
+            if (v != null) {
+                version = v;
+            }
+        }
+        return v;
+    }
+
+    /// Sets the text of the extension's toolbar badge. The badge stays after the application's
+    /// tabs close. Browsers show about four characters.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text, or null or empty to clear the badge
+    /// - `color`: the badge color as `0xRRGGBB`
+    public static void setBadge(String text, int color) {
+        Map<String, Object> m = message("badge");
+        m.put("text", text == null ? "" : text);
+        m.put("color", hexColor(color));
+        post(m);
+    }
+
+    /// Starts a guide in a new tab. The listener hears about progress and the outcome on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `guide`: the guide
+    /// - `listener`: the listener
+    ///
+    /// #### Returns
+    ///
+    /// the session, which can be cancelled
+    public static GuideSession startGuide(Guide guide, GuideListener listener) {
+        if (guide == null || listener == null) {
+            throw new IllegalArgumentException("A guide and a listener are required");
+        }
+        Map<String, Object> body = guide.toMap();
+        String id;
+        synchronized (SESSIONS) {
+            sessionCounter++;
+            id = "g" + System.currentTimeMillis() + "-" + sessionCounter;
+        }
+        GuideSession session = new GuideSession(id, guide, listener);
+        ExtensionBridge b = bridgeInternal();
+        if (b == null || !isInstalled()) {
+            end(session, GuideSession.STATE_CANCELLED, null, "unavailable");
+            return session;
+        }
+        synchronized (SESSIONS) {
+            SESSIONS.put(id, session);
+        }
+        Map<String, Object> m = message("guide.start");
+        m.put("session", id);
+        m.put("guide", body);
+        b.post(JSONParser.toJson(m));
+        return session;
+    }
+
+    static void cancelGuide(GuideSession session) {
+        Map<String, Object> m = message("guide.cancel");
+        m.put("session", session.getId());
+        post(m);
+        synchronized (SESSIONS) {
+            if (SESSIONS.remove(session.getId()) == null) {
+                return;
+            }
+        }
+        end(session, GuideSession.STATE_CANCELLED, null, "app");
+    }
+
+    /// Framework/port entry point: delivers a message the extension sent. Ports call it on any
+    /// thread; the work happens on the EDT. Unknown message types are ignored, so an older
+    /// application keeps working with a newer extension.
+    ///
+    /// #### Parameters
+    ///
+    /// - `json`: the message, a JSON object with a `type` member
+    public static void dispatchMessage(final String json) {
+        final Map<?, ?> m;
+        if (json == null) {
+            return;
+        }
+        try {
+            Object root = JSONParser.parseStrict(json);
+            if (!(root instanceof Map)) {
+                return;
+            }
+            m = (Map<?, ?>) root;
+        } catch (Exception e) {
+            Log.p("Ignoring a malformed browser extension message: " + e);
+            return;
+        }
+        if (Display.isInitialized() && !Display.getInstance().isEdt()) {
+            Display.getInstance().callSerially(new Runnable() {
+                @Override
+                public void run() {
+                    handle(m);
+                }
+            });
+        } else {
+            handle(m);
+        }
+    }
+
+    private static void handle(Map<?, ?> m) {
+        String type = GuideStep.string(m.get("type"));
+        if ("ready".equals(type)) {
+            String v = GuideStep.string(m.get("version"));
+            if (v != null) {
+                synchronized (SESSIONS) {
+                    version = v;
+                }
+            }
+            return;
+        }
+        if ("surface.action".equals(type)) {
+            Map<String, Object> params = new LinkedHashMap<String, Object>();
+            Object p = m.get("params");
+            if (p instanceof Map) {
+                for (Map.Entry<?, ?> e : ((Map<?, ?>) p).entrySet()) {
+                    params.put(String.valueOf(e.getKey()), e.getValue());
+                }
+            }
+            Surfaces.dispatchAction(GuideStep.string(m.get("source")), GuideStep.string(m.get("action")), params);
+            return;
+        }
+        if (type == null || !type.startsWith("guide.")) {
+            return;
+        }
+        String id = GuideStep.string(m.get("session"));
+        GuideSession session;
+        synchronized (SESSIONS) {
+            session = id == null ? null : SESSIONS.get(id);
+            if (session != null && !"guide.step".equals(type)) {
+                SESSIONS.remove(id);
+            }
+        }
+        if (session == null) {
+            return;
+        }
+        if ("guide.step".equals(type)) {
+            int step = GuideStep.integer(m.get("step"));
+            session.setStep(step);
+            try {
+                session.getListener().stepChanged(session, step);
+            } catch (RuntimeException e) {
+                Log.e(e);
+            }
+        } else if ("guide.complete".equals(type)) {
+            Map<String, String> values = new LinkedHashMap<String, String>();
+            Object v = m.get("values");
+            if (v instanceof Map) {
+                for (Map.Entry<?, ?> e : ((Map<?, ?>) v).entrySet()) {
+                    values.put(String.valueOf(e.getKey()), e.getValue() == null ? "" : String.valueOf(e.getValue()));
+                }
+            }
+            end(session, GuideSession.STATE_COMPLETED, values, null);
+        } else {
+            String reason = GuideStep.string(m.get("reason"));
+            end(session, GuideSession.STATE_CANCELLED, null, reason == null ? "user" : reason);
+        }
+    }
+
+    private static void end(GuideSession session, int state, Map<String, String> values, String reason) {
+        session.setState(state);
+        try {
+            if (state == GuideSession.STATE_COMPLETED) {
+                session.getListener().completed(session, values);
+            } else {
+                session.getListener().cancelled(session, reason);
+            }
+        } catch (RuntimeException e) {
+            Log.e(e);
+        }
+    }
+
+    /// Framework/port/test entry point: overrides the bridge resolved from the platform port and
+    /// forgets the cached extension version. Passing null restores platform resolution.
+    ///
+    /// #### Parameters
+    ///
+    /// - `b`: the bridge, or null to resolve from the platform again
+    public static void setBridge(ExtensionBridge b) {
+        synchronized (SESSIONS) {
+            bridge = b;
+            bridgeOverridden = b != null;
+            version = null;
+            lastProbe = 0;
+            SESSIONS.clear();
+        }
+    }
+
+    private static Map<String, Object> message(String type) {
+        Map<String, Object> m = new LinkedHashMap<String, Object>();
+        m.put("type", type);
+        return m;
+    }
+
+    private static void post(Map<String, Object> m) {
+        ExtensionBridge b = bridgeInternal();
+        if (b != null) {
+            b.post(JSONParser.toJson(m));
+        }
+    }
+
+    static String hexColor(int color) {
+        String hex = Integer.toHexString(color & 0xffffff);
+        StringBuilder sb = new StringBuilder("#");
+        for (int i = hex.length(); i < 6; i++) {
+            sb.append('0');
+        }
+        return sb.append(hex).toString();
+    }
+
+    private static ExtensionBridge bridgeInternal() {
+        if (bridgeOverridden) {
+            return bridge;
+        }
+        if (!Display.isInitialized()) {
+            return null;
+        }
+        try {
+            return Display.getInstance().getExtensionBridge();
+        } catch (RuntimeException t) {
+            Log.e(t);
+            return null;
+        }
+    }
+}

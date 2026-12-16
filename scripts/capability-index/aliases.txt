@@ -280,6 +280,9 @@ com.codename1.call.session.Calls | CallKit, ConnectionService, VoIP call UI, inc
 com.codename1.health.Health | HealthKit, Health Connect, Google Fit, steps, heart rate, workouts data
 com.codename1.wearable.WearableConnection | Apple Watch connectivity, WatchConnectivity, Wear OS data layer, companion watch app
 com.codename1.surfaces.Surfaces | home screen widget, App Widget, WidgetKit, Glance, live activity, lock screen widget
+com.codename1.extension.BrowserExtension | browser extension, Chrome extension, web extension, Firefox add-on, Edge add-on, Manifest V3, toolbar badge, extension popup, chrome.runtime
+com.codename1.extension.Guide | guided tour, walkthrough, coach marks, onboarding tour, product tour, step-by-step guide on another website, Shepherd, Intro.js
+com.codename1.extension.Locator | element locator, getByRole, getByText, getByLabel, Playwright locator, selector, XPath
 com.codename1.intents.Intents | Siri shortcuts, App Intents, App Actions, voice assistant actions
 com.codename1.car.Car | CarPlay, Android Auto, car app
 com.codename1.ar.AR | augmented reality, ARKit, ARCore, AR view

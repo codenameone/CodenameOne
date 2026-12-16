@@ -75,6 +75,50 @@ final class BuildHintsDesktop {
                 .doc("Legacy alias for the PWA screen orientation. `javascript.manifest.orientation` takes precedence."
                         + " Omitted by default so the browser can use any orientation."));
 
+        h.add(new Hint("javascript.extension")
+                .group(HintGroup.JAVASCRIPT)
+                .type(HintType.BOOLEAN)
+                .def("false")
+                .platform("javascript")
+                .doc("Also writes `<Main>-extension.zip`, a Manifest V3 companion browser extension for Chrome, Edge"
+                        + " and Firefox that the web app drives through `com.codename1.extension.BrowserExtension`."
+                        + " Requires `javascript.extension.appUrls`."));
+        h.add(new Hint("javascript.extension.appUrls")
+                .group(HintGroup.JAVASCRIPT)
+                .type(HintType.STRING)
+                .platform("javascript")
+                .doc("Comma-separated match patterns of the web app's own pages, such as `https://app.example.com/*`."));
+        h.add(new Hint("javascript.extension.guideHosts")
+                .group(HintGroup.JAVASCRIPT)
+                .type(HintType.STRING)
+                .platform("javascript")
+                .doc("Comma-separated match patterns of the sites guides may run on. Empty disables guides."));
+        h.add(new Hint("javascript.extension.name")
+                .group(HintGroup.JAVASCRIPT)
+                .type(HintType.STRING)
+                .platform("javascript")
+                .doc("Extension name, at most 75 characters. Defaults to the app's display name."));
+        h.add(new Hint("javascript.extension.description")
+                .group(HintGroup.JAVASCRIPT)
+                .type(HintType.STRING)
+                .platform("javascript")
+                .doc("Extension description, at most 132 characters."));
+        h.add(new Hint("javascript.extension.version")
+                .group(HintGroup.JAVASCRIPT)
+                .type(HintType.STRING)
+                .platform("javascript")
+                .doc("Extension version, 1 to 4 dot-separated numbers. Defaults to the numeric prefix of the app version."));
+        h.add(new Hint("javascript.extension.geckoId")
+                .group(HintGroup.JAVASCRIPT)
+                .type(HintType.STRING)
+                .platform("javascript")
+                .doc("Firefox add-on id (`name@domain` or a `{GUID}`). Defaults to `<package>@extension`."));
+        h.add(new Hint("javascript.extension.startUrl")
+                .group(HintGroup.JAVASCRIPT)
+                .type(HintType.STRING)
+                .platform("javascript")
+                .doc("Address the popup opens the app at. Derived from the first `appUrls` pattern when it has no wildcard host."));
+
         h.add(new Hint("javascript.includeVideoJS")
                 .group(HintGroup.JAVASCRIPT)
                 .type(HintType.BOOLEAN)

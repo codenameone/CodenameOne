@@ -5340,6 +5340,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         // Passkeys through the page's navigator.credentials.
         HTML5WebAuthn.install();
+        // The companion browser extension, when there is one. Started here rather than on first
+        // use: a tap in the extension's popup may be what opened this tab.
+        HTML5ExtensionBridge.install();
         // Set the locale
         installBeforeUnload();
         
@@ -14805,6 +14808,25 @@ public class HTML5Implementation extends CodenameOneImplementation {
     }
 
     private com.codename1.security.SecureStorage secureStorage;
+
+    /// The companion browser extension (`com.codename1.extension`).
+    @Override
+    public com.codename1.extension.spi.ExtensionBridge getExtensionBridge() {
+        return HTML5ExtensionBridge.getInstance();
+    }
+
+    /// Widgets and live activities render in the companion browser extension's popup.
+    @Override
+    public com.codename1.surfaces.spi.SurfaceBridge getSurfaceBridge() {
+        synchronized (this) {
+            if (extensionSurfaceBridge == null) {
+                extensionSurfaceBridge = new HTML5ExtensionSurfaceBridge();
+            }
+            return extensionSurfaceBridge;
+        }
+    }
+
+    private HTML5ExtensionSurfaceBridge extensionSurfaceBridge;
 
     /// The browser's device protection: an AES-GCM key kept in IndexedDB as a `CryptoKey` created
     /// with `extractable: false`. Overridden here because the portable fallback keeps its

@@ -6980,6 +6980,17 @@ public final class Display extends CN1Constants {
         return impl.getSurfaceBridge();
     }
 
+    /// Returns the bridge the `com.codename1.extension` API uses to reach the application's
+    /// companion browser extension, or null when unsupported on this port. Internal --
+    /// application code uses `com.codename1.extension.BrowserExtension` rather than this bridge.
+    ///
+    /// #### Returns
+    ///
+    /// the extension bridge, or null
+    public com.codename1.extension.spi.ExtensionBridge getExtensionBridge() {
+        return impl.getExtensionBridge();
+    }
+
     /// Returns the platform bridge used by the `com.codename1.documents` API to expose the
     /// application's documents to the system file browser, or null when unsupported on this port.
     /// Internal -- application code uses the `com.codename1.documents` API rather than this bridge

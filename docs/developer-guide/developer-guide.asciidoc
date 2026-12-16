@@ -370,6 +370,8 @@ include::Device-Runtime.asciidoc[]
 
 include::Working-With-Javascript.asciidoc[]
 
+include::Browser-Extensions.asciidoc[]
+
 include::Android-Interop.asciidoc[]
 
 include::Unity-Interop.asciidoc[]

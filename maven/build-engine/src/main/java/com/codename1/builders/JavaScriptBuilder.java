@@ -26,6 +26,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import java.io.InputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
@@ -257,6 +258,20 @@ public class JavaScriptBuilder extends Executor {
             // too, so this also keeps deployment scripts working across both.)
             zipDirectory(distDir, jsOutputZip, null);
             log("Wrote browser bundle to " + jsOutputZip);
+            if (JavaScriptExtension.isEnabled(request)) {
+                // The companion extension is a sidecar like the symbol map: AppBuilder copies
+                // every build artifact out of the build directory before it is deleted.
+                File extensionZip;
+                try {
+                    extensionZip = JavaScriptExtension.write(buildDir, request.getMainClass(), request);
+                } catch (IOException ex) {
+                    throw new BuildException("Browser extension: " + ex.getMessage(), ex);
+                }
+                File[] withExtension = Arrays.copyOf(jsBuildArtifacts, jsBuildArtifacts.length + 1);
+                withExtension[jsBuildArtifacts.length] = extensionZip;
+                jsBuildArtifacts = withExtension;
+                log("Wrote browser extension to " + extensionZip);
+            }
             return true;
         } catch (BuildException ex) {
             throw ex;

@@ -1,0 +1,337 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License
+ * version 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+// Finds elements for com.codename1.extension.Locator, and reads values from them. Loaded as
+// a content script ahead of guide.js. Locators describe what the user sees -- text, ARIA
+// role and accessible name, the label beside a value -- so a guide survives a site restyling
+// itself. Text is compared trimmed, white space collapsed, case ignored.
+(function(global) {
+  'use strict';
+
+  var IMPLIED = {
+    button: 'button, input[type=button], input[type=submit], input[type=reset], summary',
+    link: 'a[href]',
+    textbox: 'input:not([type]), input[type=text], input[type=email], input[type=search], '
+        + 'input[type=url], input[type=tel], input[type=password], input[type=number], textarea',
+    checkbox: 'input[type=checkbox]',
+    radio: 'input[type=radio]',
+    combobox: 'select',
+    heading: 'h1, h2, h3, h4, h5, h6',
+    dialog: 'dialog',
+    row: 'tr',
+    cell: 'td',
+    columnheader: 'th',
+    list: 'ul, ol',
+    listitem: 'li',
+    img: 'img[alt]',
+    table: 'table',
+    navigation: 'nav',
+    main: 'main',
+    form: 'form',
+    article: 'article'
+  };
+
+  function norm(s) {
+    return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function same(actual, wanted, partial) {
+    var a = norm(actual);
+    var w = norm(wanted);
+    return partial ? a.indexOf(w) >= 0 : a === w;
+  }
+
+  function visible(el) {
+    if (!el || !el.getClientRects || !el.getClientRects().length) {
+      return false;
+    }
+    var style = el.ownerDocument.defaultView.getComputedStyle(el);
+    return style.visibility !== 'hidden' && style.display !== 'none';
+  }
+
+  function textOf(el) {
+    return el.innerText != null ? el.innerText : el.textContent;
+  }
+
+  function byText(scope, loc) {
+    var hits = [];
+    // An exact match cannot hide in a long text, and textContent of the outer elements of a
+    // large page is long: skip those without normalizing them.
+    var limit = loc.partial ? Infinity : String(loc.value).length * 4 + 64;
+    var walker = scope.ownerDocument.createTreeWalker(scope, 1);
+    var node = walker.currentNode;
+    while (node) {
+      var raw = node.textContent;
+      if (node.nodeType === 1 && node.tagName !== 'SCRIPT' && node.tagName !== 'STYLE'
+          && raw.length <= limit && same(raw, loc.value, loc.partial)) {
+        hits.push(node);
+      }
+      node = walker.nextNode();
+    }
+    // Innermost only: an element whose child carries the same text is a wrapper.
+    return hits.filter(function(el) {
+      for (var i = 0; i < hits.length; i++) {
+        if (hits[i] !== el && el.contains(hits[i])) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  function labelsFor(el) {
+    var out = [];
+    if (el.id) {
+      var doc = el.ownerDocument;
+      var found = doc.querySelectorAll('label[for="' + cssEscape(el.id) + '"]');
+      for (var i = 0; i < found.length; i++) {
+        out.push(textOf(found[i]));
+      }
+    }
+    var p = el.closest ? el.closest('label') : null;
+    if (p) {
+      out.push(textOf(p));
+    }
+    return out;
+  }
+
+  function cssEscape(s) {
+    return global.CSS && global.CSS.escape ? global.CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&');
+  }
+
+  function accessibleNames(el) {
+    var names = [];
+    var label = el.getAttribute('aria-label');
+    if (label) {
+      names.push(label);
+    }
+    var by = el.getAttribute('aria-labelledby');
+    if (by) {
+      var parts = by.split(/\s+/).map(function(id) {
+        var ref = el.ownerDocument.getElementById(id);
+        return ref ? textOf(ref) : '';
+      });
+      names.push(parts.join(' '));
+    }
+    names = names.concat(labelsFor(el));
+    ['title', 'alt', 'placeholder'].forEach(function(a) {
+      if (el.getAttribute(a)) {
+        names.push(el.getAttribute(a));
+      }
+    });
+    if (el.tagName === 'INPUT' && /^(button|submit|reset)$/i.test(el.type)) {
+      names.push(el.value);
+    }
+    names.push(textOf(el));
+    return names;
+  }
+
+  function byRole(scope, loc) {
+    var role = String(loc.value).toLowerCase();
+    var selector = '[role~="' + cssEscape(role) + '"]' + (IMPLIED[role] ? ', ' + IMPLIED[role] : '');
+    var all;
+    try {
+      all = scope.querySelectorAll(selector);
+    } catch (e) {
+      return [];
+    }
+    var out = [];
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      var explicit = el.getAttribute('role');
+      if (explicit && explicit.split(/\s+/).indexOf(role) < 0) {
+        continue;
+      }
+      if (role === 'dialog' && el.tagName === 'DIALOG' && !el.open) {
+        continue;
+      }
+      if (loc.name == null) {
+        out.push(el);
+        continue;
+      }
+      var names = accessibleNames(el);
+      for (var k = 0; k < names.length; k++) {
+        if (same(names[k], loc.name, loc.partial)) {
+          out.push(el);
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
+  function nextWithContent(el) {
+    var n = el.nextElementSibling;
+    while (n) {
+      if (norm(textOf(n)) || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName) || n.querySelector('input,textarea,select')) {
+        return n;
+      }
+      n = n.nextElementSibling;
+    }
+    return null;
+  }
+
+  // The element holding the value a label presents.
+  function valueOfLabel(lab) {
+    var doc = lab.ownerDocument;
+    if (lab.tagName === 'LABEL') {
+      if (lab.htmlFor) {
+        var target = doc.getElementById(lab.htmlFor);
+        if (target) {
+          return target;
+        }
+      }
+      var inner = lab.querySelector('input, textarea, select');
+      if (inner) {
+        return inner;
+      }
+    }
+    if (lab.id) {
+      var labelled = doc.querySelector('[aria-labelledby~="' + cssEscape(lab.id) + '"]');
+      if (labelled) {
+        return labelled;
+      }
+    }
+    var el = lab;
+    for (var depth = 0; depth < 4 && el && el !== doc.body; depth++) {
+      if (el.tagName === 'DT') {
+        var dd = el.nextElementSibling;
+        while (dd && dd.tagName !== 'DD') {
+          dd = dd.nextElementSibling;
+        }
+        if (dd) {
+          return dd;
+        }
+      }
+      if (el.tagName === 'TH' || el.tagName === 'TD') {
+        var cell = el.nextElementSibling;
+        if (cell) {
+          return cell;
+        }
+        // A header row: the value is the cell in the same column of the next row.
+        var row = el.parentElement;
+        var next = row && row.nextElementSibling;
+        if (!next && row && row.parentElement && row.parentElement.tagName === 'THEAD') {
+          var body = row.parentElement.nextElementSibling;
+          next = body ? body.firstElementChild : null;
+        }
+        if (next && next.children[el.cellIndex]) {
+          return next.children[el.cellIndex];
+        }
+      }
+      var sibling = nextWithContent(el);
+      if (sibling) {
+        return sibling;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  function candidates(scope, loc) {
+    switch (loc.by) {
+      case 'text':
+        return byText(scope, loc).filter(visible);
+      case 'role':
+        return byRole(scope, loc).filter(visible);
+      case 'label':
+        var out = [];
+        byText(scope, loc).filter(visible).forEach(function(lab) {
+          var v = valueOfLabel(lab);
+          if (v && out.indexOf(v) < 0) {
+            out.push(v);
+          }
+        });
+        return out;
+      case 'testid':
+        return Array.prototype.slice.call(scope.querySelectorAll('[data-testid="' + cssEscape(loc.value) + '"]'))
+            .filter(visible);
+      case 'css':
+        try {
+          return Array.prototype.slice.call(scope.querySelectorAll(loc.value)).filter(visible);
+        } catch (e) {
+          return [];
+        }
+      default:
+        return [];
+    }
+  }
+
+  function find(loc, doc) {
+    doc = doc || global.document;
+    if (!loc || !doc || !doc.body) {
+      return null;
+    }
+    var scope = doc.body;
+    if (loc.within) {
+      scope = find(loc.within, doc);
+      if (!scope) {
+        return null;
+      }
+    }
+    var found = candidates(scope, loc);
+    return found[loc.index || 0] || null;
+  }
+
+  // The value of a form field, else the element's text; an attribute when one is named.
+  // A pattern with a group yields the group; a value the pattern rejects is no value.
+  function read(el, attribute, pattern) {
+    if (!el) {
+      return null;
+    }
+    var v;
+    if (attribute) {
+      v = el.getAttribute(attribute);
+    } else if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) {
+      v = el.value;
+    } else {
+      var field = el.querySelector && el.querySelector('input, textarea, select');
+      v = field && !norm(textOf(el)) ? field.value : textOf(el);
+    }
+    v = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    if (pattern) {
+      var m;
+      try {
+        m = new RegExp(pattern).exec(v);
+      } catch (e) {
+        return null;
+      }
+      if (!m) {
+        return null;
+      }
+      v = m.length > 1 && m[1] != null ? m[1] : m[0];
+    }
+    return v.length ? v : null;
+  }
+
+  // ``*`` matches any run of characters; everything else literally.
+  function urlMatches(pattern, url) {
+    if (!pattern) {
+      return true;
+    }
+    var re = '^' + String(pattern).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
+    return new RegExp(re).test(url);
+  }
+
+  global.cn1Locator = { find: find, read: read, urlMatches: urlMatches, normalize: norm };
+})(typeof window !== 'undefined' ? window : this);

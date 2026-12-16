@@ -1,0 +1,634 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License
+ * version 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+// The background of a Codename One companion extension: a Manifest V3 service worker in
+// Chrome and Edge, an event page in Firefox. No application code runs here. The web
+// application drives the extension with messages (see BrowserExtension), and this script
+// keeps what they set up -- the badge, published surfaces, running guides -- and delivers
+// what the extension has for the application back to one of its tabs.
+//
+// The worker is stopped whenever it is idle, so nothing lives in variables between events:
+// surfaces and undelivered messages are in storage.local, guide sessions in storage.session
+// (memory only, and closed to content scripts, because they hold the values a guide read).
+'use strict';
+
+var ext = (typeof browser !== 'undefined' && browser.runtime) ? browser : chrome;
+var VERSION = ext.runtime.getManifest().version;
+var MAX_PENDING = 50;
+var sessionArea = ext.storage.session || ext.storage.local;
+
+function contentScriptMatches(file) {
+  var scripts = ext.runtime.getManifest().content_scripts || [];
+  for (var i = 0; i < scripts.length; i++) {
+    if ((scripts[i].js || []).indexOf(file) >= 0) {
+      return scripts[i].matches || [];
+    }
+  }
+  return [];
+}
+
+// Match patterns (scheme://host/path) as the browser reads them, ports ignored.
+function patternToRegExp(pattern) {
+  if (pattern === '<all_urls>') {
+    return /^(https?|wss?|file|ftp):\/\//;
+  }
+  var m = /^(\*|https?|wss?|file|ftp):\/\/(\*|\*\.[^/*]+|[^/*]*)(\/.*)$/.exec(pattern);
+  if (!m) {
+    return null;
+  }
+  var esc = function(s) {
+    return s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+  };
+  var scheme = m[1] === '*' ? 'https?' : esc(m[1]);
+  var host;
+  if (m[2] === '*') {
+    host = '[^/]+';
+  } else if (m[2].indexOf('*.') === 0) {
+    host = '(?:[^/]+\\.)?' + esc(m[2].substring(2)) + '(?::\\d+)?';
+  } else {
+    host = esc(m[2]) + '(?::\\d+)?';
+  }
+  var path = esc(m[3]).replace(/\*/g, '.*');
+  return new RegExp('^' + scheme + ':\\/\\/' + host + path + '$');
+}
+
+function matchesAny(url, patterns) {
+  for (var i = 0; i < patterns.length; i++) {
+    var re = patternToRegExp(patterns[i]);
+    if (re && re.test(url)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function get(area, key, fallback) {
+  return area.get(key).then(function(items) {
+    return items[key] === undefined ? fallback : items[key];
+  });
+}
+
+function put(area, key, value) {
+  var o = {};
+  o[key] = value;
+  return area.set(o);
+}
+
+// Serializes the read-modify-write cycles: two messages arriving together must not both
+// read the same state and have the second write lose the first one's change.
+var chain = Promise.resolve();
+function serialized(work) {
+  var next = chain.then(work, work);
+  chain = next.then(function() {}, function() {});
+  return next;
+}
+
+// ---- delivery to the application ----------------------------------------------------
+
+function sendToTab(tabId, msg) {
+  return ext.tabs.sendMessage(tabId, { cn1: 'to-page', msg: msg }).then(function() {
+    return true;
+  }, function() {
+    return false;
+  });
+}
+
+function appTabs() {
+  return ext.tabs.query({ url: contentScriptMatches('bridge.js') }).then(function(tabs) {
+    return tabs || [];
+  }, function() {
+    return [];
+  });
+}
+
+// Delivers to the preferred tab, else to any open tab of the application, else keeps the
+// message until a tab of the application says hello.
+function toApp(msg, preferredTabId) {
+  var tryTabs = function(ids) {
+    if (!ids.length) {
+      return serialized(function() {
+        return get(ext.storage.local, 'cn1.pending', []).then(function(pending) {
+          pending.push(msg);
+          return put(ext.storage.local, 'cn1.pending', pending.slice(-MAX_PENDING));
+        });
+      });
+    }
+    return sendToTab(ids[0], msg).then(function(ok) {
+      return ok ? true : tryTabs(ids.slice(1));
+    });
+  };
+  return appTabs().then(function(tabs) {
+    var ids = [];
+    if (preferredTabId != null) {
+      ids.push(preferredTabId);
+    }
+    tabs.forEach(function(t) {
+      if (ids.indexOf(t.id) < 0) {
+        ids.push(t.id);
+      }
+    });
+    return tryTabs(ids);
+  });
+}
+
+function flushPending(tabId) {
+  return serialized(function() {
+    return get(ext.storage.local, 'cn1.pending', []).then(function(pending) {
+      return put(ext.storage.local, 'cn1.pending', []).then(function() {
+        return pending;
+      });
+    });
+  }).then(function(pending) {
+    var p = Promise.resolve();
+    pending.forEach(function(msg) {
+      p = p.then(function() {
+        return sendToTab(tabId, msg).then(function(ok) {
+          if (!ok) {
+            return toApp(msg, null);
+          }
+        });
+      });
+    });
+    return p;
+  });
+}
+
+function focusTab(tabId) {
+  return ext.tabs.update(tabId, { active: true }).then(function(tab) {
+    if (tab && tab.windowId != null && ext.windows) {
+      return ext.windows.update(tab.windowId, { focused: true });
+    }
+  }).catch(function() {});
+}
+
+// Brings an application tab forward, opening one when none is open. Used by the popup.
+function showApp() {
+  return appTabs().then(function(tabs) {
+    if (tabs.length) {
+      return focusTab(tabs[0].id).then(function() {
+        return tabs[0].id;
+      });
+    }
+    var start = ext.runtime.getManifest().homepage_url;
+    if (!start) {
+      return null;
+    }
+    return ext.tabs.create({ url: start }).then(function(tab) {
+      return tab.id;
+    });
+  });
+}
+
+// ---- surfaces -------------------------------------------------------------------------
+
+function surfaceMessage(msg) {
+  return serialized(function() {
+    if (msg.type === 'surface.kind' && msg.kind && msg.kind.id) {
+      return get(ext.storage.local, 'cn1.kinds', {}).then(function(kinds) {
+        kinds[msg.kind.id] = msg.kind;
+        return put(ext.storage.local, 'cn1.kinds', kinds);
+      });
+    }
+    if (msg.type === 'surface.timeline' && msg.kind) {
+      return get(ext.storage.local, 'cn1.timelines', {}).then(function(all) {
+        all[msg.kind] = { timeline: msg.timeline, images: msg.images || {}, at: Date.now() };
+        return put(ext.storage.local, 'cn1.timelines', all);
+      });
+    }
+    if (msg.type.indexOf('surface.activity.') === 0 && msg.id) {
+      return get(ext.storage.local, 'cn1.activities', {}).then(function(all) {
+        var now = Date.now();
+        if (msg.type === 'surface.activity.start') {
+          all[msg.id] = {
+            activity: msg.activity,
+            state: (msg.activity && msg.activity.state) || {},
+            images: msg.images || {},
+            at: now
+          };
+        } else if (all[msg.id]) {
+          if (msg.state) {
+            all[msg.id].state = msg.state;
+          }
+          all[msg.id].at = now;
+          if (msg.type === 'surface.activity.end') {
+            if (msg.dismiss) {
+              delete all[msg.id];
+            } else {
+              all[msg.id].ended = now;
+            }
+          }
+        }
+        // An ended activity stays on show for four hours, as on iOS.
+        Object.keys(all).forEach(function(id) {
+          if (all[id].ended && now - all[id].ended > 4 * 3600 * 1000) {
+            delete all[id];
+          }
+        });
+        return put(ext.storage.local, 'cn1.activities', all);
+      });
+    }
+  });
+}
+
+// ---- guides ---------------------------------------------------------------------------
+
+function validateGuide(guide) {
+  if (!guide || !guide.id || !Array.isArray(guide.steps) || !guide.steps.length) {
+    return 'The guide has no steps';
+  }
+  if (typeof guide.start !== 'string' || !/^https?:\/\//.test(guide.start)) {
+    return 'The guide has no http(s) start address';
+  }
+  var sites = contentScriptMatches('guide.js');
+  if (!matchesAny(guide.start, sites)) {
+    return 'The guide start address ' + guide.start + ' is not one of the sites this extension '
+        + 'was built to guide on (javascript.extension.guideHosts)';
+  }
+  return null;
+}
+
+function sessions() {
+  return get(sessionArea, 'cn1.guides', {});
+}
+
+function saveSessions(all) {
+  return put(sessionArea, 'cn1.guides', all);
+}
+
+function valueComplete(field, values) {
+  var v = values[field.name];
+  var has = v != null && String(v).length > 0;
+  if (field.kind === 'extract' || field.kind === 'file') {
+    return has;
+  }
+  return !field.required || has;
+}
+
+// A step with nothing to collect and nothing to wait for is finished by the user's Next.
+function stepIsManual(step) {
+  if (step.waitFor) {
+    return false;
+  }
+  return !(step.values || []).some(function(f) {
+    return f.kind === 'extract' || f.kind === 'file' || f.required;
+  });
+}
+
+function stepComplete(session) {
+  var step = session.guide.steps[session.step];
+  if (!step) {
+    return true;
+  }
+  if (step.waitFor && !(session.seen && session.seen.step === session.step && session.seen.waitFor)) {
+    return false;
+  }
+  return (step.values || []).every(function(f) {
+    return valueComplete(f, session.values);
+  });
+}
+
+function snapshot(session) {
+  var step = session.guide.steps[session.step];
+  return {
+    id: session.id,
+    guide: session.guide,
+    step: session.step,
+    values: session.values,
+    edited: session.edited,
+    onPage: session.seen ? session.seen.onPage !== false : true,
+    complete: stepComplete(session),
+    manual: step ? stepIsManual(step) : false,
+    review: session.step >= session.guide.steps.length
+  };
+}
+
+function broadcast(session) {
+  var state = snapshot(session);
+  var msg = { cn1: 'guide.state', state: state };
+  if (session.guideTab != null) {
+    ext.tabs.sendMessage(session.guideTab, msg).catch(function() {});
+  }
+  // Panels are extension pages: they hear runtime messages, not tab messages.
+  ext.runtime.sendMessage(msg).catch(function() {});
+}
+
+function moveTo(session, step) {
+  var bounded = Math.max(0, Math.min(step, session.guide.steps.length));
+  if (bounded !== session.step) {
+    session.step = bounded;
+    session.seen = null;
+    if (bounded < session.guide.steps.length) {
+      toApp({ type: 'guide.step', session: session.id, step: bounded }, session.appTab);
+    }
+  }
+}
+
+// Steps that finish by themselves move on as soon as they do.
+function autoAdvance(session) {
+  while (session.step < session.guide.steps.length) {
+    var step = session.guide.steps[session.step];
+    if (stepIsManual(step) || !stepComplete(session)) {
+      return;
+    }
+    moveTo(session, session.step + 1);
+  }
+}
+
+function endGuide(session, outcome, reason) {
+  var msg = outcome === 'complete'
+      ? { type: 'guide.complete', session: session.id, values: session.values }
+      : { type: 'guide.cancelled', session: session.id, reason: reason };
+  var done = [];
+  if (session.guideTab != null) {
+    done.push(ext.tabs.sendMessage(session.guideTab, { cn1: 'guide.end', session: session.id }).catch(function() {}));
+  }
+  ext.runtime.sendMessage({ cn1: 'guide.end', session: session.id }).catch(function() {});
+  if (outcome !== 'app') {
+    done.push(toApp(msg, session.appTab));
+  }
+  if (session.guide.returnToApp !== false && outcome !== 'app' && outcome !== 'closed' && session.appTab != null) {
+    done.push(focusTab(session.appTab));
+  }
+  return Promise.all(done);
+}
+
+function startGuide(msg, appTab) {
+  var problem = validateGuide(msg.guide);
+  if (problem) {
+    return toApp({ type: 'guide.cancelled', session: msg.session, reason: problem }, appTab);
+  }
+  return ext.tabs.create({ url: msg.guide.start, openerTabId: appTab == null ? undefined : appTab })
+    .then(function(tab) {
+      return serialized(function() {
+        return sessions().then(function(all) {
+          all[msg.session] = {
+            id: msg.session,
+            guide: msg.guide,
+            step: 0,
+            values: {},
+            edited: {},
+            appTab: appTab,
+            guideTab: tab.id,
+            seen: null
+          };
+          return saveSessions(all);
+        });
+      }).then(function() {
+        return toApp({ type: 'guide.step', session: msg.session, step: 0 }, appTab);
+      });
+    }, function(err) {
+      return toApp({ type: 'guide.cancelled', session: msg.session,
+          reason: 'The guide tab could not be opened: ' + err }, appTab);
+    });
+}
+
+// Applies ``change`` to one session and then broadcasts it, or ends it when ``change``
+// answers an outcome.
+function updateSession(id, change) {
+  var ended = null;
+  var current = null;
+  return serialized(function() {
+    return sessions().then(function(all) {
+      var s = all[id];
+      if (!s) {
+        return null;
+      }
+      var outcome = change(s);
+      if (outcome) {
+        delete all[id];
+        ended = { session: s, outcome: outcome.outcome, reason: outcome.reason };
+      } else {
+        current = s;
+      }
+      return saveSessions(all);
+    });
+  }).then(function() {
+    if (ended) {
+      return endGuide(ended.session, ended.outcome, ended.reason).then(function() {
+        return null;
+      });
+    }
+    if (current) {
+      broadcast(current);
+      return snapshot(current);
+    }
+    return null;
+  });
+}
+
+function sessionForTab(tabId) {
+  return sessions().then(function(all) {
+    for (var id in all) {
+      if (Object.prototype.hasOwnProperty.call(all, id) && all[id].guideTab === tabId) {
+        return all[id];
+      }
+    }
+    return null;
+  });
+}
+
+// What the guide's content script saw on the page: whether the step's page is open, whether
+// the awaited element is there, and the values the extract fields read.
+function observe(tabId, msg) {
+  return sessionForTab(tabId).then(function(found) {
+    if (!found || found.id !== msg.session) {
+      return null;
+    }
+    return updateSession(found.id, function(s) {
+      if (msg.step !== s.step) {
+        return null;
+      }
+      s.seen = { step: s.step, onPage: msg.onPage !== false, waitFor: !!msg.waitFor };
+      var values = msg.values || {};
+      Object.keys(values).forEach(function(name) {
+        if (!s.edited[name] && values[name] != null && String(values[name]).length) {
+          s.values[name] = String(values[name]);
+        }
+      });
+      autoAdvance(s);
+      return null;
+    });
+  });
+}
+
+function panelAction(msg) {
+  return updateSession(msg.session, function(s) {
+    var steps = s.guide.steps;
+    switch (msg.action) {
+      case 'next':
+        if (s.step < steps.length && (stepIsManual(steps[s.step]) || stepComplete(s))) {
+          moveTo(s, s.step + 1);
+          autoAdvance(s);
+        }
+        return null;
+      case 'back':
+        moveTo(s, s.step - 1);
+        return null;
+      case 'value':
+        if (typeof msg.name === 'string') {
+          s.values[msg.name] = msg.value == null ? '' : String(msg.value);
+          s.edited[msg.name] = true;
+          if (s.step < steps.length) {
+            autoAdvance(s);
+          }
+        }
+        return null;
+      case 'send':
+        if (s.step >= steps.length) {
+          return { outcome: 'complete' };
+        }
+        return null;
+      case 'cancel':
+        return { outcome: 'cancelled', reason: 'user' };
+      default:
+        return null;
+    }
+  });
+}
+
+ext.tabs.onRemoved.addListener(function(tabId) {
+  sessionForTab(tabId).then(function(s) {
+    if (s) {
+      updateSession(s.id, function(session) {
+        session.guideTab = null;
+        return { outcome: 'closed', reason: 'closed' };
+      });
+    }
+  });
+});
+
+// ---- messages -------------------------------------------------------------------------
+
+function fromApp(msg, sender) {
+  var tabId = sender.tab ? sender.tab.id : null;
+  switch (msg.type) {
+    case 'hello':
+      return flushPending(tabId).then(function() {
+        return { type: 'ready', version: VERSION };
+      });
+    case 'badge':
+      var text = String(msg.text == null ? '' : msg.text).substring(0, 8);
+      var badge = ext.action.setBadgeText({ text: text });
+      if (/^#[0-9a-fA-F]{6}$/.test(msg.color || '')) {
+        badge = badge.then(function() {
+          return ext.action.setBadgeBackgroundColor({ color: msg.color });
+        });
+      }
+      return badge.then(function() {
+        return null;
+      });
+    case 'guide.start':
+      return startGuide(msg, tabId).then(function() {
+        return null;
+      });
+    case 'guide.cancel':
+      return updateSession(msg.session, function() {
+        return { outcome: 'app', reason: 'app' };
+      });
+    default:
+      if (typeof msg.type === 'string' && msg.type.indexOf('surface.') === 0) {
+        return surfaceMessage(msg).then(function() {
+          return null;
+        });
+      }
+      return Promise.resolve(null);
+  }
+}
+
+function handle(request, sender) {
+  var fromExtensionPage = sender.url && sender.url.indexOf(ext.runtime.getURL('')) === 0;
+  var tabId = sender.tab ? sender.tab.id : null;
+  if (request.cn1 === 'from-page') {
+    // Only the bridge content script sends these, and only from the application's pages.
+    if (!sender.tab || !matchesAny(sender.url || sender.tab.url || '', contentScriptMatches('bridge.js'))) {
+      return Promise.resolve(null);
+    }
+    return fromApp(request.msg || {}, sender);
+  }
+  if (request.cn1 === 'guide.attach') {
+    return sessionForTab(tabId).then(function(s) {
+      return s ? snapshot(s) : null;
+    });
+  }
+  if (request.cn1 === 'guide.observe') {
+    return observe(tabId, request);
+  }
+  if (!fromExtensionPage) {
+    return Promise.resolve(null);
+  }
+  // From the extension's own pages: the guide panel and the popup.
+  switch (request.cn1) {
+    case 'panel.state':
+      return sessions().then(function(all) {
+        return all[request.session] ? snapshot(all[request.session]) : null;
+      });
+    case 'panel.action':
+      return panelAction(request);
+    case 'popup.state':
+      return Promise.all([
+        get(ext.storage.local, 'cn1.timelines', {}),
+        get(ext.storage.local, 'cn1.activities', {}),
+        get(ext.storage.local, 'cn1.kinds', {}),
+        sessions()
+      ]).then(function(r) {
+        var guides = [];
+        Object.keys(r[3]).forEach(function(id) {
+          var s = r[3][id];
+          guides.push({ id: id, title: s.guide.title, step: s.step, steps: s.guide.steps.length, tab: s.guideTab });
+        });
+        return { timelines: r[0], activities: r[1], kinds: r[2], guides: guides };
+      });
+    case 'popup.open':
+      return showApp().then(function() {
+        return null;
+      });
+    case 'popup.guide':
+      return sessions().then(function(all) {
+        var s = all[request.session];
+        return s && s.guideTab != null ? focusTab(s.guideTab) : null;
+      }).then(function() {
+        return null;
+      });
+    case 'popup.action':
+      return showApp().then(function(tabId2) {
+        return toApp({ type: 'surface.action', source: request.source, action: request.action,
+            params: request.params || {} }, tabId2);
+      }).then(function() {
+        return null;
+      });
+    default:
+      return Promise.resolve(null);
+  }
+}
+
+ext.runtime.onMessage.addListener(function(request, sender, sendResponse) {
+  if (!request || typeof request.cn1 !== 'string') {
+    return false;
+  }
+  handle(request, sender).then(function(answer) {
+    sendResponse(answer == null ? null : answer);
+  }, function(err) {
+    sendResponse({ error: String(err && err.message ? err.message : err) });
+  });
+  return true;
+});

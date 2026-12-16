@@ -1,0 +1,287 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License
+ * version 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+// The guide panel: an extension page the guide's content script frames on the guided site.
+// It shows the current step, takes typed values and files, and ends with a review where
+// every collected value can be corrected before it is sent to the application.
+(function() {
+  'use strict';
+  var ext = (typeof browser !== 'undefined' && browser.runtime) ? browser : chrome;
+  var sessionId = new URLSearchParams(location.search).get('session');
+  var MAX_FILE = 1024 * 1024;
+  var state = null;
+  var timers = {};
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) {
+      e.className = cls;
+    }
+    if (text != null) {
+      e.textContent = text;
+    }
+    return e;
+  }
+
+  function act(action, extra) {
+    var msg = { cn1: 'panel.action', session: sessionId, action: action };
+    for (var k in extra || {}) {
+      if (Object.prototype.hasOwnProperty.call(extra, k)) {
+        msg[k] = extra[k];
+      }
+    }
+    return ext.runtime.sendMessage(msg).then(function(snapshot) {
+      if (snapshot && snapshot.id) {
+        render(snapshot);
+      }
+    });
+  }
+
+  function setValue(name, value, immediate) {
+    clearTimeout(timers[name]);
+    if (immediate) {
+      act('value', { name: name, value: value });
+    } else {
+      timers[name] = setTimeout(function() {
+        act('value', { name: name, value: value });
+      }, 300);
+    }
+  }
+
+  function fieldLabel(f) {
+    return f.label || f.name;
+  }
+
+  function textInput(f, value) {
+    var input = el('input');
+    input.type = 'text';
+    input.name = f.name;
+    input.value = value == null ? '' : value;
+    input.setAttribute('aria-label', fieldLabel(f));
+    input.addEventListener('input', function() {
+      setValue(f.name, input.value, false);
+    });
+    input.addEventListener('change', function() {
+      setValue(f.name, input.value, true);
+    });
+    return input;
+  }
+
+  function fileDrop(f, value) {
+    var box = el('div', 'drop');
+    box.tabIndex = 0;
+    box.setAttribute('role', 'button');
+    box.dataset.name = f.name;
+    var picker = el('input');
+    picker.type = 'file';
+    picker.hidden = true;
+    if (f.accept) {
+      picker.accept = f.accept;
+    }
+    var size = value ? Math.floor(value.length * 3 / 4) : 0;
+    box.appendChild(el('div', null, value ? '✓ File received (' + size + ' bytes). Drop another to replace it.'
+        : (f.label || 'Drop the file here, or click to choose it.')));
+    var status = el('div', 'small muted');
+    box.appendChild(status);
+    var take = function(file) {
+      if (!file) {
+        return;
+      }
+      if (file.size > MAX_FILE) {
+        status.textContent = 'That file is larger than 1 MB.';
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function() {
+        var url = String(reader.result);
+        setValue(f.name, url.substring(url.indexOf(',') + 1), true);
+      };
+      reader.readAsDataURL(file);
+    };
+    box.addEventListener('click', function() {
+      picker.click();
+    });
+    box.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        picker.click();
+      }
+    });
+    picker.addEventListener('change', function() {
+      take(picker.files[0]);
+    });
+    box.addEventListener('dragover', function(e) {
+      e.preventDefault();
+      box.classList.add('over');
+    });
+    box.addEventListener('dragleave', function() {
+      box.classList.remove('over');
+    });
+    box.addEventListener('drop', function(e) {
+      e.preventDefault();
+      box.classList.remove('over');
+      take(e.dataTransfer.files[0]);
+    });
+    box.appendChild(picker);
+    return box;
+  }
+
+  function allFields(s) {
+    var out = [];
+    s.guide.steps.forEach(function(step) {
+      (step.values || []).forEach(function(f) {
+        out.push(f);
+      });
+    });
+    return out;
+  }
+
+  function render(s) {
+    var focused = document.activeElement && document.activeElement.name;
+    var caret = focused ? document.activeElement.selectionStart : null;
+    var typed = focused ? document.activeElement.value : null;
+    state = s;
+    var steps = s.guide.steps;
+    $('guide-title').textContent = s.guide.title || 'Guide';
+    $('step-count').textContent = s.review ? 'Review' : 'Step ' + (s.step + 1) + ' of ' + steps.length;
+    $('progress-bar').style.width = (Math.min(s.step, steps.length) / steps.length * 100) + '%';
+    var body = $('body');
+    body.textContent = '';
+    var next = $('next');
+    $('back').disabled = s.step === 0;
+    if (s.review) {
+      body.appendChild(el('h2', null, 'Check before sending'));
+      var fields = allFields(s);
+      if (!fields.length) {
+        body.appendChild(el('p', 'muted', 'All steps are done.'));
+      } else {
+        body.appendChild(el('p', 'muted', 'These values go to the application. Correct any that are wrong.'));
+      }
+      var ready = true;
+      fields.forEach(function(f) {
+        var row = el('div', 'field');
+        row.appendChild(el('label', null, fieldLabel(f)));
+        var v = s.values[f.name];
+        if (f.kind === 'file') {
+          row.appendChild(fileDrop(f, v));
+        } else {
+          row.appendChild(textInput(f, v));
+        }
+        if ((f.kind !== 'input' || f.required) && !(v && v.length)) {
+          ready = false;
+        }
+        body.appendChild(row);
+      });
+      next.textContent = 'Send';
+      next.disabled = !ready;
+      next.dataset.action = 'send';
+    } else {
+      var step = steps[s.step];
+      body.appendChild(el('h2', null, step.title));
+      if (step.text) {
+        body.appendChild(el('p', null, step.text));
+      }
+      if (!s.onPage && step.url) {
+        body.appendChild(el('div', 'notice', 'This step happens on ' + step.url.replace(/\*+$/, '') + '. Go back to that page to continue.'));
+      }
+      (step.values || []).forEach(function(f) {
+        var row = el('div', 'field');
+        var v = s.values[f.name];
+        if (f.kind === 'extract') {
+          row.appendChild(el('label', null, fieldLabel(f)));
+          var box = el('div', 'value');
+          box.dataset.name = f.name;
+          if (v) {
+            box.appendChild(el('span', 'check', '✓'));
+            box.appendChild(el('span', null, v));
+          } else {
+            box.appendChild(el('span', 'wait', 'Not found on the page yet'));
+          }
+          row.appendChild(box);
+        } else if (f.kind === 'input') {
+          row.appendChild(el('label', null, fieldLabel(f) + (f.required ? '' : ' (optional)')));
+          row.appendChild(textInput(f, v));
+        } else {
+          row.appendChild(el('label', null, f.name));
+          row.appendChild(fileDrop(f, v));
+        }
+        body.appendChild(row);
+      });
+      if (step.waitFor && !s.complete && s.onPage) {
+        body.appendChild(el('div', 'small muted', 'This step finishes by itself once the page shows the result.'));
+      }
+      next.textContent = s.step === steps.length - 1 ? 'Review' : 'Next';
+      next.disabled = !(s.manual || s.complete);
+      next.dataset.action = 'next';
+    }
+    if (focused) {
+      var again = body.querySelector('input[name="' + focused + '"]');
+      if (again) {
+        again.value = typed;
+        again.focus();
+        if (caret != null) {
+          again.setSelectionRange(caret, caret);
+        }
+      }
+    }
+  }
+
+  function finished(text) {
+    $('body').textContent = '';
+    $('body').appendChild(el('p', 'muted', text));
+    $('next').disabled = true;
+    $('back').disabled = true;
+    $('cancel').disabled = true;
+  }
+
+  $('next').addEventListener('click', function() {
+    act($('next').dataset.action || 'next');
+  });
+  $('back').addEventListener('click', function() {
+    act('back');
+  });
+  $('cancel').addEventListener('click', function() {
+    act('cancel');
+  });
+
+  ext.runtime.onMessage.addListener(function(request) {
+    if (request && request.cn1 === 'guide.state' && request.state && request.state.id === sessionId) {
+      render(request.state);
+    } else if (request && request.cn1 === 'guide.end' && request.session === sessionId) {
+      finished('This guide has ended.');
+    }
+    return false;
+  });
+
+  ext.runtime.sendMessage({ cn1: 'panel.state', session: sessionId }).then(function(s) {
+    if (s && s.id) {
+      render(s);
+    } else {
+      finished('This guide is no longer running.');
+    }
+  });
+})();

@@ -1,0 +1,398 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.builders;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * Writes the companion browser extension of a JavaScript build: a Manifest V3 extension for
+ * Chrome, Edge and Firefox that the web application drives through
+ * {@code com.codename1.extension.BrowserExtension}.
+ *
+ * <p>The extension holds no application code. Its scripts are fixed resources of this module
+ * ({@code javascript/extension/}); what differs between applications is the manifest, written
+ * here from the {@code javascript.extension.*} build hints: which pages are the application's
+ * own (where the bridge content script runs), which sites guides may visit, and the name,
+ * version and icons. A guide or a surface is data the application sends at run time, so
+ * changing one never needs a new extension.</p>
+ *
+ * <p>One package serves both browser families: {@code background.service_worker} is what
+ * Chrome runs and {@code background.scripts} what Firefox runs, and each ignores the other.</p>
+ */
+final class JavaScriptExtension {
+    static final String HINT = "javascript.extension";
+
+    /** The fixed runtime, copied as is. */
+    static final List<String> RUNTIME = Collections.unmodifiableList(Arrays.asList(
+            "background.js", "bridge.js", "locator.js", "guide.js", "panel.html", "panel.js",
+            "popup.html", "popup.js", "surface-render.js", "ui.css"));
+
+    private static final Pattern MATCH_PATTERN =
+            Pattern.compile("^(https?|\\*)://(\\*|\\*\\.[^/*:]+|[^/*:]+)(/.*)$");
+    private static final Pattern GECKO_ID =
+            Pattern.compile("^[a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+$|^\\{[0-9a-fA-F-]{36}\\}$");
+    private static final int[] ICON_SIZES = {16, 32, 48, 128};
+
+    private JavaScriptExtension() {
+    }
+
+    static boolean isEnabled(BuildRequest request) {
+        return "true".equalsIgnoreCase(request.getArg(HINT, "false"));
+    }
+
+    /**
+     * Writes the unpacked extension to {@code <buildDir>/<appName>-extension} and its zip beside
+     * it.
+     *
+     * @return the zip
+     */
+    static File write(File buildDir, String appName, BuildRequest request) throws IOException {
+        File dir = new File(buildDir, appName + "-extension");
+        deleteTree(dir);
+        Files.createDirectories(dir.toPath());
+        for (String name : RUNTIME) {
+            Files.write(new File(dir, name).toPath(), resource(name));
+        }
+        writeIcons(dir, request.getIcon());
+        Map<String, Object> manifest = manifest(request);
+        Files.write(new File(dir, "manifest.json").toPath(), json(manifest).getBytes(StandardCharsets.UTF_8));
+        File zip = new File(buildDir, appName + "-extension.zip");
+        zip(dir, zip);
+        return zip;
+    }
+
+    static Map<String, Object> manifest(BuildRequest request) throws IOException {
+        List<String> appUrls = patterns(request, HINT + ".appUrls", true);
+        List<String> guideHosts = patterns(request, HINT + ".guideHosts", false);
+        String name = trim(request.getArg(HINT + ".name", null));
+        if (name == null) {
+            name = trim(request.getDisplayName());
+        }
+        if (name == null) {
+            name = "Codename One App";
+        }
+        if (name.length() > 75) {
+            throw new IOException(HINT + ".name is " + name.length() + " characters; browsers allow 75");
+        }
+        String description = trim(request.getArg(HINT + ".description", null));
+        if (description == null) {
+            description = "Companion extension for " + name + ".";
+        }
+        if (description.length() > 132) {
+            throw new IOException(HINT + ".description is " + description.length()
+                    + " characters; the Chrome Web Store allows 132");
+        }
+
+        Map<String, Object> m = new LinkedHashMap<String, Object>();
+        m.put("manifest_version", 3);
+        m.put("name", name);
+        m.put("version", version(request));
+        m.put("description", description);
+        m.put("homepage_url", startUrl(request, appUrls));
+
+        Map<String, Object> icons = new LinkedHashMap<String, Object>();
+        for (int size : ICON_SIZES) {
+            icons.put(String.valueOf(size), "icons/icon-" + size + ".png");
+        }
+        m.put("icons", icons);
+        Map<String, Object> action = new LinkedHashMap<String, Object>();
+        action.put("default_title", name);
+        action.put("default_popup", "popup.html");
+        action.put("default_icon", icons);
+        m.put("action", action);
+
+        Map<String, Object> background = new LinkedHashMap<String, Object>();
+        background.put("service_worker", "background.js");
+        background.put("scripts", Collections.singletonList("background.js"));
+        m.put("background", background);
+        m.put("permissions", Collections.singletonList("storage"));
+        List<String> hosts = new ArrayList<String>(appUrls);
+        for (String g : guideHosts) {
+            if (!hosts.contains(g)) {
+                hosts.add(g);
+            }
+        }
+        m.put("host_permissions", hosts);
+
+        List<Object> scripts = new ArrayList<Object>();
+        Map<String, Object> bridge = new LinkedHashMap<String, Object>();
+        bridge.put("matches", appUrls);
+        bridge.put("js", Collections.singletonList("bridge.js"));
+        bridge.put("run_at", "document_start");
+        scripts.add(bridge);
+        if (!guideHosts.isEmpty()) {
+            Map<String, Object> guide = new LinkedHashMap<String, Object>();
+            guide.put("matches", guideHosts);
+            guide.put("js", Arrays.asList("locator.js", "guide.js"));
+            guide.put("run_at", "document_idle");
+            scripts.add(guide);
+            Map<String, Object> war = new LinkedHashMap<String, Object>();
+            war.put("resources", Collections.singletonList("panel.html"));
+            war.put("matches", guideHosts);
+            m.put("web_accessible_resources", Collections.singletonList(war));
+        }
+        m.put("content_scripts", scripts);
+
+        Map<String, Object> csp = new LinkedHashMap<String, Object>();
+        csp.put("extension_pages", "script-src 'self'; object-src 'self'");
+        m.put("content_security_policy", csp);
+
+        Map<String, Object> gecko = new LinkedHashMap<String, Object>();
+        gecko.put("id", geckoId(request));
+        // Host permissions an MV3 add-on asks for are granted at install from 128 on; before
+        // that they waited for the user to grant them by hand and the content scripts never ran.
+        gecko.put("strict_min_version", "128.0");
+        m.put("browser_specific_settings", Collections.singletonMap("gecko", gecko));
+        return m;
+    }
+
+    /** A comma-separated list of match patterns. */
+    static List<String> patterns(BuildRequest request, String hint, boolean required) throws IOException {
+        String raw = trim(request.getArg(hint, null));
+        List<String> out = new ArrayList<String>();
+        if (raw == null) {
+            if (required) {
+                throw new IOException(hint + " is required with " + HINT + "=true: the address of the web "
+                        + "application as match patterns, for example https://app.example.com/*");
+            }
+            return out;
+        }
+        for (String part : raw.split(",")) {
+            String p = part.trim();
+            if (p.isEmpty()) {
+                continue;
+            }
+            if ("<all_urls>".equals(p) || p.startsWith("*://*/") || p.startsWith("https://*/")
+                    || p.startsWith("http://*/")) {
+                throw new IOException(hint + " names every site (" + p + "). List the sites the extension "
+                        + "needs; store review rejects an extension that asks for all of them");
+            }
+            if (!MATCH_PATTERN.matcher(p).matches()) {
+                throw new IOException(hint + " has an invalid match pattern '" + p + "'. Expected "
+                        + "scheme://host/path such as https://app.example.com/* -- without a port, "
+                        + "which a match pattern does not take: it matches every port");
+            }
+            if (!out.contains(p)) {
+                out.add(p);
+            }
+        }
+        if (required && out.isEmpty()) {
+            throw new IOException(hint + " lists no match patterns");
+        }
+        return out;
+    }
+
+    /** Chrome takes one to four dot-separated integers up to 65535, and nothing else. */
+    static String version(BuildRequest request) throws IOException {
+        String explicit = trim(request.getArg(HINT + ".version", null));
+        if (explicit != null) {
+            if (!validVersion(explicit)) {
+                throw new IOException(HINT + ".version '" + explicit + "' is not 1 to 4 dot-separated "
+                        + "numbers up to 65535");
+            }
+            return explicit;
+        }
+        String app = request.getVersion();
+        Matcher m = Pattern.compile("^(\\d+(?:\\.\\d+){0,3})").matcher(app == null ? "" : app.trim());
+        if (m.find() && validVersion(m.group(1))) {
+            return m.group(1);
+        }
+        return "1.0";
+    }
+
+    private static boolean validVersion(String v) {
+        String[] parts = v.split("\\.", -1);
+        if (parts.length < 1 || parts.length > 4) {
+            return false;
+        }
+        for (String p : parts) {
+            if (!p.matches("0|[1-9]\\d{0,4}") || Integer.parseInt(p) > 65535) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Where the popup's Open button goes: the hint, else the first app pattern made concrete. */
+    static String startUrl(BuildRequest request, List<String> appUrls) throws IOException {
+        String explicit = trim(request.getArg(HINT + ".startUrl", null));
+        if (explicit != null) {
+            if (!explicit.startsWith("https://") && !explicit.startsWith("http://")) {
+                throw new IOException(HINT + ".startUrl must be an http(s) address, not " + explicit);
+            }
+            return explicit;
+        }
+        Matcher m = MATCH_PATTERN.matcher(appUrls.get(0));
+        if (!m.matches() || "*".equals(m.group(1)) || m.group(2).contains("*")) {
+            throw new IOException(HINT + ".startUrl is required: the first entry of " + HINT
+                    + ".appUrls (" + appUrls.get(0) + ") has a wildcard scheme or host, so the address "
+                    + "the popup opens the application at cannot be derived from it");
+        }
+        String path = m.group(3);
+        int star = path.indexOf('*');
+        if (star >= 0) {
+            path = path.substring(0, star);
+        }
+        return m.group(1) + "://" + m.group(2) + path;
+    }
+
+    static String geckoId(BuildRequest request) throws IOException {
+        String id = trim(request.getArg(HINT + ".geckoId", null));
+        if (id == null) {
+            String pkg = trim(request.getPackageName());
+            id = (pkg == null ? "app" : pkg) + "@extension";
+        }
+        if (!GECKO_ID.matcher(id).matches()) {
+            throw new IOException(HINT + ".geckoId '" + id + "' is neither name@domain nor a {GUID}");
+        }
+        return id;
+    }
+
+    private static void writeIcons(File dir, byte[] iconBytes) throws IOException {
+        BufferedImage icon = iconBytes == null ? null : ImageIO.read(new ByteArrayInputStream(iconBytes));
+        if (icon == null && iconBytes != null) {
+            throw new IOException("Invalid application icon");
+        }
+        File icons = new File(dir, "icons");
+        Files.createDirectories(icons.toPath());
+        for (int size : ICON_SIZES) {
+            BufferedImage out = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = out.createGraphics();
+            try {
+                if (icon == null) {
+                    g.setColor(new Color(35, 103, 241));
+                    g.fillRect(0, 0, size, size);
+                } else {
+                    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                    g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+                    g.drawImage(icon, 0, 0, size, size, null);
+                }
+            } finally {
+                g.dispose();
+            }
+            ImageIO.write(out, "png", new File(icons, "icon-" + size + ".png"));
+        }
+    }
+
+    private static byte[] resource(String name) throws IOException {
+        try (InputStream in = JavaScriptExtension.class.getResourceAsStream("javascript/extension/" + name)) {
+            if (in == null) {
+                throw new IOException("Missing browser extension resource " + name);
+            }
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                bytes.write(buffer, 0, count);
+            }
+            return bytes.toByteArray();
+        }
+    }
+
+    private static String json(Map<String, Object> value) throws IOException {
+        try {
+            return new JSONObject(value).toString(2) + "\n";
+        } catch (JSONException invalid) {
+            throw new IOException("Cannot encode the extension manifest", invalid);
+        }
+    }
+
+    private static void zip(File dir, File zip) throws IOException {
+        List<File> files = new ArrayList<File>();
+        collect(dir, files);
+        Collections.sort(files);
+        try (OutputStream raw = new FileOutputStream(zip); ZipOutputStream out = new ZipOutputStream(raw)) {
+            for (File f : files) {
+                String entry = dir.toURI().relativize(f.toURI()).getPath();
+                ZipEntry e = new ZipEntry(entry);
+                // A fixed time keeps two builds of the same extension byte-identical.
+                e.setTime(0L);
+                out.putNextEntry(e);
+                Files.copy(f.toPath(), out);
+                out.closeEntry();
+            }
+        }
+    }
+
+    private static void collect(File dir, List<File> out) throws IOException {
+        File[] children = dir.listFiles();
+        if (children == null) {
+            throw new IOException("Cannot list " + dir);
+        }
+        for (File c : children) {
+            if (c.isDirectory()) {
+                collect(c, out);
+            } else {
+                out.add(c);
+            }
+        }
+    }
+
+    private static void deleteTree(File f) throws IOException {
+        if (!f.exists()) {
+            return;
+        }
+        File[] children = f.listFiles();
+        if (children != null) {
+            for (File c : children) {
+                deleteTree(c);
+            }
+        }
+        Files.delete(f.toPath());
+    }
+
+    private static String trim(String s) {
+        if (s == null) {
+            return null;
+        }
+        String t = s.trim();
+        return t.isEmpty() ? null : t.toLowerCase(Locale.ROOT).equals("null") ? null : t;
+    }
+}
