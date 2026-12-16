@@ -1,0 +1,46 @@
+name: Windows Forms
+slug: winforms
+category: desktop
+vendor: Microsoft
+license: MIT
+languages: [C#, Visual Basic, ".NET languages"]
+website: https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/
+traction:
+  value: "4.9k GitHub stars (rounded, as the repository page shows it)"
+  src: https://github.com/dotnet/winforms
+  at: 2026-12-16
+summary: >-
+  UI framework for Windows desktop applications on .NET, built from the Windows common controls and drawn with the Windows visual styles.
+cells:
+  reach.windows: {v: "Yes: Windows desktop apps are the only target", r: par, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  reach.macos: {v: "No: Windows only; the overview describes a UI framework for Windows desktop apps", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  reach.linux: {v: "No: Windows only; the overview describes a UI framework for Windows desktop apps", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  reach.ios: {v: "No: Windows only; no mobile target is stated", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  reach.android: {v: "No: Windows only; no mobile target is stated", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  reach.web: {v: "No: Windows only; no browser target is stated", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  lang.primary: {v: ".NET languages", r: par, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  lang.python: {v: "No: no Python API is documented for Windows Forms", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  lang.static_typing: {v: "Yes: .NET languages are statically typed", r: par, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  ui.model: {v: "Windows common controls: the majority of its controls build on the underlying Windows common control", r: loss, src: "https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.control?view=windowsdesktop-10.0", at: 2026-12-16}
+  ui.stability: {v: "Yes: the standard controls draw with Windows visual styles, so an OS theme change restyles them", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/controls/rendering-controls-with-visual-styles", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: Windows only; the overview lists no iOS target", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  build.tool: {v: "Visual Studio, with a drag-and-drop designer", r: par, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  perf.runtime: {v: ".NET: the open-source version runs on the .NET runtime", r: win, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  dev.ide: {v: "Visual Studio 2022 with the drag-and-drop designer", r: par, src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  biz.license: {v: "MIT", r: par, src: "https://github.com/dotnet/winforms", at: 2026-12-16}
+  biz.cost: {v: "Free: open source under MIT", r: par, src: "https://github.com/dotnet/winforms", at: 2026-12-16}
+  biz.traction: {v: "4.9k GitHub stars (rounded)", r: loss, src: "https://github.com/dotnet/winforms", at: 2026-12-16}
+strengths:
+  - {claim: "Drag-and-drop visual designer in Visual Studio for laying out forms", src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  - {claim: "Standard controls take the installed Windows look through visual styles", src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/controls/rendering-controls-with-visual-styles", at: 2026-12-16}
+  - {claim: "Open-source implementation under MIT, running on .NET", src: "https://github.com/dotnet/winforms", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds iOS, Android, web and desktop from one project; Windows Forms targets Windows desktop apps only", src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
+  - {claim: "Codename One has 12 client targets plus a server from one codebase", src: ev:doc-intro}
+  - {claim: "Codename One builds iOS without a Mac through a cloud build", src: ev:doc-intro}
+when_they_win:
+  - "A Windows-only line-of-business application built by a team on Visual Studio and .NET."
+  - "An application that needs the Windows Forms control set and the Windows common controls exactly as Windows draws them."
+faq:
+  - {q: "Can Windows Forms run on macOS or Linux?", a: "No. The Windows Forms overview describes it as a UI framework for building Windows desktop applications, and the .NET Framework 4 version is Windows-only."}
+  - {q: "Can Codename One build a Windows desktop app?", a: "Yes. Codename One builds a native Windows executable from Java, Kotlin or Python, alongside the iOS, Android, macOS, Linux and web targets of the same project."}

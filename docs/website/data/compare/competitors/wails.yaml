@@ -1,0 +1,45 @@
+name: Wails
+slug: wails
+category: desktop
+vendor: Wails project (open source)
+license: MIT
+languages: [Go, JavaScript, TypeScript]
+website: https://wails.io
+traction:
+  value: "37.4k GitHub stars (rounded, as the repository page shows it)"
+  src: https://github.com/wailsapp/wails
+  at: 2026-12-16
+summary: >-
+  Go framework that packages a Go backend and a web frontend into one desktop binary, rendered by the operating system's webview.
+cells:
+  reach.windows: {v: "Yes: WebView2 runtime; Windows builds need no CGO and no extra setup from any host", r: par, src: "https://v3.wails.io/guides/build/cross-platform/", at: 2026-12-16}
+  reach.macos: {v: "Yes: builds need CGO; cross-compiling to macOS from Linux or Windows uses a one-time Docker setup", r: par, src: "https://v3.wails.io/guides/build/cross-platform/", at: 2026-12-16}
+  reach.linux: {v: "Yes: GTK4 with WebKitGTK 6.0 by default; GTK3 with WebKit2GTK 4.1 through a legacy tag", r: par, src: "https://v3.wails.io/guides/build/cross-platform/", at: 2026-12-16}
+  reach.ios: {v: "No: the supported platforms are Windows, macOS and Linux; no mobile target is stated", r: win, src: "https://github.com/wailsapp/wails", at: 2026-12-16}
+  reach.android: {v: "No: the supported platforms are Windows, macOS and Linux; no mobile target is stated", r: win, src: "https://github.com/wailsapp/wails", at: 2026-12-16}
+  reach.web: {v: "No: Wails builds desktop applications; no browser target is stated", r: win, src: "https://github.com/wailsapp/wails", at: 2026-12-16}
+  lang.primary: {v: "Go for the backend, with a web frontend (HTML, CSS, JavaScript)", r: par, src: "https://raw.githubusercontent.com/wailsapp/wails/master/README.md", at: 2026-12-16}
+  lang.python: {v: "No: Go and web technologies; no Python API is stated", r: win, src: "https://raw.githubusercontent.com/wailsapp/wails/master/README.md", at: 2026-12-16}
+  lang.static_typing: {v: "Yes (Go)", r: par, src: "https://raw.githubusercontent.com/wailsapp/wails/master/README.md", at: 2026-12-16}
+  ui.model: {v: "Web frontend in the OS webview: WebView2 on Windows, WebKitGTK on Linux; the README says it uses native rendering engines and no embedded browser", r: par, src: "https://raw.githubusercontent.com/wailsapp/wails/master/README.md", at: 2026-12-16}
+  ui.stability: {v: "Yes: the webview is the operating system's own engine, so an OS update can change how the UI renders", r: win, src: "https://v3.wails.io/guides/build/cross-platform/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: no iOS target is stated", r: win, src: "https://github.com/wailsapp/wails", at: 2026-12-16}
+  build.ci_cost: {v: "Docker is needed to cross-compile macOS and Linux targets from another host", r: win, src: "https://v3.wails.io/guides/build/cross-platform/", at: 2026-12-16}
+  build.tool: {v: "Go toolchain with the Wails CLI", r: par, src: "https://v3.wails.io/guides/build/cross-platform/", at: 2026-12-16}
+  biz.license: {v: "MIT", r: par, src: "https://github.com/wailsapp/wails", at: 2026-12-16}
+  biz.cost: {v: "Free: open source under MIT", r: par, src: "https://github.com/wailsapp/wails", at: 2026-12-16}
+  biz.traction: {v: "37.4k GitHub stars (rounded)", r: loss, src: "https://github.com/wailsapp/wails", at: 2026-12-16}
+strengths:
+  - {claim: "One binary holds the Go backend and the web frontend, with no embedded browser", src: "https://raw.githubusercontent.com/wailsapp/wails/master/README.md", at: 2026-12-16}
+  - {claim: "Windows builds from Go need no CGO and no extra setup from any host", src: "https://v3.wails.io/guides/build/cross-platform/", at: 2026-12-16}
+  - {claim: "Uses native rendering engines for the frontend, with no browser bundled into the app", src: "https://raw.githubusercontent.com/wailsapp/wails/master/README.md", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds iOS and Android from the same project; Wails lists Windows, macOS and Linux only", src: "https://github.com/wailsapp/wails", at: 2026-12-16}
+  - {claim: "Codename One builds iOS without a Mac through a cloud build", src: ev:doc-intro}
+  - {claim: "Codename One has 12 client targets plus a server from one codebase", src: ev:doc-intro}
+when_they_win:
+  - "A Go team that builds a desktop tool with a web frontend and no mobile target."
+  - "A desktop application that keeps its logic in Go and wants the frontend in standard web tooling."
+faq:
+  - {q: "Can Wails build an iOS app?", a: "No. The documented platforms are Windows, macOS and Linux, and no mobile target is stated. Codename One builds iOS without a Mac through cloud builds."}
+  - {q: "Does Wails need Docker to build for macOS?", a: "When cross-compiling from Linux or Windows, the Wails v3 guide requires a one-time Docker setup. Building for macOS on a Mac needs the Xcode Command Line Tools."}
