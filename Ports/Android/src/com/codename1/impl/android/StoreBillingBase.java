@@ -216,6 +216,10 @@ public abstract class StoreBillingBase implements IBillingSupport {
                 }
             }
         };
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            // The stores answer on this thread, so waiting here would only time out.
+            return;
+        }
         if (CN.isEdt()) {
             CN.invokeAndBlock(wait);
         } else {
@@ -254,7 +258,10 @@ public abstract class StoreBillingBase implements IBillingSupport {
                     // Not up yet: nothing recorded or settled, so the next query brings it again.
                     return;
                 }
-                if (fresh || !wasReported(KEY_DELIVERED, transactionId)) {
+                // Checked for fresh purchases too: the owned-purchases query and the
+                // purchase listener can both deliver one transaction, and a payment
+                // callback can fire twice; either would credit a consumable twice.
+                if (!wasReported(KEY_DELIVERED, transactionId)) {
                     com.codename1.payment.Purchase.postReceipt(storeCode(), sku, transactionId,
                             purchaseTime <= 0 ? System.currentTimeMillis() : purchaseTime, orderData);
                     markReported(KEY_DELIVERED, transactionId);
