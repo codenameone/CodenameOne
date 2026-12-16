@@ -16,7 +16,6 @@ cells:
   reach.linux:     {v: "Yes: Linux", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
   reach.ios:       {v: "No: Windows, macOS and Linux are the platforms the introduction names", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
   reach.android:   {v: "No: Windows, macOS and Linux are the platforms the introduction names", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
-  reach.web:       {v: "No: the app ships as a desktop bundle; no web target is named", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
   lang.primary:    {v: "JavaScript, with Node.js in the application process", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
   lang.python:     {v: "No: JavaScript is the application language the introduction names", r: win, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}
   ui.model:        {v: "HTML and CSS rendered by the embedded Chromium", r: par, src: "https://www.electronjs.org/docs/latest/", at: 2026-12-16}

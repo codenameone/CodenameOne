@@ -12,15 +12,15 @@ traction:
 summary: >-
   Rust web framework for HTTP servers and APIs, built on the Tokio runtime and supporting HTTP/1.x and HTTP/2.
 cells:
-  reach.ios:      {v: "No: Actix Web is an HTTP server framework; its repository describes no iOS target", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
-  reach.android:  {v: "No: Actix Web is an HTTP server framework; its repository describes no Android target", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
-  reach.web:      {v: "No: Actix Web serves HTTP requests; its repository describes no browser-side client target", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its repository; an Actix Web program runs as a server process", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its repository; an Actix Web program runs as a server process", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its repository; an Actix Web program runs as a server process", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
-  reach.watch:    {v: "No: the repository names no watch target", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
-  reach.tv:       {v: "No: the repository names no TV target", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
-  reach.embedded: {v: "No: the repository names no embedded-Linux UI target", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.ios:      {v: "No: Actix Web is an HTTP server framework; its repository describes no iOS target", r: na, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.android:  {v: "No: Actix Web is an HTTP server framework; its repository describes no Android target", r: na, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.web:      {v: "No: Actix Web serves HTTP requests; its repository describes no browser-side client target", r: na, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its repository; an Actix Web program runs as a server process", r: na, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its repository; an Actix Web program runs as a server process", r: na, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its repository; an Actix Web program runs as a server process", r: na, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.watch:    {v: "No: the repository names no watch target", r: na, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.tv:       {v: "No: the repository names no TV target", r: na, src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  reach.embedded: {v: "No: the repository names no embedded-Linux UI target", r: na, src: "https://github.com/actix/actix-web", at: 2026-12-16}
   reach.server:   {v: "Yes: HTTP/1.x and HTTP/2 server with full Tokio compatibility, compiled to a native binary", r: par, src: "https://github.com/actix/actix-web", at: 2026-12-16}
   lang.primary:   {v: "Rust", r: par, src: "https://github.com/actix/actix-web", at: 2026-12-16}
   lang.python:    {v: "No: Actix Web is a Rust crate; its repository describes no Python API", r: win, src: "https://github.com/actix/actix-web", at: 2026-12-16}

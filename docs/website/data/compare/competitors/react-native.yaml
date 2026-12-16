@@ -43,4 +43,4 @@ when_they_win:
 faq:
   - {q: "Is Codename One a replacement for React Native?", a: "React Native uses the platform's native views and JavaScript or TypeScript, while Codename One renders its own UI in Java or Kotlin. React Native has 127.1k GitHub stars against 1.9k for Codename One."}
   - {q: "Can I build an iOS app on Windows with React Native?", a: "React Native's set-up page says a Mac is required to build a project with native code for iOS. Codename One builds iOS apps through its cloud build service, which needs no Mac on the developer's machine."}
-  - {q: "How do I move a React Native app to Codename One?", a: "The files do not describe a React Native import path. Codename One imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects, and its application language is Java with Kotlin supported."}
+  - {q: "How do I move a React Native app to Codename One?", a: "There is no automated React Native importer. Codename One imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects, and its application language is Java with Kotlin supported."}

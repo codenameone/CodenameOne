@@ -43,6 +43,8 @@ VERDICTS = {"win", "par", "loss", "na"}
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 # Codename One renders its own UI; a page must never say otherwise.
 FORBIDDEN = [
+    (re.compile(r"\bthe (files|grid|dimensions) (hold|list|do not|does not|describe)", re.I),
+     "authoring voice: a reader sees a web page, not our data files"),
     (re.compile(r"codename one[^.]{0,80}native widgets", re.I),
      "claims Codename One uses native widgets"),
     (re.compile(r"\b(blazing|seamless(ly)?|best-in-class|revolutionary|"
@@ -197,7 +199,7 @@ def validate():
                 errors.append("%s %s: verdict must be one of %s" % (w, dim, sorted(VERDICTS)))
             if cell.get("r") != "na":
                 check_src("%s %s" % (w, dim), cell)
-            want = rule_verdict(dim, cell.get("v", ""))
+            want = rule_verdict(dim, cell.get("v", ""), c.get("category"))
             if want and cell.get("r") != want:
                 errors.append("%s %s: rule says %s (run compare.py autojudge)" % (w, dim, want))
         if not c.get("strengths"):
@@ -282,12 +284,17 @@ ABSENT = re.compile(r"^(no|none|not supported|unsupported|not available)\b", re.
 PERMISSIVE = re.compile(r"\b(MIT|BSD|Apache|MPL|LGPL|EPL|GPL|ISC|Zlib|Unlicense|public domain|open source)\b", re.I)
 
 
-def rule_verdict(dim, value):
+def rule_verdict(dim, value, category=None):
     """The verdict for rows where it follows from the value alone, else None.
 
     These rows are judged by rule so that a batch judged by a model cannot score
     the same fact two ways on two pages."""
     v = str(value).strip()
+    if (category == "backend" and dim.startswith("reach.")
+            and dim not in ("reach.server", "reach.count") and ABSENT.match(v)):
+        # A server framework without an iOS target is not behind on iOS; scoring
+        # that as a win would pad every server page's tally.
+        return "na"
     if dim == "reach.console":
         # Codename One has no console target, so here the rule runs the other way.
         if ABSENT.match(v):
@@ -329,7 +336,7 @@ def autojudge():
         data = load(path)
         lines = open(path, encoding="utf-8").read().split("\n")
         for dim, cell in (data.get("cells") or {}).items():
-            want = rule_verdict(dim, cell.get("v", ""))
+            want = rule_verdict(dim, cell.get("v", ""), data.get("category"))
             if want is None or cell.get("r") == want:
                 continue
             for i, line in enumerate(lines):

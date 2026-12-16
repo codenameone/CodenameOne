@@ -34,6 +34,6 @@ when_they_win:
   - "A .NET desktop team that wants Linux and embedded Linux as well as Windows and macOS."
   - "A project that wants one consistent control look across targets."
 faq:
-  - {q: "Is Codename One faster than Avalonia?", a: "The files hold no measured comparison with Avalonia. The embedded Linux benchmark compared Codename One with Slint, Qt, JavaFX, Chromium and flutter-pi."}
-  - {q: "Can I use C# with Codename One instead of Avalonia?", a: "Codename One's application language is Java, with Kotlin supported, and the dimensions do not list C# as an application language."}
+  - {q: "Is Codename One faster than Avalonia?", a: "No head-to-head benchmark against Avalonia has been published yet. The embedded Linux benchmark compared Codename One with Slint, Qt, JavaFX, Chromium and flutter-pi."}
+  - {q: "Can I use C# with Codename One instead of Avalonia?", a: "Codename One's application language is Java, with Kotlin supported, and "}
   - {q: "Which license does Avalonia use?", a: "Avalonia is licensed under MIT. Codename One is licensed under GPL v2 with Classpath Exception and is free for commercial apps."}

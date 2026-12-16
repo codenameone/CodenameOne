@@ -12,15 +12,15 @@ traction:
 summary: >-
   High-level Python web framework for building database-backed web applications, with a support table of Python versions per release.
 cells:
-  reach.ios:      {v: "No: the framework builds web applications on a server and its documentation describes no iOS target", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
-  reach.android:  {v: "No: the framework builds web applications on a server and its documentation describes no Android target", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
-  reach.web:      {v: "No: the framework serves web applications from a server; its documentation names no browser client target", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its documentation; it runs as a server process", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
-  reach.watch:    {v: "No: the framework has no watch target in its documentation", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
-  reach.tv:       {v: "No: the framework has no TV target in its documentation", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
-  reach.embedded: {v: "No: the framework has no embedded-Linux target in its documentation", r: win, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.ios:      {v: "No: the framework builds web applications on a server and its documentation describes no iOS target", r: na, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.android:  {v: "No: the framework builds web applications on a server and its documentation describes no Android target", r: na, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.web:      {v: "No: the framework serves web applications from a server; its documentation names no browser client target", r: na, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its documentation; it runs as a server process", r: na, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: na, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: na, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.watch:    {v: "No: the framework has no watch target in its documentation", r: na, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.tv:       {v: "No: the framework has no TV target in its documentation", r: na, src: "https://www.djangoproject.com/", at: 2026-12-16}
+  reach.embedded: {v: "No: the framework has no embedded-Linux target in its documentation", r: na, src: "https://www.djangoproject.com/", at: 2026-12-16}
   reach.server:   {v: "Yes: Python web applications served from a server", r: par, src: "https://www.djangoproject.com/", at: 2026-12-16}
   lang.primary:   {v: "Python", r: par, src: "https://www.djangoproject.com/", at: 2026-12-16}
   lang.python:    {v: "Yes: the framework and its applications are Python", r: par, src: "https://docs.djangoproject.com/en/stable/faq/install/", at: 2026-12-16}

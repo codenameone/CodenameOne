@@ -12,15 +12,15 @@ traction:
 summary: >-
   Java framework for developing microservices, with MP and SE programming models and GraalVM native image builds.
 cells:
-  reach.ios:      {v: "No: the docs describe a framework for Java microservices and no iOS target", r: win, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
-  reach.android:  {v: "No: the docs describe a framework for Java microservices and no Android target", r: win, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
-  reach.web:      {v: "No: the framework serves requests from a server; its docs describe no browser-side target", r: win, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its docs; it runs as a server process", r: win, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its docs; it runs as a server process", r: win, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its docs; it runs as a server process", r: win, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
-  reach.watch:    {v: "No: the docs describe no watch target", r: win, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
-  reach.tv:       {v: "No: the docs describe no TV target", r: win, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
-  reach.embedded: {v: "No: the docs describe no embedded-Linux target", r: win, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
+  reach.ios:      {v: "No: the docs describe a framework for Java microservices and no iOS target", r: na, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
+  reach.android:  {v: "No: the docs describe a framework for Java microservices and no Android target", r: na, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
+  reach.web:      {v: "No: the framework serves requests from a server; its docs describe no browser-side target", r: na, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its docs; it runs as a server process", r: na, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its docs; it runs as a server process", r: na, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its docs; it runs as a server process", r: na, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
+  reach.watch:    {v: "No: the docs describe no watch target", r: na, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
+  reach.tv:       {v: "No: the docs describe no TV target", r: na, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
+  reach.embedded: {v: "No: the docs describe no embedded-Linux target", r: na, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
   reach.server:   {v: "Yes: microservices in Java, as JVM programs or as GraalVM native images", r: par, src: "https://helidon.io/docs/v4/se/guides/native-image", at: 2026-12-16}
   build.ios_without_mac: {v: "No: the docs describe Java microservices and no iOS build", r: win, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
   ui.stability:   {v: "No: the framework has no client UI; any templates or static files ship inside the application", r: par, src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
@@ -35,12 +35,12 @@ strengths:
   - {claim: "Apache-2.0 licensed repository", src: "https://github.com/helidon-io/helidon", at: 2026-12-16}
 edge:
   - {claim: "Helidon's docs describe Java microservices and no client target; Codename One builds one Java codebase for 12 client targets plus a server", src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
-  - {claim: "In one measured run, a Codename One server compiled to a 392 KB ParparVM executable, against an 8.18 MB GraalVM native executable", src: ev:why-another-java-server-2026-09}
+  - {claim: "For a Hello World program, ParparVM produced a 392 KB executable against an 8.18 MB GraalVM native executable", src: ev:why-another-java-server-2026-09}
   - {claim: "Entities and the ORM are shared by the Codename One client app and its server, so both sides use one set of classes", src: ev:doc-backend}
 when_they_win:
   - "A team that wants Java microservices with a Maven-first build and a documented GraalVM native image profile."
   - "A team that wants to choose between a MicroProfile programming model and a plain SE API."
 faq:
-  - {q: "Is Codename One faster than Helidon?", a: "The grid holds no Helidon performance figures, so it makes no speed claim against Helidon. Codename One's backend measured 40 ms start and 379,900 requests per second on two cores in its embedded harness, a run that did not include Helidon."}
+  - {q: "Is Codename One faster than Helidon?", a: "Codename One's backend measured 40 ms start and 379,900 requests per second on two cores in its embedded harness, a run that did not include Helidon."}
   - {q: "How does Helidon build a native executable?", a: "Helidon's native guide builds a GraalVM native image with the native-maven-plugin, from an installed GraalVM or inside Docker. Codename One's ParparVM translates Java bytecode to C and compiles that to a native executable."}
   - {q: "Can Codename One replace Helidon?", a: "Helidon is a Java microservices framework with MicroProfile (MP) and SE programming models. Codename One's backend is annotated controllers and an ORM compiled to a native binary, and it also builds client apps for 12 targets from the same Java."}

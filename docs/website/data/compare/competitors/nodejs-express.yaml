@@ -12,15 +12,15 @@ traction:
 summary: >-
   JavaScript runtime whose built-in http module serves HTTP requests; Express is a web framework for Node.js.
 cells:
-  reach.ios:      {v: "No: Node.js runs server processes; the http module documentation describes no iOS target", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.android:  {v: "No: Node.js runs server processes; the http module documentation describes no Android target", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.web:      {v: "No: Node.js serves HTTP from a server process; the http module documentation describes no browser-side target", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in the http module documentation; a Node.js program using it runs as a server process", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in the http module documentation; a Node.js program using it runs as a server process", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in the http module documentation; a Node.js program using it runs as a server process", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.watch:    {v: "No: the documentation names no watch target", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.tv:       {v: "No: the documentation names no TV target", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
-  reach.embedded: {v: "No: the documentation names no embedded-Linux UI target", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
+  reach.ios:      {v: "No: Node.js runs server processes; the http module documentation describes no iOS target", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
+  reach.android:  {v: "No: Node.js runs server processes; the http module documentation describes no Android target", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
+  reach.web:      {v: "No: Node.js serves HTTP from a server process; the http module documentation describes no browser-side target", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in the http module documentation; a Node.js program using it runs as a server process", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in the http module documentation; a Node.js program using it runs as a server process", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in the http module documentation; a Node.js program using it runs as a server process", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
+  reach.watch:    {v: "No: the documentation names no watch target", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
+  reach.tv:       {v: "No: the documentation names no TV target", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
+  reach.embedded: {v: "No: the documentation names no embedded-Linux UI target", r: na, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
   reach.server:   {v: "Yes: Node's http module serves HTTP from a Node.js process; Express is a web framework on top of it", r: par, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
   lang.primary:   {v: "JavaScript", r: par, src: "https://github.com/expressjs/express", at: 2026-12-16}
   lang.python:    {v: "No: Node.js runs JavaScript; the http module documentation describes no Python API", r: win, src: "https://nodejs.org/api/http.html", at: 2026-12-16}
@@ -47,6 +47,6 @@ when_they_win:
   - "A team whose servers and front end are already JavaScript or TypeScript and wants one language across both."
   - "A team that wants Express routing and middleware and the npm package ecosystem for its HTTP layer."
 faq:
-  - {q: "Is Codename One faster than Node.js and Express?", a: "The embedded JSON service measured Node's http module, not Express, at 63,500 requests per second at peak on two cores, against 379,900 for Codename One's backend. The grid holds no Express-specific measurement."}
+  - {q: "Is Codename One faster than Node.js and Express?", a: "The embedded JSON service measured Node's http module, not Express, at 63,500 requests per second at peak on two cores, against 379,900 for Codename One's backend. "}
   - {q: "Can Codename One replace Express for a server?", a: "Both serve HTTP from a server process. Codename One's backend shares entity and ORM classes with the app, and Express runs JavaScript."}
   - {q: "Does Express build a mobile app?", a: "No. The Express README describes a web framework for Node.js, and the Node.js http module documentation describes no iOS or Android target."}

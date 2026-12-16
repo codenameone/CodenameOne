@@ -13,15 +13,15 @@ summary: >-
   Application framework for server applications that compiles to JVM programs or GraalVM native executables.
 cells:
   backend.throughput: {v: "186,690 req/s; Codename One 245,463", r: win, src: "ev:server-frameworks-2026-12"}
-  reach.ios:      {v: "No: the homepage shows server startup output and describes no iOS target", r: win, src: "https://micronaut.io/", at: 2026-12-16}
-  reach.android:  {v: "No: the homepage shows server startup output and describes no Android target", r: win, src: "https://micronaut.io/", at: 2026-12-16}
-  reach.web:      {v: "No: the framework serves requests from a server; the homepage describes no browser-side target", r: win, src: "https://micronaut.io/", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target on the homepage; the app runs as a server process", r: win, src: "https://micronaut.io/", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target on the homepage; the app runs as a server process", r: win, src: "https://micronaut.io/", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target on the homepage; the app runs as a server process", r: win, src: "https://micronaut.io/", at: 2026-12-16}
-  reach.watch:    {v: "No: the homepage describes no watch target", r: win, src: "https://micronaut.io/", at: 2026-12-16}
-  reach.tv:       {v: "No: the homepage describes no TV target", r: win, src: "https://micronaut.io/", at: 2026-12-16}
-  reach.embedded: {v: "No: the homepage describes no embedded-Linux target", r: win, src: "https://micronaut.io/", at: 2026-12-16}
+  reach.ios:      {v: "No: the homepage shows server startup output and describes no iOS target", r: na, src: "https://micronaut.io/", at: 2026-12-16}
+  reach.android:  {v: "No: the homepage shows server startup output and describes no Android target", r: na, src: "https://micronaut.io/", at: 2026-12-16}
+  reach.web:      {v: "No: the framework serves requests from a server; the homepage describes no browser-side target", r: na, src: "https://micronaut.io/", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target on the homepage; the app runs as a server process", r: na, src: "https://micronaut.io/", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target on the homepage; the app runs as a server process", r: na, src: "https://micronaut.io/", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target on the homepage; the app runs as a server process", r: na, src: "https://micronaut.io/", at: 2026-12-16}
+  reach.watch:    {v: "No: the homepage describes no watch target", r: na, src: "https://micronaut.io/", at: 2026-12-16}
+  reach.tv:       {v: "No: the homepage describes no TV target", r: na, src: "https://micronaut.io/", at: 2026-12-16}
+  reach.embedded: {v: "No: the homepage describes no embedded-Linux target", r: na, src: "https://micronaut.io/", at: 2026-12-16}
   reach.server:   {v: "Yes: the demo app starts a server (localhost:8080) on the JVM or as a native executable", r: par, src: "https://micronaut.io/", at: 2026-12-16}
   build.ios_without_mac: {v: "No: the homepage describes server applications and no iOS build", r: win, src: "https://micronaut.io/", at: 2026-12-16}
   ui.stability:   {v: "No: the framework has no client UI; any templates or static files ship inside the application", r: par, src: "https://micronaut.io/", at: 2026-12-16}

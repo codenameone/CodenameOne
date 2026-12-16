@@ -12,15 +12,15 @@ traction:
 summary: >-
   Go standard library package that provides HTTP client and server implementations.
 cells:
-  reach.ios:      {v: "No: net/http is a server package; its documentation describes no iOS target", r: win, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
-  reach.android:  {v: "No: net/http is a server package; its documentation describes no Android target", r: win, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
-  reach.web:      {v: "No: net/http serves HTTP from a server process; its documentation describes no browser-side target", r: win, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its documentation; a Go program using it runs as a server process", r: win, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its documentation; a Go program using it runs as a server process", r: win, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its documentation; a Go program using it runs as a server process", r: win, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
-  reach.watch:    {v: "No: the documentation names no watch target", r: win, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
-  reach.tv:       {v: "No: the documentation names no TV target", r: win, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
-  reach.embedded: {v: "No: the documentation names no embedded-Linux UI target", r: win, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
+  reach.ios:      {v: "No: net/http is a server package; its documentation describes no iOS target", r: na, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
+  reach.android:  {v: "No: net/http is a server package; its documentation describes no Android target", r: na, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
+  reach.web:      {v: "No: net/http serves HTTP from a server process; its documentation describes no browser-side target", r: na, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its documentation; a Go program using it runs as a server process", r: na, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its documentation; a Go program using it runs as a server process", r: na, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its documentation; a Go program using it runs as a server process", r: na, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
+  reach.watch:    {v: "No: the documentation names no watch target", r: na, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
+  reach.tv:       {v: "No: the documentation names no TV target", r: na, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
+  reach.embedded: {v: "No: the documentation names no embedded-Linux UI target", r: na, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
   reach.server:   {v: "Yes: HTTP server implementation in the standard library; a Go program serves requests as a server process", r: par, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
   lang.primary:   {v: "Go", r: par, src: "https://pkg.go.dev/net/http", at: 2026-12-16}
   lang.python:    {v: "No: net/http is a Go package; its documentation describes no Python API", r: win, src: "https://pkg.go.dev/net/http", at: 2026-12-16}

@@ -58,19 +58,19 @@ approaches:
     summary: >-
       Codename One is licensed under the GNU GPL version 2 with the Classpath Exception, the
       license the JDK ships under. Your applications stay yours; the framework itself cannot be
-      taken into a closed fork. Permissively licensed infrastructure has repeatedly been forked by
-      cloud vendors and then relicensed by its owners.
+      taken into a closed fork. Permissively licensed infrastructure has repeatedly been taken into
+      closed cloud offerings, relicensed by its owners, and forked by vendors and foundations.
     points:
       - {claim: "Your app is yours. The Classpath Exception lets you ship closed-source, commercial applications built on Codename One with no obligation to publish your code.", src: "ev:license"}
       - {claim: "Change it for your own business. The GPL's obligations apply when you distribute the program; modifying Codename One and using it inside your organisation requires publishing nothing.", src: "https://www.gnu.org/licenses/gpl-faq.html#GPLRequireSourcePostedPublic", at: 2026-12-16}
       - {claim: "No closed fork. Anyone, a large company included, can fork Codename One, but a distributed fork has to stay under the GPL, so improvements cannot be taken private.", src: "ev:license"}
-      - {claim: "Every release stays open. Each released version remains under the GPL whoever owns the company later, and contributions are taken under the project license with no copyright assignment, so they cannot be relicensed without their authors.", src: "ev:contributing"}
+      - {claim: "Every release stays open. A version released under the GPL stays under the GPL whoever owns the company later; a relicense can change only future versions, and the last GPL release remains forkable.", src: "ev:license"}
       - {claim: "Elasticsearch was Apache 2.0 until January 2021, when Elastic moved it to SSPL and the Elastic License; AWS forked the last Apache version as OpenSearch in April 2021.", src: "https://aws.amazon.com/blogs/opensource/introducing-opensearch/", at: 2026-12-16}
       - {claim: "Redis was BSD until March 2024, when it moved to the source-available RSALv2 and SSPLv1; the Linux Foundation launched the Valkey fork on 28 March 2024.", src: "https://www.linuxfoundation.org/press/linux-foundation-launches-open-source-valkey-community", at: 2026-12-16}
       - {claim: "HashiCorp moved Terraform from the MPL to the Business Source License in August 2023, and the community forked it as OpenTofu.", src: "https://opentofu.org/blog/opentofu-announces-fork-of-terraform/", at: 2026-12-16}
       - {claim: "Elastic added the AGPL, a copyleft license, as an option for Elasticsearch in 2024.", src: "https://www.elastic.co/blog/elasticsearch-is-open-source-again", at: 2026-12-16}
       - {claim: "Redis made Redis available under the AGPLv3 on 1 May 2025. Both ended up at the copyleft protection a permissive license never gave them.", src: "https://redis.io/blog/agplv3/", at: 2026-12-16}
-      - {claim: "Copyleft plus copyright assignment is not enough on its own: MongoDB, which held its contributors' copyright, moved from the AGPL to the SSPL in 2018. That is why Codename One asks for no assignment.", src: "https://www.mongodb.com/legal/licensing/server-side-public-license/faq", at: 2026-12-16}
+      - {claim: "Copyleft limits what a relicense can take, not whether the owner can relicense: MongoDB moved from the AGPL to the SSPL in 2018. What the GPL guarantees is that every version already released stays open.", src: "https://www.mongodb.com/legal/licensing/server-side-public-license/faq", at: 2026-12-16}
       - {claim: "The funding model is the build cloud and paid services, not a license you are later asked to pay for: the argument is set out in full in the blog.", src: "ev:blog-bait-switch"}
     concessions:
       - {claim: "A permissive license (MIT, Apache, BSD) asks nothing when you distribute a modified framework; with the GPL, a modified Codename One that you distribute must be published under the GPL. Some legal departments approve permissive licenses faster for that reason.", src: "ev:license"}

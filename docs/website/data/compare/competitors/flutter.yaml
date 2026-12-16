@@ -37,6 +37,6 @@ when_they_win:
   - "A product that depends on Flutter's large package ecosystem and its widget library."
   - "A project that wants the most widely used Flutter tutorials and community answers."
 faq:
-  - {q: "Is Codename One faster than Flutter?", a: "In the Flutter Gallery comparison, Codename One was ahead on all 26 metrics that CI collects. On Android it reached first frame in 395 ms against 1247 ms for Flutter."}
-  - {q: "Can Codename One replace Flutter for a Dart codebase?", a: "The dimensions list Java and Kotlin as Codename One's application languages, so Dart code does not run on it. The import list covers Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects."}
+  - {q: "Is Codename One faster than Flutter?", a: "In the Flutter Gallery comparison, Codename One was ahead on all 26 size, startup and memory metrics that CI collects (Flutter is ahead on some web compute rows). On Android it reached first frame in 395 ms against 1247 ms for Flutter."}
+  - {q: "Can Codename One replace Flutter for a Dart codebase?", a: "Codename One applications are written in Java or Kotlin. An existing Flutter app can be imported: a source transpiler turns its Dart into Java, which is how the Flutter Gallery in the benchmark was built, and the debugger maps the generated code back to the Dart lines."}
   - {q: "Does Codename One cover the same platforms as Flutter?", a: "Codename One lists iOS, Android, web, Windows, macOS and Linux desktop, the same six platforms as Flutter, and adds watches and TV."}

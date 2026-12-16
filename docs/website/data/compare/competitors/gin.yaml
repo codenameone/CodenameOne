@@ -11,16 +11,16 @@ traction:
 summary: >-
   Go web framework for HTTP APIs, web applications and microservices, with a Martini-style routing API.
 cells:
-  reach.ios:      {v: "No: Gin is an HTTP web framework; its README names no iOS target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
-  reach.android:  {v: "No: Gin is an HTTP web framework; its README names no Android target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
-  reach.web:      {v: "No: Gin serves HTTP from a server process; its README names no browser-side target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its README; a Gin program runs as a server process", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its README; a Gin program runs as a server process", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its README; a Gin program runs as a server process", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
-  reach.watch:    {v: "No: the README names no watch target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
-  reach.tv:       {v: "No: the README names no TV target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
-  reach.embedded: {v: "No: the README names no embedded-Linux target", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
-  reach.console:  {v: "No: the README names no console target", r: par, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.ios:      {v: "No: Gin is an HTTP web framework; its README names no iOS target", r: na, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.android:  {v: "No: Gin is an HTTP web framework; its README names no Android target", r: na, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.web:      {v: "No: Gin serves HTTP from a server process; its README names no browser-side target", r: na, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its README; a Gin program runs as a server process", r: na, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its README; a Gin program runs as a server process", r: na, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its README; a Gin program runs as a server process", r: na, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.watch:    {v: "No: the README names no watch target", r: na, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.tv:       {v: "No: the README names no TV target", r: na, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.embedded: {v: "No: the README names no embedded-Linux target", r: na, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
+  reach.console:  {v: "No: the README names no console target", r: na, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
   reach.server:   {v: "Yes: HTTP web framework for REST APIs, web applications and microservices, run as a Go server process", r: par, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
   lang.primary:   {v: "Go", r: par, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}
   lang.python:    {v: "No: Gin is a Go framework; its README names no Python API", r: win, src: "https://github.com/gin-gonic/gin", at: 2026-12-16}

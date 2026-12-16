@@ -11,16 +11,16 @@ traction:
 summary: >-
   Java framework for production-ready RESTful web services, bundling configuration, application metrics and logging.
 cells:
-  reach.ios:      {v: "No: Dropwizard is a server framework; its documentation names no iOS target", r: win, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
-  reach.android:  {v: "No: Dropwizard is a server framework; its documentation names no Android target", r: win, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
-  reach.web:      {v: "No: Dropwizard serves HTTP from a server process; its documentation names no browser-side target", r: win, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its documentation; a Dropwizard application runs as a server process", r: win, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its documentation; a Dropwizard application runs as a server process", r: win, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its documentation; a Dropwizard application runs as a server process", r: win, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
-  reach.watch:    {v: "No: the documentation names no watch target", r: win, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
-  reach.tv:       {v: "No: the documentation names no TV target", r: win, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
-  reach.embedded: {v: "No: the documentation names no embedded-Linux target", r: win, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
-  reach.console:  {v: "No: the documentation names no console target", r: par, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
+  reach.ios:      {v: "No: Dropwizard is a server framework; its documentation names no iOS target", r: na, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
+  reach.android:  {v: "No: Dropwizard is a server framework; its documentation names no Android target", r: na, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
+  reach.web:      {v: "No: Dropwizard serves HTTP from a server process; its documentation names no browser-side target", r: na, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its documentation; a Dropwizard application runs as a server process", r: na, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its documentation; a Dropwizard application runs as a server process", r: na, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its documentation; a Dropwizard application runs as a server process", r: na, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
+  reach.watch:    {v: "No: the documentation names no watch target", r: na, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
+  reach.tv:       {v: "No: the documentation names no TV target", r: na, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
+  reach.embedded: {v: "No: the documentation names no embedded-Linux target", r: na, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
+  reach.console:  {v: "No: the documentation names no console target", r: na, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
   reach.server:   {v: "Yes: a Java framework for RESTful web services, run as a Java server process", r: par, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}
   lang.primary:   {v: "Java: Dropwizard requires Java 17 or higher", r: par, src: "https://www.dropwizard.io/en/stable/getting-started.html", at: 2026-12-16}
   lang.python:    {v: "No: Dropwizard is a Java framework; its documentation names no Python API", r: win, src: "https://www.dropwizard.io/en/stable/", at: 2026-12-16}

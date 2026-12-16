@@ -12,15 +12,15 @@ traction:
 summary: >-
   Java framework for server applications that builds JVM programs or GraalVM native executables and runs a development mode.
 cells:
-  reach.ios:      {v: "No: the framework runs server applications and its guides describe no iOS target", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.android:  {v: "No: the framework runs server applications and its guides describe no Android target", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.web:      {v: "No: the framework serves requests from a server; its guides describe no browser-side target", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its guides; it runs as a server process", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its guides; it runs as a server process", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its guides; it runs as a server process", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.watch:    {v: "No: the framework has no watch target in its guides", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.tv:       {v: "No: the framework has no TV target in its guides", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
-  reach.embedded: {v: "No: the framework has no embedded-Linux target in its guides", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
+  reach.ios:      {v: "No: the framework runs server applications and its guides describe no iOS target", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
+  reach.android:  {v: "No: the framework runs server applications and its guides describe no Android target", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
+  reach.web:      {v: "No: the framework serves requests from a server; its guides describe no browser-side target", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its guides; it runs as a server process", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its guides; it runs as a server process", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its guides; it runs as a server process", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
+  reach.watch:    {v: "No: the framework has no watch target in its guides", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
+  reach.tv:       {v: "No: the framework has no TV target in its guides", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
+  reach.embedded: {v: "No: the framework has no embedded-Linux target in its guides", r: na, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
   reach.server:   {v: "Yes: server applications, as JVM programs or as GraalVM native executables", r: par, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
   build.ios_without_mac: {v: "No: the framework builds server executables and its guides describe no iOS build", r: win, src: "https://quarkus.io/guides/building-native-image", at: 2026-12-16}
   ui.stability:   {v: "No: the framework has no client UI; any templates or static files ship inside the application", r: par, src: "https://quarkus.io/guides/maven-tooling", at: 2026-12-16}

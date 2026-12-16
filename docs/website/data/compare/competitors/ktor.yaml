@@ -12,15 +12,12 @@ traction:
 summary: >-
   Kotlin framework for creating asynchronous microservices and web applications.
 cells:
-  reach.ios:      {v: "No: the framework is a server framework; its README describes no iOS app target", r: win, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.android:  {v: "No: the framework is a server framework; its README describes no Android app target", r: win, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.web:      {v: "No: the framework serves web applications from a server; its README describes no browser-side target", r: win, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its README; it runs as a server process", r: win, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its README; it runs as a server process", r: win, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its README; it runs as a server process", r: win, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.watch:    {v: "No: the README names no watch target", r: win, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.tv:       {v: "No: the README names no TV target", r: win, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
-  reach.embedded: {v: "No: the README names no embedded-Linux UI target", r: win, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its README; it runs as a server process", r: na, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its README; it runs as a server process", r: na, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its README; it runs as a server process", r: na, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
+  reach.watch:    {v: "No: the README names no watch target", r: na, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
+  reach.tv:       {v: "No: the README names no TV target", r: na, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
+  reach.embedded: {v: "No: the README names no embedded-Linux UI target", r: na, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
   reach.server:   {v: "Yes: asynchronous microservices and web applications, as the README describes the framework", r: par, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
   lang.primary:   {v: "Kotlin", r: par, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
   lang.python:    {v: "No: the README names Kotlin as the implementation language and describes no Python API", r: win, src: "https://github.com/ktorio/ktor", at: 2026-12-16}
@@ -37,13 +34,13 @@ strengths:
   - {claim: "A Ktor Gradle Plugin configures the bill of materials, runs tasks and handles deployment, per the README", src: "https://github.com/ktorio/ktor", at: 2026-12-16}
   - {claim: "Server dependencies come from Maven Central and are added to a Gradle or Maven project, per the Ktor Server guide", src: "https://ktor.io/docs/server-dependencies.html", at: 2026-12-16}
 edge:
-  - {claim: "Codename One's backend starts in 40 ms and holds 9.2 MB idle on two cores in the embedded harness; the grid holds no Ktor measurement to set beside those figures", src: "ev:embedded-json-service-2026"}
+  - {claim: "Codename One's backend starts in 40 ms and holds 9.2 MB idle on two cores in the embedded harness; Ktor itself has not been benchmarked yet", src: "ev:embedded-json-service-2026"}
   - {claim: "Codename One builds the same Java or Kotlin codebase for 12 client targets plus a server; the Ktor README describes a server framework", src: "https://github.com/ktorio/ktor", at: 2026-12-16}
   - {claim: "Codename One's backend shares entity and ORM classes with the app, a shared-code path the Ktor README does not describe", src: "ev:doc-backend"}
 when_they_win:
   - "A team that writes its server in Kotlin and wants Ktor's routing DSL and Gradle plugin."
   - "A team whose build already runs on Gradle or Maven and wants a server framework with a published Gradle plugin."
 faq:
-  - {q: "Is Codename One faster than Ktor?", a: "The grid holds no Ktor measurement. In the embedded JSON service on two cores, Codename One's backend started in 40 ms and served 379,900 requests per second at peak, against the figures measured there for Rust, Go and Node.js."}
+  - {q: "Is Codename One faster than Ktor?", a: "Ktor itself has not been benchmarked yet. In the embedded JSON service on two cores, Codename One's backend started in 40 ms and served 379,900 requests per second at peak, against the figures measured there for Rust, Go and Node.js."}
   - {q: "Can Codename One replace Ktor for a server?", a: "Codename One's backend is a server in the same language as the app, with entity and ORM classes shared with the app. Ktor is a Kotlin framework for microservices and web applications."}
   - {q: "Does Ktor build a mobile app?", a: "The Ktor README describes microservices and web applications and no iOS or Android app target, so this page records no mobile reach for the server framework."}

@@ -12,15 +12,15 @@ traction:
 summary: >-
   TypeScript framework for Node.js server applications, with modules, controllers and dependency injection.
 cells:
-  reach.ios:      {v: "No: the framework builds Node.js server applications and its documentation describes no iOS target", r: win, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.android:  {v: "No: the framework builds Node.js server applications and its documentation describes no Android target", r: win, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.web:      {v: "No: the framework serves requests from a Node.js server; its documentation names no browser client target", r: win, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its documentation; it runs as a server process", r: win, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: win, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: win, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.watch:    {v: "No: the framework has no watch target in its documentation", r: win, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.tv:       {v: "No: the framework has no TV target in its documentation", r: win, src: "https://github.com/nestjs/nest", at: 2026-12-16}
-  reach.embedded: {v: "No: the framework has no embedded-Linux target in its documentation", r: win, src: "https://github.com/nestjs/nest", at: 2026-12-16}
+  reach.ios:      {v: "No: the framework builds Node.js server applications and its documentation describes no iOS target", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
+  reach.android:  {v: "No: the framework builds Node.js server applications and its documentation describes no Android target", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
+  reach.web:      {v: "No: the framework serves requests from a Node.js server; its documentation names no browser client target", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its documentation; it runs as a server process", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its documentation; it runs as a server process", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
+  reach.watch:    {v: "No: the framework has no watch target in its documentation", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
+  reach.tv:       {v: "No: the framework has no TV target in its documentation", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
+  reach.embedded: {v: "No: the framework has no embedded-Linux target in its documentation", r: na, src: "https://github.com/nestjs/nest", at: 2026-12-16}
   reach.server:   {v: "Yes: Node.js server applications, from a small API in one file to larger systems", r: par, src: "https://github.com/nestjs/nest", at: 2026-12-16}
   lang.primary:   {v: "TypeScript; the docs show JavaScript beside every example", r: par, src: "https://docs.nestjs.com/first-steps", at: 2026-12-16}
   lang.python:    {v: "No: applications are TypeScript or JavaScript; its documentation names no Python application target", r: win, src: "https://docs.nestjs.com/first-steps", at: 2026-12-16}

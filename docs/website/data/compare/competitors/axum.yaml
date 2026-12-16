@@ -12,15 +12,15 @@ traction:
 summary: >-
   Rust library for HTTP routing and request handling, built on Tokio, Tower and Hyper.
 cells:
-  reach.ios:      {v: "No: axum is a server library; its README describes no iOS target", r: win, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.android:  {v: "No: axum is a server library; its README describes no Android target", r: win, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.web:      {v: "No: axum serves HTTP from a server process; its README describes no browser-side target", r: win, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.windows:  {v: "No: no desktop UI target in its README; it runs as a server process", r: win, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.macos:    {v: "No: no desktop UI target in its README; it runs as a server process", r: win, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.linux:    {v: "No: no desktop UI target in its README; it runs as a server process", r: win, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.watch:    {v: "No: the README names no watch target", r: win, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.tv:       {v: "No: the README names no TV target", r: win, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
-  reach.embedded: {v: "No: the README names no embedded-Linux UI target", r: win, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
+  reach.ios:      {v: "No: axum is a server library; its README describes no iOS target", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
+  reach.android:  {v: "No: axum is a server library; its README describes no Android target", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
+  reach.web:      {v: "No: axum serves HTTP from a server process; its README describes no browser-side target", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its README; it runs as a server process", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its README; it runs as a server process", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its README; it runs as a server process", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
+  reach.watch:    {v: "No: the README names no watch target", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
+  reach.tv:       {v: "No: the README names no TV target", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
+  reach.embedded: {v: "No: the README names no embedded-Linux UI target", r: na, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
   reach.server:   {v: "Yes: an HTTP server library; the README example binds a TCP listener and serves requests", r: par, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
   lang.primary:   {v: "Rust", r: par, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
   lang.python:    {v: "No: axum is a Rust crate; its README names no Python binding", r: win, src: "https://github.com/tokio-rs/axum", at: 2026-12-16}

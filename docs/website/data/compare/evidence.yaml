@@ -158,7 +158,7 @@ evidence:
       - "Static server binary 7.95 MB, resident memory 10 to 40 MB under load"
       - "Dynamically linked build 3.19 MB, used 14 MB under load"
       - "Go static binary 5.63 MB, used 6.3 MB under load; JVM handler used 190 MB"
-      - "ParparVM executable 392 KB; GraalVM executable 8.18 MB"
+      - "Hello World: ParparVM executable 392 KB; GraalVM executable 8.18 MB"
 
   - id: parparvm-hotspot-2026-07
     title: ParparVM against warmed HotSpot (Java 25), before and after PR 5327

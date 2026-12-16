@@ -32,5 +32,5 @@ when_they_win:
   - "An Angular, React, Svelte or Vue team that wants native screens without a web view."
 faq:
   - {q: "Is NativeScript a replacement for Codename One?", a: "NativeScript renders native platform UI from TypeScript, while Codename One renders its own UI from Java or Kotlin. NativeScript has 25719 GitHub stars against 1.9k for Codename One."}
-  - {q: "Can I use TypeScript with Codename One?", a: "The files list Java as the application language, with Kotlin supported, and do not list TypeScript."}
+  - {q: "Can I use TypeScript with Codename One?", a: "Codename One applications are written in Java, with Kotlin supported, and do not list TypeScript."}
   - {q: "Does NativeScript run on visionOS?", a: "NativeScript's docs list iOS and visionOS. The Codename One files list iOS, Android, web, Windows, macOS, Linux, watches and TV, with no visionOS entry."}

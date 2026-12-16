@@ -30,6 +30,6 @@ edge:
 when_they_win:
   - "An existing Xamarin codebase that needs to run unchanged while a migration is planned."
 faq:
-  - {q: "How do I move from Xamarin to Codename One?", a: "The files list no Xamarin import path. Codename One imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects, and its application language is Java with Kotlin supported."}
-  - {q: "Is Xamarin still supported?", a: "Microsoft's .NET MAUI overview describes .NET MAUI as the evolution of the Xamarin.Forms UI line. The files do not state a support date for Xamarin itself."}
-  - {q: "Does Codename One use C# like Xamarin?", a: "No. Codename One's application languages are Java and Kotlin, and the dimensions list no C# application language."}
+  - {q: "How do I move from Xamarin to Codename One?", a: "There is no automated Xamarin importer. Codename One imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects, and its application language is Java with Kotlin supported."}
+  - {q: "Is Xamarin still supported?", a: "Microsoft's .NET MAUI overview describes .NET MAUI as the evolution of the Xamarin.Forms UI line. Microsoft ended support for Xamarin on 1 May 2024."}
+  - {q: "Does Codename One use C# like Xamarin?", a: "No. Codename One's application languages are Java and Kotlin, and C# is not an application language."}

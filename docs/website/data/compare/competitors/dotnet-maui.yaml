@@ -41,6 +41,6 @@ when_they_win:
   - "A Xamarin.Forms application that is moving to a supported framework and keeps its XAML."
   - "An app that must run on Windows desktop through WinUI 3 alongside the phone platforms."
 faq:
-  - {q: "Is Codename One faster than .NET MAUI?", a: "The files hold no measured comparison between Codename One and .NET MAUI. The one runtime fact on record is that .NET MAUI runs CoreCLR on Android, iOS, Mac Catalyst and Windows, while Codename One ships no VM in the app."}
-  - {q: "Can I use C# with Codename One instead of .NET MAUI?", a: "Codename One's application language is Java, with Kotlin supported, and the dimensions list no C# application language. Unity projects are one of the project types Codename One imports."}
+  - {q: "Is Codename One faster than .NET MAUI?", a: "No head-to-head benchmark against .NET MAUI has been published yet. The one runtime fact on record is that .NET MAUI runs CoreCLR on Android, iOS, Mac Catalyst and Windows, while Codename One ships no VM in the app."}
+  - {q: "Can I use C# with Codename One instead of .NET MAUI?", a: "Codename One's application language is Java, with Kotlin supported, and C# is not an application language. Unity projects are one of the project types Codename One imports."}
   - {q: "Does Codename One support Windows desktop like .NET MAUI?", a: "Both target Windows: .NET MAUI through WinUI 3 on Windows 10 version 1809 or higher and Windows 11, and Codename One as a native executable on Windows desktop."}

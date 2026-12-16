@@ -37,5 +37,5 @@ when_they_win:
   - "A project that needs Lynx's own embedding model rather than a full cross-platform app."
 faq:
   - {q: "Is Codename One a replacement for Lynx?", a: "Lynx is a TypeScript framework (ReactLynx) that embeds a LynxView in a native view, while Codename One is a Java and Kotlin framework with its own renderer. Lynx has 15323 GitHub stars against 1.9k for Codename One."}
-  - {q: "Can I use TypeScript with Codename One?", a: "The files list Java as the application language, with Kotlin supported, and do not list TypeScript."}
+  - {q: "Can I use TypeScript with Codename One?", a: "Codename One applications are written in Java, with Kotlin supported, and do not list TypeScript."}
   - {q: "Which license does Codename One use?", a: "Codename One is licensed under GPL v2 with Classpath Exception and is free for commercial apps. Lynx is licensed under Apache-2.0."}
