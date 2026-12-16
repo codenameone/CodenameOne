@@ -241,6 +241,57 @@ public class CollaborationTest {
         }
     }
 
+    /// A file an Office server folded a live session into opens with that session's
+    /// edits, not with the parts it was first uploaded with; saving it keeps them, and an
+    /// owner seeding a new server from it publishes them as operations.
+    @Test
+    public void aFileTheServerFoldedOpensWithTheLiveEdits() throws Exception {
+        onEdt(() -> {
+            Replica a = new Replica(new OfficeFile(PartKind.DOCUMENT, "Folded"), "a");
+            a.file.setPartData("root", a.editor.save());
+            a.session.prepareSave();
+            // what was uploaded: the empty document and its seed
+            byte[] uploaded = a.file.toBytes();
+            DocumentModel am = ((PartEditors.DocEditor) a.editor).getModel();
+            String pid = ((Paragraph) am.getDocument().blocks.get(0)).id;
+            am.insertText(new TextPosition(pid, 0), "Typed live", null);
+            // the server's fold: every operation the relay stored, as a snapshot
+            com.codename1.collab.CollabDocument server = new com.codename1.collab.CollabDocument("server");
+            server.receiveAll(new ArrayList<Op>(a.session.getDocument().getLog()));
+            OfficeFile stored = OfficeFile.read(uploaded);
+            stored.setCollabSnapshot(server.snapshot());
+            OfficeFile reader = OfficeFile.read(stored.toBytes());
+            PartEditor ed = PartEditors.open(PartKind.DOCUMENT, reader.getRoot().getData(), reader.getMarkup());
+            CollabSession s = CollabSession.start(reader, ed, "reader", null);
+            assertNotNull(s);
+            DocumentModel rm = ((PartEditors.DocEditor) ed).getModel();
+            assertEquals("Typed live", rm.getDocument().plainText().trim());
+
+            // a save from that session keeps what the snapshot holds
+            reader.setPartData("root", ed.save());
+            s.prepareSave();
+            OfficeFile again = OfficeFile.read(reader.toBytes());
+            PartEditor ed2 = PartEditors.open(PartKind.DOCUMENT, again.getRoot().getData(), again.getMarkup());
+            assertNotNull(CollabSession.start(again, ed2, "again", null));
+            assertEquals("Typed live",
+                    ((PartEditors.DocEditor) ed2).getModel().getDocument().plainText().trim());
+
+            // an owner seeding a server that holds nothing publishes the content as operations
+            OfficeFile seedFile = OfficeFile.read(stored.toBytes());
+            PartEditor ed3 = PartEditors.open(PartKind.DOCUMENT, seedFile.getRoot().getData(), seedFile.getMarkup());
+            CollabSession seeded = CollabSession.join(seedFile, ed3, "owner", null, null,
+                    new ArrayList<Op>(), true);
+            assertNotNull(seeded);
+            com.codename1.collab.CollabDocument joiner = new com.codename1.collab.CollabDocument("j");
+            joiner.receiveAll(new ArrayList<Op>(seeded.getDocument().getLog()));
+            OfficeFile jf = new OfficeFile(PartKind.DOCUMENT, "Joined");
+            PartEditor ed4 = PartEditors.open(PartKind.DOCUMENT, jf.getRoot().getData(), jf.getMarkup());
+            assertNotNull(CollabSession.attach(jf, ed4, joiner));
+            assertEquals("Typed live",
+                    ((PartEditors.DocEditor) ed4).getModel().getDocument().plainText().trim());
+        });
+    }
+
     @Test
     public void concurrentTypingInOneParagraphKeepsBoth() throws Exception {
         Replica[] p = pair(PartKind.DOCUMENT);

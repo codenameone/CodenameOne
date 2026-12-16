@@ -102,6 +102,47 @@ public class CrashReportsSettingTest {
         CN.callSeriallyAndWait(() -> Appearance.setMode(Appearance.LIGHT));
     }
 
+    /// The banner's bug icon sits on the status bar in dark mode, not on a light square:
+    /// no pixel in the icon's bounds is near white.
+    @Test
+    public void theBannerIconHasNoLightBackgroundInDarkMode() throws Exception {
+        CN.callSeriallyAndWait(() -> {
+            Appearance.setMode(Appearance.DARK);
+            try {
+                Container banner = CrashReports.buildBanner();
+                int w = CN.convertToPixels(150);
+                int h = banner.getPreferredH();
+                banner.setX(0);
+                banner.setY(0);
+                banner.setWidth(w);
+                banner.setHeight(h);
+                banner.layoutContainer();
+                Image img = Image.createImage(w, h, 0xff0e1014);
+                banner.paintComponent(img.getGraphics(), true);
+                save("crash-banner-icon-dark", img);
+                com.codename1.components.SpanLabel text =
+                        (com.codename1.components.SpanLabel) ((BorderLayout) banner.getLayout()).getCenter();
+                com.codename1.ui.Component icon = text.getIconStyleComponent();
+                int x0 = icon.getAbsoluteX();
+                int y0 = icon.getAbsoluteY();
+                assertTrue(icon.getWidth() > 0 && icon.getHeight() > 0, "the icon is laid out");
+                int[] rgb = img.getRGB();
+                int light = 0;
+                for (int y = Math.max(0, y0); y < Math.min(h, y0 + icon.getHeight()); y++) {
+                    for (int x = Math.max(0, x0); x < Math.min(w, x0 + icon.getWidth()); x++) {
+                        int p = rgb[y * w + x];
+                        if ((p >> 16 & 0xff) > 0xe0 && (p >> 8 & 0xff) > 0xe0 && (p & 0xff) > 0xe0) {
+                            light++;
+                        }
+                    }
+                }
+                assertTrue(light == 0, light + " near-white pixels behind the banner's icon in dark mode");
+            } finally {
+                Appearance.setMode(Appearance.LIGHT);
+            }
+        });
+    }
+
     private static void save(String name, Image img) {
         try {
             File out = new File(System.getProperty("journey.out", "target/screens"), "crash-reports");

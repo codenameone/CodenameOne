@@ -478,9 +478,14 @@ public class Documents {
         return describe(document, OWNER);
     }
 
+    /// The document's title and content. The log is folded into the content first
+    /// ([#fold(OfficeDocument)]), so a reader that does not join the live session gets
+    /// every edit made in it.
+    @Transactional(rollbackFor = IOException.class)
     public ContentDto content(String username, String id) throws IOException {
         role(username, id);
         OfficeDocument document = documents.findById(id);
+        foldAndSave(document);
         return new ContentDto(document.getTitle(), loadData(document));
     }
 
@@ -687,8 +692,12 @@ public class Documents {
 
     /// The content of the document a public link opens. 401 for no such link, a
     /// revoked or expired one, and one whose document is gone or in the trash.
+    /// The log is folded into the content first, so the link shows every edit made in
+    /// the live session, not the content as it was last uploaded.
+    @Transactional(rollbackFor = IOException.class)
     public ContentDto contentByLink(String token) throws IOException {
         OfficeDocument document = documents.findById(byLink(token).getDocumentId());
+        foldAndSave(document);
         return new ContentDto(document.getTitle(), loadData(document));
     }
 
@@ -776,6 +785,12 @@ public class Documents {
     /// length; compaction is what keeps that length bounded.
     @Transactional(rollbackFor = IOException.class)
     public String appendOps(String id, String text) throws IOException {
+        synchronized (FOLDING) {
+            return appendOpsLocked(id, text);
+        }
+    }
+
+    private String appendOpsLocked(String id, String text) throws IOException {
         OfficeDocument document = documents.findById(id);
         if (document == null || text == null) {
             return "";
@@ -810,7 +825,7 @@ public class Documents {
             document.setOps(log + accepted);
             document.setUpdatedAt(Instant.now());
             if (compactAfter > 0 && seen.size() > compactAfter) {
-                compact(document);
+                fold(document);
             }
             documents.save(document);
         }
@@ -876,6 +891,8 @@ public class Documents {
             throw new ResponseStatusException(409, "This document is end-to-end encrypted; "
                     + "the server cannot read it, so this feature is not available for it");
         }
+        // an export or a submission is of the document as it is now, live edits included
+        foldAndSave(document);
         if (document.getData().startsWith(STORED)) {
             // a detached copy carrying the content; the row itself keeps its stub
             OfficeDocument copy = new OfficeDocument();
@@ -901,6 +918,102 @@ public class Documents {
         }
         Long upTo = covered.get(op.getId().getReplica());
         return upTo == null || op.getSeq() > upTo.longValue();
+    }
+
+    /// Serializes everything that reads and rewrites a document's log: [#appendOps]
+    /// and the folds. Both read the row, change it and save it whole, so without it a
+    /// fold could write back a log missing the lines appended meanwhile.
+    private static final Object FOLDING = new Object();
+
+    /// How often [#foldIdle] runs, in milliseconds: every five minutes.
+    static final long FOLD_INTERVAL = 300000L;
+
+    /// Folds the log of the document `id` into its stored content; nothing for an
+    /// end-to-end encrypted document or one that is gone. The relay calls it when the
+    /// last person leaves a live session.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    @Transactional(rollbackFor = IOException.class)
+    public void fold(String id) throws IOException {
+        OfficeDocument document = id == null ? null : documents.findById(id);
+        if (document != null) {
+            foldAndSave(document);
+        }
+    }
+
+    /// Folds every document whose log holds operations the stored content lacks, so a
+    /// reader nobody asks the server for (a copy fetched by a sync client, a backup of the
+    /// store) is never more than [#FOLD_INTERVAL] behind the live session.
+    ///
+    /// #### Returns
+    ///
+    /// how many documents were rewritten
+    @Scheduled(fixedDelay = FOLD_INTERVAL, initialDelay = FOLD_INTERVAL)
+    @Transactional(rollbackFor = IOException.class)
+    public int foldIdle() throws IOException {
+        int folded = 0;
+        for (OfficeDocument document : documents.findAll()) {
+            if (!document.isEndToEnd() && !document.isTrashed() && document.getOps().length() > 0
+                    && foldAndSave(document)) {
+                folded++;
+            }
+        }
+        return folded;
+    }
+
+    private boolean foldAndSave(OfficeDocument document) throws IOException {
+        if (document == null || document.isEndToEnd()) {
+            return false;
+        }
+        synchronized (FOLDING) {
+            // read again under the lock: an append may have landed since the caller read it
+            OfficeDocument current = documents.findById(document.getId());
+            if (current == null || !fold(current)) {
+                return false;
+            }
+            documents.save(current);
+            document.setData(current.getData());
+            document.setOps(current.getOps());
+            document.setSnapshot(current.getSnapshot());
+            document.setSnapshotVersion(current.getSnapshotVersion());
+            return true;
+        }
+    }
+
+    /// Folds the log into the snapshot ([#compact]) and writes the snapshot into the
+    /// stored Office file ([CollabFold]), so the content is the document as the live
+    /// session left it. The caller saves the row.
+    ///
+    /// The server does this only for a document it may read. An end-to-end encrypted
+    /// document's log is ciphertext the server cannot apply, so there the owner's app
+    /// writes a sealed snapshot of the session back as the document's content
+    /// (`SnapshotWriteBack` in the app); such a document can have no public link, and
+    /// its members always open it through the live session.
+    ///
+    /// #### Returns
+    ///
+    /// true when the row changed
+    private boolean fold(OfficeDocument document) throws IOException {
+        if (document.isEndToEnd()) {
+            return false;
+        }
+        boolean changed = false;
+        if (document.getOps().length() > 0) {
+            String before = document.getOps();
+            compact(document);
+            changed = !before.equals(document.getOps());
+        }
+        if (document.getSnapshot().length() > 0) {
+            String data = loadData(document);
+            String folded = CollabFold.withSnapshot(data, document.getSnapshot());
+            if (folded != null && folded.length() <= MAX_DATA) {
+                storeData(document, folded);
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     /// Folds the log into the snapshot. The server is just another replica that

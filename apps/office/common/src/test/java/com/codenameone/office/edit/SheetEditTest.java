@@ -42,6 +42,31 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// The range editing commands: clear, fill, go to, decimals, widths and names.
 @CodenameOneTest
 public class SheetEditTest {
+    /// Shows the editor on a form of its own and returns once that form is the current one,
+    /// which it is only once its components, the formula bar among them, are initialized. One empty EDT turn was not enough: the form
+    /// before (another test's) still transitioning out delays this form's initialization,
+    /// and `FormulaBar.initComponent` then reloads the bar from the selection after the
+    /// test had typed into it -- an empty bar instead of "=SUM(", depending on which test
+    /// ran before.
+    private static void show(PartEditors.SheetEditor ed) throws Exception {
+        Form f = new Form("sheet", new BorderLayout());
+        f.setTransitionInAnimator(com.codename1.ui.animations.CommonTransitions.createEmpty());
+        f.setTransitionOutAnimator(com.codename1.ui.animations.CommonTransitions.createEmpty());
+        f.add(BorderLayout.CENTER, ed.getComponent());
+        Display.getInstance().callSeriallyAndWait(f::show);
+        long end = System.currentTimeMillis() + 10000;
+        final boolean[] ready = new boolean[1];
+        while (!ready[0]) {
+            // a form becomes current only after its components were initialized
+            Display.getInstance().callSeriallyAndWait(() -> ready[0] = Display.getInstance().getCurrent() == f
+                    && ed.getComponent().getComponentForm() == f);
+            if (!ready[0]) {
+                assertTrue(System.currentTimeMillis() < end, "the sheet's form never became current");
+                Thread.sleep(20);
+            }
+        }
+    }
+
     @Test
     public void rangeCommandsEditTheSelectedCells() throws Exception {
         PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
@@ -50,10 +75,7 @@ public class SheetEditTest {
         CommandSet set = s.getCommands();
         Sheet sheet = ed.getWorkbook().getSheet(0);
         DataGrid grid = ed.getGrid();
-        Form f = new Form("sheet", new BorderLayout());
-        f.add(BorderLayout.CENTER, ed.getComponent());
-        f.show();
-        Display.getInstance().callSeriallyAndWait(() -> { });
+        show(ed);
 
         sheet.setCellValue(1, 0, 2.0);
         sheet.setCellFormula(1, 1, "A2*10");
@@ -112,10 +134,7 @@ public class SheetEditTest {
             CommandSet set = s.getCommands();
             Sheet sheet = ed.getWorkbook().getSheet(0);
             DataGrid grid = ed.getGrid();
-            Form f = new Form("sheet", new BorderLayout());
-            f.add(BorderLayout.CENTER, ed.getComponent());
-            f.show();
-            Display.getInstance().callSeriallyAndWait(() -> { });
+            show(ed);
             sheet.setCellValue(1, 0, 3.0);
             sheet.setCellFormula(1, 1, "A2*2");
             grid.selectCells(SheetData.viewRow(grid, 1), 0, SheetData.viewRow(grid, 1), 1);
@@ -166,10 +185,7 @@ public class SheetEditTest {
         CommandSet set = s.getCommands();
         Sheet first = ed.getWorkbook().getSheet(0);
         Sheet second = ed.getWorkbook().addSheet("Second");
-        Form f = new Form("sheet", new BorderLayout());
-        f.add(BorderLayout.CENTER, ed.getComponent());
-        f.show();
-        Display.getInstance().callSeriallyAndWait(() -> { });
+        show(ed);
         ed.showSheet(1);
         assertEquals(1, ed.getSheetIndex());
         assertNull(set.run("edit.goTo", "B3"));
@@ -186,17 +202,21 @@ public class SheetEditTest {
         ToolStrips s = new ToolStrips(ed);
         s.build(ed::undo, ed::redo, k -> { });
         CommandSet set = s.getCommands();
-        Form f = new Form("sheet", new BorderLayout());
-        f.add(BorderLayout.CENTER, ed.getComponent());
-        f.show();
-        Display.getInstance().callSeriallyAndWait(() -> { });
+        show(ed);
         com.codename1.spreadsheet.Workbook w = ed.getWorkbook();
         w.getSheet(0).setCellValue(0, 0, Double.valueOf(3));
         w.getSheet(0).setCellFormula(0, 1, "=A1*2");
-        assertNotNull(set.run("cell.insertFunction", "NOSUCHFN"));
-        assertNull(set.run("cell.insertFunction", "sum"));
-        assertEquals("=SUM(", ed.getFormulaBar().getText(), "the function is started in the bar");
-        ed.getFormulaBar().setText("");
+        // on the EDT, as a command runs: nothing the EDT does can reload the bar in between
+        final String[] bar = new String[3];
+        Display.getInstance().callSeriallyAndWait(() -> {
+            bar[0] = set.run("cell.insertFunction", "NOSUCHFN");
+            bar[1] = set.run("cell.insertFunction", "sum");
+            bar[2] = ed.getFormulaBar().getText();
+            ed.getFormulaBar().setText("");
+        });
+        assertNotNull(bar[0]);
+        assertNull(bar[1]);
+        assertEquals("=SUM(", bar[2], "the function is started in the bar");
         assertNull(set.run("sheet.new", null));
         assertEquals(2, w.getSheetCount());
         assertEquals(1, ed.getSheetIndex(), "the new sheet is shown");

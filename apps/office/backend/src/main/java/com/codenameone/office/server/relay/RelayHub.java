@@ -214,6 +214,14 @@ public class RelayHub {
             open.remove(session);
             if (open.isEmpty()) {
                 byDocument.remove(peer.documentId);
+                // the session is over: what it edited goes into the stored content now,
+                // not at the next scheduled fold, for whoever opens it without joining
+                try {
+                    documents.fold(peer.documentId);
+                } catch (IOException | RuntimeException e) { //NOPMD AvoidCatchingGenericException - a failed fold must not fail the close
+                    // the scheduled fold and the next read fold it anyway
+                    System.err.println("Could not fold " + peer.documentId + ": " + e); //NOPMD SystemPrintln - no logger in the backend
+                }
             } else if (peer.joined) {
                 send(new ArrayList<WebSocketSession>(open),
                         "{\"type\":\"leave\",\"user\":\"" + escape(peer.username) + "\"}");

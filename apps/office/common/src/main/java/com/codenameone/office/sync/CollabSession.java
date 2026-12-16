@@ -66,6 +66,8 @@ public final class CollabSession {
     private Transport transport;
     private final List<Op> unsent = new ArrayList<Op>();
     private boolean applyingParts;
+    /// Whether the document began from a snapshot, whose operations its log lacks.
+    private boolean startedFromSnapshot;
 
     private CollabSession(OfficeFile file, CollabDocument doc, PartSync sync, OpLog pending) {
         this.file = file;
@@ -102,6 +104,13 @@ public final class CollabSession {
     public static CollabSession start(OfficeFile file, PartEditor editor, String replica, OpLog pending,
             ClipBlobs blobs) {
         String log = file.getCollabLog();
+        // a file an Office server folded a live session into carries the session's
+        // snapshot; the log (if any) is merged after it, and what it covers is dropped
+        String snapshot = file.getCollabSnapshot();
+        if (snapshot != null && snapshot.length() > 0) {
+            return begin(file, editor, replica, pending, snapshot,
+                    log == null ? new ArrayList<Op>() : OpCodec.decodeAll(log), blobs);
+        }
         return begin(file, editor, replica, pending, null, log == null ? null : OpCodec.decodeAll(log), blobs);
     }
 
@@ -149,6 +158,24 @@ public final class CollabSession {
         if (!owner) {
             return null;
         }
+        String folded = file.getCollabSnapshot();
+        if (folded != null && folded.length() > 0) {
+            // the file carries a snapshot (a server folded an earlier session into it) but
+            // this server holds nothing: a snapshot is not operations, so it cannot be sent.
+            // The editor takes the snapshot's content and the session is seeded afresh
+            // from it, the way a file that was never collaborative is
+            CollabSession from = start(file, editor, replica + "-snapshot", null, blobs);
+            if (from != null) {
+                from.close();
+                try {
+                    file.setPartData(file.getRoot().getId(), editor.save());
+                } catch (java.io.IOException e) {
+                    com.codename1.io.Log.e(e);
+                }
+            }
+            file.setCollabSnapshot(null);
+            file.setCollabLog(null);
+        }
         CollabSession s = start(file, editor, replica, pending, blobs);
         if (s != null) {
             // the server has nothing: what this replica seeded, or loaded from the file,
@@ -167,7 +194,11 @@ public final class CollabSession {
         if (initial != null) {
             doc.receiveAll(initial);
         }
-        return bind(file, editor, doc, pending, initial != null, blobs);
+        CollabSession s = bind(file, editor, doc, pending, initial != null, blobs);
+        if (s != null) {
+            s.startedFromSnapshot = snapshot != null;
+        }
+        return s;
     }
 
     /// Opens an editor over a document another channel already filled: an encrypted
@@ -344,6 +375,11 @@ public final class CollabSession {
     public void prepareSave() {
         publishParts();
         file.setCollabLog(OpCodec.encodeAll(doc.getLog()));
+        if (startedFromSnapshot || file.getCollabSnapshot() != null) {
+            // a session that began from a snapshot holds operations its log does not
+            // list: without the snapshot the saved file would lose them
+            file.setCollabSnapshot(doc.snapshot());
+        }
     }
 
     /// Forgets the offline log, after a successful save.

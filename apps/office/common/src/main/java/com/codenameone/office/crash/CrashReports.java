@@ -185,6 +185,9 @@ public final class CrashReports {
         SpanLabel text = new SpanLabel("Something went wrong and Quantum Office kept going. Send crash "
                 + "reports to Codename One? They hold the error's stack trace, the app and system "
                 + "versions and the platform, never what is in your documents.", "StatusText");
+        // the icon takes the text's style: SpanLabel's own "icon" UIID is the default
+        // theme's opaque white, a light square on a dark status bar
+        text.setIconUIID("StatusText");
         text.setMaterialIcon(FontImage.MATERIAL_BUG_REPORT);
         Button send = new Button("Send reports", "ToolLabel");
         send.setName(BANNER + ".send");

@@ -51,10 +51,16 @@ public final class OfficeFile implements VersionStore {
 
     private final Map<String, Part> parts = new LinkedHashMap<String, Part>();
     static final String COLLAB_LOG = "collab.log";
+    /// The entry holding a `CollabDocument` snapshot the log continues from. An Office
+    /// server writes it when it folds a live document's edits into the stored file
+    /// (`CollabFold` in the backend), and a save from a session that started from such
+    /// a snapshot keeps it, since that session's log lacks what the snapshot covers.
+    static final String COLLAB_SNAPSHOT = "collab.snapshot";
     private String title;
     private String markup;
     private String bib;
     private String collabLog;
+    private String collabSnapshot;
     private byte[] thumbnail;
     static final String MACROS = "macros/";
     private final Map<String, String> macros = new java.util.TreeMap<String, String>();
@@ -304,6 +310,36 @@ public final class OfficeFile implements VersionStore {
         thumbnail = png == null ? null : png.clone();
     }
 
+    /// The snapshot the collaboration log continues from: the whole collaborative state
+    /// as an Office server folded it, or null when the file has none. Opening the file
+    /// merges it first and then the log.
+    ///
+    /// #### Returns
+    ///
+    /// the snapshot text, or null
+    public String getCollabSnapshot() {
+        return collabSnapshot;
+    }
+
+    /// Stores the snapshot the collaboration log continues from.
+    ///
+    /// #### Parameters
+    ///
+    /// - `snapshot`: text from `CollabDocument.snapshot()`, or null for none
+    public void setCollabSnapshot(String snapshot) {
+        collabSnapshot = snapshot;
+    }
+
+    /// Whether the file holds collaborative state, a log or a snapshot, which it is then
+    /// opened from.
+    ///
+    /// #### Returns
+    ///
+    /// true when it does
+    public boolean isCollaborative() {
+        return collabLog != null || collabSnapshot != null && collabSnapshot.length() > 0;
+    }
+
     /// Stores the collaboration log.
     ///
     /// #### Parameters
@@ -484,6 +520,11 @@ public final class OfficeFile implements VersionStore {
         if (thumbnail != null) {
             zip.putNextEntry(new ZipEntry(THUMBNAIL));
             zip.write(thumbnail);
+            zip.closeEntry();
+        }
+        if (collabSnapshot != null && collabSnapshot.length() > 0) {
+            zip.putNextEntry(new ZipEntry(COLLAB_SNAPSHOT));
+            zip.write(collabSnapshot.getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
         if (collabLog != null) {
@@ -674,6 +715,10 @@ public final class OfficeFile implements VersionStore {
         byte[] log = entries.get(COLLAB_LOG);
         if (log != null) {
             f.collabLog = new String(log, StandardCharsets.UTF_8);
+        }
+        byte[] snap = entries.get(COLLAB_SNAPSHOT);
+        if (snap != null) {
+            f.collabSnapshot = new String(snap, StandardCharsets.UTF_8);
         }
         if (f.getRoot() == null) {
             throw new IOException("Damaged Office file: no root part");

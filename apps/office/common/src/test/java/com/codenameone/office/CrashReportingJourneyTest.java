@@ -102,6 +102,8 @@ public class CrashReportingJourneyTest {
         UserInput.onEdt(() -> com.codename1.ui.Toolbar.setGlobalToolbar(false));
         OfficeScreensTest.restoreMode();
         fake.stop(0);
+        // the fake is gone; later tests in this JVM upload nowhere, as before this class
+        CrashTestHook.blockUploads();
     }
 
     @BeforeEach

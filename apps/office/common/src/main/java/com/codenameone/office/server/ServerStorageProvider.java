@@ -550,15 +550,40 @@ public final class ServerStorageProvider implements StorageProvider {
     /// #### Returns
     ///
     /// [#SHARED], [#NO_KEYS] or [#KEY_CHANGED]
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the server does not list the document, or it is end-to-end
+    ///   encrypted and this device has no keys to send; nothing is shared then
     public int shareWith(final String id, final String user, final String role) throws IOException {
+        // the server decides whether the document is encrypted, never what this provider
+        // happened to list before: a provider that has not listed it yet (a fresh one, a
+        // link opened straight into the share dialog) would share it without its key
+        boolean encrypted = endToEndOnServer(id);
+        if (encrypted && e2ee() == null) {
+            throw new IOException("This document is end-to-end encrypted and this device has no keys "
+                    + "to share it with; it was not shared");
+        }
         this.<List<ShareDto>>await((a, d) -> a.share(id, new ShareDto(user, role), d));
-        return sendKey(id, user);
+        return encrypted ? sendKey(id, user) : SHARED;
+    }
+
+    /// Whether the server holds the document end-to-end encrypted, asked of the server
+    /// itself; also brings this provider's record of it up to date.
+    private boolean endToEndOnServer(String id) throws IOException {
+        List<DocumentDto> docs = await((a, d) -> a.list(d));
+        if (docs != null) {
+            for (DocumentDto doc : docs) {
+                if (id.equals(doc.id())) {
+                    remember(doc);
+                    return doc.endToEnd();
+                }
+            }
+        }
+        throw new IOException("The server does not list this document; it was not shared");
     }
 
     private int sendKey(String id, String user) throws IOException {
-        if (!sealed.contains(id)) {
-            return SHARED;
-        }
         DocumentCrypto c = cryptoFor(id);
         boolean sent = e2ee().share(c, id, user);
         // first sightings were pinned by that call; keep them, or a swap between two
@@ -629,7 +654,7 @@ public final class ServerStorageProvider implements StorageProvider {
         }
         e2ee().accept(k);
         savePins();
-        return sendKey(id, user);
+        return endToEndOnServer(id) ? sendKey(id, user) : SHARED;
     }
 
     private void savePins() {

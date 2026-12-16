@@ -75,6 +75,8 @@ public final class LiveEditing implements RelayTransport.Listener {
     private Runnable saveCopy;
     private boolean leaveAnyway;
     private java.util.Timer leaving;
+    private SnapshotWriteBack writeBack;
+    private UITimer writeBackTimer;
 
     /// Live editing for an open editor.
     ///
@@ -126,9 +128,32 @@ public final class LiveEditing implements RelayTransport.Listener {
         saveCopy = r;
     }
 
+    /// Writes the document back as the server's content while the session runs and as
+    /// it is left: set for the owner of an end-to-end encrypted document, which the
+    /// server cannot fold itself (see [SnapshotWriteBack]).
+    ///
+    /// #### Parameters
+    ///
+    /// - `w`: the write-back, or null for none
+    public void setWriteBack(SnapshotWriteBack w) {
+        writeBack = w;
+    }
+
+    // writes back only what the server already holds: an edit still on its way could be
+    // refused, and the sealed copy would then hold something the session does not
+    private void writeBackNow() {
+        CollabSession s = session[0];
+        if (writeBack != null && s != null && unsaved == 0) {
+            writeBack.writeIfChanged(s.getDocument());
+        }
+    }
+
     @Override
     public void joined(CollabSession s, String role) {
         session[0] = s;
+        if (writeBack != null && writeBackTimer == null) {
+            writeBackTimer = UITimer.timer(SnapshotWriteBack.INTERVAL, true, form, this::writeBackNow);
+        }
         presence = editor.presence(s.getDocument(), "root/");
         if (presence != null) {
             presence.setOnLocalChange(() -> presenceDirty = true);
@@ -315,6 +340,10 @@ public final class LiveEditing implements RelayTransport.Listener {
         if (presenceTimer != null) {
             presenceTimer.cancel();
         }
+        if (writeBackTimer != null) {
+            writeBackTimer.cancel();
+        }
+        writeBackNow();
         if (relay != null) {
             relay.stop();
         }

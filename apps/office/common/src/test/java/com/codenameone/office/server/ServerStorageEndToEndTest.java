@@ -387,6 +387,36 @@ public class ServerStorageEndToEndTest {
         assertEquals("Renamed", s.docs.get(id).title);
     }
 
+    /// Sharing asks the server whether the document is encrypted: a provider that never
+    /// listed it still sends the key, and one with no keys to send refuses to share.
+    @Test
+    public void shareWithAsksTheServerWhetherTheDocumentIsEncrypted() throws Exception {
+        Server s = new Server();
+        DeviceIdentity aliceId = DeviceIdentity.generate("alice");
+        KeyPins alicePins = new KeyPins();
+        ServerStorageProvider alice = client(s, aliceId, alicePins);
+        byte[] secret = utf8("quarterly numbers");
+        String id = alice.save(null, "Numbers", secret);
+        ServerStorageProvider bob = client(s, DeviceIdentity.generate("bob"), new KeyPins());
+        refused(bob, id); // publishes bob's device keys
+
+        // a fresh provider of alice's: it has listed nothing, so it knows nothing locally
+        ServerStorageProvider fresh = client(s, aliceId, alicePins);
+        assertEquals(ServerStorageProvider.SHARED, fresh.shareWith(id, "bob", "editor"));
+        bob.list();
+        assertArrayEquals(secret, bob.load(id), "the key went out with the share");
+
+        // a device without keys cannot send one: it fails and shares nothing
+        ServerStorageProvider keyless = new ServerStorageProvider(docs(s, "alice"));
+        try {
+            keyless.shareWith(id, "carol", "editor");
+            fail("an encrypted document was shared without its key");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().indexOf("encrypted") >= 0, expected.getMessage());
+        }
+        assertFalse(s.member("carol", id), "nothing was shared");
+    }
+
     @Test
     public void deleteMovesToTrashAndRestoreBringsItBack() throws Exception {
         Server s = new Server();

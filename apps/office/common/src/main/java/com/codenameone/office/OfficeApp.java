@@ -2151,8 +2151,22 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 Trouble.show("Live editing is off", ex);
             }
         }
+        if (doc.live != null && crypto != null && ((ServerStorageProvider) storage).isOwner(id)) {
+            // the server cannot fold an end-to-end encrypted document's sealed edits into
+            // its content, so the owner's app writes the session back, sealed
+            final ServerStorageProvider server = (ServerStorageProvider) storage;
+            final CollabSession[] live = doc.session;
+            doc.live.setWriteBack(new com.codenameone.office.server.SnapshotWriteBack(() -> {
+                file.setPartData(file.getRoot().getId(), editor.save());
+                if (live[0] != null) {
+                    live[0].prepareSave();
+                    file.setCollabSnapshot(live[0].getDocument().snapshot());
+                }
+                server.save(id, file.getTitle(), file.toBytes());
+            }));
+        }
         doc.relay = doc.live == null ? null : startRelay(id, file, editor, doc.live, crypto);
-        if (doc.relay == null && file.getCollabLog() != null) {
+        if (doc.relay == null && file.isCollaborative()) {
             doc.session[0] = startSession(id, file, editor);
         }
         if (!file.getMacros().isEmpty()) {
