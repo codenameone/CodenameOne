@@ -12,6 +12,7 @@ traction:
 summary: >-
   TypeScript and JavaScript framework that builds native iOS and Android UI through platform APIs.
 cells:
+  ui.stability: {v: "Yes: the UI is made of the platform's own views, so an OS update can restyle it", r: win, src: "https://nativescript.org/docs", at: 2026-12-16}
   reach.ios:       {v: "Yes: iOS and visionOS", r: par, src: "https://nativescript.org/docs", at: 2026-12-16}
   reach.android:   {v: "Yes: Android", r: par, src: "https://nativescript.org/docs", at: 2026-12-16}
   lang.primary:    {v: "TypeScript (also usable with JavaScript)", r: par, src: "https://nativescript.org/docs", at: 2026-12-16}

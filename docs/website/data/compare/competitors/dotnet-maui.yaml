@@ -12,6 +12,7 @@ traction:
 summary: >-
   C# and XAML framework for Android, iOS, macOS and Windows apps, with controls that call the native platform APIs.
 cells:
+  ui.stability: {v: "Yes: the UI is made of the platform's own views, so an OS update can restyle it", r: win, src: "https://learn.microsoft.com/dotnet/maui/what-is-maui", at: 2026-12-16}
   reach.android: {v: "Yes: Android 7.0 (API 24) or higher for .NET 11 apps", r: par, src: "https://learn.microsoft.com/dotnet/maui/supported-platforms", at: 2026-12-16}
   reach.ios: {v: "Yes: iOS 15.0 or higher for .NET 11 apps", r: par, src: "https://learn.microsoft.com/dotnet/maui/supported-platforms", at: 2026-12-16}
   reach.macos: {v: "Yes: through Mac Catalyst, macOS 14 or higher for .NET 11 apps", r: par, src: "https://learn.microsoft.com/dotnet/maui/supported-platforms", at: 2026-12-16}

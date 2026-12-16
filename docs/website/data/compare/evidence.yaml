@@ -289,3 +289,9 @@ evidence:
       - "Quarkus 4.0.2 native (Mandrel): start 146 ms, idle 38.1 MB, 83,057 req/s, p99 2.48 ms, peak 45.3 MB"
       - "Micronaut 5.2.10 (JDK 25): start 862 ms, idle 114.0 MB, 186,690 req/s, p99 0.46 ms, peak 482.7 MB"
       - "ASP.NET Core (.NET 10): start 1,713 ms, idle 68.8 MB, 144,992 req/s, p99 0.57 ms, peak 73.5 MB"
+  - {id: blog-heavyweight, kind: doc, title: "Blog: Shopify Was Wrong and Right to Dump React Native (heavyweight against lightweight UI)", path: docs/website/content/blog/shopify-was-wrong-and-right-to-dump-react-native.md, url: "https://www.codenameone.com/blog/shopify-was-wrong-and-right-to-dump-react-native/"}
+  - {id: blog-peers, kind: doc, title: "Blog: Understanding peer (native) components and why Codename One is so portable", path: docs/website/content/blog/understanding-peer-native-components-why-codename-one-is-so-portable.md, url: "https://www.codenameone.com/blog/understanding-peer-native-components-why-codename-one-is-so-portable/"}
+  - {id: blog-bait-switch, kind: doc, title: "Blog: Funding Open Source Without The Bait And Switch", path: docs/website/content/blog/funding-open-source-without-the-bait-and-switch.md, url: "https://www.codenameone.com/blog/funding-open-source-without-the-bait-and-switch/"}
+  - {id: blog-flutter-java, kind: doc, title: "Blog: Flutter, better in Java (what ships in the app, dead code elimination)", path: docs/website/content/blog/flutter-better-in-java.md, url: "https://www.codenameone.com/blog/flutter-better-in-java/"}
+  - {id: blog-dart-debug, kind: doc, title: "Blog: Debug Dart in a Java debugger (source maps for the one source transpiler we ship)", path: docs/website/content/blog/debug-dart-in-a-java-debugger.md, url: "https://www.codenameone.com/blog/debug-dart-in-a-java-debugger/"}
+  - {id: contributing, kind: doc, title: "CONTRIBUTING.md: how to contribute; no contributor license agreement or copyright assignment is requested", path: CONTRIBUTING.md}

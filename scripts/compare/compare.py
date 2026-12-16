@@ -110,6 +110,21 @@ def text_of(obj):
     return str(obj)
 
 
+def approach_applies(rule, slug, c):
+    """Does an architecture fact sheet (approaches.yaml) apply to competitor c?
+
+    layouts/vs/single.html applies the same three rules when it links the sheets."""
+    if slug in (rule.get("slugs") or []):
+        return True
+    cell = rule.get("cell")
+    if cell:
+        v = str(((c.get("cells") or {}).get(cell["dim"]) or {}).get("v", ""))
+        if any(v.startswith(w) for w in cell["starts"]):
+            return True
+    lic = rule.get("license")
+    return bool(lic and re.search(lic, str(c.get("license", ""))))
+
+
 def validate():
     errors = []
     dims = load(os.path.join(DATA, "dimensions.yaml"))
@@ -154,6 +169,11 @@ def validate():
     for d in dims["dimensions"]:
         if "cn1" in d:
             check_src("dimensions.yaml %s cn1" % d["id"], d["cn1"])
+    comp_dir = os.path.join(DATA, "competitors")
+    for name in sorted(os.listdir(comp_dir)):
+        if not name.endswith(".yaml"):
+            # A stray backup (sed -i -E on macOS writes <file>-E) breaks the Hugo build.
+            errors.append("competitors/%s: only <slug>.yaml files belong here" % name)
     seen = set()
     for slug, c in competitors():
         w = "competitors/%s.yaml" % slug
@@ -192,6 +212,39 @@ def validate():
         for pattern, why in FORBIDDEN:
             if pattern.search(body):
                 errors.append("%s: %s" % (w, why))
+    ap_path = os.path.join(DATA, "approaches.yaml")
+    ap_ids = set()
+    comps = dict(competitors())
+    for a in (load(ap_path).get("approaches", []) if os.path.exists(ap_path) else []):
+        w = "approaches.yaml %s" % a.get("id")
+        if not a.get("id") or not SLUG.match(a["id"]) or a["id"] in ap_ids:
+            errors.append(w + ": id must be unique kebab-case")
+        ap_ids.add(a.get("id"))
+        for key in ("title", "question", "summary", "points", "concessions", "applies_to"):
+            if not a.get(key):
+                errors.append("%s: missing %s" % (w, key))
+        for kind in ("points", "concessions"):
+            for i, pt in enumerate(a.get(kind) or []):
+                check_src("%s %s %d" % (w, kind, i), pt)
+        rule = a.get("applies_to") or {}
+        for slug in rule.get("slugs") or []:
+            if slug not in roster_slugs:
+                errors.append("%s: %s is not a roster slug" % (w, slug))
+        if rule.get("cell") and rule["cell"].get("dim") not in dim_ids:
+            errors.append("%s: unknown dimension %s" % (w, rule["cell"].get("dim")))
+        if rule.get("license"):
+            try:
+                re.compile(rule["license"])
+            except re.error as ex:
+                errors.append("%s: bad license pattern: %s" % (w, ex))
+        hits = [slug for slug, c in comps.items() if approach_applies(rule, slug, c)]
+        if not hits:
+            errors.append(w + ": applies to no competitor")
+        body = text_of(a)
+        for pattern, why in FORBIDDEN:
+            if pattern.search(body):
+                errors.append("%s: %s" % (w, why))
+        print("%s: linked from %d pages" % (a.get("id"), len(hits)))
     for e in errors:
         print("ERROR " + e)
     print("%d competitors, %d errors" % (len(seen), len(errors)))

@@ -15,7 +15,19 @@ source. `scripts/compare/compare.py validate` fails the build when one does not.
 | `docs/website/data/compare/dimensions.yaml` | The grid's rows. Each has a group, a label, and Codename One's own value with its evidence. |
 | `docs/website/data/compare/evidence.yaml` | Measurements and facts in this repository: a benchmark result, a doc, a source file. Cells cite them as `ev:<id>`. |
 | `docs/website/data/compare/competitors/<slug>.yaml` | One competitor. |
+| `docs/website/data/compare/approaches.yaml` | Architecture fact sheets (see below), linked from every page they apply to. |
 | `docs/website/data/compare/features.json` | Generated from the capability index (`compare.py features`). The feature inventory the grid is checked against. Never edit it. |
+
+## Architecture fact sheets
+
+`docs/website/data/compare/approaches.yaml` holds the arguments that apply to a whole
+family of competitors at once: lightweight UI with native peers against heavyweight
+toolkits, compiling bytecode against translating source, and GPL with the Classpath
+Exception against permissive licenses. Each is argued once at `/vs/why/<id>/` and linked
+from every competitor page its `applies_to` rule selects: an explicit slug list, a cell
+whose value starts with given words, or a regular expression over the `license` field.
+Every point and every concession names a source, exactly like a cell. `validate`
+prints how many pages link each sheet and fails a sheet that applies to none.
 
 ## A competitor file
 

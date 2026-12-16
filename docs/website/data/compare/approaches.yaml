@@ -1,0 +1,78 @@
+# Architecture fact sheets: the choices Codename One makes differently from a
+# whole family of competitors, argued once and linked from every page they apply
+# to. Rendered at /vs/why/<id>/ by content/vs/_content.gotmpl.
+#
+# applies_to selects the competitor pages that link a sheet:
+#   slugs: an explicit list (each must be in roster.yaml)
+#   cell:  {dim, starts}: competitors whose cell <dim> has a value starting with one of these words
+#   license: competitors whose top-level `license` matches this regular expression
+# Every point and concession names a source, like any cell (compare.py validate).
+approaches:
+  - id: lightweight-ui
+    title: Lightweight UI with native peers
+    question: Why does Codename One draw its own UI instead of using the platform's widgets?
+    summary: >-
+      A heavyweight toolkit hands each component to a widget the operating system owns.
+      A lightweight toolkit draws every pixel itself and compiles the UI into the app.
+      Codename One is lightweight, and still embeds a native component as a peer wherever
+      one is the better choice.
+    points:
+      - {claim: "One implementation of each component on every platform. A heavyweight toolkit has a different widget, with different bugs, per OS, per OS generation and per new target (TV, watch, desktop), and its API exposes only what all of them agree on.", src: "ev:blog-heavyweight"}
+      - {claim: "No bridge. Layout, events and state in a heavyweight toolkit cross into the OS widget and back on every interaction; drawing your own button needs no round trip.", src: "ev:blog-heavyweight"}
+      - {claim: "The pixels you tested are the pixels that ship. An OS update cannot restyle the app: when Apple shipped Liquid Glass, every heavyweight app built with the new SDK got the redesigned controls, and the opt-out key is documented as temporary.", src: "ev:blog-heavyweight"}
+      - {claim: "Bugs you can reproduce. A controlled React Native TextInput hangs on Samsung phones with the Samsung keyboard's Grammarly integration on; a lightweight text component behaves the same under every vendor skin.", src: "https://github.com/facebook/react-native/issues/35590", at: 2026-12-16}
+      - {claim: "Screenshot tests mean something. Codename One's CI compares hundreds of screenshots on every commit across iOS, Android, desktop and the web, because rendering is deterministic.", src: "ev:ci-screenshots"}
+      - {claim: "Native where you choose it. Google Maps, the platform web view, a camera preview, a payment sheet or a third-party SDK's widget sits in the layout as a peer component; you pick native per component instead of inheriting it for everything.", src: "ev:blog-peers"}
+      - {claim: "Portability is cheap. More than 95% of Codename One is Java, so a new port implements a drawing surface and a few peers, not a full widget set.", src: "ev:blog-peers"}
+    concessions:
+      - {claim: "A heavyweight toolkit gets the platform's look without writing a theme; a lightweight one has to ship and maintain native-looking themes.", src: "ev:blog-heavyweight"}
+      - {claim: "Peer components are drawn by the OS above or below the lightweight layer, so overlapping one with lightweight content needs care.", src: "ev:blog-peers"}
+    applies_to:
+      cell: {dim: ui.stability, starts: ["Yes"]}
+      slugs: [xamarin, expo]   # Xamarin.Forms and React Native views; neither file has a ui.model row yet
+
+  - id: bytecode-compilation
+    title: Compiling bytecode instead of translating source
+    question: Why does Codename One compile JVM bytecode rather than transpile Java source to another language?
+    summary: >-
+      Source-to-source translators (J2ObjC, GWT and J2CL, Skip, Haxe) turn one language's
+      source into another's and depend on both languages' semantics lining up. Codename One's
+      ParparVM starts from compiled JVM bytecode and emits C that the platform's own compiler
+      builds, so the input is any JVM language and the output is ordinary native code.
+    points:
+      - {claim: "Any language that compiles to JVM bytecode works the same way. Java and Kotlin compile with their own compilers; the Compose runtime ships unmodified; Swing and JavaFX applications are remapped as bytecode.", src: "ev:blog-flutter-java"}
+      - {claim: "Whole-program optimisation. Working on bytecode lets the translator remove every class and method the app never reaches, which is why a Flutter app imported into Codename One ships 4.7 MB of Android executable code against Flutter's 20.6 MB.", src: "ev:blog-flutter-java"}
+      - {claim: "Debuggable twice over. The same bytecode runs in the desktop simulator under any Java debugger, and the iOS output is a normal Xcode project whose C code works with Xcode's debugger and profiler.", src: "ev:casts-parparvm"}
+      - {claim: "Platform transitions are the platform compiler's job. Because the output is C built by Apple's own toolchain, ParparVM moved to iOS 9 with no code changes and through the 64-bit transition with little effort.", src: "ev:casts-parparvm"}
+      - {claim: "One translator, many targets. The same bytecode-to-C path builds iOS, macOS, Windows and Linux executables.", src: "ev:doc-linux"}
+      - {claim: "No second language at run time. A source translator's output depends on the target language's runtime and its semantics (numeric overflow, string encoding, memory model); compiled bytecode keeps the JVM's semantics, with a concurrent garbage collector compiled into the binary.", src: "ev:casts-parparvm"}
+    concessions:
+      - {claim: "Source translators produce readable target code that a team can inspect or hand-edit; generated C is not meant to be edited.", src: "ev:casts-parparvm"}
+      - {claim: "Codename One also ships a source transpiler, for importing Dart; it maps the generated code back to Dart lines so the debugger shows the source you wrote.", src: "ev:blog-dart-debug"}
+    applies_to:
+      slugs: [j2objc, gwt, j2cl, skip, haxe-openfl]
+
+  - id: gpl-license
+    title: GPL with the Classpath Exception
+    question: Why is Codename One GPL rather than MIT or Apache, and what does that mean for a commercial app?
+    summary: >-
+      Codename One is licensed under the GNU GPL version 2 with the Classpath Exception, the
+      license the JDK ships under. Your applications stay yours; the framework itself cannot be
+      taken into a closed fork. Permissively licensed infrastructure has repeatedly been forked by
+      cloud vendors and then relicensed by its owners.
+    points:
+      - {claim: "Your app is yours. The Classpath Exception lets you ship closed-source, commercial applications built on Codename One with no obligation to publish your code.", src: "ev:license"}
+      - {claim: "Change it for your own business. The GPL's obligations apply when you distribute the program; modifying Codename One and using it inside your organisation requires publishing nothing.", src: "https://www.gnu.org/licenses/gpl-faq.html#GPLRequireSourcePostedPublic", at: 2026-12-16}
+      - {claim: "No closed fork. Anyone, a large company included, can fork Codename One, but a distributed fork has to stay under the GPL, so improvements cannot be taken private.", src: "ev:license"}
+      - {claim: "Every release stays open. Each released version remains under the GPL whoever owns the company later, and contributions are taken under the project license with no copyright assignment, so they cannot be relicensed without their authors.", src: "ev:contributing"}
+      - {claim: "Elasticsearch was Apache 2.0 until January 2021, when Elastic moved it to SSPL and the Elastic License; AWS forked the last Apache version as OpenSearch in April 2021.", src: "https://aws.amazon.com/blogs/opensource/introducing-opensearch/", at: 2026-12-16}
+      - {claim: "Redis was BSD until March 2024, when it moved to the source-available RSALv2 and SSPLv1; the Linux Foundation launched the Valkey fork on 28 March 2024.", src: "https://www.linuxfoundation.org/press/linux-foundation-launches-open-source-valkey-community", at: 2026-12-16}
+      - {claim: "HashiCorp moved Terraform from the MPL to the Business Source License in August 2023, and the community forked it as OpenTofu.", src: "https://opentofu.org/blog/opentofu-announces-fork-of-terraform/", at: 2026-12-16}
+      - {claim: "Elastic added the AGPL, a copyleft license, as an option for Elasticsearch in 2024.", src: "https://www.elastic.co/blog/elasticsearch-is-open-source-again", at: 2026-12-16}
+      - {claim: "Redis made Redis available under the AGPLv3 on 1 May 2025. Both ended up at the copyleft protection a permissive license never gave them.", src: "https://redis.io/blog/agplv3/", at: 2026-12-16}
+      - {claim: "Copyleft plus copyright assignment is not enough on its own: MongoDB, which held its contributors' copyright, moved from the AGPL to the SSPL in 2018. That is why Codename One asks for no assignment.", src: "https://www.mongodb.com/legal/licensing/server-side-public-license/faq", at: 2026-12-16}
+      - {claim: "The funding model is the build cloud and paid services, not a license you are later asked to pay for: the argument is set out in full in the blog.", src: "ev:blog-bait-switch"}
+    concessions:
+      - {claim: "A permissive license (MIT, Apache, BSD) asks nothing when you distribute a modified framework; with the GPL, a modified Codename One that you distribute must be published under the GPL. Some legal departments approve permissive licenses faster for that reason.", src: "ev:license"}
+    applies_to:
+      license: "(?i)\\b(MIT|Apache|BSD|MPL|Zlib|ISC)\\b"

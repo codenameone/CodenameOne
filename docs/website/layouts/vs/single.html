@@ -1,14 +1,15 @@
 {{- define "main" -}}
+{{- if .Params.approach }}{{ partial "vs/approach.html" . }}{{ else -}}
 {{- $slug := .Params.competitor -}}
-{{- $c := index site.Data.compare.competitors $slug -}}
-{{- $dims := site.Data.compare.dimensions -}}
+{{- $c := index hugo.Data.compare.competitors $slug -}}
+{{- $dims := hugo.Data.compare.dimensions -}}
 {{- $cells := $c.cells | default dict -}}
 {{- $wins := 0 }}{{ $losses := 0 }}{{ $pars := 0 -}}
 {{- range $k, $v := $cells }}{{ if eq $v.r "win" }}{{ $wins = add $wins 1 }}{{ else if eq $v.r "loss" }}{{ $losses = add $losses 1 }}{{ else if eq $v.r "par" }}{{ $pars = add $pars 1 }}{{ end }}{{ end -}}
 <article class="cn1-compare-page cn1-vs-page">
   <header class="cn1-compare-hero">
     {{ partial "breadcrumbs.html" . }}
-    <p class="cn1-eyebrow">{{ index site.Data.compare.categories $c.category }}</p>
+    <p class="cn1-eyebrow">{{ index hugo.Data.compare.categories $c.category }}</p>
     <h1>{{ .Title }}</h1>
     <p>{{ $c.summary }}</p>
     <p class="cn1-vs-tally">Across {{ len $cells }} compared rows: Codename One ahead on {{ $wins }}, even on {{ $pars }}, behind on {{ $losses }}. Every row links the page or measurement it rests on.</p>
@@ -50,6 +51,21 @@
     </div>
   </section>
 
+  {{- $why := slice }}
+  {{- range hugo.Data.compare.approaches.approaches }}
+    {{- $r := .applies_to }}{{ $hit := false }}
+    {{- if in ($r.slugs | default slice) $slug }}{{ $hit = true }}{{ end }}
+    {{- with $r.cell }}{{ $v := (index $cells .dim | default dict).v | default "" | string }}{{ range .starts }}{{ if hasPrefix $v . }}{{ $hit = true }}{{ end }}{{ end }}{{ end }}
+    {{- with $r.license }}{{ if findRE . ($c.license | default "" | string) }}{{ $hit = true }}{{ end }}{{ end }}
+    {{- if $hit }}{{ $why = $why | append . }}{{ end }}
+  {{- end }}
+  {{- with $why }}
+  <section class="cn1-compare-detail" id="why-built-differently">
+    <h2>Why Codename One is built differently</h2>
+    <ul>{{ range . }}<li><a href="/vs/why/{{ .id }}/">{{ .title }}</a>: {{ .question }}</li>{{ end }}</ul>
+  </section>
+  {{- end }}
+
   <section class="cn1-compare-detail" id="where-they-are-ahead">
     <h2>Where {{ $c.name }} is ahead</h2>
     <ul>{{ range $c.strengths }}<li>{{ .claim | markdownify }} {{ partial "vs/src.html" .src }}</li>{{ end }}</ul>
@@ -68,7 +84,7 @@
   </section>
   {{- end }}
 
-  {{- $same := slice }}{{ range $s, $o := site.Data.compare.competitors }}{{ if and (ne $s $slug) (eq $o.category $c.category) }}{{ $same = $same | append (dict "slug" $s "name" $o.name) }}{{ end }}{{ end }}
+  {{- $same := slice }}{{ range $s, $o := hugo.Data.compare.competitors }}{{ if and (ne $s $slug) (eq $o.category $c.category) }}{{ $same = $same | append (dict "slug" $s "name" $o.name) }}{{ end }}{{ end }}
   {{- with $same }}
   <nav class="cn1-compare-detail cn1-vs-related" aria-label="Related comparisons">
     <h2>Also compared</h2>
@@ -77,4 +93,5 @@
   {{- end }}
   <p class="cn1-vs-method">Data checked {{ with $c.traction }}{{ .at }}{{ end }}. How the grid is built, and the scripts that reproduce every measurement: <a href="https://github.com/codenameone/CodenameOne/tree/master/scripts/compare">scripts/compare</a>.</p>
 </article>
+{{- end }}
 {{- end -}}

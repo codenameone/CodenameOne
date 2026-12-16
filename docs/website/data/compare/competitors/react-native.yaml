@@ -12,6 +12,7 @@ traction:
 summary: >-
   JavaScript framework that creates the Android and iOS views for its components at run time.
 cells:
+  ui.stability: {v: "Yes: the UI is made of the platform's own views, so an OS update can restyle it", r: win, src: "https://reactnative.dev/docs/intro-react-native-components", at: 2026-12-16}
   reach.ios: {v: "Yes", r: par, src: "https://reactnative.dev/docs/set-up-your-environment", at: 2026-12-16}
   reach.android: {v: "Yes", r: par, src: "https://reactnative.dev/docs/set-up-your-environment", at: 2026-12-16}
   reach.windows: {v: "Community: React Native Windows is a partner-maintained platform outside the core project", r: win, src: "https://reactnative.dev/docs/0.88/out-of-tree-platforms", at: 2026-12-16}

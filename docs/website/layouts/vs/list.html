@@ -1,18 +1,18 @@
 {{- define "main" -}}
-{{- $dims := site.Data.compare.dimensions -}}
-{{- $cats := site.Data.compare.categories -}}
+{{- $dims := hugo.Data.compare.dimensions -}}
+{{- $cats := hugo.Data.compare.categories -}}
 {{- $key := slice "reach.count" "ui.model" "perf.app_size" "perf.startup" "build.ios_without_mac" "supply.deps" "biz.license" -}}
 <article class="cn1-compare-page cn1-vs-page">
   <header class="cn1-compare-hero">
     {{ partial "breadcrumbs.html" . }}
-    <p class="cn1-eyebrow">{{ len site.Data.compare.competitors }} frameworks, one grid</p>
+    <p class="cn1-eyebrow">{{ len hugo.Data.compare.competitors }} frameworks, one grid</p>
     <h1>{{ .Title }}</h1>
     <p>Mobile, desktop, embedded, web, Python, game and server frameworks, each held against Codename One on the same rows: where it runs, how big and how fast the result is, what a build needs, how many packages it pulls in, and what it costs. Each cell links its source; the measurements link the script that produced them.</p>
     <p>The deepest single comparison, with Flutter’s own Gallery built both ways, is on <a href="/compare/">Codename One vs Flutter</a>.</p>
   </header>
 
   {{- range $cat, $label := $cats }}
-    {{- $members := slice }}{{ range $s, $c := site.Data.compare.competitors }}{{ if eq $c.category $cat }}{{ $members = $members | append (merge $c (dict "slug" $s)) }}{{ end }}{{ end }}
+    {{- $members := slice }}{{ range $s, $c := hugo.Data.compare.competitors }}{{ if eq $c.category $cat }}{{ $members = $members | append (merge $c (dict "slug" $s)) }}{{ end }}{{ end }}
     {{- with $members }}
   <section class="cn1-compare-matrix" id="{{ $cat }}">
     <h2>{{ $label }}</h2>
@@ -35,11 +35,16 @@
     {{- end }}
   {{- end }}
 
+  <section class="cn1-compare-detail" id="why-built-this-way">
+    <h2>Why Codename One is built this way</h2>
+    <ul>{{ range hugo.Data.compare.approaches.approaches }}<li><a href="/vs/why/{{ .id }}/">{{ .title }}</a>: {{ .question }}</li>{{ end }}</ul>
+  </section>
+
   <section class="cn1-compare-detail" id="feature-inventory">
     <h2>What Codename One covers</h2>
-    <p>The feature side of the grid, generated from the framework's sources: {{ len site.Data.compare.features.areas }} areas of public API. A competitor needs a plugin, a package or native code for most of them.</p>
+    <p>The feature side of the grid, generated from the framework's sources: {{ len hugo.Data.compare.features.areas }} areas of public API. A competitor needs a plugin, a package or native code for most of them.</p>
     <dl class="cn1-vs-features">
-      {{- range site.Data.compare.features.areas }}{{ if .about }}<dt><code>{{ .area }}</code></dt><dd>{{ .about }}</dd>{{ end }}{{ end }}
+      {{- range hugo.Data.compare.features.areas }}{{ if .about }}<dt><code>{{ .area }}</code></dt><dd>{{ .about }}</dd>{{ end }}{{ end }}
     </dl>
   </section>
 </article>

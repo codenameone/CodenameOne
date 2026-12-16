@@ -3,8 +3,8 @@
 {{- if hasPrefix $src "ev:" -}}
   {{- $id := strings.TrimPrefix "ev:" $src -}}
   {{- $ev := dict -}}
-  {{- range site.Data.compare.evidence.evidence }}{{ if eq .id $id }}{{ $ev = . }}{{ end }}{{ end -}}
-  {{- with $ev -}}<a class="cn1-vs-src" href="https://github.com/codenameone/CodenameOne/blob/master/{{ .path }}" title="{{ .title }}" rel="nofollow">{{ if eq .kind "doc" }}docs{{ else }}measured{{ end }}</a>{{- end -}}
+  {{- range hugo.Data.compare.evidence.evidence }}{{ if eq .id $id }}{{ $ev = . }}{{ end }}{{ end -}}
+  {{- with $ev -}}<a class="cn1-vs-src" href="{{ with .url }}{{ . }}{{ else }}https://github.com/codenameone/CodenameOne/blob/master/{{ $ev.path }}{{ end }}" title="{{ .title }}" rel="nofollow">{{ if eq .kind "doc" }}docs{{ else }}measured{{ end }}</a>{{- end -}}
 {{- else if $src -}}
   <a class="cn1-vs-src" href="{{ $src }}" rel="nofollow noopener">source</a>
 {{- end -}}
