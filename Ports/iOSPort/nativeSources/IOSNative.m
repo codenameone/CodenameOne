@@ -9301,7 +9301,10 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_getCurrentLocationObject___long(CN1_T
     dispatch_sync(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
         CLLocationManager* l = (BRIDGE_CAST CLLocationManager*)((void *)peer);
-        com_codename1_impl_ios_IOSNative_createCLLocation = l.location;
+        // The shared hand-off global is typed CLLocationManager* for the
+        // createCLLocation path; this path hands back a CLLocation through it.
+        // Both are only ever bridged to an opaque peer, so cast explicitly.
+        com_codename1_impl_ios_IOSNative_createCLLocation = (CLLocationManager*)(id)l.location;
 #ifndef CN1_USE_ARC
         [com_codename1_impl_ios_IOSNative_createCLLocation retain];
 #endif
