@@ -12,6 +12,9 @@ traction:
 summary: >-
   Reference interpreter for the Python language, maintained by the Python Software Foundation, with PEP 11 tiers for each supported platform.
 cells:
+  perf.memory: {v: "6.6 MB peak at startup; Codename One 4.5 MB", r: win, src: "ev:python-awfy-2026"}
+  perf.startup: {v: "18.1 ms to start a Python program; Codename One 6.1 ms", r: win, src: "ev:python-awfy-2026"}
+  perf.compute: {v: "Baseline 1.00 on the Are We Fast Yet suite; Codename One runs the same Python programs in 0.09 of CPython's time (geometric mean)", r: win, src: "ev:python-awfy-2026"}
   reach.ios:       {v: "Yes: PEP 11 tier 3 targets arm64-apple-ios (devices) and arm64-apple-ios-simulator; the x86_64 simulator is best effort only", r: par, src: "https://docs.python.org/3.13/whatsnew/3.13.html", at: 2026-12-16}
   reach.android:   {v: "Yes: PEP 11 tier 3 targets aarch64-linux-android and x86_64-linux-android; 32-bit Android is best effort only", r: par, src: "https://docs.python.org/3.13/whatsnew/3.13.html", at: 2026-12-16}
   reach.web:       {v: "No: PEP 11 lists no browser target; its WASI target (wasm32-unknown-wasip3) is tier 2", r: win, src: "https://peps.python.org/pep-0011/", at: 2026-12-16}
@@ -37,6 +40,7 @@ strengths:
   - {claim: "Official iOS and Android targets through PEP 730 and PEP 738, both Final for Python 3.13", src: "https://docs.python.org/3.13/whatsnew/3.13.html", at: 2026-12-16}
   - {claim: "Royalty-free license to use, distribute and derive works from Python", src: "https://docs.python.org/3/license.html", at: 2026-12-16}
 edge:
+  - {claim: "Codename One compiles Python ahead of time: the Are We Fast Yet suite runs in 0.09 of CPython 3.14's time, and a program starts in 6.1 ms against 18.1 ms.", src: "ev:python-awfy-2026"}
   - {claim: "No VM ships inside a Codename One app: bytecode is compiled to C, or runs on Android ART", src: "ev:casts-parparvm"}
   - {claim: "One Python codebase builds for iOS, Android, desktop, web, watch and TV", src: "ev:doc-python"}
   - {claim: "PEP 11 lists no watchOS, Wear OS, tvOS or Android TV target for CPython", src: "https://peps.python.org/pep-0011/"}

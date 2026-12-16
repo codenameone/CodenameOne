@@ -295,3 +295,13 @@ evidence:
   - {id: blog-flutter-java, kind: doc, title: "Blog: Flutter, better in Java (what ships in the app, dead code elimination)", path: docs/website/content/blog/flutter-better-in-java.md, url: "https://www.codenameone.com/blog/flutter-better-in-java/"}
   - {id: blog-dart-debug, kind: doc, title: "Blog: Debug Dart in a Java debugger (source maps for the one source transpiler we ship)", path: docs/website/content/blog/debug-dart-in-a-java-debugger.md, url: "https://www.codenameone.com/blog/debug-dart-in-a-java-debugger/"}
   - {id: contributing, kind: doc, title: "CONTRIBUTING.md: how to contribute; no contributor license agreement or copyright assignment is requested", path: CONTRIBUTING.md}
+  - id: python-awfy-2026
+    kind: benchmark
+    title: "Python on CPython 3.14, PyPy 3.11, GraalPy and Codename One: startup and the Are We Fast Yet suite, interleaved rounds"
+    path: docs/developer-guide/Python-Interop.asciidoc
+    harness: scripts/python-bench
+    competitors: [cpython, pypy]
+    numbers:
+      - "Startup wall time: Codename One 6.1 ms, CPython 18.1 ms, PyPy 16.5 ms, GraalPy 31.9 ms"
+      - "Startup peak footprint: Codename One 4.5 MB, CPython 6.6 MB, PyPy 21.9 MB, GraalPy 30.0 MB"
+      - "AWFY geometric mean of run time relative to CPython: Codename One 0.09, PyPy 0.13 (lower is faster)"

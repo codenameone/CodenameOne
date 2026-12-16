@@ -12,6 +12,9 @@ traction:
 summary: >-
   Alternative implementation of Python with a just-in-time compiler; the current release is built for Python 3.12 and 2.7.
 cells:
+  perf.memory: {v: "21.9 MB peak at startup; Codename One 4.5 MB", r: win, src: "ev:python-awfy-2026"}
+  perf.startup: {v: "16.5 ms to start a Python program; Codename One 6.1 ms", r: win, src: "ev:python-awfy-2026"}
+  perf.compute: {v: "0.13 of CPython's time on the Are We Fast Yet suite (geometric mean); Codename One 0.09, about 30% faster, and still ahead with PyPy's JIT warm-up excluded", r: win, src: "ev:python-awfy-2026"}
   reach.ios:       {v: "No: the download page lists Linux, Windows and macOS builds only", r: win, src: "https://pypy.org/download.html", at: 2026-12-16}
   reach.android:   {v: "No: the download page lists no Android build", r: win, src: "https://pypy.org/download.html", at: 2026-12-16}
   reach.web:       {v: "No: the download page lists no browser or WebAssembly build", r: win, src: "https://pypy.org/download.html", at: 2026-12-16}
@@ -32,6 +35,7 @@ strengths:
   - {claim: "Current release builds for Linux x86-64 and ARM64, Windows 64-bit, and macOS on arm64 and x86-64", src: "https://pypy.org/download.html", at: 2026-12-16}
   - {claim: "MIT license, which grants use free of charge", src: "https://github.com/pypy/pypy/blob/main/LICENSE", at: 2026-12-16}
 edge:
+  - {claim: "Codename One's ahead-of-time Python is about 30% faster than PyPy on the Are We Fast Yet suite (0.09 against 0.13 of CPython's time), has no JIT warm-up, and starts in 6.1 ms with a 4.5 MB peak against PyPy's 16.5 ms and 21.9 MB.", src: "ev:python-awfy-2026"}
   - {claim: "No VM ships inside a Codename One app: bytecode is compiled to C, or runs on Android ART", src: "ev:casts-parparvm"}
   - {claim: "Codename One builds iOS from Windows or Linux through its cloud build", src: "ev:doc-intro"}
   - {claim: "One Python codebase builds for iOS, Android, web, watch and TV; the PyPy download page lists none of those targets", src: "https://pypy.org/download.html"}
