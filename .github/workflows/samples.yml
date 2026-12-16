@@ -1027,6 +1027,7 @@ jobs:
           -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
         python3 -m venv "$RUNNER_TEMP/bastion-py"
         "$RUNNER_TEMP/bastion-py/bin/pip" install -q flask sqlalchemy pytest JPype1 psycopg2-binary PyMySQL
+        "$RUNNER_TEMP/bastion-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
         M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/bastion-py/bin/python" -m pytest -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
@@ -1096,6 +1097,7 @@ jobs:
         python3 -m venv "$RUNNER_TEMP/dash-py"
         "$RUNNER_TEMP/dash-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
+        "$RUNNER_TEMP/dash-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
         M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/dash-py/bin/python" -m pytest -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
@@ -1133,6 +1135,7 @@ jobs:
         python3 -m venv "$RUNNER_TEMP/fieldline-py"
         "$RUNNER_TEMP/fieldline-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
+        "$RUNNER_TEMP/fieldline-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
         M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/fieldline-py/bin/python" -m pytest -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
@@ -1160,6 +1163,7 @@ jobs:
         python3 -m venv "$RUNNER_TEMP/lingo-py"
         "$RUNNER_TEMP/lingo-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
+        "$RUNNER_TEMP/lingo-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
         M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/lingo-py/bin/python" -m pytest -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
@@ -1263,6 +1267,7 @@ jobs:
         python3 -m venv "$RUNNER_TEMP/parley-py"
         "$RUNNER_TEMP/parley-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
+        "$RUNNER_TEMP/parley-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
         M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/parley-py/bin/python" -m pytest -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
@@ -1362,6 +1367,7 @@ jobs:
         python3 -m venv "$RUNNER_TEMP/skirmish-py"
         "$RUNNER_TEMP/skirmish-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
+        "$RUNNER_TEMP/skirmish-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
         M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/skirmish-py/bin/python" -m pytest -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
@@ -1397,6 +1403,7 @@ jobs:
         python3 -m venv "$RUNNER_TEMP/slate-py"
         "$RUNNER_TEMP/slate-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
+        "$RUNNER_TEMP/slate-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
         M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/slate-py/bin/python" -m pytest -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
@@ -1476,6 +1483,7 @@ jobs:
         python3 -m venv "$RUNNER_TEMP/plaza-py"
         "$RUNNER_TEMP/plaza-py/bin/pip" install -q flask sqlalchemy fastapi uvicorn a2wsgi httpx pytest JPype1 \
           psycopg2-binary PyMySQL cryptography
+        "$RUNNER_TEMP/plaza-py/bin/python" "$GITHUB_WORKSPACE/scripts/ci/reset-test-database.py" "$CN1_TEST_DATABASE_URL"
         M2_REPO="$GITHUB_WORKSPACE/.m2-repo" "$RUNNER_TEMP/plaza-py/bin/python" -m pytest -q python-backend/tests
       env:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
