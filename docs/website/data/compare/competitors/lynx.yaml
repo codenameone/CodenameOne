@@ -16,6 +16,15 @@ cells:
   native.interop:  {v: "Embeds a LynxView into a native view", r: par, src: "https://lynxjs.org/guide/start/quick-start.html", at: 2026-12-16}
   biz.license:     {v: "Apache-2.0", r: par, src: "https://github.com/lynx-family/lynx", at: 2026-12-16}
   biz.traction:    {v: "15323 GitHub stars", r: loss, src: "https://github.com/lynx-family/lynx", at: 2026-12-16}
+  reach.ios: {v: "Yes: native rendering on iOS (iOS 10 or newer)", r: par, src: "https://github.com/lynx-family/lynx", at: 2026-12-16}
+  reach.android: {v: "Yes: native rendering on Android (Android 5.0 or newer)", r: par, src: "https://github.com/lynx-family/lynx", at: 2026-12-16}
+  reach.web: {v: "Yes: native rendering on Web", r: par, src: "https://github.com/lynx-family/lynx", at: 2026-12-16}
+  reach.windows: {v: "Preview: a Lynx Explorer runtime exists; Windows and Linux are 'not yet verified or guaranteed'", r: win, src: "https://github.com/lynx-family/lynx", at: 2026-12-16}
+  reach.macos: {v: "Preview: a Lynx Explorer runtime exists; macOS is the recommended development machine", r: win, src: "https://github.com/lynx-family/lynx", at: 2026-12-16}
+  reach.linux: {v: "No: 'Windows and Linux are not yet verified or guaranteed'", r: win, src: "https://github.com/lynx-family/lynx", at: 2026-12-16}
+  ui.model: {v: "Native rendering on mobile and web; a 'custom renderer' for consistency across mobile and desktop", r: par, src: "https://github.com/lynx-family/lynx", at: 2026-12-16}
+  ui.stability: {v: "Yes: mobile rendering uses native views, so the OS draws the controls", r: win, src: "https://github.com/lynx-family/lynx", at: 2026-12-16}
+  biz.cost: {v: "Free: Apache License 2.0", r: par, src: "https://github.com/lynx-family/lynx", at: 2026-12-16}
 strengths:
   - {claim: "Embeds as a UI building block in an existing native app", src: "https://lynxjs.org/guide/start/quick-start.html", at: 2026-12-16}
   - {claim: "ReactLynx is the official React framework for Lynx", src: "https://lynxjs.org/guide/start/quick-start.html", at: 2026-12-16}

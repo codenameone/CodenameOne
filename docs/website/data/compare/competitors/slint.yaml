@@ -19,6 +19,14 @@ cells:
   biz.license:     {v: "GPLv3 for open source apps; royalty-free for proprietary desktop, mobile and web apps that show #MadeWithSlint; commercial license for embedded", r: win, src: "https://slint.dev/pricing", at: 2026-12-16}
   biz.cost:        {v: "Free under GPLv3 or the royalty-free tier; embedded needs a paid plan (Micro Enterprise: fewer than 10 people and up to EUR 2M a year, 1,000 devices a year included)", r: win, src: "https://slint.dev/pricing", at: 2026-12-16}
   biz.traction:    {v: "25012 GitHub stars", r: loss, src: "https://github.com/slint-ui/slint", at: 2026-12-16}
+  reach.ios: {v: "Yes: 'mobile apps on Android and iOS'", r: par, src: "https://raw.githubusercontent.com/slint-ui/slint/master/README.md", at: 2026-12-16}
+  reach.android: {v: "Yes: 'mobile apps on Android and iOS'", r: par, src: "https://raw.githubusercontent.com/slint-ui/slint/master/README.md", at: 2026-12-16}
+  reach.windows: {v: "Yes: desktop on Windows, macOS and Linux", r: par, src: "https://docs.slint.dev/latest/docs/slint/guide/platforms/desktop/general/", at: 2026-12-16}
+  reach.macos: {v: "Yes: desktop on Windows, macOS and Linux", r: par, src: "https://docs.slint.dev/latest/docs/slint/guide/platforms/desktop/general/", at: 2026-12-16}
+  reach.linux: {v: "Yes: desktop on Windows, macOS and Linux", r: par, src: "https://docs.slint.dev/latest/docs/slint/guide/platforms/desktop/general/", at: 2026-12-16}
+  ui.model: {v: "Own renderer chosen at compile time: femtovg (OpenGL ES 2.0), Skia or a CPU software renderer", r: par, src: "https://raw.githubusercontent.com/slint-ui/slint/master/README.md", at: 2026-12-16}
+  ui.stability: {v: "No: the UI is drawn by Slint's own renderer inside the app", r: par, src: "https://raw.githubusercontent.com/slint-ui/slint/master/README.md", at: 2026-12-16}
+  lang.python: {v: "Beta: a Python binding, marked Beta in the README", r: win, src: "https://raw.githubusercontent.com/slint-ui/slint/master/README.md", at: 2026-12-16}
 strengths:
   - {claim: "Measured CPU 2% for the animated gauge on the embedded harness, against Codename One's 6%", src: "ev:embedded-gauge-2026", at: 2026-12-16}
   - {claim: "Measured files mapped 4.3 MB (6 files) for the embedded gauge, against Codename One's 15 MB (15 files)", src: "ev:embedded-gauge-2026", at: 2026-12-16}

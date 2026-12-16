@@ -11,6 +11,12 @@ cells:
   reach.embedded:  {v: "Yes: automotive MCUs and SoCs (STM32, Infineon PSoC 6, NXP RT1170, Renesas R-Car H3, TI AM62x) with QNX and Green Hills INTEGRITY", r: par, src: "https://altia.com/resources_industry/automotive", at: 2026-12-16}
   biz.license:     {v: "Proprietary commercial software; no license terms published on the product page", r: win, src: "https://altia.com/automotive/", at: 2026-12-16}
   biz.cost:        {v: "Product page offers a 'Get It Free' button; production license pricing is not published", r: par, src: "https://altia.com/automotive/", at: 2026-12-16}
+  reach.windows: {v: "Yes: Windows is in the listed operating systems", r: par, src: "https://altia.com/hardware-targets/", at: 2026-12-16}
+  reach.linux: {v: "Yes: Linux is in the listed operating systems", r: par, src: "https://altia.com/hardware-targets/", at: 2026-12-16}
+  reach.android: {v: "Yes: Android is in the listed operating systems", r: par, src: "https://altia.com/hardware-targets/", at: 2026-12-16}
+  reach.ios: {v: "Yes: 'Apple iPhone / iPad' is in the listed targets", r: par, src: "https://altia.com/hardware-targets/", at: 2026-12-16}
+  reach.macos: {v: "No: not in the platform list", r: win, src: "https://altia.com/hardware-targets/", at: 2026-12-16}
+  reach.web: {v: "No: not in the platform list", r: win, src: "https://altia.com/hardware-targets/", at: 2026-12-16}
 strengths:
   - {claim: "Production-proven ISO 26262 ASIL B-compliant functional safety solutions, per the Altia automotive page", src: "https://altia.com/automotive/", at: 2026-12-16}
   - {claim: "Code generation for the production hardware of instrument clusters, head-up displays and integrated cockpits, with C output that minimises RAM", src: "https://altia.com/automotive/", at: 2026-12-16}

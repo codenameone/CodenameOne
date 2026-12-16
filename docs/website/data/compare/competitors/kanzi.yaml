@@ -10,6 +10,9 @@ cells:
   reach.embedded:  {v: "Yes: embedded Linux (Wayland, DRM, Vivante fbdev), QNX and Android builds; RTOS and MCU targets are not listed", r: par, src: "https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html", at: 2026-12-16}
   biz.license:     {v: "Proprietary: Kanzi One software license terms; a production license and a platform support license", r: win, src: "https://docs.kanzi.com/3.9.6/en/licenses/kanzi-one-software-license-terms.html", at: 2026-12-16}
   biz.cost:        {v: "Royalty per device sold, with the rate agreed in writing and not published; a one-time Perpetual License Fee for a platform support license; maintenance fees in a separate agreement", r: win, src: "https://docs.kanzi.com/3.9.6/en/licenses/kanzi-one-software-license-terms.html", at: 2026-12-16}
+  reach.windows: {v: "Yes: 64-bit Windows (Visual Studio 2017 and 2019)", r: par, src: "https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html", at: 2026-12-16}
+  reach.linux: {v: "Yes: Linux X11 GLX", r: par, src: "https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html", at: 2026-12-16}
+  reach.android: {v: "Yes: Android (ARM, Aarch64, x86, x86_64)", r: par, src: "https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html", at: 2026-12-16}
 strengths:
   - {claim: "Deployment builds for Android and Linux X11, with embedded QNX and embedded Linux variants available on request, per the Kanzi 3.9.x deployment docs", src: "https://docs.kanzi.com/3.9.9/en/working-with/deploying-applications/deploying-kanzi-applications.html", at: 2026-12-16}
 edge:
