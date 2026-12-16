@@ -264,7 +264,47 @@ function validateGuide(guide) {
     return 'The guide start address ' + guide.start + ' is not one of the sites this extension '
         + 'was built to guide on (@WebExtension guideHosts)';
   }
-  return null;
+  // Patterns run on every page change in the guided tab, so a pathological one would hang it.
+  var bad = null;
+  guide.steps.forEach(function(step) {
+    (step.values || []).forEach(function(f) {
+      if (f.pattern == null || bad) {
+        return;
+      }
+      if (typeof f.pattern !== 'string' || f.pattern.length > 200) {
+        bad = 'The pattern of ' + f.name + ' is longer than 200 characters';
+        return;
+      }
+      try {
+        new RegExp(f.pattern);
+      } catch (e) {
+        bad = 'The pattern of ' + f.name + ' is not a valid regular expression';
+      }
+    });
+  });
+  return bad;
+}
+
+// The same wildcard match locator.js applies to a step's url.
+function stepUrlMatches(pattern, url) {
+  if (!pattern) {
+    return true;
+  }
+  var re = '^' + String(pattern).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$';
+  return new RegExp(re).test(url);
+}
+
+// A guide session is bound to its tab, but the tab can be navigated anywhere. Only the top
+// frame of a page on the guide hosts speaks for the session, and only a page on the current
+// step's url may see or supply the values.
+function guideSender(sender) {
+  return !!(sender.tab && sender.frameId === 0 && sender.url
+      && matchesAny(sender.url, contentScriptMatches('guide.js')));
+}
+
+function onStepPage(s, url) {
+  var step = s.guide.steps[s.step];
+  return !step || stepUrlMatches(step.url, url);
 }
 
 function sessions() {
@@ -326,7 +366,18 @@ function broadcast(session) {
   var state = snapshot(session);
   var msg = { cn1: 'guide.state', state: state };
   if (session.guideTab != null) {
-    ext.tabs.sendMessage(session.guideTab, msg).catch(function() {});
+    // The tab may have been navigated anywhere; a page only sees the values on the step's page.
+    ext.tabs.get(session.guideTab).then(function(tab) {
+      var url = tab && tab.url || '';
+      if (!matchesAny(url, contentScriptMatches('guide.js'))) {
+        return null;
+      }
+      var forTab = { cn1: 'guide.state', state: snapshot(session) };
+      if (!onStepPage(session, url)) {
+        forTab.state.values = {};
+      }
+      return ext.tabs.sendMessage(session.guideTab, forTab);
+    }).catch(function() {});
   }
   // Panels are extension pages: they hear runtime messages, not tab messages.
   ext.runtime.sendMessage(msg).catch(function() {});
@@ -391,7 +442,10 @@ function startGuide(msg, appTab) {
             guideTab: tab.id,
             seen: null
           };
-          return saveSessions(all);
+          return saveSessions(all).then(function() {
+            // The page may have loaded and asked before the session existed.
+            broadcast(all[msg.session]);
+          });
         });
       }).then(function() {
         return toApp({ type: 'guide.step', session: msg.session, step: 0 }, appTab);
@@ -449,7 +503,7 @@ function sessionForTab(tabId) {
 
 // What the guide's content script saw on the page: whether the step's page is open, whether
 // the awaited element is there, and the values the extract fields read.
-function observe(tabId, msg) {
+function observe(tabId, msg, url) {
   return sessionForTab(tabId).then(function(found) {
     if (!found || found.id !== msg.session) {
       return null;
@@ -458,8 +512,9 @@ function observe(tabId, msg) {
       if (msg.step !== s.step) {
         return null;
       }
-      s.seen = { step: s.step, onPage: msg.onPage !== false, waitFor: !!msg.waitFor };
-      var values = msg.values || {};
+      var here = onStepPage(s, url);
+      s.seen = { step: s.step, onPage: here && msg.onPage !== false, waitFor: here && !!msg.waitFor };
+      var values = here ? msg.values || {} : {};
       Object.keys(values).forEach(function(name) {
         if (!s.edited[name] && values[name] != null && String(values[name]).length) {
           s.values[name] = String(values[name]);
@@ -566,12 +621,22 @@ function handle(request, sender) {
     return fromApp(request.msg || {}, sender);
   }
   if (request.cn1 === 'guide.attach') {
+    if (!guideSender(sender)) {
+      return Promise.resolve(null);
+    }
     return sessionForTab(tabId).then(function(s) {
-      return s ? snapshot(s) : null;
+      if (!s) {
+        return null;
+      }
+      var snap = snapshot(s);
+      if (!onStepPage(s, sender.url)) {
+        snap.values = {};
+      }
+      return snap;
     });
   }
   if (request.cn1 === 'guide.observe') {
-    return observe(tabId, request);
+    return guideSender(sender) ? observe(tabId, request, sender.url) : Promise.resolve(null);
   }
   if (!fromExtensionPage) {
     return Promise.resolve(null);

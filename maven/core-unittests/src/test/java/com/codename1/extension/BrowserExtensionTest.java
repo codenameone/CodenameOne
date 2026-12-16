@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Guide and locator serialization, and the message exchange of BrowserExtension against a
@@ -191,5 +192,19 @@ class BrowserExtensionTest {
         assertTrue(b.posted.get(b.posted.size() - 1).contains("\"type\":\"guide.cancel\""));
         assertEquals("app", r.reason);
         assertEquals(GuideSession.STATE_CANCELLED, s.getState());
+    }
+
+    @Test
+    void deeplyNestedLocatorsAreRejected() throws IOException {
+        StringBuilder json = new StringBuilder();
+        for (int i = 0; i < 20; i++) {
+            json.append("{\"by\":\"text\",\"value\":\"x\",\"within\":");
+        }
+        json.append("null");
+        for (int i = 0; i < 20; i++) {
+            json.append('}');
+        }
+        Map<String, Object> parsed = com.codename1.io.JSONParser.parseJSON(json.toString());
+        assertThrows(IllegalArgumentException.class, () -> Locator.fromMap(parsed));
     }
 }

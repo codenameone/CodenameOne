@@ -52,12 +52,22 @@ final class HTML5ExtensionBridge implements ExtensionBridge {
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
+                // Null is either a page script with no host support or a transient bridge
+                // error; neither may end delivery for the life of the tab, so back off and ask
+                // again, slowly enough that an old page script costs nothing.
+                long backoff = 1000;
                 while (true) {
                     String message = nativeCall("next", null);
                     if (message == null) {
-                        // No host support (an old page script): there is nothing to wait on.
-                        return;
+                        try {
+                            Thread.sleep(backoff);
+                        } catch (InterruptedException e) {
+                            return;
+                        }
+                        backoff = Math.min(backoff * 2, 60000);
+                        continue;
                     }
+                    backoff = 1000;
                     BrowserExtension.dispatchMessage(message);
                 }
             }

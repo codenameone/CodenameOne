@@ -232,12 +232,14 @@ final class JavaScriptExtension {
             Map<String, Object> war = new LinkedHashMap<String, Object>();
             war.put("resources", Collections.singletonList("panel.html"));
             war.put("matches", guideHosts);
+            // Chrome serves the panel at a per-session URL, so a site cannot frame its own copy.
+            war.put("use_dynamic_url", Boolean.TRUE);
             m.put("web_accessible_resources", Collections.singletonList(war));
         }
         m.put("content_scripts", scripts);
 
         Map<String, Object> csp = new LinkedHashMap<String, Object>();
-        csp.put("extension_pages", "script-src 'self'; object-src 'self'");
+        csp.put("extension_pages", "script-src 'self'; object-src 'self'; img-src 'self' data:");
         m.put("content_security_policy", csp);
 
         Map<String, Object> gecko = new LinkedHashMap<String, Object>();
@@ -299,8 +301,15 @@ final class JavaScriptExtension {
         }
         String app = request.getVersion();
         Matcher m = Pattern.compile("^(\\d+(?:\\.\\d+){0,3})").matcher(app == null ? "" : app.trim());
-        if (m.find() && validVersion(m.group(1))) {
-            return m.group(1);
+        if (m.find()) {
+            if (validVersion(m.group(1))) {
+                return m.group(1);
+            }
+            // "1.05" is not "1.5" to a browser, and silently shipping "1.0" makes the next
+            // store upload a downgrade; ask for an explicit version instead.
+            throw new IOException("The application version '" + app + "' is not a browser extension "
+                    + "version (1 to 4 dot-separated numbers up to 65535, no leading zeros); set "
+                    + "@WebExtension(version = \"...\")");
         }
         return "1.0";
     }

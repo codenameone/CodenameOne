@@ -269,6 +269,10 @@
     } else if (t === 'img') {
       el = document.createElement('div');
       var data = ctx.images && ctx.images[node.name];
+      // Base64 only: anything else could close the url() and name another resource.
+      if (typeof data !== 'string' || !/^[A-Za-z0-9+\/=]+$/.test(data)) {
+        data = null;
+      }
       var url = data ? 'url("data:image/png;base64,' + data + '")' : null;
       var fit = node.scale === 'fill' ? 'cover' : node.scale === 'center' ? 'auto' : 'contain';
       if (url && node.tint) {

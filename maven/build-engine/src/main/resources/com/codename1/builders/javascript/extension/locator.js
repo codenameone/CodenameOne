@@ -310,6 +310,7 @@
     }
     v = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
     if (pattern) {
+      v = v.slice(0, 2000);
       var m;
       try {
         m = new RegExp(pattern).exec(v);

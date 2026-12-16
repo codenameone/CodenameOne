@@ -28,7 +28,10 @@ import com.codename1.io.Log;
 import com.codename1.surfaces.Surfaces;
 import com.codename1.ui.Display;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Random;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -46,6 +49,8 @@ public final class BrowserExtension {
     private static String version;
     private static long lastProbe;
     private static int sessionCounter;
+    private static boolean probing;
+    private static final Random RANDOM = new Random();
     private static final Map<String, GuideSession> SESSIONS = new HashMap<String, GuideSession>();
 
     private BrowserExtension() {
@@ -78,15 +83,40 @@ public final class BrowserExtension {
                 return version;
             }
             long now = System.currentTimeMillis();
-            if (lastProbe != 0 && now - lastProbe < NEGATIVE_PROBE_MILLIS) {
+            if (probing || lastProbe != 0 && now - lastProbe < NEGATIVE_PROBE_MILLIS) {
                 return null;
             }
+            boolean recheck = lastProbe != 0;
             lastProbe = now;
+            // A probe waits for an answer that never comes when nothing is installed. Asked
+            // again on the EDT, say from a timer, that would stall the UI every few seconds, so
+            // a recheck there runs in the background and a later call sees its answer.
+            if (recheck && Display.isInitialized() && Display.getInstance().isEdt()) {
+                probing = true;
+                final ExtensionBridge probeBridge = b;
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        probe(probeBridge);
+                    }
+                }, "cn1-extension-probe").start();
+                return null;
+            }
+            probing = true;
         }
-        String v = b.getVersion();
-        synchronized (SESSIONS) {
-            if (v != null) {
-                version = v;
+        return probe(b);
+    }
+
+    private static String probe(ExtensionBridge b) {
+        String v = null;
+        try {
+            v = b.getVersion();
+        } finally {
+            synchronized (SESSIONS) {
+                probing = false;
+                if (v != null) {
+                    version = v;
+                }
             }
         }
         return v;
@@ -124,12 +154,13 @@ public final class BrowserExtension {
         String id;
         synchronized (SESSIONS) {
             sessionCounter++;
-            id = "g" + System.currentTimeMillis() + "-" + sessionCounter;
+            // Unguessable, so a script on the page cannot address another session's messages.
+            id = "g" + (RANDOM.nextLong() & Long.MAX_VALUE) + "-" + sessionCounter;
         }
         GuideSession session = new GuideSession(id, guide, listener);
         ExtensionBridge b = bridgeInternal();
         if (b == null || !isInstalled()) {
-            end(session, GuideSession.STATE_CANCELLED, null, "unavailable");
+            endLater(session, "unavailable");
             return session;
         }
         synchronized (SESSIONS) {
@@ -151,7 +182,7 @@ public final class BrowserExtension {
                 return;
             }
         }
-        end(session, GuideSession.STATE_CANCELLED, null, "app");
+        endLater(session, "app");
     }
 
     /// Framework/port entry point: delivers a message the extension sent. Ports call it on any
@@ -269,13 +300,35 @@ public final class BrowserExtension {
     ///
     /// - `b`: the bridge, or null to resolve from the platform again
     public static void setBridge(ExtensionBridge b) {
+        List<GuideSession> dropped;
         synchronized (SESSIONS) {
             bridge = b;
             bridgeOverridden = b != null;
             version = null;
             lastProbe = 0;
+            probing = false;
+            dropped = new ArrayList<GuideSession>(SESSIONS.values());
             SESSIONS.clear();
         }
+        // A session the old bridge was running can no longer finish; tell its listener so.
+        for (GuideSession s : dropped) {
+            endLater(s, "unavailable");
+        }
+    }
+
+    /// Cancels a session from outside the message path, on the EDT and after the caller returns,
+    /// as the listener contract promises. Without a display (unit tests) it ends at once.
+    private static void endLater(final GuideSession session, final String reason) {
+        if (!Display.isInitialized()) {
+            end(session, GuideSession.STATE_CANCELLED, null, reason);
+            return;
+        }
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                end(session, GuideSession.STATE_CANCELLED, null, reason);
+            }
+        });
     }
 
     private static Map<String, Object> message(String type) {

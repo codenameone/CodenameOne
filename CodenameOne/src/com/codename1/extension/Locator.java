@@ -263,6 +263,15 @@ public final class Locator {
     }
 
     static Locator fromMap(Object o) {
+        return fromMap(o, 0);
+    }
+
+    // Nesting is bounded: a hostile guide would otherwise overflow the stack, which on iOS is a
+    // native crash rather than an exception.
+    private static Locator fromMap(Object o, int depth) {
+        if (depth > 8) {
+            throw new IllegalArgumentException("Locators nest at most 8 deep");
+        }
         if (!(o instanceof Map)) {
             return null;
         }
@@ -274,6 +283,6 @@ public final class Locator {
         }
         return new Locator(by, GuideStep.string(m.get("value")), GuideStep.string(m.get("name")),
                 Boolean.TRUE.equals(m.get("partial")) || "true".equals(GuideStep.string(m.get("partial"))),
-                GuideStep.integer(m.get("index")), fromMap(m.get("within")));
+                GuideStep.integer(m.get("index")), fromMap(m.get("within"), depth + 1));
     }
 }

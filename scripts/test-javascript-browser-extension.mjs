@@ -69,7 +69,7 @@ function assemble(homepage) {
       { matches: ['http://127.0.0.1/*'], js: ['locator.js', 'guide.js'], run_at: 'document_idle' }
     ],
     web_accessible_resources: [{ resources: ['panel.html'], matches: ['http://127.0.0.1/*'] }],
-    content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'" }
+    content_security_policy: { extension_pages: "script-src 'self'; object-src 'self'; img-src 'self' data:" }
   };
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   return dir;

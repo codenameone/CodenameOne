@@ -71,7 +71,8 @@
     root.appendChild(frame);
     (document.body || document.documentElement).appendChild(host);
     observer = new MutationObserver(schedule);
-    observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true });
+    observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true,
+        attributeFilter: ['value', 'class', 'hidden', 'disabled', 'aria-hidden', 'style', 'checked', 'selected'] });
     window.addEventListener('scroll', place, true);
     window.addEventListener('resize', place);
     window.addEventListener('input', schedule, true);
