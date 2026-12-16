@@ -259,15 +259,11 @@ public final class JsonStream {
                 break;
             }
         }
-        if (ascii) {
-            StringBuilder sb = new StringBuilder(to - from);
-            for (int i = from; i < to; i++) {
-                sb.append((char) buf[i]);
-            }
-            return sb.toString();
-        }
         try {
-            return new String(buf, from, to - from, "UTF-8");
+            // ASCII is Latin-1, and ParparVM's Latin-1 constructor is one
+            // arraycopy into a compact String. The char-by-char StringBuilder this
+            // replaces was the largest item of a POST /orders request's own work.
+            return new String(buf, from, to - from, ascii ? "ISO-8859-1" : "UTF-8");
         } catch (java.io.UnsupportedEncodingException err) {
             throw new IllegalStateException(err.toString(), err);
         }
