@@ -1387,8 +1387,8 @@ final class BackendJsonCodecs {
         switch (kind) {
             case PRIMITIVE:
                 if ("double".equals(type)) {
-                    sb.append(ind).append(JSON).append(".writeValue(Double.valueOf(").append(expr)
-                      .append("), out);\n");
+                    sb.append(ind).append(JSON).append(".writeDouble(").append(expr)
+                      .append(", out);\n");
                 } else if ("float".equals(type)) {
                     sb.append(ind).append(JSON).append(".writeValue(Float.valueOf(").append(expr)
                       .append("), out);\n");
