@@ -324,13 +324,6 @@ public abstract class StoreBillingBase implements IBillingSupport {
         });
     }
 
-    /// Forget what a full query no longer lists, so [#wasPurchased] follows the store.
-    protected void ownedOnly(Set<String> skus) {
-        synchronized (lock) {
-            owned.retainAll(skus);
-        }
-    }
-
     /// What is owned now; pass it to [#ownedOnly(Set, Set)] with the answer of a
     /// query sent after this, so a purchase made while it ran is kept.
     protected Set<String> ownedSnapshot() {
@@ -339,7 +332,8 @@ public abstract class StoreBillingBase implements IBillingSupport {
         }
     }
 
-    /// Forget only what was owned before the query and is missing from its answer.
+    /// Forget what a full query no longer lists, so [#wasPurchased] follows the store:
+    /// only what was owned before the query and is missing from its answer.
     protected void ownedOnly(Set<String> skus, Set<String> before) {
         synchronized (lock) {
             for (String s : before) {
