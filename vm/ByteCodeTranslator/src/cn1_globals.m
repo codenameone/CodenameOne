@@ -3243,15 +3243,26 @@ JAVA_BOOLEAN cn1SatbBulkBegin(void) {
 // can read between any two stores. Keeping the count inside the block makes the pair
 // atomic by construction: whichever pointer the marker loads, the count it reads belongs
 // to that block.
-/* The immutable header travels with each allocation. Retired blocks wait in an array
- * rather than on a link through their headers, which no longer have room for one. The
- * array can fail to grow only when the process is out of memory, and then the block is
- * LEAKED and counted, never freed early: a marker may still be walking it. */
+/* The immutable header travels with each allocation. Retired blocks wait on a lock-free
+ * stack of small nodes rather than on a link through their headers, which no longer have
+ * room for one. A node can fail to allocate only when the process is out of memory, and
+ * then the block is LEAKED and counted, never freed early: a marker may still be walking it.
+ *
+ * The stack is lock-free because retirement is on the allocation path of every growing
+ * ArrayList and HashMap, and under allocation pressure a cycle is active nearly all the
+ * time. It used to be an array behind one process-wide mutex, and a request-serving
+ * backend spent more than half of its request-thread time convoyed on that mutex
+ * (POST of a 2.5 KB JSON body: throughput flat from 8 to 64 connections). Pushes only
+ * ever CAS onto the head and the drain takes the whole list with one exchange, so there
+ * is no ABA. */
+typedef struct CN1RetiredNode {
+    struct CN1RetiredNode* next;
+    JAVA_LONG block;
+} CN1RetiredNode;
 static pthread_mutex_t cn1RetiredMutex = PTHREAD_MUTEX_INITIALIZER;
-static JAVA_LONG* cn1RetiredBlocks = NULL;
-static long cn1RetiredCount = 0, cn1RetiredCap = 0;
+static CN1RetiredNode* _Atomic cn1RetiredHead = NULL;
 static _Atomic long cn1RetiredLeaked = 0;
-static int cn1NativeBlockCycleActive = 0;
+static _Atomic int cn1NativeBlockCycleActive = 0;
 static _Atomic size_t cn1NativeBlockLiveBytes = 0;
 #ifdef CN1_ALLOC_CENSUS
 // CUMULATIVE reference-slot bytes handed out in native blocks; see
@@ -3651,44 +3662,49 @@ JAVA_LONG cn1PrimitiveBlockResize(JAVA_LONG block, JAVA_INT bytes) {
 
 
 /* The collector enters before reading owners. Publishers store the new pointer
- * atomically before taking this lock. Thus an idle-cycle free cannot race a
- * marker that obtained the old pointer. No allocation or Java call holds this lock. */
+ * atomically before reading the cycle flag. Thus an idle-cycle free cannot race a
+ * marker that obtained the old pointer. */
 void cn1RefBlockBeginCycle(void) {
-    pthread_mutex_lock(&cn1RetiredMutex);
-    cn1NativeBlockCycleActive = 1;
-    pthread_mutex_unlock(&cn1RetiredMutex);
+    /* Dekker pairing with cn1RefBlockRetire: the flag is stored, then (fence) the
+     * collector reads owners; a publisher stores the new pointer, then (fence) reads the
+     * flag. With both sequentially consistent, either the marker sees the new pointer or
+     * the publisher sees the cycle and defers the free. */
+    atomic_store_explicit(&cn1NativeBlockCycleActive, 1, memory_order_seq_cst);
+    atomic_thread_fence(memory_order_seq_cst);
 }
 
 void cn1RefBlockRetire(JAVA_LONG block) {
     if(block == 0) return;
-    pthread_mutex_lock(&cn1RetiredMutex);
-    if(cn1NativeBlockCycleActive) {
-        if(cn1RetiredCount == cn1RetiredCap) {
-            long nc = cn1RetiredCap ? cn1RetiredCap * 2 : 1024;
-            JAVA_LONG* na = (JAVA_LONG*)realloc(cn1RetiredBlocks, (size_t)nc * sizeof(JAVA_LONG));
-            if(na == NULL) {
-                atomic_fetch_add_explicit(&cn1RetiredLeaked, 1, memory_order_relaxed);
-                pthread_mutex_unlock(&cn1RetiredMutex);
-                return;
-            }
-            cn1RetiredBlocks = na;
-            cn1RetiredCap = nc;
-        }
-        cn1RetiredBlocks[cn1RetiredCount++] = block;
-        atomic_fetch_add_explicit(&cn1NativeBlockRetiredBytes, cn1BlockHeader(block)->bytes, memory_order_relaxed);
-    } else {
+    atomic_thread_fence(memory_order_seq_cst);
+    if(!atomic_load_explicit(&cn1NativeBlockCycleActive, memory_order_seq_cst)) {
         cn1RefBlockFree(block);
+        return;
     }
-    pthread_mutex_unlock(&cn1RetiredMutex);
+    CN1RetiredNode* n = (CN1RetiredNode*)malloc(sizeof(CN1RetiredNode));
+    if(n == NULL) {
+        atomic_fetch_add_explicit(&cn1RetiredLeaked, 1, memory_order_relaxed);
+        return;
+    }
+    n->block = block;
+    atomic_fetch_add_explicit(&cn1NativeBlockRetiredBytes, cn1BlockHeader(block)->bytes, memory_order_relaxed);
+    CN1RetiredNode* head = atomic_load_explicit(&cn1RetiredHead, memory_order_relaxed);
+    do {
+        n->next = head;
+    } while(!atomic_compare_exchange_weak_explicit(&cn1RetiredHead, &head, n,
+            memory_order_release, memory_order_relaxed));
 }
 
+/* Only the collector drains; the mutex keeps two drains (sweep and end of cycle) from
+ * overlapping, never a retire. A block pushed after the exchange waits for the next drain. */
 static void cn1RefBlockDrainLocked(void) {
-    for(long i = 0 ; i < cn1RetiredCount ; i++) {
-        JAVA_LONG block = cn1RetiredBlocks[i];
-        atomic_fetch_sub_explicit(&cn1NativeBlockRetiredBytes, cn1BlockHeader(block)->bytes, memory_order_relaxed);
-        cn1RefBlockFree(block);
+    CN1RetiredNode* n = atomic_exchange_explicit(&cn1RetiredHead, NULL, memory_order_acquire);
+    while(n != NULL) {
+        CN1RetiredNode* next = n->next;
+        atomic_fetch_sub_explicit(&cn1NativeBlockRetiredBytes, cn1BlockHeader(n->block)->bytes, memory_order_relaxed);
+        cn1RefBlockFree(n->block);
+        free(n);
+        n = next;
     }
-    cn1RetiredCount = 0;
 }
 
 void cn1RefBlockDrainRetired(void) {
@@ -3699,7 +3715,7 @@ void cn1RefBlockDrainRetired(void) {
 
 void cn1RefBlockEndCycle(void) {
     pthread_mutex_lock(&cn1RetiredMutex);
-    cn1NativeBlockCycleActive = 0;
+    atomic_store_explicit(&cn1NativeBlockCycleActive, 0, memory_order_seq_cst);
     cn1RefBlockDrainLocked();
     pthread_mutex_unlock(&cn1RetiredMutex);
 }
