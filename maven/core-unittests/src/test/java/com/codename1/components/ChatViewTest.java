@@ -46,10 +46,33 @@ import static org.junit.jupiter.api.Assertions.*;
 class ChatViewTest extends UITestBase {
 
     @FormTest
+    void aRowThatWasNeverLaidOutReportsItsWrappedHeight() {
+        // A TextArea wraps to its current width and a new row has none, so a
+        // plain container reports one line however long the text is. This is
+        // what a list's BoxLayout asks before it gives the row any width.
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 60; i++) {
+            text.append("word ");
+        }
+        com.codename1.ui.Container parent = new com.codename1.ui.Container(
+                new com.codename1.ui.layouts.BoxLayout(com.codename1.ui.layouts.BoxLayout.Y_AXIS));
+        parent.setWidth(300);
+        parent.setHeight(600);
+        ChatView.RowBox row = new ChatView.RowBox(new com.codename1.ui.layouts.FlowLayout());
+        ChatBubble bubble = new ChatBubble(ChatMessage.user(text.toString()));
+        row.add(bubble);
+        parent.add(row);
+        ChatView.RowBox shortRow = new ChatView.RowBox(new com.codename1.ui.layouts.FlowLayout());
+        shortRow.add(new ChatBubble(ChatMessage.user("hi")));
+        parent.add(shortRow);
+        assertTrue(row.getPreferredH() > 3 * shortRow.getPreferredH(),
+                "wrapped at the parent's width: " + row.getPreferredH() + " vs " + shortRow.getPreferredH());
+    }
+
+    @FormTest
     void aLongMessageWrapsAndIsScrolledIntoViewInOneLayout() {
-        // One synchronous revalidate wraps the text (a TextArea with no width
-        // yet invalidates itself once it gets one) and the scroll runs after
-        // it, so no second pass on a later EDT cycle is needed.
+        // A row measures itself at the list's width (ChatView.RowBox), so the
+        // first layout wraps the text and the scroll runs after it.
         com.codename1.ui.Form f = new com.codename1.ui.Form(new com.codename1.ui.layouts.BorderLayout());
         ChatView v = new ChatView();
         f.add(com.codename1.ui.layouts.BorderLayout.CENTER, v);

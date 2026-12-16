@@ -34,6 +34,7 @@ import com.codename1.messaging.Direction;
 import com.codename1.messaging.Participant;
 import com.codename1.ui.Command;
 import com.codename1.ui.Component;
+import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.Container;
 import com.codename1.ui.ContextMenu;
 import com.codename1.ui.Display;
@@ -167,6 +168,66 @@ public class ChatView extends Container {
 
         void scrollBy(int dy) {
             setScrollY(Math.max(0, getScrollY() + dy));
+        }
+    }
+
+    /// One row of the list. A bubble's text is a `TextArea`, which wraps to
+    /// its current width, and a row that was never laid out has none, so its
+    /// preferred height would come out one line high. Like
+    /// `SpanLabel.calcPreferredSize()`, the row runs its real layout at the
+    /// width the list's `BoxLayout` will give it before it reports a size.
+    static final class RowBox extends Container {
+        private boolean measuring;
+
+        RowBox(com.codename1.ui.layouts.Layout layout) {
+            super(layout);
+        }
+
+        @Override
+        protected Dimension calcPreferredSize() {
+            Container p = getParent();
+            int w = p == null ? 0 : p.getInnerWidth() - getStyle().getHorizontalMargins();
+            if (w <= 0 || measuring) {
+                // a layout manager asking for this size during the measuring
+                // layout below gets the plain one
+                return super.calcPreferredSize();
+            }
+            measuring = true;
+            try {
+                return measureAt(w);
+            } finally {
+                measuring = false;
+            }
+        }
+
+        private Dimension measureAt(int w) {
+            int ow = getWidth();
+            int oh = getHeight();
+            setWidth(w);
+            if (oh <= 0) {
+                setHeight(1);
+            }
+            // the first layout gives each text its width, which invalidates
+            // the text; the containers above it are measured again after it
+            layoutContainer();
+            invalidateChildren(this);
+            Dimension d = super.calcPreferredSize();
+            setWidth(ow);
+            setHeight(oh);
+            // the list lays the row out again at its real height
+            setShouldLayout(true);
+            return d;
+        }
+
+        private static void invalidateChildren(Container c) {
+            int n = c.getComponentCount();
+            for (int i = 0; i < n; i++) {
+                Component k = c.getComponentAt(i);
+                if (k instanceof Container) {
+                    k.setShouldCalcPreferredSize(true);
+                    invalidateChildren((Container) k);
+                }
+            }
         }
     }
 
@@ -596,7 +657,8 @@ public class ChatView extends Container {
                 ? createBubble(((ChatMessageEntry) message).getMessage()) : createBubble(message);
         b.owner = this;
         row.bubble = b;
-        Container line = new Container(new FlowLayout(alignmentFor(message)));
+        Container line = message instanceof ChatMessageEntry
+                ? new RowBox(new FlowLayout(alignmentFor(message))) : new Container(new FlowLayout(alignmentFor(message)));
         line.setUIID("ChatBubbleRow");
         if (message instanceof ChatMessageEntry) {
             line.add(b);
@@ -627,7 +689,7 @@ public class ChatView extends Container {
                 column.add(b);
                 line.add(column);
             }
-            Container stack = new Container(new BoxLayout(BoxLayout.Y_AXIS));
+            Container stack = new RowBox(new BoxLayout(BoxLayout.Y_AXIS));
             stack.setUIID("Container");
             stack.add(row.day);
             stack.add(line);
