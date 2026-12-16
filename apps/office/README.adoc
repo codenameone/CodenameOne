@@ -18,9 +18,55 @@ and JavaScript and Python scripting.
 
 [source,bash]
 ----
-CN1_PROFILE=dev backend/server.sh run          # demo accounts alice@ / bob@office.example, password office-demo
+CN1_PROFILE=dev OFFICE_DEMO_ACCOUNTS=true backend/server.sh run   # demo accounts alice@ / bob@office.example, password office-demo
 mvn verify -Psimulator -DskipTests -Dcodename1.platform=javase
 ----
+
+== Serving it over HTTPS
+
+The server speaks plain HTTP on port 8080 and expects a reverse proxy in front
+of it to terminate TLS. Set the issuer to the public `https://` address, since
+every sign-in token names it and a client reached at another address refuses
+them:
+
+[source,bash]
+----
+CN1_SECURITY_AUTHORIZATIONSERVER_ISSUER=https://office.example.org backend/server.sh run
+----
+
+Caddy obtains and renews the certificate itself:
+
+----
+office.example.org {
+    reverse_proxy 127.0.0.1:8080
+}
+----
+
+nginx, with a certificate from certbot or your own CA; collaboration runs over
+a WebSocket, so the upgrade headers are required, and the body limit must allow
+the 32 MiB documents the server accepts:
+
+----
+server {
+    listen 443 ssl;
+    server_name office.example.org;
+    ssl_certificate     /etc/letsencrypt/live/office.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/office.example.org/privkey.pem;
+    client_max_body_size 48m;
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+----
+
+Bind the server to `127.0.0.1` so it is reachable only through the proxy, and
+never set `OFFICE_DEMO_ACCOUNTS=true` on it.
 
 == Testing it
 

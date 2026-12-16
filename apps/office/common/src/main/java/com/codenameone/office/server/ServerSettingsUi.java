@@ -71,7 +71,7 @@ public final class ServerSettingsUi {
         } else if (code == 409) {
             Ask.tell(TITLE, "That setting is fixed by the server's configuration.");
         } else {
-            Ask.tell(TITLE, "The server refused (" + code + ").");
+            Ask.tell(TITLE, com.codenameone.office.commands.Trouble.status(code));
         }
         return true;
     }
@@ -146,6 +146,7 @@ public final class ServerSettingsUi {
             Container row = new Container(new BorderLayout());
             row.add(BorderLayout.CENTER, new Label(p.issuer() + " (" + p.clientId() + ")"));
             Button remove = new Button("Remove", FontImage.MATERIAL_DELETE, "Label");
+            remove.setAccessibilityText("Remove the platform " + p.issuer());
             remove.addActionListener(e -> api.removePlatform(p, rr -> {
                 if (!failed(rr)) {
                     d.dispose();

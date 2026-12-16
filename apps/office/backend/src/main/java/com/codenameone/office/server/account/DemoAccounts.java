@@ -22,7 +22,6 @@
  */
 package com.codenameone.office.server.account;
 
-import com.codename1.backend.Config;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.PostConstruct;
 import com.codename1.backend.annotations.Value;
@@ -32,11 +31,15 @@ import java.io.IOException;
 
 /// The accounts a server starts with.
 ///
-/// A development profile (dev, test, local) gets two demonstration accounts and
-/// one document the first shares with the second as an editor. Any other
-/// profile gets nothing but the first admin, when `office.admin.email` and
-/// `office.admin.password` are set. The admin, and Alice in development, hold
-/// [Accounts#ADMIN], which is what may invite people.
+/// Two demonstration accounts with a published password, and one document the
+/// first shares with the second as an editor, exist only when
+/// `office.demo.accounts` is `true` (`OFFICE_DEMO_ACCOUNTS=true`) -- never
+/// because of the profile alone, so a dev profile left on a public address does
+/// not hand out an admin login -- and the server says so loudly at start-up.
+/// Without the flag it gets nothing but the first admin, when
+/// `office.admin.email` and `office.admin.password` are set. The admin, and
+/// Alice in a demonstration, hold [Accounts#ADMIN], which is what may invite
+/// people.
 @Component
 public class DemoAccounts {
     public static final String ALICE = "alice@office.example";
@@ -46,29 +49,31 @@ public class DemoAccounts {
 
     private final Accounts accounts;
     private final Documents documents;
-    private final Config config;
+    private final boolean demo;
     private final String adminEmail;
     private final String adminPassword;
 
-    public DemoAccounts(Accounts accounts, Documents documents, Config config,
+    public DemoAccounts(Accounts accounts, Documents documents,
+            @Value("${office.demo.accounts:false}") String demo,
             @Value("${office.admin.email:}") String adminEmail,
             @Value("${office.admin.password:}") String adminPassword) {
         this.accounts = accounts;
         this.documents = documents;
-        this.config = config;
+        this.demo = "true".equalsIgnoreCase(demo == null ? "" : demo.trim());
         this.adminEmail = adminEmail;
         this.adminPassword = adminPassword;
     }
 
     @PostConstruct
     public void seed() throws IOException {
-        if (!config.isDevelopmentProfile()) {
+        if (!demo) {
             String admin = Accounts.email(adminEmail);
             if (admin.length() > 0 && adminPassword.length() >= Accounts.MIN_PASSWORD) {
                 accounts.createAdmin(admin, adminPassword);
             }
             return;
         }
+        warn();
         // A database that persists keeps what it was seeded with the first time.
         if (accounts.exists(ALICE)) {
             return;
@@ -77,5 +82,24 @@ public class DemoAccounts {
         accounts.create(BOB, PASSWORD);
         String id = documents.create(ALICE, SAMPLE_TITLE, "").id();
         documents.share(ALICE, id, BOB, Documents.EDITOR);
+    }
+
+    /// Whether the demonstration accounts are on.
+    ///
+    /// #### Returns
+    ///
+    /// true when `office.demo.accounts` is true
+    public boolean isDemo() {
+        return demo;
+    }
+
+    private static void warn() {
+        String line = "**********************************************************************";
+        System.err.println(line); //NOPMD SystemPrintln - a start-up warning an operator must see whatever logging is set up
+        System.err.println("WARNING: office.demo.accounts is on. " + ALICE + " (an ADMIN) and " + BOB //NOPMD SystemPrintln - see above
+                + " exist with the published password '" + PASSWORD + "'.");
+        System.err.println("WARNING: anyone who can reach this server can sign in as them. Never set it " //NOPMD SystemPrintln - see above
+                + "on a server others can reach.");
+        System.err.println(line); //NOPMD SystemPrintln - see above
     }
 }

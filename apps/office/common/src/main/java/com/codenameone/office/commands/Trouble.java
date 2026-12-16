@@ -232,6 +232,7 @@ public final class Trouble {
             answers.told(title, text);
             return false;
         }
+        int width = Math.min(CN.getDisplayWidth() - CN.convertToPixels(8), CN.convertToPixels(110));
         final Dialog d = new Dialog(title, new BorderLayout());
         d.setName("trouble");
         final boolean[] again = new boolean[1];
@@ -240,9 +241,14 @@ public final class Trouble {
         message.setUIID("DialogBody");
         message.setEditable(false);
         message.setFocusable(false);
-        message.setGrowByContent(true);
         message.setName("troubleText");
+        // A packed dialog measures its text before it has a width, as one line, and
+        // cut the explanation off: give it the lines it wraps to at the dialog's width.
+        int usable = Math.max(1, width - CN.convertToPixels(14));
+        message.setGrowByContent(false);
+        message.setRows(Math.max(1, message.getStyle().getFont().stringWidth(text) / usable + 2));
         body.add(message);
+        Button toggle = null;
         if (details != null && details.length() > 0) {
             final TextArea more = new TextArea(details);
             more.setUIID("TroubleDetails");
@@ -251,16 +257,16 @@ public final class Trouble {
             more.setName("troubleDetails");
             more.setHidden(true);
             more.setVisible(false);
-            final Button toggle = new Button("Show details", "SectionAction");
-            toggle.setName("troubleToggle");
-            toggle.addActionListener(e -> {
+            final Button t = new Button("Show details", "SectionAction");
+            t.setName("troubleToggle");
+            t.addActionListener(e -> {
                 boolean open = more.isHidden();
                 more.setHidden(!open);
                 more.setVisible(open);
-                toggle.setText(open ? "Hide details" : "Show details");
+                t.setText(open ? "Hide details" : "Show details");
                 d.growOrShrink();
             });
-            body.add(FlowLayout.encloseIn(toggle));
+            toggle = t;
             body.add(more);
         }
         d.add(BorderLayout.CENTER, body);
@@ -277,14 +283,17 @@ public final class Trouble {
             });
             row.add(go);
         }
-        d.add(BorderLayout.SOUTH, row);
+        // the toggle sits beside the answers: in the body it was measured before the
+        // message wrapped and its last line was cut off
+        d.add(BorderLayout.SOUTH, toggle == null ? row : BorderLayout.centerEastWest(null, row, toggle));
         d.setBackCommand(new Command("Close") {
             @Override
             public void actionPerformed(com.codename1.ui.events.ActionEvent e) {
                 d.dispose();
             }
         });
-        int width = Math.min(CN.getDisplayWidth() - CN.convertToPixels(8), CN.convertToPixels(110));
+        // the keyboard starts on the default answer, not on the details
+        d.addShowListener(e -> close.requestFocus());
         d.getContentPane().setPreferredW(width);
         d.showPacked(BorderLayout.CENTER, true);
         return again[0];

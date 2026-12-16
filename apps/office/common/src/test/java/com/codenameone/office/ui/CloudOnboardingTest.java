@@ -38,6 +38,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The guided choice of where documents live, and the Administration hub: every choice
@@ -58,6 +59,22 @@ public class CloudOnboardingTest {
     }
 
     @Test
+    public void aConfiguredHostedServerIsOfferedByItsAddress() throws Exception {
+        final Container[] p = new Container[1];
+        com.codename1.ui.Display.getInstance().setProperty(
+                com.codenameone.office.server.OfficeServer.HOSTED_PROPERTY, "https://office.example.org");
+        try {
+            com.codenameone.office.UserInput.onEdt(() -> p[0] = CloudOnboarding.panel(listener(new boolean[1])));
+        } finally {
+            com.codename1.ui.Display.getInstance().setProperty(
+                    com.codenameone.office.server.OfficeServer.HOSTED_PROPERTY, "http://localhost:8080");
+        }
+        assertNotNull(find(p[0], "Choice-Hosted"));
+        // a localhost address is the development server and is never offered
+        assertNull(com.codenameone.office.server.OfficeServer.hostedServer());
+    }
+
+    @Test
     public void theServerStepTestsTheAddressAndExplainsAFailure() throws Exception {
         final List<String> tried = new ArrayList<String>();
         CloudOnboarding.use((host, done, failed) -> {
@@ -69,7 +86,8 @@ public class CloudOnboardingTest {
         com.codenameone.office.UserInput.onEdt(() -> p[0] = CloudOnboarding.panel(listener(connected)));
         assertNotNull(find(p[0], "Choice-Local"));
         assertNotNull(find(p[0], "Choice-Org"));
-        assertNotNull(find(p[0], "Choice-Hosted"));
+        // no hosted server is configured in a plain build: the choice is not offered
+        assertNull(find(p[0], "Choice-Hosted"));
         com.codenameone.office.UserInput.onEdt(() -> {
             ((TextField) find(p[0], "ServerAddress")).setText("office.example.com");
             Button b = (Button) find(p[0], "TestConnection");

@@ -254,14 +254,18 @@ public final class CloudOnboarding {
         server.add(host).add(test).add(result);
         out.add(server);
 
-        out.add(card(FontImage.MATERIAL_CLOUD, "Hosted Quantum Office",
-                "A server run for you at " + OfficeServer.DEFAULT_SERVER + ". Create an account there "
-                        + "with your e-mail; its first user can invite others.",
-                "Use the hosted server", "Hosted", e -> {
-                    host.setText(OfficeServer.DEFAULT_SERVER);
-                    test.pressed();
-                    test.released();
-                }));
+        // offered only when this build names a hosted server; never the development default
+        final String hosted = OfficeServer.hostedServer();
+        if (hosted != null) {
+            out.add(card(FontImage.MATERIAL_CLOUD, "Hosted Quantum Office",
+                    "A server run for you at " + hosted + ". Create an account there "
+                            + "with your e-mail; its first user can invite others.",
+                    "Use the hosted server", "Hosted", e -> {
+                        host.setText(hosted);
+                        test.pressed();
+                        test.released();
+                    }));
+        }
 
         Container drives = card(FontImage.MATERIAL_FOLDER_SHARED, "Google Drive and OneDrive",
                 "Open and save files in your own Drive or OneDrive. Google Drive works through the folder "

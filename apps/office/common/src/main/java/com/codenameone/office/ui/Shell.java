@@ -66,7 +66,11 @@ public final class Shell {
     ///
     /// the button
     public static Button button(String text, char icon, String uiid, ActionListener action) {
-        Button b = new Button(text == null ? "" : text, uiid);
+        Button b = new KeyButton(text == null ? "" : text, uiid);
+        if (text != null && text.length() > 0) {
+            // read aloud by its label; an icon-only button must be given one by its caller
+            b.setAccessibilityText(text);
+        }
         if (icon != 0) {
             b.setMaterialIcon(icon, 3.6f);
             b.setGap(mm(2));
@@ -170,7 +174,6 @@ public final class Shell {
                         d.dispose();
                         actions[n].run();
                     });
-            b.setFocusable(false);
             d.add(b);
             if (i == checked) {
                 current = b;
@@ -198,9 +201,9 @@ public final class Shell {
     ///
     /// the button
     public static Button tool(char icon, String tip, ActionListener action) {
-        Button b = new Button("", "Tool");
+        // reached by Tab, never focused by a click: the caret stays in the text it formats
+        Button b = new KeyButton("", "Tool");
         b.setMaterialIcon(icon, 3.4f);
-        b.setFocusable(false);
         b.setAccessibilityText(tip);
         b.setTooltip(tip);
         if (action != null) {

@@ -301,8 +301,8 @@ public final class CommandBar extends Container {
             if (!commands.isShown(s) || commands.groups(s).isEmpty()) {
                 continue;
             }
-            Button b = new Button(Text.section(s), s.equals(panelSection) ? "SegmentSelected" : "Segment");
-            b.setFocusable(false);
+            Button b = new com.codenameone.office.ui.KeyButton(Text.section(s),
+                    s.equals(panelSection) ? "SegmentSelected" : "Segment");
             b.setName("panel:" + s);
             b.addActionListener(e -> showSection(s));
             panelTabs.add(b);
@@ -322,7 +322,6 @@ public final class CommandBar extends Container {
     private Button row(final OfficeCommand c, final Popover owner) {
         String uiid = c.isToggle() && c.isOn() ? "MenuItemSelected" : "MenuItem";
         final Button b = Shell.button(c.getLabel(), c.getIcon(), uiid, null);
-        b.setFocusable(false);
         b.setName(c.getId());
         b.setEnabled(c.isEnabled());
         if (!c.isEnabled() && c.getDisabledReason() != null) {
@@ -349,7 +348,6 @@ public final class CommandBar extends Container {
 
     private Button helpRow(final String section, final Popover owner) {
         final Button b = Shell.button("Help on " + Text.section(section), (char) 0xe887, "MenuItem", null);
-        b.setFocusable(false);
         b.setName("help:" + section);
         b.addActionListener(e -> {
             owner.close();
@@ -361,7 +359,6 @@ public final class CommandBar extends Container {
     private Button menuButton(final String section, char icon) {
         final Button[] holder = new Button[1];
         Button b = Shell.button(section, icon, "ToolLabel", e -> showMenu(holder[0], section));
-        b.setFocusable(false);
         b.setName("menu:" + section);
         holder[0] = b;
         menuButtons.add(b);
@@ -406,11 +403,10 @@ public final class CommandBar extends Container {
         final Button[] holder = new Button[1];
         Button b;
         if (c.isWide() || c.getIcon() == 0) {
-            b = new Button(c.getLabel(), "ToolLabel");
+            b = new com.codenameone.office.ui.KeyButton(c.getLabel(), "ToolLabel");
             if (c.getIcon() != 0) {
                 b.setMaterialIcon(c.getIcon(), 3.4f);
             }
-            b.setFocusable(false);
             b.setTooltip(c.getLabel());
         } else {
             b = Shell.tool(c.getIcon(), c.getLabel(), null);

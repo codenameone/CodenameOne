@@ -377,7 +377,7 @@ public final class HomeScreen {
     private static Component templateCard(PartKind k, final Runnable action) {
         // an empty, visible lead: the whole card is the button, and screen readers and
         // automation find it under the card's name
-        Button lead = new Button();
+        Button lead = new KeyButton("", "Container");
         lead.setUIID("Container");
         lead.setAccessibilityText("New " + k.getLabel());
         lead.addActionListener(e -> action.run());
@@ -536,7 +536,7 @@ public final class HomeScreen {
     }
 
     private static Component fileCard(FileEntry fe, long now, boolean ambiguous, final Runnable action) {
-        Button lead = new Button();
+        Button lead = new KeyButton("", "Container");
         lead.setUIID("Container");
         lead.setName("file-" + fe.getId());
         String shown = cardTitle(fe, ambiguous);

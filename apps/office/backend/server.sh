@@ -10,8 +10,10 @@
 # --native compiles it to a native binary, which is how it ships.
 #
 # The profile comes from CN1_PROFILE. `test` and `dev` need nothing else: an
-# in-memory database, two demo accounts with sample documents
-# (`test`). Anything else is a
+# in-memory database. The two demo accounts (alice@ and bob@office.example,
+# password office-demo, alice an admin) exist only with OFFICE_DEMO_ACCOUNTS=true,
+# which `test` sets for its own tests and `dev` does not; never set it on a
+# server others can reach. Anything else is a
 # deployment and reads its settings from the environment -- see
 # application.properties.
 #

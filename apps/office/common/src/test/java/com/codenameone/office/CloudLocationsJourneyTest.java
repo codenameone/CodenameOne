@@ -143,7 +143,6 @@ public class CloudLocationsJourneyTest {
 
     @Test
     public void connectToServerOffersOurServer() throws Exception {
-        assertEquals("http://localhost:8080", OfficeServer.DEFAULT_SERVER);
         CN.callSerially(() -> AppMenus.of(Display.getInstance().getCurrent()).invoke("File/Connect to Server..."));
         UserInput.settle();
         // the guided onboarding: each choice explained, the hosted one naming our server
@@ -161,7 +160,7 @@ public class CloudLocationsJourneyTest {
             app.showFiles();
         });
         UserInput.settle();
-        assertTrue(offered, "the hosted choice names our server");
+        assertFalse(offered, "a build with no hosted server never offers the development server");
         assertTrue(explained, "the organization choice says what a server is");
     }
 

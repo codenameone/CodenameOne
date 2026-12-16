@@ -225,9 +225,22 @@ public final class PresenterView extends Container {
         return l;
     }
 
+    // what the glyph-labelled controls do, by name, for a screen reader
+    private static final java.util.Map<String, String> SPOKEN = new java.util.HashMap<String, String>();
+
+    static {
+        SPOKEN.put("presenterNotesSmaller", "Smaller notes");
+        SPOKEN.put("presenterNotesBigger", "Larger notes");
+        SPOKEN.put("presenterKeys", "Keyboard shortcuts");
+        SPOKEN.put("presenterOption.countdownLess", "Five minutes less");
+        SPOKEN.put("presenterOption.countdownMore", "Five minutes more");
+    }
+
     private static Button small(String name, String text, Runnable r) {
         Button b = new Button(text);
         b.setName(name);
+        // "A+", "?" and "-" are glyphs; a screen reader reads what they do
+        b.setAccessibilityText(SPOKEN.containsKey(name) ? SPOKEN.get(name) : text);
         b.setUIID("PresentControl");
         b.setFocusable(false);
         b.setGrabsPointerEvents(true);

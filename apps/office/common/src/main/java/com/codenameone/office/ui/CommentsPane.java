@@ -287,6 +287,7 @@ public final class CommentsPane extends Container {
 
     private static Button action(String text, Runnable r) {
         Button b = new Button(text);
+        b.setAccessibilityText(text + " comment");
         b.setUIID("CommentAction");
         b.addActionListener(e -> r.run());
         return b;

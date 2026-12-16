@@ -46,6 +46,23 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /// Failures are told in words a person can act on, never as an exception's own text.
 public class TroubleTest {
+    /// An upload past the server's cap is refused before it is sent, as a 413 the
+    /// dialog explains; sent, it was a connection reset with no reason.
+    @Test
+    void anOversizedUploadIsExplainedNotReset() {
+        StringBuilder big = new StringBuilder(com.codenameone.office.server.ServerStorageProvider.MAX_DATA + 1);
+        for (int i = 0; i <= com.codenameone.office.server.ServerStorageProvider.MAX_DATA; i++) {
+            big.append('A');
+        }
+        try {
+            com.codenameone.office.server.ServerStorageProvider.fits(big.toString());
+            fail("an oversized upload was let through");
+        } catch (CloudException expected) {
+            assertEquals(413, expected.getStatus());
+            assertTrue(Trouble.explain(expected).indexOf("larger than the server accepts") >= 0);
+        }
+    }
+
     @Test
     public void aWorkbookOverTheCellLimitIsToldAsTooLargeNotAsCoreText() throws Exception {
         Workbook wb = new Workbook();

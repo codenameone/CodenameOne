@@ -127,6 +127,24 @@ class ClassRosterTest {
         assertTrue(roster(max).isEmpty(), roster(max).toString());
     }
 
+    /// A non-admin's roster names only people who share one of their classes, and
+    /// the policy every client reads names nobody: neither reveals other accounts.
+    @Test
+    void theRosterAndThePolicyRevealNothingAboutOthersToANonAdmin() throws Exception {
+        String loner = Http.account(accounts, "loner-roster");
+        String a = Http.account(accounts, "pair-a-roster");
+        String b = Http.account(accounts, "pair-b-roster");
+        group("Pair roster", a, b);
+        assertTrue(roster(loner).isEmpty(), "someone in no class sees nobody: " + roster(loner));
+        assertEquals(List.of(b), roster(a), "a class member sees only their class");
+        // the policy is read by every client; it carries settings, not people
+        String policy = Http.body(mvc, as(get("/api/policy"), loner));
+        assertFalse(policy.indexOf('@') >= 0, "the policy names an account: " + policy);
+        String audit = Http.body(mvc, as(get("/api/audit"), loner));
+        assertFalse(audit.indexOf(a) >= 0 || audit.indexOf(ADMIN) >= 0, "the audit log leaked: " + audit);
+        assertEquals(403, status(mvc, as(get("/api/audit"), loner)));
+    }
+
     @Test
     void aStudentSeesOtherStudentsMaskedOnTheShareList() throws Exception {
         String owner = Http.account(accounts, "own-mask");

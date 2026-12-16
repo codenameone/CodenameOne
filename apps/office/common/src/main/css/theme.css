@@ -23,7 +23,7 @@
 
 /* Generated from one rule table (tokens below); every colour has a light and a
    dark value, and the dark block repeats only the colour properties.
-   Light tokens: canvas #f4f5f7, surface #ffffff, sunken #eceef2, hover #eef0f4, press #e3e6ec, border #e2e5ea, strong #cfd4dc, text #1a1d23, muted #5f6673, faint #8a919e, accent #4f5bd5, accentText #ffffff, accentSoft #eceefd, accentInk #3a45b8, desk #eef0f3, page #ffffff, danger #d64545, doc #2f6bff, sheet #14a35a, deck #f08a24, drawing #a052f0.
+   Light tokens: canvas #f4f5f7, surface #ffffff, sunken #eceef2, hover #eef0f4, press #e3e6ec, border #e2e5ea, strong #cfd4dc, text #1a1d23, muted #5f6673, faint #656b78, accent #4f5bd5, accentText #ffffff, accentSoft #eceefd, accentInk #3a45b8, desk #eef0f3, page #ffffff, danger #d64545, doc #2f6bff, sheet #14a35a, deck #f08a24, drawing #a052f0.
 */
 
 #Constants {
@@ -86,7 +86,7 @@ TextField, TextArea {
 }
 
 TextHint {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 8.0pt;
@@ -341,7 +341,7 @@ NewButton.pressed {
 }
 
 NavHeading {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainBold";
     font-size: 6.4pt;
@@ -438,14 +438,14 @@ SearchInput {
 }
 
 SearchIcon {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     padding: 0 1mm 0 0;
     margin: 0;
 }
 
 SearchFieldHint {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 8.0pt;
@@ -747,7 +747,7 @@ RenameRow {
 }
 
 RenameLabel {
-    color: #6b7280;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 8.0pt;
@@ -924,7 +924,7 @@ RenameProblem {
 }
 
 SaveStatus {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 6.8pt;
@@ -1216,7 +1216,7 @@ SettingsAction {
 }
 
 SettingsVersion {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 7.0pt;
@@ -1386,7 +1386,7 @@ MenuHeaderFirst {
 }
 
 MenuSubheader {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 6.4pt;
@@ -1502,7 +1502,7 @@ SlideShowForm {
 }
 
 MenuShortcut {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 7.2pt;
@@ -1578,7 +1578,7 @@ LiveBar {
 }
 
 LiveStatus {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 6.8pt;
@@ -1698,7 +1698,7 @@ ArtEditorToolSelected {
 }
 
 ArtEditorHeading {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainBold";
     font-size: 6.4pt;
@@ -1795,7 +1795,7 @@ SheetChart {
 }
 
 FormulaBarFx {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:ItalicBold";
     font-size: 8.0pt;
@@ -1940,7 +1940,7 @@ InfoName {
 }
 
 InfoSubtitle {
-    color: #6b7280;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 7.6pt;
@@ -1955,7 +1955,7 @@ InfoSection {
 }
 
 InfoSectionTitle {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainBold";
     font-size: 7.2pt;
@@ -1976,7 +1976,7 @@ InfoRow.selected {
 }
 
 InfoLabel {
-    color: #6b7280;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 8.0pt;
@@ -2053,7 +2053,7 @@ ReorderRowSelected {
 }
 
 ReorderGrip {
-    color: #8a909c;
+    color: #656b78;
     background-color: transparent;
     padding: 0.5mm 0.8mm;
     margin: 0;
@@ -2120,7 +2120,7 @@ InspectorField {
 }
 
 InspectorUnit {
-    color: #8a919e;
+    color: #656b78;
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 6.4pt;
@@ -2295,6 +2295,34 @@ ToastBarMessage {
     font-family: "native:MainRegular";
     font-size: 8.0pt;
     border: none;
+}
+
+/* The keyboard focus ring. Codename One's .selected state is the focused one; KeyButton
+   takes the focus only from Tab, never from a click, so the ring is shown exactly when the
+   keyboard is driving (full keyboard access) and never left behind by the pointer. */
+Button.selected, RaisedButton.selected, SectionAction.selected, ShareButton.selected,
+NavItem.selected, NavItemSelected.selected, Tool.selected, ToolOn.selected,
+ToolLabel.selected, BarIcon.selected, BarIconSelected.selected, Segment.selected,
+SegmentSelected.selected, MenuItem.selected, MenuItemSelected.selected {
+    border: 2px solid #4f5bd5;
+    border-radius: 1.2mm;
+}
+
+FileCard.selected, TemplateCard.selected {
+    border: 2px solid #4f5bd5;
+    border-radius: 2.5mm;
+}
+
+/* The technical text of a failure, behind "Show details" in a failure dialog. */
+TroubleDetails {
+    color: #5f6673;
+    background-color: #eceef2;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1.5mm;
+    margin: 1mm 0 0 0;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -3486,4 +3514,27 @@ ToastBarMessage {
         background-color: #171a20;
     }
 
+    Button.selected, RaisedButton.selected, SectionAction.selected, ShareButton.selected,
+    NavItem.selected, NavItemSelected.selected, Tool.selected, ToolOn.selected,
+    ToolLabel.selected, BarIcon.selected, BarIconSelected.selected, Segment.selected,
+    SegmentSelected.selected, MenuItem.selected, MenuItemSelected.selected {
+        border: 2px solid #8b93ff;
+        border-radius: 1.2mm;
+    }
+
+    FileCard.selected, TemplateCard.selected {
+        border: 2px solid #8b93ff;
+        border-radius: 2.5mm;
+    }
+
+    TroubleDetails {
+        color: #a0a7b4;
+        background-color: #0f1115;
+        font-family: "native:MainRegular";
+        font-size: 6.8pt;
+        border: none;
+        border-radius: 1.2mm;
+        padding: 1.5mm;
+        margin: 1mm 0 0 0;
+    }
 }

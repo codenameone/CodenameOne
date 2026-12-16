@@ -220,7 +220,6 @@ public final class EditorShell {
             tile.setAccessibilityText("Back to the document");
             if (narrow) {
                 Button done = Shell.button("Done", FontImage.MATERIAL_CHECK, "ShareButton", e -> host.home());
-                done.setFocusable(false);
                 east = BoxLayout.encloseXCenter(done);
             } else {
                 // a desktop window leaves by File > Done, Escape or the kind tile, as a
@@ -233,18 +232,15 @@ public final class EditorShell {
             ai.setAccessibilityText("Assistant");
             ai.setName("topbar.assistant");
             ai.setTooltip("Assistant");
-            ai.setFocusable(false);
             Button share = narrow
                     ? Shell.tool(FontImage.MATERIAL_LOCK_OPEN, "Share", e -> host.share())
                     : Shell.button("Share", FontImage.MATERIAL_LOCK_OPEN, "ShareButton", e -> host.share());
-            share.setFocusable(false);
             share.setName("topbar.share");
             if (narrow) {
                 // a phone is held, not typed on: the mic runs one spoken command
                 Button mic = Shell.button("", FontImage.MATERIAL_MIC, "BarIcon", e -> host.voice());
                 mic.setAccessibilityText("Voice command");
                 mic.setTooltip("Voice command");
-                mic.setFocusable(false);
                 east = BoxLayout.encloseXCenter(quickSlot, liveSlot, mic, ai, share);
             } else {
                 east = BoxLayout.encloseXCenter(quickSlot, liveSlot, new AppearanceToggle(), ai, share);

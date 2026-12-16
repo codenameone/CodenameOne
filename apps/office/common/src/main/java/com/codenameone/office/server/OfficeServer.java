@@ -63,6 +63,27 @@ import java.util.Map;
 /// Signing in from the JavaScript build is not covered: that needs the page-origin
 /// redirect Wayline's web flow uses, and the server registers only the loopback one.
 public final class OfficeServer {
+    /// The hosted server a build of the app offers to people who have no server of their own,
+    /// set as the `office.hostedServer` property (a build hint, or `Display.setProperty`). Null
+    /// when none is configured: the development default is never offered to an end user, so
+    /// the first-run choice is hidden rather than pointing at `localhost`.
+    ///
+    /// #### Returns
+    ///
+    /// the server's address, or null
+    public static String hostedServer() {
+        String s = com.codename1.ui.Display.getInstance().getProperty(HOSTED_PROPERTY, null);
+        if (s == null) {
+            return null;
+        }
+        s = s.trim();
+        if (!(s.startsWith("https://") || s.startsWith("http://")) || s.indexOf("://localhost") > 0
+                || s.indexOf("://127.0.0.1") > 0) {
+            return null;
+        }
+        return s;
+    }
+
     /// The client the server registers for the app.
     public static final String CLIENT_ID = "office-app";
     /// The redirect the server's app-kit accepts from a native client.
@@ -71,6 +92,8 @@ public final class OfficeServer {
     /// be `https://qc.codenameone.com`; until it is up this is the development server, run
     /// with `CN1_PROFILE=dev backend/server.sh run` on its default port.
     public static final String DEFAULT_SERVER = "http://localhost:8080";
+    /// The application property that names a hosted server offered on first run.
+    public static final String HOSTED_PROPERTY = "office.hostedServer";
     private static final String DISCOVERY = "/.well-known/cn1-office";
     private static final String SESSION_COOKIE = "CN1SESSION";
     private static final String API_KEY = "office.server.api";
