@@ -307,6 +307,30 @@ final class BuildHintsAndroid {
                         + "`AppstoreAuthenticationKey.pem`, among the app's Android assets. Any "
                         + "other value fails the build."));
 
+        h.add(new Hint("android.storeVariants")
+                .group(HintGroup.ANDROID)
+                .type(HintType.STRING)
+                .platform("android")
+                .doc("Comma-separated Android stores to return a build of their own for, beside "
+                        + "the Google Play one: `samsung`, `amazon`, `huawei`, `honor`, `xiaomi`, "
+                        + "`oppo`, `vivo`, `tencent`, `aptoide`, `rustore`, `onestore` or `none` "
+                        + "(stores with no billing, such as Meta Horizon). Each comes back as "
+                        + "`<app>.store-<store>.apk`, tagged with the store's channel id, and "
+                        + "Build Cloud's release fan-out sends every store its own variant. Variants are "
+                        + "made from the signed release APK only. An app with in-app purchases "
+                        + "gets a variant only for the store `android.billing.store` names, so "
+                        + "only `amazon` (with `android.billing.store=amazon`); other stores are "
+                        + "skipped. Cloud builds only."));
+
+        h.add(new Hint("android.distributionChannels")
+                .group(HintGroup.ANDROID)
+                .type(HintType.STRING)
+                .platform("android")
+                .doc("Comma-separated channel ids, or `default` (or `all`) for the large stores that take "
+                        + "plain APKs. Each returns a copy of the signed release APK, "
+                        + "`<app>-<channel>.apk`, with the channel id written into its signing "
+                        + "block, where the app reads it back at run time. Cloud builds only."));
+
         h.add(new Hint("android.billingclient.version")
                 .group(HintGroup.ANDROID)
                 .type(HintType.VERSION)
