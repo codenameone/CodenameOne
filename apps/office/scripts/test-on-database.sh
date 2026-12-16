@@ -84,6 +84,10 @@ if [ -z "${CN1_TEST_DATABASE_URL:-}" ]; then
   esac
 fi
 
+# More than one connection: the races the tests stage on a second thread (a fold
+# landing inside a save, FoldRaceStorageTest) need a transaction each, which a
+# server allows and SQLite's BEGIN IMMEDIATE does not.
+export CN1_DATASOURCE_POOL_SIZE="${CN1_DATASOURCE_POOL_SIZE:-4}"
 log "server tests on $engine"
 status=0
 MVN="${MVN:-mvn}" "$root/scripts/ci/sample-server-tests-on-database.sh" "$office" "$@" || status=1

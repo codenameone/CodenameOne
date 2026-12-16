@@ -147,8 +147,8 @@ class FoldRaceStorageTest {
     void aFoldDuringAnUploadIsNotUndone() throws Exception {
         // SQLite opens every transaction with BEGIN IMMEDIATE, so a fold cannot commit
         // while a save is open there and this race exists only on a database server
-        assumeTrue(System.getenv("OFFICE_TEST_DATABASE_URL") != null,
-                "needs OFFICE_TEST_DATABASE_URL (PostgreSQL or MySQL)");
+        assumeTrue(System.getenv("CN1_DATASOURCE_URL") != null,
+                "needs a database server (apps/office/scripts/test-on-database.sh)");
         String owner = "bob@office.test";
         String id = documents.create(owner, "Race", officeFile("first"), false).id();
         documents.appendOps(id, typed("Hello"));
