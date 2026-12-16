@@ -28,6 +28,8 @@ import com.codenameone.office.api.BlobDto;
 import com.codenameone.office.api.ContentDto;
 import com.codenameone.office.api.DocumentApiServer;
 import com.codenameone.office.api.DocumentDto;
+import com.codenameone.office.api.LinkDto;
+import com.codenameone.office.api.NewLinkDto;
 import com.codenameone.office.api.NewDocumentDto;
 import com.codenameone.office.api.ShareDto;
 import com.codenameone.office.api.TicketDto;
@@ -116,11 +118,9 @@ public class DocumentEndpoint implements DocumentApiServer {
     public List<ShareDto> share(String id, ShareDto share) throws Exception {
         String with = share == null ? null : share.username();
         String target = Accounts.email(with);
-        if (!Documents.ANYONE.equals(target)) {
-            policies.checkShare(target);
-        }
-        // labels, student limits and DLP come before the share is looked up, so a
-        // refused public link is a 403 and never a 404
+        policies.checkShare(target);
+        // labels and DLP come before the share is looked up, so a refused share is a
+        // 403 and never a 404
         privacy.checkShare(Caller.name(), id, target);
         List<ShareDto> out = documents.share(Caller.name(), id, with,
                 share == null ? null : share.role());
@@ -140,6 +140,28 @@ public class DocumentEndpoint implements DocumentApiServer {
         // to a new epoch, so keys it already holds open nothing written later.
         keys.forget(id, with);
         hub.dropUser(id, with);
+        return out;
+    }
+
+    @Override
+    public List<LinkDto> links(String id) throws Exception {
+        return documents.links(Caller.name(), id);
+    }
+
+    @Override
+    public LinkDto createLink(String id, NewLinkDto link) throws Exception {
+        // the owner check first, so a stranger learns nothing from the policy's answer
+        documents.links(Caller.name(), id);
+        privacy.checkLink(Caller.name(), id);
+        LinkDto made = documents.createLink(Caller.name(), id, link);
+        policies.record(Caller.name(), Policies.SHARED, id, "link " + made.role());
+        return made;
+    }
+
+    @Override
+    public List<LinkDto> revokeLink(String id, String link) throws Exception {
+        List<LinkDto> out = documents.revokeLink(Caller.name(), id, link);
+        policies.record(Caller.name(), Policies.UNSHARED, id, "link");
         return out;
     }
 

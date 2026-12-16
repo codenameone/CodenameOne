@@ -250,22 +250,26 @@ public class Privacy {
         return value;
     }
 
-    /// Before a share with `target` (an e-mail, a group, or [Documents#ANYONE]).
+    /// Before a share with `target` (an e-mail or a group).
     public void checkShare(String username, String id, String target) throws IOException {
-        String label = labelOf(id);
-        boolean link = Documents.ANYONE.equals(target);
-        if (link) {
-            if (RESTRICTED.equals(label) || CONFIDENTIAL.equals(label)) {
-                refuse(username, id, "A " + label + " document cannot have a public link");
-            }
-            if (!policies.policy().publicLinks() || !Policies.SHARING_OPEN.equals(policies.policy().sharing())) {
-                refuse(username, id, "Your organization does not allow public links");
-            }
-            if (isStudent(username) && !settings().studentPublicLinks()) {
-                refuse(username, id, "Students cannot create public links");
-            }
-        } else if (RESTRICTED.equals(label) && outside(username, target)) {
+        if (RESTRICTED.equals(labelOf(id)) && outside(username, target)) {
             refuse(username, id, "A Restricted document cannot be shared outside your organization");
+        }
+        dlp(username, id, "share");
+    }
+
+    /// Before a public link is created: the label, the organization's policy and the
+    /// student settings decide whether the document may have one at all.
+    public void checkLink(String username, String id) throws IOException {
+        String label = labelOf(id);
+        if (RESTRICTED.equals(label) || CONFIDENTIAL.equals(label)) {
+            refuse(username, id, "A " + label + " document cannot have a public link");
+        }
+        if (!policies.policy().publicLinks() || !Policies.SHARING_OPEN.equals(policies.policy().sharing())) {
+            refuse(username, id, "Your organization does not allow public links");
+        }
+        if (isStudent(username) && !settings().studentPublicLinks()) {
+            refuse(username, id, "Students cannot create public links");
         }
         dlp(username, id, "share");
     }

@@ -106,12 +106,12 @@ class PrivacyGuardsTest {
         String kid = Http.account(accounts, "kid-privacy");
         String base = create(kid, "my essay");
         assertEquals(200, status(mvc, admin(json(put("/api/privacy"), preset(Privacy.SCHOOL)))));
-        assertEquals(403, status(mvc, student(json(put(base + "/shares"), share("anyone")), kid)));
+        assertEquals(403, status(mvc, student(json(post(base + "/links"), "{\"role\":\"reader\"}"), kid)));
         assertEquals(403, status(mvc, student(json(post(base + "/ai"), "{\"value\":\"cloud\"}"), kid)));
         assertEquals(403, status(mvc, student(post(base + "/export"), kid)));
 
         assertEquals(200, status(mvc, admin(json(put("/api/privacy"), preset(Privacy.BUSINESS)))));
-        assertEquals(200, status(mvc, student(json(put(base + "/shares"), share("anyone")), kid)));
+        assertEquals(200, status(mvc, student(json(post(base + "/links"), "{\"role\":\"reader\"}"), kid)));
         assertEquals(200, status(mvc, student(post(base + "/export"), kid)));
         assertEquals(200, status(mvc, admin(json(put("/api/privacy"), preset(Privacy.CUSTOM)))));
     }
@@ -128,7 +128,7 @@ class PrivacyGuardsTest {
         assertEquals(403, status(mvc, as(post(base + "/export"), alice)));
         assertEquals(403, status(mvc, as(json(post(base + "/ai"), "{\"value\":\"server\"}"), alice)));
         assertEquals(403, status(mvc, as(json(put(base + "/shares"), share(outsider)), alice)));
-        assertEquals(403, status(mvc, as(json(put(base + "/shares"), share("anyone")), alice)));
+        assertEquals(403, status(mvc, as(json(post(base + "/links"), "{\"role\":\"reader\"}"), alice)));
         assertEquals(200, status(mvc, as(json(post(base + "/ai"), "{\"value\":\"local\"}"), alice)));
         String bob = Http.account(accounts, "bob-restricted");
         assertEquals(404, status(mvc, as(json(put(base + "/label"), "{\"value\":\"Public\"}"), bob)));

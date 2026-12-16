@@ -240,6 +240,20 @@ public class ServerStorageEndToEndTest {
                 c.completed(TestResponses.of(v == null ? 404 : 200, v == null ? null : new com.codenameone.office.api.BlobDto(v)));
             }
 
+            public void links(String id, OnComplete<Response<List<com.codenameone.office.api.LinkDto>>> c) {
+                answer(c, true, new ArrayList<com.codenameone.office.api.LinkDto>());
+            }
+
+            public void createLink(String id, com.codenameone.office.api.NewLinkDto l,
+                    OnComplete<Response<com.codenameone.office.api.LinkDto>> c) {
+                answer(c, false, null);
+            }
+
+            public void revokeLink(String id, String link,
+                    OnComplete<Response<List<com.codenameone.office.api.LinkDto>>> c) {
+                answer(c, false, null);
+            }
+
             public void convert(String id, NewDocumentDto d, OnComplete<Response<DocumentDto>> c) {
                 Doc doc = s.docs.get(id);
                 boolean ok = doc.owner.equals(user);

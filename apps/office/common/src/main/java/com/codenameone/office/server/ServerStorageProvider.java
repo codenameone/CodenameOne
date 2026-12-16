@@ -31,7 +31,10 @@ import com.codename1.util.AsyncResource;
 import com.codename1.util.Base64;
 import com.codename1.util.OnComplete;
 import com.codenameone.office.api.ContentDto;
+import com.codenameone.office.storage.CloudException;
 import com.codenameone.office.api.DocumentApi;
+import com.codenameone.office.api.LinkDto;
+import com.codenameone.office.api.NewLinkDto;
 import com.codenameone.office.api.DocumentDto;
 import com.codenameone.office.api.NewDocumentDto;
 import com.codenameone.office.api.ShareDto;
@@ -170,7 +173,19 @@ public final class ServerStorageProvider implements StorageProvider {
         return e2ee;
     }
 
-    @Override
+/// The most document the server takes, in Base64 characters (its
+    /// `Documents.MAX_DATA`). A larger upload is refused BEFORE it is sent: the
+    /// server cuts the connection on a body past its cap, so the user would see a
+    /// dropped connection instead of the reason.
+    public static final int MAX_DATA = 32 * 1024 * 1024;
+
+    public static void fits(String b64) throws CloudException {
+        if (b64.length() > MAX_DATA) {
+            throw new CloudException(413, "The document is larger than the server accepts");
+        }
+    }
+
+        @Override
     public String getName() {
         String n = OfficeServer.name();
         return n == null ? "Office server" : n;
@@ -452,6 +467,7 @@ public final class ServerStorageProvider implements StorageProvider {
             sealed.add(nid);
             cryptos.put(nid, e2ee().create(nid));
             final String body = sealContent(nid, data);
+            fits(body);
             final String sealedTitle = sealTitle(nid, title);
             this.<DocumentDto>await((a, d) -> a.save(nid, new ContentDto(sealedTitle, body), d));
             return nid;
@@ -459,6 +475,7 @@ public final class ServerStorageProvider implements StorageProvider {
         final boolean e2e = id != null && sealed.contains(id);
         final String b64 = e2e ? sealContent(id, data) : Base64.encodeNoNewline(data);
         final String sentTitle = e2e ? sealTitle(id, title) : title;
+        fits(b64);
         if (id == null) {
             doc = await((a, d) -> a.create(new NewDocumentDto(title, b64, false), d));
         } else {
@@ -625,6 +642,49 @@ public final class ServerStorageProvider implements StorageProvider {
     /// Takes the document back from `user`; an encrypted one moves to a new key that
     /// `user` never receives.
     ///
+    /// The document's public links, without their tokens.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    ///
+    /// #### Returns
+    ///
+    /// the links
+    public List<LinkDto> links(final String id) throws IOException {
+        List<LinkDto> out = await((a, d) -> a.links(id, d));
+        return out == null ? new ArrayList<LinkDto>() : out;
+    }
+
+    /// Creates a public link to the document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    /// - `role`: `reader` or `editor`
+    /// - `expiresInSeconds`: how long it works, 0 for always
+    ///
+    /// #### Returns
+    ///
+    /// the link's full address; the server shows the token this once
+    public String createLink(final String id, final String role, final long expiresInSeconds) throws IOException {
+        LinkDto made = this.<LinkDto>await((a, d) -> a.createLink(id, new NewLinkDto(role, expiresInSeconds), d));
+        if (made == null || made.path() == null) {
+            throw new IOException("The server did not answer a link");
+        }
+        return OfficeServer.address(made.path());
+    }
+
+    /// Revokes a public link; whoever holds it can no longer open the document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the document
+    /// - `link`: the link's id, from [#links(String)]
+    public void revokeLink(final String id, final String link) throws IOException {
+        this.<List<LinkDto>>await((a, d) -> a.revokeLink(id, link, d));
+    }
+
     /// #### Parameters
     ///
     /// - `id`: the document

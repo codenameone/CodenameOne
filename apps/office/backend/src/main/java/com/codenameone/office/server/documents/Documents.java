@@ -32,6 +32,8 @@ import com.codename1.collab.CollabDocument;
 import com.codename1.collab.Op;
 import com.codename1.collab.OpCodec;
 import com.codenameone.office.api.ContentDto;
+import com.codenameone.office.api.LinkDto;
+import com.codenameone.office.api.NewLinkDto;
 import com.codenameone.office.api.NewDocumentDto;
 import com.codenameone.office.api.DocumentDto;
 import com.codenameone.office.api.PolicyDto;
@@ -47,7 +49,11 @@ import com.codenameone.office.server.scim.Groups;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -68,8 +74,11 @@ public class Documents {
     public static final String OWNER = "owner";
     public static final String EDITOR = "editor";
     public static final String READER = "reader";
-    /// The share target of a public link: anyone who has the link may read.
-    public static final String ANYONE = "anyone";
+    /// Where a public link is opened: this, then the token.
+    public static final String LINK_PATH = "/link/";
+    /// Random bytes in a link's token.
+    private static final int TOKEN_BYTES = 32;
+    private static final SecureRandom RANDOM = new SecureRandom();
     static final int MAX_TITLE = 200;
     /// The longest sealed title stored: a hybrid signature alone is over 3 KB.
     static final int MAX_SEALED_TITLE = 16384;
@@ -82,6 +91,7 @@ public class Documents {
 
     private final OfficeDocumentRepository documents;
     private final DocumentShareRepository shares;
+    private final DocumentLinkRepository links;
     private final Accounts accounts;
     private final int compactAfter;
     /// The most one document's session blobs may take together, from `office.blobs.quota`.
@@ -108,6 +118,7 @@ public class Documents {
     /// `azblob://`, ...); the row then keeps only a stub naming the size. Unset,
     /// content stays in the row as before.
     public Documents(OfficeDocumentRepository documents, DocumentShareRepository shares,
+            DocumentLinkRepository links,
             Accounts accounts, Policies policies, Groups groups, ServerSettings serverSettings,
             @Value("${office.compaction.ops:2000}") String compactAfter,
             @Value("${office.storage.url:}") String storageUrl,
@@ -116,6 +127,7 @@ public class Documents {
             @Value("${office.blobs.quota:2147483648}") String blobQuota) throws IOException {
         this.documents = documents;
         this.shares = shares;
+        this.links = links;
         this.accounts = accounts;
         this.policies = policies;
         this.groups = groups;
@@ -321,6 +333,7 @@ public class Documents {
             if (document.isTrashed() && document.getTrashedAt().isBefore(cutoff)) {
                 removeData(document);
                 shares.deleteByDocumentId(document.getId());
+                links.deleteByDocumentId(document.getId());
                 documents.deleteById(document.getId());
                 policies.record("system", Policies.PURGED, document.getId(),
                         "retention " + policy.retentionDays() + " days");
@@ -473,7 +486,10 @@ public class Documents {
 
     @Transactional(rollbackFor = IOException.class)
     public DocumentDto save(String username, String id, ContentDto content) throws IOException {
-        String role = role(username, id);
+        return saveAs(role(username, id), id, content);
+    }
+
+    private DocumentDto saveAs(String role, String id, ContentDto content) throws IOException {
         if (!canWrite(role)) {
             throw new ResponseStatusException(403, "This document is shared with you to read");
         }
@@ -597,7 +613,7 @@ public class Documents {
         if (target.equals(username)) {
             throw new ResponseStatusException(400, "You own this document");
         }
-        if (!target.startsWith(Groups.PREFIX) && !ANYONE.equals(target) && !accounts.exists(target)) {
+        if (!target.startsWith(Groups.PREFIX) && !accounts.exists(target)) {
             throw new ResponseStatusException(404, "There is no account with that e-mail");
         }
         DocumentShare share = shares.findById(DocumentShare.key(id, target));
@@ -613,6 +629,103 @@ public class Documents {
             shares.save(share);
         }
         return shares(username, id);
+    }
+
+    /// The document's public links, owner only; none carries its token.
+    public List<LinkDto> links(String username, String id) throws IOException {
+        owner(username, id);
+        List<LinkDto> out = new ArrayList<LinkDto>();
+        for (DocumentLink row : links.findByDocumentId(id)) {
+            out.add(describe(row, "", ""));
+        }
+        return out;
+    }
+
+    /// Creates a public link to the document, owner only, and answers it with its
+    /// token: the only time the token leaves the server, which keeps its hash alone.
+    @Transactional(rollbackFor = IOException.class)
+    public LinkDto createLink(String username, String id, NewLinkDto request) throws IOException {
+        owner(username, id);
+        String role = request == null || request.role() == null || request.role().isEmpty()
+                ? READER : request.role();
+        if (!EDITOR.equals(role) && !READER.equals(role)) {
+            throw new ResponseStatusException(400, "A link is for an editor or a reader");
+        }
+        long seconds = request == null ? 0 : request.expiresInSeconds();
+        if (seconds < 0) {
+            throw new ResponseStatusException(400, "A link cannot expire in the past");
+        }
+        if (documents.findById(id).isEndToEnd()) {
+            // the server holds only ciphertext, which a link would hand to nobody able to open it
+            throw new ResponseStatusException(409, "An end-to-end encrypted document cannot have a public link");
+        }
+        byte[] raw = new byte[TOKEN_BYTES];
+        RANDOM.nextBytes(raw);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+        Instant now = Instant.now();
+        DocumentLink link = new DocumentLink();
+        link.setId(hash(token));
+        link.setDocumentId(id);
+        link.setRole(role);
+        link.setCreatedAt(now);
+        link.setExpiresAt(seconds == 0 ? Instant.EPOCH : now.plusSeconds(seconds));
+        links.insert(link);
+        return describe(link, token, LINK_PATH + token);
+    }
+
+    /// Revokes the public link `linkId` of the document, owner only; the links left.
+    @Transactional(rollbackFor = IOException.class)
+    public List<LinkDto> revokeLink(String username, String id, String linkId) throws IOException {
+        owner(username, id);
+        DocumentLink link = linkId == null ? null : links.findById(linkId);
+        if (link == null || !link.getDocumentId().equals(id)) {
+            throw new ResponseStatusException(404, "There is no such link");
+        }
+        links.deleteById(linkId);
+        return links(username, id);
+    }
+
+    /// The content of the document a public link opens. 401 for no such link, a
+    /// revoked or expired one, and one whose document is gone or in the trash.
+    public ContentDto contentByLink(String token) throws IOException {
+        OfficeDocument document = documents.findById(byLink(token).getDocumentId());
+        return new ContentDto(document.getTitle(), loadData(document));
+    }
+
+    /// Saves through a public link; 403 for a link that only reads.
+    @Transactional(rollbackFor = IOException.class)
+    public DocumentDto saveByLink(String token, ContentDto content) throws IOException {
+        DocumentLink link = byLink(token);
+        return saveAs(link.getRole(), link.getDocumentId(), content);
+    }
+
+    private DocumentLink byLink(String token) throws IOException {
+        DocumentLink link = token == null || token.isEmpty() ? null : links.findById(hash(token));
+        OfficeDocument document = link == null || link.isExpired(Instant.now()) ? null
+                : documents.findById(link.getDocumentId());
+        if (document == null || document.isTrashed()) {
+            throw new ResponseStatusException(401, "This link is not valid or has expired");
+        }
+        return link;
+    }
+
+    private static LinkDto describe(DocumentLink link, String token, String path) {
+        long expires = Instant.EPOCH.equals(link.getExpiresAt()) ? 0 : link.getExpiresAt().toEpochMilli();
+        return new LinkDto(link.getId(), token, path, link.getRole(), expires);
+    }
+
+    /// The stored form of a link's token: its SHA-256, in hex.
+    static String hash(String token) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+            StringBuilder out = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                out.append(Character.forDigit((b >> 4) & 0xf, 16)).append(Character.forDigit(b & 0xf, 16));
+            }
+            return out.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is missing", e);
+        }
     }
 
     /// `group:<display name>` as the stored `group:<id>`, 404 for no such group;

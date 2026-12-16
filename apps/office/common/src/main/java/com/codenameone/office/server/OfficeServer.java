@@ -485,6 +485,19 @@ public final class OfficeServer {
         return base + "/register";
     }
 
+    /// `path` on the current server, as a full address.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: an absolute path on the server, such as a public link's
+    ///
+    /// #### Returns
+    ///
+    /// the address
+    public static String address(String path) {
+        return base + path;
+    }
+
     /// Signs in with an e-mail and password and keeps the tokens.
     ///
     /// #### Parameters

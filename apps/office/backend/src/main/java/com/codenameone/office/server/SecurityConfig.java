@@ -150,7 +150,9 @@ public class SecurityConfig {
     public SecurityFilterChain discovery(HttpSecurity http) throws IOException {
         http.securityMatcher(WellKnown.PATH, Pages.REGISTER, OPENAPI, API_DOCS,
                 com.codenameone.office.server.workflow.LtiJwksEndpoint.PATH,
-                com.codenameone.office.server.workflow.LtiFileEndpoint.PREFIX + "**")
+                com.codenameone.office.server.workflow.LtiFileEndpoint.PREFIX + "**",
+                // a public link: one segment, the token, and nothing below it
+                com.codenameone.office.server.documents.LinkEndpoint.PREFIX + "*")
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());

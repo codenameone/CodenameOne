@@ -103,7 +103,7 @@ public class PrivacyPolicyClientTest {
         assertFalse(OrgPolicy.publicLinkOffered(OrgPolicy.labelOf("doc-label")));
         OrgPolicy.setLabel("doc-label", null);
         assertEquals("Internal", OrgPolicy.labelOf("doc-label"));
-        assertEquals("anyone", ShareDialog.ANYONE);
+        assertEquals(ShareDialog.EXPIRY_NAMES.length, ShareDialog.EXPIRY_SECONDS.length);
     }
 
     @Test

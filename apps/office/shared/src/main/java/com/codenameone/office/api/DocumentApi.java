@@ -78,6 +78,21 @@ public interface DocumentApi {
     void unshare(@Path("id") String id, @Body ShareDto share,
             OnComplete<Response<List<ShareDto>>> callback);
 
+    /// The document's public links, owner only. A listed link carries no token.
+    @GET("/api/documents/{id}/links")
+    void links(@Path("id") String id, OnComplete<Response<List<LinkDto>>> callback);
+
+    /// Creates a public link, owner only, where the organization's policy and the
+    /// document's label allow one. The answer is the only place the token appears.
+    @POST("/api/documents/{id}/links")
+    void createLink(@Path("id") String id, @Body NewLinkDto link,
+            OnComplete<Response<LinkDto>> callback);
+
+    /// Revokes a public link, owner only; the links that remain.
+    @DELETE("/api/documents/{id}/links/{link}")
+    void revokeLink(@Path("id") String id, @Path("link") String link,
+            OnComplete<Response<List<LinkDto>>> callback);
+
     /// Switches the document between end-to-end encrypted and server processed, owner
     /// only. The body's `data` replaces the content (sealed when `endToEnd`, plain
     /// otherwise), and the server drops the operation log, the snapshot and every key

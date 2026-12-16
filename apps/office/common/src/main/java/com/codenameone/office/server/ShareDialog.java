@@ -23,7 +23,11 @@
 package com.codenameone.office.server;
 
 import com.codenameone.office.commands.Trouble;
+import com.codename1.components.SpanLabel;
+import com.codename1.l10n.L10NManager;
 import com.codename1.ui.Button;
+import com.codename1.ui.ComboBox;
+import com.codename1.ui.Display;
 import com.codename1.ui.CheckBox;
 import com.codename1.ui.Command;
 import com.codename1.ui.Container;
@@ -31,9 +35,11 @@ import com.codename1.ui.Dialog;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BoxLayout;
+import com.codenameone.office.api.LinkDto;
 import com.codenameone.office.api.ShareDto;
 
 import java.io.IOException;
+import java.util.Date;
 
 /// The share dialog of a document on an Office server: who it is shared with, each
 /// member's safety number when it is end-to-end encrypted, and the owner's per-document
@@ -59,6 +65,7 @@ public final class ShareDialog {
     private final String title;
     private final Content content;
     private final Container rows = BoxLayout.encloseY();
+    private final Container linkRows = BoxLayout.encloseY();
 
     private ShareDialog(ServerStorageProvider storage, String id, String title, Content content) {
         this.storage = storage;
@@ -93,9 +100,16 @@ public final class ShareDialog {
         // the server answers 403 to a public link the policy or the label forbids,
         // so the option is not offered at all then
         if (OrgPolicy.publicLinkOffered(OrgPolicy.labelOf(id))) {
-            Button anyone = new Button(ANYONE_WITH_LINK);
-            anyone.addActionListener(e -> shareWithAnyone());
-            body.add(anyone);
+            final ComboBox<String> expiry = new ComboBox<String>(EXPIRY_NAMES);
+            final CheckBox editing = new CheckBox("Let link holders edit");
+            Button create = new Button(CREATE_LINK);
+            create.addActionListener(e -> createLink(editing.isSelected() ? "editor" : "reader",
+                    EXPIRY_SECONDS[Math.max(0, expiry.getSelectedIndex())]));
+            body.add(new Label(ANYONE_WITH_LINK));
+            body.add(expiry);
+            body.add(editing);
+            body.add(create);
+            body.add(linkRows);
         }
         refresh();
         Dialog.show("Share " + title, body, new Command("Done"));
@@ -118,20 +132,60 @@ public final class ShareDialog {
         refresh();
     }
 
-    /// The label of the option that makes a document readable by anyone who
-    /// has its link.
+    /// The heading of the public link section.
     static final String ANYONE_WITH_LINK = "Anyone with the link";
 
-    /// The share target the server reads as "anyone with the link".
-    static final String ANYONE = "anyone";
+    /// The button that makes a new public link.
+    static final String CREATE_LINK = "Create link";
 
-    private void shareWithAnyone() {
+    /// How long a new link works, as offered, and the same in seconds (0 is never).
+    static final String[] EXPIRY_NAMES = {"Never expires", "Expires in 1 day", "Expires in 7 days",
+        "Expires in 30 days"};
+    static final long[] EXPIRY_SECONDS = {0L, 86400L, 7L * 86400L, 30L * 86400L};
+
+    private void createLink(String role, long seconds) {
+        String url;
         try {
-            storage.shareWith(id, ANYONE, "reader");
+            url = storage.createLink(id, role, seconds);
         } catch (IOException ex) {
-            Trouble.show("Cannot share", ex);
+            Trouble.show("Cannot create link", ex);
+            return;
         }
         refresh();
+        // the server keeps only a hash of the token: this is the one time it can be shown
+        TextField shown = new TextField(url);
+        shown.setEditable(false);
+        Button copy = new Button("Copy");
+        final String copied = url;
+        copy.addActionListener(e -> Display.getInstance().copyToClipboard(copied));
+        Dialog.show("Link created", BoxLayout.encloseY(new SpanLabel("Anyone with this link can "
+                + ("editor".equals(role) ? "edit" : "read") + " the document. Copy it now: it is not shown again."),
+                shown, copy), new Command("Done"));
+    }
+
+    private void revokeLink(String link) {
+        try {
+            storage.revokeLink(id, link);
+        } catch (IOException ex) {
+            Trouble.show("Cannot revoke link", ex);
+        }
+        refresh();
+    }
+
+    private void refreshLinks() {
+        linkRows.removeAll();
+        try {
+            for (final LinkDto l : storage.links(id)) {
+                Button revoke = new Button("Revoke");
+                revoke.addActionListener(e -> revokeLink(l.id()));
+                String until = l.expiresAt() <= 0 ? "never expires"
+                        : "until " + L10NManager.getInstance().formatDateShortStyle(new Date(l.expiresAt()));
+                linkRows.add(BoxLayout.encloseY(new Label("Link (" + l.role() + ", " + until + ")"), revoke));
+            }
+        } catch (IOException ex) {
+            linkRows.add(new SpanLabel(Trouble.explain(ex)));
+        }
+        linkRows.revalidateLater();
     }
 
     private void share(String user) {
@@ -166,6 +220,9 @@ public final class ShareDialog {
     }
 
     private void refresh() {
+        if (OrgPolicy.publicLinkOffered(OrgPolicy.labelOf(id))) {
+            refreshLinks();
+        }
         rows.removeAll();
         try {
             for (final ShareDto s : storage.members(id)) {
