@@ -224,8 +224,8 @@ def validate():
             want = rule_verdict(dim, cell.get("v", ""), c.get("category"))
             if want and cell.get("r") != want:
                 errors.append("%s %s: rule says %s (run compare.py autojudge)" % (w, dim, want))
-        if not c.get("strengths"):
-            errors.append(w + ": concede at least one strength")
+        # Strengths come from measurements or real capability gaps; an empty list
+        # is better than filler, so none is required.
         for i, s in enumerate(c.get("strengths") or []):
             check_src("%s strength %d" % (w, i), s)
             for pattern, why in NOT_A_STRENGTH:

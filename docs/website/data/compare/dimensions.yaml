@@ -31,7 +31,7 @@ groups:
 # The rows a category's pages show, in place of every row. A server framework is
 # compared with Codename One's backend, not with its client targets.
 views:
-  backend: [reach.server, lang.primary, lang.python, lang.static_typing, perf.gc, backend.dev_loop, backend.protocols, backend.included, backend.shared_code, backend.startup, backend.rss, backend.throughput, backend.image, supply.deps, supply.registry, dev.ai, biz.cost]
+  backend: [lang.primary, lang.python, perf.gc, backend.dev_loop, backend.protocols, backend.included, backend.shared_code, backend.startup, backend.rss, backend.throughput, backend.image, supply.deps, dev.ai]
 
 dimensions:
   - {id: reach.ios, group: reach, label: iOS and iPadOS, cn1: {v: "Yes", src: "ev:doc-ios"}}
@@ -62,7 +62,7 @@ dimensions:
   - {id: perf.memory, group: perf, label: Idle memory, cn1: {v: "Android 46 MB at rest, against Flutter's 79 MB for the same app", src: "ev:flutter-gallery-blog-2026-10"}}
   - {id: perf.compute, group: perf, label: CPU-bound throughput, cn1: {v: "ParparVM geomean 1.00x of warmed HotSpot", src: "ev:parparvm-hotspot-2026-07"}}
   - {id: perf.runtime, group: perf, label: What ships inside the app, cn1: {v: "No VM in the app: bytecode compiled to C on iOS, desktop, web and server; Android runs it on the OS's own ART", src: "ev:casts-parparvm"}}
-  - {id: perf.gc, group: perf, label: Memory management, cn1: {v: "Concurrent garbage collector", src: "ev:casts-parparvm"}}
+  - {id: perf.gc, group: perf, label: Memory management, cn1: {v: "Concurrent garbage collector", src: "ev:casts-parparvm"}, by_category: {backend: {v: "Concurrent garbage collector; latency-critical loops run on real-time threads the collector never stops, on the backend too", src: "ev:doc-realtime"}}}
 
   - {id: build.ios_without_mac, group: build, label: iOS build without a Mac, cn1: {v: "Yes: cloud build", src: "ev:doc-intro"}}
   - {id: build.cloud, group: build, label: Hosted build service, cn1: {v: "Yes: BuildCloud, with its own MCP server", src: "ev:doc-buildcloud-mcp"}}

@@ -56,7 +56,6 @@
     {{- $r := .applies_to }}{{ $hit := false }}
     {{- if in ($r.slugs | default slice) $slug }}{{ $hit = true }}{{ end }}
     {{- with $r.cell }}{{ $v := (index $cells .dim | default dict).v | default "" | string }}{{ range .starts }}{{ if hasPrefix $v . }}{{ $hit = true }}{{ end }}{{ end }}{{ end }}
-    {{- with $r.license }}{{ if findRE . ($c.license | default "" | string) }}{{ $hit = true }}{{ end }}{{ end }}
     {{- if $hit }}{{ $why = $why | append . }}{{ end }}
   {{- end }}
   {{- with $why }}
@@ -66,14 +65,16 @@
   </section>
   {{- end }}
 
+  {{- with $c.strengths }}
   <section class="cn1-compare-detail" id="where-they-are-ahead">
     <h2>What {{ $c.name }} does well</h2>
-    <ul>{{ range $c.strengths }}<li>{{ .claim | markdownify }} {{ partial "vs/src.html" .src }}</li>{{ end }}</ul>
+    <ul>{{ range . }}<li>{{ .claim | markdownify }} {{ partial "vs/src.html" .src }}</li>{{ end }}</ul>
     {{- with $c.when_they_win }}
     <h3>When {{ $c.name }} is the better choice</h3>
     <ul>{{ range . }}<li>{{ . | markdownify }}</li>{{ end }}</ul>
     {{- end }}
   </section>
+  {{- end }}
 
   {{- with $c.faq }}
   <section class="cn1-compare-detail" id="faq">
