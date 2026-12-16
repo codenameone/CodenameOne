@@ -1,0 +1,314 @@
+{
+ "generated": "2026-12-16",
+ "apps": {
+  "cn1": {
+   "name": "Codename One (JS target)",
+   "rounds": 5,
+   "bytes_gzip": [
+    1250807,
+    1250807,
+    1250807
+   ],
+   "bytes_br": [
+    1241275,
+    1241275,
+    1241275
+   ],
+   "requests": [
+    13,
+    13,
+    13
+   ],
+   "fcp_fast_ms": [
+    28,
+    24,
+    44
+   ],
+   "tti_fast_ms": [
+    346.89990234375,
+    332,
+    350.199951171875
+   ],
+   "fcp_slow_ms": [
+    444,
+    428,
+    448
+   ],
+   "tti_slow_ms": [
+    7652.699951171875,
+    7630.5,
+    7716.699951171875
+   ],
+   "heap_load_mb": [
+    22.882436,
+    22.877268,
+    22.887216
+   ],
+   "heap_after_mb": [
+    34.185592,
+    34.180936,
+    34.245464
+   ],
+   "filter_p50_ms": [
+    17.1,
+    16.9,
+    17.299
+   ],
+   "filter_p99_ms": [
+    26.6,
+    26.2,
+    27.3
+   ],
+   "files_br": {
+    "/index.html": 1316,
+    "/style.css": 4256,
+    "/js/push.js": 3454,
+    "/browser_bridge.js": 89197,
+    "/js/jquery.min.js": 28820,
+    "/js/fontmetrics.js": 37039,
+    "/js/bootstrap.min.js": 9215,
+    "/js/localforage-shim.js": 6162,
+    "/worker.js": 1241,
+    "/parparvm_runtime.js": 38463,
+    "/port.js": 82367,
+    "/translated_app.js": 922711,
+    "/assets/records.json": 17034
+   }
+  },
+  "react": {
+   "name": "React 19 (Vite)",
+   "rounds": 5,
+   "bytes_gzip": [
+    81070,
+    81070,
+    81070
+   ],
+   "bytes_br": [
+    73451,
+    73451,
+    73451
+   ],
+   "requests": [
+    4,
+    4,
+    4
+   ],
+   "fcp_fast_ms": [
+    40,
+    36,
+    40
+   ],
+   "tti_fast_ms": [
+    27.5,
+    27,
+    28.600000023841858
+   ],
+   "fcp_slow_ms": [
+    676,
+    672,
+    680
+   ],
+   "tti_slow_ms": [
+    938.1000000238419,
+    934.5,
+    941.6999999284744
+   ],
+   "heap_load_mb": [
+    1.89858,
+    1.89858,
+    1.898676
+   ],
+   "heap_after_mb": [
+    2.244348,
+    2.244336,
+    2.244348
+   ],
+   "filter_p50_ms": [
+    11,
+    10.299999952316284,
+    13.100000023841858
+   ],
+   "filter_p99_ms": [
+    15.200000047683716,
+    14.899999976158142,
+    15.899999976158142
+   ],
+   "files_br": {
+    "/index.html": 161,
+    "/assets/index-DzENY1m0.js": 56065,
+    "/assets/index-CK-U2bjT.css": 191,
+    "/records.json": 17034
+   }
+  },
+  "angular": {
+   "name": "Angular 20",
+   "rounds": 5,
+   "bytes_gzip": [
+    81551,
+    81551,
+    81551
+   ],
+   "bytes_br": [
+    75359,
+    75359,
+    75359
+   ],
+   "requests": [
+    5,
+    5,
+    5
+   ],
+   "fcp_fast_ms": [
+    32,
+    32,
+    56
+   ],
+   "tti_fast_ms": [
+    33.60000002384186,
+    32.699999928474426,
+    52.09999990463257
+   ],
+   "fcp_slow_ms": [
+    696,
+    676,
+    700
+   ],
+   "tti_slow_ms": [
+    931.7000000476837,
+    909.6999999284744,
+    933.5
+   ],
+   "heap_load_mb": [
+    3.42074,
+    3.419896,
+    3.42562
+   ],
+   "heap_after_mb": [
+    3.177568,
+    3.176104,
+    3.17758
+   ],
+   "filter_p50_ms": [
+    11,
+    9.299999952316284,
+    12
+   ],
+   "filter_p99_ms": [
+    18,
+    15.600000023841858,
+    19.300000071525574
+   ],
+   "files_br": {
+    "/index.html": 290,
+    "/polyfills-5CFQRCPP.js": 12169,
+    "/main-Y7ZMZLUI.js": 45675,
+    "/styles-PRK6FGVX.css": 191,
+    "/records.json": 17034
+   }
+  },
+  "blazor": {
+   "name": "Blazor WASM (.NET 9)",
+   "rounds": 5,
+   "bytes_gzip": [
+    1914381,
+    1914381,
+    1914381
+   ],
+   "bytes_br": [
+    1571896,
+    1571896,
+    1571896
+   ],
+   "requests": [
+    43,
+    43,
+    43
+   ],
+   "fcp_fast_ms": [
+    32,
+    24,
+    48
+   ],
+   "tti_fast_ms": [
+    287.2000000476837,
+    284.90000009536743,
+    314.60000002384186
+   ],
+   "fcp_slow_ms": [
+    352,
+    344,
+    368
+   ],
+   "tti_slow_ms": [
+    9781.699999928474,
+    9748.700000047684,
+    9790.599999904633
+   ],
+   "heap_load_mb": [
+    3.261188,
+    3.26108,
+    3.261468
+   ],
+   "heap_after_mb": [
+    3.530712,
+    3.530508,
+    3.545208
+   ],
+   "filter_p50_ms": [
+    11.299999952316284,
+    11,
+    11.899999976158142
+   ],
+   "filter_p99_ms": [
+    20.100000023841858,
+    19.399999976158142,
+    20.899999976158142
+   ],
+   "files_br": {
+    "/index.html": 338,
+    "/css/app.css": 193,
+    "/_framework/blazor.webassembly.js": 15974,
+    "/_framework/dotnet.js": 11315,
+    "/_framework/blazor.boot.json": 2371,
+    "/_framework/dotnet.runtime.33y5wagaqd.js": 46983,
+    "/_framework/dotnet.native.j66rb6enhy.js": 25661,
+    "/_framework/dotnet.native.ip5mcizrga.wasm": 474343,
+    "/_framework/System.Runtime.InteropServices.JavaScript.0rik6xqk51.wasm": 16728,
+    "/_framework/System.Private.CoreLib.23zz5ggesh.wasm": 467956,
+    "/_framework/Microsoft.AspNetCore.Components.ucnu9ctor7.wasm": 52540,
+    "/_framework/Microsoft.AspNetCore.Components.Web.ep02qpd3cw.wasm": 19308,
+    "/_framework/Microsoft.AspNetCore.Components.WebAssembly.rymk0xb17y.wasm": 37324,
+    "/_framework/Microsoft.Extensions.Configuration.yauruxcyx2.wasm": 3763,
+    "/_framework/Microsoft.Extensions.Configuration.Abstractions.9rmx3ys7ed.wasm": 2350,
+    "/_framework/Microsoft.Extensions.Configuration.Json.ogv6k1isfl.wasm": 4138,
+    "/_framework/Microsoft.Extensions.DependencyInjection.fnvfs382ry.wasm": 18702,
+    "/_framework/Microsoft.Extensions.DependencyInjection.Abstractions.6cfpfh54n4.wasm": 9760,
+    "/_framework/Microsoft.Extensions.Logging.qini4yr4rd.wasm": 7693,
+    "/_framework/Microsoft.Extensions.Logging.Abstractions.bhefqx019b.wasm": 10087,
+    "/_framework/Microsoft.Extensions.Options.6i4n0wwkw1.wasm": 7241,
+    "/_framework/Microsoft.Extensions.Primitives.8h3d2oj706.wasm": 3376,
+    "/_framework/Microsoft.JSInterop.1ms98okgko.wasm": 17004,
+    "/_framework/Microsoft.JSInterop.WebAssembly.dz4j553j9t.wasm": 4071,
+    "/_framework/System.Collections.Concurrent.5ki28uf6cv.wasm": 8557,
+    "/_framework/System.Collections.3ov4jtkn8u.wasm": 9441,
+    "/_framework/System.ComponentModel.pkolyrqpti.wasm": 1718,
+    "/_framework/System.Console.q0mx2awky1.wasm": 6129,
+    "/_framework/System.Diagnostics.DiagnosticSource.zpqo97l81z.wasm": 7599,
+    "/_framework/System.Collections.Immutable.lj7ik0uhom.wasm": 17910,
+    "/_framework/System.Linq.uysw8fg2fh.wasm": 6105,
+    "/_framework/System.Memory.dxcmze9c1l.wasm": 6136,
+    "/_framework/System.Net.Http.Json.2otsohzp1s.wasm": 7368,
+    "/_framework/System.Net.Http.rzaeudv5b1.wasm": 51216,
+    "/_framework/System.IO.Pipelines.egci0jm58s.wasm": 2351,
+    "/_framework/System.Private.Uri.slvfww4e3j.wasm": 25863,
+    "/_framework/System.Runtime.xq78po0upr.wasm": 2110,
+    "/_framework/System.Text.Encodings.Web.376oqcvjow.wasm": 9628,
+    "/_framework/System.Net.Primitives.zaikb5x2iv.wasm": 2836,
+    "/_framework/Bench.kh5v5uabhm.wasm": 5874,
+    "/_framework/System.Text.Json.83zm527qbq.wasm": 121187,
+    "/_framework/System.Text.RegularExpressions.ki7o2l2idz.wasm": 6669,
+    "/records.json": 13980
+   }
+  }
+ }
+}
