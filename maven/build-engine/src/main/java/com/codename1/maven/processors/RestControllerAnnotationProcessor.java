@@ -360,6 +360,9 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
          * one; null when the body binds as parsed.
          */
         String codecRead;
+        /// Reads the body's bytes straight into the class, or null when its
+        /// type is read from the parsed tree.
+        String codecStream;
         String formBinding;
         /**
          * The checks of the parameter's constraints, against the local
@@ -1280,6 +1283,7 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                     p.genericJavaType = bodyType;
                     p.codecRead = codecs(ctx).readStatements(bodyType, "parsed", "com.codename1"
                             + ".impl.backend.JsonCodec.Path.ROOT", "null", "-1", "0", "target", "");
+                    p.codecStream = codecs(ctx).streamStatements(bodyType, "cn1Stream", "target", "");
                     if (!prepareValidation(cls, m, p, annotations, genericType, i, route, ctx)) {
                         return null;
                     }
@@ -3152,6 +3156,40 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
                 // A byte[] body is the raw octets, as Spring binds it -- never a
                 // JSON document: a webhook verifies a signature over the exact
                 // bytes, and an image is not base64 (issue 6240).
+                continue;
+            }
+            if (p.codecStream != null) {
+                // Read from the bytes, with no tree in between. A refusal is
+                // checked against the whole document before it is reported, so a
+                // body that is not JSON at all is still answered as one, whatever
+                // the reader met first.
+                String type = BackendJsonCodecs.source(p.genericJavaType);
+                p.local = "body" + i;
+                String raw = "raw" + i;
+                sb.append(pad).append(type).append(' ').append(p.local).append(" = null;\n");
+                sb.append(pad).append("byte[] ").append(raw).append(" = request.getBodyBytes();\n");
+                sb.append(pad).append("if (").append(raw).append(" != null && ").append(raw)
+                  .append(".length > 0) {\n");
+                sb.append(pad).append("    ").append(type).append(" target = null;\n");
+                sb.append(pad).append("    try {\n");
+                sb.append(pad).append("        com.codename1.impl.backend.JsonStream cn1Stream =\n");
+                sb.append(pad).append("                new com.codename1.impl.backend.JsonStream(")
+                  .append(raw).append(", 0, ").append(raw).append(".length);\n");
+                appendIndented(sb, p.codecStream, pad + "        ");
+                sb.append(pad).append("        cn1Stream.finish();\n");
+                sb.append(pad).append("    } catch (java.io.IOException err) {\n");
+                sb.append(pad).append("        return request.frameworkError(400, \"text/plain; charset=utf-8\",\n");
+                sb.append(pad).append("                utf8(\"The request body is not valid JSON\"));\n");
+                sb.append(pad).append("    } catch (IllegalArgumentException err) {\n");
+                sb.append(pad).append("        if (bodyAsValue(request.getBody()) == MALFORMED) {\n");
+                sb.append(pad).append("            return request.frameworkError(400, \"text/plain; charset=utf-8\",\n");
+                sb.append(pad).append("                    utf8(\"The request body is not valid JSON\"));\n");
+                sb.append(pad).append("        }\n");
+                sb.append(pad).append("        return request.frameworkError(400, \"text/plain; charset=utf-8\",\n");
+                sb.append(pad).append("                utf8(String.valueOf(err.getMessage())));\n");
+                sb.append(pad).append("    }\n");
+                sb.append(pad).append("    ").append(p.local).append(" = target;\n");
+                sb.append(pad).append("}\n");
                 continue;
             }
             if (p.codecRead != null) {
