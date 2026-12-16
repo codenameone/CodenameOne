@@ -25,6 +25,8 @@ import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.TextArea;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.plaf.Border;
 import com.codename1.ui.plaf.Style;
 
@@ -35,6 +37,9 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeSet;
 
 /// Boots a Codename One app as a DESKTOP app (no phone skin, desktop px/mm) and
 /// prints a flat, machine-readable model of the current Form to stdout. This is
@@ -59,9 +64,20 @@ import java.nio.file.Paths;
 ///     java tools/GuiLint.java        target/form-model.tsv
 ///
 /// Options:
-///     --width N    desktop content width in px  (default 1180)
-///     --height N   desktop content height in px (default 800)
+///     --width N    content width in px  (default 1180)
+///     --height N   content height in px (default 800)
+///     --ppmm N     pixels per millimetre (default: this screen's); fix it for
+///                  shots that must match across machines -- `tools/UiShots.java`
+///                  passes 6.0 for a phone and 3.78 (96 dpi) for a desktop
 ///     --dark       boot in dark mode
+///     --png FILE   also save a screenshot of the form
+///     --forms A,B  after the app starts, show each of these Form classes (public
+///                  no-arg constructor) in turn; with --shots-dir each one is
+///                  written as <dir>/<SimpleName>.tsv and .png (the start form as
+///                  _start); a form whose constructor throws is reported and skipped
+///     --shots-dir DIR
+///     --uiids-out FILE  write every UIID the loaded theme defines, one per line
+///                  (the input of `tools/UiLint.java --theme-uiids`)
 ///
 /// Output format (TAB-delimited, one `C` line per component, depth gives the tree):
 ///     # cn1-form-model v1
@@ -75,13 +91,23 @@ public class DumpForm {
     public static void main(String[] args) throws Exception {
         String mainClass = null;
         String outPath = "cn1-form-model.tsv";
+        String png = null, shotsDir = null, uiidsOut = null;
+        List<String> forms = new ArrayList<>();
         int w = 1180, h = 800;
+        double ppmm = -1;
         boolean dark = false;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--width":  w = Integer.parseInt(args[++i]); break;
                 case "--height": h = Integer.parseInt(args[++i]); break;
+                case "--ppmm":   ppmm = Double.parseDouble(args[++i]); break;
                 case "--out":    outPath = args[++i]; break;
+                case "--png":    png = args[++i]; break;
+                case "--shots-dir": shotsDir = args[++i]; break;
+                case "--uiids-out": uiidsOut = args[++i]; break;
+                case "--forms":
+                    for (String f : args[++i].split(",")) if (!f.trim().isEmpty()) forms.add(f.trim());
+                    break;
                 case "--dark":   dark = true; break;
                 default:
                     if (args[i].startsWith("--")) { usage(); return; }
@@ -99,7 +125,8 @@ public class DumpForm {
 
         JFrame frm = new JFrame("DumpForm");
         Toolkit tk = Toolkit.getDefaultToolkit();
-        JavaSEPort.setDefaultPixelMilliRatio(tk.getScreenResolution() / 25.4 * JavaSEPort.getRetinaScale());
+        JavaSEPort.setDefaultPixelMilliRatio(ppmm > 0 ? ppmm
+                : tk.getScreenResolution() / 25.4 * JavaSEPort.getRetinaScale());
         frm.getContentPane().setPreferredSize(new Dimension(w, h));
         frm.pack();
         Display.init(frm.getContentPane());
@@ -107,7 +134,6 @@ public class DumpForm {
 
         final String mc = mainClass;
         final int fw = w, fh = h;
-        final StringBuilder out = new StringBuilder();
         Display.getInstance().callSeriallyAndWait(() -> {
             try {
                 Object app = Class.forName(mc).getDeclaredConstructor().newInstance();
@@ -125,28 +151,121 @@ public class DumpForm {
                 t.printStackTrace();
             }
         });
+        settle();
+
+        if (uiidsOut != null) {
+            final StringBuilder ids = new StringBuilder();
+            Display.getInstance().callSeriallyAndWait(() -> {
+                TreeSet<String> set = new TreeSet<>();
+                java.util.Map<?, ?> props;
+                try {
+                    // package-private in UIManager; this is a desktop tool, reflection is fine
+                    java.lang.reflect.Method m = UIManager.class.getDeclaredMethod("getThemeProps");
+                    m.setAccessible(true);
+                    props = (java.util.Map<?, ?>) m.invoke(UIManager.getInstance());
+                } catch (ReflectiveOperationException ex) {
+                    System.err.println("[DumpForm] cannot read the theme: " + ex);
+                    return;
+                }
+                for (Object key : props.keySet()) {
+                    String k = String.valueOf(key);
+                    if (k.startsWith("@")) continue;               // theme constants
+                    int dot = k.indexOf('.');
+                    if (dot <= 0) continue;
+                    String id = k.substring(0, dot);
+                    int hash = id.indexOf('#');                  // sel#, press#, dis#, Dark... prefixes
+                    if (hash >= 0) id = id.substring(hash + 1);
+                    if (!id.isEmpty()) set.add(id);
+                }
+                for (String id : set) ids.append(id).append('\n');
+            });
+            write(Paths.get(uiidsOut), ids.toString());
+        }
+
+        String model = capture(fw, fh, png);
+        if (model == null) System.err.println("[DumpForm] no current form after start");
+        else if (shotsDir == null) write(Paths.get(outPath), model);
+        if (shotsDir != null) {
+            Path dir = Paths.get(shotsDir);
+            if (model != null) {
+                write(dir.resolve("_start.tsv"), model);
+                capture(fw, fh, dir.resolve("_start.png").toString());
+            }
+            for (String fc : forms) {
+                final Throwable[] err = new Throwable[1];
+                Display.getInstance().callSeriallyAndWait(() -> {
+                    try {
+                        Form f = (Form) Class.forName(fc).getDeclaredConstructor().newInstance();
+                        f.show();
+                    } catch (Throwable t) {
+                        err[0] = t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null
+                                ? t.getCause() : t;
+                    }
+                });
+                if (err[0] != null) {
+                    System.err.println("[DumpForm] SKIPPED " + fc + ": " + err[0]);
+                    write(dir.resolve(simpleName(fc) + ".error.txt"), String.valueOf(err[0]) + "\n");
+                    continue;
+                }
+                settle();
+                String m = capture(fw, fh, dir.resolve(simpleName(fc) + ".png").toString());
+                if (m != null) write(dir.resolve(simpleName(fc) + ".tsv"), m);
+            }
+        }
+        System.exit(0);
+    }
+
+    /// Lets queued callSerially work, network-free timers and the show
+    /// transition run before a capture.
+    private static void settle() throws InterruptedException {
+        for (int i = 0; i < 3; i++) {
+            Display.getInstance().callSeriallyAndWait(() -> { });
+            Thread.sleep(250);
+        }
+    }
+
+    /// Lays the current form out at the content size, optionally saves a PNG of it,
+    /// and returns its model (null when there is no current form).
+    private static String capture(int fw, int fh, String pngPath) throws Exception {
+        final StringBuilder out = new StringBuilder();
+        final java.awt.image.BufferedImage[] shot = new java.awt.image.BufferedImage[1];
         Display.getInstance().callSeriallyAndWait(() -> {
             Form f = Display.getInstance().getCurrent();
-            if (f == null) {
-                System.err.println("[DumpForm] no current form after start");
-                return;
-            }
+            if (f == null) return;
             f.setX(0); f.setY(0); f.setWidth(fw); f.setHeight(fh);
             f.revalidate();
             f.layoutContainer();
             out.append("# cn1-form-model v1\n");
             out.append("DISPLAY\t").append(fw).append('\t').append(fh).append('\n');
             dump(f, 0, out);
+            if (pngPath != null) {
+                com.codename1.ui.Image img = com.codename1.ui.Image.createImage(fw, fh, 0xff000000);
+                f.paintComponent(img.getGraphics(), true);
+                shot[0] = (java.awt.image.BufferedImage) img.getImage();
+            }
         });
-        // The model goes to a FILE, not stdout: the CN1 boot logs to stdout, which
-        // would otherwise corrupt the model. Logs are noise; the file is the result.
-        Path outFile = Paths.get(outPath);
+        if (out.length() == 0) return null;
+        if (pngPath != null && shot[0] != null) {
+            Path p = Paths.get(pngPath);
+            if (p.getParent() != null) Files.createDirectories(p.getParent());
+            javax.imageio.ImageIO.write(shot[0], "png", p.toFile());
+            System.err.println("[DumpForm] wrote " + p.toAbsolutePath());
+        }
+        return out.toString();
+    }
+
+    // The model goes to a FILE, not stdout: the CN1 boot logs to stdout, which
+    // would otherwise corrupt the model. Logs are noise; the file is the result.
+    private static void write(Path outFile, String text) throws java.io.IOException {
         Path parent = outFile.getParent();
         if (parent != null && !Files.isDirectory(parent)) Files.createDirectories(parent);
-        Files.writeString(outFile, out.toString());
+        Files.writeString(outFile, text);
         System.err.println("[DumpForm] wrote " + outFile.toAbsolutePath() + " ("
-                + (out.length() == 0 ? 0 : out.toString().split("\n").length) + " lines)");
-        System.exit(0);
+                + (text.isEmpty() ? 0 : text.split("\n").length) + " lines)");
+    }
+
+    private static String simpleName(String cls) {
+        return cls.substring(cls.lastIndexOf('.') + 1).replace('$', '_');
     }
 
     private static void dump(Component c, int depth, StringBuilder out) {
@@ -156,6 +275,10 @@ public class DumpForm {
         String layout = "-";
         if (c instanceof Container && ((Container) c).getLayout() != null) {
             layout = ((Container) c).getLayout().getClass().getSimpleName();
+            if (((Container) c).getLayout() instanceof BoxLayout) {
+                int axis = ((BoxLayout) ((Container) c).getLayout()).getAxis();
+                layout += (axis == BoxLayout.X_AXIS || axis == BoxLayout.X_AXIS_NO_GROW) ? "-X" : "-Y";
+            }
         }
         out.append("C\t").append(depth)
            .append('\t').append(c.getClass().getSimpleName())
@@ -228,7 +351,8 @@ public class DumpForm {
     }
 
     private static void usage() {
-        System.err.println("Usage: java -cp <project-cp> tools/DumpForm.java <MainClass> [--width N] [--height N] [--dark]");
+        System.err.println("Usage: java -cp <project-cp> tools/DumpForm.java <MainClass> [--width N] [--height N] [--ppmm N]"
+                + " [--dark] [--out FILE] [--png FILE] [--forms A,B --shots-dir DIR] [--uiids-out FILE]");
         System.exit(2);
     }
 }

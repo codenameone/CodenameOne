@@ -61,7 +61,7 @@ final class StoreMedia {
         if (photoId != null && photoId.length() > 0) {
             ProductArt.photo(picture, photoId, w, h);
         } else {
-            FontImage.setMaterialIcon(picture, FontImage.MATERIAL_IMAGE, 8f);
+            picture.setMaterialIcon(FontImage.MATERIAL_IMAGE, 8f);
         }
         box.add(BorderLayout.WEST, picture);
         Container words = new Container(BoxLayout.y());

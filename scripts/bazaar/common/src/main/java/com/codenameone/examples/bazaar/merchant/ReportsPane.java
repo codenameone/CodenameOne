@@ -85,7 +85,7 @@ final class ReportsPane extends MerchantPane {
     /// An icon at the far end of a picker, so it reads as a choice and not
     /// as a field to type in.
     private static void trailing(Picker p, char icon) {
-        FontImage.setMaterialIcon(p, icon);
+        p.setMaterialIcon(icon);
         p.setTextPosition(Component.LEFT);
     }
 

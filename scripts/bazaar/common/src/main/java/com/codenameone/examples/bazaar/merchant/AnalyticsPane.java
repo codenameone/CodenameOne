@@ -292,7 +292,7 @@ final class AnalyticsPane extends MerchantPane {
                         : "MeDeltaDown");
         delta.setName(name + "-delta");
         if (now != was) {
-            FontImage.setMaterialIcon(delta, now > was ? FontImage.MATERIAL_ARROW_UPWARD
+            delta.setMaterialIcon(now > was ? FontImage.MATERIAL_ARROW_UPWARD
                     : FontImage.MATERIAL_ARROW_DOWNWARD, 2.4f);
         }
         return MUi.tile(Delight.counter(now, format, "MeTileValue"), Lang.tr(caption), delta,

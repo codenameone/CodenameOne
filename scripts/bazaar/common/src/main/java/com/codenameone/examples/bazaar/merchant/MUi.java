@@ -234,8 +234,7 @@ final class MUi {
         f.setUIID("MeSearch");
         f.setName(name);
         f.getHintLabel().setUIID("SvFieldHint");
-        com.codename1.ui.FontImage.setMaterialIcon(f.getHintLabel(),
-                com.codename1.ui.FontImage.MATERIAL_SEARCH, 3f);
+        com.codename1.ui.f.getHintLabel().setMaterialIcon(com.codename1.ui.FontImage.MATERIAL_SEARCH, 3f);
         final com.codename1.ui.util.UITimer[] timer = new com.codename1.ui.util.UITimer[1];
         f.addDataChangedListener((type, index) -> {
             if (timer[0] != null) {

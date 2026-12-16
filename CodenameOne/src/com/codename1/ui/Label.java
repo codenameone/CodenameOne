@@ -122,6 +122,7 @@ public class Label extends Component implements IconHolder, TextHolder {
     private Font font;
     private char fontIcon;
     private float fontIconSize = -1;
+    private boolean glyphRefresh;
     private String badgeText;
     private Component badgeStyleComponent;
     // workaround for potential infinite recursion situation https://github.com/codenameone/CodenameOne/commit/54a4092003b0ee5631c05250824a6466b84e757f#commitcomment-24244448
@@ -536,21 +537,32 @@ public class Label extends Component implements IconHolder, TextHolder {
             }
         }
 
-        if (materialIcon != 0) {
-            FontImage.setMaterialIcon(this, materialIcon, materialIconSize);
-        } else if (fontIcon != 0) {
-            FontImage.setFontIcon(this, font, fontIcon, fontIconSize);
-        }
+        reapplyGlyph();
     }
 
     /// {@inheritDoc}
     @Override
     public void refreshTheme(boolean merge) {
         super.refreshTheme(merge);
-        if (materialIcon != 0) {
-            FontImage.setMaterialIcon(this, materialIcon, materialIconSize);
-        } else if (fontIcon != 0) {
-            FontImage.setFontIcon(this, font, fontIcon, fontIconSize);
+        reapplyGlyph();
+    }
+
+    /// Repaints the glyph set by `setMaterialIcon`/`setFontIcon` from the current style.
+    /// `glyphRefresh` tells `setIcon` the new image is that glyph, so the glyph stays
+    /// remembered; any other `setIcon` call replaces it for good.
+    private void reapplyGlyph() {
+        if (materialIcon == 0 && fontIcon == 0) {
+            return;
+        }
+        glyphRefresh = true;
+        try {
+            if (materialIcon != 0) {
+                FontImage.setMaterialIcon(this, materialIcon, materialIconSize);
+            } else {
+                FontImage.setFontIcon(this, font, fontIcon, fontIconSize);
+            }
+        } finally {
+            glyphRefresh = false;
         }
     }
 
@@ -571,11 +583,7 @@ public class Label extends Component implements IconHolder, TextHolder {
             String iconUiid = uim.getIconUIIDFor(uiid);
             if (iconUiid != null) {
                 setIconUIID(iconUiid);
-                if (materialIcon != 0) {
-                    FontImage.setMaterialIcon(this, materialIcon, materialIconSize);
-                } else if (fontIcon != 0) {
-                    FontImage.setFontIcon(this, font, fontIcon, fontIconSize);
-                }
+                reapplyGlyph();
             }
         }
     }
@@ -675,6 +683,12 @@ public class Label extends Component implements IconHolder, TextHolder {
     /// - `icon`: the image that the label presents.
     @Override
     public void setIcon(Image icon) {
+        if (!glyphRefresh) {
+            // An explicit image replaces a glyph set earlier; without this a theme
+            // refresh would paint the old glyph back over it.
+            materialIcon = 0;
+            fontIcon = 0;
+        }
         if (this.icon == icon) { //NOPMD CompareObjectsWithEquals
             return;
         }

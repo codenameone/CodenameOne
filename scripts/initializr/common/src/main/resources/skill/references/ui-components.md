@@ -35,12 +35,36 @@ Picking the right layout makes 90% of the work straightforward. Treat layouts li
 `BoxLayout.encloseX(...)`, `BoxLayout.encloseY(...)`, `BorderLayout.center(...)`, `FlowLayout.encloseCenter(...)` create a container and add children in one call:
 
 ```java
-Container row = BoxLayout.encloseX(new Label("Total"), new SpanLabel("$12.99"));
-Container col = BoxLayout.encloseY(new Label("Name"), nameField, saveBtn);
+Container row = BoxLayout.encloseX(new Label("Total"), new Label("$12.99"));
+Container col = BoxLayout.encloseY(new Label("Name"), nameField, FlowLayout.encloseIn(saveBtn));
 form.add(BorderLayout.CENTER, col);
 ```
 
-`SpanLabel` is a multi-line, wrap-friendly label — prefer it to `Label` for any string longer than a couple of words.
+`SpanLabel` is a multi-line, wrap-friendly label: use it for any string longer than a couple of words. A `Label` is one line and ends in "..." when the text does not fit.
+
+### SpanLabel needs a bounded width
+
+A `SpanLabel` wraps at the width its parent **gives** it. A slot that sizes a component by its preferred width instead gets the text's whole unwrapped width. Measured on the JavaSE port with the Material theme, at a 390 px wide screen:
+
+| Placement | Result |
+| --- | --- |
+| `BorderLayout.CENTER` (labels or buttons EAST/WEST) | Wraps in the space left. **Use this for "label + long text" rows.** |
+| `BoxLayout.Y`, a `GridLayout` cell, a `TableLayout` cell with a width | Wraps at the column width. |
+| Last item of `BoxLayout.encloseX(...)` | Gets the remainder of the row and wraps. |
+| `BorderLayout.EAST` / `WEST` | Takes the whole row; the CENTER component is squeezed to 0 px and disappears. |
+| Any item but the last of `BoxLayout.encloseX(...)` | Takes the whole row; everything after it is pushed off screen (0 px wide). |
+| `FlowLayout` next to other components | Never shares the row: it drops to a line of its own. |
+
+```java
+// "label: long value" row that wraps correctly on a phone
+Container row = BorderLayout.centerEastWest(new SpanLabel(description), null, new Label("Notes"));
+```
+
+`tools/UiLint.java` reports the three broken placements from the compiled classes, and `tools/GuiLint.java` reports the squeezed neighbours (0 px components with text) in a captured screen. Neither a vertical scrollbar nor a second layout pass changes the wrap: the height follows the width the SpanLabel was laid out at.
+
+### Buttons keep their natural width
+
+A `Button` added straight to a `BoxLayout.Y` stretches across the whole column. That reads as a primary action bar on a phone but as a giant bar on a desktop or tablet. Wrap it: `FlowLayout.encloseIn(button)` (or `encloseRight`, `encloseCenter`). `GuiLint` reports a stretched button on a desktop-width capture.
 
 ## Common components
 
@@ -372,21 +396,28 @@ URLImage urlImg = URLImage.createToStorage(
     URLImage.RESIZE_SCALE);
 ```
 
-### Material icons — prefer the built-in convenience APIs
+### Material icons — use the component's own `setMaterialIcon`
 
-`FontImage` is the underlying API for icon-as-glyph, but most components expose a one-line wrapper that's much shorter than the raw `FontImage.createMaterial(...)` form.
+A Material icon is a glyph painted in a colour. Only one way of attaching it keeps that colour right: the component's **instance** method, `label.setMaterialIcon(FontImage.MATERIAL_X[, sizeMm])` (also on `Button`, `SpanLabel`, `SpanButton`, `MultiButton`, `SpanMultiButton` and `Command`). The component remembers the glyph and regenerates it from its *current* style whenever the theme or style changes, so it follows the foreground colour into dark mode and into the pressed, selected and disabled states.
+
+The other ways paint the glyph **once**, with the style of that moment, and the component never repaints it:
+
+- `setIcon(FontImage.createMaterial(...))`, `new Label(FontImage.createMaterial(...))`, `new Button("x", FontImage.createMaterial(...))` and the same via `.toImage()`;
+- the static `FontImage.setMaterialIcon(label, ...)` / `FontImage.setFontIcon(label, ...)`.
+
+They look right in the first screenshot and wrong after a dark-mode switch or a theme refresh. Measured with the Material theme, switching a live form to dark: the label text and its `setMaterialIcon` glyph both go to `#e6e0e9`, a `setIcon(FontImage.createMaterial(...))` glyph stays `#1d1b20` on the `#141218` dark surface, which makes it invisible. `tools/UiLint.java` reports both as errors (`baked-icon`, `static-icon`). When the glyph should take its colour from another UIID (the old `createMaterial(icon, "Accent", mm)`), name that UIID instead: `label.setIconUIID("Accent"); label.setMaterialIcon(icon, mm);` keeps that colour and still follows dark mode. `FontImage.createMaterial` is still the right call for an image that is *not* a component's icon: a paint-time glyph drawn in `paint(Graphics)` from the current style, a slider thumb, a marker.
 
 | Goal | Right call |
 | --- | --- |
 | Material icon on a `Label` | `Label l = new Label(); l.setMaterialIcon(FontImage.MATERIAL_FAVORITE);` |
 | `Label` with text + icon | `Label l = new Label("Favorite"); l.setMaterialIcon(FontImage.MATERIAL_FAVORITE);` |
 | `Button` icon-only | `Button b = new Button(FontImage.MATERIAL_DELETE);` |
-| `Button` text + icon | `Button b = new Button("Delete", FontImage.MATERIAL_DELETE);` |
+| `Button` text + icon | `Button b = new Button("Delete", FontImage.MATERIAL_DELETE, "Button");` (text, glyph, UIID) |
 | `Toolbar` right-bar command | `f.getToolbar().addMaterialCommandToRightBar("Search", FontImage.MATERIAL_SEARCH, e -> ...);` |
 | `Toolbar` side menu command | `f.getToolbar().addMaterialCommandToSideMenu("Profile", FontImage.MATERIAL_PERSON, e -> ...);` |
 | Floating action button | `FloatingActionButton fab = FloatingActionButton.createFAB(FontImage.MATERIAL_ADD); fab.bindFabToContainer(form.getContentPane()); fab.addActionListener(e -> add());` |
 
-The verbose `new Label(FontImage.createMaterial(FontImage.MATERIAL_FAVORITE, "Label", 6))` form works but you almost never need it — the convenience APIs above take a `char` directly and use the right UIID and sizing for the component.
+`new Button(char)` and `new Button(String, char)` store the glyph like `setMaterialIcon` does, and so do the `Toolbar` material commands and `FloatingActionButton.createFAB`.
 
 The full Material icon catalog is exposed as `char` constants on `FontImage` — autocomplete on `FontImage.MATERIAL_` to discover them.
 

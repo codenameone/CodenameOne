@@ -1,0 +1,2 @@
+# Justified UiLint exceptions (java <skill>/tools/UiLint.java reads this from the working directory).
+baked-icon Kit#*  # glyph() and pill() draw on a transparent copy of the UIID style so the icon paints no second background over the rounded pill

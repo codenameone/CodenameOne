@@ -556,4 +556,27 @@ class LabelTest extends UITestBase {
         assertTrue(label.getPreferredW() >= 0);
         assertTrue(label.getPreferredH() >= 0);
     }
+
+    @FormTest
+    void explicitIconReplacesMaterialGlyphAcrossThemeRefresh() {
+        Label label = new Label("Photo");
+        label.setMaterialIcon(FontImage.MATERIAL_IMAGE, 4);
+        assertEquals(FontImage.MATERIAL_IMAGE, label.getMaterialIcon());
+        Image thumb = Image.createImage(10, 10, 0xff00ff00);
+        label.setIcon(thumb);
+        assertEquals(0, label.getMaterialIcon(), "an explicit image forgets the glyph");
+        label.refreshTheme(false);
+        assertSame(thumb, label.getIcon(), "a theme refresh must not paint the old glyph over the image");
+    }
+
+    @FormTest
+    void materialGlyphSurvivesThemeRefresh() {
+        Label label = new Label("Home");
+        label.setMaterialIcon(FontImage.MATERIAL_HOME, 4);
+        Image before = label.getIcon();
+        label.refreshTheme(false);
+        assertEquals(FontImage.MATERIAL_HOME, label.getMaterialIcon());
+        assertNotNull(label.getIcon());
+        assertNotSame(before, label.getIcon(), "the glyph is regenerated from the current style");
+    }
 }

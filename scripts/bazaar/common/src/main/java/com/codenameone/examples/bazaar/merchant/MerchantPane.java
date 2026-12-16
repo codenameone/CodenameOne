@@ -123,7 +123,7 @@ abstract class MerchantPane extends Container {
     final Button tool(char icon, String text, String name, Runnable run) {
         Button b = new Button(Lang.tr(text), "MeTool");
         b.setName(name);
-        FontImage.setMaterialIcon(b, icon, 3.4f);
+        b.setMaterialIcon(icon, 3.4f);
         if (!wide) {
             // On a phone the bar has room for icons only.
             b.setText("");
@@ -136,7 +136,7 @@ abstract class MerchantPane extends Container {
             if (overflow.isEmpty()) {
                 final Button more = new Button("", "MeTool");
                 more.setName("tools-more");
-                FontImage.setMaterialIcon(more, FontImage.MATERIAL_MORE_HORIZ, 3.4f);
+                more.setMaterialIcon(FontImage.MATERIAL_MORE_HORIZ, 3.4f);
                 more.getSemantics().setLabel(Lang.tr("More actions"));
                 more.addActionListener(e -> com.codename1.ui.ContextMenu.show(more,
                         more.getWidth() / 2, more.getHeight(),
@@ -321,7 +321,7 @@ abstract class MerchantPane extends Container {
         Container row = new Container(BoxLayout.x());
         Button back = new Button("", "MeTool");
         back.setName("merchant-back");
-        FontImage.setMaterialIcon(back, FontImage.MATERIAL_ARROW_BACK, 3.6f);
+        back.setMaterialIcon(FontImage.MATERIAL_ARROW_BACK, 3.6f);
         back.addActionListener(e -> pop());
         row.add(back);
         row.add(Ui.plain(Lang.tr((String) stack.get(stack.size() - 1)[0]), "MeTitle"));
@@ -385,7 +385,7 @@ abstract class MerchantPane extends Container {
         // switcher is the store icon there; its menu still names every store.
         Button b = new Button(wide ? MerchantState.store().name() : "", "MeStore");
         b.setName("store-switcher");
-        FontImage.setMaterialIcon(b, FontImage.MATERIAL_STORE, 3.2f);
+        b.setMaterialIcon(FontImage.MATERIAL_STORE, 3.2f);
         if (stores.size() < 2) {
             b.setEnabled(false);
             return b;
