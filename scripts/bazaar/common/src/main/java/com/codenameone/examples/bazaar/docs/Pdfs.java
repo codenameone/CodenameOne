@@ -167,18 +167,18 @@ public final class Pdfs {
         }
         if (Printer.isPrintingSupported()) {
             Button print = Ui.secondary(Lang.tr("Print"), "pdf-print", e -> print(file));
-            FontImage.setMaterialIcon(print, FontImage.MATERIAL_PRINT, 3.2f);
+            print.setMaterialIcon(FontImage.MATERIAL_PRINT, 3.2f);
             row.add(print);
         }
         if (CN.isNativeShareSupported()) {
             Button share = Ui.secondary(Lang.tr("Share"), "pdf-share", e ->
                     Display.getInstance().share(null, file, "application/pdf"));
-            FontImage.setMaterialIcon(share, FontImage.MATERIAL_SHARE, 3.2f);
+            share.setMaterialIcon(FontImage.MATERIAL_SHARE, 3.2f);
             row.add(share);
         }
         Button save = Ui.secondary(Lang.tr("Save"), "pdf-save", e ->
                 Ui.say(Lang.tr("Saved {0}", file)));
-        FontImage.setMaterialIcon(save, FontImage.MATERIAL_SAVE, 3.2f);
+        save.setMaterialIcon(FontImage.MATERIAL_SAVE, 3.2f);
         row.add(save);
         if (NativeDragAndDrop.isDragOutsideApplicationSupported()) {
             // The document itself, to drop on the desktop, into a mail or a
@@ -186,7 +186,7 @@ public final class Pdfs {
             Label drag = new Label(fileName, "DocDrag");
             drag.setShouldLocalize(false);
             drag.setName("pdf-drag");
-            FontImage.setMaterialIcon(drag, FontImage.MATERIAL_DRAG_INDICATOR, 3.2f);
+            drag.setMaterialIcon(FontImage.MATERIAL_DRAG_INDICATOR, 3.2f);
             drag.setNativeDragOperation(NativeDragOperation.createFileDrag(new String[] {file}));
             row.add(drag);
         }

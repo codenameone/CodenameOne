@@ -1954,6 +1954,18 @@ public class TextArea extends Component implements ActionSource, TextHolder {
         this.hintLabel = hintLabel;
     }
 
+    /// {@inheritDoc}
+    @Override
+    public void refreshTheme(boolean merge) {
+        super.refreshTheme(merge);
+        // The hint label is painted by this field and is not in the component tree,
+        // so a theme refresh (a dark-mode switch) would otherwise leave its colour
+        // and its material glyph from the old theme.
+        if (hintLabel != null) {
+            hintLabel.refreshTheme(merge);
+        }
+    }
+
     @Override
     boolean shouldShowHint() {
         return "".equals(getText());

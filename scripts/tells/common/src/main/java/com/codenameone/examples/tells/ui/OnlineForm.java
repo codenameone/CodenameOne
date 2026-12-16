@@ -306,7 +306,7 @@ public final class OnlineForm implements TableSocket.Listener {
             };
             Button exit = new Button("", "HudButton");
             exit.setName("leaveTable");
-            FontImage.setMaterialIcon(exit, FontImage.MATERIAL_CLOSE, 4);
+            exit.setMaterialIcon(FontImage.MATERIAL_CLOSE, 4);
             exit.addActionListener(e -> leave());
             // Quick lines and throwables, as round icons: words would not fit
             // six across on a phone.
@@ -319,7 +319,7 @@ public final class OnlineForm implements TableSocket.Listener {
                 final String line = lines[i];
                 Button b = new Button("", "HudButton");
                 b.setName("say-" + i);
-                FontImage.setMaterialIcon(b, lineIcons[i], 3.4f);
+                b.setMaterialIcon(lineIcons[i], 3.4f);
                 b.addActionListener(e -> socket.send("chat", "text", line));
                 talk.add(b);
             }
@@ -328,7 +328,7 @@ public final class OnlineForm implements TableSocket.Listener {
                 final String id = EMOTES[i];
                 Button b = new Button("", "HudButton");
                 b.setName("emote-" + id);
-                FontImage.setMaterialIcon(b, icons[i], 3.4f);
+                b.setMaterialIcon(icons[i], 3.4f);
                 b.addActionListener(e -> socket.send("emote", "id", id, "at", Integer.valueOf(target())));
                 talk.add(b);
             }
@@ -338,10 +338,10 @@ public final class OnlineForm implements TableSocket.Listener {
             if (Voice.available()) {
                 final Button mic = new Button("", "HudButton");
                 mic.setName("mic");
-                FontImage.setMaterialIcon(mic, FontImage.MATERIAL_MIC, 4);
+                mic.setMaterialIcon(FontImage.MATERIAL_MIC, 4);
                 mic.addActionListener(e -> {
                     voice.setMuted(!voice.isMuted());
-                    FontImage.setMaterialIcon(mic, voice.isMuted() ? FontImage.MATERIAL_MIC_OFF
+                    mic.setMaterialIcon(voice.isMuted() ? FontImage.MATERIAL_MIC_OFF
                             : FontImage.MATERIAL_MIC, 4);
                 });
                 corner.add(mic);

@@ -134,11 +134,12 @@ public final class StoresForm {
                 open(panes, stores.get(row), reload);
             }
         });
-        Container page = new Container(BoxLayout.y());
-        page.setScrollableY(true);
-        page.add(summary(stats));
-        page.add(grid);
-        page.add(shares(stores, stats.gmvCents()));
+        // The grid scrolls its own rows, so it takes CENTER; inside a scrolling
+        // BoxLayout page the two scrolls fought and the grid never scrolled.
+        Container page = new Container(new BorderLayout());
+        page.add(BorderLayout.NORTH, summary(stats));
+        page.add(BorderLayout.CENTER, grid);
+        page.add(BorderLayout.SOUTH, shares(stores, stats.gmvCents()));
         holder.add(BorderLayout.CENTER, page);
         panes.refresh();
     }
