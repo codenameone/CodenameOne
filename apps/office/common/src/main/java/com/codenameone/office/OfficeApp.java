@@ -22,6 +22,7 @@
  */
 package com.codenameone.office;
 
+import com.codenameone.office.commands.Trouble;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.printing.Printer;
 import com.codename1.system.Lifecycle;
@@ -216,6 +217,8 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         // the tool rows are icons: every tool carries its name as a tooltip, which core shows
         // only once a tooltip manager is installed - nothing installed one, so none ever showed
         enableTooltips();
+        // a large workbook opens when there is memory for it, not at core's fixed million
+        com.codenameone.office.edit.PartEditors.sizeCellLimit();
         // the window's close button, Cmd-Q, the Dock's Quit and the app menu's Quit all ask
         // here first: an open file with unsaved changes gets Save / Don't Save / Cancel
         Display.getInstance().removeExitRequestListener(exitGate);
@@ -368,7 +371,12 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             setUpDevice();
             showFiles();
         };
-        OfficeServer.Failed failed = (status, message) -> Dialog.show("Cannot sign in", message, "OK", null);
+        // the server's words are already written for a person; the dialog adds the way back
+        OfficeServer.Failed failed = (status, message) -> {
+            if (Trouble.show("Cannot sign in", message, null, "Try again")) {
+                signInToServer();
+            }
+        };
         if (picked == signIn) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
             OfficeServer.signIn(email.getText(), password.getText(), done, failed);
         } else if (picked == browser) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
@@ -556,7 +564,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         } catch (com.codenameone.office.storage.SyncedFolderProvider.GoogleNativeFile g) {
             openGoogleNative(fe, g);
         } catch (IOException ex) {
-            Dialog.show("Cannot open", ex.getMessage(), "OK", null);
+            Trouble.show("Cannot open", ex);
         }
     }
 
@@ -576,7 +584,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         try {
             files = storage.list();
         } catch (IOException ex) {
-            error = ex.getMessage();
+            error = Trouble.explain(ex);
         }
         String key = storage instanceof LocalStorageProvider ? "local"
                 : com.codename1.io.Preferences.get("office.storage", "local");
@@ -629,7 +637,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     // the provider also drops the file from the private search index
                     storage.delete(fe.getId());
                 } catch (IOException ex) {
-                    Dialog.show("Cannot delete", ex.getMessage(), "OK", null);
+                    Trouble.show("Cannot delete", ex);
                 }
                 showFiles();
             }
@@ -642,6 +650,11 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             @Override
             public void showTrash() {
                 showTrashOf((ServerStorageProvider) storage);
+            }
+
+            @Override
+            public void retry() {
+                showFiles();
             }
         }, places, key, storage.getName(), files, error);
         AppMenus m = new AppMenus();
@@ -683,14 +696,14 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         try {
             trashed = server.trash();
         } catch (IOException ex) {
-            Dialog.show("Cannot list the trash", ex.getMessage(), "OK", null);
+            Trouble.show("Cannot list the trash", ex);
             return;
         }
         com.codenameone.office.ui.TrashView.show(trashed, fe -> {
             try {
                 server.restore(fe.getId());
             } catch (IOException ex) {
-                Dialog.show("Cannot restore", ex.getMessage(), "OK", null);
+                Trouble.show("Cannot restore", ex);
             }
             showTrashOf(server);
         }, this::showFiles);
@@ -789,7 +802,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             open(null, opened);
             return null;
         } catch (IOException ex) {
-            return ex.getMessage() == null ? "The file could not be read." : ex.getMessage();
+            return Trouble.explain(ex);
         } catch (RuntimeException ex) {
             // a reader that fails on a file it should have read: logged with its trace, and
             // said plainly rather than as an internal error naming the exception
@@ -1258,7 +1271,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 copyTree(fs, from, to);
                 deleteTree(fs, from);
             } catch (IOException ex) {
-                return "Cannot move: " + ex.getMessage();
+                return "Cannot move. " + Trouble.explain(ex);
             }
             target.relocate(to);
             deviceStorage().forget(from);
@@ -1388,7 +1401,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 } catch (IOException ex) {
                     // no dialog for a save nobody asked for: the status says it, the edit is
                     // kept and the next change or Save tries again
-                    shell.setSaveStatus("Not saved: " + ex.getMessage());
+                    shell.setSaveStatus("Not saved yet; it tries again on the next change");
                 }
             }
         }
@@ -1426,7 +1439,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 // a Cancel in Save As (a .key has no format of its own) keeps the file open
                 return false;
             } catch (IOException ex) {
-                return Dialog.show("Cannot save", ex.getMessage() + "\n\nLeave without the latest changes?",
+                return Dialog.show("Cannot save", Trouble.explain(ex) + "\n\nLeave without the latest changes?",
                         "Leave", "Keep editing");
             }
         }
@@ -1477,7 +1490,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             } catch (SaveTarget.Cancelled ex) {
                 // the person cancelled the name or format: still "Edited", and Save asks again
             } catch (IOException ex) {
-                Dialog.show("Cannot save", ex.getMessage(), "OK", null);
+                Trouble.show("Cannot save", ex);
             }
         }
 
@@ -1566,7 +1579,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                             }
                             shell.setSaveStatus("Saved a copy as " + title);
                         } catch (IOException ex) {
-                            Dialog.show("Cannot save a copy", ex.getMessage(), "OK", null);
+                            Trouble.show("Cannot save a copy", ex);
                         }
                     });
                     return;
@@ -1574,7 +1587,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 storage.save(null, title, bytes);
                 shell.setSaveStatus("Saved a copy as " + title);
             } catch (IOException ex) {
-                Dialog.show("Cannot save a copy", ex.getMessage(), "OK", null);
+                Trouble.show("Cannot save a copy", ex);
             }
         }
 
@@ -1606,7 +1619,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                         menus.sync();
                     }
                 } catch (IOException ex) {
-                    Dialog.show("Cannot move", ex.getMessage(), "OK", null);
+                    Trouble.show("Cannot move", ex);
                 }
             });
         }
@@ -1626,7 +1639,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                     out.write(data);
                 }
             } catch (IOException ex) {
-                Dialog.show("Cannot print", ex.getMessage(), "OK", null);
+                Trouble.show("Cannot print", ex);
                 return;
             }
             if (!Printer.isPrintingSupported()) {
@@ -1676,7 +1689,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                                 try {
                                     out = Imports.protect(data, ext, pw);
                                 } catch (IOException ex) {
-                                    Dialog.show("Cannot export", ex.getMessage(), "OK", null);
+                                    Trouble.show("Cannot export", ex);
                                     return;
                                 }
                             }
@@ -1698,7 +1711,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             try {
                 data = Imports.export(editor, format, file.getPassword(), exportWatermark());
             } catch (IOException ex) {
-                Dialog.show("Cannot export", ex.getMessage(), "OK", null);
+                Trouble.show("Cannot export", ex);
                 return;
             }
             saveExport(ext, data);
@@ -1712,7 +1725,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             req.addFilter(new com.codename1.io.filechooser.FileTypeFilter("." + ext).extensions(ext));
             saveDialogs.show(req, result -> {
                 if (result != null && result.getError() != null) {
-                    Dialog.show("Cannot export", String.valueOf(result.getError().getMessage()), "OK", null);
+                    Trouble.show("Cannot export", result.getError());
                 }
             });
         }
@@ -1810,7 +1823,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         try {
             editor = PartEditors.open(file);
         } catch (IOException ex) {
-            Dialog.show("Cannot open", ex.getMessage(), "OK", null);
+            Trouble.show("Cannot open", ex);
             return;
         } catch (RuntimeException ex) {
             com.codename1.io.Log.e(ex);
@@ -2076,7 +2089,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 crypto = ((ServerStorageProvider) storage).liveCrypto(id);
             } catch (IOException ex) {
                 doc.live = null;
-                Dialog.show("Live editing is off", ex.getMessage(), "OK", null);
+                Trouble.show("Live editing is off", ex);
             }
         }
         doc.relay = doc.live == null ? null : startRelay(id, file, editor, doc.live, crypto);
@@ -2384,7 +2397,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         try {
             sub = PartEditors.open(part.getKind(), part.getData());
         } catch (IOException ex) {
-            Dialog.show("Cannot open", ex.getMessage(), "OK", null);
+            Trouble.show("Cannot open", ex);
             return;
         }
         final Form f = new Form(part.getKind().getLabel(), new BorderLayout());
@@ -2392,7 +2405,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
             try {
                 doc.file.setPartData(partId, sub.save());
             } catch (IOException ex) {
-                Dialog.show("Cannot keep the changes", ex.getMessage(), "OK", null);
+                Trouble.show("Cannot keep the changes", ex);
                 return;
             }
             page.refreshEmbeds();
@@ -2518,7 +2531,7 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
                 new LocalStorageProvider().save(null, file.getTitle() + " (copy)", file.toBytes());
                 Dialog.show("Saved", "A copy is in the files on this device", "OK", null);
             } catch (IOException ex) {
-                Dialog.show("Cannot save", ex.getMessage(), "OK", null);
+                Trouble.show("Cannot save", ex);
             }
         });
         if (crypto != null) {

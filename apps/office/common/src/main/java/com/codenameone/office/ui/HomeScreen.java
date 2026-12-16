@@ -96,6 +96,10 @@ public final class HomeScreen {
         /// Shows the trash of the place being shown.
         default void showTrash() {
         }
+
+        /// Lists the place being shown again, after listing it failed.
+        default void retry() {
+        }
     }
 
     /// One place in the sidebar.
@@ -251,7 +255,11 @@ public final class HomeScreen {
             recent.setLayout(BoxLayout.y());
         }
         if (files == null) {
-            recent.add(empty("Cannot list files", error == null ? "" : error, null));
+            // the explanation says what to check; the button is the next step
+            Button again = Shell.button("Try again", FontImage.MATERIAL_REFRESH, "SectionAction",
+                    ev -> host.retry());
+            again.setName("retryList");
+            recent.add(empty("Cannot list files", error == null ? "" : error, FlowLayout.encloseCenter(again)));
         } else if (files.isEmpty()) {
             Button open = Shell.button("Open a file", FontImage.MATERIAL_FOLDER_OPEN, "SectionAction",
                     ev -> host.openFile());

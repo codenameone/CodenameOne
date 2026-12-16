@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codenameone.office.commands.Trouble;
 import com.codename1.io.filechooser.FileTypeFilter;
 import com.codename1.io.filechooser.OpenFileRequest;
 import com.codename1.spellcheck.Proofreader;
@@ -488,7 +489,7 @@ final class DocReview {
         try {
             other = Document.read(new ByteArrayInputStream(DocInserts.read(path)), f);
         } catch (IOException e) {
-            return "Cannot read " + path + ": " + e.getMessage();
+            return "Cannot read " + path + ". " + Trouble.explain(e);
         }
         apply(other, combine);
         return null;

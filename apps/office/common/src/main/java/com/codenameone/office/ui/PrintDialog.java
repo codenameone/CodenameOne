@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.ui;
 
+import com.codenameone.office.commands.Trouble;
 import com.codename1.components.SpanLabel;
 import com.codename1.pdf.PdfDocument;
 import com.codename1.pdf.PdfImage;
@@ -263,7 +264,7 @@ public final class PrintDialog {
                     preview.add(FlowLayout.encloseCenter(page));
                 }
             } catch (IOException ex) {
-                preview.add(new SpanLabel("Cannot preview: " + ex.getMessage()));
+                preview.add(new SpanLabel("Cannot preview. " + Trouble.explain(ex)));
             }
             preview.revalidateLater();
         };
@@ -317,7 +318,7 @@ public final class PrintDialog {
             try {
                 print.accept(output(job, s));
             } catch (IOException ex) {
-                Dialog.show("Cannot print", ex.getMessage(), "OK", null);
+                Trouble.show("Cannot print", ex);
             }
         });
         form.add(BorderLayout.centerEastWest(count, FlowLayout.encloseRight(cancel, ok), null));

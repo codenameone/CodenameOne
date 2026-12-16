@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.server;
 
+import com.codenameone.office.commands.Trouble;
 import com.codename1.ui.Button;
 import com.codename1.ui.CheckBox;
 import com.codename1.ui.Command;
@@ -112,7 +113,7 @@ public final class ShareDialog {
             storage.setServerProcessing(id, title, allow, content.get());
         } catch (IOException ex) {
             box.setSelected(!allow);
-            Dialog.show("Cannot change", ex.getMessage(), "OK", null);
+            Trouble.show("Cannot change", ex);
         }
         refresh();
     }
@@ -128,7 +129,7 @@ public final class ShareDialog {
         try {
             storage.shareWith(id, ANYONE, "reader");
         } catch (IOException ex) {
-            Dialog.show("Cannot share", ex.getMessage(), "OK", null);
+            Trouble.show("Cannot share", ex);
         }
         refresh();
     }
@@ -140,7 +141,7 @@ public final class ShareDialog {
         try {
             report(user, storage.shareWith(id, user, "editor"));
         } catch (IOException ex) {
-            Dialog.show("Cannot share", ex.getMessage(), "OK", null);
+            Trouble.show("Cannot share", ex);
         }
         refresh();
     }
@@ -173,7 +174,7 @@ public final class ShareDialog {
                 }
             }
         } catch (IOException ex) {
-            rows.add(new Label(ex.getMessage()));
+            rows.add(new com.codename1.components.SpanLabel(Trouble.explain(ex)));
         }
         rows.revalidateLater();
     }
@@ -192,7 +193,7 @@ public final class ShareDialog {
                 try {
                     confirmKeys(user);
                 } catch (IOException ex) {
-                    Dialog.show("Cannot share", ex.getMessage(), "OK", null);
+                    Trouble.show("Cannot share", ex);
                 }
                 refresh();
             });
@@ -204,7 +205,7 @@ public final class ShareDialog {
                 try {
                     storage.unshareWith(id, user);
                 } catch (IOException ex) {
-                    Dialog.show("Cannot remove", ex.getMessage(), "OK", null);
+                    Trouble.show("Cannot remove", ex);
                 }
                 refresh();
             });

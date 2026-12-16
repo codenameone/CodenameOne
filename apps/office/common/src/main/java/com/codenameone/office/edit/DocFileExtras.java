@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codenameone.office.commands.Trouble;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.io.Preferences;
 import com.codename1.ui.Component;
@@ -239,7 +240,7 @@ final class DocFileExtras {
             }
             return null;
         } catch (IOException ex) {
-            return "Cannot write the PDF: " + ex.getMessage();
+            return "Cannot write the PDF. " + Trouble.explain(ex);
         }
     }
 
@@ -317,7 +318,7 @@ final class DocFileExtras {
         try {
             older = Document.read(new ByteArrayInputStream(store().getVersions().get(n).data), Document.Format.NATIVE);
         } catch (IOException ex) {
-            Ask.tell("Compare", "Cannot read the version: " + ex.getMessage());
+            Trouble.show("Cannot read the version", ex);
             return;
         }
         List<VersionHistory.Change> changes = VersionHistory.compare(older, doc(), store().getHistory(),
@@ -370,7 +371,7 @@ final class DocFileExtras {
         try {
             doc().write(bo, Document.Format.NATIVE);
         } catch (IOException ex) {
-            return "Cannot save the version: " + ex.getMessage();
+            return "Cannot save the version. " + Trouble.explain(ex);
         }
         String n = name == null || name.length() == 0 ? "Version " + (st.getVersions().size() + 1) : name;
         st.addVersion(new VersionStore.Version(n, System.currentTimeMillis(), bo.toByteArray()));
@@ -383,7 +384,7 @@ final class DocFileExtras {
                     Document.Format.NATIVE));
             return null;
         } catch (IOException ex) {
-            return "Cannot restore the version: " + ex.getMessage();
+            return "Cannot restore the version. " + Trouble.explain(ex);
         }
     }
 
@@ -467,7 +468,7 @@ final class DocFileExtras {
             }
             return null;
         } catch (IOException ex) {
-            return "Cannot save the template: " + ex.getMessage();
+            return "Cannot save the template. " + Trouble.explain(ex);
         }
     }
 
@@ -485,7 +486,7 @@ final class DocFileExtras {
             }
             return null;
         } catch (IOException ex) {
-            return "Cannot read the template: " + ex.getMessage();
+            return "Cannot read the template. " + Trouble.explain(ex);
         }
     }
 

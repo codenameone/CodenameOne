@@ -385,10 +385,10 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
                     }
                 } catch (RuntimeException ex) { //NOPMD AvoidCatchingGenericException - a waiting screen must always hear back
                     kind = SignInException.Kind.FAILED;
-                    err = String.valueOf(ex.getMessage());
+                    err = com.codenameone.office.commands.Trouble.explain(ex);
                 } catch (IOException ex) {
                     kind = SignInException.classify(ex);
-                    err = ex.getMessage();
+                    err = com.codenameone.office.commands.Trouble.explain(ex);
                     if (kind == SignInException.Kind.API_DISABLED) {
                         // the next attempt starts clean, after the API is turned on
                         signOut();
@@ -453,7 +453,7 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
         signIn(done, new SuccessCallback<String>() {
             @Override
             public void onSucess(String why) {
-                com.codename1.ui.Dialog.show(label() + " sign-in failed", why, "OK", null);
+                com.codenameone.office.commands.Trouble.show(label() + " sign-in failed", why, null, null);
             }
         });
     }

@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codenameone.office.commands.Trouble;
 import com.codename1.impl.office.LegacyMacros;
 import com.codename1.io.filechooser.FileTypeFilter;
 import com.codename1.io.filechooser.OpenFileRequest;
@@ -136,7 +137,7 @@ public final class LegacyMacroView {
                 }
                 show(back, file, mods, 0);
             } catch (IOException e) {
-                Dialog.show("Legacy macros", e.getMessage(), "OK", null);
+                Trouble.show("Legacy macros", e);
             }
         });
     }

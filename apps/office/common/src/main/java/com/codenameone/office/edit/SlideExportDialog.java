@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codenameone.office.commands.Trouble;
 import com.codename1.l10n.SimpleDateFormat;
 import com.codename1.presentation.Presentation;
 import com.codename1.presentation.SlideMovieExport;
@@ -267,7 +268,7 @@ public final class SlideExportDialog {
                 handler.plain(plainExt);
             }
         } catch (IOException ex) {
-            Dialog.show("Cannot export", String.valueOf(ex.getMessage()), "OK", null);
+            Trouble.show("Cannot export", ex);
             return;
         }
         dialog.dispose();

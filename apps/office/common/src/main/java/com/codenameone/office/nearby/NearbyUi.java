@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.nearby;
 
+import com.codenameone.office.commands.Trouble;
 import com.codenameone.office.server.OrgPolicy;
 import com.codename1.l10n.SimpleDateFormat;
 import com.codename1.ui.FontImage;
@@ -226,7 +227,7 @@ public final class NearbyUi implements TransportLink.Peers {
             try {
                 share.offer(peer, file);
             } catch (IOException | IllegalArgumentException e) {
-                Ask.tell("Share nearby", e.getMessage());
+                Trouble.show("Cannot share nearby", e);
             }
         });
     }
@@ -281,7 +282,7 @@ public final class NearbyUi implements TransportLink.Peers {
         try {
             Ask.tell("Classroom", "Sent to " + classroom.broadcast(file) + " students.");
         } catch (IOException | IllegalArgumentException e) {
-            Ask.tell("Classroom", e.getMessage());
+            Trouble.show("Classroom", e);
         }
     }
 
@@ -291,7 +292,7 @@ public final class NearbyUi implements TransportLink.Peers {
                 Ask.tell("Classroom", "Join a classroom first.");
             }
         } catch (IOException | IllegalArgumentException e) {
-            Ask.tell("Classroom", e.getMessage());
+            Trouble.show("Classroom", e);
         }
     }
 
@@ -313,7 +314,7 @@ public final class NearbyUi implements TransportLink.Peers {
             try {
                 opener.accept(all.get(i).open());
             } catch (IOException e) {
-                Ask.tell("Submissions", e.getMessage());
+                Trouble.show("Cannot open the submission", e);
             }
         }
     }

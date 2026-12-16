@@ -115,7 +115,7 @@ public final class NearbyShare implements NearbyLink.Receiver {
                 try {
                     opener.open(ReceivedFiles.open(m.getBody()), m.getSender());
                 } catch (IOException e) {
-                    opener.failed(e.getMessage() == null ? "The file could not be read." : e.getMessage());
+                    opener.failed(com.codenameone.office.commands.Trouble.explain(e));
                 }
             }
         });

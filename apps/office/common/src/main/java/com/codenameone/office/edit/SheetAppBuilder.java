@@ -261,7 +261,7 @@ public final class SheetAppBuilder {
                 // first record entered
                 openApp(built, scripting, source);
             } catch (IllegalArgumentException ex) {
-                Ask.tell("Build app", ex.getMessage());
+                com.codenameone.office.commands.Trouble.show("Cannot build the app", ex);
             }
         });
         dlg.add(BorderLayout.CENTER, body);

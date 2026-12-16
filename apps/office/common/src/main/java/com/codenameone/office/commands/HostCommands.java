@@ -235,7 +235,7 @@ public final class HostCommands {
                         com.codenameone.office.workflow.ApprovalsUi.submit(d, d.file().getTitle() + ".cn1office",
                                 "application/octet-stream", d.file().toBytes());
                     } catch (java.io.IOException err) {
-                        Ask.tell("Submit", "The file could not be exported: " + err.getMessage());
+                        Trouble.show("The file could not be exported", err);
                     }
                 });
             }

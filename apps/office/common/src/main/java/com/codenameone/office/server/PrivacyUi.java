@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.server;
 
+import com.codenameone.office.commands.Trouble;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
@@ -260,7 +261,7 @@ public final class PrivacyUi {
         try (OutputStream out = fs.openOutputStream(path)) {
             out.write(csv.getBytes("UTF-8"));
         } catch (IOException err) {
-            Ask.tell("Audit log", "The CSV could not be saved: " + err.getMessage());
+            Trouble.show("The CSV could not be saved", err);
             return;
         }
         com.codename1.ui.Display.getInstance().share(null, path, "text/csv");

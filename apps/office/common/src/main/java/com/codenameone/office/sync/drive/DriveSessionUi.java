@@ -387,13 +387,13 @@ public final class DriveSessionUi {
                             j.done(done);
                         }
                     } catch (IOException ex) {
-                        state.setText(ex.getMessage());
+                        state.setText(com.codenameone.office.commands.Trouble.explain(ex));
                     } finally {
                         busy[0] = false;
                     }
                 });
             } catch (IOException ex) {
-                state.setText(ex.getMessage());
+                state.setText(com.codenameone.office.commands.Trouble.explain(ex));
             }
             d.revalidateLater();
         });
@@ -496,7 +496,7 @@ public final class DriveSessionUi {
             a.run();
             problem = null;
         } catch (IOException ex) {
-            problem = ex.getMessage();
+            problem = com.codenameone.office.commands.Trouble.explain(ex);
         } finally {
             busy = false;
         }
@@ -527,7 +527,7 @@ public final class DriveSessionUi {
             session.poll();
             problem = null;
         } catch (IOException ex) {
-            problem = ex.getMessage();
+            problem = com.codenameone.office.commands.Trouble.explain(ex);
         } finally {
             busy = false;
         }

@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codenameone.office.commands.Trouble;
 import com.codename1.presentation.EmbeddedPartElement;
 import com.codename1.ui.Component;
 import com.codename1.ui.Image;
@@ -180,7 +181,7 @@ public final class Embeds {
             c.putClientProperty(TYPE, partId);
             return c;
         } catch (IOException e) {
-            return new Label("Cannot show " + p.getKind().getLabel() + ": " + e.getMessage());
+            return new Label("Cannot show " + p.getKind().getLabel() + ". " + Trouble.explain(e));
         }
     }
 }

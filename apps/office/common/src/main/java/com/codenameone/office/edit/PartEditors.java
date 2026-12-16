@@ -72,6 +72,32 @@ import java.io.IOException;
 
 /// Opens a part's bytes in the core editor for its kind.
 public final class PartEditors {
+    /// The bytes a read workbook holds per cell it counts, measured: a 50,000 row by 30
+    /// column xlsx with formulas counts 4.05 million cells and holds 381 MB once read.
+    static final long BYTES_PER_COUNTED_CELL = 100;
+
+    /// How many cells a spreadsheet may count when it is read on a heap of `maxMemory`
+    /// bytes: what fits in two fifths of it, and never fewer than core's own default. Core
+    /// keeps one million for every application; an office app is where large workbooks are
+    /// opened, so it sizes the limit to the memory there is instead of refusing them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `maxMemory`: the most the heap may grow to, in bytes
+    ///
+    /// #### Returns
+    ///
+    /// the limit
+    public static long cellLimitFor(long maxMemory) {
+        long fits = maxMemory / 5 * 2 / BYTES_PER_COUNTED_CELL;
+        return Math.max(1000000L, fits);
+    }
+
+    /// Sizes the spreadsheet cell limit to this device's heap; see [#cellLimitFor(long)].
+    public static void sizeCellLimit() {
+        com.codename1.spreadsheet.Workbook.setCellLimit(cellLimitFor(Runtime.getRuntime().maxMemory()));
+    }
+
     /// The sheets in a spreadsheet editor's workbook.
     ///
     /// #### Parameters

@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.storage;
 
+import com.codenameone.office.commands.Trouble;
 import com.codename1.ui.Button;
 import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
@@ -105,7 +106,7 @@ public final class FolderPicker {
             folders = drive.listFolders(current());
             problem = null;
         } catch (IOException ex) {
-            body.add(new Label(ex.getMessage()));
+            body.add(new com.codename1.components.SpanLabel(Trouble.explain(ex)));
         }
         for (final FileEntry f : folders) {
             Button open = new Button(f.getTitle());
@@ -126,7 +127,7 @@ public final class FolderPicker {
                     path.add(new FileEntry(drive.createFolder(current(), n), n, System.currentTimeMillis()));
                     problem = null;
                 } catch (IOException ex) {
-                    problem = ex.getMessage();
+                    problem = Trouble.explain(ex);
                 }
             }
             fill(body, done);

@@ -340,7 +340,7 @@ public final class SheetAppForm {
                 in.close();
             }
         } catch (java.io.IOException e) {
-            state.setText(e.getMessage());
+            state.setText(com.codenameone.office.commands.Trouble.explain(e));
         }
     }
 

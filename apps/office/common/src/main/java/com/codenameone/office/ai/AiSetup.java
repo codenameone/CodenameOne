@@ -130,8 +130,8 @@ public final class AiSetup {
                 })).ready(path -> CN.callSerially(() -> {
                     AiSettings.useDownloaded(m.id);
                     again.run();
-                })).except(err -> CN.callSerially(() -> Dialog.show("Download failed",
-                        err.getMessage(), "OK", null)));
+                })).except(err -> CN.callSerially(() -> com.codenameone.office.commands.Trouble.show(
+                        "Download failed", err)));
             });
             list.add(self[0]);
         }
