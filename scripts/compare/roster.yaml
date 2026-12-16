@@ -23,7 +23,6 @@ mobile:
   - {slug: tauri-mobile, name: Tauri (mobile)}
   - {slug: dioxus, name: Dioxus}
   - {slug: kivy-mobile, name: Kivy}
-  - {slug: rubymotion, name: RubyMotion}
   - {slug: solar2d, name: Solar2D}
   - {slug: haxe-openfl, name: OpenFL}
 native:

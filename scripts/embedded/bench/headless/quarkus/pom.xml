@@ -6,7 +6,7 @@
   <artifactId>quarkusbench</artifactId>
   <version>1</version>
   <properties>
-    <maven.compiler.release>21</maven.compiler.release>
+    <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <quarkus.version>4.0.2</quarkus.version>
   </properties>

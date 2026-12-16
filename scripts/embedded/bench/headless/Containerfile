@@ -8,8 +8,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 RUN curl -sSL https://go.dev/dl/go1.25.3.linux-arm64.tar.gz | tar xz -C /usr/local
 RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.90.0
-RUN mkdir -p /opt/jdk && curl -sSL "https://api.adoptium.net/v3/binary/latest/21/ga/linux/aarch64/jdk/hotspot/normal/eclipse" \
-        | tar xz -C /opt/jdk --strip-components=1
 # Mandrel (GraalVM native-image for JDK 25) builds the two native arms.
 RUN mkdir -p /opt/mandrel && curl -sSL https://github.com/graalvm/mandrel/releases/download/mandrel-25.0.5.1-Final/mandrel-java25-linux-aarch64-25.0.5.1-Final.tar.gz \
         | tar xz -C /opt/mandrel --strip-components=1
@@ -19,6 +17,9 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIE
 ENV PATH=/root/.cargo/bin:/usr/local/go/bin:$PATH JAVA_HOME=/opt/jdk
 RUN cargo install oha --version 1.10.0 --locked -q
 RUN python3 -m venv /opt/py && /opt/py/bin/pip install -q fastapi==0.120.0 uvicorn==0.38.0
+# One JDK for every JVM arm: Temurin 25 (Micronaut 5 needs class file 69), also the build JDK.
+RUN mkdir -p /opt/jdk && curl -sSL "https://api.adoptium.net/v3/binary/latest/25/ga/linux/aarch64/jdk/hotspot/normal/eclipse" \
+        | tar xz -C /opt/jdk --strip-components=1
 # The servers one directory at a time and the scripts last, so editing a script
 # does not rebuild every server (CI caches these layers).
 COPY go /bench/go
@@ -29,9 +30,6 @@ COPY spring /bench/spring
 RUN cd /bench/spring && mvn -q -B package -DskipTests
 # Quarkus 4 wants Maven 3.9 or newer; Debian's is older.
 RUN mkdir -p /opt/maven && curl -sSL https://archive.apache.org/dist/maven/maven-3/3.9.11/binaries/apache-maven-3.9.11-bin.tar.gz | tar xz -C /opt/maven --strip-components=1
-# Micronaut 5's runtime is class file 69, so its arm runs on JDK 25 (the rest on 21).
-RUN mkdir -p /opt/jdk25 && curl -sSL "https://api.adoptium.net/v3/binary/latest/25/ga/linux/aarch64/jdk/hotspot/normal/eclipse" \
-        | tar xz -C /opt/jdk25 --strip-components=1
 COPY quarkus /bench/quarkus
 RUN cd /bench/quarkus && /opt/maven/bin/mvn -q -B package -DskipTests
 RUN cd /bench/quarkus && GRAALVM_HOME=/opt/mandrel JAVA_HOME=/opt/mandrel /opt/maven/bin/mvn -q -B package -DskipTests -Dnative -Dquarkus.native.enabled=true -Dquarkus.native.container-build=false

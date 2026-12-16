@@ -13,8 +13,8 @@
   <packaging>${packaging}</packaging>
   <properties>
     <packaging>jar</packaging>
-    <jdk.version>21</jdk.version>
-    <release.version>21</release.version>
+    <jdk.version>25</jdk.version>
+    <release.version>25</release.version>
     <exec.mainClass>bench.Bench</exec.mainClass>
   </properties>
   <dependencies>
