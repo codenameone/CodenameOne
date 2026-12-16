@@ -3,6 +3,10 @@
   "name": "Quantum Office",
   "version": "1.0",
   "description": "Lets Quantum Office open and save your Google Drive files with the Google account you are signed in to in Safari.",
+  "action": {
+    "default_title": "Quantum Office",
+    "default_popup": "popup.html"
+  },
   "background": {
     "scripts": ["google-drive-ops.js", "background.js"],
     "persistent": false

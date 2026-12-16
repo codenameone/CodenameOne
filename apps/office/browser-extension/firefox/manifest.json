@@ -9,10 +9,14 @@
       "strict_min_version": "128.0"
     }
   },
+  "action": {
+    "default_title": "Quantum Office",
+    "default_popup": "popup.html"
+  },
   "background": {
     "scripts": ["google-drive-ops.js", "background.js"]
   },
-  "permissions": ["cookies", "storage", "alarms", "declarativeNetRequestWithHostAccess"],
+  "permissions": ["cookies", "storage", "alarms", "notifications", "declarativeNetRequestWithHostAccess"],
   "host_permissions": ["https://drive.google.com/*", "https://clients6.google.com/*"],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'"

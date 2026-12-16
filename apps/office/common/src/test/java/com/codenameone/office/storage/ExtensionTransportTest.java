@@ -232,6 +232,15 @@ public class ExtensionTransportTest {
         return "{\"type\":\"hello\",\"browser\":\"firefox\",\"token\":" + (token == null ? "null" : "\"" + token + "\"") + "}";
     }
 
+    private static String codeOf(String confirm) {
+        Map<String, Object> m = HiddenBrowserTransport.parse(confirm);
+        assertNotNull(m, confirm);
+        assertEquals("confirm", m.get("type"), confirm);
+        String code = String.valueOf(m.get("code"));
+        assertTrue(code.matches("[0-9]{3} [0-9]{3}"), code);
+        return code;
+    }
+
     private static String tokenOf(String paired) {
         Map<String, Object> m = HiddenBrowserTransport.parse(paired);
         assertNotNull(m, paired);
@@ -268,13 +277,21 @@ public class ExtensionTransportTest {
         }
         assertFalse(ExtensionTransport.get().isConnected());
 
-        // inside it, the first extension that greets is paired, once
+        // inside it, the first extension that greets is shown a code, and paired once the
+        // person confirms that code
         final AtomicBoolean paired = new AtomicBoolean();
-        ExtensionTransport.get().startPairing(() -> paired.set(true));
+        final java.util.concurrent.atomic.AtomicReference<String> asked =
+                new java.util.concurrent.atomic.AtomicReference<String>();
+        ExtensionTransport.get().startPairing(() -> paired.set(true), asked::set);
         String token;
         try (Client c = new Client(port, "safari-web-extension://AB12CD34-0000-4000-8000-000000000002")) {
             assertTrue(c.upgraded(), c.status);
             c.send(hello(null), true);
+            String code = codeOf(c.read());
+            waitFor(() -> asked.get() != null);
+            assertEquals(code, asked.get(), "the app asks about the code the extension shows");
+            assertFalse(ExtensionTransport.get().isPaired(), "nothing paired before the person confirms");
+            assertTrue(ExtensionTransport.get().confirmPairing(code));
             token = tokenOf(c.read());
             assertTrue(token.length() >= 32, token);
             waitFor(paired::get);
@@ -298,11 +315,80 @@ public class ExtensionTransportTest {
         }
     }
 
+    @Test
+    public void aWrongCodeIsRefusedAndStoresNothing() throws Exception {
+        ExtensionTransport.get().startPairing(null);
+        try (Client c = new Client(port, "moz-extension://4f1c2e9a-0000-4000-8000-000000000010")) {
+            c.send(hello(null), false);
+            String code = codeOf(c.read());
+            waitFor(() -> code.equals(ExtensionTransport.get().pendingCode()));
+            String wrong = code.equals("000 000") ? "000 001" : "000 000";
+            assertFalse(ExtensionTransport.get().confirmPairing(wrong), "another code pairs nothing");
+            assertTrue(c.read().contains("\"rejected\""));
+            assertEquals(null, c.read(), "closed after refusing");
+        }
+        assertFalse(ExtensionTransport.get().isPaired());
+        assertFalse(ExtensionTransport.get().isConnected());
+        assertEquals(null, Preferences.get("office.google.extension.token", (String) null));
+        // the window stays open for the person's own extension, which they refuse too
+        try (Client c = new Client(port, "moz-extension://4f1c2e9a-0000-4000-8000-000000000011")) {
+            c.send(hello(null), false);
+            String code = codeOf(c.read());
+            waitFor(() -> code.equals(ExtensionTransport.get().pendingCode()));
+            ExtensionTransport.get().refusePairing();
+            assertTrue(c.read().contains("\"rejected\""));
+            assertFalse(ExtensionTransport.get().confirmPairing(code), "a refused code is spent");
+        }
+        assertFalse(ExtensionTransport.get().isPaired());
+    }
+
+    @Test
+    public void aSecondExtensionWaitsOutTheFirstsCode() throws Exception {
+        ExtensionTransport.get().startPairing(null);
+        try (Client a = new Client(port, "moz-extension://4f1c2e9a-0000-4000-8000-000000000012")) {
+            a.send(hello(null), false);
+            String code = codeOf(a.read());
+            try (Client b = new Client(port, "moz-extension://4f1c2e9a-0000-4000-8000-000000000013")) {
+                b.send(hello(null), false);
+                assertTrue(b.read().contains("\"rejected\""), "one code at a time");
+            }
+            assertTrue(ExtensionTransport.get().confirmPairing(code));
+            tokenOf(a.read());
+        }
+    }
+
+    @Test
+    public void thePairingSurvivesARestart() throws Exception {
+        String token;
+        try (Client c = pairedClient()) {
+            token = String.valueOf(Preferences.get("office.google.extension.token", (String) null));
+            assertTrue(token.length() >= 32, token);
+        }
+        // the app quits and starts again: no window, no code, and the stored token lets the
+        // extension straight back in
+        ExtensionTransport.get().stop();
+        assertTrue(ExtensionTransport.get().listen(port));
+        assertTrue(ExtensionTransport.get().isPaired());
+        try (Client c = new Client(port, "moz-extension://4f1c2e9a-0000-4000-8000-000000000009")) {
+            c.send(hello(token), false);
+            assertEquals(token, tokenOf(c.read()));
+            waitFor(ExtensionTransport.get()::isConnected);
+        }
+        // and unpairing in Settings forgets it
+        ExtensionTransport.get().unpair();
+        assertFalse(ExtensionTransport.get().isPaired());
+        try (Client c = new Client(port, "moz-extension://4f1c2e9a-0000-4000-8000-000000000009")) {
+            c.send(hello(token), false);
+            assertTrue(c.read().contains("\"rejected\""));
+        }
+    }
+
     // a fake extension, paired in the window
     private Client pairedClient() throws Exception {
         ExtensionTransport.get().startPairing(null);
         Client c = new Client(port, "moz-extension://4f1c2e9a-0000-4000-8000-000000000009");
         c.send(hello(null), false);
+        assertTrue(ExtensionTransport.get().confirmPairing(codeOf(c.read())));
         tokenOf(c.read());
         waitFor(ExtensionTransport.get()::isConnected);
         return c;

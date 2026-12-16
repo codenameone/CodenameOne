@@ -302,6 +302,23 @@ public final class CloudOnboarding {
             });
             drives.add(account).add(out);
         }
+        final com.codenameone.office.storage.ExtensionTransport ext = com.codenameone.office.storage.ExtensionTransport.get();
+        if ("google".equals(key) && ext.isPaired()) {
+            // the browser extension stays paired across restarts until it is unpaired here
+            String bn = "safari".equals(ext.browser()) ? "Safari" : "firefox".equals(ext.browser()) ? "Firefox"
+                    : "your browser";
+            final Label paired = new Label("Paired with the Quantum Office extension in " + bn, "FieldLabel");
+            paired.setName("Drive-google-extension");
+            final Button unpair = new Button("Unpair " + bn);
+            unpair.setName("Drive-google-unpair");
+            unpair.addActionListener(e -> {
+                ext.unpair();
+                paired.setText("The extension is no longer paired");
+                unpair.remove();
+                drives.revalidateLater();
+            });
+            drives.add(paired).add(unpair);
+        }
     }
 
     private static Container card(char icon, String title, String body, String action, String name,

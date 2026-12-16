@@ -389,6 +389,8 @@ public final class ConnectDrive {
     private int lastCurrent;
     private final Container footer = new Container(new FlowLayout(Component.RIGHT));
     private String pendingUrl;
+    // the current screen's sentence under its title, or null
+    private Component leadText;
     private int attempt;
     // the stepper, the screen and the button bar; sized by what it holds (see fit)
     private final Container root = new Container(new BorderLayout()) {
@@ -463,17 +465,29 @@ public final class ConnectDrive {
         return Math.min(areaW() * 9 / 10, Display.getInstance().convertToPixels(150));
     }
 
-    // what the dialog adds around the root: its own margin and padding and its content pane's
+    // what the dialog adds around the root: its own margin and padding and its content
+    // pane's, as the theme sets them. Measured once, before the sheet is first shown: a
+    // packed dialog then centres itself by writing the free space into those margins, and
+    // counting that shrank every later screen by what the one before left free -- the
+    // browser steps opened at the size of the browser choice, the picture cut and the
+    // steps scrolled out of sight.
+    private int[] chromeSize;
+    private boolean shownOnce;
+
     private int chrome(boolean vertical) {
         if (!(form instanceof Dialog)) {
             return 0;
         }
-        com.codename1.ui.plaf.Style ds = ((Dialog) form).getDialogStyle();
-        com.codename1.ui.plaf.Style cs = form.getContentPane().getStyle();
-        return vertical
-                ? ds.getVerticalPadding() + ds.getVerticalMargins() + cs.getVerticalPadding() + cs.getVerticalMargins()
-                : ds.getHorizontalPadding() + ds.getHorizontalMargins() + cs.getHorizontalPadding()
-                    + cs.getHorizontalMargins();
+        if (chromeSize == null || !form.isVisible() && !shownOnce) {
+            com.codename1.ui.plaf.Style ds = ((Dialog) form).getDialogStyle();
+            com.codename1.ui.plaf.Style cs = form.getContentPane().getStyle();
+            chromeSize = new int[] {
+                ds.getHorizontalPadding() + ds.getHorizontalMargins() + cs.getHorizontalPadding()
+                        + cs.getHorizontalMargins(),
+                ds.getVerticalPadding() + ds.getVerticalMargins() + cs.getVerticalPadding() + cs.getVerticalMargins()
+            };
+        }
+        return chromeSize[vertical ? 1 : 0];
     }
 
     // The sheet's size: as wide as its content up to the sheet width, and as tall as the
@@ -492,13 +506,45 @@ public final class ConnectDrive {
         r.setHeight(Math.max(oh, 1));
         r.layoutContainer();
         invalidate(r);
-        int content = r.getStyle().getVerticalPadding() + stepper.getPreferredH() + footer.getPreferredH()
-                + body.getPreferredH();
-        r.setWidth(ow);
-        r.setHeight(oh);
+        int fixed = r.getStyle().getVerticalPadding() + stepper.getPreferredH() + footer.getPreferredH();
+        int content = fixed + body.getPreferredH();
         int gap = Math.max(areaH() / 40, Display.getInstance().convertToPixels(4));
         int max = areaH() - 2 * gap - chrome(true);
+        BrowserIllustration pic = picture();
+        if (pic != null) {
+            // the browser picture is the thing to look at: in a window too short for the whole
+            // screen it shrinks until all of it, every numbered ring, shows above the button
+            // bar without scrolling; the steps under it scroll
+            int room = max - fixed - pic.getY() - pic.getStyle().getMarginBottom()
+                    - body.getStyle().getPaddingBottom();
+            Component lead = leadText;
+            if (lead != null && !lead.isHidden()
+                    && room < Display.getInstance().convertToPixels(BrowserIllustration.HIGH * 0.7f)) {
+                // a short window: the sentence under the title gives way to the picture, which
+                // says the same with the places to click
+                room += lead.getHeight() + lead.getStyle().getVerticalMargins();
+                lead.setHidden(true);
+            }
+            boolean changed = pic.limitHeight(room);
+            if (changed || lead != null && lead.isHidden()) {
+                invalidate(r);
+                r.layoutContainer();
+                content = fixed + body.getPreferredH();
+            }
+        }
+        r.setWidth(ow);
+        r.setHeight(oh);
         return new Dimension(w, Math.min(content, max));
+    }
+
+    private BrowserIllustration picture() {
+        for (int i = 0; i < body.getComponentCount(); i++) {
+            Component k = body.getComponentAt(i);
+            if (k instanceof BrowserIllustration) {
+                return (BrowserIllustration) k;
+            }
+        }
+        return null;
     }
 
     private static void invalidate(Component c) {
@@ -560,6 +606,8 @@ public final class ConnectDrive {
                 previousTint = previous.getTintColor();
                 previous.setTintColor(Appearance.isDark() ? 0xd8000000 : 0x8c000000);
             }
+            chrome(true);
+            shownOnce = true;
             ((Dialog) form).showPacked(BorderLayout.CENTER, false);
         } else {
             form.show();
@@ -625,6 +673,7 @@ public final class ConnectDrive {
         t.getAllStyles().setFont(font(true, 4.6f));
         t.getAllStyles().setAlignment(Component.CENTER);
         hero.add(t);
+        leadText = null;
         if (lead != null) {
             SpanLabel l = new SpanLabel(lead);
             l.setName("Connect-lead");
@@ -633,6 +682,7 @@ public final class ConnectDrive {
             l.getTextAllStyles().setFont(font(false, 3.1f));
             l.getTextAllStyles().setAlignment(Component.CENTER);
             hero.add(l);
+            leadText = l;
         }
         body.add(hero);
     }
@@ -809,6 +859,20 @@ public final class ConnectDrive {
             ((Dialog) form).growOrShrink();
         }
         form.revalidate();
+        // fit measured the picture's room at the width it guessed; the dialog's own layout
+        // can wrap the lead differently, so what is left over is taken off the picture here,
+        // where the real positions are known
+        BrowserIllustration pic = picture();
+        if (pic != null && pic.getHeight() > 0) {
+            int over = pic.getY() + pic.getHeight() + pic.getStyle().getMarginBottom()
+                    + body.getStyle().getPaddingBottom() - body.getHeight();
+            if (over > 0 && pic.limitHeight(pic.getHeight() - over)) {
+                if (form instanceof Dialog && form.isVisible()) {
+                    ((Dialog) form).growOrShrink();
+                }
+                form.revalidate();
+            }
+        }
     }
 
     // ---- Google Drive through the person's own browser: the Quantum Office extension ----
@@ -892,14 +956,22 @@ public final class ConnectDrive {
         final int mine = ++attempt;
         Container spin = new Container(new FlowLayout(Component.CENTER, Component.CENTER));
         spin.setName("Connect-waiting-extension");
-        spin.add(new InfiniteProgress());
+        InfiniteProgress progress = new InfiniteProgress();
+        // the spinner over the sheet's own colour, not a white square in dark mode
+        progress.getAllStyles().setBgTransparency(0);
+        spin.add(progress);
         Label w = new Label("Waiting for " + browserName + "...");
         w.setUIID("CardMeta");
         spin.add(w);
         into.add(spin);
+        final boolean safari = "Safari".equals(browserName);
         ExtensionTransport.get().startPairing(() -> {
             if (attempt == mine) {
                 browserConnected();
+            }
+        }, code -> {
+            if (attempt == mine) {
+                compareCode(code, safari);
             }
         });
         if (ExtensionTransport.get().isConnected() && GoogleWebSession.get().isSignedIn()) {
@@ -924,7 +996,8 @@ public final class ConnectDrive {
                 "In Safari, choose Safari > Settings, then click Extensions.",
                 "Tick Quantum Office in the list.",
                 "Click Edit Websites and allow drive.google.com and clients6.google.com.",
-                "Sign in to Google Drive in Safari if you are not already."
+                "Sign in to Google Drive in Safari if you are not already.",
+                "When Quantum Office asks, click its button in Safari's toolbar and check the pairing code."
         });
         awaitExtension(c, "Safari");
         SpanLabel hint = text(c, "Quantum Office not in the list? Quit Safari and open it again; Safari lists the "
@@ -939,7 +1012,8 @@ public final class ConnectDrive {
     static String firefoxExtensionFile() {
         String dir = com.codename1.io.FileSystemStorage.getInstance().getAppHomePath();
         String path = dir + (dir.endsWith("/") ? "" : "/") + "quantum-office-firefox.xpi";
-        java.io.InputStream res = ConnectDrive.class.getResourceAsStream("/quantum-office-firefox.xpi");
+        // closed by the try below
+        java.io.InputStream res = ConnectDrive.class.getResourceAsStream("/quantum-office-firefox.xpi"); //NOPMD
         if (res == null) {
             return null;
         }
@@ -965,7 +1039,8 @@ public final class ConnectDrive {
                 "In Firefox, open " + FIREFOX_DEBUGGING + " (Copy the address, then paste it into Firefox's "
                         + "address bar).",
                 "Click Load Temporary Add-on and choose quantum-office-firefox.xpi (Show the file).",
-                "Sign in to Google Drive in Firefox if you are not already."
+                "Sign in to Google Drive in Firefox if you are not already.",
+                "When Quantum Office asks, click its button in Firefox's toolbar and check the pairing code."
         });
         Container row = new Container(new FlowLayout(Component.CENTER));
         row.add(secondary("Copy the address", "Connect-copy-address", () -> {
@@ -981,6 +1056,46 @@ public final class ConnectDrive {
         c.add(row);
         awaitExtension(c, "Firefox");
         buttons(secondary("Back", "Connect-back", this::chooseBrowser));
+        done();
+    }
+
+    // the extension greeted with no token: the person compares the code it shows with ours
+    void compareCode(final String code, final boolean safari) {
+        final int mine = attempt;
+        String name = safari ? "Safari" : "Firefox";
+        reset("Connect-pair", BROWSER_STEPS, 1, FontImage.MATERIAL_VERIFIED_USER, "Check the code",
+                "Click Quantum Office's button in " + name + "'s toolbar. It shows a pairing code; "
+                        + "pair only if it is the code below.");
+        Label c = new Label(code);
+        c.setName("Connect-pair-code");
+        c.getAllStyles().setFont(font(true, 9f));
+        c.getAllStyles().setFgColor(accent());
+        c.getAllStyles().setAlignment(Component.CENTER);
+        body.add(c);
+        Container card = card();
+        SpanLabel why = text(card, "The code shows that the extension asking is the one in your own "
+                + name + ". If the codes differ, or " + name + " shows none, something else is asking: "
+                + "do not pair.");
+        why.setTextUIID("CardMeta");
+        buttons(secondary("The codes differ", "Connect-pair-mismatch", () -> {
+            ExtensionTransport.get().refusePairing();
+            if (attempt == mine) {
+                if (safari) {
+                    safari();
+                } else {
+                    firefox();
+                }
+            }
+        }), primary("They match, pair", "Connect-pair-match", () -> {
+            if (!ExtensionTransport.get().confirmPairing(code) && attempt == mine) {
+                // the connection that showed this code went away: start over
+                if (safari) {
+                    safari();
+                } else {
+                    firefox();
+                }
+            }
+        }));
         done();
     }
 
@@ -1094,7 +1209,10 @@ public final class ConnectDrive {
                         + "notices your Drive folder by itself.");
         Container c = card();
         Container spin = new Container(new FlowLayout(Component.CENTER, Component.CENTER));
-        spin.add(new InfiniteProgress());
+        InfiniteProgress progress = new InfiniteProgress();
+        // the spinner over the sheet's own colour, not a white square in dark mode
+        progress.getAllStyles().setBgTransparency(0);
+        spin.add(progress);
         Label w = new Label("Looking for your Drive folder...");
         w.setUIID("CardMeta");
         spin.add(w);
@@ -1315,7 +1433,10 @@ public final class ConnectDrive {
                         + "to your files; this window continues by itself.");
         Container c = card();
         Container spin = new Container(new FlowLayout(Component.CENTER, Component.CENTER));
-        spin.add(new InfiniteProgress());
+        InfiniteProgress progress = new InfiniteProgress();
+        // the spinner over the sheet's own colour, not a white square in dark mode
+        progress.getAllStyles().setBgTransparency(0);
+        spin.add(progress);
         Label t = new Label("Waiting for " + service + "...");
         t.setUIID("CardMeta");
         spin.add(t);

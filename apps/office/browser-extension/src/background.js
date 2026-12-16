@@ -36,6 +36,7 @@
     var DRIVE_PAGE = CFG.drivePage || DRIVE + '/drive/my-drive';
     var API = CFG.api || 'https://clients6.google.com';
     var TOKEN_KEY = 'quantumOfficeToken';
+    var CODE_KEY = 'quantumOfficeCode';
 
     var socket = null;
     var delay = 1000;
@@ -68,6 +69,33 @@
                 return t ? B.storage.local.set(o) : B.storage.local.remove(TOKEN_KEY);
             }
         };
+    }
+
+    // the pairing code the app asked the person to compare: on the toolbar button's badge,
+    // in its popup, and as a notification where the browser has them (Firefox; Safari's
+    // web extensions do not)
+    function showCode(code) {
+        if (CFG.showCode) {
+            CFG.showCode(code);
+            return;
+        }
+        var o = {};
+        o[CODE_KEY] = code;
+        var stored = code ? B.storage.local.set(o) : B.storage.local.remove(CODE_KEY);
+        var action = B.action || B.browserAction;
+        if (action && action.setBadgeText) {
+            action.setBadgeText({text: code ? '?' : ''});
+            if (code && action.setBadgeBackgroundColor) {
+                action.setBadgeBackgroundColor({color: '#ff6a00'});
+            }
+        }
+        if (code && B.notifications && B.notifications.create) {
+            B.notifications.create('quantum-office-code', {type: 'basic', title: 'Quantum Office',
+                message: 'Pairing code: ' + code + '. Check that Quantum Office shows the same code.'});
+        } else if (!code && B.notifications && B.notifications.clear) {
+            B.notifications.clear('quantum-office-code');
+        }
+        return stored;
     }
 
     function cookie(name) {
@@ -171,10 +199,15 @@
             } catch (e) {
                 return;
             }
-            if (m.type === 'paired') {
+            if (m.type === 'confirm') {
+                showCode(m.code);
+            } else if (m.type === 'paired') {
                 delay = 1000;
                 paired = true;
+                showCode(null);
                 storage().set(m.token);
+            } else if (m.type === 'rejected') {
+                showCode(null);
             } else if (m.type === 'unpaired') {
                 paired = false;
                 storage().set(null);

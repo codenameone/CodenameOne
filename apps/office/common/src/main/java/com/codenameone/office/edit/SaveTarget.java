@@ -413,7 +413,7 @@ public final class SaveTarget {
             if (!(provider instanceof com.codenameone.office.storage.CloudProvider)) {
                 throw conflict;
             }
-            int pick = com.codenameone.office.commands.Ask.pick("Changed elsewhere", "\"" + title
+            int pick = Ask.pick("Changed elsewhere", "\"" + title
                     + "\" was changed in " + where() + " since you opened it. Keep both saves your version as \""
                     + copyTitle(title) + "\" next to it and goes on editing that copy; theirs stays as it is. "
                     + "Replace puts your version in place of theirs.",
@@ -424,7 +424,7 @@ public final class SaveTarget {
                 return;
             }
             if (pick != 1) {
-                throw new Cancelled();
+                throw new Cancelled(); //NOPMD PreserveStackTrace - cancelled, not a failure
             }
             ((com.codenameone.office.storage.CloudProvider) provider).overwriteNextSave(id);
             id = provider.saveAs(id, title + "." + ext, data);

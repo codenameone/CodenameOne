@@ -44,18 +44,25 @@ import java.util.Map;
 /// #### Pairing
 ///
 /// A connection is refused unless it comes from an extension origin (`moz-extension://` or
-/// `safari-web-extension://`: a web page cannot claim one) and either presents the token
-/// this app handed out before, or arrives while the person is on the connect step, which
-/// opens a pairing window ([#startPairing(Runnable)]). The first extension that greets
-/// the app in that window is given a new random token, which both sides keep (the app in
-/// its preferences, the extension in its own storage); the window then closes. The token
-/// cannot ship inside the extension: the `.xpi` and the appex are signed, and a file
-/// changed per install would break the signature.
+/// `safari-web-extension://`) and either presents the token this app handed out before, or
+/// arrives while the person is on the connect step, which opens a pairing window
+/// ([#startPairing(Runnable, PairingPrompt)]). The origin is a browser's word, and any
+/// local program can claim it, so it is not what pairs: the first extension that greets in
+/// the window is sent a six-digit code, which it shows on its toolbar button, and the app
+/// asks the person whether the code their browser shows is the one the app shows. Only
+/// that connection, and only once they confirm ([#confirmPairing(String)]), is given a new
+/// random token, which both sides keep (the app in its preferences, the extension in its own
+/// storage), so the pairing survives a restart of either. A code the person refuses, or
+/// one that is not the code of the connection waiting, closes that connection and stores
+/// nothing. The token cannot ship inside the extension: the `.xpi` and the appex are
+/// signed, and a file changed per install would break the signature.
 ///
 /// #### Messages
 ///
-/// Text frames of JSON. The extension greets with `{type: "hello", token, browser}` and is
-/// answered `{type: "paired", token}` or `{type: "rejected"}` (and the socket closes). Then
+/// Text frames of JSON. The extension greets with `{type: "hello", token, browser}`. A known
+/// token is answered `{type: "paired", token}` at once; in the pairing window the answer is
+/// first `{type: "confirm", code}`, then `paired` once the person confirmed. Anything else is
+/// answered `{type: "rejected"}` and the socket closes. Then
 /// the app sends `{id, op, args}` and the extension answers `{id, ok, ...}` exactly as the
 /// script does; `{type: "ping"}` every 10 seconds keeps a sleeping background awake and is
 /// answered `{type: "pong"}`.
@@ -67,6 +74,8 @@ public final class ExtensionTransport implements GoogleTransport {
     private static final int PING = 10000;
     private static final int SILENT = 35000;
     private static final int MAX_MESSAGE = 512 * 1024 * 1024;
+    // how long a code waits for the person before the connection is refused
+    private static final int CONFIRM_TIMEOUT = 5 * 60 * 1000;
     private static final ExtensionTransport INSTANCE = new ExtensionTransport();
 
     private final Object lock = new Object();
@@ -74,12 +83,29 @@ public final class ExtensionTransport implements GoogleTransport {
     private Link active;
     private boolean pairing;
     private Runnable onPaired;
+    private PairingPrompt prompt;
+    // the connection waiting for the person to compare its code, and that code
+    private Link candidate;
+    private String candidateCode;
+    // 1 confirmed, -1 refused, 0 not decided yet
+    private int decision;
     private Socket.StopListening listening;
     private int listeningPort;
     private final Map<String, String[]> pending = new HashMap<String, String[]>();
     private String[] extraOrigins = new String[0];
 
     private ExtensionTransport() {
+    }
+
+    /// Asks the person to compare the code their browser's extension shows with the app's.
+    public interface PairingPrompt {
+        /// An extension greeted in the pairing window and shows this code; the person is to
+        /// say whether their browser shows the same. Runs on the EDT.
+        ///
+        /// #### Parameters
+        ///
+        /// - `code`: six digits, as `123 456`
+        void compare(String code);
     }
 
     /// The app's one extension transport.
@@ -226,25 +252,87 @@ public final class ExtensionTransport implements GoogleTransport {
         return b == null || b.length() == 0 ? null : b;
     }
 
-    /// Opens the pairing window: the next extension that greets the app is paired, and
-    /// `paired` runs on the EDT. Listening starts if it had not.
+    /// Opens the pairing window with no one to ask: an extension that greets is sent a code
+    /// and waits until [#confirmPairing(String)] or [#refusePairing()].
     ///
     /// #### Parameters
     ///
     /// - `paired`: run on the EDT once an extension paired
     public void startPairing(Runnable paired) {
+        startPairing(paired, null);
+    }
+
+    /// Opens the pairing window: the next extension that greets the app is sent a code, the
+    /// person is asked to compare it, and once they confirm it the extension is paired and
+    /// `paired` runs on the EDT. Listening starts if it had not.
+    ///
+    /// #### Parameters
+    ///
+    /// - `paired`: run on the EDT once an extension paired
+    /// - `ask`: shows the code and asks the person whether their browser shows the same
+    public void startPairing(Runnable paired, PairingPrompt ask) {
         listen();
         synchronized (lock) {
             pairing = true;
             onPaired = paired;
+            prompt = ask;
         }
     }
 
-    /// Closes the pairing window without pairing.
+    /// Closes the pairing window without pairing; a connection waiting on its code is refused.
     public void stopPairing() {
         synchronized (lock) {
             pairing = false;
             onPaired = null;
+            prompt = null;
+            if (candidate != null) {
+                decision = -1;
+                lock.notifyAll();
+            }
+        }
+    }
+
+    /// The code the connection waiting to be paired shows, or null when none waits.
+    ///
+    /// #### Returns
+    ///
+    /// six digits, as `123 456`
+    public String pendingCode() {
+        synchronized (lock) {
+            return candidate == null ? null : candidateCode;
+        }
+    }
+
+    /// The person says their browser shows this code. Pairs the waiting connection when it is
+    /// that connection's code; any other code refuses it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `code`: the code the person confirmed, as the prompt showed it
+    ///
+    /// #### Returns
+    ///
+    /// true when the waiting connection is paired
+    public boolean confirmPairing(String code) {
+        synchronized (lock) {
+            if (candidate == null || decision != 0) {
+                return false;
+            }
+            boolean ok = code != null && constantTimeEquals(candidateCode, code);
+            decision = ok ? 1 : -1;
+            lock.notifyAll();
+            return ok;
+        }
+    }
+
+    /// The person says their browser shows another code, or none: the waiting connection is
+    /// refused, and the window stays open for their own extension.
+    public void refusePairing() {
+        synchronized (lock) {
+            if (candidate != null && decision == 0) {
+                decision = -1;
+                lock.notifyAll();
+            }
         }
     }
 
@@ -353,31 +441,75 @@ public final class ExtensionTransport implements GoogleTransport {
         return false;
     }
 
-    // the greeting: the known token, or a new one while the pairing window is open
-    private String admit(Link l, Map<String, Object> hello) {
+    // the greeting: the known token, or, while the pairing window is open, a code the
+    // person confirms; null when refused
+    private String admit(Link l, Map<String, Object> hello) throws IOException {
         Object t = hello == null ? null : hello.get("token");
         String known = Preferences.get(TOKEN, (String) null);
         String browser = hello == null || hello.get("browser") == null ? null : String.valueOf(hello.get("browser"));
+        boolean knownToken = known != null && known.length() > 0 && t != null
+                && constantTimeEquals(known, String.valueOf(t));
         Runnable paired = null;
         String token = null;
-        synchronized (lock) {
-            if (known != null && known.length() > 0 && t != null && constantTimeEquals(known, String.valueOf(t))) {
-                token = known;
-            } else if (pairing) {
-                token = newToken();
-                pairing = false;
-                paired = onPaired;
-                onPaired = null;
-            }
-            if (token != null) {
-                if (active != null && active != l) { //NOPMD CompareObjectsWithEquals - the same connection
-                    active.close();
+        if (knownToken) {
+            token = known;
+        } else {
+            String code;
+            PairingPrompt ask;
+            synchronized (lock) {
+                if (!pairing || candidate != null) {
+                    // outside the window, or another extension is being compared
+                    com.codename1.io.Log.p("Browser extension: refused an unpaired greeting ("
+                            + (pairing ? "another code is waiting" : "not pairing") + ")");
+                    return null;
                 }
-                active = l;
+                candidate = l;
+                candidateCode = newCode();
+                decision = 0;
+                code = candidateCode;
+                ask = prompt;
             }
+            boolean ok = false;
+            try {
+                l.send("{\"type\":\"confirm\",\"code\":\"" + code + "\"}");
+                if (ask != null) {
+                    CN.callSerially(() -> ask.compare(code));
+                }
+                long end = System.currentTimeMillis() + CONFIRM_TIMEOUT;
+                synchronized (lock) {
+                    while (decision == 0 && System.currentTimeMillis() < end && l.isOpen()) {
+                        try {
+                            lock.wait(250);
+                        } catch (InterruptedException ex) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
+                    }
+                    ok = decision == 1 && pairing;
+                    if (ok) {
+                        pairing = false;
+                        paired = onPaired;
+                        onPaired = null;
+                        prompt = null;
+                    }
+                }
+            } finally {
+                synchronized (lock) {
+                    candidate = null;
+                    candidateCode = null;
+                    decision = 0;
+                }
+            }
+            if (!ok) {
+                return null;
+            }
+            token = newToken();
         }
-        if (token == null) {
-            return null;
+        synchronized (lock) {
+            if (active != null && active != l) { //NOPMD CompareObjectsWithEquals - the same connection
+                active.close();
+            }
+            active = l;
         }
         if (!token.equals(known)) {
             Preferences.set(TOKEN, token);
@@ -386,10 +518,21 @@ public final class ExtensionTransport implements GoogleTransport {
             Preferences.set(BROWSER, browser);
         }
         if (paired != null) {
-            final Runnable r = paired;
-            CN.callSerially(r);
+            CN.callSerially(paired);
         }
         return token;
+    }
+
+    // six random digits, grouped as people read them
+    private static String newCode() {
+        byte[] b = com.codename1.security.SecureRandom.bytes(4);
+        long v = ((b[0] & 0xffL) << 24 | (b[1] & 0xffL) << 16 | (b[2] & 0xffL) << 8 | (b[3] & 0xffL)) % 1000000L;
+        StringBuilder s = new StringBuilder();
+        s.append(v);
+        while (s.length() < 6) {
+            s.insert(0, '0');
+        }
+        return s.substring(0, 3) + " " + s.substring(3);
     }
 
     private static boolean constantTimeEquals(String a, String b) {

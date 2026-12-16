@@ -46,8 +46,17 @@ final class BrowserIllustration extends Component {
     private static final int BLUE = 0x0a84ff;
     private static final int RING = 0xff6a00;
 
+    // the drawing's own size in millimetres at full scale; narrower, it scales down whole
+    static final float WIDE = 100;
+    static final float HIGH = 46;
+
     private final int kind;
     private final long start = System.currentTimeMillis();
+    // the scale the last paint used: 1 at WIDE millimetres or more
+    private float scale = 1;
+    // where the last paint put each numbered ring, badge and pulse included, relative to
+    // this component: x, y, width, height
+    private final java.util.List<int[]> markers = new java.util.ArrayList<int[]>();
 
     BrowserIllustration(int kind) {
         this.kind = kind;
@@ -80,21 +89,69 @@ final class BrowserIllustration extends Component {
         return true;
     }
 
+    // the most height the picture may take, 0 for no limit
+    private int maxHeight;
+
+    // the drawing's scale at a width: whole at WIDE millimetres, smaller below, and smaller
+    // again when its height is limited
+    private float scaleAt(int width) {
+        int full = Display.getInstance().convertToPixels(WIDE);
+        float s = width <= 0 || width >= full ? 1f : width / (float) full;
+        if (maxHeight > 0) {
+            s = Math.min(s, maxHeight / (float) Display.getInstance().convertToPixels(HIGH));
+        }
+        return Math.max(s, 0.3f);
+    }
+
+    /// Limits the picture's height; it scales down whole to fit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `px`: the most height, in pixels
+    ///
+    /// #### Returns
+    ///
+    /// true when this changed the picture's size
+    boolean limitHeight(int px) {
+        int full = Display.getInstance().convertToPixels(HIGH);
+        int limit = px >= full ? 0 : Math.max(1, px);
+        if (limit == maxHeight) {
+            return false;
+        }
+        maxHeight = limit;
+        setShouldCalcPreferredSize(true);
+        return true;
+    }
+
+    /// As wide as the drawing, and as tall as it is at the width it was given: the picture
+    /// keeps its proportions, so on a narrow screen it is shorter rather than cut.
     @Override
     protected Dimension calcPreferredSize() {
         Display d = Display.getInstance();
-        return new Dimension(d.convertToPixels(100), d.convertToPixels(46));
+        int avail = getWidth() - getStyle().getHorizontalPadding();
+        float s = scaleAt(avail);
+        return new Dimension(d.convertToPixels(WIDE), (int) Math.floor(d.convertToPixels(HIGH) * s));
     }
 
-    private static Font font(boolean bold, float mm) {
+    /// The numbered rings of the last paint, each as x, y, width and height relative to the
+    /// component, with its number's badge and the widest pulse included.
+    ///
+    /// #### Returns
+    ///
+    /// the rings, in step order
+    java.util.List<int[]> markers() {
+        return new java.util.ArrayList<int[]>(markers);
+    }
+
+    private Font font(boolean bold, float mm) {
         if (!Font.isTrueTypeFileSupported()) {
             return Font.getDefaultFont();
         }
-        return Font.createTrueTypeFont(bold ? Font.NATIVE_MAIN_BOLD : Font.NATIVE_MAIN_REGULAR, mm);
+        return Font.createTrueTypeFont(bold ? Font.NATIVE_MAIN_BOLD : Font.NATIVE_MAIN_REGULAR, mm * scale);
     }
 
-    private static int mm(float v) {
-        return Display.getInstance().convertToPixels(v);
+    private int mm(float v) {
+        return Display.getInstance().convertToPixels(v * scale);
     }
 
     private static void text(Graphics g, String s, int x, int y, Font f, int color) {
@@ -108,6 +165,11 @@ final class BrowserIllustration extends Component {
         float phase = ((System.currentTimeMillis() - start) % 1400) / 1400f;
         int grow = (int) (mm(1.2f) * phase);
         int pad = mm(0.8f);
+        int most = pad + mm(1.2f) + 1;
+        int dd = mm(4.2f);
+        int right = Math.max(x + w + most, x + w + pad + dd - dd / 2);
+        int topEdge = Math.min(y - most, y - pad - dd / 2);
+        markers.add(new int[] {x - most - getX(), topEdge - getY(), right - (x - most), y + h + most - topEdge});
         g.setColor(RING);
         g.setAlpha((int) (255 * (1f - phase)));
         g.drawRoundRect(x - pad - grow, y - pad - grow, w + 2 * (pad + grow), h + 2 * (pad + grow), mm(2), mm(2));
@@ -147,10 +209,12 @@ final class BrowserIllustration extends Component {
     public void paint(Graphics g) {
         g.setAntiAliased(true);
         g.setAntiAliasedText(true);
-        int w = Math.min(getWidth(), mm(100));
+        markers.clear();
+        scale = scaleAt(getWidth() - getStyle().getHorizontalPadding());
+        int w = Math.min(getWidth(), mm(WIDE));
         int x = getX() + (getWidth() - w) / 2;
         int y = getY() + mm(2);
-        int h = getHeight() - mm(4);
+        int h = Math.min(getHeight(), mm(HIGH)) - mm(4);
         if (kind == SAFARI) {
             paintSafari(g, x, y, w, h);
         } else {
@@ -214,13 +278,13 @@ final class BrowserIllustration extends Component {
         text(g, "clients6.google.com", px, top + mm(10.5f), sf, MUTED);
         int ebw = sf.stringWidth("Edit Websites...") + mm(4);
         g.setColor(0xffffff);
-        g.fillRoundRect(px, top + mm(15), ebw, mm(5.5f), mm(1.2f), mm(1.2f));
+        g.fillRoundRect(px, top + mm(16), ebw, mm(5.5f), mm(1.2f), mm(1.2f));
         g.setColor(LINE);
-        g.drawRoundRect(px, top + mm(15), ebw, mm(5.5f), mm(1.2f), mm(1.2f));
-        text(g, "Edit Websites...", px + mm(2), top + mm(15) + (mm(5.5f) - sf.getHeight()) / 2, sf, INK);
+        g.drawRoundRect(px, top + mm(16), ebw, mm(5.5f), mm(1.2f), mm(1.2f));
+        text(g, "Edit Websites...", px + mm(2), top + mm(16) + (mm(5.5f) - sf.getHeight()) / 2, sf, INK);
         ring(g, extX, ty, cell - mm(1), mm(8.5f), "1");
         ring(g, bx - mm(0.6f), by - mm(0.6f), box + mm(1.2f) + rf.stringWidth("Quantum Office") + mm(2), box + mm(1.2f), "2");
-        ring(g, px, top + mm(15), ebw, mm(5.5f), "3");
+        ring(g, px, top + mm(16), ebw, mm(5.5f), "3");
     }
 
     // Firefox, about:debugging, This Firefox: Load Temporary Add-on

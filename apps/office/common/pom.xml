@@ -1318,7 +1318,7 @@
                             <target>
                                 <zip destfile="${project.build.outputDirectory}/quantum-office-firefox.xpi">
                                     <fileset dir="${project.basedir}/../browser-extension/firefox" includes="manifest.json"/>
-                                    <fileset dir="${project.basedir}/../browser-extension/src" includes="background.js"/>
+                                    <fileset dir="${project.basedir}/../browser-extension/src" includes="background.js,popup.html,popup.js"/>
                                     <fileset dir="${project.basedir}/src/main/resources" includes="google-drive-ops.js"/>
                                 </zip>
                             </target>

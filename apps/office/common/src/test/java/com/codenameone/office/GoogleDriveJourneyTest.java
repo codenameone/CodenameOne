@@ -176,6 +176,8 @@ public class GoogleDriveJourneyTest {
             extensionPort = free.getLocalPort();
         }
         ExtensionTransport.get().unpair();
+        // another test may have left it listening on the default port
+        ExtensionTransport.get().stop();
         assertTrue(ExtensionTransport.get().listen(extensionPort));
         // the harness page below stands in for the extension; its origin is the fake Drive's
         ExtensionTransport.get().allowOriginsForTest(driveBase);
@@ -270,6 +272,8 @@ public class GoogleDriveJourneyTest {
                     + "window.WebSocket.prototype=W.prototype;})(window.WebSocket);"
                     + "window.QUANTUM_OFFICE_EXTENSION={port:" + extensionPort + ",drive:'" + driveBase
                     + "',drivePage:'" + driveBase + "/drive/my-drive',api:'" + apiBase + "',browser:'firefox',"
+                    // the code the toolbar button would show
+                    + "showCode:function(c){window.__code=c;},"
                     + "storage:{get:function(){return Promise.resolve(localStorage.getItem('qo'));},"
                     + "set:function(t){if(t){localStorage.setItem('qo',t);}else{localStorage.removeItem('qo');}"
                     + "return Promise.resolve();}},"
@@ -747,6 +751,19 @@ public class GoogleDriveJourneyTest {
         UserInput.onEdt(() -> ext[0].execute(
                 "document.getElementById('identifierId').value='pat@example.com';document.forms[0].submit();"));
         try {
+            // the extension greets; the sheet shows a code, the extension the same one, and
+            // the person pairs once they match
+            waitFor("the pairing code", () -> current("Connect-pair-code") != null);
+            final String[] codes = new String[2];
+            UserInput.onEdt(() -> codes[0] = ((Label) current("Connect-pair-code")).getText());
+            UserInput.onEdt(() -> ext[0].execute(20000, "callback.onSuccess(String(window.__code))",
+                    v -> codes[1] = v == null ? "null" : v.getValue()));
+            waitFor("the extension's code", () -> codes[1] != null);
+            assertEquals(codes[0], codes[1], "the extension shows the code the app shows");
+            assertTrue(codes[0].matches("[0-9]{3} [0-9]{3}"), codes[0]);
+            assertFalse(ExtensionTransport.get().isPaired(), "nothing paired before the person confirms");
+            both("connect-pair");
+            press("Connect-pair-match");
             // the sheet notices the pairing by itself and reads the account through it
             long end = System.currentTimeMillis() + 60000;
             while (!(current("Connect-account") != null
@@ -820,7 +837,11 @@ public class GoogleDriveJourneyTest {
             waitFor("the account row", () -> current("Drive-google-account") != null);
             UserInput.onEdt(() -> seen[0] = ((Label) current("Drive-google-account")).getText());
             assertEquals("Signed in as pat@example.com, through Firefox", seen[0]);
+            assertTrue(current("Drive-google-unpair") != null, "the paired browser can be unpaired");
             both("extension-accounts");
+            press("Drive-google-unpair");
+            assertFalse(ExtensionTransport.get().isPaired());
+            waitFor("unpaired", () -> current("Drive-google-unpair") == null);
             press("Drive-google-signout");
             assertFalse(ExtensionTransport.get().isPaired());
             waitFor("the extension dropped", () -> !ExtensionTransport.get().isConnected());

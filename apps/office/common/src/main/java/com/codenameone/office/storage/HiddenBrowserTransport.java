@@ -84,14 +84,11 @@ public final class HiddenBrowserTransport implements GoogleTransport {
     // the script, read once from the app's resources
     static synchronized String module() throws IOException {
         if (module == null) {
-            InputStream in = HiddenBrowserTransport.class.getResourceAsStream("/google-drive-ops.js");
-            if (in == null) {
-                throw new IOException("google-drive-ops.js is missing from the app");
-            }
-            try {
+            try (InputStream in = HiddenBrowserTransport.class.getResourceAsStream("/google-drive-ops.js")) {
+                if (in == null) {
+                    throw new IOException("google-drive-ops.js is missing from the app");
+                }
                 module = new String(Util.readInputStream(in), "UTF-8");
-            } finally {
-                in.close();
             }
         }
         return module;

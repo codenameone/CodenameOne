@@ -17,11 +17,19 @@ The app (`ExtensionTransport`) listens on 127.0.0.1 only and refuses any handsha
 claim. The extension greets with `{type: "hello", token, browser}`:
 
 - with the token it was given before, it is let in;
-- with none (or a wrong one), it is let in only while the connect step is on screen
-  (the pairing window); the app then hands it a new random token, which the extension keeps
-  in `storage.local` and the app in its preferences, and the window closes;
+- with none (or a wrong one), while the connect step is on screen (the pairing window), it
+  is sent `{type: "confirm", code}`: six digits, which the extension shows on its toolbar
+  button's popup (with a `?` badge) and, in Firefox, as a notification. The app shows the
+  same code and asks the person whether their browser shows it. Only when they confirm is
+  that connection answered `{type: "paired", token}` with a new random token, which the
+  extension keeps in `storage.local` and the app in its preferences; the window closes. A
+  refused or mismatched code is answered `{type: "rejected"}` and nothing is stored. The
+  `Origin` header is the browser's word and any local program can send one, so the code,
+  not the origin, is what pairs;
 - otherwise it is answered `{type: "rejected"}` and closed. An unpaired extension retries
   every few seconds so the connect step notices it at once.
+
+Settings, Accounts, Google Drive lists the paired browser with a button that unpairs it.
 
 The token cannot ship in the package: the `.xpi` and the appex are signed. Signing out in
 the app unpairs (`{type: "unpaired"}`); the browser's own Google session is left alone.
