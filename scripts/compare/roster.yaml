@@ -1,0 +1,148 @@
+# Every framework the grid covers, by category. A research batch takes one
+# category; `compare.py report` lists which of these still have no data file.
+# Criterion for inclusion: a maintained, non-hobby project with public traction
+# (a company behind it, or a large active repository).
+mobile:
+  - {slug: flutter, name: Flutter}
+  - {slug: react-native, name: React Native}
+  - {slug: expo, name: Expo}
+  - {slug: dotnet-maui, name: .NET MAUI}
+  - {slug: xamarin, name: Xamarin}
+  - {slug: kotlin-multiplatform, name: Kotlin Multiplatform}
+  - {slug: compose-multiplatform, name: Compose Multiplatform}
+  - {slug: nativescript, name: NativeScript}
+  - {slug: lynx, name: Lynx}
+  - {slug: uno-platform, name: Uno Platform}
+  - {slug: avalonia, name: Avalonia UI}
+  - {slug: qt, name: Qt}
+  - {slug: delphi-firemonkey, name: Delphi FireMonkey}
+  - {slug: b4x, name: B4X}
+  - {slug: gluon-mobile, name: Gluon Mobile}
+  - {slug: skip, name: Skip}
+  - {slug: valdi, name: Valdi}
+  - {slug: tauri-mobile, name: Tauri (mobile)}
+  - {slug: dioxus, name: Dioxus}
+  - {slug: kivy-mobile, name: Kivy}
+  - {slug: rubymotion, name: RubyMotion}
+  - {slug: solar2d, name: Solar2D}
+  - {slug: haxe-openfl, name: OpenFL}
+native:
+  - {slug: swiftui, name: SwiftUI}
+  - {slug: uikit, name: UIKit}
+  - {slug: jetpack-compose, name: Jetpack Compose}
+  - {slug: android-views, name: Android Views}
+  - {slug: winui, name: WinUI 3}
+  - {slug: wpf, name: WPF}
+  - {slug: appkit, name: AppKit}
+  - {slug: gtk, name: GTK}
+desktop:
+  - {slug: swing, name: Swing}
+  - {slug: javafx, name: JavaFX}
+  - {slug: swt, name: Eclipse SWT}
+  - {slug: electron, name: Electron}
+  - {slug: tauri, name: Tauri}
+  - {slug: neutralinojs, name: Neutralinojs}
+  - {slug: wails, name: Wails}
+  - {slug: compose-desktop, name: Compose for Desktop}
+  - {slug: wxwidgets, name: wxWidgets}
+  - {slug: fyne, name: Fyne}
+  - {slug: egui, name: egui}
+  - {slug: iced, name: iced}
+  - {slug: gpui, name: GPUI}
+  - {slug: winforms, name: Windows Forms}
+  - {slug: imgui, name: Dear ImGui}
+  - {slug: juce, name: JUCE}
+  - {slug: lazarus, name: Lazarus}
+embedded:
+  - {slug: slint, name: Slint}
+  - {slug: lvgl, name: LVGL}
+  - {slug: boot2qt, name: Qt for Device Creation}
+  - {slug: touchgfx, name: TouchGFX}
+  - {slug: embedded-wizard, name: Embedded Wizard}
+  - {slug: crank-storyboard, name: Crank Storyboard}
+  - {slug: flutter-pi, name: flutter-pi}
+  - {slug: aosp, name: Android Open Source Project}
+  - {slug: chromium-kiosk, name: Chromium kiosk}
+  - {slug: gtk-embedded, name: GTK on embedded Linux}
+  - {slug: altia, name: Altia}
+  - {slug: kanzi, name: Kanzi}
+  - {slug: rust-embedded-graphics, name: embedded-graphics (Rust)}
+web:
+  - {slug: ionic-capacitor, name: Ionic and Capacitor}
+  - {slug: cordova, name: Apache Cordova}
+  - {slug: pwa, name: Progressive web apps}
+  - {slug: vaadin, name: Vaadin}
+  - {slug: gwt, name: GWT}
+  - {slug: j2cl, name: J2CL}
+  - {slug: teavm, name: TeaVM}
+  - {slug: blazor, name: Blazor}
+  - {slug: kotlin-js, name: Kotlin/JS and Kotlin/Wasm}
+  - {slug: leptos, name: Leptos}
+  - {slug: yew, name: Yew}
+  - {slug: jpro, name: JPro}
+  - {slug: angular, name: Angular}
+  - {slug: react, name: React}
+jvm-native:
+  - {slug: graalvm-native-image, name: GraalVM Native Image}
+  - {slug: robovm, name: RoboVM and MobiVM}
+  - {slug: j2objc, name: J2ObjC}
+  - {slug: multi-os-engine, name: Multi-OS Engine}
+  - {slug: gluonfx, name: GluonFX}
+  - {slug: kotlin-native, name: Kotlin/Native}
+  - {slug: openjdk-jlink, name: OpenJDK with jlink and jpackage}
+  - {slug: rust, name: Rust}
+  - {slug: go, name: Go}
+  - {slug: swift-cross-platform, name: Swift on Android and Windows}
+  - {slug: cpp, name: C++}
+backend:
+  - {slug: spring-boot, name: Spring Boot}
+  - {slug: quarkus, name: Quarkus}
+  - {slug: micronaut, name: Micronaut}
+  - {slug: helidon, name: Helidon}
+  - {slug: vertx, name: Eclipse Vert.x}
+  - {slug: ktor, name: Ktor}
+  - {slug: jakarta-ee, name: Jakarta EE}
+  - {slug: dropwizard, name: Dropwizard}
+  - {slug: javalin, name: Javalin}
+  - {slug: axum, name: Axum}
+  - {slug: actix-web, name: Actix Web}
+  - {slug: go-net-http, name: Go net/http}
+  - {slug: gin, name: Gin}
+  - {slug: nodejs-express, name: Node.js and Express}
+  - {slug: nestjs, name: NestJS}
+  - {slug: aspnet-core, name: ASP.NET Core}
+  - {slug: fastapi, name: FastAPI}
+  - {slug: django, name: Django}
+  - {slug: rails, name: Ruby on Rails}
+  - {slug: firebase, name: Firebase}
+  - {slug: supabase, name: Supabase}
+python:
+  - {slug: beeware, name: BeeWare}
+  - {slug: kivy, name: Kivy}
+  - {slug: flet, name: Flet}
+  - {slug: pyside, name: PySide and PyQt}
+  - {slug: tkinter, name: Tkinter}
+  - {slug: chaquopy, name: Chaquopy}
+  - {slug: pyodide, name: Pyodide}
+  - {slug: nicegui, name: NiceGUI}
+  - {slug: streamlit, name: Streamlit}
+  - {slug: cpython, name: CPython}
+  - {slug: pypy, name: PyPy}
+  - {slug: nuitka, name: Nuitka}
+  - {slug: mojo, name: Mojo}
+game:
+  - {slug: unity, name: Unity}
+  - {slug: godot, name: Godot}
+  - {slug: libgdx, name: libGDX}
+  - {slug: unreal, name: Unreal Engine}
+  - {slug: defold, name: Defold}
+  - {slug: cocos, name: Cocos Creator}
+  - {slug: gamemaker, name: GameMaker}
+  - {slug: bevy, name: Bevy}
+  - {slug: monogame, name: MonoGame}
+lowcode:
+  - {slug: flutterflow, name: FlutterFlow}
+  - {slug: outsystems, name: OutSystems}
+  - {slug: mendix, name: Mendix}
+  - {slug: power-apps, name: Microsoft Power Apps}
+  - {slug: appsheet, name: AppSheet}

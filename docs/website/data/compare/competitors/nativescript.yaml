@@ -1,0 +1,35 @@
+name: NativeScript
+slug: nativescript
+category: mobile
+vendor: not stated on the pages read
+license: MIT
+languages: [TypeScript, JavaScript]
+website: https://nativescript.org
+traction:
+  value: "25719 GitHub stars"
+  src: https://github.com/NativeScript/NativeScript
+  at: 2026-12-16
+summary: >-
+  TypeScript and JavaScript framework that builds native iOS and Android UI through platform APIs.
+cells:
+  reach.ios:       {v: "Yes: iOS and visionOS", r: par, src: "https://nativescript.org/docs", at: 2026-12-16}
+  reach.android:   {v: "Yes: Android", r: par, src: "https://nativescript.org/docs", at: 2026-12-16}
+  lang.primary:    {v: "TypeScript (also usable with JavaScript)", r: par, src: "https://nativescript.org/docs", at: 2026-12-16}
+  ui.model:        {v: "Renders native platform UI with direct access to native APIs", r: loss, src: "https://nativescript.org/docs", at: 2026-12-16}
+  native.interop:  {v: "Direct access to native APIs from TypeScript", r: loss, src: "https://nativescript.org/docs", at: 2026-12-16}
+  biz.license:     {v: "MIT", r: par, src: "https://github.com/NativeScript/NativeScript", at: 2026-12-16}
+  biz.traction:    {v: "25719 GitHub stars", r: loss, src: "https://github.com/NativeScript/NativeScript", at: 2026-12-16}
+strengths:
+  - {claim: "Renders platform UI with components that map to each platform's native building blocks", src: "https://nativescript.org/docs", at: 2026-12-16}
+  - {claim: "Works standalone or with Angular, React, Solid, Svelte or Vue", src: "https://nativescript.org/docs", at: 2026-12-16}
+edge:
+  - {claim: "Codename One draws its own UI inside the app, so an OS update cannot restyle it; NativeScript renders the platform's native UI.", src: ev:doc-ios}
+  - {claim: "Codename One's app ships no JavaScript runtime: bytecode is compiled to C for iOS, and Android runs it on ART.", src: ev:casts-parparvm}
+  - {claim: "Codename One reaches 12 client targets from one codebase, including watches and TV.", src: ev:doc-intro}
+when_they_win:
+  - "A web team that wants native iOS and Android UI written in TypeScript."
+  - "An Angular, React, Svelte or Vue team that wants native screens without a web view."
+faq:
+  - {q: "Is NativeScript a replacement for Codename One?", a: "NativeScript renders native platform UI from TypeScript, while Codename One renders its own UI from Java or Kotlin. NativeScript has 25719 GitHub stars against 1.9k for Codename One."}
+  - {q: "Can I use TypeScript with Codename One?", a: "The files list Java as the application language, with Kotlin supported, and do not list TypeScript."}
+  - {q: "Does NativeScript run on visionOS?", a: "NativeScript's docs list iOS and visionOS. The Codename One files list iOS, Android, web, Windows, macOS, Linux, watches and TV, with no visionOS entry."}

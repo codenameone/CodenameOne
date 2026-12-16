@@ -1,0 +1,80 @@
+{{- define "main" -}}
+{{- $slug := .Params.competitor -}}
+{{- $c := index site.Data.compare.competitors $slug -}}
+{{- $dims := site.Data.compare.dimensions -}}
+{{- $cells := $c.cells | default dict -}}
+{{- $wins := 0 }}{{ $losses := 0 }}{{ $pars := 0 -}}
+{{- range $k, $v := $cells }}{{ if eq $v.r "win" }}{{ $wins = add $wins 1 }}{{ else if eq $v.r "loss" }}{{ $losses = add $losses 1 }}{{ else if eq $v.r "par" }}{{ $pars = add $pars 1 }}{{ end }}{{ end -}}
+<article class="cn1-compare-page cn1-vs-page">
+  <header class="cn1-compare-hero">
+    {{ partial "breadcrumbs.html" . }}
+    <p class="cn1-eyebrow">{{ index site.Data.compare.categories $c.category }}</p>
+    <h1>{{ .Title }}</h1>
+    <p>{{ $c.summary }}</p>
+    <p class="cn1-vs-tally">Across {{ len $cells }} compared rows: Codename One ahead on {{ $wins }}, even on {{ $pars }}, behind on {{ $losses }}. Every row links the page or measurement it rests on.</p>
+    <div class="cn1-action-row">
+      {{ partial "cn1-cta.html" (dict "label" "Create a project" "href" "/initializr/" "event" (printf "vs-%s-project" $slug)) }}
+      {{ partial "cn1-cta.html" (dict "label" "See every comparison" "href" "/vs/" "variant" "secondary") }}
+    </div>
+  </header>
+
+  {{- with $c.edge }}
+  <section class="cn1-compare-detail" id="where-codename-one-is-ahead">
+    <h2>Where Codename One is ahead of {{ $c.name }}</h2>
+    <ul>{{ range . }}<li>{{ .claim | markdownify }} {{ partial "vs/src.html" .src }}</li>{{ end }}</ul>
+  </section>
+  {{- end }}
+
+  <section class="cn1-compare-matrix" id="grid">
+    <h2>Codename One and {{ $c.name }}, row by row</h2>
+    <div class="cn1-compare-table-wrap" tabindex="0" role="region" aria-label="Codename One compared with {{ $c.name }}">
+      <table>
+        <thead><tr><th scope="col">Row</th><th scope="col">Codename One</th><th scope="col">{{ $c.name }}</th><th scope="col">Verdict</th></tr></thead>
+        {{- range $g := $dims.groups }}
+          {{- $rows := slice }}{{ range $dims.dimensions }}{{ if and (eq .group $g.id) (index $cells .id) }}{{ $rows = $rows | append . }}{{ end }}{{ end }}
+          {{- with $rows }}
+        <tbody>
+          <tr class="cn1-vs-group"><th colspan="4" scope="rowgroup">{{ $g.label }}</th></tr>
+          {{- range . }}{{ $cell := index $cells .id }}
+          <tr>
+            <th scope="row">{{ .label }}</th>
+            <td>{{ with .cn1 }}{{ .v | markdownify }} {{ partial "vs/src.html" .src }}{{ end }}</td>
+            <td>{{ $cell.v | markdownify }} {{ partial "vs/src.html" $cell.src }}</td>
+            <td>{{ partial "vs/verdict.html" $cell.r }}</td>
+          </tr>
+          {{- end }}
+        </tbody>
+          {{- end }}
+        {{- end }}
+      </table>
+    </div>
+  </section>
+
+  <section class="cn1-compare-detail" id="where-they-are-ahead">
+    <h2>Where {{ $c.name }} is ahead</h2>
+    <ul>{{ range $c.strengths }}<li>{{ .claim | markdownify }} {{ partial "vs/src.html" .src }}</li>{{ end }}</ul>
+    <h3>When {{ $c.name }} is the better choice</h3>
+    <ul>{{ range $c.when_they_win }}<li>{{ . | markdownify }}</li>{{ end }}</ul>
+  </section>
+
+  {{- with $c.faq }}
+  <section class="cn1-compare-detail" id="faq">
+    <h2>Questions</h2>
+    {{ range . }}<h3>{{ .q }}</h3><p>{{ .a | markdownify }}</p>{{ end }}
+    <script type="application/ld+json">
+    {{- $items := slice }}{{ range . }}{{ $items = $items | append (dict "@type" "Question" "name" .q "acceptedAnswer" (dict "@type" "Answer" "text" .a)) }}{{ end }}
+    {{ dict "@context" "https://schema.org" "@type" "FAQPage" "mainEntity" $items | jsonify | safeJS }}
+    </script>
+  </section>
+  {{- end }}
+
+  {{- $same := slice }}{{ range $s, $o := site.Data.compare.competitors }}{{ if and (ne $s $slug) (eq $o.category $c.category) }}{{ $same = $same | append (dict "slug" $s "name" $o.name) }}{{ end }}{{ end }}
+  {{- with $same }}
+  <nav class="cn1-compare-detail cn1-vs-related" aria-label="Related comparisons">
+    <h2>Also compared</h2>
+    <ul>{{ range . }}<li><a href="/vs/codename-one-vs-{{ .slug }}/">Codename One vs {{ .name }}</a></li>{{ end }}</ul>
+  </nav>
+  {{- end }}
+  <p class="cn1-vs-method">Data checked {{ with $c.traction }}{{ .at }}{{ end }}. How the grid is built, and the scripts that reproduce every measurement: <a href="https://github.com/codenameone/CodenameOne/tree/master/scripts/compare">scripts/compare</a>.</p>
+</article>
+{{- end -}}

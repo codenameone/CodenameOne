@@ -287,3 +287,14 @@
     width: 100%;
   }
 }
+
+/* Competitor grid (/vs/) */
+.cn1-vs-verdict { display: inline-block; margin-left: .25rem; padding: 0 .4rem; border-radius: 999px; font-size: .75rem; white-space: nowrap; }
+.cn1-vs-verdict--win { background: color-mix(in srgb, #1a7f37 18%, transparent); color: #1a7f37; }
+.cn1-vs-verdict--loss { background: color-mix(in srgb, #b42318 16%, transparent); color: #b42318; }
+.cn1-vs-verdict--par { background: color-mix(in srgb, #6b7280 18%, transparent); color: inherit; }
+.cn1-vs-src { font-size: .75rem; opacity: .75; }
+.cn1-vs-group th { text-transform: uppercase; letter-spacing: .04em; font-size: .78rem; }
+.cn1-vs-self { font-weight: 600; }
+.cn1-vs-features { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: .25rem 1rem; }
+@media (max-width: 640px) { .cn1-vs-features { grid-template-columns: 1fr; } }

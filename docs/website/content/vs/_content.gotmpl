@@ -1,0 +1,14 @@
+{{/* One page per file in data/compare/competitors; see scripts/compare/README.md. */}}
+{{ range $slug, $c := site.Data.compare.competitors }}
+  {{ $title := printf "Codename One vs %s" $c.name }}
+  {{ $.AddPage (dict
+      "path" (printf "codename-one-vs-%s" $slug)
+      "kind" "page"
+      "title" $title
+      "params" (dict
+        "competitor" $slug
+        "seoTitle" (printf "Codename One vs %s: size, startup, reach and build cost compared" $c.name)
+        "description" (printf "Codename One compared with %s on every measurable axis: where it runs, app size, startup, memory, build pipeline, supply chain and license. Every claim links its source." $c.name)
+        "keywords" (slice (printf "Codename One vs %s" $c.name) (printf "%s alternative" $c.name) (printf "%s vs Codename One" $c.name)))
+      "content" (dict "mediaType" "text/markdown" "value" $c.summary)) }}
+{{ end }}

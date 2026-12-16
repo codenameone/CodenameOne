@@ -1,0 +1,52 @@
+name: Spring Boot
+slug: spring-boot
+category: backend
+vendor: Spring project (spring-projects)
+license: Apache-2.0
+languages: [Java]
+website: https://docs.spring.io/spring-boot/reference/
+traction:
+  value: "81.9k GitHub stars (page read 2026-12-16, no date shown on the page)"
+  src: https://github.com/spring-projects/spring-boot
+  at: 2026-12-16
+summary: >-
+  Java framework for standalone server applications, with Spring Ahead-of-Time processing for GraalVM native images.
+cells:
+  reach.ios:      {v: "No: the framework runs server applications and its docs describe no iOS target", r: win, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  reach.android:  {v: "No: the framework runs server applications and its docs describe no Android target", r: win, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  reach.web:      {v: "No: the framework serves requests from a server; its docs describe no browser-side target", r: win, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in its docs; it runs as a server process", r: win, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in its docs; it runs as a server process", r: win, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in its docs; it runs as a server process", r: win, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  reach.watch:    {v: "No: the framework has no watch target in its docs", r: win, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  reach.tv:       {v: "No: the framework has no TV target in its docs", r: win, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  reach.embedded: {v: "No: the framework has no embedded-Linux target in its docs", r: win, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  reach.server:   {v: "Yes: server applications, as JVM programs or as GraalVM native executables", r: par, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the framework builds server artifacts and its docs describe no iOS build", r: win, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  ui.stability:   {v: "No: the framework has no client UI; any templates or static files ship inside the application", r: par, src: "https://docs.spring.io/spring-boot/reference/using/devtools.html", at: 2026-12-16}
+  perf.runtime:   {v: "JVM bytecode by default; a GraalVM native image is a platform-specific executable that does not ship a JVM", r: par, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  backend.model:  {v: "Spring Boot application with Spring Ahead-of-Time processing; native images assume a closed world and restrict dynamic features", r: par, src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+  build.tool:     {v: "Maven or Gradle: the devtools docs name both, with spring-boot-maven-plugin and the Gradle build plugin", r: par, src: "https://docs.spring.io/spring-boot/reference/using/devtools.html", at: 2026-12-16}
+  test.unit:      {v: "Yes: spring-boot-starter-test imports JUnit Jupiter, AssertJ and Hamcrest; the page does not say whether a context starts", r: par, src: "https://docs.spring.io/spring-boot/reference/testing/index.html", at: 2026-12-16}
+  dev.reload:     {v: "Yes: spring-boot-devtools restarts the application when classpath files change; LiveReload is deprecated as of Spring Boot 4.1.0", r: par, src: "https://docs.spring.io/spring-boot/reference/using/devtools.html", at: 2026-12-16}
+  biz.license:    {v: "Apache-2.0", r: par, src: "https://github.com/spring-projects/spring-boot", at: 2026-12-16}
+  biz.traction:   {v: "81.9k GitHub stars", r: loss, src: "https://github.com/spring-projects/spring-boot", at: 2026-12-16}
+  backend.startup: {v: "Start 1,340 ms: Spring Boot 3.5 on JDK 21 in the embedded JSON service on two cores (Codename One 40 ms in the same harness)", r: win, src: ev:embedded-json-service-2026}
+  backend.rss: {v: "Idle PSS 164 MB: Spring Boot 3.5 on JDK 21 in the same harness (steady PSS 181 MB under load; Codename One's idle PSS is 9.2 MB)", r: win, src: ev:embedded-json-service-2026}
+  backend.throughput: {v: "33,300 requests per second at peak: Spring Boot 3.5 on JDK 21 on the same two cores (Codename One 379,900)", r: win, src: ev:embedded-json-service-2026}
+strengths:
+  - {claim: "Starter test module puts JUnit Jupiter, AssertJ and Hamcrest in one dependency", src: "https://docs.spring.io/spring-boot/reference/testing/index.html", at: 2026-12-16}
+  - {claim: "Automatic restart on classpath change is a documented devtools feature with a Maven and Gradle path", src: "https://docs.spring.io/spring-boot/reference/using/devtools.html", at: 2026-12-16}
+  - {claim: "Largest GitHub star count of the five server frameworks compared here (81.9k)", src: "https://github.com/spring-projects/spring-boot", at: 2026-12-16}
+edge:
+  - {claim: "Codename One's backend starts in 40 ms against 1,340 ms for Spring Boot 3.5 on JDK 21, in the same embedded JSON service on two cores", src: ev:embedded-json-service-2026}
+  - {claim: "Idle memory is 9.2 MB PSS for Codename One's backend against 164 MB for Spring Boot 3.5 on JDK 21, in the same harness", src: ev:embedded-json-service-2026}
+  - {claim: "Peak throughput is 379,900 requests per second for Codename One's backend against 33,300 for Spring Boot 3.5 on the same two cores", src: ev:embedded-json-service-2026}
+  - {claim: "Spring Boot's native-image documentation describes server applications only; Codename One builds the same Java for 12 client targets plus a server", src: "https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html", at: 2026-12-16}
+when_they_win:
+  - "A team with existing Spring Boot services that wants one server codebase and the Spring data and security stack."
+  - "A team whose server code must match a Spring-based service it already runs, without a rewrite."
+faq:
+  - {q: "Is Codename One faster than Spring Boot?", a: "In the same embedded JSON service on two cores, Codename One's backend started in 40 ms against 1,340 ms for Spring Boot 3.5 on JDK 21, held 9.2 MB idle PSS against 164 MB, and peaked at 379,900 requests per second against 33,300. These are measurements from one harness, not a general benchmark."}
+  - {q: "Can Codename One replace Spring Boot for a server?", a: "Codename One's backend offers annotated controllers, an ORM and dependency injection, compiled to a native binary, and it shares entity classes with the client app. Spring Boot's ecosystem is far larger: 81.9k GitHub stars against 1.9k for Codename One."}
+  - {q: "Can a Spring Boot team move to Codename One?", a: "Both server stacks are written in Java. Codename One's import paths cover Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects, and the grid does not describe a Spring Boot import."}

@@ -1,0 +1,44 @@
+name: Compose Multiplatform
+slug: compose-multiplatform
+category: mobile
+vendor: JetBrains
+license: Apache-2.0
+languages: [Kotlin]
+website: "https://kotlinlang.org/compose-multiplatform/"
+traction:
+  value: "19.5k GitHub stars"
+  src: "https://github.com/JetBrains/compose-multiplatform"
+  at: 2026-12-16
+summary: >-
+  Kotlin UI framework built on Jetpack Compose that targets Android, iOS, desktop and web from one Kotlin codebase.
+cells:
+  reach.android: {v: "Yes: Android 5.0 (API 21) minimum", r: par, src: "https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html", at: 2026-12-16}
+  reach.ios: {v: "Yes: Stable, per JetBrains' Compose Multiplatform page", r: par, src: "https://kotlinlang.org/compose-multiplatform/", at: 2026-12-16}
+  reach.windows: {v: "Yes: Windows 10 (x86-64, arm64) for desktop", r: par, src: "https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html", at: 2026-12-16}
+  reach.macos: {v: "Yes: macOS 13 (arm64) for desktop", r: par, src: "https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html", at: 2026-12-16}
+  reach.linux: {v: "Yes: Ubuntu 20.04 (x86-64, arm64) for desktop", r: par, src: "https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html", at: 2026-12-16}
+  reach.web: {v: "Beta: runs in browsers with WasmGC support, built on Kotlin/Wasm", r: win, src: "https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html", at: 2026-12-16}
+  lang.primary: {v: "Kotlin", r: par, src: "https://kotlinlang.org/compose-multiplatform/", at: 2026-12-16}
+  ui.model: {v: "Compose UI; a Compose screen embeds into UIKit, SwiftUI, Android Views or Swing; the page does not name the rendering engine", r: par, src: "https://kotlinlang.org/compose-multiplatform/", at: 2026-12-16}
+  native.interop: {v: "Yes: expect and actual declarations access platform-specific APIs from Kotlin Multiplatform modules", r: par, src: "https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: building and running the iOS part requires a Mac with Xcode", r: win, src: "https://kotlinlang.org/docs/multiplatform/faq.html", at: 2026-12-16}
+  biz.license: {v: "Apache-2.0", r: par, src: "https://github.com/JetBrains/compose-multiplatform", at: 2026-12-16}
+  biz.traction: {v: "19.5k GitHub stars (repo page, 2026-12-16)", r: loss, src: "https://github.com/JetBrains/compose-multiplatform", at: 2026-12-16}
+edge:
+  - {claim: "On the keynote Compose app, measured on the iPhone 17 Pro simulator, the stripped executable is 16.8 MB for Codename One against 22.9 MB for Compose Multiplatform.", src: ev:kmp-compose-keynote}
+  - {claim: "Recomposition from a day change to drawn has a median of 4.58 ms for Codename One against 19.24 ms for Compose Multiplatform.", src: ev:kmp-compose-keynote}
+  - {claim: "Scroll work per frame has a median of 4.04 ms for Codename One against 17.03 ms for Compose Multiplatform.", src: ev:kmp-compose-keynote}
+  - {claim: "Cold start is 961 ms for Codename One against 1008 ms for Compose Multiplatform, a narrow margin in the same run.", src: ev:kmp-compose-keynote}
+strengths:
+  - {claim: "Android, iOS and desktop are marked Stable and ready for production by JetBrains", src: "https://kotlinlang.org/compose-multiplatform/", at: 2026-12-16}
+  - {claim: "On Android it uses the Jetpack Compose artifacts Google publishes, not a separate UI library", src: "https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html", at: 2026-12-16}
+  - {claim: "Compose screens can be embedded in UIKit, SwiftUI, Android Views and Swing, so existing native screens can host Compose", src: "https://kotlinlang.org/compose-multiplatform/", at: 2026-12-16}
+  - {claim: "Shares code with the wider Kotlin Multiplatform ecosystem, with expect and actual declarations for platform APIs", src: "https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html", at: 2026-12-16}
+when_they_win:
+  - "A Kotlin team with existing Jetpack Compose Android code that wants the same UI on iOS and desktop."
+  - "An app that shares Kotlin business logic with a Kotlin Multiplatform backend or library, and needs desktop as well as phones."
+  - "A project that embeds Compose screens inside an existing UIKit, SwiftUI or Swing application."
+faq:
+  - {q: "Is Codename One faster than Compose Multiplatform?", a: "On the keynote Compose app on the iOS simulator, recomposition from a day change to drawn was 4.58 ms against 19.24 ms, and scroll work per frame was 4.04 ms against 17.03 ms. Cold start was 961 ms against 1008 ms."}
+  - {q: "Can I use Kotlin with Codename One?", a: "Kotlin is a supported application language in Codename One, whose primary language is Java. Compose Multiplatform's application language is Kotlin."}
+  - {q: "Does Compose Multiplatform build iOS apps without a Mac?", a: "No. Its FAQ says building and running the iOS part requires a Mac with Xcode. Codename One builds iOS apps through its cloud build service."}

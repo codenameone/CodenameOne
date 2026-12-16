@@ -1,0 +1,27 @@
+name: Xamarin
+slug: xamarin
+category: mobile
+vendor: Microsoft
+license: not stated on the pages read
+languages: [C#, XAML]
+website: https://learn.microsoft.com/en-us/dotnet/maui/what-is-maui
+traction:
+  value: "not sourced"
+  src: https://learn.microsoft.com/en-us/dotnet/maui/what-is-maui
+  at: 2026-12-16
+summary: >-
+  Microsoft's earlier C# mobile framework, whose cross-platform UI line Microsoft describes as continued by .NET MAUI.
+cells:
+  migrate.import: {v: "Xamarin.Forms apps move to .NET MAUI, which Microsoft describes as its evolution", r: loss, src: "https://learn.microsoft.com/en-us/dotnet/maui/what-is-maui", at: 2026-12-16}
+strengths:
+  - {claim: "Microsoft describes .NET MAUI as the evolution of the Xamarin.Forms UI line, so Xamarin.Forms apps have a documented path to it", src: https://learn.microsoft.com/en-us/dotnet/maui/what-is-maui, at: 2026-12-16}
+edge:
+  - {claim: "Codename One's app ships no runtime VM: bytecode is compiled to C for iOS, and Android runs it on ART.", src: ev:casts-parparvm}
+  - {claim: "Codename One builds iOS apps in its cloud build, so no Mac is needed on the developer's side.", src: ev:doc-intro}
+  - {claim: "Codename One builds one codebase into 12 client targets plus a server.", src: ev:doc-intro}
+when_they_win:
+  - "An existing Xamarin codebase that needs to run unchanged while a migration is planned."
+faq:
+  - {q: "How do I move from Xamarin to Codename One?", a: "The files list no Xamarin import path. Codename One imports Android, Swing, JavaFX, Unity and Kotlin Multiplatform projects, and its application language is Java with Kotlin supported."}
+  - {q: "Is Xamarin still supported?", a: "Microsoft's .NET MAUI overview describes .NET MAUI as the evolution of the Xamarin.Forms UI line. The files do not state a support date for Xamarin itself."}
+  - {q: "Does Codename One use C# like Xamarin?", a: "No. Codename One's application languages are Java and Kotlin, and the dimensions list no C# application language."}

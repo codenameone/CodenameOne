@@ -1,0 +1,37 @@
+name: Kotlin Multiplatform
+slug: kotlin-multiplatform
+category: mobile
+vendor: JetBrains
+license: not stated by the GitHub API for the Kotlin repository
+languages: [Kotlin]
+website: https://kotlinlang.org/docs/multiplatform/kmp-overview.html
+traction:
+  value: "53801 GitHub stars (Kotlin language repository)"
+  src: https://github.com/JetBrains/kotlin
+  at: 2026-12-16
+summary: >-
+  JetBrains' Kotlin technology for sharing code across Android, iOS, desktop, web and server.
+cells:
+  reach.android:     {v: "Yes: shares code across Android", r: par, src: "https://kotlinlang.org/docs/multiplatform/kmp-overview.html", at: 2026-12-16}
+  reach.ios:         {v: "Yes: shares code across iOS", r: par, src: "https://kotlinlang.org/docs/multiplatform/kmp-overview.html", at: 2026-12-16}
+  reach.web:         {v: "Yes: shares code across web", r: par, src: "https://kotlinlang.org/docs/multiplatform/kmp-overview.html", at: 2026-12-16}
+  reach.server:      {v: "Yes: shares code across server", r: par, src: "https://kotlinlang.org/docs/multiplatform/kmp-overview.html", at: 2026-12-16}
+  lang.primary:      {v: "Kotlin", r: par, src: "https://kotlinlang.org/docs/multiplatform/kmp-overview.html", at: 2026-12-16}
+  ui.model:          {v: "Shared UI with Compose Multiplatform, or native UI with SwiftUI or UIKit, or a mix of both", r: loss, src: "https://kotlinlang.org/docs/multiplatform/kmp-overview.html", at: 2026-12-16}
+  native.interop:    {v: "Kotlin/Native produces native binaries and accesses platform APIs directly, for example on iOS", r: loss, src: "https://kotlinlang.org/docs/multiplatform/kmp-overview.html", at: 2026-12-16}
+  biz.traction:      {v: "53801 GitHub stars (Kotlin language repository)", r: loss, src: "https://github.com/JetBrains/kotlin", at: 2026-12-16}
+strengths:
+  - {claim: "Shares business logic across Android, iOS, desktop, web and server", src: "https://kotlinlang.org/docs/multiplatform/kmp-overview.html", at: 2026-12-16}
+  - {claim: "Mixes shared Compose UI with native SwiftUI or UIKit in one app", src: "https://kotlinlang.org/docs/multiplatform/kmp-overview.html", at: 2026-12-16}
+  - {claim: "Kotlin/Native accesses platform APIs directly where a virtual machine is undesirable", src: "https://kotlinlang.org/docs/multiplatform/kmp-overview.html", at: 2026-12-16}
+edge:
+  - {claim: "Codename One draws the UI inside the app, so an OS update cannot restyle a shipped UI; Kotlin Multiplatform can use native SwiftUI or UIKit for its UI.", src: ev:doc-ios}
+  - {claim: "Codename One builds one codebase into 12 client targets plus a server.", src: ev:doc-intro}
+  - {claim: "Codename One's backend starts in 40 ms with 9.2 MB idle memory on two cores, measured against Go, Rust, Node.js, Python and Spring Boot; no Kotlin service was part of that run.", src: ev:embedded-json-service-2026}
+when_they_win:
+  - "A Kotlin team that wants shared logic with the option of native UI on each platform."
+  - "A project that needs the platform's own SwiftUI or UIKit screens next to shared code."
+faq:
+  - {q: "Does Codename One import Kotlin Multiplatform projects?", a: "Yes. Codename One imports Kotlin Multiplatform projects, and Kotlin is a supported application language next to Java."}
+  - {q: "Is Kotlin Multiplatform a replacement for Codename One?", a: "Kotlin Multiplatform shares code and lets each platform choose its UI: Compose Multiplatform, SwiftUI, UIKit or a mix. Codename One draws every target with its own renderer and lists 12 client targets from one codebase."}
+  - {q: "Can Kotlin Multiplatform share code with a server?", a: "Its overview page lists the server as a target that shares code. Codename One lists a server in the same language, compiled to a native binary."}

@@ -1,0 +1,46 @@
+{{- define "main" -}}
+{{- $dims := site.Data.compare.dimensions -}}
+{{- $cats := site.Data.compare.categories -}}
+{{- $key := slice "reach.count" "ui.model" "perf.app_size" "perf.startup" "build.ios_without_mac" "supply.deps" "biz.license" -}}
+<article class="cn1-compare-page cn1-vs-page">
+  <header class="cn1-compare-hero">
+    {{ partial "breadcrumbs.html" . }}
+    <p class="cn1-eyebrow">{{ len site.Data.compare.competitors }} frameworks, one grid</p>
+    <h1>{{ .Title }}</h1>
+    <p>Mobile, desktop, embedded, web, Python, game and server frameworks, each held against Codename One on the same rows: where it runs, how big and how fast the result is, what a build needs, how many packages it pulls in, and what it costs. Each cell links its source; the measurements link the script that produced them.</p>
+    <p>The deepest single comparison, with Flutter’s own Gallery built both ways, is on <a href="/compare/">Codename One vs Flutter</a>.</p>
+  </header>
+
+  {{- range $cat, $label := $cats }}
+    {{- $members := slice }}{{ range $s, $c := site.Data.compare.competitors }}{{ if eq $c.category $cat }}{{ $members = $members | append (merge $c (dict "slug" $s)) }}{{ end }}{{ end }}
+    {{- with $members }}
+  <section class="cn1-compare-matrix" id="{{ $cat }}">
+    <h2>{{ $label }}</h2>
+    <div class="cn1-compare-table-wrap" tabindex="0" role="region" aria-label="{{ $label }} compared with Codename One">
+      <table>
+        <thead><tr><th scope="col">Framework</th><th scope="col">Ahead / even / behind</th>
+          {{- range $key }}{{ $id := . }}{{ range $dims.dimensions }}{{ if eq .id $id }}<th scope="col">{{ .label }}</th>{{ end }}{{ end }}{{ end }}</tr></thead>
+        <tbody>
+          <tr class="cn1-vs-self"><th scope="row">Codename One</th><td></td>
+          {{- range $key }}{{ $id := . }}{{ range $dims.dimensions }}{{ if eq .id $id }}<td>{{ with .cn1 }}{{ .v | markdownify }}{{ end }}</td>{{ end }}{{ end }}{{ end }}</tr>
+          {{- range sort . "name" }}{{ $c := . }}
+            {{- $w := 0 }}{{ $l := 0 }}{{ $p := 0 }}{{ range $k, $v := $c.cells }}{{ if eq $v.r "win" }}{{ $w = add $w 1 }}{{ else if eq $v.r "loss" }}{{ $l = add $l 1 }}{{ else if eq $v.r "par" }}{{ $p = add $p 1 }}{{ end }}{{ end }}
+          <tr><th scope="row"><a href="/vs/codename-one-vs-{{ $c.slug }}/">{{ $c.name }}</a></th><td>{{ $w }} / {{ $p }} / {{ $l }}</td>
+          {{- range $key }}{{ $cell := index ($c.cells | default dict) . }}<td>{{ with $cell }}{{ .v | markdownify }} {{ partial "vs/verdict.html" .r }}{{ else }}&ndash;{{ end }}</td>{{ end }}</tr>
+          {{- end }}
+        </tbody>
+      </table>
+    </div>
+  </section>
+    {{- end }}
+  {{- end }}
+
+  <section class="cn1-compare-detail" id="feature-inventory">
+    <h2>What Codename One covers</h2>
+    <p>The feature side of the grid, generated from the framework's sources: {{ len site.Data.compare.features.areas }} areas of public API. A competitor needs a plugin, a package or native code for most of them.</p>
+    <dl class="cn1-vs-features">
+      {{- range site.Data.compare.features.areas }}{{ if .about }}<dt><code>{{ .area }}</code></dt><dd>{{ .about }}</dd>{{ end }}{{ end }}
+    </dl>
+  </section>
+</article>
+{{- end -}}

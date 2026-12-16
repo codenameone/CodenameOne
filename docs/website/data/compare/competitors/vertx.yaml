@@ -1,0 +1,45 @@
+name: Eclipse Vert.x
+slug: vertx
+category: backend
+vendor: Eclipse Vert.x project (eclipse-vertx)
+license: Eclipse Public License 2.0
+languages: [Java]
+website: https://vertx.io/docs/vertx-core/java/
+traction:
+  value: "14.7k GitHub stars (page read 2026-12-16, no date shown on the page)"
+  src: https://github.com/eclipse-vertx/vert.x
+  at: 2026-12-16
+summary: >-
+  Toolkit for event-driven applications on the JVM, with handlers run on event-loop threads.
+cells:
+  reach.ios:      {v: "No: the core docs describe a JVM toolkit and no iOS target", r: win, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  reach.android:  {v: "No: the core docs describe a JVM toolkit and no Android target", r: win, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  reach.web:      {v: "No: the core docs describe a JVM toolkit and no browser-side target", r: win, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  reach.windows:  {v: "No: no desktop UI target in the core docs", r: win, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  reach.macos:    {v: "No: no desktop UI target in the core docs", r: win, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  reach.linux:    {v: "No: no desktop UI target in the core docs", r: win, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  reach.watch:    {v: "No: the core docs describe no watch target", r: win, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  reach.tv:       {v: "No: the core docs describe no TV target", r: win, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  reach.embedded: {v: "No: the core docs describe no embedded-Linux target", r: win, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  reach.server:   {v: "Yes: event-driven JVM applications with handlers on event loops; the page describes no native build", r: par, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: the core docs describe a JVM toolkit and no iOS build", r: win, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  ui.stability:   {v: "No: the framework has no client UI; any templates or static files ship inside the application", r: par, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  backend.model:  {v: "Event loops: handlers run on event-loop threads; each Vertx instance runs several event loops (multi-reactor pattern)", r: par, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  build.tool:     {v: "Maven or Gradle: the core docs give dependency snippets for both", r: par, src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  biz.license:    {v: "Eclipse Public License 2.0", r: par, src: "https://raw.githubusercontent.com/eclipse-vertx/vert.x/master/LICENSE.md", at: 2026-12-16}
+  biz.traction:   {v: "14.7k GitHub stars", r: loss, src: "https://github.com/eclipse-vertx/vert.x", at: 2026-12-16}
+strengths:
+  - {claim: "Multi-reactor pattern: each Vertx instance maintains several event loops", src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  - {claim: "Generates idiomatic equivalents of the core Java APIs for each language Vert.x supports", src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  - {claim: "14.7k GitHub stars, the third-highest of the five server frameworks compared here", src: "https://github.com/eclipse-vertx/vert.x", at: 2026-12-16}
+edge:
+  - {claim: "Vert.x's core docs describe a JVM toolkit with no client target; Codename One builds one Java codebase for 12 client targets plus a server", src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  - {claim: "In one measured run, a Codename One server compiled to a 392 KB ParparVM executable, against an 8.18 MB GraalVM native executable; the Vert.x core docs describe no native build", src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  - {claim: "Entities and the ORM are shared by the Codename One client app and its server, so both sides use one set of classes", src: ev:doc-backend}
+when_they_win:
+  - "A team that wants a low-level event-driven JVM toolkit under its own framework."
+  - "A team that needs the same core API in several JVM languages."
+faq:
+  - {q: "Is Codename One faster than Vert.x?", a: "The grid holds no Vert.x performance figures, so it makes no speed claim against Vert.x. Codename One's backend measured 379,900 requests per second at peak on two cores in its embedded harness, a run that did not include Vert.x."}
+  - {q: "Does Vert.x build for mobile or desktop?", a: "Vert.x's core docs describe a JVM toolkit with no iOS, Android or desktop target. Codename One builds one Java codebase for 12 client targets plus a server."}
+  - {q: "Can Codename One replace Vert.x?", a: "Vert.x is a low-level event-driven toolkit with handlers run on event-loop threads, and Codename One's backend is annotated controllers and an ORM compiled to a native binary. Vert.x is licensed under EPL 2.0 with 14.7k GitHub stars, against 1.9k for Codename One."}
