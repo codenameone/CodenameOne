@@ -14379,7 +14379,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 identityHeight = height;
             }
             height = height * scale;
-            ascent = (int) Math.round(ascent * scale);
+            // Measured again at the new size rather than scaled: the ascent is the distance from
+            // the top of the line box to the baseline, which comes from rounded font metrics.
+            ascent = 0;
             ratioBasis = current;
             cssCached_ = null;
         }
@@ -14675,19 +14677,79 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         
         public int fontAscent() {
-            if (ascent == 0) {
-                // Ascent is derived purely from fontHeight()/fontLeading() and a
-                // family ratio -- the old canvas.getContext()/getFont() probe here
-                // was dead (its result was never used) and a forbidden barrier
-                // read, so it's gone.
-                ascent = (int)((fontHeight()-fontLeading()) * measureAscent(getCSSFontFamily()));
+            if (ascent != 0) {
+                return ascent;
             }
+            // The ascent is where the baseline sits below the y a string is drawn at, and both
+            // text paths must agree with it: the canvas draws on the alphabetic baseline at
+            // y + fontAscent() (DrawString), and a string promoted to the DOM
+            // (JavaScriptTextLayer) is a span whose line box is fontHeight() tall, where CSS
+            // puts the font's own box -- its fontBoundingBox ascent plus descent -- in the
+            // middle and the baseline that box's ascent below its top. Measured that way, a
+            // caller placing text with getAscent() (drawStringBaseline, baseline alignment)
+            // lands where the glyphs really are. The previous estimate guessed the ascent from
+            // a 0.8 family ratio while the canvas drew with textBaseline "top", and the three
+            // disagreed by a fifth of the font size.
+            int h = fontHeight();
+            String css = getCSS();
+            double boxAscent = fontBoxAscent(css);
+            double boxDescent = fontBoxDescent(css);
+            // Material icon fonts keep the family ratio: DrawString draws them from the top
+            // (#2631), so their ascent never placed a glyph and FontImage sizing relies on it.
+            if (boxAscent > 0 && boxDescent >= 0 && css.indexOf("Material") < 0) {
+                int measured = (int) Math.round((h - (boxAscent + boxDescent)) / 2.0 + boxAscent);
+                if (fontBoxIsFinal(css)) {
+                    // A web font still loading is measured as its fallback; keep asking until
+                    // the real face is in, or every later baseline would be the fallback's.
+                    ascent = measured;
+                }
+                return measured;
+            }
+            // No OffscreenCanvas (Safari before 16.4): a family ratio of the font size.
+            ascent = (int) ((h - fontLeading()) * measureAscent(getCSSFontFamily()));
             return ascent;
         }
         
         
     }
     
+    // The font's own box above and below the baseline, in the pixels of the CSS font string,
+    // measured where stringWidth measures: on a worker-side OffscreenCanvas, whose font set
+    // carries the application's web fonts. -1 when it cannot be measured.
+    @JSBody(params={"css"}, script="if (typeof OffscreenCanvas !== 'function') return -1;"
+            + "var c = self.__cn1FontBoxCtx;"
+            + "if (c === null) return -1;"
+            + "if (c === undefined) {"
+            + "  try { c = new OffscreenCanvas(1, 1).getContext('2d'); } catch (e) { c = null; }"
+            + "  self.__cn1FontBoxCtx = c;"
+            + "  if (!c) return -1;"
+            + "}"
+            + "var f = (typeof jvm !== 'undefined' && typeof jvm.toNativeString === 'function' && css && css.__class === 'java_lang_String') ? jvm.toNativeString(css) : String(css);"
+            + "if (c.font !== f) c.font = f;"
+            + "var m = c.measureText('H');"
+            + "return typeof m.fontBoundingBoxAscent === 'number' ? m.fontBoundingBoxAscent : -1;")
+    native static double fontBoxAscent(String css);
+
+    @JSBody(params={"css"}, script="if (typeof OffscreenCanvas !== 'function') return -1;"
+            + "var c = self.__cn1FontBoxCtx;"
+            + "if (c === null) return -1;"
+            + "if (c === undefined) {"
+            + "  try { c = new OffscreenCanvas(1, 1).getContext('2d'); } catch (e) { c = null; }"
+            + "  self.__cn1FontBoxCtx = c;"
+            + "  if (!c) return -1;"
+            + "}"
+            + "var f = (typeof jvm !== 'undefined' && typeof jvm.toNativeString === 'function' && css && css.__class === 'java_lang_String') ? jvm.toNativeString(css) : String(css);"
+            + "if (c.font !== f) c.font = f;"
+            + "var m = c.measureText('H');"
+            + "return typeof m.fontBoundingBoxDescent === 'number' ? m.fontBoundingBoxDescent : -1;")
+    native static double fontBoxDescent(String css);
+
+    // Whether the face a CSS font string names is loaded, so its measurement is its own and
+    // not a fallback's. True where the browser cannot say.
+    @JSBody(params={"css"}, script="var f = (typeof jvm !== 'undefined' && typeof jvm.toNativeString === 'function' && css && css.__class === 'java_lang_String') ? jvm.toNativeString(css) : String(css);"
+            + "try { return !self.fonts || typeof self.fonts.check !== 'function' || self.fonts.check(f); } catch (e) { return true; }")
+    native static boolean fontBoxIsFinal(String css);
+
     @JSBody(params={"fontFamily"}, script="var family = String(fontFamily == null ? '' : fontFamily);\n"
             + "if (typeof window.measureTextAscent === 'function') {\n"
             + "  return window.measureTextAscent(family);\n"
