@@ -1,0 +1,51 @@
+name: Qt
+slug: qt
+category: mobile
+vendor: The Qt Company
+license: Commercial, or LGPLv3 and GPLv3 (open source); some framework parts are GPL only
+website: https://www.qt.io
+traction:
+  value: "3.1k GitHub stars (qt/qtbase mirror)"
+  src: https://github.com/qt/qtbase
+  at: 2026-12-16
+languages: [C++, QML, Python]
+summary: >-
+  C++ application and UI framework with Qt Widgets and Qt Quick (QML), targeting desktop, mobile, web and embedded systems.
+cells:
+  reach.windows:   {v: "Yes: Windows", r: par, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  reach.macos:     {v: "Yes: macOS", r: par, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  reach.linux:     {v: "Yes: Linux desktop", r: par, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  reach.ios:       {v: "Yes: iOS 18 or higher, including iOS 26, built with Xcode 16", r: par, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  reach.android:   {v: "Yes: Android 9 (API 28) to 17 (API 37)", r: par, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  reach.web:       {v: "Yes: WebAssembly", r: par, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  reach.watch:     {v: "No: the supported target list names no watchOS or Wear OS target", r: win, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  reach.tv:        {v: "No: the supported target list names no tvOS or Android TV target", r: win, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  reach.embedded:  {v: "Yes: embedded Linux, with tiered hardware targets and RTOS targets", r: par, src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  lang.primary:    {v: "C++ and QML", r: par, src: "https://www.qt.io/product/framework", at: 2026-12-16}
+  lang.python:     {v: "Yes: official Qt for Python bindings (PySide6)", r: par, src: "https://www.qt.io/product/framework", at: 2026-12-16}
+  ui.model:        {v: "Qt draws its own widgets through QStyle; the styles are designed to match native controls", r: par, src: "https://doc.qt.io/qt-6/qtwidgets-index.html", at: 2026-12-16}
+  ui.stability:    {v: "No: Qt Widgets draw inside the application through QStyle, so the look ships with the app's Qt version", r: par, src: "https://doc.qt.io/qt-6/qtwidgets-index.html", at: 2026-12-16}
+  perf.startup:    {v: "Cold first frame 73 ms, warm 100 ms, on the embedded gauge (Qt 6.4 Widgets, raster engine); Codename One 46 ms cold, 53 ms warm", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
+  perf.memory:     {v: "PSS 23 MB, private 22 MB on the embedded gauge (Qt 6.4 Widgets, raster engine), against Codename One's PSS 18 MB", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
+  perf.app_size:   {v: "Files mapped 73 MB (51 files) on the embedded gauge (Qt 6.4 Widgets, raster engine), against Codename One's 15 MB (15 files)", r: win, src: "ev:embedded-gauge-2026", at: 2026-12-16}
+  dev.ide:         {v: "Yes: Qt Creator, a cross-platform IDE offered as a commercial or open source version", r: par, src: "https://doc.qt.io/qtcreator/index.html", at: 2026-12-16}
+  biz.license:     {v: "Commercial, or LGPLv3 and GPLv3 open source; closed-source use needs LGPL compliance or a commercial license; GPL-only components require the application to be GPL", r: win, src: "https://www.qt.io/licensing/open-source-lgpl-obligations", at: 2026-12-16}
+  biz.cost:        {v: "Commercial subscriptions (Qt for Application Development, Qt for Small Business); no price is published on qt.io/pricing", r: par, src: "https://www.qt.io/pricing", at: 2026-12-16}
+  biz.traction:    {v: "3.1k GitHub stars (qt/qtbase mirror)", r: loss, src: "https://github.com/qt/qtbase", at: 2026-12-16}
+strengths:
+  - {claim: "Targets Windows, macOS, Linux, iOS, Android, WebAssembly and embedded Linux from one C++ or QML codebase, as listed on its supported-platforms page", src: "https://doc.qt.io/qt-6/supported-platforms.html", at: 2026-12-16}
+  - {claim: "Qt Widgets measured at 62 frames per second on the embedded gauge, against Codename One's 57", src: "ev:embedded-gauge-2026", at: 2026-12-16}
+  - {claim: "Official Python bindings and a commercial license option from the framework's own vendor", src: "https://www.qt.io/product/framework", at: 2026-12-16}
+edge:
+  - {claim: "Cold first frame: 46 ms for Codename One against 73 ms for Qt 6.4 Widgets, on the embedded gauge.", src: ev:embedded-gauge-2026}
+  - {claim: "Warm first frame: 53 ms for Codename One against 100 ms for Qt 6.4 Widgets.", src: ev:embedded-gauge-2026}
+  - {claim: "Files mapped: 15 MB for Codename One against 73 MB for Qt 6.4 Widgets, and PSS 18 MB against 23 MB.", src: ev:embedded-gauge-2026}
+  - {claim: "Closed-source apps need a commercial Qt license unless every LGPLv3 condition is met; Codename One is free for commercial apps.", src: "https://www.qt.io/licensing/open-source-lgpl-obligations", at: 2026-12-16}
+when_they_win:
+  - "A C++ team that already maintains Qt Widgets or Qt Quick code and wants to keep that code."
+  - "A product that needs a vendor-supported commercial license with support from the framework's own vendor."
+  - "A Python team that wants a native-looking desktop UI through PySide6."
+faq:
+  - {q: "Is Codename One faster than Qt?", a: "On the embedded gauge, Codename One drew its first frame in 46 ms cold against 73 ms for Qt 6.4 Widgets, and mapped 15 MB of files against 73 MB. The gauge measured Qt's raster engine only, and Qt Widgets reached 62 frames per second against Codename One's 57."}
+  - {q: "Does Qt need a commercial license for a closed-source app?", a: "Qt's licensing page says closed application code is possible under LGPLv3 only when all its requirements are met, and recommends the commercial license for non-open-source projects."}
+  - {q: "Can Codename One replace Qt for an embedded Linux device?", a: "Codename One lists embedded Linux as a target and measured it on the embedded gauge against Qt 6.4 Widgets; the gauge covers one animated screen, not a full product."}

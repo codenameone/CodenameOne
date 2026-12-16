@@ -1,0 +1,42 @@
+name: Gluon Mobile
+slug: gluon-mobile
+category: mobile
+vendor: Gluon
+license: GPL-2.0 (Gluon Substrate); BSD-3 (GluonFX Maven plugin); some Gluon components require a license
+website: https://docs.gluonhq.com/
+traction:
+  value: "449 GitHub stars (gluonhq/substrate)"
+  src: https://github.com/gluonhq/substrate
+  at: 2026-12-16
+languages: [Java, JavaFX]
+summary: >-
+  JavaFX client applications compiled to native executables for mobile, desktop and embedded targets by GraalVM native-image through Gluon Substrate and the GluonFX Maven plugin.
+cells:
+  reach.ios:       {v: "Yes: native iOS builds through GluonFX", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.android:   {v: "Yes: native Android builds through GluonFX", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.windows:   {v: "Yes: native Windows builds through GluonFX", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.macos:     {v: "Yes: native macOS builds through GluonFX", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.linux:     {v: "Yes: native Linux builds through GluonFX", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.embedded:  {v: "Yes: embedded targets listed in the Gluon documentation", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.web:       {v: "No: the Gluon documentation lists no web target", r: win, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.watch:     {v: "No: the Gluon documentation lists no watchOS or Wear OS target", r: win, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.tv:        {v: "No: the Gluon documentation lists no tvOS or Android TV target", r: win, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  reach.server:    {v: "No: Gluon documents client applications; no server target is listed", r: win, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  lang.primary:    {v: "Java with JavaFX, FXML and CSS", r: par, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  lang.python:     {v: "No: the Gluon documentation names Java and JavaFX only", r: win, src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  biz.license:     {v: "GPL-2.0 for Gluon Substrate and BSD-3 for the GluonFX plugin; some Gluon components require a license in certain circumstances", r: par, src: "https://github.com/gluonhq/substrate", at: 2026-12-16}
+  biz.traction:    {v: "449 GitHub stars (gluonhq/substrate)", r: win, src: "https://github.com/gluonhq/substrate", at: 2026-12-16}
+strengths:
+  - {claim: "A JavaFX desktop application compiles to native mobile and desktop executables with the same FXML and CSS, per the Gluon documentation", src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  - {claim: "The GluonFX Maven plugin is open source under the BSD-3 license", src: "https://docs.gluonhq.com/", at: 2026-12-16}
+  - {claim: "Substrate packages JavaFX resources such as FXML and shader code into the native executable", src: "https://github.com/gluonhq/substrate", at: 2026-12-16}
+edge:
+  - {claim: "Codename One's app ships no VM: bytecode is compiled to C for iOS, where Gluon's native builds rely on GraalVM native-image.", src: ev:casts-parparvm}
+  - {claim: "Codename One's core includes camera, push, payments, biometrics, Bluetooth, NFC, AR, health and maps.", src: ev:cap-index}
+  - {claim: "Gluon's documentation says some components require a license in certain circumstances; Codename One's core is free for commercial apps under GPL with Classpath Exception.", src: "https://docs.gluonhq.com/", at: 2026-12-16}
+when_they_win:
+  - "A team with an existing JavaFX desktop application that wants the same FXML and CSS on phones."
+  - "A Java team that already uses GraalVM native-image and wants JavaFX controls."
+faq:
+  - {q: "Does Gluon Mobile run Python code?", a: "No. The Gluon documentation names Java and JavaFX, and no Python target."}
+  - {q: "Which license does Gluon Substrate use?", a: "Gluon Substrate is licensed under GPL-2.0 and the GluonFX Maven plugin under BSD-3, per the repository and the Gluon documentation."}
