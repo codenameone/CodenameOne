@@ -24,7 +24,7 @@ strengths:
   - {claim: "Managed authentication, document database, hosting and functions without running a server", src: "https://firebase.google.com/pricing", at: 2026-12-16}
 edge:
   - {claim: "Self-hosting: Codename One's backend compiles to a native server binary that runs on infrastructure the developer chooses; Firebase documents no self-hosted option, and its emulators are not one", src: "https://firebase.google.com/docs/emulator-suite", at: 2026-12-16}
-  - {claim: "Reach: Codename One builds one Java codebase for 12 client targets plus a server; Firebase is a service each app calls through its own platform SDK", src: "ev:doc-intro"}
+  - {claim: "Reach: Codename One builds one Java codebase for 11 client targets plus a server; Firebase is a service each app calls through its own platform SDK", src: "ev:doc-intro"}
   - {claim: "Shared code: a Codename One app and its backend can share entity and ORM classes, so the server side is written in the same language as the client", src: "ev:doc-backend"}
 when_they_win:
   - "A team building a web or Android app that wants managed authentication, a document database and hosting, with a free tier and no server to run."

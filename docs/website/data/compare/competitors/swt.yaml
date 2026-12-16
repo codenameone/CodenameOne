@@ -33,7 +33,7 @@ strengths:
   - {claim: "Maintained by the Eclipse Foundation under EPL-2.0 as an open source project", src: "https://github.com/eclipse-platform/eclipse.platform.swt", at: 2026-12-16}
 edge:
   - {claim: "Codename One builds one project for iOS, Android, web and desktop; SWT lists desktop platforms only", src: ev:doc-intro}
-  - {claim: "Codename One has 12 client targets plus a server from one codebase", src: ev:doc-intro}
+  - {claim: "Codename One has 11 client targets plus a server from one codebase", src: ev:doc-intro}
   - {claim: "Codename One builds iOS without a Mac through a cloud build", src: ev:doc-intro}
 when_they_win:
   - "A Java desktop application for Windows, macOS and Linux that must use the operating system's own controls."

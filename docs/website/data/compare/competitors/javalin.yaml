@@ -37,7 +37,7 @@ strengths:
   - {claim: "Apache-2.0 open source with 8.4k GitHub stars on javalin/javalin", src: "https://github.com/javalin/javalin", at: 2026-12-16}
 edge:
   - {claim: "Codename One's backend started in 14 ms and held 6.2 MB idle in the headless JSON-service run, against 1,471 ms and 172.9 MB for Spring Boot on the JVM; Javalin itself has not been benchmarked yet", src: "ev:server-frameworks-2026-12"}
-  - {claim: "Codename One builds the same Java or Kotlin codebase for 12 client targets plus a server; the Javalin documentation describes a server framework", src: "https://javalin.io/documentation"}
+  - {claim: "Codename One builds the same Java or Kotlin codebase for 11 client targets plus a server; the Javalin documentation describes a server framework", src: "https://javalin.io/documentation"}
   - {claim: "Codename One's backend shares entity and ORM classes with the app, a shared-code path the Javalin documentation does not describe", src: "ev:doc-backend"}
 when_they_win:
   - "A team writing a Java or Kotlin HTTP service that wants a small framework on an embedded Jetty server."

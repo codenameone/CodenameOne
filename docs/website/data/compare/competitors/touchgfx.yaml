@@ -20,7 +20,7 @@ strengths:
   - {claim: "Free of charge, and distributed within STM32Cube MCU Packages", src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf", at: 2026-12-16}
   - {claim: "Generates C++ code and supports the IAR Embedded Workbench, Arm Keil and GCC-based IDEs", src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf", at: 2026-12-16}
 edge:
-  - {claim: "Codename One runs on phones, tablets, desktops, the web and watches from one Java or Kotlin codebase, with 12 client targets; TouchGFX targets STM32 microcontrollers.", src: ev:doc-intro}
+  - {claim: "Codename One runs on phones, tablets, desktops, the web and watches from one Java or Kotlin codebase, with 11 client targets; TouchGFX targets STM32 microcontrollers.", src: ev:doc-intro}
   - {claim: "TouchGFX's own data brief names STM32 microcontrollers as its target and names no phone, desktop or web platform.", src: "https://www.st.com/resource/en/data_brief/touchgfxdesigner.pdf"}
   - {claim: "Codename One builds an iOS app without a Mac through its cloud build, and its Java and Kotlin code is shared across the client targets.", src: ev:doc-intro}
 when_they_win:

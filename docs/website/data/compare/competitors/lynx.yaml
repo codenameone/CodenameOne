@@ -29,7 +29,7 @@ strengths:
   - {claim: "Embeds as a UI building block in an existing native app", src: "https://lynxjs.org/guide/start/quick-start.html", at: 2026-12-16}
   - {claim: "ReactLynx is the official React framework for Lynx", src: "https://lynxjs.org/guide/start/quick-start.html", at: 2026-12-16}
 edge:
-  - {claim: "Codename One builds one codebase into 12 client targets plus a server.", src: ev:doc-intro}
+  - {claim: "Codename One builds one codebase into 11 client targets plus a server.", src: ev:doc-intro}
   - {claim: "Codename One's app ships no JavaScript runtime: bytecode is compiled to C for iOS, and Android runs it on ART.", src: ev:casts-parparvm}
   - {claim: "Codename One draws the UI inside the app, so an OS update cannot restyle a shipped UI.", src: ev:doc-ios}
 when_they_win:

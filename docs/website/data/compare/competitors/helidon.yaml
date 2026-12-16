@@ -34,7 +34,7 @@ strengths:
   - {claim: "Documents two programming models, MP and SE, and a comparison between them", src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
   - {claim: "Apache-2.0 licensed repository", src: "https://github.com/helidon-io/helidon", at: 2026-12-16}
 edge:
-  - {claim: "Helidon's docs describe Java microservices and no client target; Codename One builds one Java codebase for 12 client targets plus a server", src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
+  - {claim: "Helidon's docs describe Java microservices and no client target; Codename One builds one Java codebase for 11 client targets plus a server", src: "https://helidon.io/docs/v4/#/", at: 2026-12-16}
   - {claim: "For a Hello World program, ParparVM produced a 392 KB executable against an 8.18 MB GraalVM native executable", src: ev:why-another-java-server-2026-09}
   - {claim: "Entities and the ORM are shared by the Codename One client app and its server, so both sides use one set of classes", src: ev:doc-backend}
 when_they_win:

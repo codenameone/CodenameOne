@@ -36,7 +36,7 @@ strengths:
   - {claim: "Open-source implementation under MIT, running on .NET", src: "https://github.com/dotnet/winforms", at: 2026-12-16}
 edge:
   - {claim: "Codename One builds iOS, Android, web and desktop from one project; Windows Forms targets Windows desktop apps only", src: "https://learn.microsoft.com/en-us/dotnet/desktop/winforms/overview/", at: 2026-12-16}
-  - {claim: "Codename One has 12 client targets plus a server from one codebase", src: ev:doc-intro}
+  - {claim: "Codename One has 11 client targets plus a server from one codebase", src: ev:doc-intro}
   - {claim: "Codename One builds iOS without a Mac through a cloud build", src: ev:doc-intro}
 when_they_win:
   - "A Windows-only line-of-business application built by a team on Visual Studio and .NET."

@@ -36,12 +36,12 @@ strengths:
   - {claim: "Apache-2.0 licensed core repository", src: "https://github.com/micronaut-projects/micronaut-core", at: 2026-12-16}
 edge:
   - {claim: "In one interleaved series on the same machine, the Codename One backend started in 14 ms, idled at 6.2 MB and served 245,463 req/s; see the row-by-row figures for micronaut.", src: "ev:server-frameworks-2026-12"}
-  - {claim: "Micronaut's homepage describes server applications only, with no iOS, Android or desktop target; Codename One builds one Java codebase for 12 client targets plus a server", src: "https://micronaut.io/", at: 2026-12-16}
+  - {claim: "Micronaut's homepage describes server applications only, with no iOS, Android or desktop target; Codename One builds one Java codebase for 11 client targets plus a server", src: "https://micronaut.io/", at: 2026-12-16}
   - {claim: "Entities and the ORM are shared by the Codename One client app and its server, so both sides use one set of classes", src: ev:doc-backend}
 when_they_win:
   - "A team that wants a Java server framework with published native startup and memory figures on the homepage."
   - "A team that wants Apache-2.0 server code with native executables and no client target."
 faq:
   - {q: "Is Codename One faster than Micronaut?", a: "In one interleaved series on the same machine, the Codename One backend started in 14 ms against 862 ms for Micronaut on JDK 25, idled at 6.2 MB against 114.0 MB, and served 245,463 req/s against 186,690. Micronaut's homepage reports 15 ms native startup for its own example app, which this series did not build."}
-  - {q: "Does Micronaut run on mobile or desktop?", a: "Micronaut's homepage describes server applications and no iOS, Android or desktop target. Codename One builds one Java codebase for 12 client targets plus a server."}
+  - {q: "Does Micronaut run on mobile or desktop?", a: "Micronaut's homepage describes server applications and no iOS, Android or desktop target. Codename One builds one Java codebase for 11 client targets plus a server."}
   - {q: "Can Codename One replace Micronaut for a server?", a: "Codename One's server is Java with annotated controllers, an ORM and dependency injection, compiled to a native binary. Micronaut has 6.4k GitHub stars against 1.9k for Codename One, so its community is larger."}

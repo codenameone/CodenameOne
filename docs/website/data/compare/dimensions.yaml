@@ -40,7 +40,7 @@ dimensions:
   - {id: reach.embedded, group: reach, label: Embedded Linux without a desktop, cn1: {v: "Yes: framebuffer, no GPU required, 18 MB of memory", src: "ev:embedded-gauge-2026"}}
   - {id: reach.console, group: reach, label: Game consoles, cn1: {v: "No console targets", src: "ev:doc-intro"}}
   - {id: reach.server, group: reach, label: Server in the same language and runtime, cn1: {v: "Yes: the same language, compiled to a native server binary", src: "ev:doc-backend"}}
-  - {id: reach.count, group: reach, label: Targets from one codebase, cn1: {v: "12 client targets plus a server", src: "ev:doc-intro"}}
+  - {id: reach.count, group: reach, label: Targets from one codebase, cn1: {v: "11 client targets: iOS, Android, web, Windows, macOS, Linux, Apple Watch, Wear OS, Apple TV, Android TV, embedded Linux; plus a server in the same language", src: "ev:doc-intro"}}
 
   - {id: lang.primary, group: lang, label: Application language, cn1: {v: "Java; Kotlin supported", src: "ev:cap-index"}}
   - {id: lang.python, group: lang, label: Python applications, cn1: {v: "Yes: Python apps on the same targets", src: "ev:doc-python"}}
@@ -56,7 +56,7 @@ dimensions:
   - {id: perf.startup, group: perf, label: Cold start, cn1: {v: "Android cold start 395 ms, against Flutter's 1,247 ms for the same app", src: "ev:flutter-gallery-blog-2026-10"}}
   - {id: perf.memory, group: perf, label: Idle memory, cn1: {v: "Android 46 MB at rest (Flutter 79 MB); embedded gauge in 18 MB", src: "ev:flutter-gallery-blog-2026-10"}}
   - {id: perf.compute, group: perf, label: CPU-bound throughput, cn1: {v: "ParparVM geomean 1.00x of warmed HotSpot", src: "ev:parparvm-hotspot-2026-07"}}
-  - {id: perf.runtime, group: perf, label: What ships inside the app, cn1: {v: "No VM in the app: bytecode compiled to C, or run on Android's ART", src: "ev:casts-parparvm"}}
+  - {id: perf.runtime, group: perf, label: What ships inside the app, cn1: {v: "No VM in the app: bytecode compiled to C on iOS, desktop, web and server; Android runs it on the OS's own ART", src: "ev:casts-parparvm"}}
   - {id: perf.gc, group: perf, label: Memory management, cn1: {v: "Concurrent garbage collector", src: "ev:casts-parparvm"}}
 
   - {id: build.ios_without_mac, group: build, label: iOS build without a Mac, cn1: {v: "Yes: cloud build", src: "ev:doc-intro"}}
@@ -90,6 +90,6 @@ dimensions:
   - {id: backend.shared_code, group: backend, label: Same classes on client and server, cn1: {v: "Yes: entities and ORM shared by app and server", src: "ev:doc-backend"}}
 
   - {id: biz.license, group: biz, label: License, cn1: {v: "GPL v2 with Classpath Exception; free for commercial apps", src: "ev:license"}}
-  - {id: biz.cost, group: biz, label: Cost to ship, cn1: {v: "Free; cloud builds have a free tier, paid plans are per developer", src: "https://www.codenameone.com/pricing.html", at: 2026-12-16}}
+  - {id: biz.cost, group: biz, label: Cost to ship, cn1: {v: "Free, including native desktop builds; the hosted build cloud, which other frameworks do not offer, has a free tier and per-developer paid plans", src: "https://www.codenameone.com/pricing.html", at: 2026-12-16}}
   - {id: biz.support, group: biz, label: Commercial support, cn1: {v: "Paid plans include support", src: "https://www.codenameone.com/pricing.html", at: 2026-12-16}}
   - {id: biz.traction, group: biz, label: Adoption, cn1: {v: "1.9k GitHub stars; a smaller community than Flutter or React Native", src: "https://github.com/codenameone/CodenameOne", at: 2026-12-16}}

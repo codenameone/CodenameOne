@@ -26,12 +26,12 @@ strengths:
   - {claim: "Kotlin/Native accesses platform APIs directly where a virtual machine is undesirable", src: "https://kotlinlang.org/docs/multiplatform/kmp-overview.html", at: 2026-12-16}
 edge:
   - {claim: "Codename One draws the UI inside the app, so an OS update cannot restyle a shipped UI; Kotlin Multiplatform can use native SwiftUI or UIKit for its UI.", src: ev:doc-ios}
-  - {claim: "Codename One builds one codebase into 12 client targets plus a server.", src: ev:doc-intro}
+  - {claim: "Codename One builds one codebase into 11 client targets plus a server.", src: ev:doc-intro}
   - {claim: "Codename One's backend starts in 40 ms with 9.2 MB idle memory on two cores, measured against Go, Rust, Node.js, Python and Spring Boot; no Kotlin service was part of that run.", src: ev:embedded-json-service-2026}
 when_they_win:
   - "A Kotlin team that wants shared logic with the option of native UI on each platform."
   - "A project that needs the platform's own SwiftUI or UIKit screens next to shared code."
 faq:
   - {q: "Does Codename One import Kotlin Multiplatform projects?", a: "Yes. Codename One imports Kotlin Multiplatform projects, and Kotlin is a supported application language next to Java."}
-  - {q: "Is Kotlin Multiplatform a replacement for Codename One?", a: "Kotlin Multiplatform shares code and lets each platform choose its UI: Compose Multiplatform, SwiftUI, UIKit or a mix. Codename One draws every target with its own renderer and lists 12 client targets from one codebase."}
+  - {q: "Is Kotlin Multiplatform a replacement for Codename One?", a: "Kotlin Multiplatform shares code and lets each platform choose its UI: Compose Multiplatform, SwiftUI, UIKit or a mix. Codename One draws every target with its own renderer and lists 11 client targets from one codebase."}
   - {q: "Can Kotlin Multiplatform share code with a server?", a: "Its overview page lists the server as a target that shares code. Codename One lists a server in the same language, compiled to a native binary."}

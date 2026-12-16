@@ -30,7 +30,7 @@ strengths:
   - {claim: "MIT license and 25397 GitHub stars", src: "https://github.com/lvgl/lvgl", at: 2026-12-16}
 edge:
   - {claim: "Application code is C, per its own description as a collection of C and H files; a Codename One app is written in Java or Kotlin and runs on phones, desktops, the web and watches.", src: "https://lvgl.io/docs/open/intro", at: 2026-12-16}
-  - {claim: "One codebase reaches 12 client targets plus a server.", src: ev:doc-intro}
+  - {claim: "One codebase reaches 11 client targets plus a server.", src: ev:doc-intro}
   - {claim: "Codename One's server runs the same language and classes as the app, which a C UI library does not provide.", src: ev:doc-backend}
 when_they_win:
   - "Firmware on a microcontroller, where a Java or Kotlin runtime does not fit the device."

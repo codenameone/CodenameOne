@@ -34,7 +34,7 @@ strengths:
   - {claim: "MIT-licensed, with 59.1k GitHub stars, against Codename One's 1.9k", src: "https://github.com/rails/rails", at: 2026-12-16}
   - {claim: "Ruby on Rails guides cover the application from the first request, with the framework targeting Rails 8.1 in its getting started guide", src: "https://guides.rubyonrails.org/getting_started.html", at: 2026-12-16}
 edge:
-  - {claim: "Reach: Codename One builds one Java codebase for 12 client targets plus a server; Rails documents no client target and runs only as a server process", src: "https://rubyonrails.org/", at: 2026-12-16}
+  - {claim: "Reach: Codename One builds one Java codebase for 11 client targets plus a server; Rails documents no client target and runs only as a server process", src: "https://rubyonrails.org/", at: 2026-12-16}
   - {claim: "iOS without a Mac: Codename One builds iOS through its cloud build; Rails has no iOS build path", src: "ev:doc-intro"}
   - {claim: "Native server: Codename One's backend compiles to a native server binary, where Rails needs a Ruby 3.2 or newer interpreter in the deployment", src: "https://guides.rubyonrails.org/getting_started.html", at: 2026-12-16}
 when_they_win:

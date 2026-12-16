@@ -42,7 +42,7 @@ edge:
   - {claim: "Cold start: 40 ms for Codename One's backend against 147 ms for Node's http module in the same harness", src: "ev:embedded-json-service-2026"}
   - {claim: "Idle memory: 9.2 MB for Codename One's backend against 48 MB for Node's http module in the same harness", src: "ev:embedded-json-service-2026"}
   - {claim: "Peak throughput: 379,900 requests per second for Codename One's backend against 63,500 for Node's http module on two cores, about 6 times", src: "ev:embedded-json-service-2026"}
-  - {claim: "Node's http documentation describes server processes and no client UI target; Codename One builds one Java codebase for 12 client targets plus a server", src: "https://nodejs.org/api/http.html", at: 2026-12-16}
+  - {claim: "Node's http documentation describes server processes and no client UI target; Codename One builds one Java codebase for 11 client targets plus a server", src: "https://nodejs.org/api/http.html", at: 2026-12-16}
 when_they_win:
   - "A team whose servers and front end are already JavaScript or TypeScript and wants one language across both."
   - "A team that wants Express routing and middleware and the npm package ecosystem for its HTTP layer."

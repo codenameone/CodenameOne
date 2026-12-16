@@ -26,7 +26,7 @@ strengths:
   - {claim: "Has 1.6k GitHub stars on its repository", src: "https://github.com/gwtproject/gwt", at: 2026-12-16}
 edge:
   - {claim: "Codename One ships native iOS and Android apps from one Java source; GWT's documented output is JavaScript for browsers", src: ev:doc-intro}
-  - {claim: "Codename One has 12 client targets from one codebase, against GWT's browser output", src: ev:doc-intro}
+  - {claim: "Codename One has 11 client targets from one codebase, against GWT's browser output", src: ev:doc-intro}
   - {claim: "GWT's overview names mobile browsers as its mobile output and describes no native mobile app", src: https://www.gwtproject.org/overview.html}
 when_they_win:
   - "A Java team that must ship a browser-only application and already has GWT code."

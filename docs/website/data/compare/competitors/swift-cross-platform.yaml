@@ -37,7 +37,7 @@ strengths:
   - {claim: "The Swift SDK for Android is listed with a supported debugger, minimum API 23", src: "https://www.swift.org/platform-support/", at: 2026-12-16}
   - {claim: "The Android workgroup charter names making Android an officially supported platform for the Swift language as its main goal", src: "https://www.swift.org/android-workgroup/", at: 2026-12-16}
 edge:
-  - {claim: "Codename One builds one Java or Kotlin codebase for 12 client targets plus a server, from a single source tree", src: "ev:doc-intro"}
+  - {claim: "Codename One builds one Java or Kotlin codebase for 11 client targets plus a server, from a single source tree", src: "ev:doc-intro"}
   - {claim: "Codename One's Android target runs on the OS's own ART runtime; the Swift SDK for Android is listed as deployment-only, with official support levels not yet defined", src: "ev:flutter-gallery-2026-10"}
   - {claim: "Codename One builds native Windows apps without a Windows machine through its build cloud, per its Introduction guide", src: "ev:doc-intro"}
 when_they_win:

@@ -33,7 +33,7 @@ strengths:
   - {claim: "Generates idiomatic equivalents of the core Java APIs for each language Vert.x supports", src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
   - {claim: "14.7k GitHub stars, the third-highest of the five server frameworks compared here", src: "https://github.com/eclipse-vertx/vert.x", at: 2026-12-16}
 edge:
-  - {claim: "Vert.x's core docs describe a JVM toolkit with no client target; Codename One builds one Java codebase for 12 client targets plus a server", src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
+  - {claim: "Vert.x's core docs describe a JVM toolkit with no client target; Codename One builds one Java codebase for 11 client targets plus a server", src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
   - {claim: "For a Hello World program, ParparVM produced a 392 KB executable against an 8.18 MB GraalVM native executable; the Vert.x core docs describe no native build", src: "https://vertx.io/docs/vertx-core/java/", at: 2026-12-16}
   - {claim: "Entities and the ORM are shared by the Codename One client app and its server, so both sides use one set of classes", src: ev:doc-backend}
 when_they_win:
@@ -41,5 +41,5 @@ when_they_win:
   - "A team that needs the same core API in several JVM languages."
 faq:
   - {q: "Is Codename One faster than Vert.x?", a: "x performance figures, so it makes no speed claim against Vert.x. Codename One's backend measured 379,900 requests per second at peak on two cores in its embedded harness, a run that did not include Vert.x."}
-  - {q: "Does Vert.x build for mobile or desktop?", a: "Vert.x's core docs describe a JVM toolkit with no iOS, Android or desktop target. Codename One builds one Java codebase for 12 client targets plus a server."}
+  - {q: "Does Vert.x build for mobile or desktop?", a: "Vert.x's core docs describe a JVM toolkit with no iOS, Android or desktop target. Codename One builds one Java codebase for 11 client targets plus a server."}
   - {q: "Can Codename One replace Vert.x?", a: "Vert.x is a low-level event-driven toolkit with handlers run on event-loop threads, and Codename One's backend is annotated controllers and an ORM compiled to a native binary. Vert.x is licensed under EPL 2.0 with 14.7k GitHub stars, against 1.9k for Codename One."}

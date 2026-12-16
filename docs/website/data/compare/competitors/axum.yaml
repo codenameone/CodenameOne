@@ -44,7 +44,7 @@ strengths:
 edge:
   - {claim: "Throughput: Codename One's backend serves 379,900 requests per second at peak on two cores, 1.3 times axum's 290,200 in the same harness", src: "ev:embedded-json-service-2026"}
   - {claim: "Peak p99 latency: 0.22 ms for Codename One's backend against 0.25 ms for axum in the same harness", src: "ev:embedded-json-service-2026"}
-  - {claim: "One codebase for 12 client targets plus a server; axum's README describes a server library with no client or UI target", src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
+  - {claim: "One codebase for 11 client targets plus a server; axum's README describes a server library with no client or UI target", src: "https://github.com/tokio-rs/axum", at: 2026-12-16}
 when_they_win:
   - "A team that already writes Rust and wants the lowest idle memory of a server process, as measured in the embedded harness."
   - "A team that wants Tower middleware for timeouts, tracing and compression in a Rust service."

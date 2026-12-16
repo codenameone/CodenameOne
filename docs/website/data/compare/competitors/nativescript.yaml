@@ -26,7 +26,7 @@ strengths:
 edge:
   - {claim: "Codename One draws its own UI inside the app, so an OS update cannot restyle it; NativeScript renders the platform's native UI.", src: ev:doc-ios}
   - {claim: "Codename One's app ships no JavaScript runtime: bytecode is compiled to C for iOS, and Android runs it on ART.", src: ev:casts-parparvm}
-  - {claim: "Codename One reaches 12 client targets from one codebase, including watches and TV.", src: ev:doc-intro}
+  - {claim: "Codename One reaches 11 client targets from one codebase, including watches and TV.", src: ev:doc-intro}
 when_they_win:
   - "A web team that wants native iOS and Android UI written in TypeScript."
   - "An Angular, React, Svelte or Vue team that wants native screens without a web view."

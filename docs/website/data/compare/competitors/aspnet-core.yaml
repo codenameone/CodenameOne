@@ -33,11 +33,11 @@ edge:
   - {claim: "In one interleaved series on the same machine, the Codename One backend started in 14 ms, idled at 6.2 MB and served 245,463 req/s; see the row-by-row figures for aspnet core.", src: "ev:server-frameworks-2026-12"}
   - {claim: "Blazor WebAssembly components are limited to a subset of .NET APIs, so a component that needs the full API must render on the server or in a Blazor Hybrid app", src: "https://learn.microsoft.com/en-us/aspnet/core/blazor/hosting-models", at: 2026-12-16}
   - {claim: "Native AOT disables ASP.NET Core features that are not compatible with it, and reflection is not available in a Native AOT app", src: "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/native-aot", at: 2026-12-16}
-  - {claim: "Codename One builds one codebase for 12 client targets plus a server, where ASP.NET Core's Blazor splits client targets across separate hosting models", src: ev:doc-intro}
+  - {claim: "Codename One builds one codebase for 11 client targets plus a server, where ASP.NET Core's Blazor splits client targets across separate hosting models", src: ev:doc-intro}
 when_they_win:
   - "A team with an existing .NET or C# service estate that wants one server framework and the Microsoft tooling around it."
   - "A team that wants Blazor components rendered in a browser, in a desktop window and on a server from one component codebase."
 faq:
-  - {q: "Can Codename One replace ASP.NET Core?", a: "ASP.NET Core is a C# server framework with Native AOT publishing. Codename One builds Java and Kotlin applications for 12 client targets plus a server, and this comparison records no measured ASP.NET Core numbers."}
+  - {q: "Can Codename One replace ASP.NET Core?", a: "ASP.NET Core is a C# server framework with Native AOT publishing. Codename One builds Java and Kotlin applications for 11 client targets plus a server, and this comparison records no measured ASP.NET Core numbers."}
   - {q: "Does ASP.NET Core run in a browser?", a: "Blazor WebAssembly runs Razor components in the browser on a WebAssembly build of the .NET runtime, per Microsoft's hosting-model guide. The ASP.NET Core server itself does not run in the browser."}
   - {q: "Is ASP.NET Core a good fit for Native AOT?", a: "Microsoft's table marks Minimal APIs, gRPC, JWT authentication and StaticFiles as supported with Native AOT, and marks MVC and Blazor Server as not supported."}

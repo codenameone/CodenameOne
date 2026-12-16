@@ -21,7 +21,7 @@ strengths:
   - {claim: "Dual MIT or Apache-2.0 license, with no fee to ship", src: "https://github.com/embedded-graphics/embedded-graphics", at: 2026-12-16}
 edge:
   - {claim: "Codename One provides a widget set over its own renderer: 3,123 public API entries in 107 areas, where embedded-graphics provides drawing primitives, text and images.", src: ev:cap-index}
-  - {claim: "Codename One ships one codebase to 12 client targets plus a server, where embedded-graphics is a drawing library for one microcontroller firmware at a time.", src: ev:doc-intro}
+  - {claim: "Codename One ships one codebase to 11 client targets plus a server, where embedded-graphics is a drawing library for one microcontroller firmware at a time.", src: ev:doc-intro}
   - {claim: "Codename One reaches Android, iOS, Windows, macOS, Linux and the web from one codebase, where embedded-graphics targets microcontroller firmware only.", src: ev:doc-intro}
 when_they_win:
   - "Bare-metal firmware on a microcontroller with no operating system and no heap, drawing a few screens of primitives and text."

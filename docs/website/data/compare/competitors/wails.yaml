@@ -36,7 +36,7 @@ strengths:
 edge:
   - {claim: "Codename One builds iOS and Android from the same project; Wails lists Windows, macOS and Linux only", src: "https://github.com/wailsapp/wails", at: 2026-12-16}
   - {claim: "Codename One builds iOS without a Mac through a cloud build", src: ev:doc-intro}
-  - {claim: "Codename One has 12 client targets plus a server from one codebase", src: ev:doc-intro}
+  - {claim: "Codename One has 11 client targets plus a server from one codebase", src: ev:doc-intro}
 when_they_win:
   - "A Go team that builds a desktop tool with a web frontend and no mobile target."
   - "A desktop application that keeps its logic in Go and wants the frontend in standard web tooling."

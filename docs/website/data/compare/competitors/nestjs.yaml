@@ -39,7 +39,7 @@ strengths:
 edge:
   - {claim: "NestJS applications need a Node.js runtime at run time, Node.js v20.19 or later; Codename One's backend compiles to a native server binary", src: "https://docs.nestjs.com/first-steps", at: 2026-12-16}
   - {claim: "The server's entities and ORM are the same classes the client app ships, per the backend guide", src: ev:doc-backend}
-  - {claim: "Codename One builds one codebase for 12 client targets plus a server; NestJS's documentation describes a server only", src: ev:doc-intro}
+  - {claim: "Codename One builds one codebase for 11 client targets plus a server; NestJS's documentation describes a server only", src: ev:doc-intro}
 when_they_win:
   - "A team with TypeScript and Node.js services that wants modules, controllers and dependency injection on the server."
   - "A team whose backend must share TypeScript code with a Node.js front end already in production."

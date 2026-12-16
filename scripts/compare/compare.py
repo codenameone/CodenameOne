@@ -43,6 +43,8 @@ VERDICTS = {"win", "par", "loss", "na"}
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 # Codename One renders its own UI; a page must never say otherwise.
 FORBIDDEN = [
+    (re.compile(r"\b(?!11 )\d+ client targets", re.I),
+     "target count differs from dimensions reach.count (11)"),
     (re.compile(r"\bthe (files|grid|dimensions) (hold|list|do not|does not|describe)", re.I),
      "authoring voice: a reader sees a web page, not our data files"),
     (re.compile(r"codename one[^.]{0,80}native widgets", re.I),
@@ -136,6 +138,7 @@ def validate():
         if d["group"] not in groups:
             errors.append("dimensions.yaml: %s has unknown group" % d["id"])
         dim_ids.add(d["id"])
+    check_counts(dims["dimensions"], errors)
     files = tracked_files()
     ev_path = os.path.join(DATA, "evidence.yaml")
     evidence = {}
@@ -282,6 +285,35 @@ FIRST_PARTY = re.compile(r"^(yes|supported|stable)\b", re.I)
 PARTIAL = re.compile(r"^(community|beta|alpha|preview|experimental|partial|third[- ]party|via|limited)", re.I)
 ABSENT = re.compile(r"^(no|none|not supported|unsupported|not available)\b", re.I)
 PERMISSIVE = re.compile(r"\b(MIT|BSD|Apache|MPL|LGPL|EPL|GPL|ISC|Zlib|Unlicense|public domain|open source)\b", re.I)
+
+
+CAP_DIR = os.path.join(ROOT, "scripts/initializr/common/src/main/resources/skill/references/capabilities")
+
+
+def capability_counts():
+    """(entries, areas) of the generated capability index: the numbers ui.components cites."""
+    entries = areas = 0
+    for name in sorted(os.listdir(CAP_DIR)):
+        if not name.endswith(".md") or name == "README.md":
+            continue
+        areas += 1
+        with open(os.path.join(CAP_DIR, name), encoding="utf-8") as f:
+            entries += sum(1 for l in f if l.count(" | ") >= 3 and not l.startswith("`name"))
+    return entries, areas
+
+
+def check_counts(dims, errors):
+    """Counts on Codename One's own rows are recomputed, never typed."""
+    by = {d["id"]: d for d in dims}
+    v = by["ui.components"]["cn1"]["v"]
+    entries, areas = capability_counts()
+    want = "{:,} public API entries in {} areas".format(entries, areas)
+    if not v.startswith(want):
+        errors.append("dimensions ui.components: the capability index now gives '%s'" % want)
+    v = by["reach.count"]["cn1"]["v"]
+    m = re.match(r"(\d+) client targets: ([^;]+);", v)
+    if not m or int(m.group(1)) != len([t for t in m.group(2).split(",") if t.strip()]):
+        errors.append("dimensions reach.count: must read '<N> client targets: <list of N>; ...' with N matching the list")
 
 
 def rule_verdict(dim, value, category=None):

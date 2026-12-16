@@ -35,12 +35,12 @@ strengths:
   - {claim: "90.1k GitHub stars, the second-largest count of the four server frameworks in this batch, under the BSD-3-Clause license", src: "https://github.com/django/django", at: 2026-12-16}
 edge:
   - {claim: "Django requires a Python interpreter at run time, per its install FAQ; Codename One's backend compiles to a native server binary", src: "https://docs.djangoproject.com/en/stable/faq/install/", at: 2026-12-16}
-  - {claim: "Codename One builds one codebase for 12 client targets plus a server; Django's documentation describes server-side web applications only", src: ev:doc-intro}
+  - {claim: "Codename One builds one codebase for 11 client targets plus a server; Django's documentation describes server-side web applications only", src: ev:doc-intro}
   - {claim: "The server's entities and ORM are the same classes the client app ships, per the backend guide", src: ev:doc-backend}
 when_they_win:
   - "A team that wants a database-backed Python web application with a long-running release line and a per-release Python support table."
   - "A team whose existing Python web codebase is already built on Django."
 faq:
-  - {q: "Is Codename One a replacement for Django?", a: "Django is a Python web framework that requires a Python interpreter at run time. Codename One builds Java, Kotlin or Python applications for 12 client targets plus a server, and this comparison records no measured Django numbers."}
+  - {q: "Is Codename One a replacement for Django?", a: "Django is a Python web framework that requires a Python interpreter at run time. Codename One builds Java, Kotlin or Python applications for 11 client targets plus a server, and this comparison records no measured Django numbers."}
   - {q: "Does Codename One run Python applications?", a: "Codename One's developer guide has a Python section, and the grid rates Python applications as supported. Django's own documentation covers only Django."}
   - {q: "Which Python versions does Django support?", a: "Django 6.1 supports Python 3.12, 3.13, 3.14 and 3.15, according to its install FAQ table. Each release lists its own Python versions."}

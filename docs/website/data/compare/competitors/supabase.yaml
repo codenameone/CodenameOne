@@ -26,7 +26,7 @@ strengths:
   - {claim: "Apache-2.0 licensed repository with 116.0k GitHub stars", src: "https://github.com/supabase/supabase", at: 2026-12-16}
   - {claim: "Free plan from $0 a month with 50,000 monthly active users, 500 MB database and 1 GB file storage", src: "https://supabase.com/pricing", at: 2026-12-16}
 edge:
-  - {claim: "Reach: Codename One builds one Java codebase for 12 client targets plus a server; Supabase documents client libraries for Swift and Kotlin Multiplatform, and no desktop or embedded client target", src: "https://supabase.com/docs/reference/kotlin/introduction", at: 2026-12-16}
+  - {claim: "Reach: Codename One builds one Java codebase for 11 client targets plus a server; Supabase documents client libraries for Swift and Kotlin Multiplatform, and no desktop or embedded client target", src: "https://supabase.com/docs/reference/kotlin/introduction", at: 2026-12-16}
   - {claim: "iOS without a Mac: Codename One builds iOS through its cloud build; a Supabase client is consumed by an Xcode project", src: "ev:doc-intro"}
   - {claim: "Shared code: a Codename One app and its backend can share entity and ORM classes, so the server side is written in the same language as the client", src: "ev:doc-backend"}
 when_they_win:

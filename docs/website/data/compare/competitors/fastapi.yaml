@@ -50,4 +50,4 @@ when_they_win:
 faq:
   - {q: "Is Codename One faster than FastAPI?", a: "In the embedded JSON service benchmark on two cores, Codename One's backend peaked at 379,900 requests per second against 6,700 for FastAPI with uvicorn, and started in 40 ms against 270 ms. The benchmark compares a JSON endpoint only."}
   - {q: "Can Codename One replace FastAPI for a Python backend?", a: "Codename One runs Python applications on its targets, per its Python guide. The measured comparison covers its Java backend, not a FastAPI service."}
-  - {q: "Can one codebase serve FastAPI-style HTTP routes and a mobile app?", a: "FastAPI's documentation describes an HTTP API server and no mobile target. Codename One builds one codebase for 12 client targets plus a server."}
+  - {q: "Can one codebase serve FastAPI-style HTTP routes and a mobile app?", a: "FastAPI's documentation describes an HTTP API server and no mobile target. Codename One builds one codebase for 11 client targets plus a server."}

@@ -34,7 +34,7 @@ strengths:
 edge:
   - {claim: "OpenFL's home page lists no watch or TV target; Codename One ships Apple Watch, Wear OS, Apple TV and Android TV targets", src: ev:doc-wearables}
   - {claim: "OpenFL's home page lists no embedded Linux target; Codename One runs on embedded Linux without a desktop in 18 MB of memory", src: ev:embedded-gauge-2026}
-  - {claim: "Codename One builds 12 client targets plus a server from one codebase; OpenFL's home page lists iOS, Android, desktop and web", src: ev:doc-intro}
+  - {claim: "Codename One builds 11 client targets plus a server from one codebase; OpenFL's home page lists iOS, Android, desktop and web", src: ev:doc-intro}
 when_they_win:
   - "A Haxe team with an existing OpenFL or HaxeFlixel 2D game that needs the same codebase on mobile, desktop and browsers."
   - "A project that needs Haxe as the application language rather than Java or Kotlin."

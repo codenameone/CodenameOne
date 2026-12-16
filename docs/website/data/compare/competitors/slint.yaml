@@ -35,7 +35,7 @@ strengths:
 edge:
   - {claim: "Warm first frame: 53 ms for Codename One against 103 ms for Slint 1.8, on the embedded gauge.", src: ev:embedded-gauge-2026}
   - {claim: "PSS memory: 18 MB for Codename One against 23 MB for Slint 1.8, on the embedded gauge.", src: ev:embedded-gauge-2026}
-  - {claim: "Embedded use needs a paid Slint plan, while Codename One's license is free for commercial apps; Slint's royalty-free tier excludes embedded.", src: "https://slint.dev/pricing", at: 2026-12-16}
+  - {claim: "A closed-source embedded product needs a paid Slint plan: the royalty-free tier excludes embedded, and the GPLv3 option requires publishing the product's source. Codename One's Classpath Exception lets a closed-source device app ship free.", src: "https://slint.dev/pricing", at: 2026-12-16}
 when_they_win:
   - "A Rust or C++ team shipping a small embedded screen where mapped disk size and CPU share matter more than mobile reach."
   - "A product built around a declarative markup UI that a designer edits directly."

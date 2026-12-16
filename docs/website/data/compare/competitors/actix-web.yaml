@@ -34,7 +34,7 @@ strengths:
   - {claim: "Dual-licensed Apache-2.0 or MIT, at the user's option", src: "https://github.com/actix/actix-web", at: 2026-12-16}
   - {claim: "Runs on stable Rust 1.89 or later, with TLS through OpenSSL or Rustls", src: "https://github.com/actix/actix-web", at: 2026-12-16}
 edge:
-  - {claim: "Reach: Codename One builds one Java codebase for 12 client targets plus a server; Actix Web is an HTTP server framework with no client UI target", src: "https://github.com/actix/actix-web", at: 2026-12-16}
+  - {claim: "Reach: Codename One builds one Java codebase for 11 client targets plus a server; Actix Web is an HTTP server framework with no client UI target", src: "https://github.com/actix/actix-web", at: 2026-12-16}
   - {claim: "Shared code: a Codename One app and its backend can share entity and ORM classes, so the server side is written in the same language as the client", src: "ev:doc-backend"}
   - {claim: "iOS without a Mac: Codename One builds iOS through its cloud build; Actix Web has no iOS build path", src: "ev:doc-intro"}
 when_they_win:
