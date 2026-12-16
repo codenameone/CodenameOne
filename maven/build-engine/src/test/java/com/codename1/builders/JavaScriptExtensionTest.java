@@ -133,4 +133,39 @@ class JavaScriptExtensionTest {
         File again = JavaScriptExtension.write(dir, "Demo", request());
         assertTrue(java.util.Arrays.equals(first, java.nio.file.Files.readAllBytes(again.toPath())));
     }
+
+    @Test
+    void wantedWhenUsedOrConfiguredUnlessTurnedOff() {
+        BuildRequest r = new BuildRequest();
+        assertFalse(JavaScriptExtension.isWanted(r, false));
+        assertTrue(JavaScriptExtension.isWanted(r, true));
+        r.putArgument("javascript.extension.appUrls", "https://app.example.com/*");
+        assertTrue(JavaScriptExtension.isWanted(r, false));
+        r.putArgument("javascript.extension", "false");
+        assertFalse(JavaScriptExtension.isWanted(r, true));
+        BuildRequest forced = new BuildRequest();
+        forced.putArgument("javascript.extension", "true");
+        assertTrue(JavaScriptExtension.isWanted(forced, false));
+    }
+
+    @Test
+    void detectsTheApiInApplicationClassesOnly(@TempDir File dir) throws Exception {
+        byte[] user = ("....com/codename1/extension/BrowserExtension....").getBytes("US-ASCII");
+        File framework = new File(dir, "com/codename1/extension/Guide.class");
+        framework.getParentFile().mkdirs();
+        java.nio.file.Files.write(framework.toPath(), user);
+        File other = new File(dir, "com/example/Main.class");
+        other.getParentFile().mkdirs();
+        java.nio.file.Files.write(other.toPath(), "nothing here".getBytes("US-ASCII"));
+        assertFalse(JavaScriptExtension.isApiReferenced(dir), "the framework's own references do not count");
+        java.nio.file.Files.write(other.toPath(), user);
+        assertTrue(JavaScriptExtension.isApiReferenced(dir));
+    }
+
+    @Test
+    void usingTheApiWithoutAppUrlsExplainsTheFix() {
+        BuildRequest r = new BuildRequest();
+        IOException e = assertThrows(IOException.class, () -> JavaScriptExtension.manifest(r));
+        assertTrue(e.getMessage().contains("@WebExtension"), e.getMessage());
+    }
 }

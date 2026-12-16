@@ -83,8 +83,64 @@ final class JavaScriptExtension {
     private JavaScriptExtension() {
     }
 
-    static boolean isEnabled(BuildRequest request) {
-        return "true".equalsIgnoreCase(request.getArg(HINT, "false"));
+    /** What the application's classes reference: the API that needs the extension. */
+    static final String API_REFERENCE = "com/codename1/extension/BrowserExtension";
+
+    /**
+     * Whether to write the extension. {@code javascript.extension} decides when set; otherwise
+     * the extension is written when the application uses {@code BrowserExtension} or names its
+     * own pages ({@code @WebExtension(appUrls = ...)} or {@code javascript.extension.appUrls}),
+     * since neither means anything without one.
+     */
+    static boolean isWanted(BuildRequest request, boolean apiReferenced) {
+        String explicit = trim(request.getArg(HINT, null));
+        if (explicit != null) {
+            return "true".equalsIgnoreCase(explicit);
+        }
+        return apiReferenced || trim(request.getArg(HINT + ".appUrls", null)) != null;
+    }
+
+    /**
+     * Whether a class under {@code classesDir}, outside the framework's own extension and impl
+     * packages, names {@code BrowserExtension}. A constant-pool search: every reference to a
+     * class is stored as its internal name, so a match is a use (or, harmlessly, a string that
+     * happens to spell it).
+     */
+    static boolean isApiReferenced(File classesDir) throws IOException {
+        return classesDir != null && classesDir.isDirectory() && scanForApi(classesDir, "");
+    }
+
+    private static boolean scanForApi(File dir, String relativePath) throws IOException {
+        File[] children = dir.listFiles();
+        if (children == null) {
+            return false;
+        }
+        byte[] needle = API_REFERENCE.getBytes(StandardCharsets.US_ASCII);
+        for (File child : children) {
+            String path = relativePath + child.getName();
+            if (child.isDirectory()) {
+                if (!"com/codename1/extension/".equals(path + "/") && !"com/codename1/impl/".equals(path + "/")
+                        && scanForApi(child, path + "/")) {
+                    return true;
+                }
+            } else if (child.getName().endsWith(".class") && contains(Files.readAllBytes(child.toPath()), needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean contains(byte[] haystack, byte[] needle) {
+        outer:
+        for (int i = 0; i <= haystack.length - needle.length; i++) {
+            for (int j = 0; j < needle.length; j++) {
+                if (haystack[i + j] != needle[j]) {
+                    continue outer;
+                }
+            }
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -199,8 +255,10 @@ final class JavaScriptExtension {
         List<String> out = new ArrayList<String>();
         if (raw == null) {
             if (required) {
-                throw new IOException(hint + " is required with " + HINT + "=true: the address of the web "
-                        + "application as match patterns, for example https://app.example.com/*");
+                throw new IOException("The application uses the browser extension, which needs the address of "
+                        + "the web application: add @WebExtension(appUrls = \"https://app.example.com/*\") to the "
+                        + "main class (or the " + hint + " build hint), or set " + HINT + "=false to build "
+                        + "without the extension");
             }
             return out;
         }

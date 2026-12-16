@@ -9,39 +9,18 @@ The extension contains no application code. It's a generic runtime that the buil
 
 === Building the extension
 
-Turn the extension on with build hints:
+A JavaScript build writes the extension, `<MainClass>-extension.zip`, next to the web bundle whenever the application uses `BrowserExtension`. The zip is ready to upload to the Chrome Web Store, Microsoft Edge Add-ons, and addons.mozilla.org, and the same package works in all three browsers.
 
-[source,properties]
+The extension needs to know where the application lives, and which sites guides may visit. Declare both on the main class:
+
+[source,java]
 ----
-include::../demos/common/src/main/snippets/developer-guide/browser-extensions.properties[tag=browser-extensions-properties-001,indent=0]
+include::../demos/common/src/main/java/com/codenameone/developerguide/extension/MyWebApp.java[tag=annotation,indent=0]
 ----
 
-A JavaScript build then also writes `<MainClass>-extension.zip`, ready to upload to the Chrome Web Store, Microsoft Edge Add-ons, and addons.mozilla.org. The same package works in all three browsers.
+Both take browser match patterns, `scheme://host/path`, without a port. The build rejects a pattern that would match every site: store reviewers reject extensions that ask for that kind of access, and a guide doesn't need it. `@WebExtension` also sets the store name and description, the version, the address the popup's *Open* button loads, and the Firefox add-on ID. Each has a default, listed in the build hints reference.
 
-[cols="1,3",options="header"]
-|===
-|Build hint |Meaning
-
-|`javascript.extension.appUrls`
-|Required. Match patterns of the application's own pages, separated by commas. The extension talks only to pages that match.
-
-|`javascript.extension.guideHosts`
-|Match patterns of the sites guides may run on. Leave it out to build an extension without guides.
-
-|`javascript.extension.name`, `.description`
-|The store listing name (at most 75 characters) and description (at most 132). By default, the name is the app's display name.
-
-|`javascript.extension.version`
-|One to four numbers separated by dots. By default, the numeric start of the app version.
-
-|`javascript.extension.startUrl`
-|The address that the popup's *Open* button loads. The build derives it from the first `appUrls` pattern unless that pattern has a wildcard host.
-
-|`javascript.extension.geckoId`
-|The Firefox add-on ID. By default, `<package>@extension`.
-|===
-
-The build rejects a pattern that would match every site. Store reviewers reject extensions that ask for that kind of access, and a guide doesn't need it.
+When the application uses `BrowserExtension` but doesn't set `appUrls`, the build fails and says what to add. Setting `appUrls` builds the extension too, for an application that only publishes widgets and never calls `BrowserExtension`. To build without the extension, set the `javascript.extension` build hint to `false`.
 
 === Detecting the extension and setting the badge
 
@@ -106,4 +85,4 @@ Guides follow three rules, so that users and store reviewers can trust them:
 * *Nothing reaches the application without the user.* Values go to the application only after the user reviews them and clicks *Send*. Files are read only when the user drops or picks them in the panel, and the limit is 1 MB.
 * *The site can't see the guide.* The panel is an extension page in its own frame, so the site's scripts can't read the values or press *Send*.
 
-If the extension isn't installed, `startGuide` calls `cancelled` at once with the reason `unavailable`. If the user closes the guide's tab, the reason is `closed`. A guide whose start address isn't covered by `javascript.extension.guideHosts` is cancelled with an explanation. When the application's tab is closed before the guide ends, the result waits in the extension and is delivered the next time the application opens.
+If the extension isn't installed, `startGuide` calls `cancelled` at once with the reason `unavailable`. If the user closes the guide's tab, the reason is `closed`. A guide whose start address isn't covered by `guideHosts` is cancelled with an explanation. When the application's tab is closed before the guide ends, the result waits in the extension and is delivered the next time the application opens.

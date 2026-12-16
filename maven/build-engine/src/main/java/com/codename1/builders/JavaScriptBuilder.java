@@ -200,6 +200,8 @@ public class JavaScriptBuilder extends Executor {
             // Same point and same reason: the port names every native theme, so a scan after it
             // is merged in would keep them all.
             themeReferences = JavaScriptBuildHints.scanThemeReferences(stageClasses);
+            // Same point again: the framework's own extension classes name the API too.
+            boolean extensionApiReferenced = JavaScriptExtension.isApiReferenced(stageClasses);
 
             File portSources = locateJavaScriptPortSources(request);
             File portClassesStaged = stageJavaScriptPort(request, portSources, stageClasses, portClasses);
@@ -258,7 +260,7 @@ public class JavaScriptBuilder extends Executor {
             // too, so this also keeps deployment scripts working across both.)
             zipDirectory(distDir, jsOutputZip, null);
             log("Wrote browser bundle to " + jsOutputZip);
-            if (JavaScriptExtension.isEnabled(request)) {
+            if (JavaScriptExtension.isWanted(request, extensionApiReferenced)) {
                 // The companion extension is a sidecar like the symbol map: AppBuilder copies
                 // every build artifact out of the build directory before it is deleted.
                 File extensionZip;

@@ -262,7 +262,7 @@ function validateGuide(guide) {
   var sites = contentScriptMatches('guide.js');
   if (!matchesAny(guide.start, sites)) {
     return 'The guide start address ' + guide.start + ' is not one of the sites this extension '
-        + 'was built to guide on (javascript.extension.guideHosts)';
+        + 'was built to guide on (@WebExtension guideHosts)';
   }
   return null;
 }

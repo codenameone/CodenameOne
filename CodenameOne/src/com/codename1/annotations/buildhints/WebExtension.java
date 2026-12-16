@@ -1,0 +1,81 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.annotations.buildhints;
+
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+/// The companion browser extension of a JavaScript build, checked by the compiler.
+///
+/// Place this on your application's main class. A JavaScript build writes the extension
+/// (`<Main>-extension.zip`, for Chrome, Edge and Firefox) whenever the application uses
+/// `com.codename1.extension.BrowserExtension` or sets `appUrls` here; the
+/// `javascript.extension` build hint set to `false` turns it off.
+///
+/// ```java
+/// @WebExtension(appUrls = "https://app.example.com/*",
+///         guideHosts = {"https://portal.example.org/*", "https://*.example.net/*"})
+/// public class MyApplication extends Lifecycle {
+/// }
+/// ```
+///
+/// Each pattern is a browser match pattern, `scheme://host/path`, without a port (it matches
+/// every port). A pattern that would cover every site is rejected: store review rejects an
+/// extension that asks for that, and nothing here needs it.
+@Hint(platform = "javascript")
+@Retention(RetentionPolicy.CLASS)
+@Target(ElementType.TYPE)
+public @interface WebExtension {
+
+    /// The web application's own pages, as match patterns such as `https://app.example.com/*`.
+    /// The extension talks only to pages that match. Required for the extension to build.
+    @Hint(separator = ",")
+    String[] appUrls() default {};
+
+    /// The sites guides may run on, as match patterns. Leave it empty for an extension without
+    /// guides.
+    @Hint(separator = ",")
+    String[] guideHosts() default {};
+
+    /// The extension's name in the store and the toolbar, at most 75 characters. Default: the
+    /// application's display name.
+    String name() default "";
+
+    /// The store description, at most 132 characters.
+    String description() default "";
+
+    /// The extension version: one to four numbers up to 65535, separated by dots. Default: the
+    /// numeric start of the application version.
+    @Hint(valuePattern = "(0|[1-9][0-9]{0,4})(\\.(0|[1-9][0-9]{0,4})){0,3}")
+    String version() default "";
+
+    /// The address the popup's Open button loads. Default: the first `appUrls` pattern, which
+    /// must then have no wildcard in its scheme or host.
+    @Hint(valuePattern = "https?://.+")
+    String startUrl() default "";
+
+    /// The Firefox add-on id, `name@domain` or a `{GUID}`. Default: `<package>@extension`.
+    String geckoId() default "";
+}
