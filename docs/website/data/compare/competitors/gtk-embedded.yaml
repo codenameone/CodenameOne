@@ -1,0 +1,46 @@
+name: GTK on embedded Linux
+slug: gtk-embedded
+category: embedded
+vendor: GNOME project
+license: LGPL-2.1-or-later
+languages: [C, Python (PyGObject)]
+website: https://www.gtk.org
+summary: >-
+  GNOME's widget toolkit, with Wayland and X11 backends on Linux, installation guides for Windows and macOS, and a Broadway backend that shows applications in a web browser.
+cells:
+  reach.ios:       {v: "No: no iOS target is named; the docs cover Linux, Windows and macOS installs", r: win, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  reach.android:   {v: "No: no Android target is named", r: win, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  reach.web:       {v: "Preview: the Broadway backend shows GTK applications in a web browser over HTML5 and web sockets; GTK calls it experimental", r: win, src: "https://docs.gtk.org/gtk4/broadway.html", at: 2026-12-16}
+  reach.windows:   {v: "Yes: GTK has an installation guide for Windows", r: par, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  reach.macos:     {v: "Yes: GTK has an installation guide for macOS", r: par, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  reach.linux:     {v: "Yes: Wayland and X11 backends, under a Wayland compositor or with X11", r: par, src: "https://docs.gtk.org/gtk4/wayland.html", at: 2026-12-16}
+  reach.watch:     {v: "No: no watch target is named", r: win, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  reach.tv:        {v: "No: no TV target is named", r: win, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  reach.embedded:  {v: "Yes: on embedded Linux through its Wayland backend, under a compositor such as Weston; it needs a compositor and GPU or software rendering, with no framebuffer backend of its own", r: par, src: "https://docs.gtk.org/gtk4/wayland.html", at: 2026-12-16}
+  reach.console:   {v: "No: no console target is named", r: par, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  reach.server:    {v: "No: GTK is a desktop widget toolkit and names no server target", r: win, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  reach.count:     {v: "Yes: Linux, Windows and macOS, plus a browser through Broadway (Preview)", r: win, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  lang.primary:    {v: "C: the GTK docs name C headers (gtk/gtk.h) and C as the only language they list", r: par, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  lang.python:     {v: "Yes: PyGObject provides Python bindings for GObject libraries including GTK, on Linux, Windows and macOS", r: par, src: "https://pygobject.gnome.org/", at: 2026-12-16}
+  lang.static_typing: {v: "Yes: C is compiled and type-checked at build time", r: par, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  ui.model:        {v: "Own widget set drawn through GDK and GSK, which the GTK docs list as its dependencies", r: par, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  ui.stability:    {v: "Yes: GTK is a shared system library on Linux, so an update to it can change the widgets' appearance", r: win, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  ui.native_embed: {v: "No: the GTK docs name no native map, video or peer view component", r: win, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  native.interop:  {v: "C API; GIO and GLib, which the docs list as related libraries, provide the system services", r: par, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: no iOS target is named", r: win, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  biz.license:     {v: "LGPL-2.1-or-later", r: par, src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+strengths:
+  - {claim: "Built on GLib, GIO, Pango and Graphene, which the GTK docs list as related libraries", src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  - {claim: "Python bindings through PyGObject on Linux, Windows and macOS, for GTK 4 applications", src: "https://pygobject.gnome.org/", at: 2026-12-16}
+  - {claim: "Wayland and X11 backends documented for running GTK applications on Linux", src: "https://docs.gtk.org/gtk4/wayland.html", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds iOS and Android apps from one codebase; the GTK docs name no mobile target.", src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+  - {claim: "Codename One's UI ships inside the app; the GTK widgets come from a shared system library that a Wayland or Linux update can change.", src: "https://docs.gtk.org/gtk4/wayland.html", at: 2026-12-16}
+  - {claim: "Codename One targets Java, Kotlin and Python in one codebase; the GTK docs name C as the only language they list.", src: "https://docs.gtk.org/gtk4/", at: 2026-12-16}
+when_they_win:
+  - "A C or Python application for Linux that needs GNOME's libraries and the GTK 4 widget set."
+  - "A team whose application runs under a Wayland compositor on Linux desktops and does not need mobile or web targets."
+faq:
+  - {q: "Does GTK run on embedded Linux?", a: "GTK's documentation names Wayland and X11 backends and the Broadway browser backend. It names no framebuffer, kiosk or embedded target."}
+  - {q: "Is GTK licensed for commercial applications?", a: "GTK is licensed LGPL-2.1-or-later, according to its documentation."}
+  - {q: "Can Codename One replace GTK?", a: "Codename One builds iOS, Android, desktop and web applications from Java, Kotlin or Python and draws its own UI. GTK is a C toolkit whose documentation names Linux, Windows and macOS."}

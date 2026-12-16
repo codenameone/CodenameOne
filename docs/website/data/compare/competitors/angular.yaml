@@ -1,0 +1,52 @@
+name: Angular
+slug: angular
+category: web
+vendor: Google
+license: MIT
+languages: [TypeScript, JavaScript]
+website: https://angular.dev
+traction:
+  value: "101.6k GitHub stars"
+  src: https://github.com/angular/angular
+  at: 2026-12-16
+summary: >-
+  TypeScript web framework for building browser applications, with server-side rendering and static site generation.
+cells:
+  reach.ios:       {v: "No: the README describes mobile and desktop web applications; it names no native iOS target", r: win, src: "https://github.com/angular/angular", at: 2026-12-16}
+  reach.android:   {v: "No: the README names no native Android target", r: win, src: "https://github.com/angular/angular", at: 2026-12-16}
+  reach.web:       {v: "Yes: Angular is a web framework and its applications run in the browser", r: par, src: "https://angular.dev/overview", at: 2026-12-16}
+  reach.windows:   {v: "No: no native desktop target is named", r: win, src: "https://github.com/angular/angular", at: 2026-12-16}
+  reach.macos:     {v: "No: no native desktop target is named", r: win, src: "https://github.com/angular/angular", at: 2026-12-16}
+  reach.linux:     {v: "No: no native desktop target is named", r: win, src: "https://github.com/angular/angular", at: 2026-12-16}
+  reach.watch:     {v: "No: no watch target is named", r: win, src: "https://angular.dev/overview", at: 2026-12-16}
+  reach.tv:        {v: "No: no TV target is named", r: win, src: "https://angular.dev/overview", at: 2026-12-16}
+  reach.embedded:  {v: "No: no embedded target is named", r: win, src: "https://angular.dev/overview", at: 2026-12-16}
+  reach.console:   {v: "No: no console target is named", r: par, src: "https://angular.dev/overview", at: 2026-12-16}
+  reach.server:    {v: "Yes: server-side rendering and static site generation run Angular on the server", r: par, src: "https://angular.dev/overview", at: 2026-12-16}
+  reach.count:     {v: "Yes: two targets named, the browser and server-side rendering", r: win, src: "https://angular.dev/overview", at: 2026-12-16}
+  lang.primary:    {v: "TypeScript and JavaScript", r: par, src: "https://github.com/angular/angular", at: 2026-12-16}
+  lang.python:     {v: "Community: the README says TypeScript/JavaScript and other languages and names no Python binding", r: win, src: "https://github.com/angular/angular", at: 2026-12-16}
+  lang.static_typing: {v: "Yes: TypeScript, the language the README names", r: par, src: "https://github.com/angular/angular", at: 2026-12-16}
+  ui.model:        {v: "HTML in the browser DOM; the overview names full DOM hydration with server-side rendering", r: win, src: "https://angular.dev/overview", at: 2026-12-16}
+  ui.stability:    {v: "Yes: the UI is HTML drawn by the browser, so the browser's own controls and styles apply", r: win, src: "https://angular.dev/overview", at: 2026-12-16}
+  ui.native_embed: {v: "No: the overview names no native map, video or peer component", r: win, src: "https://angular.dev/overview", at: 2026-12-16}
+  perf.runtime:    {v: "JavaScript in the browser, or on a server for server-side rendering", r: win, src: "https://angular.dev/overview", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: no iOS build target is named, so no iOS build is offered", r: win, src: "https://github.com/angular/angular", at: 2026-12-16}
+  native.interop:  {v: "No: the overview names no native platform API bridge", r: win, src: "https://angular.dev/overview", at: 2026-12-16}
+  biz.license:     {v: "MIT", r: par, src: "https://github.com/angular/angular", at: 2026-12-16}
+  biz.traction:    {v: "101.6k GitHub stars (rounded on the page as 102k)", r: loss, src: "https://github.com/angular/angular", at: 2026-12-16}
+strengths:
+  - {claim: "Server-side rendering and static site generation with full DOM hydration in one framework, per the overview", src: "https://angular.dev/overview", at: 2026-12-16}
+  - {claim: "TypeScript as its language, stated in the README", src: "https://github.com/angular/angular", at: 2026-12-16}
+  - {claim: "101.6k GitHub stars and an MIT license, per the repository", src: "https://github.com/angular/angular", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds native iOS and Android apps from one codebase; the Angular README names browser-based web applications and no native mobile target.", src: "https://github.com/angular/angular", at: 2026-12-16}
+  - {claim: "Codename One renders its own UI inside the app; Angular's UI is HTML drawn by the browser.", src: "https://angular.dev/overview", at: 2026-12-16}
+  - {claim: "Codename One compiles to native code for its native targets; Angular applications run as JavaScript in a browser or on a server.", src: "https://angular.dev/overview", at: 2026-12-16}
+when_they_win:
+  - "A team with an existing TypeScript web application that needs a browser-first product with server-side rendering."
+  - "A content or dashboard site where search engines need server-rendered HTML, using SSR and SSG."
+faq:
+  - {q: "Can Angular build an iOS or Android app?", a: "Not as a native app. Its README describes mobile and desktop web applications, and its documentation names no native iOS or Android target."}
+  - {q: "Does Angular run on the server?", a: "Yes. The Angular overview says it supports server-side rendering and static site generation with full DOM hydration."}
+  - {q: "Can Codename One replace an Angular web app?", a: "Codename One can target the web by compiling to JavaScript, alongside native iOS, Android and desktop builds from one codebase."}

@@ -1,0 +1,53 @@
+name: Neutralinojs
+slug: neutralinojs
+category: desktop
+vendor: Neutralinojs project (community)
+license: MIT
+languages: [JavaScript, HTML, CSS]
+website: https://neutralino.js.org
+traction:
+  value: "8.7k GitHub stars"
+  src: https://github.com/neutralinojs/neutralinojs
+  at: 2026-12-16
+summary: >-
+  Framework for desktop applications written in JavaScript, HTML and CSS, drawn by the operating system's own web component instead of a bundled Chromium.
+cells:
+  reach.ios:       {v: "No: the docs name Linux, Windows, macOS and Web as the platforms apps work on", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  reach.android:   {v: "No: mobile is not named as a target", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  reach.web:       {v: "Yes: Web is named as a target, for web apps with native operations", r: par, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  reach.windows:   {v: "Yes: Windows, with pre-built x64 binaries", r: par, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  reach.macos:     {v: "Yes: macOS, with pre-built x64 binaries and ARM64 Darwin from v4.10.0", r: par, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  reach.linux:     {v: "Yes: Linux, with pre-built x64 binaries and ARM Linux from v4.6.0", r: par, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  reach.watch:     {v: "No: no watch target is named", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  reach.tv:        {v: "No: no TV target is named", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  reach.embedded:  {v: "No: no embedded target is named", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  reach.console:   {v: "No: no console target is named", r: par, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  reach.server:    {v: "No: the embedded static web server serves the app's own UI; no server target is named", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  reach.count:     {v: "Yes: four targets, Linux, Windows, macOS and Web, per the docs' platform list", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  lang.primary:    {v: "JavaScript, HTML and CSS for the UI", r: par, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  lang.python:     {v: "Community: extensions can be written in any language over the extensions IPC; the docs name no Python binding", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  lang.static_typing: {v: "No: JavaScript is the UI language and the docs name no static type check", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  ui.model:        {v: "HTML and CSS drawn by the operating system's web component, with no bundled Chromium", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  ui.stability:    {v: "Yes: the page is drawn by the OS web component (for example gtk-webkit2 on Linux), which an OS update can change", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  ui.native_embed: {v: "No: the docs name no native map, video or peer view component", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  ui.styling:      {v: "HTML and CSS front end", r: par, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  perf.runtime:    {v: "The OS web component and an embedded static web server; the docs say Node.js is not required", r: par, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: no iOS target is named", r: win, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  native.interop:  {v: "Native operations over a WebSocket connection, and extensions in any language over the extensions IPC", r: par, src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  biz.license:     {v: "MIT for the core; several bundled third-party libraries use other licenses", r: par, src: "https://github.com/neutralinojs/neutralinojs", at: 2026-12-16}
+  biz.traction:    {v: "8.7k GitHub stars (rounded on the page)", r: loss, src: "https://github.com/neutralinojs/neutralinojs", at: 2026-12-16}
+strengths:
+  - {claim: "Does not bundle a browser engine: it uses the operating system's web component, for example gtk-webkit2 on Linux", src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  - {claim: "Does not require Node.js, according to its docs", src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  - {claim: "MIT license for the core, with the source on GitHub", src: "https://github.com/neutralinojs/neutralinojs", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds iOS and Android apps from the same source; the Neutralinojs docs name no mobile target.", src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  - {claim: "Codename One renders its own UI inside the app, so an OS update cannot restyle it; Neutralinojs draws through the operating system's web component.", src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+  - {claim: "Codename One embeds native maps, browser and video as peer components; the Neutralinojs docs name no such component.", src: "https://neutralino.js.org/docs/", at: 2026-12-16}
+when_they_win:
+  - "A web developer who wants a Linux, Windows and macOS desktop tool in HTML, CSS and JavaScript, with no bundled browser."
+  - "A team that needs a small MIT-licensed desktop shell and has no mobile target."
+faq:
+  - {q: "Can Neutralinojs build an iOS or Android app?", a: "No. The Neutralinojs docs name Linux, Windows, macOS and Web as the platforms its apps work on."}
+  - {q: "Does Neutralinojs bundle Chromium?", a: "No. The docs say it does not bundle Chromium and uses the web browser library in the operating system, for example gtk-webkit2 on Linux."}
+  - {q: "Can Codename One replace Neutralinojs?", a: "Codename One builds applications from Java, Kotlin or Python, styles its interface with CSS compiled at build time, and also targets iOS and Android from the same codebase."}

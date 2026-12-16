@@ -1,0 +1,50 @@
+name: React
+slug: react
+category: web
+vendor: Meta
+license: MIT
+languages: [JavaScript, JSX]
+website: https://react.dev
+traction:
+  value: "251.4k GitHub stars"
+  src: https://github.com/facebook/react
+  at: 2026-12-16
+summary: >-
+  JavaScript library for building user interfaces from components; react-dom renders them in the browser DOM and on the server.
+cells:
+  reach.ios:       {v: "No: React itself names no iOS target; the README names React Native for mobile apps, a separate project", r: win, src: "https://github.com/facebook/react", at: 2026-12-16}
+  reach.android:   {v: "No: React itself names no Android target; mobile apps use React Native, a separate project", r: win, src: "https://github.com/facebook/react", at: 2026-12-16}
+  reach.web:       {v: "Yes: react-dom renders React components in the browser DOM", r: par, src: "https://react.dev/reference/react-dom", at: 2026-12-16}
+  reach.windows:   {v: "No: React names no desktop target", r: win, src: "https://github.com/facebook/react", at: 2026-12-16}
+  reach.macos:     {v: "No: React names no desktop target", r: win, src: "https://github.com/facebook/react", at: 2026-12-16}
+  reach.linux:     {v: "No: React names no desktop target", r: win, src: "https://github.com/facebook/react", at: 2026-12-16}
+  reach.watch:     {v: "No: React names no watch target", r: win, src: "https://github.com/facebook/react", at: 2026-12-16}
+  reach.tv:        {v: "No: React names no TV target", r: win, src: "https://github.com/facebook/react", at: 2026-12-16}
+  reach.embedded:  {v: "No: React names no embedded target", r: win, src: "https://github.com/facebook/react", at: 2026-12-16}
+  reach.console:   {v: "No: React names no console target", r: par, src: "https://github.com/facebook/react", at: 2026-12-16}
+  reach.server:    {v: "Yes: react-dom/server renders React components on the server", r: par, src: "https://react.dev/reference/react-dom", at: 2026-12-16}
+  reach.count:     {v: "Yes: two targets named by React, the browser and the server; native apps need React Native", r: win, src: "https://github.com/facebook/react", at: 2026-12-16}
+  lang.primary:    {v: "JavaScript, with optional JSX markup", r: par, src: "https://react.dev/learn", at: 2026-12-16}
+  lang.python:     {v: "No: React components are JavaScript functions; Python is not a named language", r: win, src: "https://react.dev/learn", at: 2026-12-16}
+  ui.model:        {v: "Components rendered into the browser DOM by react-dom; React Native renders native views in a separate project", r: win, src: "https://react.dev/reference/react-dom", at: 2026-12-16}
+  ui.stability:    {v: "Yes: react-dom renders HTML into the browser DOM, so the browser's own styles apply", r: win, src: "https://react.dev/reference/react-dom", at: 2026-12-16}
+  perf.runtime:    {v: "JavaScript in the browser; the README says React can also render on the server using Node", r: win, src: "https://github.com/facebook/react", at: 2026-12-16}
+  build.ios_without_mac: {v: "No: React names no iOS build; iOS apps go through React Native", r: win, src: "https://github.com/facebook/react", at: 2026-12-16}
+  native.interop:  {v: "No: react-dom methods are not supported for React Native, and React names no platform API bridge", r: win, src: "https://react.dev/reference/react-dom", at: 2026-12-16}
+  biz.license:     {v: "MIT", r: par, src: "https://github.com/facebook/react", at: 2026-12-16}
+  biz.traction:    {v: "251.4k GitHub stars (rounded on the page)", r: loss, src: "https://github.com/facebook/react", at: 2026-12-16}
+strengths:
+  - {claim: "Server rendering with react-dom/server, as well as client rendering in the browser", src: "https://react.dev/reference/react-dom", at: 2026-12-16}
+  - {claim: "The README says React can power mobile apps through React Native", src: "https://github.com/facebook/react", at: 2026-12-16}
+  - {claim: "251.4k GitHub stars and an MIT license, per the repository", src: "https://github.com/facebook/react", at: 2026-12-16}
+edge:
+  - {claim: "Codename One builds native iOS and Android apps from one codebase; React's README routes mobile apps to React Native, a separate project.", src: "https://github.com/facebook/react", at: 2026-12-16}
+  - {claim: "Codename One renders its own UI inside the app; React draws HTML in the browser DOM, where the browser's styles apply.", src: "https://react.dev/reference/react-dom", at: 2026-12-16}
+  - {claim: "Codename One native builds carry no browser runtime; React applications run as JavaScript in the browser DOM.", src: "https://react.dev/reference/react-dom", at: 2026-12-16}
+when_they_win:
+  - "A web application team that wants React's component model in the browser, with server rendering through react-dom/server."
+  - "A team that already ships React Native mobile apps and wants React code on the web as well."
+faq:
+  - {q: "Can React build an iOS or Android app by itself?", a: "No. React's README says mobile apps are powered by React Native, a separate project, and react-dom methods are not supported for React Native."}
+  - {q: "Does React run on the server?", a: "Yes. The react-dom reference says react-dom/server contains APIs to render React components on the server."}
+  - {q: "Can Codename One replace React?", a: "Codename One builds applications from Java, Kotlin or Python for iOS, Android, desktop and web from one codebase. It does not run React's JavaScript components."}
