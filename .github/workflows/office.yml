@@ -24,6 +24,8 @@ on:
       # The app kit's server classes are the backend's own.
       - 'maven/cn1-app-kit/**'
       - '.github/workflows/office.yml'
+      # the UI lint the app job runs
+      - 'scripts/initializr/common/src/main/resources/skill/tools/UiLint.java'
       # the database job's runner (its schema reset and per-class loop)
       - 'scripts/ci/sample-server-tests-on-database.sh'
   workflow_dispatch:
@@ -260,6 +262,11 @@ jobs:
         run: |
           env -u DISPLAY -u WAYLAND_DISPLAY \
             mvn -B verify -DskipTests -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+          # UI lint of the compiled app: frozen icon colours, one-line labels holding
+          # sentences, inline colours dark mode cannot reach, fixed sizes. Warnings fail
+          # too (--strict); a deliberate one goes in ui-lint-accepted.txt with its reason.
+          java ../../scripts/initializr/common/src/main/resources/skill/tools/UiLint.java \
+            common/target/classes --strict
           # LiveServerTest signs in and syncs against a running server: the dev profile's,
           # started here and stopped after the tests.
           # (server.sh runs $MVN as one word, so the repository goes in MAVEN_OPTS)
