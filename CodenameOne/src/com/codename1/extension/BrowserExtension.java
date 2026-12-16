@@ -113,15 +113,15 @@ public final class BrowserExtension {
             v = b.getVersion();
         } finally {
             synchronized (SESSIONS) {
-                if (b != bridgeInternal()) {
-                    // setBridge ran meanwhile; this answer is about a bridge no longer in use.
-                    return null;
-                }
                 probing = false;
-                if (v != null) {
-                    version = v;
-                }
             }
+        }
+        synchronized (SESSIONS) {
+            // setBridge may have run meanwhile; an answer about a replaced bridge is dropped.
+            if (v == null || b != bridgeInternal()) { //NOPMD CompareObjectsWithEquals - identity of the bridge is the question
+                return null;
+            }
+            version = v;
         }
         return v;
     }
