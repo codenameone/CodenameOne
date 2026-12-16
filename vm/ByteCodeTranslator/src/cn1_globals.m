@@ -2581,8 +2581,24 @@ static long cn1HeapIndexCap = 0, cn1HeapIndexN = 0;
 static long cn1HeapIndexSlot(const void* o, long cap) {
     return (long)((((uintptr_t)o >> 3) * (uintptr_t)0x9E3779B97F4A7C15ULL) >> 20) & (cap - 1);
 }
+// Rehashes the table, dropping its tombstones, at a size chosen from the LIVE keys
+// alone: the smallest power of two (at least 4096) that leaves them under a quarter
+// full. cn1HeapIndexN counts keys AND tombstones, and a slot freed by
+// cn1HeapIndexForget becomes a tombstone that only an insert probing through it
+// reuses, so a server allocating and freeing a large array per request fills the table
+// with tombstones while holding a few hundred live keys. Doubling the old capacity at
+// every rehash, as this did, therefore grew the table without bound: a 128MB container
+// serving POST /orders at 64 connections reached a 2M-slot table (24MB of keys and
+// values, plus the old one during the copy) within seconds and was OOM-killed on the
+// next doubling. Sized from the live count it also shrinks back after a burst.
 static void cn1HeapIndexGrow(void) {
-    long ncap = cn1HeapIndexCap ? cn1HeapIndexCap * 2 : 4096;
+    long live = 0;
+    for(long i = 0 ; i < cn1HeapIndexCap ; i++) {
+        const void* k = cn1HeapIndexKeys[i];
+        if(k != 0 && k != CN1_HEAP_INDEX_TOMB) live++;
+    }
+    long ncap = 4096;
+    while(ncap < (live + 1) * 4) ncap *= 2;
     const void** nk = (const void**)calloc((size_t)ncap, sizeof(void*));
     int* nv = (int*)malloc((size_t)ncap * sizeof(int));
     if(nk == 0 || nv == 0) { free(nk); free(nv); return; }
