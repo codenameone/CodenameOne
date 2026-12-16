@@ -12581,11 +12581,15 @@ public final class HttpServer {
         if (!Utf8.isValid(data, offset, length)) {
             throw new ProtocolException(400, "the request body is not valid UTF-8");
         }
-        try {
-            return new Object[] {new String(data, offset, length, "UTF-8"), null};
-        } catch (java.io.UnsupportedEncodingException err) {
-            throw new ProtocolException(500, err.toString(), err);
-        }
+        // A text body is kept as its validated UTF-8 bytes and decoded only when a
+        // handler asks for the String (Request.getBody decodes bodyBytes lazily).
+        // Decoding here made a JSON POST pay for the body three times: the String,
+        // then getBodyBytes re-encoding it for the generated codec's JsonStream --
+        // and at 2.5KB each of those is past the 2KB BiBOP limit, so both were
+        // malloc'd objects entered in the collector's heap index under its lock.
+        byte[] copy = new byte[length];
+        System.arraycopy(data, offset, copy, 0, length);
+        return new Object[] {null, copy};
     }
 
     /// Whether a Content-Type names a body that is not text. Text is `text/*`,
