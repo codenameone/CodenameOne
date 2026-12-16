@@ -83,7 +83,7 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                     public void onPurchasesUpdated(IapResult result, List<PurchaseData> purchases) {
                         if (result.isSuccess() && purchases != null) {
                             for (PurchaseData p : purchases) {
-                                deliver(p, true);
+                                deliver(p, true, false);
                             }
                         } else if (purchases != null && !purchases.isEmpty()) {
                             failed(purchases.get(0).getProductId(), result.getMessage());
@@ -158,7 +158,7 @@ public class OneStoreBillingSupport extends StoreBillingBase {
                     return;
                 }
                 for (PurchaseData p : purchases) {
-                    deliver(p, false);
+                    deliver(p, false, PurchaseClient.ProductType.AUTO.equals(type));
                 }
             }
         });
@@ -191,8 +191,11 @@ public class OneStoreBillingSupport extends StoreBillingBase {
 
     private boolean isSubscription(String item) {
         synchronized (lock) {
-            return subscriptions.contains(item);
+            if (subscriptions.contains(item)) {
+                return true;
+            }
         }
+        return subscribedTo(item);
     }
 
     private final Set<String> subscriptions = new HashSet<String>();
@@ -232,12 +235,19 @@ public class OneStoreBillingSupport extends StoreBillingBase {
         });
     }
 
-    private void deliver(PurchaseData p, boolean fresh) {
+    /// `auto` is true for a purchase the AUTO query found: a subscription whatever
+    /// the product listing says, and never consumed.
+    private void deliver(PurchaseData p, boolean fresh, boolean auto) {
         // purchaseState 0 is purchased; anything else is not paid for (yet).
         if (p == null || p.getPurchaseState() != 0) {
             return;
         }
-        boolean consumable = !isSubscription(p.getProductId()) && isConsumable(p.getProductId());
+        if (auto) {
+            synchronized (lock) {
+                subscriptions.add(p.getProductId());
+            }
+        }
+        boolean consumable = !auto && !isSubscription(p.getProductId()) && isConsumable(p.getProductId());
         delivered(p.getProductId(), p.getPurchaseId(), p.getPurchaseTime(), p.getOriginalJson(), p, consumable,
                 fresh, !consumable && p.isAcknowledged());
     }

@@ -82,7 +82,9 @@ public final class StoreBilling {
         IBillingSupport s = null;
         try {
             s = factory.create(store);
-        } catch (RuntimeException e) {
+        } catch (Throwable e) {
+            // Throwable, not RuntimeException: a store SDK class R8 or the device
+            // cannot load surfaces as a LinkageError, and must cost the store, not the app.
             Log.e("Codename One", "billing for " + store + " failed to start; using Google Play", e);
         }
         if (s == null && !PLAY.equals(store) && contains(builtIn, PLAY)) {

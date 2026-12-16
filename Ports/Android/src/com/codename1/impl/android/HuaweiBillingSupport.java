@@ -290,6 +290,9 @@ public class HuaweiBillingSupport extends StoreBillingBase {
                 return IapClient.PriceType.IN_APP_SUBSCRIPTION;
             }
         }
+        if (subscribedTo(item)) {
+            return IapClient.PriceType.IN_APP_SUBSCRIPTION;
+        }
         return isConsumable(item) ? IapClient.PriceType.IN_APP_CONSUMABLE : IapClient.PriceType.IN_APP_NONCONSUMABLE;
     }
 

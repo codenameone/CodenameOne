@@ -72,6 +72,7 @@ public abstract class StoreBillingBase implements IBillingSupport {
     private final Map<String, Product> products = new HashMap<String, Product>();
     private final Set<String> owned = new HashSet<String>();
     private final Set<String> consumables = new HashSet<String>();
+    private final Set<String> subscribed = new HashSet<String>();
     private final Set<String> durables = new HashSet<String>();
     private int productQueriesInFlight;
 
@@ -99,7 +100,19 @@ public abstract class StoreBillingBase implements IBillingSupport {
 
     @Override
     public void subscribe(String item) {
+        // The app said what this item is, so a store that sends the product type
+        // with the purchase gets it right before any product query has run.
+        synchronized (lock) {
+            subscribed.add(item);
+        }
         purchase(item);
+    }
+
+    /// Whether the app bought `item` through [#subscribe] in this session.
+    protected boolean subscribedTo(String item) {
+        synchronized (lock) {
+            return subscribed.contains(item);
+        }
     }
 
     @Override
