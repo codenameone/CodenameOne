@@ -269,6 +269,13 @@ public final class EditorShell {
             withPanel.add(BorderLayout.EAST, ((com.codenameone.office.commands.CommandBar) bar).getPanel());
             center = withPanel;
         }
+        // The document has the first focus, never a toolbar button the keyboard can
+        // now reach: the caret and the selection live in it.
+        Component first = editor instanceof com.codename1.ui.Container
+                ? ((com.codename1.ui.Container) editor).findFirstFocusable() : editor;
+        if (first != null && first.isFocusable()) {
+            form.setFocused(first);
+        }
 
         Container status = new Container(new BorderLayout(), "StatusBar");
         status.add(BorderLayout.WEST, statusLeft);

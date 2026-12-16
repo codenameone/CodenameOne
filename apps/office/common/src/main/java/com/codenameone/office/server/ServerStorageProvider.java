@@ -173,7 +173,7 @@ public final class ServerStorageProvider implements StorageProvider {
         return e2ee;
     }
 
-/// The most document the server takes, in Base64 characters (its
+    /// The most document the server takes, in Base64 characters (its
     /// `Documents.MAX_DATA`). A larger upload is refused BEFORE it is sent: the
     /// server cuts the connection on a body past its cap, so the user would see a
     /// dropped connection instead of the reason.
@@ -185,7 +185,7 @@ public final class ServerStorageProvider implements StorageProvider {
         }
     }
 
-        @Override
+    @Override
     public String getName() {
         String n = OfficeServer.name();
         return n == null ? "Office server" : n;
