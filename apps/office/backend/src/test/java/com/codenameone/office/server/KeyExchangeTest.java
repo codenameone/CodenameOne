@@ -47,8 +47,8 @@ class KeyExchangeTest {
 
     @Test
     void onlyMembersFetchAndOnlyTheOwnerRotates() throws Exception {
-        String alice = Http.account(accounts, "alice-keys");
-        String bob = Http.account(accounts, "bob-keys");
+        String alice = Http.account(accounts, "alice-keyx");
+        String bob = Http.account(accounts, "bob-keyx");
         keys.publish(alice, alice + "\t2\tAAAA\tBBBB");
         keys.publish(bob, bob + "\t2\tCCCC\tDDDD");
         refused(() -> keys.publish(alice, bob + "\t2\tEEEE\tFFFF"));

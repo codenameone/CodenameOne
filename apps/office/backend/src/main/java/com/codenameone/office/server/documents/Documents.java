@@ -1093,11 +1093,24 @@ public class Documents {
         int folded = 0;
         for (OfficeDocument document : documents.findAll()) {
             if (!document.isEndToEnd() && !document.isTrashed() && document.getOps().length() > 0
-                    && foldAndSave(document)) {
+                    && foldIdle(document)) {
                 folded++;
             }
         }
         return folded;
+    }
+
+    /// One document of [#foldIdle]. A row whose log or snapshot cannot be read is left
+    /// as it is and reported: it must not stop every other document from being folded,
+    /// on every run from then on.
+    private boolean foldIdle(OfficeDocument document) throws IOException {
+        try {
+            return foldAndSave(document);
+        } catch (IllegalArgumentException unreadable) {
+            System.err.println("office: document " + document.getId() + " was not folded: " //NOPMD SystemPrintln - an operator must see a document that cannot be folded
+                    + unreadable.getMessage());
+            return false;
+        }
     }
 
     private boolean foldAndSave(String id) throws IOException {

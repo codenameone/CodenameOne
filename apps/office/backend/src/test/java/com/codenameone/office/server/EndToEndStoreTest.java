@@ -68,7 +68,9 @@ class EndToEndStoreTest {
         } catch (RuntimeException expected) {
             assertTrue(String.valueOf(expected.getMessage()).indexOf("end-to-end encrypted") >= 0);
         }
-        String legacy = documents.create(alice, "Legacy", "").id();
+        // explicit: the organization's default is another test's to set, and a database
+        // server keeps it from one test class to the next
+        String legacy = documents.create(alice, "Legacy", "", false).id();
         assertFalse(documents.requireProcessable(alice, legacy).isEndToEnd());
     }
 }
