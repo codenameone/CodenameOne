@@ -1143,7 +1143,10 @@ public class OfficeApp extends Lifecycle implements com.codename1.system.URLCall
         if (doc == null || doc.target == null || doc.target.getId() == null) {
             return;
         }
-        byte[] png = com.codenameone.office.ui.Thumbnails.render(doc.editor);
+        // a password-protected file keeps no picture: the card cache is plaintext on disk, and
+        // a picture of the first page is the content the password protects
+        byte[] png = doc.file.getPassword() != null ? null
+                : com.codenameone.office.ui.Thumbnails.render(doc.editor);
         deviceStorage().rememberLook(doc.target.getId(), doc.editor.getKind(), png);
     }
 

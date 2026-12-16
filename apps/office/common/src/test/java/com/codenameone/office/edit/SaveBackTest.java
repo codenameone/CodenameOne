@@ -266,6 +266,99 @@ public class SaveBackTest {
         });
     }
 
+    // A protected file in a Drive for desktop folder opens with its password and saves back
+    // in place: the one file there holds cipher text only, with no plaintext copy, temp or
+    // backup beside it for the sync client to upload, and none in the save spool either
+    @Test
+    public void protectedDocxInASyncedFolderSavesInPlaceAsCipherTextOnly() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            FileSystemStorage fs = FileSystemStorage.getInstance();
+            String home = dir("synced");
+            String drive = home + "Library/CloudStorage/GoogleDrive-pat@example.com/My Drive/";
+            fs.mkdir(home + "Library/");
+            fs.mkdir(home + "Library/CloudStorage/");
+            fs.mkdir(home + "Library/CloudStorage/GoogleDrive-pat@example.com/");
+            fs.mkdir(drive);
+            com.codename1.ui.CN.setProperty("office.home", home);
+            com.codename1.ui.CN.setProperty("office.os", "mac");
+            try {
+                com.codenameone.office.storage.SyncedFolders.Folder folder = null;
+                for (com.codenameone.office.storage.SyncedFolders.Folder f
+                        : com.codenameone.office.storage.SyncedFolders.detect()) {
+                    if (f.getPath().equals(drive)) {
+                        folder = f;
+                    }
+                }
+                assertNotNull(folder, "the Drive folder is found");
+                com.codenameone.office.storage.SyncedFolderProvider synced =
+                        new com.codenameone.office.storage.SyncedFolderProvider(folder);
+                String path = drive + "minutes.docx";
+                store(path, Imports.protect(source(PartKind.DOCUMENT, "docx"), "docx", "s3cret"));
+                Ask.setAnswers(new Ask.Answers() {
+                    @Override
+                    public String value(String title) {
+                        return "s3cret";
+                    }
+
+                    @Override
+                    public int choice(String title, String[] labels) {
+                        return 0;
+                    }
+
+                    @Override
+                    public void told(String title, String text) {
+                    }
+                });
+                OfficeFile f = Imports.read(path, synced.load(path));
+                assertEquals("s3cret", f.getPassword(), "it opened with its password");
+                PartEditor ed = PartEditors.open(PartKind.DOCUMENT, f.getRoot().getData(), f.getMarkup());
+                edit(ed);
+                SaveTarget t = new SaveTarget(synced, path, PartKind.DOCUMENT, "docx");
+                assertTrue(t.prepare(f, ed, "minutes", false));
+                t.save(ed, "minutes", f.getPassword());
+
+                String[] names = fs.listFiles(drive);
+                assertEquals(1, names.length, java.util.Arrays.toString(names));
+                assertEquals("minutes.docx", names[0]);
+                byte[] saved = load(path);
+                assertEquals((byte) 0xD0, saved[0]);
+                assertEquals((byte) 0xCF, saved[1]);
+                assertEquals((byte) 0x11, saved[2]);
+                assertEquals((byte) 0xE0, saved[3]);
+                byte[] marker = EDIT.getBytes("UTF-8");
+                assertFalse(contains(saved, marker), "the edit is not readable on disk");
+                Document back = Document.read(new ByteArrayInputStream(saved), Document.Format.DOCX, "s3cret");
+                assertTrue(back.toString(Document.Format.TEXT).indexOf(EDIT) >= 0);
+                String spool = SealedSpool.tempDir();
+                if (fs.exists(spool)) {
+                    for (String n : fs.listFiles(spool)) {
+                        if (!fs.isDirectory(spool + n)) {
+                            assertFalse(contains(load(spool + n), marker), "plaintext left in " + n);
+                        }
+                    }
+                }
+                OfficeFile again = Imports.read(path, synced.load(path));
+                assertEquals("s3cret", again.getPassword(), "it opens again with the same password");
+            } finally {
+                com.codename1.ui.CN.setProperty("office.home", "");
+                com.codename1.ui.CN.setProperty("office.os", "");
+            }
+        });
+    }
+
+    private static boolean contains(byte[] data, byte[] part) {
+        for (int i = 0; i + part.length <= data.length; i++) {
+            int j = 0;
+            while (j < part.length && data[i + j] == part[j]) {
+                j++;
+            }
+            if (j == part.length) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Test
     public void docFirstSaveAsksForANameAndFormat() throws Throwable {
         DocCommandsTest.onEdt(() -> {

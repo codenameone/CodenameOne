@@ -322,6 +322,37 @@ public class ConnectDriveTest {
         shot("connect-cancelled");
     }
 
+    // A Google Docs file in the Drive folder is only a pointer: the sheet says so, offers the
+    // default browser (never an in-app one) and says how a Word copy in the folder opens here
+    @Test
+    public void aGoogleDocsShortcutExplainsAndOpensInTheBrowser() throws Exception {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String path = fs.getAppHomePath() + "board-minutes-" + System.nanoTime() + ".gdoc";
+        try (java.io.OutputStream o = fs.openOutputStream(path)) {
+            o.write("{\"doc_id\":\"1AbC\",\"email\":\"pat@example.com\"}".getBytes("UTF-8"));
+        }
+        final String[] opened = new String[1];
+        GoogleFormatSheet.setBrowser(url -> opened[0] = url);
+        try {
+            edt(() -> {
+                Form host = new Form("Quantum Office");
+                host.show();
+            });
+            edt(() -> GoogleFormatSheet.show("Board minutes",
+                    com.codenameone.office.storage.SyncedFolderProvider.shortcut(path)));
+            waitFor("GoogleFormatOpen");
+            assertTrue(text().contains("Google Docs format"), text());
+            assertTrue(text().contains("Word, Excel and PowerPoint files in the folder open here"), text());
+            assertNotNull(find("GoogleFormatHint"));
+            shot("google-format-sheet");
+            press("GoogleFormatOpen");
+            assertEquals("https://docs.google.com/document/d/1AbC/edit", opened[0]);
+        } finally {
+            GoogleFormatSheet.setBrowser(null);
+            fs.delete(path);
+        }
+    }
+
     @Test
     public void anUnreachableProviderSaysCheckTheNetwork() throws Exception {
         CloudAccounts.use(new Fake(), vault, new Browser(false));
