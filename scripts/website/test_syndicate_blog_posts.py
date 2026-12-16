@@ -84,22 +84,32 @@ class DraftDiscoveryTest(unittest.TestCase):
             self.assertEqual(["b-live"], [p.slug for p in posts])
 
 
-class SvgFallbackTest(unittest.TestCase):
-    def test_every_svg_a_post_shows_has_a_png_for_syndication(self):
-        import re
+class MermaidPngTest(unittest.TestCase):
+    def test_every_mermaid_diagram_a_post_shows_has_a_png_for_syndication(self):
         missing = set()
         for path in syndicate.BLOG_DIR.glob("*.md"):
-            for ref in re.findall(r'(?:src="|\]\()(/[^")\s]+)\.svg[")]', path.read_text(encoding="utf-8")):
-                if syndicate.svg_local_path(ref + ".svg").exists() and not syndicate.svg_local_path(ref + ".png").exists():
-                    missing.add(ref + ".svg")
-        self.assertEqual(set(), missing, "run scripts/website/rasterize_blog_svgs.py: DEV cannot show an SVG")
+            for diagram in syndicate.mermaid_diagrams(path.read_text(encoding="utf-8")):
+                ref = syndicate.mermaid_png_ref(diagram)
+                if not syndicate.svg_local_path(ref).exists():
+                    missing.add(f"{path.name}: {ref}")
+        self.assertEqual(set(), missing,
+                         "run scripts/website/rasterize_blog_svgs.py: no platform renders Mermaid")
 
-    def test_flutter_charts_syndicate_as_png(self):
+    def test_diagram_syndicates_as_our_own_png(self):
         posts = syndicate.discover_posts(syndicate.BLOG_DIR)
-        post = next(p for p in posts if p.slug == "flutter-better-in-java")
-        body = syndicate.render_syndicated_body(post, posts, dt.date(2026, 11, 7))
-        self.assertIn("/blog/release-2026-10-30/flutter-memory.png", body)
-        self.assertNotIn("flutter-memory.svg", body)
+        post = next(p for p in posts if p.slug == "review-ai-generated-code-visually")
+        body = syndicate.render_syndicated_body(post, posts, dt.date(2026, 12, 15))
+        self.assertIn(f"![Diagram]({syndicate.SITE_BASE_URL}/blog/mermaid/", body)
+        self.assertNotIn("mermaid.ink", body)
+        self.assertNotIn("sequenceDiagram", body)
+
+    def test_a_diagram_without_a_png_refuses_the_post(self):
+        with self.assertRaises(ValueError):
+            syndicate.render_mermaid_as_images("{{< mermaid >}}\ngraph LR\n NoPngYet --> X\n{{< /mermaid >}}")
+
+    def test_the_name_ignores_surrounding_whitespace(self):
+        self.assertEqual(syndicate.mermaid_png_ref("graph LR\n A-->B"),
+                         syndicate.mermaid_png_ref("\n  graph LR\n A-->B\n"))
 
 
 class SvgFallbackTest(unittest.TestCase):
