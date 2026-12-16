@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.workflow;
 
+import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.components.ToastBar;
 import com.codename1.io.rest.Response;
 import com.codename1.ui.Button;
@@ -158,9 +159,9 @@ public final class ApprovalsUi {
                 });
                 list.add(b);
             }
-            d.setLayout(BoxLayout.y());
-            d.add(list);
-            d.add(new Button(new Command("Close") {
+            d.setLayout(new BorderLayout());
+            d.add(BorderLayout.CENTER, list);
+            d.add(BorderLayout.SOUTH, new Button(new Command("Close") {
                 @Override
                 public void actionPerformed(com.codename1.ui.events.ActionEvent ev) {
                     d.dispose();
@@ -184,8 +185,7 @@ public final class ApprovalsUi {
                 return;
             }
             List<SubmissionDto> items = r.getResponseData();
-            final Dialog d = new Dialog("Submissions");
-            d.setLayout(BoxLayout.y());
+            final Dialog d = new Dialog("Submissions", new BorderLayout());
             Container list = new Container(BoxLayout.y());
             list.setScrollableY(true);
             if (items.isEmpty()) {
@@ -199,8 +199,8 @@ public final class ApprovalsUi {
                 row.setGrowByContent(true);
                 list.add(row);
             }
-            d.add(list);
-            d.add(new Button(new Command("Close") {
+            d.add(BorderLayout.CENTER, list);
+            d.add(BorderLayout.SOUTH, new Button(new Command("Close") {
                 @Override
                 public void actionPerformed(com.codename1.ui.events.ActionEvent ev) {
                     d.dispose();

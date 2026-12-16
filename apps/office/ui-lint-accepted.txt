@@ -1,0 +1,1 @@
+inline-style PresenterView*  # the presenter display is a fixed dark stage, like the show itself; it must not follow the app's light/dark theme

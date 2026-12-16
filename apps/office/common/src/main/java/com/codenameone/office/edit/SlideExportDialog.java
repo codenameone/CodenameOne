@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.components.SpanLabel;
 import com.codenameone.office.commands.Trouble;
 import com.codename1.l10n.SimpleDateFormat;
 import com.codename1.presentation.Presentation;
@@ -172,7 +173,7 @@ public final class SlideExportDialog {
         } else if (IMAGES.equals(t)) {
             c.addAll(row("Format:", imageFormat), imageSkipped);
         } else {
-            c.add(new Label("A PowerPoint file (.pptx) opens in PowerPoint and Keynote."));
+            c.add(new SpanLabel("A PowerPoint file (.pptx) opens in PowerPoint and Keynote."));
         }
         body.add(BorderLayout.CENTER, c);
         if (dialog.isVisible()) {

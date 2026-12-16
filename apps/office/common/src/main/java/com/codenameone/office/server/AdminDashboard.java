@@ -198,8 +198,8 @@ public final class AdminDashboard {
         if (restCount > 0) {
             card.add(share(restCount + " more people", bytes(rest), rest, s.totalBytes()));
         }
-        Label note = new Label("Measured from document content, history and snapshots.");
-        note.setUIID("CardMeta");
+        SpanLabel note = new SpanLabel("Measured from document content, history and snapshots.");
+        note.setTextUIID("CardMeta");
         card.add(note);
         return card;
     }
@@ -352,7 +352,7 @@ public final class AdminDashboard {
         c.setName("Dashboard-" + name);
         Label t = new Label(title);
         t.setUIID("CardTitle");
-        FontImage.setMaterialIcon(t, icon);
+        t.setMaterialIcon(icon);
         c.add(t);
         return c;
     }

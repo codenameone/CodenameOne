@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.server;
 
+import com.codename1.components.SpanLabel;
 import com.codename1.components.ToastBar;
 import com.codename1.io.rest.Response;
 import com.codename1.ui.Button;
@@ -217,7 +218,7 @@ public final class ApiKeysUi {
         shown.setEditable(false);
         Command copy = new Command("Copy");
         Command answer = Dialog.show("Your new API key", BoxLayout.encloseY(
-                new Label("Copy it now: it is not shown again."), shown), copy, new Command("Done"));
+                new SpanLabel("Copy it now: it is not shown again."), shown), copy, new Command("Done"));
         if (answer == copy) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
             Display.getInstance().copyToClipboard(secret);
             ToastBar.showInfoMessage("Copied");

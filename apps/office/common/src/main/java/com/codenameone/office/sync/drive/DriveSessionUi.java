@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.sync.drive;
 
+import com.codename1.components.SpanLabel;
 import com.codename1.collab.CollabDocument;
 import com.codename1.ui.Button;
 import com.codename1.ui.Command;
@@ -404,7 +405,7 @@ public final class DriveSessionUi {
             }
             d.dispose();
         });
-        d.addAll(new Label("Type the join code the person who shared the session sent you."), field, join,
+        d.addAll(new SpanLabel("Type the join code the person who shared the session sent you."), field, join,
                 state, cancel);
         if (code != null) {
             join.pressed();
@@ -437,7 +438,7 @@ public final class DriveSessionUi {
             body.add(new Label(problem));
         }
         if (session == null) {
-            body.add(new Label("Edit this file with others through your drive. Edits are encrypted "
+            body.add(new SpanLabel("Edit this file with others through your drive. Edits are encrypted "
                     + "on each device, so the drive stores only what it cannot read."));
             Button start = new Button(START);
             start.addActionListener(e -> open(body, true, null));

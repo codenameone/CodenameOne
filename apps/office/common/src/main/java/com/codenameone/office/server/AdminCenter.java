@@ -130,7 +130,7 @@ public final class AdminCenter {
         c.setName("Admin-" + name);
         Label t = new Label(title);
         t.setUIID("CardTitle");
-        FontImage.setMaterialIcon(t, icon);
+        t.setMaterialIcon(icon);
         Button b = new Button("Open");
         b.setName("Open-" + name);
         b.setEnabled(enabled);

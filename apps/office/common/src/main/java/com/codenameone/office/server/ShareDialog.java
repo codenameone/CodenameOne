@@ -244,7 +244,7 @@ public final class ShareDialog {
             row.add(new Label("Safety number: " + number));
         }
         if (storage.isKeyChanged(id, user)) {
-            row.add(new Label("Keys changed: verify before they get access"));
+            row.add(new SpanLabel("Keys changed: verify before they get access"));
             Button verify = new Button("Verify");
             verify.addActionListener(e -> {
                 try {

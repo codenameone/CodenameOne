@@ -356,7 +356,7 @@ public final class Presenting {
                 com.codename1.ui.Font.NATIVE_MAIN_REGULAR, 4f));
         b.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
         b.getAllStyles().setPadding(1, 1, 2, 2);
-        FontImage.setMaterialIcon(b, icon, 6f);
+        b.setMaterialIcon(icon, 6f);
         // a click on the bar must not also reach the slide under it
         b.setFocusable(false);
         b.addActionListener(e -> {

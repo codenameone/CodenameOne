@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.ai;
 
+import com.codename1.components.SpanLabel;
 import com.codename1.ai.ModelManager;
 import com.codename1.ai.SystemLlmClient;
 import com.codename1.io.Log;
@@ -59,7 +60,7 @@ public final class AiSetup {
         fill(d, list);
         Label title = new Label("Assistant", "DialogTitle");
         title.getAllStyles().setPaddingLeft(0);
-        Label intro = new Label("Pick where the assistant thinks. Nothing leaves this computer "
+        SpanLabel intro = new SpanLabel("Pick where the assistant thinks. Nothing leaves this computer "
                 + "unless you choose an endpoint.", "SecondaryLabel");
         Button done = new Button("Done", "RaisedButton");
         done.addActionListener(e -> d.dispose());
@@ -104,7 +105,7 @@ public final class AiSetup {
         }
         list.add(new Label("Download a model", "SectionHeading"));
         if (mm.getCatalog().isEmpty()) {
-            list.add(new Label("This installation lists no models to download.", "SecondaryLabel"));
+            list.add(new SpanLabel("This installation lists no models to download.", "SecondaryLabel"));
         }
         for (final ModelManager.ModelInfo m : mm.getCatalog()) {
             boolean inUse = AiSettings.DOWNLOADED.equals(AiSettings.getKind())

@@ -163,7 +163,7 @@ final class DeckLayoutMode extends Container {
         Button b = new Button();
         b.setName(name);
         b.setUIID("Tool");
-        FontImage.setMaterialIcon(b, icon);
+        b.setMaterialIcon(icon);
         b.setTooltip(tip);
         b.setAccessibilityText(tip);
         b.addActionListener(e -> r.run());
