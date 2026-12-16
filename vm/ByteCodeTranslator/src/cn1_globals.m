@@ -589,6 +589,22 @@ static long cn1ProcFootprintBytes(void) {
 // probe counts inactive and purgeable pages; Windows reads ullAvailPhys. A platform
 // with neither, or a probe that fails, keeps the placeholder and therefore the old
 // pinned trigger. CN1_SIMULATE_FREE_MEMORY pins this reading like every other one.
+static long long cn1LinuxMemoryCapBytes(void);
+// In a container MemAvailable is the HOST's, so the bound is clamped to what the
+// container's cap (or Realtime.setMemoryLimit) still leaves this process.
+static long long cn1ClampToMemoryCap(long long bound) {
+    long long cap = cn1LinuxMemoryCapBytes();
+    if(cap > 0) {
+        long long left = cap - (long long)cn1ProcFootprintBytes();
+        if(left < 0) {
+            left = 0;
+        }
+        if(left < bound) {
+            return left;
+        }
+    }
+    return bound;
+}
 static long long cn1HostMemoryBound(void) {
     long long simFree = cn1SimulatedFreeMemBytes();
     if(simFree > 0) {
@@ -610,7 +626,7 @@ static long long cn1HostMemoryBound(void) {
                 unsigned long long kb = strtoull(buf + 13, &end, 10);
                 fclose(f);
                 if(end != buf + 13 && kb > 0) {
-                    return (long long)(kb * 1024ULL);
+                    return cn1ClampToMemoryCap((long long)(kb * 1024ULL));
                 }
                 return (long long)cn1_available_memory();
             }
@@ -624,8 +640,69 @@ static long long cn1HostMemoryBound(void) {
 }
 
 static _Atomic int cn1ProcHasMemoryLimit = 0;
+
+// The memory cap of the container this process runs in: cgroup v2 memory.max, else
+// cgroup v1 memory.limit_in_bytes; 0 when there is none (or not Linux). A server in a
+// 128MB container was OOM-killed under load because nothing here knew the cap: the
+// headroom answered "no limit", the collection trigger was bounded by the HOST's
+// MemAvailable, and the heap ran ahead of the collector into the kernel's limit. The
+// cap is fixed for the life of the container, so it is read once. v1 reports
+// "unlimited" as a huge page-rounded number, so anything past 2^60 is no cap.
+static long long cn1CgroupMemoryLimitBytes(void) {
+#if defined(__linux__)
+    static _Atomic long long cached = -1;
+    long long v = atomic_load_explicit(&cached, memory_order_relaxed);
+    if(v >= 0) {
+        return v;
+    }
+    v = 0;
+    const char* paths[2] = { "/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes" };
+    for(int i = 0; i < 2 && v == 0; i++) {
+        FILE* f = fopen(paths[i], "r");
+        if(f == 0) {
+            continue;
+        }
+        // fgets + strtoll for the same __isoc23_fscanf link reason as cn1ProcFootprintBytes.
+        char line[64];
+        if(fgets(line, sizeof(line), f) != 0 && strncmp(line, "max", 3) != 0) {
+            char* end = 0;
+            long long n = strtoll(line, &end, 10);
+            if(end != line && n > 0 && n < (1LL << 60)) {
+                v = n;
+            }
+        }
+        fclose(f);
+    }
+    atomic_store_explicit(&cached, v, memory_order_relaxed);
+    return v;
+#else
+    return 0;
+#endif
+}
+
+// Realtime.setMemoryLimit's byte limit (defined with the real-time support below).
+static long long cn1RtMemoryLimitBytes;
+
+// The hard memory cap this process is held to on Linux: the container's cap, or the
+// application's own Realtime.setMemoryLimit, whichever is lower; 0 for none. Cheap --
+// no system call once the cgroup has been read -- because the virtual-thread retire
+// path asks per request whether a budget exists.
+static long long cn1LinuxMemoryCapBytes(void) {
+    long long cap = cn1CgroupMemoryLimitBytes();
+    long long rt = cn1RtMemoryLimitBytes;
+    if(rt > 0 && (cap <= 0 || rt < cap)) {
+        cap = rt;
+    }
+    return cap;
+}
+
 static long cn1ProcessHeadroom(void) {
     long long simLimit = cn1SimulatedProcLimitBytes();
+    if(simLimit <= 0) {
+        // The Linux cap is metered exactly as the simulated one is (RSS against a
+        // ceiling), so it takes the same path; the simulated hook still wins when set.
+        simLimit = cn1LinuxMemoryCapBytes();
+    }
     if(simLimit > 0) {
         long long used = (long long)cn1ProcFootprintBytes();
         if(used <= 0) {
@@ -651,6 +728,9 @@ static long cn1ProcessHeadroom(void) {
 // Whether this process runs under a memory budget (a real per-process limit, or the
 // simulated one). For code outside this file that only needs the yes/no.
 int cn1ProcessHasMemoryBudget(void) {
+    if(cn1SimulatedProcLimitBytes() > 0 || cn1LinuxMemoryCapBytes() > 0) {
+        return 1;
+    }
     return cn1ProcessHeadroom() >= 0;
 }
 
