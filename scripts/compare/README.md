@@ -52,6 +52,7 @@ strengths:                    # what they do better. Conceded plainly, with a so
   - {claim: "Largest third-party package ecosystem of any cross-platform UI stack", src: https://..., at: 2026-12-16}
 edge:                         # where Codename One is better, technically; each cites evidence
   - {claim: "...", src: ev:flutter-gallery-oct-2026}
+deep_dive: {url: /compare/, label: "..."}   # optional: an existing long-form page for this competitor
 when_they_win: ["..."]        # honest scenarios where the competitor is the right choice
 faq:
   - {q: "...", a: "..."}

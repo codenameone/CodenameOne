@@ -11,6 +11,7 @@ traction:
   at: 2026-12-16
 summary: >-
   Google's UI toolkit for apps written in Dart, with targets on mobile, web and desktop.
+deep_dive: {url: /compare/, label: "Codename One vs Flutter: performance, native builds and Flutter compatibility"}
 cells:
   reach.ios:       {v: "Supported: iOS 15 to 27 (Arm64)", r: par, src: "https://docs.flutter.dev/reference/supported-platforms", at: 2026-12-16}
   reach.android:   {v: "Supported: Android 24 to 37 (x64, Arm32, Arm64)", r: par, src: "https://docs.flutter.dev/reference/supported-platforms", at: 2026-12-16}
