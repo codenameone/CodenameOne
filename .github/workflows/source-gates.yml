@@ -59,7 +59,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: |
-          python3 -m pip install --quiet pyyaml
+          python3 -c "import yaml" 2>/dev/null || python3 -m pip install --quiet pyyaml
           scripts/compare/compare.py validate
 
       # three.js parity of com.codename1.gpu.scene: every mapped symbol must
