@@ -33,7 +33,7 @@ edge:
   - {claim: "A shallow supply chain. A Codename One backend has no third-party runtime dependency; a hello-world Actix Web project resolves 138 crates. Maven Central and PyPI are still there when you want a library.", src: "ev:supply-chain-2026-12"}
   - {claim: "Java with a garbage collector. A team writes ordinary Java instead of learning ownership and lifetimes, and still ships a native binary with no JVM to install.", src: "ev:doc-backend"}
   - {claim: "Concurrency without async. Each connection runs on its own virtual thread, so handlers are plain blocking code; Actix Web handlers are async functions on Tokio.", src: "ev:doc-backend"}
-  - {claim: "Java or Python. The same backend runs Java, or a Flask or FastAPI application, both compiled to the same native executable: APIs your team and its coding assistants already know.", src: "ev:doc-python-backend"}
+  - {claim: "APIs developers and coding assistants already know. Java code uses Spring-style controllers, dependency injection, security and tests; Python code is a Flask or FastAPI application. Both compile to the same native executable.", src: "ev:doc-python-backend"}
   - {claim: "Full stack in one language. The same entity and ORM classes run on the server and in the iOS, Android, web and desktop app that calls it.", src: "ev:doc-backend"}
 features:
   routing: {v: "Built in: route attribute macros (macros feature) and Json, Path, Query and Form extractors bind requests to typed handler arguments.", src: https://actix.rs/docs/extractors, at: 2026-12-16}

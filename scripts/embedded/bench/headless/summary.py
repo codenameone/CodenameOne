@@ -33,11 +33,25 @@ lines = open(path, encoding="utf-8").read().splitlines()
 start = max((i for i, l in enumerate(lines) if l.startswith("#")), default=-1)
 if start >= 0:
     print(lines[start])
-rows = {}
+# The host is a laptop VM that other work shares. run.sh times a fixed bit of CPU
+# work before every run ("# calib <arm> <mode> <server-core ms> <load-core ms>");
+# a run whose calibration is over 1.3x the series' fastest overlapped other load
+# and is dropped, not averaged in. The count kept is printed.
+calib = {}
+runs = []
 for line in lines[start + 1:]:
     f = line.split()
-    if len(f) == 12 and f[1] in ("cold", "warm"):
-        rows.setdefault((f[0], f[1]), []).append([float(x) for x in f[2:]])
+    if len(f) == 6 and f[0] == "#" and f[1] == "calib":
+        pending = (float(f[4]), float(f[5]))
+    elif len(f) == 12 and f[1] in ("cold", "warm"):
+        runs.append((f[0], f[1], [float(x) for x in f[2:]], pending))
+fast = [min(r[3][i] for r in runs) for i in (0, 1)] if runs else [1, 1]
+rows = {}
+total = {}
+for arm, mode, vals, cal in runs:
+    total[(arm, mode)] = total.get((arm, mode), 0) + 1
+    if cal[0] <= 1.3 * fast[0] and cal[1] <= 1.3 * fast[1]:
+        rows.setdefault((arm, mode), []).append(vals)
 med = {k: [statistics.median(c) for c in zip(*rs)] for k, rs in rows.items()}
 print("%-15s %9s %9s %9s %10s %8s %9s" % ("arm", "cold ms", "warm ms", "idle MB", "req/s", "p99 ms", "peak MB"))
 for (arm, mode), m in med.items():
@@ -45,4 +59,5 @@ for (arm, mode), m in med.items():
         continue
     cold = med.get((arm, "cold"), [float("nan")])[0]
     print("%-15s %9.0f %9.0f %9.1f %10.0f %8.2f %9.1f" % (arm, cold, m[0], m[1] / 1024, m[7], m[8], m[9] / 1024))
+print("# runs kept of run (calibration filter): " + ", ".join("%s %s %d/%d" % (k[0], k[1][0], len(rows.get(k, [])), n) for k, n in total.items()))
 print("# Load figures are the warm runs only (45 s of load before the measured window); cold runs measure start-up.")

@@ -84,6 +84,10 @@ run_one() {
         # JDK. Page them back in; the server's files stay cold.
         curl -s -o /dev/null --max-time 1 "http://127.0.0.1:1/" ; sleep 0.001; date +%s%3N >/dev/null; taskset -c 0 true
     fi
+    # A fixed bit of CPU work on a server core and on a load core, timed before every
+    # run: the host (a laptop VM) is shared, so a run that overlapped other work shows
+    # up as a slow calibration, and summary.py drops it rather than average it in.
+    echo "# calib $name $mode $(c0=$(now); taskset -c 0 awk 'BEGIN{for(i=0;i<3000000;i++)s+=i}'; echo $(( $(now) - c0 ))) $(c0=$(now); taskset -c $LOAD_CPUS awk 'BEGIN{for(i=0;i<3000000;i++)s+=i}'; echo $(( $(now) - c0 )))"
     t0=$(now)
     PORT=$PORT taskset -c $SERVER_CPUS "$@" >/tmp/server.log 2>&1 &
     pid=$!
