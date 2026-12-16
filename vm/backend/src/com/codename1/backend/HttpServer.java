@@ -4017,6 +4017,14 @@ public final class HttpServer {
 
     /// Moves the nudged virtual threads that are napping on `me` back to its ring.
     private static void drainNudges(VtHost me) {
+        // Read without the lock first: this runs on every turn of the host's
+        // loop and is almost always empty, and a monitor per turn showed in the
+        // request threads' profile. A nudge added just after this read is not
+        // lost -- its sender wakes the host's reactor (nudge above), so the
+        // loop comes round again and takes it then.
+        if (me.nudges.isEmpty()) {
+            return;
+        }
         Long[] handles;
         synchronized (me.inbox) {
             if (me.nudges.isEmpty()) {
